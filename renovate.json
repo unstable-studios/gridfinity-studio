@@ -1,7 +1,23 @@
 {
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
-  "extends": ["config:recommended", ":enableVulnerabilityAlerts", ":maintainLockFilesWeekly"],
+  "extends": [
+    "local>unstable-studios/renovate-config",
+    ":enableVulnerabilityAlerts",
+    ":maintainLockFilesWeekly"
+  ],
   "minimumReleaseAge": "3 days",
+  "packageRules": [
+    {
+      "description": "Keep this repo's 3-day wait for npm (the org preset sets 1 day); org packages stay at 0.",
+      "matchDatasources": [
+        "npm"
+      ],
+      "minimumReleaseAge": "3 days",
+      "matchPackageNames": [
+        "!@unstable-studios/*"
+      ]
+    }
+  ],
   "lockFileMaintenance": {
     "minimumReleaseAge": null
   }
