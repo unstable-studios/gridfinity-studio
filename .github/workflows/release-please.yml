@@ -15,8 +15,6 @@ jobs:
       # The release app's key is only in the environment `release`, which only
       # main can use, so pull requests can't mint a token that pushes tags.
       environment: release
-      # Never fall back to the org PAT, which pull requests could read.
-      require-app: true
       config-file: .release-please-config.json
       manifest-file: .release-please-manifest.json
       # A new release has no installers for the first few minutes. The release before it
