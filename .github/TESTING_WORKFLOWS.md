@@ -32,7 +32,7 @@ act push -e <(echo '{"ref":"refs/heads/main"}')
 
 ## Important Notes
 
-- **Secrets**: `act` will prompt you for secrets. For testing release-please, you can skip by using `-s GH_PAT_RELEASEPLEASE=fake-token` (won't actually create releases locally).
+- **Secrets**: `act` will prompt you for secrets. For testing release-please, pass a fake app key with `-s RELEASE_APP_PRIVATE_KEY=fake --var RELEASE_APP_CLIENT_ID=fake`; the token step fails, so nothing is released.
 - **Container**: `act` runs actions in Docker, so install Docker Desktop first.
 - **Event filters**: Use `-j <job>` to run a specific job, or `-l` to list all available jobs.
 - **Environment**: To test with specific env vars, use `-e VAR=value`.
@@ -47,7 +47,7 @@ act pull_request
 act pull_request -j commitlint
 
 # Test release-please (won't publish without real secrets)
-act push -e <(echo '{"ref":"refs/heads/main"}') -s GH_PAT_RELEASEPLEASE=fake
+act push -e <(echo '{"ref":"refs/heads/main"}') -s RELEASE_APP_PRIVATE_KEY=fake --var RELEASE_APP_CLIENT_ID=fake
 ```
 
 ## Configuration
