@@ -1,3 +1,9 @@
+// Git trailer (`Co-authored-by: Name <email>`, `Signed-off-by: ...`). Bot trailers such as
+// `Co-authored-by: unstable-studios-claude[bot] <id+...@users.noreply.github.com>` exceed 100
+// characters, so trailers are exempt from the footer line limit. Other footer lines keep it.
+// Custom rules via plugins: https://commitlint.js.org/reference/plugins.html
+const TRAILER = /^[A-Za-z][A-Za-z0-9-]*:\s+\S/
+
 export default {
   extends: ['@commitlint/config-conventional'],
   // Skip non-conventional messages typically authored by tooling or bots
@@ -8,7 +14,25 @@ export default {
     (message) => /Co-authored-by:\s*Copilot\b/.test(message),
     (message) => /^Initial plan\b/i.test(message)
   ],
+  plugins: [
+    {
+      rules: {
+        'footer-max-line-length-except-trailers': ({ footer }, _when, value) => {
+          const tooLong = (footer ?? '')
+            .split('\n')
+            .filter((line) => !TRAILER.test(line) && line.length > value)
+          return [
+            tooLong.length === 0,
+            `footer's non-trailer lines must not be longer than ${value} characters`
+          ]
+        }
+      }
+    }
+  ],
   rules: {
+    // Replaces config-conventional's footer-max-line-length, which rejects long trailers
+    'footer-max-line-length': [0],
+    'footer-max-line-length-except-trailers': [2, 'always', 100],
     // Allow empty scope
     'scope-empty': [0],
     'scope-enum': [
