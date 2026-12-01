@@ -1,7 +1,7 @@
 /**
- * Align and distribute, as the sidebar's buttons and the right-click menu both offer them.
- * Each command measures the shapes again when it runs, since a shape can move without the
- * component that offered the command rendering.
+ * Align and distribute, as the sidebar's buttons, the Arrange menu, the right-click menu and
+ * the keyboard all offer them. Each command measures the shapes again when it runs, since a
+ * shape can move without the component that offered the command rendering.
  */
 import {
   AlignCenterHorizontal,
@@ -15,54 +15,191 @@ import {
 } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import type { LayoutEngine } from '@/layout-engine'
-import { alignMoves, distributeMoves } from '@/layout-engine/arrange'
-import type { AlignMode, DistributeAxis } from '@/layout-engine/arrange'
+import {
+  alignBlockMoves,
+  alignMoves,
+  distributeAcrossMoves,
+  distributeMoves,
+  fitsAcross
+} from '@/layout-engine/arrange'
+import type { AlignMode, DistributeAxis, ShapeMove } from '@/layout-engine/arrange'
 import { arrangeTarget } from '@/layout-engine/arrange-target'
 import type { ArrangeTarget } from '@/layout-engine/arrange-target'
 
-const ALIGN_ACTIONS: Array<{ mode: AlignMode; label: string; icon: LucideIcon }> = [
-  { mode: 'left', label: 'Align left', icon: AlignStartVertical },
-  { mode: 'centerX', label: 'Align horizontal centers', icon: AlignCenterVertical },
-  { mode: 'right', label: 'Align right', icon: AlignEndVertical },
-  { mode: 'top', label: 'Align top', icon: AlignStartHorizontal },
-  { mode: 'centerY', label: 'Align vertical centers', icon: AlignCenterHorizontal },
-  { mode: 'bottom', label: 'Align bottom', icon: AlignEndHorizontal }
+export type ArrangeAction =
+  { type: 'align'; mode: AlignMode } | { type: 'distribute'; axis: DistributeAxis }
+
+export interface ArrangeCommand {
+  id: string
+  action: ArrangeAction
+  label: string
+  icon: LucideIcon
+  /**
+   * The key pressed with the platform's command key and Shift: an arrow key's `KeyboardEvent.key`,
+   * or a lowercase letter.
+   */
+  key: string
+  /** The key as shown in menus. */
+  keyLabel: string
+  /** The selection allows this kind of command, so it is shown beside the selection. */
+  offered: boolean
+  /** Why an offered command can't run. */
+  disabledReason?: string
+}
+
+interface CommandSpec {
+  action: ArrangeAction
+  label: string
+  icon: LucideIcon
+  key: string
+  keyLabel: string
+}
+
+const COMMANDS: CommandSpec[] = [
+  {
+    action: { type: 'align', mode: 'left' },
+    label: 'Align left',
+    icon: AlignStartVertical,
+    key: 'ArrowLeft',
+    keyLabel: '←'
+  },
+  {
+    action: { type: 'align', mode: 'centerX' },
+    label: 'Align horizontal centers',
+    icon: AlignCenterVertical,
+    key: 'h',
+    keyLabel: 'H'
+  },
+  {
+    action: { type: 'align', mode: 'right' },
+    label: 'Align right',
+    icon: AlignEndVertical,
+    key: 'ArrowRight',
+    keyLabel: '→'
+  },
+  {
+    action: { type: 'align', mode: 'top' },
+    label: 'Align top',
+    icon: AlignStartHorizontal,
+    key: 'ArrowUp',
+    keyLabel: '↑'
+  },
+  {
+    action: { type: 'align', mode: 'centerY' },
+    label: 'Align vertical centers',
+    icon: AlignCenterHorizontal,
+    key: 'v',
+    keyLabel: 'V'
+  },
+  {
+    action: { type: 'align', mode: 'bottom' },
+    label: 'Align bottom',
+    icon: AlignEndHorizontal,
+    key: 'ArrowDown',
+    keyLabel: '↓'
+  },
+  {
+    action: { type: 'distribute', axis: 'horizontal' },
+    label: 'Distribute horizontally',
+    icon: AlignHorizontalSpaceAround,
+    key: 'd',
+    keyLabel: 'D'
+  },
+  {
+    action: { type: 'distribute', axis: 'vertical' },
+    label: 'Distribute vertically',
+    icon: AlignVerticalSpaceAround,
+    key: 'e',
+    keyLabel: 'E'
+  }
 ]
 
-export const DISTRIBUTE_ACTIONS: Array<{ axis: DistributeAxis; label: string; icon: LucideIcon }> =
-  [
-    { axis: 'horizontal', label: 'Distribute horizontally', icon: AlignHorizontalSpaceAround },
-    { axis: 'vertical', label: 'Distribute vertically', icon: AlignVerticalSpaceAround }
-  ]
-
-const IN_BIN_LABELS: Partial<Record<AlignMode, string>> = {
-  centerX: 'Center horizontally in bin',
-  centerY: 'Center vertically in bin'
+/** Labels that say what a command does when it works on a bin rather than on the selection. */
+const LABELS: Record<'shapeInBin' | 'binPockets', Record<string, string>> = {
+  shapeInBin: {
+    centerX: 'Center horizontally in bin',
+    centerY: 'Center vertically in bin'
+  },
+  binPockets: {
+    centerX: 'Center pockets horizontally',
+    centerY: 'Center pockets vertically',
+    horizontal: 'Distribute pockets horizontally',
+    vertical: 'Distribute pockets vertically'
+  }
 }
 
-/** The align commands `target` allows, named for what they align to. */
-export function alignActionsFor(
-  target: ArrangeTarget
-): Array<{ mode: AlignMode; label: string; icon: LucideIcon }> {
-  const inBin = target.frame !== undefined
-  return ALIGN_ACTIONS.filter(({ mode }) => target.modes.includes(mode)).map((action) => ({
-    ...action,
-    label: (inBin && IN_BIN_LABELS[action.mode]) || action.label
-  }))
+function actionKey(action: ArrangeAction): string {
+  return action.type === 'align' ? action.mode : action.axis
 }
 
-export function alignSelection(engine: LayoutEngine, selectedIds: string[], mode: AlignMode): void {
-  const current = arrangeTarget(engine, selectedIds)
-  if (!current?.modes.includes(mode)) return
-  engine.translateShapes(alignMoves(current.boxes, mode, current.frame))
+/** Every align and distribute command, and whether `target` allows each. */
+export function arrangeCommands(target: ArrangeTarget | null): ArrangeCommand[] {
+  return COMMANDS.map((spec) => {
+    const id = `${spec.action.type}-${actionKey(spec.action)}`
+    const label =
+      (target && target.kind !== 'shapes' && LABELS[target.kind][actionKey(spec.action)]) ||
+      spec.label
+    const command: ArrangeCommand = { ...spec, id, label, offered: false }
+    if (!target) return command
+    if (spec.action.type === 'align') {
+      return { ...command, offered: target.modes.includes(spec.action.mode) }
+    }
+    if (!target.canDistribute) return command
+    if (target.kind === 'binPockets' && target.frame) {
+      const fits = fitsAcross(target.boxes, spec.action.axis, target.frame)
+      return {
+        ...command,
+        offered: true,
+        disabledReason: fits
+          ? undefined
+          : spec.action.axis === 'horizontal'
+            ? 'The pockets don’t fit side by side.'
+            : 'The pockets don’t fit one above another.'
+      }
+    }
+    return { ...command, offered: true }
+  })
 }
 
-export function distributeSelection(
-  engine: LayoutEngine,
-  selectedIds: string[],
-  axis: DistributeAxis
-): void {
-  const current = arrangeTarget(engine, selectedIds)
-  if (!current?.canDistribute) return
-  engine.translateShapes(distributeMoves(current.boxes, axis))
+/** Whether `command` can run now. */
+export function canRun(command: ArrangeCommand): boolean {
+  return command.offered && !command.disabledReason
+}
+
+function movesFor(target: ArrangeTarget, action: ArrangeAction): ShapeMove[] {
+  const { boxes, frame, kind } = target
+  if (action.type === 'align') {
+    return kind === 'binPockets' && frame
+      ? alignBlockMoves(boxes, action.mode, frame)
+      : alignMoves(boxes, action.mode, frame)
+  }
+  return kind === 'binPockets' && frame
+    ? distributeAcrossMoves(boxes, action.axis, frame)
+    : distributeMoves(boxes, action.axis)
+}
+
+/** Run the command `id` on the current selection, as one change. */
+export function runArrangeCommand(engine: LayoutEngine, selectedIds: string[], id: string): void {
+  const target = arrangeTarget(engine, selectedIds)
+  const command = arrangeCommands(target).find((c) => c.id === id)
+  if (!target || !command || !canRun(command)) return
+  const moves = movesFor(target, command.action)
+  if (moves.length > 0) engine.translateShapes(moves)
+}
+
+/**
+ * The command a key press asks for: the platform's command key, Shift and a command's key.
+ * Letters are matched by the character the layout types, so they follow the keyboard layout.
+ * On a layout without Latin letters, the key in that place on a US layout is used.
+ */
+export function commandForKey(
+  commands: ArrangeCommand[],
+  e: Pick<KeyboardEvent, 'key' | 'code' | 'metaKey' | 'ctrlKey' | 'shiftKey' | 'altKey'>
+): ArrangeCommand | undefined {
+  if (!(e.metaKey || e.ctrlKey) || !e.shiftKey || e.altKey) return undefined
+  let key = e.key.length === 1 ? e.key.toLowerCase() : e.key
+  if (/^\p{L}$/u.test(key) && !/^[a-z]$/.test(key) && /^Key[A-Z]$/.test(e.code)) {
+    key = e.code.slice(3).toLowerCase()
+  }
+  return commands.find((c) => c.key === key)
 }

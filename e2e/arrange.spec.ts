@@ -195,3 +195,174 @@ test('distribute three shapes with equal gaps', async () => {
 
   expect(app.errors).toEqual([])
 })
+
+/**
+ * A 2×2 bin with a loose rectangle beside it to calibrate world→screen. The loose rectangle
+ * is selected at the end, since it was drawn last.
+ */
+async function binOnCanvas(file: string): Promise<{
+  bin: SavedProject['layoutSnapshot']['groups'][number]
+  looseId: string
+  inBin: (fx: number, fy: number) => Point
+}> {
+  const { page } = app
+  await page.getByRole('button', { name: 'New project' }).click()
+  await page.getByRole('button', { name: '2×2', exact: true }).first().click()
+  await app.expectBinCount(1)
+  const looseFrom = { x: 820, y: 180 }
+  const looseTo = { x: 880, y: 230 }
+  await app.selectTool('Rectangle')
+  await app.drag(looseFrom, looseTo)
+  await app.expectShapeCount(1)
+  const saved = await app.save(file)
+  const loose = saved.layoutSnapshot.shapes[0]
+  const toScreen = mappingFromDrawnRect(loose, looseFrom, looseTo)
+  const bin = saved.layoutSnapshot.groups[0]
+  // fx from the left, fy from the top, as fractions of the bin.
+  const inBin = (fx: number, fy: number): Point =>
+    toScreen({ x: bin.x + bin.width * fx, y: bin.y - bin.height * (1 - fy) })
+  return { bin, looseId: loose.id, inBin }
+}
+
+test('center a pocket in its bin from the Arrange menu and the keyboard', async () => {
+  app = await StudioApp.launch()
+  const { page } = app
+  const file = join(app.dir, 'center-keys.gfstudio')
+  const { looseId, inBin } = await binOnCanvas(file)
+
+  // Nothing to arrange: the menu lists the commands, none of them can be chosen.
+  await page.getByRole('menuitem', { name: 'Arrange', exact: true }).click()
+  await expect(page.getByRole('menuitem', { name: 'Align left' })).toBeDisabled()
+  await page.keyboard.press('Escape')
+
+  await app.selectTool('Rectangle')
+  await app.drag(inBin(0.1, 0.15), inBin(0.3, 0.3))
+  await app.expectShapeCount(2)
+  let saved = await app.save(file)
+  const pocket = saved.layoutSnapshot.shapes.find((s) => s.id !== looseId)!
+  expect(pocket.x).not.toBeCloseTo(0, 1)
+  expect(pocket.y).not.toBeCloseTo(0, 1)
+
+  // The drawn pocket is selected. Its position is relative to the bin's center.
+  await page.keyboard.press('ControlOrMeta+Shift+V')
+  saved = await app.save(file)
+  let now = saved.layoutSnapshot.shapes.find((s) => s.id === pocket.id)!
+  expect(now.y, 'the shortcut centers it vertically').toBeCloseTo(0, 3)
+  expect(now.x, 'and leaves x alone').toBeCloseTo(pocket.x, 3)
+
+  await app.menu('Arrange', 'Center horizontally in bin')
+  saved = await app.save(file)
+  now = saved.layoutSnapshot.shapes.find((s) => s.id === pocket.id)!
+  expect(now.x, 'the menu centers it horizontally').toBeCloseTo(0, 3)
+  expect(now.groupId).toBe(saved.layoutSnapshot.groups[0].id)
+
+  // An edge align is not offered for one pocket, from the menu or the keyboard.
+  await page.getByRole('menuitem', { name: 'Arrange', exact: true }).click()
+  await expect(page.getByRole('menuitem', { name: 'Align left' })).toBeDisabled()
+  await page.keyboard.press('Escape')
+  await page.keyboard.press('ControlOrMeta+Shift+ArrowLeft')
+  saved = await app.save(file)
+  expect(saved.layoutSnapshot.shapes.find((s) => s.id === pocket.id)!.x).toBeCloseTo(0, 3)
+
+  // Each is one undo step.
+  await app.menu('Edit', /^Undo/)
+  saved = await app.save(file)
+  now = saved.layoutSnapshot.shapes.find((s) => s.id === pocket.id)!
+  expect(now.x, 'undo takes back the menu’s centering').toBeCloseTo(pocket.x, 3)
+  expect(now.y, 'and keeps the shortcut’s').toBeCloseTo(0, 3)
+
+  expect(app.errors).toEqual([])
+})
+
+test('distribute and center the pockets of a selected bin', async () => {
+  app = await StudioApp.launch()
+  const { page } = app
+  const file = join(app.dir, 'bin-pockets.gfstudio')
+  const { bin, looseId, inBin } = await binOnCanvas(file)
+  const button = (name: string): ReturnType<typeof page.getByRole> =>
+    page.getByRole('button', { name, exact: true })
+
+  // Three pockets of different sizes, unevenly placed.
+  for (const [from, to] of [
+    [inBin(0.05, 0.1), inBin(0.2, 0.25)],
+    [inBin(0.35, 0.55), inBin(0.6, 0.75)],
+    [inBin(0.75, 0.3), inBin(0.85, 0.4)]
+  ]) {
+    await app.selectTool('Rectangle')
+    await app.drag(from, to)
+  }
+  await app.expectShapeCount(4)
+  let saved = await app.save(file)
+  const pocketsOf = (p: SavedProject): SavedShape[] =>
+    p.layoutSnapshot.shapes.filter((s) => s.id !== looseId)
+  const before = pocketsOf(saved)
+  expect(before.every((s) => s.groupId === bin.id)).toBe(true)
+
+  // Select the bin from its row in the sidebar.
+  await app.selectTool('Select')
+  const binRow = page.getByRole('button', { name: /^Bin 1/ })
+  await binRow.click()
+  await expect(button('Center pockets horizontally')).toBeVisible()
+  await expect(button('Align left')).toHaveCount(0)
+
+  // Edges and gaps along an axis, in bin-center coordinates.
+  const gapsAlong = (shapes: SavedShape[], axis: 'x' | 'y'): number[] => {
+    const size = (s: SavedShape): number => (axis === 'x' ? s.width! : s.height!)
+    const sorted = [...shapes].sort((a, b) => a[axis] - b[axis])
+    const half = (axis === 'x' ? bin.width : bin.height) / 2
+    const edges = [
+      -half,
+      ...sorted.flatMap((s) => [s[axis] - size(s) / 2, s[axis] + size(s) / 2]),
+      half
+    ]
+    const gaps: number[] = []
+    for (let i = 0; i < edges.length; i += 2) gaps.push(edges[i + 1] - edges[i])
+    return gaps
+  }
+  expect(gapsAlong(before, 'x')[0]).not.toBeCloseTo(gapsAlong(before, 'x')[1], 1)
+
+  // From the sidebar: equal gaps between the pockets and to the bin's sides.
+  await button('Distribute pockets horizontally').click()
+  saved = await app.save(file)
+  let after = pocketsOf(saved)
+  const xGaps = gapsAlong(after, 'x')
+  for (const gap of xGaps) expect(gap, 'every horizontal gap is equal').toBeCloseTo(xGaps[0], 3)
+  for (const s of after) {
+    const was = before.find((b) => b.id === s.id)!
+    expect(s.y, 'only x changes').toBeCloseTo(was.y, 3)
+    expect(s.groupId, 'pockets stay in the bin').toBe(bin.id)
+  }
+
+  // From the keyboard: the same, top to bottom.
+  await page.keyboard.press('ControlOrMeta+Shift+E')
+  saved = await app.save(file)
+  const spaced = pocketsOf(saved)
+  const yGaps = gapsAlong(spaced, 'y')
+  for (const gap of yGaps) expect(gap, 'every vertical gap is equal').toBeCloseTo(yGaps[0], 3)
+
+  // One undo step takes back the vertical spacing only.
+  await app.menu('Edit', /^Undo/)
+  saved = await app.save(file)
+  after = pocketsOf(saved)
+  for (const s of after) {
+    const was = before.find((b) => b.id === s.id)!
+    expect(s.y, 'undo puts y back').toBeCloseTo(was.y, 3)
+  }
+  for (const gap of gapsAlong(after, 'x')) expect(gap, 'and keeps x').toBeCloseTo(xGaps[0], 3)
+
+  // From the Arrange menu: the pockets move together to the middle, keeping their places.
+  await binRow.click()
+  await app.menu('Arrange', 'Center pockets vertically')
+  saved = await app.save(file)
+  const centered = pocketsOf(saved)
+  const top = Math.min(...centered.map((s) => s.y - s.height! / 2))
+  const bottom = Math.max(...centered.map((s) => s.y + s.height! / 2))
+  expect((top + bottom) / 2, 'the pockets are centered as a block').toBeCloseTo(0, 3)
+  const shift = centered[0].y - after.find((s) => s.id === centered[0].id)!.y
+  expect(shift).not.toBeCloseTo(0, 1)
+  for (const s of centered) {
+    expect(s.y - after.find((a) => a.id === s.id)!.y, 'all moved the same').toBeCloseTo(shift, 3)
+  }
+
+  expect(app.errors).toEqual([])
+})

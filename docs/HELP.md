@@ -31,9 +31,11 @@ Select a pocket to set its depth, size and position. A pocket drawn too close to
 - **Shift+click** adds to the selection.
 - When you drop pockets, each one goes to the bin its center is in.
 - When you resize a bin, pockets whose center is inside it join it, and its pockets whose center is now outside it leave it, for the bin their center is in if there is one. If a size set in the sidebar or the right-click menu doesn't fit where the bin is, the bin moves with its pockets and takes in the pockets at its new spot.
-- Select two or more pockets to align them from the sidebar, and three or more to space them evenly. One pocket can be centered in its bin.
+- **Arrange**, in the menu bar and the sidebar, lines pockets up and spaces them evenly. Two or more selected pockets align to each other, and three or more can be spaced evenly. One pocket can be centered in its bin.
+- Select a bin to arrange its pockets: center them together, or space them evenly across the bin with equal gaps to its sides.
+- Arrange shortcuts are **Ctrl+Shift** (Command+Shift on a Mac) with an arrow key to align to an edge, **H** or **V** to align centers, and **D** or **E** to distribute horizontally or vertically.
 - Right-click a bin or pocket for cut, copy, paste, rename and delete. The menu has more, depending on what is under the pointer:
-  - A bin: turn its stacking lip on or off, add an empty bin beside it, add or remove a column or a row, make it taller or shorter, or go to Preview to export it on its own.
+  - A bin: arrange its pockets, turn its stacking lip on or off, add an empty bin beside it, add or remove a column or a row, make it taller or shorter, or go to Preview to export it on its own.
   - Pockets: align and distribute them, set how deep they are cut, move them to another bin, or take them out of their bin.
   - Empty canvas: add a bin there, paste what was copied there, or reset the view.
 - Scroll to zoom, and drag with the middle button to pan.

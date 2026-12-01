@@ -1,4 +1,4 @@
-import { useRef } from 'react'
+import { Fragment, useRef } from 'react'
 import {
   ContextMenu,
   ContextMenuCheckboxItem,
@@ -14,12 +14,7 @@ import { useEditCommands } from '@/hooks/useEditCommands'
 import { useProject } from '@/hooks/useProject'
 import { useEngineState, useLayoutEngine } from '@/layout-engine'
 import { arrangeTarget } from '@/layout-engine/arrange-target'
-import {
-  DISTRIBUTE_ACTIONS,
-  alignActionsFor,
-  alignSelection,
-  distributeSelection
-} from '@/lib/arrange-commands'
+import { arrangeCommands, canRun, runArrangeCommand } from '@/lib/arrange-commands'
 import { binFromDrag, binOverlaps } from '@/lib/draw-bin'
 import type { Point } from '@/lib/draw-box'
 import { menuTarget, placeBeside } from '@/lib/menu-target'
@@ -118,7 +113,11 @@ function MenuItems({
   const groups = engine?.getAllGroups() ?? []
   const target = menuTarget(groups, selectedIds)
   const hasSelection = target.kind !== 'none'
-  const arrange = engine && target.kind === 'shapes' ? arrangeTarget(engine, selectedIds) : null
+  const arrange =
+    engine && (target.kind === 'shapes' || target.kind === 'bin')
+      ? arrangeTarget(engine, selectedIds)
+      : null
+  const arrangeOffered = arrangeCommands(arrange).filter((c) => c.offered)
 
   // On empty canvas: a 1×1 bin in the grid square under the pointer, if it is free.
   const cell = engine?.getGridConfig().size ?? gridfinity.baseUnit
@@ -303,29 +302,20 @@ function MenuItems({
         <ContextMenuSub>
           <ContextMenuSubTrigger>Arrange</ContextMenuSubTrigger>
           <ContextMenuSubContent className="min-w-52">
-            {alignActionsFor(arrange).map(({ mode, label, icon: Icon }) => (
-              <ContextMenuItem
-                key={mode}
-                onSelect={() => alignSelection(engine, selectedIds, mode)}
-              >
-                <Icon aria-hidden />
-                {label}
-              </ContextMenuItem>
+            {arrangeOffered.map((command, place) => (
+              <Fragment key={command.id}>
+                {place > 0 && command.action.type !== arrangeOffered[place - 1].action.type && (
+                  <ContextMenuSeparator />
+                )}
+                <ContextMenuItem
+                  disabled={!canRun(command)}
+                  onSelect={() => runArrangeCommand(engine, selectedIds, command.id)}
+                >
+                  <command.icon aria-hidden />
+                  {command.label}
+                </ContextMenuItem>
+              </Fragment>
             ))}
-            {arrange.canDistribute && (
-              <>
-                <ContextMenuSeparator />
-                {DISTRIBUTE_ACTIONS.map(({ axis, label, icon: Icon }) => (
-                  <ContextMenuItem
-                    key={axis}
-                    onSelect={() => distributeSelection(engine, selectedIds, axis)}
-                  >
-                    <Icon aria-hidden />
-                    {label}
-                  </ContextMenuItem>
-                ))}
-              </>
-            )}
           </ContextMenuSubContent>
         </ContextMenuSub>
       )}

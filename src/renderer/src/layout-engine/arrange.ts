@@ -100,3 +100,54 @@ export function distributeMoves(boxes: ArrangeBox[], axis: DistributeAxis): Shap
     return axis === 'horizontal' ? [d, 0] : [0, d]
   })
 }
+
+/**
+ * Move `boxes` together, as one block, so the box around them lines up with
+ * `frame` the way `mode` says. They keep their places relative to each other.
+ */
+export function alignBlockMoves(
+  boxes: ArrangeBox[],
+  mode: AlignMode,
+  frame: ShapeAABB
+): ShapeMove[] {
+  if (boxes.length === 0) return []
+  const [move] = alignMoves([{ id: '', ...boundsOf(boxes) }], mode, frame)
+  if (!move) return []
+  return boxes.map(({ id }) => ({ id, dx: move.dx, dy: move.dy }))
+}
+
+/** Whether `boxes`, side by side along `axis`, fit across `frame`. */
+export function fitsAcross(boxes: ArrangeBox[], axis: DistributeAxis, frame: ShapeAABB): boolean {
+  const size = (b: ShapeAABB): number => (axis === 'horizontal' ? b.maxX - b.minX : b.maxY - b.minY)
+  return boxes.reduce((sum, b) => sum + size(b), 0) <= size(frame) + EPSILON
+}
+
+/**
+ * Space `boxes` evenly across `frame` along `axis`: the gaps between
+ * neighbors and the gaps to the frame's two edges are all equal. Their order
+ * along the axis, by center, is kept. Returns nothing when they do not fit
+ * side by side.
+ */
+export function distributeAcrossMoves(
+  boxes: ArrangeBox[],
+  axis: DistributeAxis,
+  frame: ShapeAABB
+): ShapeMove[] {
+  if (boxes.length === 0 || !fitsAcross(boxes, axis, frame)) return []
+  const min = (b: ShapeAABB): number => (axis === 'horizontal' ? b.minX : b.minY)
+  const max = (b: ShapeAABB): number => (axis === 'horizontal' ? b.maxX : b.maxY)
+  const sorted = [...boxes].sort((a, b) => min(a) + max(a) - (min(b) + max(b)))
+  const total = sorted.reduce((sum, b) => sum + (max(b) - min(b)), 0)
+  const gap = (max(frame) - min(frame) - total) / (sorted.length + 1)
+
+  const target = new Map<string, number>()
+  let cursor = min(frame) + gap
+  for (const box of sorted) {
+    target.set(box.id, cursor - min(box))
+    cursor += max(box) - min(box) + gap
+  }
+  return toMoves(boxes, (box) => {
+    const d = target.get(box.id) ?? 0
+    return axis === 'horizontal' ? [d, 0] : [0, d]
+  })
+}

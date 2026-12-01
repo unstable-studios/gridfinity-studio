@@ -48,7 +48,7 @@ export interface EditCommands {
 export const useRenaming = create<{ id: string | null }>(() => ({ id: null }))
 
 /** Whether a key press belongs to a text field and must be left to it. */
-function isTyping(target: EventTarget | null): boolean {
+export function isTyping(target: EventTarget | null): boolean {
   if (!(target instanceof HTMLElement)) return false
   return target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable
 }

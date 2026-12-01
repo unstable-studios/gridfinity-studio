@@ -1,12 +1,10 @@
+import { useId } from 'react'
 import { Button } from '@unstable-studios/ui'
 import type { LayoutEngine } from '@/layout-engine'
 import type { ArrangeTarget } from '@/layout-engine/arrange-target'
-import {
-  DISTRIBUTE_ACTIONS,
-  alignActionsFor,
-  alignSelection,
-  distributeSelection
-} from '@/lib/arrange-commands'
+import { arrangeCommands, canRun, runArrangeCommand } from '@/lib/arrange-commands'
+import type { ArrangeCommand } from '@/lib/arrange-commands'
+import { MOD_KEY } from '@/lib/platform'
 
 /** Align and distribute buttons for the current selection. `target` decides which show. */
 export default function ArrangeControls({
@@ -18,44 +16,55 @@ export default function ArrangeControls({
   selectedIds: string[]
   target: ArrangeTarget
 }): React.JSX.Element {
-  const inBin = target.frame !== undefined
+  const offered = arrangeCommands(target).filter((c) => c.offered)
+  const align = offered.filter((c) => c.action.type === 'align')
+  const distribute = offered.filter((c) => c.action.type === 'distribute')
+  const reasons = [...new Set(offered.flatMap((c) => c.disabledReason ?? []))]
+  const reasonId = useId()
+
+  const button = (command: ArrangeCommand): React.JSX.Element => {
+    const enabled = canRun(command)
+    const shortcut = `${MOD_KEY}+Shift+${command.keyLabel}`
+    return (
+      <Button
+        key={command.id}
+        variant="outline"
+        size="icon-sm"
+        // Disabled buttons stay in the tab order, so the reason can be found.
+        className="w-full aria-disabled:opacity-50 aria-disabled:cursor-not-allowed"
+        aria-label={command.label}
+        aria-disabled={enabled ? undefined : true}
+        aria-describedby={command.disabledReason ? reasonId : undefined}
+        title={command.disabledReason ?? `${command.label} (${shortcut})`}
+        onClick={() => {
+          if (enabled) runArrangeCommand(engine, selectedIds, command.id)
+        }}
+      >
+        <command.icon aria-hidden />
+      </Button>
+    )
+  }
 
   return (
     <div className="space-y-1.5">
       <div role="group" aria-label="Align" className="grid grid-cols-6 gap-1">
-        {alignActionsFor(target).map(({ mode, label, icon: Icon }) => (
-          <Button
-            key={mode}
-            variant="outline"
-            size="icon-sm"
-            className="w-full"
-            aria-label={label}
-            title={label}
-            onClick={() => alignSelection(engine, selectedIds, mode)}
-          >
-            <Icon aria-hidden />
-          </Button>
-        ))}
+        {align.map(button)}
       </div>
-      {target.canDistribute && (
+      {distribute.length > 0 && (
         <div role="group" aria-label="Distribute" className="grid grid-cols-6 gap-1">
-          {DISTRIBUTE_ACTIONS.map(({ axis, label, icon: Icon }) => (
-            <Button
-              key={axis}
-              variant="outline"
-              size="icon-sm"
-              className="w-full"
-              aria-label={label}
-              title={label}
-              onClick={() => distributeSelection(engine, selectedIds, axis)}
-            >
-              <Icon aria-hidden />
-            </Button>
-          ))}
+          {distribute.map(button)}
         </div>
       )}
-      {!inBin && !target.canDistribute && (
+      {reasons.length > 0 && (
+        <p id={reasonId} className="text-[11px] text-zinc-500">
+          {reasons.join(' ')}
+        </p>
+      )}
+      {target.kind === 'shapes' && !target.canDistribute && (
         <p className="text-[11px] text-zinc-500">Select 3 or more to distribute.</p>
+      )}
+      {target.kind === 'binPockets' && !target.canDistribute && (
+        <p className="text-[11px] text-zinc-500">Add 2 or more pockets to distribute.</p>
       )}
     </div>
   )

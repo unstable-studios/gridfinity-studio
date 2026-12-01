@@ -1,4 +1,4 @@
-import { useEffect, useCallback, useState } from 'react'
+import { Fragment, useEffect, useCallback, useState } from 'react'
 import Logo from './Logo'
 import {
   Navbar as NavbarRoot,
@@ -24,6 +24,8 @@ import NewProjectDialog from '@/components/settings/NewProjectDialog'
 import { useProject } from '@/hooks/useProject'
 import { useProjectName } from '@/hooks/useProjectName'
 import { useEditShortcuts } from '@/hooks/useEditCommands'
+import { useArrangeShortcuts } from '@/hooks/useArrangeShortcuts'
+import { canRun } from '@/lib/arrange-commands'
 import { useCloseGuard } from '@/hooks/useCloseGuard'
 import { useUndoRedo } from '@/hooks/useUndoRedo'
 import { useAppMode } from '@/hooks/useAppMode'
@@ -140,6 +142,7 @@ function AppMenubar({
   const historyOpen = useUndoRedo((s) => s.historyOpen)
   const { mode } = useAppMode()
   const edit = useEditShortcuts()
+  const arrange = useArrangeShortcuts()
   useCloseGuard()
   const { state: updateState, installNow, check: checkForUpdates } = useAppUpdate()
   const [helpOpen, setHelpOpen] = useState(false)
@@ -281,6 +284,26 @@ function AppMenubar({
               Preferences…
               <MenubarShortcut>{MOD_KEY}+,</MenubarShortcut>
             </MenubarItem>
+          </MenubarContent>
+        </MenubarMenu>
+
+        {/* ── Arrange ── */}
+        <MenubarMenu>
+          <MenubarTrigger>Arrange</MenubarTrigger>
+          <MenubarContent onCloseAutoFocus={(e) => e.preventDefault()}>
+            {arrange.commands.map((command, place) => (
+              <Fragment key={command.id}>
+                {place > 0 && command.action.type !== arrange.commands[place - 1].action.type && (
+                  <MenubarSeparator />
+                )}
+                <MenubarItem disabled={!canRun(command)} onSelect={() => arrange.run(command.id)}>
+                  {command.label}
+                  <MenubarShortcut>
+                    {MOD_KEY}+Shift+{command.keyLabel}
+                  </MenubarShortcut>
+                </MenubarItem>
+              </Fragment>
+            ))}
           </MenubarContent>
         </MenubarMenu>
 
