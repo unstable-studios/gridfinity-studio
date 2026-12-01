@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { pocketWallIssue, wallLeft, wallWarnings } from '../wall-clearance'
+import { pocketWallIssue, safeInset, wallLeft, wallWarnings } from '../wall-clearance'
 import type { CSGBinParams, PocketSpec } from '../../../../shared/types/worker'
 
 function bin(overrides: Partial<CSGBinParams> = {}): CSGBinParams {
@@ -130,5 +130,25 @@ describe('wallWarnings', () => {
   it('still reads well when nothing has a name', () => {
     const params = bin({ name: undefined, pockets: [rect(40, 10, 0, 0, { name: undefined })] })
     expect(wallWarnings(params)).toEqual(['A shape leaves a wall thinner than 0.95 mm.'])
+  })
+})
+
+describe('safeInset', () => {
+  // A 1×1 bin is 42 - 2 × 0.25 = 41.5 mm across; its outline's left side is at -20.75.
+  const nearLeft = (inset: number, width = 4): PocketSpec =>
+    rect(width, 10, -20.75 + inset + width / 2, 0, { clearance: 0.25 })
+
+  for (const hasLip of [false, true]) {
+    it(`leaves no issue at the inset, and one just inside it, ${hasLip ? 'with' : 'without'} a lip`, () => {
+      const inset = safeInset(hasLip, 0.25)
+      expect(pocketWallIssue(bin({ hasLip }), nearLeft(inset))).toBeNull()
+      expect(pocketWallIssue(bin({ hasLip }), nearLeft(inset - 0.01))).not.toBeNull()
+    })
+  }
+
+  it('is the wall plus the clearance, or the lip when that reaches further', () => {
+    expect(safeInset(false, 0.25)).toBeCloseTo(1.2, 6)
+    expect(safeInset(true, 0.25)).toBeCloseTo(2.85, 6)
+    expect(safeInset(true, 2.5)).toBeCloseTo(3.45, 6)
   })
 })

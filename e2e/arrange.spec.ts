@@ -321,12 +321,25 @@ test('distribute and center the pockets of a selected bin', async () => {
   }
   expect(gapsAlong(before, 'x')[0]).not.toBeCloseTo(gapsAlong(before, 'x')[1], 1)
 
-  // From the sidebar: equal gaps between the pockets and to the bin's sides.
+  // Pockets keep clear of the wall: the tolerance the bin is made smaller by, then the stacking
+  // lip (2.85 mm), which reaches further in than the wall and the default clearance (1.2 mm).
+  const lip = saved.layoutSnapshot.groups.find((g) => g.id === bin.id)!.metadata?.hasLip
+  expect(lip, 'a new bin has a stacking lip').toBe(true)
+  const margin = saved.gridfinity!.tolerance + 2.85
+  // Equal gaps between the pockets, and to the bin's sides beyond the margin.
+  const expectSpaced = (gaps: number[], what: string): void => {
+    const between = gaps.slice(1, -1)
+    for (const gap of between) expect(gap, `${what} gaps are equal`).toBeCloseTo(between[0], 3)
+    expect(gaps[0], `${what}: first side`).toBeCloseTo(between[0] + margin, 3)
+    expect(gaps[gaps.length - 1], `${what}: last side`).toBeCloseTo(between[0] + margin, 3)
+  }
+
+  // From the sidebar.
   await button('Distribute pockets horizontally').click()
   saved = await app.save(file)
   let after = pocketsOf(saved)
   const xGaps = gapsAlong(after, 'x')
-  for (const gap of xGaps) expect(gap, 'every horizontal gap is equal').toBeCloseTo(xGaps[0], 3)
+  expectSpaced(xGaps, 'horizontal')
   for (const s of after) {
     const was = before.find((b) => b.id === s.id)!
     expect(s.y, 'only x changes').toBeCloseTo(was.y, 3)
@@ -337,8 +350,7 @@ test('distribute and center the pockets of a selected bin', async () => {
   await page.keyboard.press('ControlOrMeta+Shift+E')
   saved = await app.save(file)
   const spaced = pocketsOf(saved)
-  const yGaps = gapsAlong(spaced, 'y')
-  for (const gap of yGaps) expect(gap, 'every vertical gap is equal').toBeCloseTo(yGaps[0], 3)
+  expectSpaced(gapsAlong(spaced, 'y'), 'vertical')
 
   // One undo step takes back the vertical spacing only.
   await app.menu('Edit', /^Undo/)
@@ -348,7 +360,7 @@ test('distribute and center the pockets of a selected bin', async () => {
     const was = before.find((b) => b.id === s.id)!
     expect(s.y, 'undo puts y back').toBeCloseTo(was.y, 3)
   }
-  for (const gap of gapsAlong(after, 'x')) expect(gap, 'and keeps x').toBeCloseTo(xGaps[0], 3)
+  gapsAlong(after, 'x').forEach((gap, i) => expect(gap, 'and keeps x').toBeCloseTo(xGaps[i], 3))
 
   // From the Arrange menu: the pockets move together to the middle, keeping their places.
   await binRow.click()

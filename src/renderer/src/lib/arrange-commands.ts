@@ -153,8 +153,8 @@ export function arrangeCommands(target: ArrangeTarget | null): ArrangeCommand[] 
         disabledReason: fits
           ? undefined
           : spec.action.axis === 'horizontal'
-            ? 'The pockets don’t fit side by side.'
-            : 'The pockets don’t fit one above another.'
+            ? 'The pockets don’t fit side by side inside the bin’s walls.'
+            : 'The pockets don’t fit one above another inside the bin’s walls.'
       }
     }
     return { ...command, offered: true }
@@ -178,9 +178,17 @@ function movesFor(target: ArrangeTarget, action: ArrangeAction): ShapeMove[] {
     : distributeMoves(boxes, action.axis)
 }
 
-/** Run the command `id` on the current selection, as one change. */
-export function runArrangeCommand(engine: LayoutEngine, selectedIds: string[], id: string): void {
-  const target = arrangeTarget(engine, selectedIds)
+/**
+ * Run the command `id` on the current selection, as one change. `tolerance` is the project's,
+ * as `arrangeTarget` takes it.
+ */
+export function runArrangeCommand(
+  engine: LayoutEngine,
+  selectedIds: string[],
+  id: string,
+  tolerance: number
+): void {
+  const target = arrangeTarget(engine, selectedIds, tolerance)
   const command = arrangeCommands(target).find((c) => c.id === id)
   if (!target || !command || !canRun(command)) return
   const moves = movesFor(target, command.action)

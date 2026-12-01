@@ -65,7 +65,7 @@ describe('arrangeCommands', () => {
     expect(commands['distribute-vertical'].offered).toBe(true)
     expect(canRun(commands['distribute-vertical'])).toBe(false)
     expect(commands['distribute-vertical'].disabledReason).toBe(
-      'The pockets don’t fit one above another.'
+      'The pockets don’t fit one above another inside the bin’s walls.'
     )
   })
 })
