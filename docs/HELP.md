@@ -69,6 +69,8 @@ Tolerance, unit height, and magnet and screw holes are set per project in **Edit
 
 Choose your printer in **Edit > Preferences…**, under **Printer**, or choose **Custom** and enter the bed's width and depth. A bin too large for the bed at any angle is outlined in amber on the canvas and marked with ⚠ in the bin list. Preview names it when it is checked for export. It can still be made and exported.
 
+To print one anyway, select it and click **Split into … pieces that fit** under its settings. The bin is cut along grid lines into the fewest pieces that each fit on the bed, as even in size as can be. The pieces sit where the bin was and keep its settings and pockets; a pocket that crosses a cut is cut with it, each part going to its piece. **Edit > Undo** puts the bin back in one step.
+
 The bed is kept on this computer, for every project.
 
 ## Updates
