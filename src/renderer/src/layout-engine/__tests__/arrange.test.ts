@@ -1,5 +1,12 @@
 import { describe, it, expect } from 'vitest'
-import { alignMoves, boundsOf, distributeMoves } from '../arrange'
+import {
+  alignBlockMoves,
+  alignMoves,
+  boundsOf,
+  distributeAcrossMoves,
+  distributeMoves,
+  fitsAcross
+} from '../arrange'
 import type { ArrangeBox } from '../arrange'
 
 const box = (id: string, minX: number, minY: number, w: number, h: number): ArrangeBox => ({
@@ -132,5 +139,80 @@ describe('distributeMoves', () => {
     ).toEqual([])
     const even = [box('a', 0, 0, 10, 10), box('b', 20, 0, 10, 10), box('c', 40, 0, 10, 10)]
     expect(distributeMoves(even, 'horizontal')).toEqual([])
+  })
+})
+
+// A 100 × 50 frame, like a bin, at x 0..100 and y 0..50.
+const frame = { minX: 0, minY: 0, maxX: 100, maxY: 50 }
+
+describe('alignBlockMoves', () => {
+  it('moves every box by the same amount, so they keep their places', () => {
+    // Together the boxes span x 10..40: their middle, 25, goes to the frame's, 50.
+    const block = [box('a', 10, 5, 10, 10), box('b', 30, 20, 10, 10)]
+    expect(alignBlockMoves(block, 'centerX', frame)).toEqual([
+      { id: 'a', dx: 25, dy: 0 },
+      { id: 'b', dx: 25, dy: 0 }
+    ])
+  })
+
+  it('centers the block vertically', () => {
+    // y 5..30, middle 17.5, to 25.
+    const block = [box('a', 10, 5, 10, 10), box('b', 30, 20, 10, 10)]
+    const moves = alignBlockMoves(block, 'centerY', frame)
+    expect(moves.map((m) => m.dy)).toEqual([7.5, 7.5])
+    expect(moves.every((m) => m.dx === 0)).toBe(true)
+  })
+
+  it('leaves a block already in place', () => {
+    expect(alignBlockMoves([box('a', 45, 0, 10, 10)], 'centerX', frame)).toEqual([])
+  })
+})
+
+describe('fitsAcross', () => {
+  const row = [box('a', 0, 0, 40, 30), box('b', 50, 0, 40, 30)]
+
+  it('compares the sizes side by side with the frame', () => {
+    expect(fitsAcross(row, 'horizontal', frame)).toBe(true)
+    expect(fitsAcross(row, 'vertical', frame)).toBe(false)
+    expect(fitsAcross([...row, box('c', 0, 0, 30, 10)], 'horizontal', frame)).toBe(false)
+  })
+
+  it('counts boxes that exactly fill the frame as fitting', () => {
+    expect(fitsAcross([box('a', 0, 0, 50, 10), box('b', 0, 0, 50, 10)], 'horizontal', frame)).toBe(
+      true
+    )
+  })
+})
+
+describe('distributeAcrossMoves', () => {
+  it('makes the gaps to the edges and between boxes equal', () => {
+    // 10 + 20 + 10 wide in 100 leaves 60: four gaps of 15.
+    const row = [box('a', 0, 0, 10, 10), box('b', 12, 30, 20, 10), box('c', 85, 5, 10, 10)]
+    expect(distributeAcrossMoves(row, 'horizontal', frame)).toEqual([
+      { id: 'a', dx: 15, dy: 0 },
+      { id: 'b', dx: 40 - 12, dy: 0 },
+      { id: 'c', dx: 75 - 85, dy: 0 }
+    ])
+  })
+
+  it('spaces boxes vertically, keeping their order by center', () => {
+    // 10 + 20 high in 50 leaves 20: three gaps of 20/3.
+    const column = [box('b', 0, 30, 10, 20), box('a', 50, 0, 10, 10)]
+    const moves = distributeAcrossMoves(column, 'vertical', frame)
+    const gap = 20 / 3
+    expect(moves.every((m) => m.dx === 0)).toBe(true)
+    expect(moves.find((m) => m.id === 'a')!.dy).toBeCloseTo(gap)
+    expect(moves.find((m) => m.id === 'b')!.dy).toBeCloseTo(gap + 10 + gap - 30)
+  })
+
+  it('centers a single box', () => {
+    expect(distributeAcrossMoves([box('a', 0, 0, 20, 10)], 'horizontal', frame)).toEqual([
+      { id: 'a', dx: 40, dy: 0 }
+    ])
+  })
+
+  it('does nothing when the boxes do not fit side by side', () => {
+    const wide = [box('a', 0, 0, 60, 10), box('b', 40, 20, 60, 10)]
+    expect(distributeAcrossMoves(wide, 'horizontal', frame)).toEqual([])
   })
 })
