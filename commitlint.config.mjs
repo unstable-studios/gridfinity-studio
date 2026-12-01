@@ -2,7 +2,7 @@
 // `Co-authored-by: unstable-studios-claude[bot] <id+...@users.noreply.github.com>` exceed 100
 // characters, so trailers are exempt from the footer line limit. Other footer lines keep it.
 // Custom rules via plugins: https://commitlint.js.org/reference/plugins.html
-const TRAILER = /^[A-Za-z][A-Za-z0-9-]*:\s+\S/
+const TRAILER = /^(?!BREAKING-CHANGE)[A-Za-z][A-Za-z0-9-]*:\s+\S/
 
 export default {
   extends: ['@commitlint/config-conventional'],
