@@ -8,7 +8,8 @@ import type { CSGBinParams, PocketSpec } from '../../../shared/types/worker'
 import type { GridfinityConfig } from '../../../shared/types/project'
 import { computeDefaultPocketDepth } from '../../../shared/types/project'
 
-const DEFAULT_CLEARANCE = 0.25
+/** How much larger than drawn a pocket is cut when it does not set its own clearance. */
+export const DEFAULT_CLEARANCE = 0.25
 
 interface ShapePocketMetadata {
   pocket?: { depth: number; clearance: number }

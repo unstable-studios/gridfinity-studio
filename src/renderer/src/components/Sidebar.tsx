@@ -232,9 +232,9 @@ function LayoutSidebar(): React.JSX.Element {
   // Which arrange buttons to offer. Follows shapes and groups so it is not
   // measured again on every pan and zoom.
   const arrange = useMemo(
-    () => (engine ? arrangeTarget(engine, selectedIds) : null),
+    () => (engine ? arrangeTarget(engine, selectedIds, gridfinity.tolerance) : null),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [engine, selectedIds, shapes, groups]
+    [engine, selectedIds, shapes, groups, gridfinity.tolerance]
   )
 
   const [addBinState, setAddBinSection] = useState(addBinSection)
@@ -518,7 +518,12 @@ function LayoutSidebar(): React.JSX.Element {
 
       {engine && arrange && (
         <SidebarSection title="Arrange">
-          <ArrangeControls engine={engine} selectedIds={selectedIds} target={arrange} />
+          <ArrangeControls
+            engine={engine}
+            selectedIds={selectedIds}
+            target={arrange}
+            tolerance={gridfinity.tolerance}
+          />
         </SidebarSection>
       )}
 

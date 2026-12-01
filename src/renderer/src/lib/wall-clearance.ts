@@ -65,6 +65,16 @@ export function wallLeft(bin: BinOutline, pocket: PocketSpec): number {
   return insetOfOutline(bin, pocket) - Math.max(0, pocket.clearance)
 }
 
+/**
+ * The least distance, in mm, a pocket's drawn outline keeps from the bin's outline for neither
+ * issue to apply: the standard wall plus the pocket's clearance, and with a lip, the lip's
+ * widest reach. It holds along the bin's straight sides; its rounded corners take more.
+ */
+export function safeInset(hasLip: boolean, clearance: number): number {
+  const wall = WALL_THICKNESS + Math.max(0, clearance)
+  return hasLip ? Math.max(wall, LIP_INSET) : wall
+}
+
 export function pocketWallIssue(bin: BinOutline, pocket: PocketSpec): WallIssue | null {
   if (wallLeft(bin, pocket) < WALL_THICKNESS - EPSILON) return 'thin-wall'
   // The lip is judged by the outline as drawn, so a pocket drawn on the lip's guide line is
