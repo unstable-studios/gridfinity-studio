@@ -197,8 +197,8 @@ test('distribute three shapes with equal gaps', async () => {
 })
 
 /**
- * A 2×2 bin with a loose rectangle beside it to calibrate world→screen. The bin is
- * selected at the end, as it is after adding one.
+ * A 2×2 bin with a loose rectangle beside it to calibrate world→screen. The loose rectangle
+ * is selected at the end, since it was drawn last.
  */
 async function binOnCanvas(file: string): Promise<{
   bin: SavedProject['layoutSnapshot']['groups'][number]

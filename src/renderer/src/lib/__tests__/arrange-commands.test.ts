@@ -111,4 +111,9 @@ describe('commandForKey', () => {
     // Russian: the key in the place of H types Р.
     expect(press('Р', 'KeyH')).toBe('align-centerX')
   })
+
+  it('leaves punctuation on a letter key alone', () => {
+    // Dvorak: the key in the place of E types > with Shift.
+    expect(press('>', 'KeyE')).toBeUndefined()
+  })
 })

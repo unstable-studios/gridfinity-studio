@@ -198,7 +198,7 @@ export function commandForKey(
 ): ArrangeCommand | undefined {
   if (!(e.metaKey || e.ctrlKey) || !e.shiftKey || e.altKey) return undefined
   let key = e.key.length === 1 ? e.key.toLowerCase() : e.key
-  if (key.length === 1 && !/[a-z]/.test(key) && /^Key[A-Z]$/.test(e.code)) {
+  if (/^\p{L}$/u.test(key) && !/^[a-z]$/.test(key) && /^Key[A-Z]$/.test(e.code)) {
     key = e.code.slice(3).toLowerCase()
   }
   return commands.find((c) => c.key === key)

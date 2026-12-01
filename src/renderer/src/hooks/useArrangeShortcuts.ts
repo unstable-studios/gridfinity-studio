@@ -1,4 +1,4 @@
-import { useCallback, useEffect } from 'react'
+import { useCallback, useEffect, useMemo } from 'react'
 import { useEngineState, useLayoutEngine } from '@/layout-engine'
 import { arrangeTarget } from '@/layout-engine/arrange-target'
 import { arrangeCommands, canRun, commandForKey, runArrangeCommand } from '@/lib/arrange-commands'
@@ -19,9 +19,12 @@ export function useArrangeShortcuts(): {
   const { mode } = useAppMode()
   const designing = mode === 'layout' && engine !== null
 
-  // `tick` is read so this is worked out again after every change to the canvas.
-  void tick
-  const commands = arrangeCommands(designing ? arrangeTarget(engine, selectedIds) : null)
+  // Measured again after every change to the canvas (`tick`), not on every pan or zoom.
+  const commands = useMemo(
+    () => arrangeCommands(designing ? arrangeTarget(engine, selectedIds) : null),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [designing, engine, selectedIds, tick]
+  )
 
   const run = useCallback(
     (id: string) => {

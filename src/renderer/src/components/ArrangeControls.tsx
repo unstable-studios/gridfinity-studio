@@ -1,3 +1,4 @@
+import { useId } from 'react'
 import { Button } from '@unstable-studios/ui'
 import type { LayoutEngine } from '@/layout-engine'
 import type { ArrangeTarget } from '@/layout-engine/arrange-target'
@@ -18,6 +19,8 @@ export default function ArrangeControls({
   const offered = arrangeCommands(target).filter((c) => c.offered)
   const align = offered.filter((c) => c.action.type === 'align')
   const distribute = offered.filter((c) => c.action.type === 'distribute')
+  const reasons = [...new Set(offered.flatMap((c) => c.disabledReason ?? []))]
+  const reasonId = useId()
 
   const button = (command: ArrangeCommand): React.JSX.Element => {
     const enabled = canRun(command)
@@ -31,7 +34,7 @@ export default function ArrangeControls({
         className="w-full aria-disabled:opacity-50 aria-disabled:cursor-not-allowed"
         aria-label={command.label}
         aria-disabled={enabled ? undefined : true}
-        aria-description={command.disabledReason}
+        aria-describedby={command.disabledReason ? reasonId : undefined}
         title={command.disabledReason ?? `${command.label} (${shortcut})`}
         onClick={() => {
           if (enabled) runArrangeCommand(engine, selectedIds, command.id)
@@ -51,6 +54,11 @@ export default function ArrangeControls({
         <div role="group" aria-label="Distribute" className="grid grid-cols-6 gap-1">
           {distribute.map(button)}
         </div>
+      )}
+      {reasons.length > 0 && (
+        <p id={reasonId} className="text-[11px] text-zinc-500">
+          {reasons.join(' ')}
+        </p>
       )}
       {target.kind === 'shapes' && !target.canDistribute && (
         <p className="text-[11px] text-zinc-500">Select 3 or more to distribute.</p>
