@@ -92,12 +92,14 @@ test('loose shapes go in a bin per cluster, as one undo step', async () => {
   const moved = (await app.save(file)).layoutSnapshot
   const newBin = moved.groups.find((group) => group.id !== bin.id)!
   expect(overlap(newBin, bin), 'the new bin is off the other').toBe(false)
-  expect(moved.shapes[3].groupId, 'the shape went with its bin').toBe(newBin.id)
+  const fourth = (layout: typeof moved): (typeof moved.shapes)[number] =>
+    layout.shapes.find((shape) => shape.metadata?.name === 'Rectangle 4')!
+  expect(fourth(moved).groupId, 'the shape went with its bin').toBe(newBin.id)
 
   await page.keyboard.press('ControlOrMeta+z')
   await app.expectBinCount(1)
   const undone = (await app.save(file)).layoutSnapshot
-  expect(undone.shapes[3].groupId, 'loose again').toBeNull()
+  expect(fourth(undone).groupId, 'loose again').toBeNull()
 
   expect(app.errors, 'no renderer errors').toEqual([])
 })
