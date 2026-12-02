@@ -243,11 +243,7 @@ export function planWrap(
   clusters.sort((a, b) => a[0] - b[0])
   const boxes = clusters.map((members) => binAround(items, members, options))
   const fits = boxes.map((box) => existing.every((other) => !binsOverlap(box, other)))
-  const taken: BinBox[] = [
-    ...existing,
-    ...boxes.filter((_, i) => fits[i]),
-    ...others.map(asBinBox)
-  ]
+  const taken: BinBox[] = [...existing, ...boxes.filter((_, i) => fits[i]), ...others.map(asBinBox)]
   return clusters.map((members, i) => {
     const box = boxes[i]
     const { dx, dy } = fits[i] ? { dx: 0, dy: 0 } : nearestFree(box, taken, unit)
