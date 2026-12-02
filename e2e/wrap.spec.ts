@@ -46,7 +46,10 @@ test('loose shapes go in a bin per cluster, as one undo step', async () => {
   const { shapes, groups } = (await app.save(file)).layoutSnapshot
   expect(groups).toHaveLength(2)
   expect(overlap(groups[0], groups[1])).toBe(false)
-  expect(shapes.every((shape) => shape.groupId !== null), 'every shape is in a bin').toBe(true)
+  expect(
+    shapes.every((shape) => shape.groupId !== null),
+    'every shape is in a bin'
+  ).toBe(true)
   const [first, second, far] = shapes
   expect(first.groupId, 'the two close shapes share a bin').toBe(second.groupId)
   expect(far.groupId).not.toBe(first.groupId)
@@ -78,8 +81,10 @@ test('loose shapes go in a bin per cluster, as one undo step', async () => {
   await app.selectTool('Rectangle')
   await app.drag({ x: edge.x + 3, y: edge.y - 10 }, { x: edge.x + 23, y: edge.y + 10 })
   await app.expectShapeCount(4)
-  await page.mouse.click(700, 300)
-  await page.mouse.click(edge.x + 13, edge.y, { button: 'right' })
+  // Its row in the sidebar: loose shapes are listed there.
+  const row = page.getByRole('button', { name: /^Rectangle 4/ })
+  await row.click()
+  await row.click({ button: 'right' })
   await menuItem('Put in a bin').click()
   await app.expectBinCount(2)
   await expect(page.getByText('A shape moved to make room for its bin')).toBeVisible()
