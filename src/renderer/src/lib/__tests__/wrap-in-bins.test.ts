@@ -180,6 +180,31 @@ describe('planWrap', () => {
     expect(bins.flatMap((bin) => bin.members).sort()).toEqual([0, 1, 2])
   })
 
+  it('moves only the bin that has to, not one that fits where it is', () => {
+    const existing: BinBox[] = [{ x: 0, y: 0, width: 2 * UNIT, height: UNIT }]
+    // A's bin lands on the existing one. B's fits, just right of where A's would be.
+    const items = [item(box(70, -30, 10)), item(box(140, -30, 10))]
+    const [a, b] = planWrap(items, existing, { ...OPTIONS, maxGap: 5 })
+    expect(b).toMatchObject({ members: [1], dx: 0, dy: 0 })
+    expect(a.members).toEqual([0])
+    expect(a).toMatchObject({ dx: 0, dy: UNIT })
+    const all = [...existing, asBox(a), asBox(b)]
+    for (let i = 0; i < all.length; i++) {
+      for (let j = i + 1; j < all.length; j++) expect(binsOverlap(all[i], all[j])).toBe(false)
+    }
+  })
+
+  it('keeps a moved bin off loose shapes that are not being put in bins', () => {
+    const existing: BinBox[] = [{ x: 0, y: 0, width: 2 * UNIT, height: UNIT }]
+    const shape = item(box(70, -30, 10))
+    // With nothing else around, the bin moves one unit right.
+    expect(planWrap([shape], existing, OPTIONS)[0]).toMatchObject({ dx: UNIT, dy: 0 })
+    // A loose shape there sends it one unit down instead.
+    const [bin] = planWrap([shape], existing, OPTIONS, [box(130, -30, 10)])
+    expect(bin).toMatchObject({ dx: 0, dy: UNIT })
+    expect(binsOverlap(asBox(bin), { x: 130, y: -20, width: 10, height: 10 })).toBe(false)
+  })
+
   it('makes no bins for no shapes', () => {
     expect(planWrap([], [], OPTIONS)).toEqual([])
   })

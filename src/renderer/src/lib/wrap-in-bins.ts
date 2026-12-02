@@ -92,7 +92,9 @@ export function clusterBoxes(boxes: ShapeAABB[], maxGap: number): number[][] {
 
 /**
  * How far in from a bin's grid outline a pocket's box must stay, in mm, so that the pocket
- * leaves a full wall, stays clear of the stacking lip, and clears the rounded corners.
+ * leaves a full wall and stays clear of the stacking lip. The margin is conservative: it is
+ * never less than the corner radius, so a box corner is clear of the rounded corner, though a
+ * shape that does not fill its box's corners could come closer.
  */
 export function wallMargin(tolerance: number, clearance: number): number {
   return tolerance + Math.max(OUTER_CORNER_RADIUS, LIP_INSET, WALL_THICKNESS + clearance)
@@ -192,18 +194,25 @@ function nearestFree(box: BinBox, taken: BinBox[], unit: number): { dx: number; 
   return { dx: 0, dy: reach * unit }
 }
 
+/** A shape's box as a bin-shaped box, so a moved bin can keep off it. */
+function asBinBox(box: ShapeAABB): BinBox {
+  return { x: box.minX, y: box.maxY, width: box.maxX - box.minX, height: box.maxY - box.minY }
+}
+
 /**
  * Plan the bins for `items`: one per cluster of shapes closer than `maxGap`, each the fewest
  * grid units that holds its shapes clear of the wall, on the grid where its shapes are.
  *
- * Clusters whose bins would land on each other share one bin. A bin that would land on one
- * in `existing`, or on a new bin placed before it, moves with its shapes to the nearest free
- * place on the grid.
+ * Clusters whose bins would land on each other share one bin. Every bin that fits where its
+ * shapes are stays there. The rest, which would land on a bin in `existing`, then move with
+ * their shapes to the nearest free place on the grid: off every bin, old and new, and off
+ * the shapes in `others` (loose shapes that are not being put in bins).
  */
 export function planWrap(
   items: WrapItem[],
   existing: BinBox[],
-  options: WrapOptions
+  options: WrapOptions,
+  others: ShapeAABB[] = []
 ): PlannedBin[] {
   const { unit } = options
   let clusters = clusterBoxes(
@@ -228,14 +237,22 @@ export function planWrap(
     ]
   }
 
-  // In the order the shapes were given, each bin where it fits or the nearest free place.
+  // In the order the shapes were given. New bins no longer overlap each other, so a bin fits
+  // where it is unless an existing bin is in the way. Those that fit are placed first, so a
+  // bin that has to move cannot take the place of one that did not.
   clusters.sort((a, b) => a[0] - b[0])
-  const taken: BinBox[] = [...existing]
-  return clusters.map((members) => {
-    const box = binAround(items, members, options)
-    const { dx, dy } = nearestFree(box, taken, unit)
+  const boxes = clusters.map((members) => binAround(items, members, options))
+  const fits = boxes.map((box) => existing.every((other) => !binsOverlap(box, other)))
+  const taken: BinBox[] = [
+    ...existing,
+    ...boxes.filter((_, i) => fits[i]),
+    ...others.map(asBinBox)
+  ]
+  return clusters.map((members, i) => {
+    const box = boxes[i]
+    const { dx, dy } = fits[i] ? { dx: 0, dy: 0 } : nearestFree(box, taken, unit)
     const placed = { ...box, x: box.x + dx, y: box.y + dy }
-    taken.push(placed)
+    if (!fits[i]) taken.push(placed)
     return {
       x: placed.x,
       y: placed.y,
@@ -276,19 +293,30 @@ export function planWrapSelection(
 ): WrapSelectionPlan | null {
   const items = looseItems(engine, ids)
   if (items.length === 0) return null
-  const bins = planWrap(items, engine.getAllGroups(), {
-    unit: config.baseUnit,
-    tolerance: config.tolerance,
-    maxGap: config.baseUnit
-  })
+  // Loose shapes that stay loose: a bin that has to move keeps off them.
+  const selected = new Set(ids)
+  const others = engine
+    .getAllShapes()
+    .filter((shape) => shape.groupId === null && !selected.has(shape.id))
+    .flatMap((shape) => {
+      const bounds = engine.getShapeBounds(shape.id)
+      return bounds ? [bounds] : []
+    })
+  const bins = planWrap(
+    items,
+    engine.getAllGroups(),
+    { unit: config.baseUnit, tolerance: config.tolerance, maxGap: config.baseUnit },
+    others
+  )
   return { bins, ids: items.map((item) => item.id) }
 }
 
 /**
  * Put the loose shapes among `ids` in new bins, as planned by `planWrapSelection`, and select
- * the new bins. One undo step. Like a bin drawn with the Bin tool, each new bin also takes in
- * any other loose shape whose stored position (`x`, `y`) is in it, where the bin ends up.
- * Returns the plan, or null when no shape among `ids` is loose.
+ * the new bins. One undo step. Like a bin drawn with the Bin tool, a bin that stays where its
+ * shapes are also takes in any other loose shape whose stored position (`x`, `y`) is in it. A
+ * bin that moves lands clear of other loose shapes and takes in only its own. Returns the
+ * plan, or null when no shape among `ids` is loose.
  */
 export function wrapSelection(
   engine: LayoutEngine,
@@ -301,7 +329,7 @@ export function wrapSelection(
   engine.batch(() => {
     for (const bin of plan.bins) {
       const binId = addBin(engine, bin, config.baseUnit, newBinDefaults(config), {
-        adoptShapes: true
+        adoptShapes: bin.dx === 0 && bin.dy === 0
       })
       created.push(binId)
       const members = bin.members.map((member) => plan.ids[member])
