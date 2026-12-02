@@ -20,14 +20,14 @@ env:
 jobs:
   # Lightweight gate for release PRs — skip full CI
   release-check:
-    if: startsWith(github.head_ref, 'release-please') || github.actor == 'release-please[bot]'
+    if: github.event_name == 'pull_request' && (startsWith(github.head_ref, 'release-please--') && github.event.pull_request.user.login == 'unstable-studios-release[bot]' && github.event.pull_request.head.repo.full_name == github.repository)
     uses: unstable-studios/.github/.github/workflows/release-pr-check.yml@main
 
   # A release PR may change only the version, the changelog and the manifest. Its commit is
   # written from copies of the files taken earlier, and a stale copy undoes what merged since.
   release-guard:
     name: Release changes only the version
-    if: startsWith(github.head_ref || '', 'release-please')
+    if: github.event_name == 'pull_request' && (startsWith(github.head_ref, 'release-please--') && github.event.pull_request.user.login == 'unstable-studios-release[bot]' && github.event.pull_request.head.repo.full_name == github.repository)
     runs-on: ${{ vars.RUNS_ON || 'ubuntu-latest' }}
     steps:
       - uses: actions/checkout@v7
@@ -47,7 +47,7 @@ jobs:
   # Commitlint
   commitlint:
     name: Commitlint
-    if: "!startsWith(github.head_ref || '', 'release-please') && github.actor != 'release-please[bot]'"
+    if: github.event_name != 'pull_request' || !(startsWith(github.head_ref, 'release-please--') && github.event.pull_request.user.login == 'unstable-studios-release[bot]' && github.event.pull_request.head.repo.full_name == github.repository)
     runs-on: ${{ vars.RUNS_ON || 'ubuntu-latest' }}
     steps:
       - uses: actions/checkout@v7
@@ -73,7 +73,7 @@ jobs:
   # Lint, typecheck, test, e2e run in parallel; build runs after them
   lint:
     name: Lint
-    if: "!startsWith(github.head_ref || '', 'release-please') && github.actor != 'release-please[bot]'"
+    if: github.event_name != 'pull_request' || !(startsWith(github.head_ref, 'release-please--') && github.event.pull_request.user.login == 'unstable-studios-release[bot]' && github.event.pull_request.head.repo.full_name == github.repository)
     runs-on: ${{ vars.RUNS_ON || 'ubuntu-latest' }}
     steps:
       - uses: actions/checkout@v7
@@ -90,7 +90,7 @@ jobs:
 
   typecheck:
     name: Type Check
-    if: "!startsWith(github.head_ref || '', 'release-please') && github.actor != 'release-please[bot]'"
+    if: github.event_name != 'pull_request' || !(startsWith(github.head_ref, 'release-please--') && github.event.pull_request.user.login == 'unstable-studios-release[bot]' && github.event.pull_request.head.repo.full_name == github.repository)
     runs-on: ${{ vars.RUNS_ON || 'ubuntu-latest' }}
     steps:
       - uses: actions/checkout@v7
@@ -107,7 +107,7 @@ jobs:
 
   test:
     name: Test
-    if: "!startsWith(github.head_ref || '', 'release-please') && github.actor != 'release-please[bot]'"
+    if: github.event_name != 'pull_request' || !(startsWith(github.head_ref, 'release-please--') && github.event.pull_request.user.login == 'unstable-studios-release[bot]' && github.event.pull_request.head.repo.full_name == github.repository)
     runs-on: ${{ vars.RUNS_ON || 'ubuntu-latest' }}
     steps:
       - uses: actions/checkout@v7
@@ -124,7 +124,7 @@ jobs:
 
   e2e:
     name: End-to-end
-    if: "!startsWith(github.head_ref || '', 'release-please') && github.actor != 'release-please[bot]'"
+    if: github.event_name != 'pull_request' || !(startsWith(github.head_ref, 'release-please--') && github.event.pull_request.user.login == 'unstable-studios-release[bot]' && github.event.pull_request.head.repo.full_name == github.repository)
     runs-on: ${{ vars.RUNS_ON || 'ubuntu-latest' }}
     steps:
       - uses: actions/checkout@v7
@@ -158,7 +158,7 @@ jobs:
 
   build:
     name: Build
-    if: "!startsWith(github.head_ref || '', 'release-please') && github.actor != 'release-please[bot]'"
+    if: github.event_name != 'pull_request' || !(startsWith(github.head_ref, 'release-please--') && github.event.pull_request.user.login == 'unstable-studios-release[bot]' && github.event.pull_request.head.repo.full_name == github.repository)
     needs: [commitlint, typecheck, lint, test, e2e]
     runs-on: ${{ vars.RUNS_ON || 'ubuntu-latest' }}
     steps:
