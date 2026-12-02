@@ -109,7 +109,9 @@ function span(low: number, high: number, unit: number): { units: number; start: 
     const last = Math.floor(low / unit + EPSILON)
     if (first <= last) {
       const centered = (low + high - units * unit) / 2 / unit
-      return { units, start: Math.min(last, Math.max(first, Math.round(centered))) * unit }
+      const start = Math.min(last, Math.max(first, Math.round(centered))) * unit
+      // Math.round gives -0 just left of zero. Positions are saved, so keep them plain.
+      return { units, start: start === 0 ? 0 : start }
     }
     units++
   }
@@ -177,7 +179,9 @@ function nearestFree(box: BinBox, taken: BinBox[], unit: number): { dx: number; 
       }
     }
     // Nearest first. A tie goes right, then down: the way new bins are added.
-    steps.sort(([ai, aj], [bi, bj]) => ai * ai + aj * aj - (bi * bi + bj * bj) || bi - ai || bj - aj)
+    steps.sort(
+      ([ai, aj], [bi, bj]) => ai * ai + aj * aj - (bi * bi + bj * bj) || bi - ai || bj - aj
+    )
     const step = steps.find(([i, j]) => free(i * unit, j * unit))
     if (step) return { dx: step[0] * unit, dy: step[1] * unit }
   }
