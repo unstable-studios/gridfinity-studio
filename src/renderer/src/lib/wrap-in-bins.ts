@@ -171,20 +171,24 @@ function nearestFree(box: BinBox, taken: BinBox[], unit: number): { dx: number; 
         )
       ) / unit
     ) + 1
-  for (let ring = 1; ring <= reach; ring++) {
-    const steps: Array<[number, number]> = []
+  // Steps in ring r are at least r units away, so once a free step is found, rings further
+  // out than it can hold nothing nearer.
+  let best: [number, number] | null = null
+  const distance = ([i, j]: [number, number]): number => i * i + j * j
+  // Negative when `a` is the better step: nearer, or as near and further right, then down,
+  // the way new bins are added.
+  const compare = (a: [number, number], b: [number, number]): number =>
+    distance(a) - distance(b) || b[0] - a[0] || b[1] - a[1]
+  for (let ring = 1; ring <= reach && (!best || ring * ring <= distance(best)); ring++) {
     for (let i = -ring; i <= ring; i++) {
       for (let j = -ring; j <= ring; j++) {
-        if (Math.max(Math.abs(i), Math.abs(j)) === ring) steps.push([i, j])
+        if (Math.max(Math.abs(i), Math.abs(j)) !== ring) continue
+        if (best && compare([i, j], best) >= 0) continue
+        if (free(i * unit, j * unit)) best = [i, j]
       }
     }
-    // Nearest first. A tie goes right, then down: the way new bins are added.
-    steps.sort(
-      ([ai, aj], [bi, bj]) => ai * ai + aj * aj - (bi * bi + bj * bj) || bi - ai || bj - aj
-    )
-    const step = steps.find(([i, j]) => free(i * unit, j * unit))
-    if (step) return { dx: step[0] * unit, dy: step[1] * unit }
   }
+  if (best) return { dx: best[0] * unit, dy: best[1] * unit }
   return { dx: 0, dy: reach * unit }
 }
 
@@ -283,8 +287,8 @@ export function planWrapSelection(
 /**
  * Put the loose shapes among `ids` in new bins, as planned by `planWrapSelection`, and select
  * the new bins. One undo step. Like a bin drawn with the Bin tool, each new bin also takes in
- * any other loose shape whose center is in it. Returns the plan, or null when no shape among
- * `ids` is loose.
+ * any other loose shape whose stored position (`x`, `y`) is in it, where the bin ends up.
+ * Returns the plan, or null when no shape among `ids` is loose.
  */
 export function wrapSelection(
   engine: LayoutEngine,
@@ -297,7 +301,7 @@ export function wrapSelection(
   engine.batch(() => {
     for (const bin of plan.bins) {
       const binId = addBin(engine, bin, config.baseUnit, newBinDefaults(config), {
-        adoptShapes: bin.dx === 0 && bin.dy === 0
+        adoptShapes: true
       })
       created.push(binId)
       const members = bin.members.map((member) => plan.ids[member])

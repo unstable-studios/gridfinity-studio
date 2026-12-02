@@ -158,6 +158,17 @@ describe('planWrap', () => {
     expect(holds(bin, items[0].bounds, wallMargin(0.5, 0.25))).toBe(true)
   })
 
+  it('moves to the place nearest in a straight line, not the first ring with room', () => {
+    // Every place within three units is taken but the one diagonally three down and right,
+    // about 4.2 units away. Four units right is nearer.
+    const existing: BinBox[] = [
+      { x: -3 * UNIT, y: 2 * UNIT, width: 7 * UNIT, height: 6 * UNIT },
+      { x: -3 * UNIT, y: 3 * UNIT, width: 6 * UNIT, height: UNIT }
+    ]
+    const [bin] = planWrap([item(box(10, -30, 10))], existing, OPTIONS)
+    expect(bin).toMatchObject({ dx: 4 * UNIT, dy: 0, x: 4 * UNIT, y: 0 })
+  })
+
   it('keeps new bins off each other when one has to move', () => {
     const existing: BinBox[] = [{ x: 42, y: 0, width: UNIT, height: UNIT }]
     const items = [item(box(10, -30, 10)), item(box(52, -30, 10)), item(box(200, -30, 10))]
