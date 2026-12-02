@@ -19,6 +19,8 @@ import { binFromDrag, binOverlaps } from '@/lib/draw-bin'
 import type { Point } from '@/lib/draw-box'
 import { menuTarget, placeBeside } from '@/lib/menu-target'
 import { addBin } from '@/lib/new-bin'
+import { planWrapSelection, wrapSelection } from '@/lib/wrap-in-bins'
+import { notifyShapesMovedForBins } from '@/lib/project-notices'
 import { updateBin } from '@/lib/bin-update'
 import { depthChoices, movesIntoBin, movesOutOfBins, sizeSteps } from '@/lib/menu-actions'
 import { withPocketDepth } from '@/lib/pocket-depth'
@@ -168,6 +170,10 @@ function MenuItems({
       ? pockets[0].bin.id
       : null
   const otherBins = target.kind === 'shapes' ? bins.filter((bin) => bin.id !== home) : []
+  // Loose shapes among the selection go in new bins: one per cluster of shapes near each other.
+  const wrapPlan =
+    engine && target.kind === 'shapes' ? planWrapSelection(engine, selectedIds, gridfinity) : null
+  const wrapCount = wrapPlan?.bins.length ?? 0
 
   return (
     <>
@@ -295,6 +301,19 @@ function MenuItems({
           }
         >
           Take out of bin
+        </ContextMenuItem>
+      )}
+
+      {engine && wrapPlan && (
+        <ContextMenuItem
+          onSelect={() => {
+            const plan = wrapSelection(engine, selectedIds, gridfinity)
+            const moved = plan?.bins.filter((bin) => bin.dx !== 0 || bin.dy !== 0) ?? []
+            const count = moved.reduce((sum, bin) => sum + bin.members.length, 0)
+            if (count > 0) notifyShapesMovedForBins(count)
+          }}
+        >
+          {wrapCount === 1 ? 'Put in a bin' : `Put in ${wrapCount} bins`}
         </ContextMenuItem>
       )}
 
