@@ -17,15 +17,15 @@ test('loose shapes go in a bin per cluster, as one undo step', async () => {
 
   // Three shapes on empty canvas: two side by side, and one far to the right.
   await page.getByRole('button', { name: 'New project' }).click()
-  await app.selectTool('Rectangle')
-  await app.drag({ x: 400, y: 500 }, { x: 430, y: 530 })
-  await app.drag({ x: 450, y: 500 }, { x: 480, y: 530 })
-  await app.drag({ x: 900, y: 500 }, { x: 930, y: 530 })
+  // The tool goes back to Select after each shape.
+  for (const left of [400, 450, 900]) {
+    await app.selectTool('Rectangle')
+    await app.drag({ x: left, y: 500 }, { x: left + 30, y: 530 })
+  }
   await app.expectShapeCount(3)
   await app.expectBinCount(0)
 
   // Select them all, then right-click one.
-  await app.selectTool('Select')
   await page.mouse.click(700, 300)
   await page.keyboard.press('ControlOrMeta+a')
   await page.mouse.click(415, 515, { button: 'right' })
