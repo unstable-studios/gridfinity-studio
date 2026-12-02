@@ -20,6 +20,7 @@ import { TOO_BIG_TEXT, bedSizeText, binTooBig, tooBigBinIds } from '@/lib/print-
 import { removeItems } from '@/lib/remove-items'
 import { addBin, placeForNewBin } from '@/lib/new-bin'
 import { updateBin } from '@/lib/bin-update'
+import { autoCuts, splitBin } from '@/lib/split-bin'
 import { withPocketDepth } from '@/lib/pocket-depth'
 import {
   addBinSection,
@@ -441,6 +442,26 @@ function LayoutSidebar(): React.JSX.Element {
                 </span>
               </div>
             )}
+            {tooBig.has(selectedGroup.id) &&
+              printBed &&
+              (() => {
+                const cuts = autoCuts(selectedGroup.metadata, gridfinity, printBed)
+                if (!cuts) return null
+                const pieces = (cuts.x.length + 1) * (cuts.y.length + 1)
+                return (
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    className="w-full text-xs"
+                    onClick={() => {
+                      const ids = splitBin(engine, selectedGroup.id, cuts, baseUnit)
+                      if (ids.length > 0) engine.select(ids)
+                    }}
+                  >
+                    Split into {pieces} pieces that fit
+                  </Button>
+                )
+              })()}
           </div>
         </SidebarSection>
       )}
