@@ -51,11 +51,15 @@ directly. Each is one undo step.
 
 - **Click** on any member selects the group. The selection box, align and distribute treat the
   group as one item.
-- **Double-click** enters the group: the member under the pointer is selected and can be
+- **Double-click** on the canvas enters the group (in the sidebar, double-click still renames): the member under the pointer is selected and can be
   edited, moved or resized on its own. Clicking outside the group, or Escape, leaves it.
 - **Dragging** the group moves every member by the same amount.
-- **Rotating** the group turns every member about the group's center (the center of its
-  members' bounding box).
+- **Rotating** a group of pockets turns every member about the group's center (the center of
+  its members' bounding box). Bins are never rotated today, so a group of bins can't be
+  rotated either.
+- A member moved on its own while the group is entered, and dropped over another bin (or off
+  every bin), **leaves the group**; a group left with fewer than two members is removed. Both
+  are part of that one undo step.
 
 **Acceptance**:
 
@@ -71,8 +75,9 @@ directly. Each is one undo step.
 Dropping a group of pockets moves the whole group into the bin under the **group's center**
 (the rule in `containment.ts`, applied to the group as a unit; a pattern uses the same rule).
 The group stays together. Members hanging over the edge of the new bin get the usual wall/lip
-warning. Dropped with its center on no bin, the group stays in the bin it came from, as a pocket
-does today.
+warning. Dropped with its center on no bin, the group leaves its bin and its pockets become loose
+pockets on the canvas, as a single pocket does today (`reassignByCentroid`); the group keeps
+them together.
 
 ### User Story 4 - Group bins (P2)
 
@@ -98,9 +103,9 @@ new group holds that group's members and the other selected items, and the old g
 | 1   | Members        | Pockets that share one bin, or whole bins on the canvas. Never a mix; never across bins.                             |
 | 2   | Drag to a bin  | The whole group joins the bin under the group's center, like a pattern. Members over the edge get the usual warning. |
 | 3   | Interaction    | Click selects the group; double-click enters it; Cmd/Ctrl+G groups; Cmd/Ctrl+Shift+G ungroups.                       |
-| 3   | Nesting        | None for now; grouping a group merges it. The file keeps a parent field so nesting needs no format change later.     |
+| 3b  | Nesting        | None for now; grouping a group merges it. The file keeps a parent field so nesting needs no format change later.     |
 | 4   | Export         | Editor-only: nothing changes in the 3D preview or 3MF/STL.                                                           |
-| —   | Rotation       | About the group's center.                                                                                            |
+| 4b  | Rotation       | About the group's center.                                                                                            |
 | —   | Schema version | Patterns (#97) also change the format. Whichever of the two lands second takes the next version after the first.     |
 
 ## Proposal
@@ -115,8 +120,9 @@ interface ItemGroup {
   name?: string
   /** What the group holds: pockets of one bin, or bins. */
   kind: 'pockets' | 'bins'
-  /** For kind 'pockets': the bin the members sit in. null for kind 'bins'. */
-  binId: string | null
+  /** For kind 'pockets': the bin the members sit in, or null for loose pockets on the
+   *  canvas. Always null for kind 'bins'. Same name and meaning as a shape's groupId. */
+  groupId: string | null
   /** Always null today. Kept so nested groups can come without a format change. */
   parentId: string | null
 }
@@ -137,11 +143,20 @@ interface LayoutGroup {
   export and the CSG pipeline need no change. Moving or rotating a group rewrites its members.
 - Schema: raise `CURRENT_SCHEMA_VERSION` to the next version (0.6.0, or 0.7.0 if patterns,
   #97, land first) and add a `MIGRATIONS` step from the version before it that adds
-  `itemGroups: []`. The validator checks ids are unique, `kind` and `binId` agree, and every
-  `itemGroupId` names a group. `repairLayout` drops members whose group is gone, empties a
-  pockets group whose members have ended up in different bins (keeping those in its `binId`),
-  and removes groups left with fewer than two members. `docs/PROJECT_SCHEMA.md` gains a Groups
+  `itemGroups: []`. The validator checks types only, as it does today: ids are unique, `kind` is one
+  of the two values, ids are strings or null. References are put back in step on open, not
+  refused: `repairLayout` clears the `itemGroupId` of a member whose group is gone (the pocket
+  or bin itself is kept), clears it on pockets of a group that sit in a bin other than its
+  `groupId`, and removes groups left with fewer than two members. `docs/PROJECT_SCHEMA.md` gains a Groups
   section.
+
+### Groups and patterns
+
+Patterns (#97, `specs/015-linear-patterns/spec.md`) add the other level under a bin. Proposal:
+a pattern counts as one item, so it can be a group member (`itemGroupId` on the pattern) and
+moves with the group. A group's member can be a pattern's source only once the group is
+entered; the pattern then joins the same group. Unlocking a pattern that is in a group puts
+every unlocked item in that group.
 
 ### Engine
 
