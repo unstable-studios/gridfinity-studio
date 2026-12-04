@@ -41,11 +41,14 @@ canvas like a bin.
 ### User Story 1 - Pattern a pocket (P1)
 
 The person selects one pocket and chooses **Pattern** (toolbar, Edit menu, context menu). A
-pattern of 1 × 1 appears around it and is selected; the properties show its settings:
+pattern of 1 × 1 appears around it and is selected; the properties show its settings (Mike's answers call
+this "the dialog"; it is the pattern's properties panel, with no separate dialog unless that
+proves too cramped):
 
 - **Count X** and **Count Y**: whole numbers, at least 1.
 - **Spacing X** and **Spacing Y**: in mm, along +X (right) and +Y (up) in the frame shown to the
-  person (`position-frame.ts`). Each axis has its own mode; see [Spacing](#spacing).
+  person (`position-frame.ts`). Each axis has its own mode and measure option; see
+  [Spacing](#spacing).
 
 Each change shows at once on the canvas and is one undo step.
 
@@ -70,6 +73,11 @@ the person had drawn each one.
 
 The person selects a bin and patterns it. Each instance is a whole copy of the bin and its
 pockets. Spacing defaults to the bin's size, so the copies sit side by side on the grid.
+
+Bins differ from pockets: today they snap to the bin grid and a bin that would overlap another
+is refused (`collision.ts`). Proposal, to confirm before this story is built: bin pattern
+spacing is in whole grid units, and copies that would overlap another bin are shown with the
+overlap warning rather than refused (the pattern answer on #97 says overlap is a warning).
 Editing the source bin (size, height, pockets) changes every copy.
 
 ### User Story 4 - Unlock a pattern (P2, #101)
@@ -160,8 +168,8 @@ type PatternSpacing =
   | { mode: 'array'; values: number[]; measure: 'offset' | 'gap' }
 ```
 
-- In array mode `count` is `values.length` (the validator refuses a file where they differ;
-  `repairLayout` sets `count` from the list). In offset mode the first row is the source
+- In array mode `count` is `values.length` (where a file has them differ, `repairLayout` sets
+  `count` from the list). In offset mode the first row is the source
   itself, so its value is 0.
 - Gap measures use the source's extent along the axis (its bounding box in the person's
   frame), so a gap of 0 puts copies edge to edge.
@@ -180,16 +188,22 @@ type PatternSpacing =
 - `overrides` is reserved for per-instance parameters; nothing writes it yet.
 - Schema: raise `CURRENT_SCHEMA_VERSION` to the next version (0.6.0, or 0.7.0 if groups, #94,
   land first) and add a `MIGRATIONS` step from the version before it that adds
-  `patterns: []`. The validator checks ids are unique, `sourceId` names an item, counts
-  are whole numbers ≥ 1. `repairLayout` drops a pattern whose source is gone and moves it to
-  its source's bin if they disagree. `docs/PROJECT_SCHEMA.md` gains a Patterns section.
+  `patterns: []`. The validator checks types only, as it does today: ids are unique,
+  `sourceId` is a string, counts are whole numbers ≥ 1, spacing values are numbers. References
+  are put back in step on open, not refused: `repairLayout` drops a pattern whose source is
+  gone, moves it to its source's bin if they disagree, and sets an array axis's `count` from
+  its list.
+- The source stays where it is today: a pocket stays in its bin's `childIds` with its own
+  `groupId`, a bin stays in `groups`. The tree level "Bin → Pattern → Source" is drawn from
+  `pattern.sourceId`; nothing else in the file changes. `groupId` on the pattern matches the
+  source's and uses the same name shapes use. `docs/PROJECT_SCHEMA.md` gains a Patterns section.
 
 ### Engine
 
 Expansion is a pure module (`layout-engine/patterns.ts`) the engine and the CSG converter
 both use, so the 2D view and the baked pockets come from the same instances. The
 `LayoutEngine` interface gains pattern methods (`addPattern`, `updatePattern`,
-`removePattern`, `unlockPattern`, `getPatterns`) and selects patterns by id like groups.
+`removePattern`, `unlockPattern`, `getPatterns`) and selects patterns by id like bins.
 The Konva adapter draws instances as non-interactive copies of the source; a hit on one
 selects the pattern. Nothing Konva-specific is saved.
 
