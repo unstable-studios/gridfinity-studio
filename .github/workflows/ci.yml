@@ -10,9 +10,7 @@ permissions:
   contents: read
   packages: read
 
-concurrency:
-  group: ci-${{ github.head_ref || github.ref }}
-  cancel-in-progress: true
+# No concurrency group: a run cancelled by one fails the required `ci-gate` check (unstable-studios/.github#100); duplicate and superseded runs run to completion.
 
 env:
   NODE_VERSION: '24'
