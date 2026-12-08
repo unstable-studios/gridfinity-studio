@@ -70,6 +70,21 @@ jobs:
             pnpm exec commitlint --from "${{ github.event.before }}" --to "${{ github.sha }}"
           fi
 
+  # The workflow files and their scripts (was lint-workflows.yml, which only ran
+  # when they changed; it takes seconds, so it runs on every PR now).
+  actionlint:
+    name: Lint workflows
+    if: github.event_name != 'pull_request' || !(startsWith(github.head_ref, 'release-please--') && github.event.pull_request.user.login == 'unstable-studios-release[bot]' && github.event.pull_request.head.repo.full_name == github.repository)
+    runs-on: ${{ vars.RUNS_ON || 'ubuntu-latest' }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Run actionlint
+        uses: rhysd/actionlint@v1.7.12
+
+      - name: Check the workflow scripts
+        run: shellcheck .github/scripts/*.sh
+
   # Lint, typecheck, test, e2e run in parallel; build runs after them
   lint:
     name: Lint
@@ -178,3 +193,32 @@ jobs:
           test -d out/main && echo "✓ Main process built"
           test -d out/preload && echo "✓ Preload scripts built"
           test -d out/renderer && echo "✓ Renderer built"
+
+  # The check the "CI gate" ruleset requires. It runs on every PR: on a release
+  # PR it passes when the release check and "Release changes only the version"
+  # passed; on any other PR when commitlint, workflow lint, lint, typecheck,
+  # test, end-to-end and build all passed. A skipped or cancelled job counts as
+  # a failure. Installers (build-release.yml) are built only for a release.
+  ci-gate:
+    if: always()
+    needs: [release-check, release-guard, commitlint, actionlint, lint, typecheck, test, e2e, build]
+    permissions: {}
+    runs-on: ${{ vars.RUNS_ON || 'ubuntu-latest' }}
+    steps:
+      - run: |
+          echo "release-check=$RELEASE_CHECK release-guard=$RELEASE_GUARD"
+          echo "commitlint=$COMMITLINT actionlint=$ACTIONLINT lint=$LINT typecheck=$TYPECHECK test=$TEST e2e=$E2E build=$BUILD"
+          if [ "$RELEASE_CHECK" = "success" ] && [ "$RELEASE_GUARD" = "success" ]; then exit 0; fi
+          for r in "$COMMITLINT" "$ACTIONLINT" "$LINT" "$TYPECHECK" "$TEST" "$E2E" "$BUILD"; do
+            [ "$r" = "success" ] || { echo "::error::CI gate failed"; exit 1; }
+          done
+        env:
+          RELEASE_CHECK: ${{ needs.release-check.result }}
+          RELEASE_GUARD: ${{ needs.release-guard.result }}
+          COMMITLINT: ${{ needs.commitlint.result }}
+          ACTIONLINT: ${{ needs.actionlint.result }}
+          LINT: ${{ needs.lint.result }}
+          TYPECHECK: ${{ needs.typecheck.result }}
+          TEST: ${{ needs.test.result }}
+          E2E: ${{ needs.e2e.result }}
+          BUILD: ${{ needs.build.result }}
