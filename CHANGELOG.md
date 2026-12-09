@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.29.1](https://github.com/unstable-studios/gridfinity-studio/compare/v1.29.0...v1.29.1) (2026-12-09)
+
+
+### Bug Fixes
+
+* **ci:** drop the ci concurrency group ([#628](https://github.com/unstable-studios/gridfinity-studio/issues/628)) ([e40edd7](https://github.com/unstable-studios/gridfinity-studio/commit/e40edd770cd24dbd9c88fa0b6e59b2d8797a0c65))
+
 ## [1.29.0](https://github.com/unstable-studios/gridfinity-studio/compare/v1.28.0...v1.29.0) (2026-12-02)
 
 
