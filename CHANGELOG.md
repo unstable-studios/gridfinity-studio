@@ -1,5 +1,17 @@
 # Changelog
 
+## [1.29.0](https://github.com/unstable-studios/gridfinity-studio/compare/v1.28.0...v1.29.0) (2026-12-02)
+
+
+### Features
+
+* **ui:** put loose shapes in a bin per cluster ([#623](https://github.com/unstable-studios/gridfinity-studio/issues/623)) ([ad49802](https://github.com/unstable-studios/gridfinity-studio/commit/ad49802cd90248be2b3171bb41facc89770b4579))
+
+
+### Bug Fixes
+
+* **ci:** identify release PRs by author and head repo ([#621](https://github.com/unstable-studios/gridfinity-studio/issues/621)) ([b972b5b](https://github.com/unstable-studios/gridfinity-studio/commit/b972b5b10b442e618a637324b25bc4609bcd43e0))
+
 ## [1.28.0](https://github.com/unstable-studios/gridfinity-studio/compare/v1.27.3...v1.28.0) (2026-12-01)
 
 

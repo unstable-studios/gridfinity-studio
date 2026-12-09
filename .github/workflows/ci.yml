@@ -10,9 +10,7 @@ permissions:
   contents: read
   packages: read
 
-concurrency:
-  group: ci-${{ github.head_ref || github.ref }}
-  cancel-in-progress: true
+# No concurrency group: a run cancelled by one fails the required `ci-gate` check (unstable-studios/.github#100); duplicate and superseded runs run to completion.
 
 env:
   NODE_VERSION: '24'
@@ -20,14 +18,14 @@ env:
 jobs:
   # Lightweight gate for release PRs — skip full CI
   release-check:
-    if: startsWith(github.head_ref, 'release-please') || github.actor == 'release-please[bot]'
+    if: github.event_name == 'pull_request' && (startsWith(github.head_ref, 'release-please--') && github.event.pull_request.user.login == 'unstable-studios-release[bot]' && github.event.pull_request.head.repo.full_name == github.repository)
     uses: unstable-studios/.github/.github/workflows/release-pr-check.yml@main
 
   # A release PR may change only the version, the changelog and the manifest. Its commit is
   # written from copies of the files taken earlier, and a stale copy undoes what merged since.
   release-guard:
     name: Release changes only the version
-    if: startsWith(github.head_ref || '', 'release-please')
+    if: github.event_name == 'pull_request' && (startsWith(github.head_ref, 'release-please--') && github.event.pull_request.user.login == 'unstable-studios-release[bot]' && github.event.pull_request.head.repo.full_name == github.repository)
     runs-on: ${{ vars.RUNS_ON || 'ubuntu-latest' }}
     steps:
       - uses: actions/checkout@v7
@@ -47,7 +45,7 @@ jobs:
   # Commitlint
   commitlint:
     name: Commitlint
-    if: "!startsWith(github.head_ref || '', 'release-please') && github.actor != 'release-please[bot]'"
+    if: github.event_name != 'pull_request' || !(startsWith(github.head_ref, 'release-please--') && github.event.pull_request.user.login == 'unstable-studios-release[bot]' && github.event.pull_request.head.repo.full_name == github.repository)
     runs-on: ${{ vars.RUNS_ON || 'ubuntu-latest' }}
     steps:
       - uses: actions/checkout@v7
@@ -70,10 +68,25 @@ jobs:
             pnpm exec commitlint --from "${{ github.event.before }}" --to "${{ github.sha }}"
           fi
 
+  # The workflow files and their scripts (was lint-workflows.yml, which only ran
+  # when they changed; it takes seconds, so it runs on every PR now).
+  actionlint:
+    name: Lint workflows
+    if: github.event_name != 'pull_request' || !(startsWith(github.head_ref, 'release-please--') && github.event.pull_request.user.login == 'unstable-studios-release[bot]' && github.event.pull_request.head.repo.full_name == github.repository)
+    runs-on: ${{ vars.RUNS_ON || 'ubuntu-latest' }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Run actionlint
+        uses: rhysd/actionlint@v1.7.12
+
+      - name: Check the workflow scripts
+        run: shellcheck .github/scripts/*.sh
+
   # Lint, typecheck, test, e2e run in parallel; build runs after them
   lint:
     name: Lint
-    if: "!startsWith(github.head_ref || '', 'release-please') && github.actor != 'release-please[bot]'"
+    if: github.event_name != 'pull_request' || !(startsWith(github.head_ref, 'release-please--') && github.event.pull_request.user.login == 'unstable-studios-release[bot]' && github.event.pull_request.head.repo.full_name == github.repository)
     runs-on: ${{ vars.RUNS_ON || 'ubuntu-latest' }}
     steps:
       - uses: actions/checkout@v7
@@ -90,7 +103,7 @@ jobs:
 
   typecheck:
     name: Type Check
-    if: "!startsWith(github.head_ref || '', 'release-please') && github.actor != 'release-please[bot]'"
+    if: github.event_name != 'pull_request' || !(startsWith(github.head_ref, 'release-please--') && github.event.pull_request.user.login == 'unstable-studios-release[bot]' && github.event.pull_request.head.repo.full_name == github.repository)
     runs-on: ${{ vars.RUNS_ON || 'ubuntu-latest' }}
     steps:
       - uses: actions/checkout@v7
@@ -107,7 +120,7 @@ jobs:
 
   test:
     name: Test
-    if: "!startsWith(github.head_ref || '', 'release-please') && github.actor != 'release-please[bot]'"
+    if: github.event_name != 'pull_request' || !(startsWith(github.head_ref, 'release-please--') && github.event.pull_request.user.login == 'unstable-studios-release[bot]' && github.event.pull_request.head.repo.full_name == github.repository)
     runs-on: ${{ vars.RUNS_ON || 'ubuntu-latest' }}
     steps:
       - uses: actions/checkout@v7
@@ -124,7 +137,7 @@ jobs:
 
   e2e:
     name: End-to-end
-    if: "!startsWith(github.head_ref || '', 'release-please') && github.actor != 'release-please[bot]'"
+    if: github.event_name != 'pull_request' || !(startsWith(github.head_ref, 'release-please--') && github.event.pull_request.user.login == 'unstable-studios-release[bot]' && github.event.pull_request.head.repo.full_name == github.repository)
     runs-on: ${{ vars.RUNS_ON || 'ubuntu-latest' }}
     steps:
       - uses: actions/checkout@v7
@@ -158,7 +171,7 @@ jobs:
 
   build:
     name: Build
-    if: "!startsWith(github.head_ref || '', 'release-please') && github.actor != 'release-please[bot]'"
+    if: github.event_name != 'pull_request' || !(startsWith(github.head_ref, 'release-please--') && github.event.pull_request.user.login == 'unstable-studios-release[bot]' && github.event.pull_request.head.repo.full_name == github.repository)
     needs: [commitlint, typecheck, lint, test, e2e]
     runs-on: ${{ vars.RUNS_ON || 'ubuntu-latest' }}
     steps:
@@ -178,3 +191,32 @@ jobs:
           test -d out/main && echo "✓ Main process built"
           test -d out/preload && echo "✓ Preload scripts built"
           test -d out/renderer && echo "✓ Renderer built"
+
+  # The check the "CI gate" ruleset requires. It runs on every PR: on a release
+  # PR it passes when the release check and "Release changes only the version"
+  # passed; on any other PR when commitlint, workflow lint, lint, typecheck,
+  # test, end-to-end and build all passed. A skipped or cancelled job counts as
+  # a failure. Installers (build-release.yml) are built only for a release.
+  ci-gate:
+    if: always()
+    needs: [release-check, release-guard, commitlint, actionlint, lint, typecheck, test, e2e, build]
+    permissions: {}
+    runs-on: ${{ vars.RUNS_ON || 'ubuntu-latest' }}
+    steps:
+      - run: |
+          echo "release-check=$RELEASE_CHECK release-guard=$RELEASE_GUARD"
+          echo "commitlint=$COMMITLINT actionlint=$ACTIONLINT lint=$LINT typecheck=$TYPECHECK test=$TEST e2e=$E2E build=$BUILD"
+          if [ "$RELEASE_CHECK" = "success" ] && [ "$RELEASE_GUARD" = "success" ]; then exit 0; fi
+          for r in "$COMMITLINT" "$ACTIONLINT" "$LINT" "$TYPECHECK" "$TEST" "$E2E" "$BUILD"; do
+            [ "$r" = "success" ] || { echo "::error::CI gate failed"; exit 1; }
+          done
+        env:
+          RELEASE_CHECK: ${{ needs.release-check.result }}
+          RELEASE_GUARD: ${{ needs.release-guard.result }}
+          COMMITLINT: ${{ needs.commitlint.result }}
+          ACTIONLINT: ${{ needs.actionlint.result }}
+          LINT: ${{ needs.lint.result }}
+          TYPECHECK: ${{ needs.typecheck.result }}
+          TEST: ${{ needs.test.result }}
+          E2E: ${{ needs.e2e.result }}
+          BUILD: ${{ needs.build.result }}
