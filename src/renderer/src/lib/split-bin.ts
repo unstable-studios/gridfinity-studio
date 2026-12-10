@@ -1,0 +1,289 @@
+/**
+ * Splitting a bin that is too big for the print bed into pieces that fit, cut along grid lines.
+ *
+ * The pieces sit where the bin was, each a bin of its own with the bin's settings. A pocket
+ * inside one piece goes to that piece; a pocket that crosses a cut is cut in two (or more),
+ * each part going to the piece it lies in. It is one change, so one step to undo.
+ */
+import type { LayoutEngine } from '@/layout-engine/interface'
+import { isBinGroup } from '@/layout-engine/types'
+import type { BaseShape, BinMetadata, LayoutGroup, LayoutShape } from '@/layout-engine/types'
+import type { GridfinityConfig } from '../../../shared/types/project'
+import { storedName } from './item-name'
+import { shapeToPocketVertices } from './pocket-vertices'
+import type { PrintBed } from './print-bed'
+
+/**
+ * Where a bin is cut, in grid units from its left and its bottom edge. `x` cuts run from
+ * bottom to top, `y` cuts from left to right. Each list is sorted and lies strictly inside
+ * the bin.
+ */
+export interface SplitCuts {
+  x: number[]
+  y: number[]
+}
+
+/** The most grid units a bin can span along a bed side `side` mm long. */
+function unitsAlong(side: number, gridfinity: Pick<GridfinityConfig, 'baseUnit' | 'tolerance'>) {
+  return Math.floor((side + 2 * gridfinity.tolerance + 1e-6) / gridfinity.baseUnit)
+}
+
+/** Cuts that divide `units` into `pieces` runs as even as can be, the longer runs first. */
+function evenCuts(units: number, pieces: number): number[] {
+  const cuts: number[] = []
+  let at = 0
+  for (let i = 0; i < pieces - 1; i++) {
+    at += Math.ceil((units - at) / (pieces - i))
+    cuts.push(at)
+  }
+  return cuts
+}
+
+/**
+ * The cuts that split a bin into the fewest pieces that each fit square on `bed`, with the
+ * pieces as even as can be. Pieces may lie either way round on the bed, whichever needs fewer.
+ * Null when no piece would fit: the bed is narrower than one grid unit.
+ */
+export function autoCuts(
+  bin: { widthUnits: number; depthUnits: number },
+  gridfinity: Pick<GridfinityConfig, 'baseUnit' | 'tolerance'>,
+  bed: PrintBed
+): SplitCuts | null {
+  const alongWidth = unitsAlong(bed.width, gridfinity)
+  const alongDepth = unitsAlong(bed.depth, gridfinity)
+  if (Math.min(alongWidth, alongDepth) < 1) return null
+
+  const plan = (maxX: number, maxY: number): { cuts: SplitCuts; pieces: number } => {
+    const nx = Math.ceil(bin.widthUnits / maxX)
+    const ny = Math.ceil(bin.depthUnits / maxY)
+    return {
+      cuts: { x: evenCuts(bin.widthUnits, nx), y: evenCuts(bin.depthUnits, ny) },
+      pieces: nx * ny
+    }
+  }
+  const square = plan(alongWidth, alongDepth)
+  const turned = plan(alongDepth, alongWidth)
+  return turned.pieces < square.pieces ? turned.cuts : square.cuts
+}
+
+// ─── Geometry ───────────────────────────────────────────────────────────────
+
+interface Point {
+  x: number
+  y: number
+}
+
+/** A piece's rectangle on the canvas, in screen coordinates (y down). */
+interface Box {
+  left: number
+  top: number
+  right: number
+  bottom: number
+}
+
+/** Points closer than this, in mm, are taken as touching. */
+const EPSILON = 1e-6
+
+/** Keep the part of a polygon inside `box` (Sutherland–Hodgman, one edge at a time). */
+export function clipToBox(points: readonly Point[], box: Box): Point[] {
+  const edges: Array<{ inside: (p: Point) => boolean; cross: (a: Point, b: Point) => Point }> = [
+    {
+      inside: (p) => p.x >= box.left - EPSILON,
+      cross: (a, b) => ({ x: box.left, y: a.y + ((box.left - a.x) * (b.y - a.y)) / (b.x - a.x) })
+    },
+    {
+      inside: (p) => p.x <= box.right + EPSILON,
+      cross: (a, b) => ({ x: box.right, y: a.y + ((box.right - a.x) * (b.y - a.y)) / (b.x - a.x) })
+    },
+    {
+      inside: (p) => p.y >= box.top - EPSILON,
+      cross: (a, b) => ({ x: a.x + ((box.top - a.y) * (b.x - a.x)) / (b.y - a.y), y: box.top })
+    },
+    {
+      inside: (p) => p.y <= box.bottom + EPSILON,
+      cross: (a, b) => ({
+        x: a.x + ((box.bottom - a.y) * (b.x - a.x)) / (b.y - a.y),
+        y: box.bottom
+      })
+    }
+  ]
+  let out = [...points]
+  for (const edge of edges) {
+    const input = out
+    out = []
+    for (let i = 0; i < input.length; i++) {
+      const current = input[i]
+      const previous = input[(i + input.length - 1) % input.length]
+      if (edge.inside(current)) {
+        if (!edge.inside(previous)) out.push(edge.cross(previous, current))
+        out.push(current)
+      } else if (edge.inside(previous)) {
+        out.push(edge.cross(previous, current))
+      }
+    }
+    if (out.length === 0) break
+  }
+  return out
+}
+
+function area(points: readonly Point[]): number {
+  let twice = 0
+  for (let i = 0; i < points.length; i++) {
+    const a = points[i]
+    const b = points[(i + 1) % points.length]
+    twice += a.x * b.y - b.x * a.y
+  }
+  return Math.abs(twice) / 2
+}
+
+function centerOf(group: Pick<LayoutGroup, 'x' | 'y' | 'width' | 'height'>): Point {
+  return { x: group.x + group.width / 2, y: group.y - group.height / 2 }
+}
+
+/** A shape's outline on the canvas (y down), or null when it has none to cut. */
+function canvasOutline(shape: LayoutShape, binCenter: Point): Point[] | null {
+  const vertices = shapeToPocketVertices(shape)
+  if (!vertices) return null
+  const outline: Point[] = []
+  // The outline is y-up around the shape's position; the canvas is y-down.
+  for (let i = 0; i < vertices.length; i += 2) {
+    outline.push({
+      x: binCenter.x + shape.x + vertices[i],
+      y: binCenter.y + shape.y - vertices[i + 1]
+    })
+  }
+  return outline
+}
+
+function bounds(points: readonly Point[]): Box {
+  return {
+    left: Math.min(...points.map((p) => p.x)),
+    right: Math.max(...points.map((p) => p.x)),
+    top: Math.min(...points.map((p) => p.y)),
+    bottom: Math.max(...points.map((p) => p.y))
+  }
+}
+
+// ─── Splitting ──────────────────────────────────────────────────────────────
+
+/** A part of a pocket smaller than this, in mm², is too small to keep. */
+const MIN_PART_AREA = 0.01
+
+/**
+ * Split bin `binId` at `cuts`, as one change. Returns the new bins' ids, left to right and
+ * then bottom to top, or an empty list when there is nothing to split.
+ */
+export function splitBin(
+  engine: LayoutEngine,
+  binId: string,
+  cuts: SplitCuts,
+  baseUnit: number,
+  newId: () => string = () => crypto.randomUUID()
+): string[] {
+  const bin = engine.getGroup(binId)
+  if (!bin || !isBinGroup(bin)) return []
+  const { widthUnits, depthUnits } = bin.metadata
+  const xs = [0, ...cuts.x.filter((c) => c > 0 && c < widthUnits), widthUnits]
+  const ys = [0, ...cuts.y.filter((c) => c > 0 && c < depthUnits), depthUnits]
+  if (xs.length === 2 && ys.length === 2) return []
+
+  const binCenter = centerOf(bin)
+  const name = storedName(bin.metadata) ?? 'Bin'
+  const total = (xs.length - 1) * (ys.length - 1)
+
+  const pieces: Array<{ group: LayoutGroup; box: Box }> = []
+  for (let j = 0; j < ys.length - 1; j++) {
+    for (let i = 0; i < xs.length - 1; i++) {
+      const width = (xs[i + 1] - xs[i]) * baseUnit
+      const height = (ys[j + 1] - ys[j]) * baseUnit
+      const x = bin.x + xs[i] * baseUnit
+      const y = bin.y - ys[j] * baseUnit
+      const metadata: BinMetadata = {
+        ...bin.metadata,
+        widthUnits: xs[i + 1] - xs[i],
+        depthUnits: ys[j + 1] - ys[j],
+        name: `${name} (${pieces.length + 1} of ${total})`
+      }
+      pieces.push({
+        group: { ...bin, id: newId(), x, y, width, height, childIds: [], metadata },
+        box: { left: x, right: x + width, top: y - height, bottom: y }
+      })
+    }
+  }
+
+  const shapes = engine.getAllShapes().filter((s) => s.groupId === binId)
+  // Added on the canvas (not relative to a bin), then put in their piece.
+  const placed: Array<{ shape: LayoutShape; pieceId: string }> = []
+  for (const shape of shapes) {
+    const outline = canvasOutline(shape, binCenter)
+    const whole = outline ? bounds(outline) : null
+    const center = { x: binCenter.x + shape.x, y: binCenter.y + shape.y }
+    const holder =
+      pieces.find(
+        (p) =>
+          whole &&
+          whole.left >= p.box.left - EPSILON &&
+          whole.right <= p.box.right + EPSILON &&
+          whole.top >= p.box.top - EPSILON &&
+          whole.bottom <= p.box.bottom + EPSILON
+      ) ?? (outline ? undefined : pieces.find((p) => inside(center, p.box)))
+
+    if (holder || !outline) {
+      // Entirely in one piece, or nothing to cut (an imported mesh): it goes whole to the
+      // piece its center is in.
+      const piece = holder ?? pieces.find((p) => inside(center, p.box)) ?? pieces[0]
+      placed.push({ shape: { ...shape, ...center, groupId: null }, pieceId: piece.group.id })
+      continue
+    }
+
+    // It crosses a cut: one part in each piece it reaches.
+    for (const piece of pieces) {
+      const part = clipToBox(outline, piece.box)
+      if (part.length < 3 || area(part) < MIN_PART_AREA) continue
+      const box = bounds(part)
+      const partCenter = { x: (box.left + box.right) / 2, y: (box.top + box.bottom) / 2 }
+      const base = {
+        ...common(shape),
+        id: newId(),
+        ...partCenter,
+        rotation: 0,
+        groupId: null
+      }
+      if (shape.type === 'rect' && !shape.rotation) {
+        const rect = {
+          ...base,
+          type: 'rect' as const,
+          width: box.right - box.left,
+          height: box.bottom - box.top,
+          cornerRadius: shape.cornerRadius
+        }
+        placed.push({ shape: rect, pieceId: piece.group.id })
+      } else {
+        const points = part.map((p) => ({ x: p.x - partCenter.x, y: p.y - partCenter.y }))
+        placed.push({ shape: { ...base, type: 'polygon', points }, pieceId: piece.group.id })
+      }
+    }
+  }
+
+  engine.clearSelection()
+  engine.batch(() => {
+    for (const shape of shapes) engine.removeShape(shape.id)
+    engine.removeGroup(binId)
+    for (const piece of pieces) engine.createGroup(piece.group)
+    for (const { shape, pieceId } of placed) {
+      engine.addShape(shape)
+      engine.addToGroup(shape.id, pieceId)
+    }
+  })
+  return pieces.map((p) => p.group.id)
+}
+
+function inside(p: Point, box: Box): boolean {
+  return p.x >= box.left && p.x <= box.right && p.y >= box.top && p.y <= box.bottom
+}
+
+/** The fields every shape has, without those of its type or its scale. */
+function common(shape: LayoutShape): BaseShape {
+  const { id, x, y, rotation, fill, stroke, strokeWidth, groupId, metadata } = shape
+  return { id, x, y, rotation, fill, stroke, strokeWidth, groupId, metadata }
+}
