@@ -24,10 +24,12 @@ export interface SavedGroup {
   width: number
   height: number
   childIds: string[]
+  metadata?: { hasLip?: boolean }
 }
 
 export interface SavedProject {
   layoutSnapshot: { shapes: SavedShape[]; groups: SavedGroup[] }
+  gridfinity?: { tolerance: number }
 }
 
 export interface Point {

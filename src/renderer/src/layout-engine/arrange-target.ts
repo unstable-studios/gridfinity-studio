@@ -4,6 +4,8 @@ import { ALIGN_MODES } from './arrange'
 import type { AlignMode, ArrangeBox } from './arrange'
 import { isBinGroup } from './types'
 import type { LayoutGroup } from './types'
+import { DEFAULT_CLEARANCE } from '../lib/bin-params'
+import { safeInset } from '../lib/wall-clearance'
 
 export interface ArrangeTarget {
   /**
@@ -12,7 +14,11 @@ export interface ArrangeTarget {
    */
   kind: 'shapes' | 'shapeInBin' | 'binPockets'
   boxes: ArrangeBox[]
-  /** What the shapes align to. Absent means the box that encloses them. */
+  /**
+   * What the shapes align to. Absent means the box that encloses them. In a bin, it is the
+   * part of the bin pockets can take while leaving the wall, and the stacking lip if the bin
+   * has one, whole.
+   */
   frame?: ShapeAABB
   modes: AlignMode[]
   /**
@@ -22,20 +28,49 @@ export interface ArrangeTarget {
   canDistribute: boolean
 }
 
-function binFrame(bin: LayoutGroup): ShapeAABB {
-  return { minX: bin.x, minY: bin.y - bin.height, maxX: bin.x + bin.width, maxY: bin.y }
+/**
+ * The inside of `bin` that `shapeIds` can take: its grid footprint, less the tolerance that
+ * makes the bin smaller than its grid squares and the inset that keeps the wall and the lip
+ * whole. The pocket with the largest clearance sets the inset, so it holds for all of them.
+ */
+function binFrame(
+  engine: LayoutEngine,
+  bin: LayoutGroup,
+  shapeIds: string[],
+  tolerance: number
+): ShapeAABB {
+  const hasLip = isBinGroup(bin) && bin.metadata.hasLip
+  const clearance = Math.max(
+    0,
+    ...shapeIds.map((id) => {
+      const meta = engine.getShape(id)?.metadata as { pocket?: { clearance?: number } } | undefined
+      return meta?.pocket?.clearance ?? DEFAULT_CLEARANCE
+    })
+  )
+  const inset = Math.max(0, tolerance) + safeInset(hasLip, clearance)
+  return {
+    minX: bin.x + inset,
+    minY: bin.y - bin.height + inset,
+    maxX: bin.x + bin.width - inset,
+    maxY: bin.y - inset
+  }
 }
 
 /**
  * What the current selection can be aligned to. Two or more shapes align to each other. One
  * shape in a bin can be centered in that bin; its edges are not offered, since a pocket flush
  * with the bin's edge cuts through the wall. A bin selected on its own arranges its pockets:
- * they can be centered in it together, or spaced evenly across it.
+ * they can be centered in it together, or spaced evenly across it, clear of its wall.
+ * `tolerance` is the project's: how much smaller than its grid squares a bin is made.
  */
-export function arrangeTarget(engine: LayoutEngine, selectedIds: string[]): ArrangeTarget | null {
+export function arrangeTarget(
+  engine: LayoutEngine,
+  selectedIds: string[],
+  tolerance: number
+): ArrangeTarget | null {
   if (selectedIds.length === 1) {
     const bin = engine.getGroup(selectedIds[0])
-    if (bin) return binPocketsTarget(engine, bin)
+    if (bin) return binPocketsTarget(engine, bin, tolerance)
   }
 
   const boxes: ArrangeBox[] = []
@@ -60,7 +95,7 @@ export function arrangeTarget(engine: LayoutEngine, selectedIds: string[]): Arra
     return {
       kind: 'shapeInBin',
       boxes,
-      frame: binFrame(bin),
+      frame: binFrame(engine, bin, [boxes[0].id], tolerance),
       modes: ['centerX', 'centerY'],
       canDistribute: false
     }
@@ -68,7 +103,11 @@ export function arrangeTarget(engine: LayoutEngine, selectedIds: string[]): Arra
   return null
 }
 
-function binPocketsTarget(engine: LayoutEngine, bin: LayoutGroup): ArrangeTarget | null {
+function binPocketsTarget(
+  engine: LayoutEngine,
+  bin: LayoutGroup,
+  tolerance: number
+): ArrangeTarget | null {
   if (!isBinGroup(bin)) return null
   const boxes: ArrangeBox[] = bin.childIds.flatMap((id) => {
     const bounds = engine.getShapeBounds(id)
@@ -78,7 +117,12 @@ function binPocketsTarget(engine: LayoutEngine, bin: LayoutGroup): ArrangeTarget
   return {
     kind: 'binPockets',
     boxes,
-    frame: binFrame(bin),
+    frame: binFrame(
+      engine,
+      bin,
+      boxes.map((b) => b.id),
+      tolerance
+    ),
     modes: ['centerX', 'centerY'],
     canDistribute: boxes.length >= 2
   }
