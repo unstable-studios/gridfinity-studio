@@ -442,7 +442,8 @@ function LayoutSidebar(): React.JSX.Element {
                 </span>
               </div>
             )}
-            {tooBig.has(selectedGroup.id) &&
+            {engine &&
+              tooBig.has(selectedGroup.id) &&
               printBed &&
               (() => {
                 const cuts = autoCuts(selectedGroup.metadata, gridfinity, printBed)
