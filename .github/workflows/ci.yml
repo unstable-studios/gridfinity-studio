@@ -1,10 +1,10 @@
 name: CI
 
 on:
+  # Pull requests only: main runs release and deploy, not the tests the PR
+  # already passed (unstable-studios/echo-core#376).
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
-  push:
-    branches: [main]
 
 permissions:
   contents: read
@@ -61,12 +61,10 @@ jobs:
         env:
           NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       - name: Validate commit messages
-        run: |
-          if [[ "${{ github.event_name }}" == "pull_request" ]]; then
-            pnpm exec commitlint --from "${{ github.event.pull_request.base.sha }}" --to "${{ github.event.pull_request.head.sha }}"
-          else
-            pnpm exec commitlint --from "${{ github.event.before }}" --to "${{ github.sha }}"
-          fi
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: pnpm exec commitlint --from "$BASE_SHA" --to "$HEAD_SHA"
 
   # The workflow files and their scripts (was lint-workflows.yml, which only ran
   # when they changed; it takes seconds, so it runs on every PR now).
