@@ -25,9 +25,11 @@ Choose **Rectangle**, **Ellipse** or **Polygon** and draw inside a bin. Each poc
 
 Select a pocket to set its depth, size and position. A pocket drawn too close to the wall or the stacking lip is marked with a warning.
 
-- **W** and **H** are a rectangle's or an ellipse's width and height in mm, and **Ø** a circle's diameter. They are the pocket's own size, before it is turned: a pocket turned 90° keeps its W and H. A resize keeps the pocket's center, so X and Y stay the same.
+- **W** and **H** are a rectangle's or an ellipse's width and height in mm, and **Ø** a circle's diameter. They are the pocket's own size, before it is turned: a pocket turned 90° keeps its W and H. A resize keeps the pocket's center in place, so with a corner or side picked as the reference point, its X and Y change with the size.
 - **R** rounds a rectangle's corners, from 0 to half its shorter side. Preview and the exported file are rounded the same way.
 - Polygons and paths have no size fields; resize them with the handles on the canvas.
+- **X** and **Y** are in mm from the lower left, Y up: from the canvas origin, or with **Relative to** set to **Bin**, from the bin's lower-left corner.
+- The grid of nine points beside X and Y picks which point of the pocket they are: a corner, the middle of a side, or the center. For a turned pocket it is a point of the box around it. Type an X or Y and that point moves there. The choice applies to every pocket until you change it.
 
 ## Select and arrange
 
