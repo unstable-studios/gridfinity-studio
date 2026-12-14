@@ -141,7 +141,10 @@ is refused (`collision.ts`). (Proposal, to confirm before this story is built)
   refused.
 - Copies are derived, so nothing can be dropped onto one: a pocket dropped on a copy, or a bin
   dragged onto a copy, is refused and goes back where it was. The source bin takes drops as
-  any bin does, pocket patterns included.
+  any bin does, pocket patterns included. (Proposal) For a group (spec 016), the group's center
+  decides: a group move whose center lands on a copy is refused as a unit, and every member
+  goes back. A member whose own center lands on a copy while the group's center does not gets
+  `groupId: null` and is flagged, as a member left outside a bin is.
 
 **Acceptance**:
 
@@ -275,26 +278,46 @@ Bin
   is a pattern are the inner pattern's instances, repeated as a set at each of the outer
   pattern's places. Offsets add up; patterns only translate, so no level turns the one inside
   it. For a gap measure the inner pattern's extent is the bounding box of all its instances.
-- **Limits (proposal).** A source chain is at most 4 patterns deep, and one outermost pattern
-  holds at most 10,000 instances, counts multiplied across levels. Pattern and the count fields
-  refuse a change that would pass either, with a hint giving the limit.
+- **Limits (proposal).** The limits bound what is drawn and baked:
+  - a source chain is at most 4 patterns deep;
+  - one outermost pattern holds at most 10,000 instances, counts multiplied across levels;
+  - a layout holds at most 50,000 pocket instances in all. A bin pattern counts its copies
+    times the instances of the pocket patterns in its source bin (and one per pocket that is in
+    no pattern), since every copy is drawn and baked with them.
+
+  An array axis counts `values.length`, not `count`, so a later repair that sets `count` from
+  the list cannot push a file over. Pattern and the count fields refuse a change that would
+  pass any limit, with a hint giving it.
+
 - **A file over the limits is refused on open (proposal)**, with the `invalid` reason, as for
   a negative spacing: the app never writes one, and dropping levels on repair would lose the
   person's copies without saying so. The validator walks each `sourceId` chain (stopping at an
-  id it has already seen, which repair handles as a cycle) and multiplies the counts.
+  id it has already seen, which repair handles as a cycle) and multiplies the counts, taking
+  `values.length` for an array axis.
 - **CSG and export.** The converter never sees a pattern. Before `buildBinParams`
   (`lib/bin-params.ts`) turns a bin's shapes into `PocketSpec[]`, the bake loop
-  (`hooks/useBinBaker.ts`) adds every instance of the bin's pocket patterns, fully expanded to
-  plain `LayoutShape`s. `geometry.worker.ts` and `bin-csg-builder.ts` are unchanged. A pattern
-  of bins, at any depth, is flattened the same way to one bake entry per bin copy, each with
-  the source bin's pockets and their patterns expanded. `placementsFromGroups` and
-  `combineBakedMeshes` (`lib/export-baked.ts`) then place and join those copies for 3MF and
-  STL, and **File per bin** writes one file per copy. (Proposal) A copy's bake key is its
-  pattern ids and its index at each level, so it keeps its bake result while unrelated parts
-  of the layout change; copies are named in the order `expandPattern` returns them.
+  (`hooks/useBinBaker.ts`) adds the instances of the bin's pocket patterns, fully expanded to
+  plain `LayoutShape`s. The source is copy 0 and is already among the bin's shapes, so only the
+  other instances are added. `geometry.worker.ts` and `bin-csg-builder.ts` are unchanged.
+- **Bin copies in preview and export (proposal).** Copies of a bin have the same geometry, so
+  each source bin is baked once, under its own id as today, and placed once per copy. The bake
+  loop's `liveBinIds` cleanup keeps the source bin's id while it has copies, and drops it with
+  the bin. `hooks/useExport.ts` builds its bin list from `getAllGroups().filter(isBinGroup)`;
+  that list is widened with one entry per copy: the copy's id is the pattern's id and its index
+  at each level (for example `pattern-id:2`, never stored), its placement the source bin's
+  position plus the copy's offset, and its bake the source bin's. Everything that follows from
+  the list follows from that: the export checkboxes, `canExport`, **File per bin** naming
+  (copies are named in the order `expandPattern` returns them, as in User Story 4) and
+  `placementsFromGroups` and `combineBakedMeshes` (`lib/export-baked.ts`) for 3MF and STL.
 - **Selection.** A click on any instance selects the outermost pattern. (Proposal) Each
   double-click steps in one level: the first selects the pattern one level in, the next the
-  one inside that, and the last the root source. Double-clicking a derived copy selects the
+  one inside that, and the last the root source.
+- **Selection across chains (proposal).** A pocket pattern can sit in a bin that is itself the
+  source of a bin pattern, so a pocket on the canvas can belong to two chains. The bin pattern
+  wins: a click on a pocket, in any bin copy or in the source bin, selects the bin pattern.
+  Each double-click then steps one level: bin pattern → bin (the source bin, whichever copy was
+  clicked) → pocket pattern → pocket (its root source). A pocket that is in no pocket pattern
+  stops at the bin's pocket. Double-clicking a derived copy selects the
   real item at that level, so an edit there changes every copy. Escape steps out one level;
   clicking outside the outermost pattern ends it. In a group (016), entering the group comes
   first, then one double-click per pattern level.
@@ -319,6 +342,8 @@ Bin
    twelve change, and Preview and the 3MF and STL exports cut twelve pockets.
 4. **Given** a bin holding a pocket pattern, **When** the person patterns the bin 3 × 1,
    **Then** each of the three bins shows the pocket pattern, and Preview lists three bins.
+   (Proposal) A click on a pocket in any of the three bins selects the bin pattern; three
+   double-clicks then select the source bin, the pocket pattern and the source pocket.
 5. **Given** the nested pattern from 1 (proposal), **When** the person unlocks the outer
    pattern, **Then** the sidebar shows three patterns of four rects, and widening the second
    one's source changes only its four.
@@ -336,7 +361,7 @@ Bin
 | 4   | Engine                  | Left to the implementation, behind good interfaces. Proposal below.                                                                               |
 | 5   | Selection               | Clicking any member of a locked pattern selects the whole pattern.                                                                                |
 | 6   | Bins                    | The pattern moves with its bin, like any child of a bin: one more level in the tree.                                                              |
-| 7   | Undo                    | Adding a pattern is one step; one undo removes it whole. Confirmed for the create dialog in comment 7687977102.                                   |
+| 7   | Undo                    | Adding a pattern is one step; one undo removes it whole. Confirmed in comment 7687977102.                                                         |
 | 8   | 3D and export           | Every instance is baked as a pocket.                                                                                                              |
 | 9   | What can be patterned   | rect, circle, polygon, svgPath, meshImport, bins with their pockets, and patterns.                                                                |
 | 10  | Directions and controls | X and Y with a count in each for now. Anticipate arbitrary axes and per-instance parameters (table view, CSV import and reload).                  |
@@ -437,8 +462,10 @@ type PatternSpacing =
     which repair resets: no value is negative, a center pitch is greater than 0, and no offset
     after the first row is 0. A file that breaks one of these is refused, as for any other
     invalid field, since the app never writes one;
-  - (proposal) no `sourceId` chain is more than 4 patterns deep and no outermost pattern holds
-    more than 10,000 instances (see [Nesting](#nesting)); a file over either is refused.
+  - (proposal) no `sourceId` chain is more than 4 patterns deep, no outermost pattern holds
+    more than 10,000 instances and the layout holds no more than 50,000 pocket instances,
+    counting `values.length` for an array axis (see [Nesting](#nesting)); a file over any is
+    refused.
 - References are put back in step on open, not refused. `repairLayout`, before the group
   repair in spec 016, in this order:
   1. drops every pattern after the first that names the same `sourceId`;
@@ -567,5 +594,5 @@ Used unless Mike objects.
     pattern. A file over either is refused on open, not repaired.
 11. **Nested unlock** (proposal): only an outermost pattern unlocks; each of its copies becomes
     an independent copy of the inner pattern with new ids.
-12. **Bake keys for copies** (proposal): pattern ids plus the index at each level, so a copy's
-    bake result survives unrelated edits.
+12. **Bin copies in export** (proposal): each source bin is baked once and placed once per
+    copy; a copy carries the pattern's id and its index at each level, never stored.
