@@ -1,5 +1,6 @@
 import type { LayoutShape } from '@/layout-engine/types'
 import { polygonBboxCenter } from '@/layout-engine/polygon-center'
+import { roundedRectPolygon } from './bin-csg-builder'
 import { circleSegments } from './curve-segments'
 
 /**
@@ -38,9 +39,13 @@ function unrotatedVertices(shape: LayoutShape): Float32Array | null {
     case 'rect': {
       const hw = shape.width / 2
       const hh = shape.height / 2
-      // CCW in math y-up: bottom-left → bottom-right → top-right → top-left.
       // Rect is symmetric, so the editor-y-flip we do for posY doesn't apply
-      // to its vertices.
+      // to its vertices, rounded or not.
+      if (shape.cornerRadius && shape.cornerRadius > 0) {
+        // CCW in math y-up, each corner a quarter arc, clamped to fit.
+        return new Float32Array(roundedRectPolygon(hw, hh, shape.cornerRadius).flat())
+      }
+      // CCW in math y-up: bottom-left → bottom-right → top-right → top-left.
       return new Float32Array([-hw, -hh, hw, -hh, hw, hh, -hw, hh])
     }
     case 'circle': {

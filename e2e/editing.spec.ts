@@ -291,6 +291,111 @@ test('changing a position in the sidebar is one undo step', async () => {
   expect(app.errors).toEqual([])
 })
 
+test('a pocket is sized and rounded in the sidebar, one undo step each', async () => {
+  app = await StudioApp.launch()
+  const { page } = app
+  const file = join(app.dir, 'size.gfstudio')
+  const field = (label: string): ReturnType<typeof page.locator> =>
+    page
+      .locator('aside')
+      .locator(`xpath=.//span[normalize-space(.)="${label}"]/following-sibling::div[1]`)
+  const type = async (label: string, value: number): Promise<void> => {
+    await field(label).getByRole('button').click()
+    await field(label).locator('input').fill(String(value))
+    await field(label).locator('input').press('Enter')
+  }
+  const history = page.getByRole('region', { name: 'History' }).locator('ol button')
+
+  await page.getByRole('button', { name: 'New project' }).click()
+  await app.selectTool('Rectangle')
+  await app.drag({ x: 700, y: 300 }, { x: 780, y: 360 })
+  await app.expectShapeCount(1)
+  const drawn = (await app.save(file)).layoutSnapshot.shapes[0]
+  const shownX = await field('X').getByRole('button').textContent()
+  const shownY = await field('Y').getByRole('button').textContent()
+
+  // Drawing leaves the shape selected. Its size is the one drawn, with square corners.
+  await expect(field('W').getByRole('button')).toHaveText(`${drawn.width!.toFixed(1)}mm`)
+  await expect(field('H').getByRole('button')).toHaveText(`${drawn.height!.toFixed(1)}mm`)
+  await expect(field('R').getByRole('button')).toHaveText('0.0mm')
+  // Each field is named with its value, as the letter alone does not say what it is.
+  await expect(
+    page.getByRole('button', { name: `Width, ${drawn.width!.toFixed(1)}mm`, exact: true })
+  ).toBeVisible()
+  await expect(
+    page.getByRole('button', { name: 'Corner radius, 0.0mm', exact: true })
+  ).toBeVisible()
+
+  // A typed width resizes it about its center: X and Y read as before.
+  const width = Math.round(drawn.width!) + 10
+  await type('W', width)
+  await expect(field('W').getByRole('button')).toHaveText(`${width.toFixed(1)}mm`)
+  await expect(field('X').getByRole('button')).toHaveText(shownX!)
+  await expect(field('Y').getByRole('button')).toHaveText(shownY!)
+  let saved = await app.save(file)
+  let shape = saved.layoutSnapshot.shapes[0]
+  expect(shape.width, 'the typed width').toBeCloseTo(width, 3)
+  expect(shape.height, 'height untouched').toBeCloseTo(drawn.height!, 3)
+  expect(shape.x, 'center kept').toBeCloseTo(drawn.x, 3)
+  expect(shape.y, 'center kept').toBeCloseTo(drawn.y, 3)
+
+  // A corner radius past half the shorter side stops there.
+  await type('R', 1000)
+  const half = Math.min(width, drawn.height!) / 2
+  await expect(field('R').getByRole('button')).toHaveText(`${half.toFixed(1)}mm`)
+  saved = await app.save(file)
+  expect(saved.layoutSnapshot.shapes[0].cornerRadius, 'radius clamped').toBeCloseTo(half, 3)
+
+  // Each edit is one step, named in History.
+  await page.getByRole('button', { name: 'History', exact: true }).click()
+  await expect(history).toHaveText([
+    'Change Rectangle 1',
+    'Resize Rectangle 1',
+    'Add Rectangle 1',
+    'Start'
+  ])
+  await app.menu('Edit', /^Undo/)
+  saved = await app.save(file)
+  shape = saved.layoutSnapshot.shapes[0]
+  expect(shape.cornerRadius ?? 0, 'undo takes back the radius').toBe(0)
+  expect(shape.width, 'and only the radius').toBeCloseTo(width, 3)
+  await app.menu('Edit', /^Undo/)
+  saved = await app.save(file)
+  expect(saved.layoutSnapshot.shapes[0].width, 'undo takes back the width').toBeCloseTo(
+    drawn.width!,
+    3
+  )
+
+  // An ellipse with equal sides is a circle, sized by its diameter.
+  await app.selectTool('Ellipse')
+  await app.drag({ x: 900, y: 300 }, { x: 960, y: 360 })
+  await app.expectShapeCount(2)
+  await expect(field('Ø')).toHaveCount(1)
+  await type('Ø', 30)
+  saved = await app.save(file)
+  const circle = saved.layoutSnapshot.shapes.find((s) => s.type === 'circle')!
+  expect(circle.radiusX, 'the typed diameter').toBeCloseTo(15, 3)
+  expect(circle.radiusY).toBeCloseTo(15, 3)
+
+  // An ellipse typed to equal sides stays an ellipse in the sidebar while it is selected.
+  await app.selectTool('Ellipse')
+  await app.drag({ x: 900, y: 440 }, { x: 980, y: 480 })
+  await app.expectShapeCount(3)
+  await expect(field('W')).toHaveCount(1)
+  await type('W', 20)
+  await type('H', 20)
+  await expect(field('W')).toHaveCount(1)
+  await expect(field('H')).toHaveCount(1)
+  await expect(field('Ø')).toHaveCount(0)
+  await type('W', 30)
+  saved = await app.save(file)
+  const oval = saved.layoutSnapshot.shapes.find((s) => s.type === 'circle' && s.id !== circle.id)!
+  expect(oval.radiusX, 'it can still be made an ellipse again').toBeCloseTo(15, 3)
+  expect(oval.radiusY).toBeCloseTo(10, 3)
+
+  expect(app.errors).toEqual([])
+})
+
 test('a pocket position reads on the canvas or in its bin', async () => {
   app = await StudioApp.launch()
   const { page } = app
@@ -413,6 +518,116 @@ test('a pocket position reads on the canvas or in its bin', async () => {
   saved = await app.save(file)
   expect(pocket(saved).groupId, 'left the bin').toBeNull()
   expect(pocket(saved).x, 'stored on the canvas').toBeCloseTo(outside, 3)
+
+  expect(app.errors).toEqual([])
+})
+
+test('a pocket position reads at the point chosen for it', async () => {
+  app = await StudioApp.launch()
+  const { page } = app
+  const file = join(app.dir, 'reference.gfstudio')
+  const field = (label: 'X' | 'Y'): ReturnType<typeof page.locator> =>
+    page
+      .locator('aside')
+      .locator(`xpath=.//span[normalize-space(.)="${label}"]/following-sibling::div[1]`)
+  const type = async (label: 'X' | 'Y', value: number): Promise<void> => {
+    await field(label).getByRole('button').click()
+    await field(label).locator('input').fill(String(value))
+    await field(label).locator('input').press('Enter')
+  }
+  const point = (name: string): ReturnType<typeof page.getByRole> =>
+    page
+      .getByRole('radiogroup', { name: 'Reference point' })
+      .getByRole('radio', { name, exact: true })
+  const fixed = (n: number): string => n.toFixed(1).replace(/^-(0\.0)$/, '$1')
+
+  await page.getByRole('button', { name: 'New project' }).click()
+  await page.getByRole('button', { name: '2×2', exact: true }).first().click()
+  await app.expectBinCount(1)
+
+  // A loose rectangle, which also calibrates world→screen. It is on the canvas, Y up.
+  const looseFrom = { x: 820, y: 180 }
+  const looseTo = { x: 880, y: 230 }
+  await app.selectTool('Rectangle')
+  await app.drag(looseFrom, looseTo)
+  await app.expectShapeCount(1)
+  let saved = await app.save(file)
+  const loose = saved.layoutSnapshot.shapes[0]
+  const toScreen = mappingFromDrawnRect(loose, looseFrom, looseTo)
+  const w = loose.width!
+  const h = loose.height!
+
+  // The center is the default.
+  await expect(point('Center')).toBeChecked()
+  await expect(field('X').getByRole('button')).toHaveText(fixed(loose.x))
+  await expect(field('Y').getByRole('button')).toHaveText(fixed(-loose.y))
+
+  // The arrow keys move through the points as a grid: down a row, right a column. Space picks.
+  await point('Center').focus()
+  await page.keyboard.press('ArrowDown')
+  await expect(point('Bottom')).toBeFocused()
+  await page.keyboard.press('ArrowRight')
+  await expect(point('Bottom right')).toBeFocused()
+  await page.keyboard.press('ArrowRight')
+  await expect(point('Bottom right'), 'a row ends at its last point').toBeFocused()
+  await page.keyboard.press('ArrowUp')
+  await page.keyboard.press('ArrowUp')
+  await expect(point('Top right')).toBeFocused()
+  await page.keyboard.press('Space')
+  await expect(point('Top right')).toBeChecked()
+  // An arrow with a modifier is a shortcut, not a move through the points.
+  await page.keyboard.press('ControlOrMeta+Shift+ArrowLeft')
+  await expect(point('Top right')).toBeFocused()
+  await page.keyboard.press('Shift+ArrowDown')
+  await expect(point('Top right')).toBeFocused()
+
+  // The top-left corner: half the width left, half the height up.
+  await point('Top left').click()
+  await expect(field('X').getByRole('button')).toHaveText(fixed(loose.x - w / 2))
+  await expect(field('Y').getByRole('button')).toHaveText(fixed(-loose.y + h / 2))
+
+  // A typed X puts that corner there.
+  const x = Math.round(loose.x - w / 2) + 5
+  await type('X', x)
+  await expect(field('X').getByRole('button')).toHaveText(fixed(x))
+  saved = await app.save(file)
+  expect(saved.layoutSnapshot.shapes[0].x, 'the corner is at the typed X').toBeCloseTo(x + w / 2, 3)
+  expect(saved.layoutSnapshot.shapes[0].y, 'Y untouched').toBeCloseTo(loose.y, 3)
+
+  // A pocket in the bin, measured from the bin's corner, at its bottom-right corner.
+  const bin = saved.layoutSnapshot.groups[0]
+  await app.selectTool('Rectangle')
+  await app.drag(
+    toScreen({ x: bin.x + bin.width * 0.2, y: bin.y - bin.height * 0.7 }),
+    toScreen({ x: bin.x + bin.width * 0.4, y: bin.y - bin.height * 0.5 })
+  )
+  await app.expectShapeCount(2)
+  saved = await app.save(file)
+  const pocket = saved.layoutSnapshot.shapes.find((s) => s.id !== loose.id)!
+  expect(pocket.groupId).toBe(bin.id)
+  await page
+    .getByRole('radiogroup', { name: 'Relative to' })
+    .getByRole('radio', { name: 'Bin' })
+    .click()
+  // The choice of point is kept from one pocket to the next.
+  await expect(point('Top left')).toBeChecked()
+  await point('Bottom right').click()
+  const right = pocket.x + pocket.width! / 2 + bin.width / 2
+  const bottom = bin.height / 2 - (pocket.y + pocket.height! / 2)
+  await expect(field('X').getByRole('button')).toHaveText(fixed(right))
+  await expect(field('Y').getByRole('button')).toHaveText(fixed(bottom))
+
+  // A typed Y puts the bottom edge there.
+  const y = Math.round(bottom) + 3
+  await type('Y', y)
+  await expect(field('Y').getByRole('button')).toHaveText(fixed(y))
+  saved = await app.save(file)
+  const moved = saved.layoutSnapshot.shapes.find((s) => s.id === pocket.id)!
+  expect(moved.y + pocket.height! / 2, 'the bottom edge is at the typed Y').toBeCloseTo(
+    bin.height / 2 - y,
+    3
+  )
+  expect(moved.x, 'X untouched').toBeCloseTo(pocket.x, 3)
 
   expect(app.errors).toEqual([])
 })

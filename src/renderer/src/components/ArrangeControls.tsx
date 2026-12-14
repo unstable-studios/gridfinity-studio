@@ -10,11 +10,14 @@ import { MOD_KEY } from '@/lib/platform'
 export default function ArrangeControls({
   engine,
   selectedIds,
-  target
+  target,
+  tolerance
 }: {
   engine: LayoutEngine
   selectedIds: string[]
   target: ArrangeTarget
+  /** The project's tolerance, as `target` was measured with. */
+  tolerance: number
 }): React.JSX.Element {
   const offered = arrangeCommands(target).filter((c) => c.offered)
   const align = offered.filter((c) => c.action.type === 'align')
@@ -37,7 +40,7 @@ export default function ArrangeControls({
         aria-describedby={command.disabledReason ? reasonId : undefined}
         title={command.disabledReason ?? `${command.label} (${shortcut})`}
         onClick={() => {
-          if (enabled) runArrangeCommand(engine, selectedIds, command.id)
+          if (enabled) runArrangeCommand(engine, selectedIds, command.id, tolerance)
         }}
       >
         <command.icon aria-hidden />

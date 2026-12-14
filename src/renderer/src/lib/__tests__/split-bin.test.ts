@@ -1,0 +1,224 @@
+/**
+ * @vitest-environment jsdom
+ *
+ * Splitting a bin too big for the bed: where the cuts go, and what happens to its pockets,
+ * through the real canvas engine.
+ */
+import 'vitest-canvas-mock'
+
+globalThis.ResizeObserver = class ResizeObserver {
+  // eslint-disable-next-line @typescript-eslint/no-empty-function
+  observe(): void {}
+  // eslint-disable-next-line @typescript-eslint/no-empty-function
+  unobserve(): void {}
+  // eslint-disable-next-line @typescript-eslint/no-empty-function
+  disconnect(): void {}
+}
+
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { KonvaEngine } from '@/layout-engine/konva-engine'
+import { isBinGroup } from '@/layout-engine/types'
+import { addBin } from '../new-bin'
+import { autoCuts, clipToBox, pieceNames, splitBin } from '../split-bin'
+import { MAX_NAME_LENGTH } from '../item-name'
+import { DEFAULT_NEW_BIN } from '../../../../shared/types/project'
+
+const U = 42
+const GRID = { baseUnit: U, tolerance: 0.25 }
+
+describe('autoCuts', () => {
+  it('cuts into the fewest even pieces that fit', () => {
+    // 256 mm takes 6 units (251.5 mm); 10 units need two pieces of 5.
+    expect(autoCuts({ widthUnits: 10, depthUnits: 4 }, GRID, { width: 256, depth: 256 })).toEqual({
+      x: [5],
+      y: []
+    })
+    // 7 units over a 6-unit bed: 4 and 3.
+    expect(autoCuts({ widthUnits: 7, depthUnits: 7 }, GRID, { width: 256, depth: 256 })).toEqual({
+      x: [4],
+      y: [4]
+    })
+  })
+
+  it('turns the pieces when that needs fewer', () => {
+    // A 250 × 130 bed takes 5 × 3 units; a 3 × 10 bin fits in 2 pieces turned, 4 square.
+    expect(autoCuts({ widthUnits: 3, depthUnits: 10 }, GRID, { width: 250, depth: 130 })).toEqual({
+      x: [],
+      y: [5]
+    })
+  })
+
+  it('gives none when not even one unit fits', () => {
+    expect(autoCuts({ widthUnits: 3, depthUnits: 3 }, GRID, { width: 30, depth: 300 })).toBeNull()
+  })
+})
+
+describe('clipToBox', () => {
+  it('keeps the part of a square inside the box', () => {
+    const square = [
+      { x: 0, y: 0 },
+      { x: 10, y: 0 },
+      { x: 10, y: 10 },
+      { x: 0, y: 10 }
+    ]
+    const part = clipToBox(square, { left: 5, right: 20, top: -5, bottom: 20 })
+    expect(Math.min(...part.map((p) => p.x))).toBeCloseTo(5)
+    expect(Math.max(...part.map((p) => p.x))).toBeCloseTo(10)
+  })
+})
+
+describe('splitBin', () => {
+  let engine: KonvaEngine
+  let container: HTMLDivElement
+
+  beforeEach(() => {
+    container = document.createElement('div')
+    Object.defineProperty(container, 'clientWidth', { value: 800, configurable: true })
+    Object.defineProperty(container, 'clientHeight', { value: 600, configurable: true })
+    document.body.appendChild(container)
+    engine = new KonvaEngine()
+    engine.mount(container)
+  })
+
+  afterEach(() => {
+    engine.dispose()
+    container.remove()
+  })
+
+  it('cuts a pocket that crosses a cut and keeps one that does not', () => {
+    const binId = addBin(engine, { x: 0, y: 0, widthUnits: 4, depthUnits: 2 }, U, DEFAULT_NEW_BIN)
+    const bin = engine.getGroup(binId)!
+    const center = { x: bin.x + bin.width / 2, y: bin.y - bin.height / 2 }
+    const style = { fill: '#000', stroke: '#000', strokeWidth: 1, rotation: 0, groupId: null }
+    // Across the middle of the bin, where the cut goes.
+    engine.addShape({
+      id: 'across',
+      type: 'rect',
+      x: center.x,
+      y: center.y,
+      width: 40,
+      height: 20,
+      ...style
+    })
+    engine.addToGroup('across', binId)
+    // Well inside the left half.
+    engine.addShape({
+      id: 'left',
+      type: 'rect',
+      x: bin.x + 20,
+      y: center.y,
+      width: 10,
+      height: 10,
+      ...style
+    })
+    engine.addToGroup('left', binId)
+
+    const ids = splitBin(engine, binId, { x: [2], y: [] }, U)
+
+    expect(ids).toHaveLength(2)
+    expect(engine.getGroup(binId)).toBeUndefined()
+    const pieces = ids.map((id) => engine.getGroup(id)!)
+    expect(pieces.every((p) => isBinGroup(p) && p.metadata.widthUnits === 2)).toBe(true)
+    expect(pieces[0].x).toBeCloseTo(bin.x)
+    expect(pieces[1].x).toBeCloseTo(bin.x + 2 * U)
+
+    const shapes = engine.getAllShapes()
+    expect(shapes.find((s) => s.id === 'left')?.groupId).toBe(ids[0])
+    const parts = shapes.filter((s) => s.id !== 'left')
+    expect(parts).toHaveLength(2)
+    expect(parts.map((s) => s.groupId).sort()).toEqual([...ids].sort())
+    for (const part of parts) {
+      expect(part.type).toBe('rect')
+      if (part.type === 'rect') expect(part.width).toBeCloseTo(20)
+    }
+  })
+
+  it('keeps what hangs over the outer edge, and cuts a rounded rect with its rounded corners', () => {
+    const binId = addBin(engine, { x: 0, y: 0, widthUnits: 2, depthUnits: 1 }, U, DEFAULT_NEW_BIN)
+    const bin = engine.getGroup(binId)!
+    const center = { x: bin.x + bin.width / 2, y: bin.y - bin.height / 2 }
+    // 100 mm wide across the 84 mm bin: 8 mm past each outer edge, and across the cut.
+    engine.addShape({
+      id: 'long',
+      type: 'rect',
+      x: center.x,
+      y: center.y,
+      width: 100,
+      height: 20,
+      cornerRadius: 3,
+      fill: '#000',
+      stroke: '#000',
+      strokeWidth: 1,
+      rotation: 0,
+      groupId: null
+    })
+    engine.addToGroup('long', binId)
+
+    splitBin(engine, binId, { x: [1], y: [] }, U)
+
+    const parts = engine.getAllShapes()
+    expect(parts).toHaveLength(2)
+    const widths = parts.map((part) => {
+      const b = engine.getShapeBounds(part.id)!
+      return b.maxX - b.minX
+    })
+    expect(widths[0]).toBeCloseTo(50, 6)
+    expect(widths[1]).toBeCloseTo(50, 6)
+    // A rect's corners are all alike, so a part with a square seam is drawn as its outline.
+    expect(parts.every((part) => part.type === 'polygon')).toBe(true)
+    for (const part of parts) {
+      if (part.type !== 'polygon') continue
+      const xs = part.points.map((p) => p.x)
+      // How far apart the points on each end of the part are, top to bottom.
+      const spans = [Math.min(...xs), Math.max(...xs)].map((end) => {
+        const ys = part.points.filter((p) => Math.abs(p.x - end) < 1e-6).map((p) => p.y)
+        return Math.max(...ys) - Math.min(...ys)
+      })
+      // Square at the seam: its corners the full 20 mm apart. Rounded at the outer end: the
+      // straight part of that edge is shorter by the two radii.
+      expect(Math.max(...spans)).toBeCloseTo(20, 6)
+      expect(Math.min(...spans)).toBeCloseTo(20 - 2 * 3, 6)
+    }
+  })
+
+  it('names the pieces afresh when a piece is split again', () => {
+    const none = new Set<string>()
+    expect(pieceNames('Bin 1', 2, none)).toEqual(['Bin 1 (1 of 2)', 'Bin 1 (2 of 2)'])
+    expect(pieceNames('Bin 1 (2 of 2)', 3, none)[0]).toBe('Bin 1 (1 of 3)')
+    const long = 'x'.repeat(MAX_NAME_LENGTH)
+    const named = pieceNames(long, 12, none)[9]
+    expect(Array.from(named)).toHaveLength(MAX_NAME_LENGTH)
+    expect(named.endsWith(' (10 of 12)')).toBe(true)
+  })
+
+  it('never names a piece the same as another bin', () => {
+    // Bin 1 was split in two; its first piece is split in two again.
+    const taken = new Set(['Bin 1 (2 of 2)'])
+    expect(pieceNames('Bin 1 (1 of 2)', 2, taken)).toEqual(['Bin 1b (1 of 2)', 'Bin 1b (2 of 2)'])
+    taken.add('Bin 1b (1 of 2)')
+    expect(pieceNames('Bin 1 (1 of 2)', 2, taken)[0]).toBe('Bin 1c (1 of 2)')
+    // A piece of the second set is named from Bin 1, not "Bin 1bb".
+    expect(pieceNames('Bin 1b (2 of 2)', 2, taken)[0]).toBe('Bin 1c (1 of 2)')
+    // A letter the bin was named with stays when no pieces of the name without it are about.
+    expect(pieceNames('Drawer 2b (1 of 2)', 2, new Set(['Drawer 2b (2 of 2)']))[0]).toBe(
+      'Drawer 2b 2 (1 of 2)'
+    )
+    expect(pieceNames('Drawer 2b (1 of 2)', 2, new Set(['Drawer 3 (1 of 2)']))[0]).toBe(
+      'Drawer 2b (1 of 2)'
+    )
+    expect(pieceNames('Screws (1 of 2)', 2, new Set(['Screws (2 of 2)']))).toEqual([
+      'Screws 2 (1 of 2)',
+      'Screws 2 (2 of 2)'
+    ])
+    const long = 'x'.repeat(MAX_NAME_LENGTH)
+    const first = pieceNames(long, 2, new Set(pieceNames(long, 2, new Set())))
+    expect(first.every((n) => Array.from(n).length <= MAX_NAME_LENGTH)).toBe(true)
+    expect(first[0].endsWith('x 2 (1 of 2)')).toBe(true)
+  })
+
+  it('leaves a bin with no cuts alone', () => {
+    const binId = addBin(engine, { x: 0, y: 0, widthUnits: 2, depthUnits: 2 }, U, DEFAULT_NEW_BIN)
+    expect(splitBin(engine, binId, { x: [], y: [] }, U)).toEqual([])
+    expect(engine.getGroup(binId)).toBeDefined()
+  })
+})

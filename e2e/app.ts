@@ -13,6 +13,7 @@ export interface SavedShape {
   height?: number
   radiusX?: number
   radiusY?: number
+  cornerRadius?: number
   groupId: string | null
   metadata?: { name?: string; pocket?: { depth?: number | null; clearance?: number } }
 }
@@ -24,10 +25,12 @@ export interface SavedGroup {
   width: number
   height: number
   childIds: string[]
+  metadata?: { hasLip?: boolean; widthUnits?: number; depthUnits?: number }
 }
 
 export interface SavedProject {
   layoutSnapshot: { shapes: SavedShape[]; groups: SavedGroup[] }
+  gridfinity?: { tolerance: number }
 }
 
 export interface Point {

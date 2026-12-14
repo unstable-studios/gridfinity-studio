@@ -117,7 +117,7 @@ function MenuItems({
   const hasSelection = target.kind !== 'none'
   const arrange =
     engine && (target.kind === 'shapes' || target.kind === 'bin')
-      ? arrangeTarget(engine, selectedIds)
+      ? arrangeTarget(engine, selectedIds, gridfinity.tolerance)
       : null
   const arrangeOffered = arrangeCommands(arrange).filter((c) => c.offered)
 
@@ -328,7 +328,9 @@ function MenuItems({
                 )}
                 <ContextMenuItem
                   disabled={!canRun(command)}
-                  onSelect={() => runArrangeCommand(engine, selectedIds, command.id)}
+                  onSelect={() =>
+                    runArrangeCommand(engine, selectedIds, command.id, gridfinity.tolerance)
+                  }
                 >
                   <command.icon aria-hidden />
                   {command.label}

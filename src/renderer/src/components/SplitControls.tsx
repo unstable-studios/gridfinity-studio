@@ -1,0 +1,198 @@
+import { useEffect, useRef } from 'react'
+import { Button } from '@unstable-studios/ui'
+import { NumericInput } from '@/components/ui/numeric-input'
+import type { LayoutEngine } from '@/layout-engine'
+import type { BinMetadata, LayoutGroup } from '@/layout-engine/types'
+import { useSplitMode } from '@/hooks/useSplitMode'
+import { TOO_BIG_TEXT, binTooBig } from '@/lib/print-bed'
+import type { PrintBed } from '@/lib/print-bed'
+import { autoCuts, splitBin } from '@/lib/split-bin'
+import { addCut, cutPieces, moveCut, removeCut, validCuts } from '@/lib/split-cuts'
+import type { CutAxis } from '@/lib/split-cuts'
+import type { GridfinityConfig } from '../../../shared/types/project'
+
+const AXIS_NAME: Record<CutAxis, string> = { x: 'Vertical', y: 'Horizontal' }
+
+/** The name of cut `index` on `axis`, counted from 1: "Vertical cut 1". */
+const cutName = (axis: CutAxis, index: number): string => `${AXIS_NAME[axis]} cut ${index + 1}`
+
+/**
+ * Splitting a bin too big for the print bed: at once, along the cuts that give the fewest
+ * pieces that fit, or along cuts placed by hand, starting from those.
+ *
+ * The buttons are stacked full width: the sidebar's columns are too narrow for two labels
+ * like "Add horizontal cut" side by side.
+ */
+export function SplitControls({
+  engine,
+  bin,
+  gridfinity,
+  bed
+}: {
+  engine: LayoutEngine
+  bin: LayoutGroup & { metadata: BinMetadata }
+  gridfinity: GridfinityConfig
+  bed: PrintBed
+}): React.JSX.Element | null {
+  const placingFor = useSplitMode((s) => s.binId)
+  const placed = useSplitMode((s) => s.cuts)
+  const start = useSplitMode((s) => s.start)
+  const setCuts = useSplitMode((s) => s.setCuts)
+  const stop = useSplitMode((s) => s.stop)
+  const rootRef = useRef<HTMLDivElement>(null)
+  // Where focus goes once the change just made has rendered, as a selector inside the
+  // controls: the control that was clicked may be gone or disabled by then.
+  const focusNext = useRef<string | null>(null)
+
+  useEffect(() => {
+    const target = focusNext.current
+    if (!target) return
+    focusNext.current = null
+    rootRef.current?.querySelector<HTMLElement>(target)?.focus()
+  })
+
+  const units = { widthUnits: bin.metadata.widthUnits, depthUnits: bin.metadata.depthUnits }
+  const split = (cuts: { x: number[]; y: number[] }): void => {
+    stop()
+    const ids = splitBin(engine, bin.id, cuts, gridfinity.baseUnit)
+    if (ids.length > 0) engine.select(ids)
+  }
+
+  if (placingFor !== bin.id) {
+    const auto = autoCuts(bin.metadata, gridfinity, bed)
+    if (!auto) return null
+    const pieces = (auto.x.length + 1) * (auto.y.length + 1)
+    return (
+      <div ref={rootRef} className="grid grid-cols-1 gap-1">
+        <Button size="sm" variant="outline" className="w-full text-xs" onClick={() => split(auto)}>
+          Split into {pieces} pieces that fit
+        </Button>
+        <Button
+          size="sm"
+          variant="outline"
+          className="w-full text-xs"
+          data-focus="place"
+          onClick={() => {
+            focusNext.current = '[data-focus="heading"]'
+            start(bin.id, auto)
+          }}
+        >
+          Place cuts
+        </Button>
+      </div>
+    )
+  }
+
+  const cuts = validCuts(placed, units)
+  const pieces = cutPieces(cuts, units)
+  const tooBig = pieces.filter((piece) => binTooBig(piece, gridfinity, bed)).length
+  const rows = [
+    ...cuts.x.map((c, i) => ({ axis: 'x' as const, c, i })),
+    ...cuts.y.map((c, i) => ({ axis: 'y' as const, c, i }))
+  ]
+
+  const remove = (axis: CutAxis, index: number, row: number): void => {
+    // The next cut's Remove takes focus, or the one before it, or Add when none are left.
+    const left = rows.length - 1
+    focusNext.current =
+      left > 0 ? `[data-remove="${Math.min(row, left - 1)}"]` : '[data-focus="add-x"]'
+    setCuts(removeCut(cuts, axis, index))
+  }
+  const add = (axis: CutAxis, next: { x: number[]; y: number[] }): void => {
+    // The new cut's field takes focus, so it can be typed at once.
+    const added = next[axis].findIndex((c, i) => c !== cuts[axis][i])
+    const row = axis === 'x' ? added : next.x.length + added
+    focusNext.current = `[data-row="${row}"] button`
+    setCuts(next)
+  }
+  const withVertical = addCut(cuts, units, 'x')
+  const withHorizontal = addCut(cuts, units, 'y')
+
+  return (
+    <div ref={rootRef} className="space-y-1" role="group" aria-labelledby="split-cuts-heading">
+      <div id="split-cuts-heading" data-focus="heading" tabIndex={-1} className="outline-none">
+        Cuts
+      </div>
+      <div className="text-zinc-500">In grid units from the bin&rsquo;s lower-left corner</div>
+      {rows.map(({ axis, c, i }, row) => (
+        <div
+          key={`${axis}-${i}`}
+          data-row={row}
+          className="flex items-center justify-between gap-1"
+        >
+          <NumericInput
+            label={axis === 'x' ? 'X' : 'Y'}
+            ariaLabel={cutName(axis, i)}
+            value={c}
+            suffix="u"
+            step={1}
+            precision={0}
+            min={1}
+            max={(axis === 'x' ? units.widthUnits : units.depthUnits) - 1}
+            onChange={(v) => setCuts(moveCut(cuts, units, axis, i, v))}
+          />
+          <Button
+            size="sm"
+            variant="ghost"
+            className="h-6 px-2 text-xs"
+            data-remove={row}
+            aria-label={`Remove ${cutName(axis, i).toLowerCase()}`}
+            onClick={() => remove(axis, i, row)}
+          >
+            Remove
+          </Button>
+        </div>
+      ))}
+      <div className="grid grid-cols-1 gap-1">
+        <Button
+          size="sm"
+          variant="outline"
+          className="w-full text-xs"
+          data-focus="add-x"
+          disabled={!withVertical}
+          onClick={() => withVertical && add('x', withVertical)}
+        >
+          Add vertical cut
+        </Button>
+        <Button
+          size="sm"
+          variant="outline"
+          className="w-full text-xs"
+          disabled={!withHorizontal}
+          onClick={() => withHorizontal && add('y', withHorizontal)}
+        >
+          Add horizontal cut
+        </Button>
+      </div>
+      {tooBig > 0 && (
+        <div className="flex items-start gap-1 text-amber-700 dark:text-amber-400 text-[10px] leading-tight">
+          <span aria-hidden="true">⚠</span>
+          <span>
+            {tooBig === 1 ? '1 piece is' : `${tooBig} pieces are`} {TOO_BIG_TEXT}.
+          </span>
+        </div>
+      )}
+      <div className="grid grid-cols-1 gap-1">
+        <Button
+          size="sm"
+          className="w-full text-xs"
+          disabled={rows.length === 0}
+          onClick={() => split(cuts)}
+        >
+          {rows.length === 0 ? 'Add a cut to split' : `Split into ${pieces.length} pieces`}
+        </Button>
+        <Button
+          size="sm"
+          variant="outline"
+          className="w-full text-xs"
+          onClick={() => {
+            focusNext.current = '[data-focus="place"]'
+            stop()
+          }}
+        >
+          Cancel
+        </Button>
+      </div>
+    </div>
+  )
+}

@@ -1,5 +1,25 @@
 # Changelog
 
+## [1.30.0](https://github.com/unstable-studios/gridfinity-studio/compare/v1.29.1...v1.30.0) (2026-12-14)
+
+
+### Features
+
+* **ui:** choose which point of a pocket its position refers to ([#634](https://github.com/unstable-studios/gridfinity-studio/issues/634)) ([9dd3eef](https://github.com/unstable-studios/gridfinity-studio/commit/9dd3eef258917f0112bc43e5ac504b8aa5ec73ca))
+* **ui:** edit a pocket's size and corner radius in the sidebar ([#633](https://github.com/unstable-studios/gridfinity-studio/issues/633)) ([5cd4004](https://github.com/unstable-studios/gridfinity-studio/commit/5cd4004c993f34d0d6c1ea325f51ebf385123e2c))
+* **ui:** place a bin's split cuts by hand ([#638](https://github.com/unstable-studios/gridfinity-studio/issues/638)) ([65831ca](https://github.com/unstable-studios/gridfinity-studio/commit/65831ca0428291d87cdbeb5145ae82d360e91b90))
+* **ui:** split a bin too big for the print bed into pieces that fit ([#617](https://github.com/unstable-studios/gridfinity-studio/issues/617)) ([48cb4a2](https://github.com/unstable-studios/gridfinity-studio/commit/48cb4a2a15513784f55696880a1caedeebbc26c1))
+
+
+### Bug Fixes
+
+* **ui:** keep distributed pockets clear of the bin's wall and lip ([#620](https://github.com/unstable-studios/gridfinity-studio/issues/620)) ([9726d2e](https://github.com/unstable-studios/gridfinity-studio/commit/9726d2ea663bfe73499745fcaeda0744941dcfd4))
+
+
+### Documentation
+
+* add linear pattern design spec ([#619](https://github.com/unstable-studios/gridfinity-studio/issues/619)) ([ba24f13](https://github.com/unstable-studios/gridfinity-studio/commit/ba24f134a648845b43ca5f10310ac072923feea0))
+
 ## [1.29.1](https://github.com/unstable-studios/gridfinity-studio/compare/v1.29.0...v1.29.1) (2026-12-09)
 
 

@@ -1,6 +1,7 @@
 import { join } from 'node:path'
 import { expect, test } from '@playwright/test'
-import { StudioApp } from './app'
+import { StudioApp, mappingFromDrawnRect } from './app'
+import type { Point } from './app'
 
 let app: StudioApp
 
@@ -247,6 +248,228 @@ test('a bin larger than the print bed is marked, and can still be made', async (
   await choosePrinter('Bambu Lab A1, P1, X1')
   await expect(page.getByTitle(tooBig)).toHaveCount(0)
   await expect.poll(() => canvasMatches(marked), 'the mark is gone from the canvas').toBe(false)
+
+  expect(app.errors, 'no renderer errors').toEqual([])
+})
+
+test('a bin larger than the print bed splits into pieces that fit, in one undo step', async () => {
+  app = await StudioApp.launch()
+  const { page } = app
+  const file = join(app.dir, 'split.gfstudio')
+  const tooBig = 'Larger than the print bed.'
+
+  await page.getByRole('button', { name: 'New project' }).click()
+  await page.getByRole('button', { name: '2×2', exact: true }).first().click()
+  await app.expectBinCount(1)
+
+  // Calibrate world→screen from a rectangle drawn on empty canvas.
+  const looseFrom = { x: 820, y: 180 }
+  const looseTo = { x: 880, y: 230 }
+  await app.selectTool('Rectangle')
+  await app.drag(looseFrom, looseTo)
+  await app.expectShapeCount(1)
+  let saved = await app.save(file)
+  const loose = saved.layoutSnapshot.shapes[0]
+  const toScreen = mappingFromDrawnRect(loose, looseFrom, looseTo)
+  const bin = saved.layoutSnapshot.groups[0]
+  // fx from the left, fy from the top, as fractions of the bin.
+  const inBin = (fx: number, fy: number): Point =>
+    toScreen({ x: bin.x + bin.width * fx, y: bin.y - bin.height * (1 - fy) })
+
+  // A pocket across the middle of the bin, where the cut will go.
+  await app.selectTool('Rectangle')
+  await app.drag(inBin(0.4, 0.3), inBin(0.6, 0.7))
+  await app.expectShapeCount(2)
+  saved = await app.save(file)
+  const pocket = saved.layoutSnapshot.shapes.find((s) => s.id !== loose.id)!
+  expect(pocket.groupId, 'the pocket is in the bin').toBe(bin.id)
+
+  // A 100 × 50 mm bed takes two units across and one deep, so the 2×2 bin is cut in two.
+  await app.menu('Edit', /^Preferences/)
+  await page.getByRole('tab', { name: 'Printer' }).click()
+  await page.getByRole('combobox', { name: 'Print bed' }).click()
+  await page.getByRole('option', { name: 'Custom', exact: true }).click()
+  for (const [side, mm] of [
+    ['Width', 100],
+    ['Depth', 50]
+  ] as const) {
+    const field = page
+      .getByRole('dialog')
+      .locator(`xpath=.//span[normalize-space(.)="${side}"]/following-sibling::div[1]`)
+    await field.getByRole('button').click()
+    await field.locator('input').fill(String(mm))
+    await field.locator('input').press('Enter')
+    await expect(field.getByRole('button')).toHaveText(`${mm}mm`)
+  }
+  await page.keyboard.press('Escape')
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+
+  const binRow = page.getByRole('button', { name: /^Bin 1/ })
+  await expect(binRow.getByTitle(tooBig)).toBeVisible()
+  await app.selectTool('Select')
+  await binRow.click()
+  await page.getByRole('button', { name: 'Split into 2 pieces that fit' }).click()
+
+  // Two bins where the one was, each with its part of the pocket, and none too big.
+  await app.expectBinCount(2)
+  await expect(page.getByTitle(tooBig)).toHaveCount(0)
+  saved = await app.save(file)
+  const pieces = saved.layoutSnapshot.groups
+  expect(pieces.map((g) => g.id)).not.toContain(bin.id)
+  const parts = saved.layoutSnapshot.shapes.filter((s) => s.id !== loose.id)
+  expect(parts, 'the pocket is cut in two').toHaveLength(2)
+  expect(parts.map((s) => s.groupId).sort(), 'one part in each piece').toEqual(
+    pieces.map((g) => g.id).sort()
+  )
+  expect(
+    saved.layoutSnapshot.shapes.find((s) => s.id === loose.id)?.groupId,
+    'a shape outside the bin is left alone'
+  ).toBeNull()
+
+  // One undo puts the bin and its pocket back.
+  await app.menu('Edit', /^Undo/)
+  await app.expectBinCount(1)
+  saved = await app.save(file)
+  expect(saved.layoutSnapshot.groups.map((g) => g.id)).toEqual([bin.id])
+  const restored = saved.layoutSnapshot.shapes.find((s) => s.id === pocket.id)
+  expect(restored?.groupId, 'the pocket is whole and back in the bin').toBe(bin.id)
+  expect(saved.layoutSnapshot.shapes).toHaveLength(2)
+
+  expect(app.errors, 'no renderer errors').toEqual([])
+})
+
+test('a bin larger than the print bed can be split along cuts placed by hand', async () => {
+  app = await StudioApp.launch()
+  const { page } = app
+  const file = join(app.dir, 'cuts.gfstudio')
+  const cutsPanel = page.getByRole('group', { name: 'Cuts' })
+  // A cut field's name is its cut and value: "Vertical cut 1, 2u".
+  const cutField = (name: string): ReturnType<typeof page.getByRole> =>
+    cutsPanel.getByRole('button', { name: new RegExp(`^${name}, `) })
+  const removeButtons = cutsPanel.getByRole('button', { name: /^Remove / })
+  const tooMany = (n: number): ReturnType<typeof page.getByText> =>
+    page.getByText(
+      n === 1
+        ? '1 piece is larger than the print bed.'
+        : `${n} pieces are larger than the print bed.`
+    )
+
+  await page.getByRole('button', { name: 'New project' }).click()
+  await page.getByRole('button', { name: '2×2', exact: true }).first().click()
+  await app.expectBinCount(1)
+
+  // Calibrate world→screen from a rectangle drawn on empty canvas.
+  const looseFrom = { x: 820, y: 180 }
+  const looseTo = { x: 880, y: 230 }
+  await app.selectTool('Rectangle')
+  await app.drag(looseFrom, looseTo)
+  await app.expectShapeCount(1)
+  let saved = await app.save(file)
+  const toScreen = mappingFromDrawnRect(saved.layoutSnapshot.shapes[0], looseFrom, looseTo)
+  await app.selectTool('Select')
+
+  // Four units by three, on a 100 × 50 mm bed.
+  await page.getByRole('button', { name: /^Bin 1/ }).click()
+  await page.getByRole('button', { name: '4×3', exact: true }).last().click()
+  saved = await app.save(file)
+  const bin = saved.layoutSnapshot.groups[0]
+  expect(bin.width).toBeGreaterThan(160)
+  // The default grid unit, in mm.
+  const unit = 42
+  await app.menu('Edit', /^Preferences/)
+  await page.getByRole('tab', { name: 'Printer' }).click()
+  await page.getByRole('combobox', { name: 'Print bed' }).click()
+  await page.getByRole('option', { name: 'Custom', exact: true }).click()
+  for (const [side, mm] of [
+    ['Width', 100],
+    ['Depth', 50]
+  ] as const) {
+    const bedField = page
+      .getByRole('dialog')
+      .locator(`xpath=.//span[normalize-space(.)="${side}"]/following-sibling::div[1]`)
+    await bedField.getByRole('button').click()
+    await bedField.locator('input').fill(String(mm))
+    await bedField.locator('input').press('Enter')
+    await expect(bedField.getByRole('button')).toHaveText(`${mm}mm`)
+  }
+  await page.keyboard.press('Escape')
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+
+  // Placing starts from the cuts that fit. Take them all away to start from none.
+  await page.getByRole('button', { name: /^Bin 1/ }).click()
+  await page.getByRole('button', { name: 'Place cuts', exact: true }).click()
+  await expect(cutsPanel).toBeVisible()
+  await expect(removeButtons.first()).toBeVisible()
+  while ((await removeButtons.count()) > 0) await removeButtons.first().click()
+  await expect(page.getByRole('button', { name: 'Add a cut to split', exact: true })).toBeDisabled()
+
+  // A vertical cut, added in the middle at 2 and dragged one unit right to 3.
+  await page.getByRole('button', { name: 'Add vertical cut', exact: true }).click()
+  await expect(cutField('Vertical cut 1')).toHaveText('2u')
+  await expect(cutField('Vertical cut 1')).toBeFocused()
+  const middle = bin.y - bin.height / 2
+  await app.drag(
+    toScreen({ x: bin.x + 2 * unit, y: middle }),
+    toScreen({ x: bin.x + 3 * unit, y: middle })
+  )
+  await expect(cutField('Vertical cut 1')).toHaveText('3u')
+
+  // A horizontal cut, added at 1 and typed to 2.
+  await page.getByRole('button', { name: 'Add horizontal cut', exact: true }).click()
+  await expect(cutField('Horizontal cut 1')).toHaveText('1u')
+  await cutField('Horizontal cut 1').click()
+  const typed = cutsPanel.getByRole('textbox', { name: 'Horizontal cut 1' })
+  await typed.fill('2')
+  await typed.press('Enter')
+  await expect(cutField('Horizontal cut 1')).toHaveText('2u')
+  // The 3 × 2 and 3 × 1 pieces are too wide for the bed.
+  await expect(tooMany(2)).toBeVisible()
+
+  // Nothing has changed yet: the bin is whole.
+  saved = await app.save(file)
+  expect(saved.layoutSnapshot.groups.map((g) => g.id)).toEqual([bin.id])
+
+  // Splitting is one step, named for the bin, into the pieces placed.
+  await page.getByRole('button', { name: 'Split into 4 pieces', exact: true }).click()
+  await app.expectBinCount(4)
+  await expect(cutsPanel).toHaveCount(0)
+  saved = await app.save(file)
+  const pieces = saved.layoutSnapshot.groups
+    .map((g) => ({
+      x: Math.round((g.x - bin.x) / unit),
+      y: Math.round((bin.y - g.y) / unit),
+      w: g.metadata?.widthUnits,
+      d: g.metadata?.depthUnits
+    }))
+    .sort((a, b) => a.y - b.y || a.x - b.x)
+  // In units from the bin's lower-left corner, X right and Y up.
+  expect(pieces).toEqual([
+    { x: 0, y: 0, w: 3, d: 2 },
+    { x: 3, y: 0, w: 1, d: 2 },
+    { x: 0, y: 2, w: 3, d: 1 },
+    { x: 3, y: 2, w: 1, d: 1 }
+  ])
+  await page.getByRole('button', { name: 'History', exact: true }).click()
+  await expect(
+    page.getByRole('region', { name: 'History' }).locator('ol button').first()
+  ).toHaveText('Split Bin 1')
+  await app.menu('Edit', /^Undo/)
+  await app.expectBinCount(1)
+  saved = await app.save(file)
+  expect(saved.layoutSnapshot.groups.map((g) => g.id)).toEqual([bin.id])
+
+  // Cancel and Esc leave the bin as it is.
+  await page.getByRole('button', { name: /^Bin 1/ }).click()
+  await page.getByRole('button', { name: 'Place cuts', exact: true }).click()
+  await expect(cutsPanel).toBeVisible()
+  await cutsPanel.getByRole('button', { name: 'Cancel', exact: true }).click()
+  await expect(cutsPanel).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Place cuts', exact: true })).toBeFocused()
+  await page.getByRole('button', { name: 'Place cuts', exact: true }).click()
+  await expect(cutsPanel).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(cutsPanel).toHaveCount(0)
+  await app.expectBinCount(1)
 
   expect(app.errors, 'no renderer errors').toEqual([])
 })
