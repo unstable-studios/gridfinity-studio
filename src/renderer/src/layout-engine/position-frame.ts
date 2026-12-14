@@ -136,7 +136,8 @@ export function shownPositionLimits(
 ): { min: Point; max: Point } | null {
   if (!shape.groupId || !bin || frame !== 'bin') return null
   return {
-    min: { x: offset.x, y: -offset.y },
+    // 0 − offset, not −offset: a centered point gives 0, not −0.
+    min: { x: offset.x, y: 0 - offset.y },
     max: { x: bin.width + offset.x, y: bin.height - offset.y }
   }
 }
