@@ -1,8 +1,9 @@
-import { useRef, useState } from 'react'
+import { useState } from 'react'
 import { NumericInput } from '@/components/ui/numeric-input'
 import type { LayoutEngine, LayoutShape } from '@/layout-engine'
-import { MIN_SHAPE_SIZE, maxCornerRadius, shapeSize, sizeFields, sizePatch } from '@/lib/shape-size'
-import type { SizeEdit } from '@/lib/shape-size'
+import { MIN_SHAPE_SIZE, maxCornerRadius, shapeSize } from '@/lib/shape-size'
+import { sizeAdjuster, staysEllipse } from '@/lib/size-adjuster'
+import type { SizeKey } from '@/lib/size-adjuster'
 
 /**
  * A pocket's size: W and H and a corner radius for a rectangle, a diameter for a circle, W
@@ -16,44 +17,19 @@ export function ShapeSizeFields({
   shape: LayoutShape
   engine: LayoutEngine
 }): React.JSX.Element | null {
-  // Each step of an adjustment is shown live. It is recorded once, when it ends, so it is a
-  // single undo step.
-  const adjustingRef = useRef<{ id: string; before: string; cornerRadius?: number } | null>(null)
-  // Whether this is an ellipse is decided when it is selected (the fields are keyed by shape),
-  // so typing W equal to H does not swap the W and H fields for a diameter mid-edit.
-  const [asEllipse] = useState(() => shapeSize(shape)?.kind === 'ellipse')
+  const [adjuster] = useState(() => sizeAdjuster(engine))
+  // Whether this is an ellipse is decided for the selection (the fields are keyed by shape):
+  // once it has been one, typing W equal to H does not swap W and H for a diameter mid-edit.
+  const [asEllipse, setAsEllipse] = useState(() => staysEllipse(false, shape))
+  if (!asEllipse && staysEllipse(false, shape)) setAsEllipse(true)
   const size = shapeSize(shape, asEllipse)
   if (!size) return null
-
-  const adjust = (edit: SizeEdit): void => {
-    const current = engine.getShape(shape.id)
-    if (!current) return
-    adjustingRef.current ??= {
-      id: current.id,
-      before: JSON.stringify(sizeFields(current)),
-      cornerRadius: current.type === 'rect' ? current.cornerRadius : undefined
-    }
-    const startRadius = 'cornerRadius' in edit ? undefined : adjustingRef.current.cornerRadius
-    const patch = sizePatch(current, edit, startRadius)
-    if (!patch) return
-    engine.updateShape(current.id, patch, { transient: true })
-  }
-  const commit = (): void => {
-    const start = adjustingRef.current
-    adjustingRef.current = null
-    const current = start && engine.getShape(start.id)
-    if (!start || !current) return
-    const fields = sizeFields(current)
-    // Ending where it began is not a change.
-    if (JSON.stringify(fields) === start.before) return
-    engine.updateShape(current.id, fields)
-  }
 
   const field = (
     label: string,
     name: string,
+    key: SizeKey,
     value: number,
-    edit: (v: number) => SizeEdit,
     range: { min: number; max?: number } = { min: MIN_SHAPE_SIZE }
   ): React.JSX.Element => (
     <NumericInput
@@ -66,22 +42,22 @@ export function ShapeSizeFields({
       precision={1}
       min={range.min}
       max={range.max}
-      onChange={(v) => adjust(edit(v))}
-      onCommit={commit}
+      onChange={(v) => adjuster.adjust(shape.id, key, v)}
+      onCommit={() => adjuster.commit(key)}
     />
   )
 
   if (size.kind === 'circle') {
-    return field('Ø', 'Diameter', size.diameter, (diameter) => ({ diameter }))
+    return field('Ø', 'Diameter', 'diameter', size.diameter)
   }
   return (
     <div className="space-y-1">
       <div className="grid grid-cols-2 gap-1">
-        {field('W', 'Width', size.width, (width) => ({ width }))}
-        {field('H', 'Height', size.height, (height) => ({ height }))}
+        {field('W', 'Width', 'width', size.width)}
+        {field('H', 'Height', 'height', size.height)}
       </div>
       {size.kind === 'rect' &&
-        field('R', 'Corner radius', size.cornerRadius, (cornerRadius) => ({ cornerRadius }), {
+        field('R', 'Corner radius', 'cornerRadius', size.cornerRadius, {
           min: 0,
           max: maxCornerRadius(size)
         })}
