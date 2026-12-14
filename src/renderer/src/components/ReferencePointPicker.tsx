@@ -14,7 +14,18 @@ const POINT_NAMES: Record<ReferencePoint, string> = {
   'bottom-right': 'Bottom right'
 }
 
-/** Nine points of a box, laid out as the box: which one a shape's X and Y are. */
+/** How far each arrow key moves through the points, laid out three to a row. */
+const ARROW_STEPS: Record<string, number> = {
+  ArrowLeft: -1,
+  ArrowRight: 1,
+  ArrowUp: -3,
+  ArrowDown: 3
+}
+
+/**
+ * Nine points of a box, laid out as the box: which one a shape's X and Y are. The arrow keys
+ * move through them as a grid, a row at a time up and down; Space or Enter picks one.
+ */
 export function ReferencePointPicker({
   value,
   onChange
@@ -28,6 +39,22 @@ export function ReferencePointPicker({
       aria-label="Reference point"
       className="grid w-fit shrink-0 grid-cols-3 gap-0.5 rounded-md p-0.5"
       value={value}
+      // Radix moves through the items in a line; up and down move a row here instead.
+      onKeyDownCapture={(e) => {
+        const step = ARROW_STEPS[e.key]
+        const items = Array.from(
+          e.currentTarget.querySelectorAll<HTMLButtonElement>('[data-point]')
+        )
+        const from = items.indexOf(e.target as HTMLButtonElement)
+        if (step === undefined || from === -1) return
+        const to = from + step
+        // A step off the grid, or past the end of a row, goes nowhere.
+        const offRow = Math.abs(step) === 1 && Math.floor(to / 3) !== Math.floor(from / 3)
+        e.preventDefault()
+        e.stopPropagation()
+        if (to < 0 || to >= items.length || offRow) return
+        items[to].focus()
+      }}
       onValueChange={(next) => {
         if (next) onChange(next as ReferencePoint)
       }}
@@ -36,9 +63,10 @@ export function ReferencePointPicker({
         <ToggleGroupItem
           key={point}
           value={point}
+          data-point={point}
           aria-label={POINT_NAMES[point]}
           title={POINT_NAMES[point]}
-          className="group size-4 justify-center rounded-sm p-0"
+          className="group size-5 justify-center rounded-sm p-0"
         >
           <span
             aria-hidden="true"

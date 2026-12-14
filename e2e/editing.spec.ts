@@ -562,6 +562,20 @@ test('a pocket position reads at the point chosen for it', async () => {
   await expect(field('X').getByRole('button')).toHaveText(fixed(loose.x))
   await expect(field('Y').getByRole('button')).toHaveText(fixed(-loose.y))
 
+  // The arrow keys move through the points as a grid: down a row, right a column. Space picks.
+  await point('Center').focus()
+  await page.keyboard.press('ArrowDown')
+  await expect(point('Bottom')).toBeFocused()
+  await page.keyboard.press('ArrowRight')
+  await expect(point('Bottom right')).toBeFocused()
+  await page.keyboard.press('ArrowRight')
+  await expect(point('Bottom right'), 'a row ends at its last point').toBeFocused()
+  await page.keyboard.press('ArrowUp')
+  await page.keyboard.press('ArrowUp')
+  await expect(point('Top right')).toBeFocused()
+  await page.keyboard.press('Space')
+  await expect(point('Top right')).toBeChecked()
+
   // The top-left corner: half the width left, half the height up.
   await point('Top left').click()
   await expect(field('X').getByRole('button')).toHaveText(fixed(loose.x - w / 2))
