@@ -575,6 +575,11 @@ test('a pocket position reads at the point chosen for it', async () => {
   await expect(point('Top right')).toBeFocused()
   await page.keyboard.press('Space')
   await expect(point('Top right')).toBeChecked()
+  // An arrow with a modifier is a shortcut, not a move through the points.
+  await page.keyboard.press('ControlOrMeta+Shift+ArrowLeft')
+  await expect(point('Top right')).toBeFocused()
+  await page.keyboard.press('Shift+ArrowDown')
+  await expect(point('Top right')).toBeFocused()
 
   // The top-left corner: half the width left, half the height up.
   await point('Top left').click()

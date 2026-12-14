@@ -47,6 +47,8 @@ export function ReferencePointPicker({
         )
         const from = items.indexOf(e.target as HTMLButtonElement)
         if (step === undefined || from === -1) return
+        // Arrows with a modifier are shortcuts, such as the align ones: left alone, as Radix does.
+        if (e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return
         const to = from + step
         // A step off the grid, or past the end of a row, goes nowhere.
         const offRow = Math.abs(step) === 1 && Math.floor(to / 3) !== Math.floor(from / 3)
