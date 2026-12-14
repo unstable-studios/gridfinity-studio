@@ -68,6 +68,18 @@ describe('describeChange', () => {
     expect(describeChange(full, layout())).toBe('Delete 3 items')
   })
 
+  it('names a bin split into pieces within it', () => {
+    const whole = layout([bin('a', { width: 84, height: 42 }, 'Tray')], [rect('s')])
+    const pieces = layout(
+      [bin('b', { width: 42 }, 'Tray (1 of 2)'), bin('c', { x: 42, width: 42 }, 'Tray (2 of 2)')],
+      [rect('t'), rect('u')]
+    )
+    expect(describeChange(whole, pieces)).toBe('Split Tray')
+    // Bins that are not all inside the one removed are a replacement.
+    const elsewhere = layout([bin('b', { x: 200 }), bin('c', { x: 300 })])
+    expect(describeChange(whole, elsewhere)).toBe('Replace items')
+  })
+
   it('tells a move, a resize and a rename of a bin apart', () => {
     const before = layout([bin('a', {}, 'Bin 1')])
     expect(describeChange(before, layout([bin('a', { x: 42 }, 'Bin 1')]))).toBe('Move Bin 1')
