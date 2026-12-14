@@ -12,6 +12,7 @@ import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import ArrangeControls from './ArrangeControls'
 import NameField from './NameField'
 import { SplitControls } from './SplitControls'
+import { ShapeSizeFields } from './ShapeSizeFields'
 import EditContextMenu from './EditContextMenu'
 import { useRenaming } from '@/hooks/useEditCommands'
 import { storedName } from '@/lib/item-name'
@@ -514,6 +515,9 @@ function LayoutSidebar(): React.JSX.Element {
               onChange={(v) => editShownPosition({ y: v })}
               onCommit={commitPositionEdit}
             />
+            {engine && (
+              <ShapeSizeFields key={selectedShape.id} shape={selectedShape} engine={engine} />
+            )}
             {engine && <ShapeDepthField shape={selectedShape} engine={engine} />}
             {wallIssues.has(selectedShape.id) && (
               <div className="flex items-start gap-1 text-amber-700 dark:text-amber-400 text-[10px] leading-tight">

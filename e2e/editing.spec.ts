@@ -291,6 +291,88 @@ test('changing a position in the sidebar is one undo step', async () => {
   expect(app.errors).toEqual([])
 })
 
+test('a pocket is sized and rounded in the sidebar, one undo step each', async () => {
+  app = await StudioApp.launch()
+  const { page } = app
+  const file = join(app.dir, 'size.gfstudio')
+  const field = (label: string): ReturnType<typeof page.locator> =>
+    page
+      .locator('aside')
+      .locator(`xpath=.//span[normalize-space(.)="${label}"]/following-sibling::div[1]`)
+  const type = async (label: string, value: number): Promise<void> => {
+    await field(label).getByRole('button').click()
+    await field(label).locator('input').fill(String(value))
+    await field(label).locator('input').press('Enter')
+  }
+  const history = page.getByRole('region', { name: 'History' }).locator('ol button')
+
+  await page.getByRole('button', { name: 'New project' }).click()
+  await app.selectTool('Rectangle')
+  await app.drag({ x: 700, y: 300 }, { x: 780, y: 360 })
+  await app.expectShapeCount(1)
+  const drawn = (await app.save(file)).layoutSnapshot.shapes[0]
+  const shownX = await field('X').getByRole('button').textContent()
+  const shownY = await field('Y').getByRole('button').textContent()
+
+  // Drawing leaves the shape selected. Its size is the one drawn, with square corners.
+  await expect(field('W').getByRole('button')).toHaveText(`${drawn.width!.toFixed(1)}mm`)
+  await expect(field('H').getByRole('button')).toHaveText(`${drawn.height!.toFixed(1)}mm`)
+  await expect(field('R').getByRole('button')).toHaveText('0.0mm')
+
+  // A typed width resizes it about its center: X and Y read as before.
+  const width = Math.round(drawn.width!) + 10
+  await type('W', width)
+  await expect(field('W').getByRole('button')).toHaveText(`${width.toFixed(1)}mm`)
+  await expect(field('X').getByRole('button')).toHaveText(shownX!)
+  await expect(field('Y').getByRole('button')).toHaveText(shownY!)
+  let saved = await app.save(file)
+  let shape = saved.layoutSnapshot.shapes[0]
+  expect(shape.width, 'the typed width').toBeCloseTo(width, 3)
+  expect(shape.height, 'height untouched').toBeCloseTo(drawn.height!, 3)
+  expect(shape.x, 'center kept').toBeCloseTo(drawn.x, 3)
+  expect(shape.y, 'center kept').toBeCloseTo(drawn.y, 3)
+
+  // A corner radius past half the shorter side stops there.
+  await type('R', 1000)
+  const half = Math.min(width, drawn.height!) / 2
+  await expect(field('R').getByRole('button')).toHaveText(`${half.toFixed(1)}mm`)
+  saved = await app.save(file)
+  expect(saved.layoutSnapshot.shapes[0].cornerRadius, 'radius clamped').toBeCloseTo(half, 3)
+
+  // Each edit is one step, named in History.
+  await page.getByRole('button', { name: 'History', exact: true }).click()
+  await expect(history).toHaveText([
+    'Change Rectangle 1',
+    'Resize Rectangle 1',
+    'Add Rectangle 1',
+    'Start'
+  ])
+  await app.menu('Edit', /^Undo/)
+  saved = await app.save(file)
+  shape = saved.layoutSnapshot.shapes[0]
+  expect(shape.cornerRadius ?? 0, 'undo takes back the radius').toBe(0)
+  expect(shape.width, 'and only the radius').toBeCloseTo(width, 3)
+  await app.menu('Edit', /^Undo/)
+  saved = await app.save(file)
+  expect(saved.layoutSnapshot.shapes[0].width, 'undo takes back the width').toBeCloseTo(
+    drawn.width!,
+    3
+  )
+
+  // An ellipse with equal sides is a circle, sized by its diameter.
+  await app.selectTool('Ellipse')
+  await app.drag({ x: 900, y: 300 }, { x: 960, y: 360 })
+  await app.expectShapeCount(2)
+  await expect(field('Ø')).toHaveCount(1)
+  await type('Ø', 30)
+  saved = await app.save(file)
+  const circle = saved.layoutSnapshot.shapes.find((s) => s.type === 'circle')!
+  expect(circle.radiusX, 'the typed diameter').toBeCloseTo(15, 3)
+  expect(circle.radiusY).toBeCloseTo(15, 3)
+
+  expect(app.errors).toEqual([])
+})
+
 test('a pocket position reads on the canvas or in its bin', async () => {
   app = await StudioApp.launch()
   const { page } = app
