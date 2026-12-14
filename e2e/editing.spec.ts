@@ -377,6 +377,22 @@ test('a pocket is sized and rounded in the sidebar, one undo step each', async (
   expect(circle.radiusX, 'the typed diameter').toBeCloseTo(15, 3)
   expect(circle.radiusY).toBeCloseTo(15, 3)
 
+  // An ellipse typed to equal sides stays an ellipse in the sidebar while it is selected.
+  await app.selectTool('Ellipse')
+  await app.drag({ x: 900, y: 440 }, { x: 980, y: 480 })
+  await app.expectShapeCount(3)
+  await expect(field('W')).toHaveCount(1)
+  await type('W', 20)
+  await type('H', 20)
+  await expect(field('W')).toHaveCount(1)
+  await expect(field('H')).toHaveCount(1)
+  await expect(field('Ø')).toHaveCount(0)
+  await type('W', 30)
+  saved = await app.save(file)
+  const oval = saved.layoutSnapshot.shapes.find((s) => s.type === 'circle' && s.id !== circle.id)!
+  expect(oval.radiusX, 'it can still be made an ellipse again').toBeCloseTo(15, 3)
+  expect(oval.radiusY).toBeCloseTo(10, 3)
+
   expect(app.errors).toEqual([])
 })
 

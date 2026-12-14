@@ -26,8 +26,12 @@ const SAME_RADIUS = 1e-6
 /**
  * The fields for a shape, or null when it has none. Polygons and paths are left out: their
  * size is a scale of their points, which a width and height field cannot set cleanly.
+ *
+ * A circle shape with equal radii is a circle, with one diameter field, unless `asEllipse`:
+ * an ellipse being edited keeps its two fields when they come to the same size, so the field
+ * being typed in or scrubbed does not go away under the pointer.
  */
-export function shapeSize(shape: LayoutShape): ShapeSize | null {
+export function shapeSize(shape: LayoutShape, asEllipse = false): ShapeSize | null {
   if (shape.type === 'rect') {
     return {
       kind: 'rect',
@@ -37,7 +41,7 @@ export function shapeSize(shape: LayoutShape): ShapeSize | null {
     }
   }
   if (shape.type === 'circle') {
-    if (Math.abs(shape.radiusX - shape.radiusY) < SAME_RADIUS) {
+    if (!asEllipse && Math.abs(shape.radiusX - shape.radiusY) < SAME_RADIUS) {
       return { kind: 'circle', diameter: shape.radiusX * 2 }
     }
     return { kind: 'ellipse', width: shape.radiusX * 2, height: shape.radiusY * 2 }
@@ -67,8 +71,16 @@ const clamp = (value: number, min: number, max: number): number =>
  * The change to make to `shape` for `edit`, with every value kept in range: sizes above
  * zero, a corner radius from 0 to half the smaller side. A rectangle made smaller than its
  * corners allow takes the largest radius that fits. Null when the shape has no such field.
+ *
+ * `startRadius` is a rectangle's corner radius when the adjustment began. A scrub that makes
+ * the rectangle small and then large again takes the radius in and gives it back, instead
+ * of keeping the smallest it passed through.
  */
-export function sizePatch(shape: LayoutShape, edit: SizeEdit): Partial<LayoutShape> | null {
+export function sizePatch(
+  shape: LayoutShape,
+  edit: SizeEdit,
+  startRadius?: number
+): Partial<LayoutShape> | null {
   if (shape.type === 'rect') {
     if ('cornerRadius' in edit) {
       return { cornerRadius: clamp(edit.cornerRadius, 0, maxCornerRadius(shape)) }
@@ -77,8 +89,9 @@ export function sizePatch(shape: LayoutShape, edit: SizeEdit): Partial<LayoutSha
     const width = 'width' in edit ? Math.max(MIN_SHAPE_SIZE, edit.width) : shape.width
     const height = 'height' in edit ? Math.max(MIN_SHAPE_SIZE, edit.height) : shape.height
     const patch: Partial<RectShape> = { width, height }
-    if (shape.cornerRadius !== undefined) {
-      patch.cornerRadius = Math.min(shape.cornerRadius, maxCornerRadius({ width, height }))
+    const radius = startRadius ?? shape.cornerRadius
+    if (radius !== undefined) {
+      patch.cornerRadius = Math.min(radius, maxCornerRadius({ width, height }))
     }
     return patch
   }

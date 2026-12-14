@@ -32,6 +32,11 @@ describe('shapeSize', () => {
     expect(shapeSize(ellipse(4, 3))).toEqual({ kind: 'ellipse', width: 8, height: 6 })
   })
 
+  it('keeps an ellipse being edited as W and H when they come to the same size', () => {
+    expect(shapeSize(ellipse(4, 4), true)).toEqual({ kind: 'ellipse', width: 8, height: 8 })
+    expect(shapeSize(ellipse(4, 3), true)).toEqual({ kind: 'ellipse', width: 8, height: 6 })
+  })
+
   it('gives polygons and paths none', () => {
     expect(shapeSize({ ...base, type: 'polygon', points: [] })).toBeNull()
     expect(shapeSize({ ...base, type: 'svgPath', pathData: 'M0 0' })).toBeNull()
@@ -77,6 +82,24 @@ describe('sizePatch', () => {
     expect(sizePatch(rect(), { diameter: 5 })).toBeNull()
     expect(sizePatch(ellipse(4, 4), { cornerRadius: 1 })).toBeNull()
     expect(sizePatch({ ...base, type: 'polygon', points: [] }, { width: 5 })).toBeNull()
+  })
+})
+
+describe('sizePatch through a scrub', () => {
+  it('gives back a corner radius taken in partway through', () => {
+    // 40 × 20 with R 8: H scrubbed down to 4 takes R in to 2, and back up to 20 gives 8 back.
+    let shape = rect({ width: 40, height: 20, cornerRadius: 8 })
+    const start = 8
+    for (const height of [10, 4, 10, 20]) {
+      shape = { ...shape, ...sizePatch(shape, { height }, start) } as LayoutShape
+    }
+    expect(shape).toMatchObject({ height: 20, cornerRadius: 8 })
+    // Without the starting radius, the smallest one passed through is kept.
+    expect(sizePatch(rect({ width: 40, height: 4, cornerRadius: 2 }), { height: 20 })).toEqual({
+      width: 40,
+      height: 20,
+      cornerRadius: 2
+    })
   })
 })
 

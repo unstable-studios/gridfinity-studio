@@ -1,4 +1,4 @@
-import { useRef } from 'react'
+import { useRef, useState } from 'react'
 import { NumericInput } from '@/components/ui/numeric-input'
 import type { LayoutEngine, LayoutShape } from '@/layout-engine'
 import { MIN_SHAPE_SIZE, maxCornerRadius, shapeSize, sizeFields, sizePatch } from '@/lib/shape-size'
@@ -18,15 +18,24 @@ export function ShapeSizeFields({
 }): React.JSX.Element | null {
   // Each step of an adjustment is shown live. It is recorded once, when it ends, so it is a
   // single undo step.
-  const adjustingRef = useRef<{ id: string; before: string } | null>(null)
-  const size = shapeSize(shape)
+  const adjustingRef = useRef<{ id: string; before: string; cornerRadius?: number } | null>(null)
+  // Whether this is an ellipse is decided when it is selected (the fields are keyed by shape),
+  // so typing W equal to H does not swap the W and H fields for a diameter mid-edit.
+  const [asEllipse] = useState(() => shapeSize(shape)?.kind === 'ellipse')
+  const size = shapeSize(shape, asEllipse)
   if (!size) return null
 
   const adjust = (edit: SizeEdit): void => {
     const current = engine.getShape(shape.id)
-    const patch = current && sizePatch(current, edit)
-    if (!current || !patch) return
-    adjustingRef.current ??= { id: current.id, before: JSON.stringify(sizeFields(current)) }
+    if (!current) return
+    adjustingRef.current ??= {
+      id: current.id,
+      before: JSON.stringify(sizeFields(current)),
+      cornerRadius: current.type === 'rect' ? current.cornerRadius : undefined
+    }
+    const startRadius = 'cornerRadius' in edit ? undefined : adjustingRef.current.cornerRadius
+    const patch = sizePatch(current, edit, startRadius)
+    if (!patch) return
     engine.updateShape(current.id, patch, { transient: true })
   }
   const commit = (): void => {
