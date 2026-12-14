@@ -37,6 +37,7 @@ Select a pocket to set its depth, size and position. A pocket drawn too close to
 - Right-click a bin or pocket for cut, copy, paste, rename and delete. The menu has more, depending on what is under the pointer:
   - A bin: arrange its pockets, turn its stacking lip on or off, add an empty bin beside it, add or remove a column or a row, make it taller or shorter, or go to Preview to export it on its own.
   - Pockets: align and distribute them, set how deep they are cut, move them to another bin, or take them out of their bin.
+  - Shapes in no bin: put them in bins. Shapes share a bin when the boxes around them are less than a grid unit apart, measured across or down, whichever is further; a turned ellipse's box is larger than the ellipse. Each bin is the fewest grid units that keeps its shapes clear of the wall, and shapes whose bins would overlap share one bin. A bin that has room where its shapes are stays there and also takes in other loose shapes inside it. A bin that would land on another bin moves, with its shapes, to the nearest place clear of other bins and loose shapes.
   - Empty canvas: add a bin there, paste what was copied there, or reset the view.
 - Scroll to zoom, and drag with the middle button to pan.
 

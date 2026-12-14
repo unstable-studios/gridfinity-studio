@@ -83,3 +83,15 @@ export function notifyResizeBlocked(blocker: string): void {
 export function notifyBinMoved(bin: string): void {
   toast.info(`${bin} moved to make room`, { id: 'bin-moved' })
 }
+
+/** Shapes put in new bins were moved: where they were, their bin would have been on another. */
+export function notifyShapesMovedForBins(count: number): void {
+  toast.info(
+    count === 1
+      ? 'A shape moved to make room for its bin'
+      : `${count} shapes moved to make room for their bins`,
+    {
+      id: 'shapes-moved-for-bins'
+    }
+  )
+}
