@@ -2,14 +2,16 @@
 
 **Feature Branch**: `016-item-groups` (built in several PRs, see [Delivery](#delivery))
 **Created**: 2026-12-04
-**Status**: Agreed on #94; rules marked "(proposal)", the data model and the engine are proposals
+**Status**: Agreed on #94, with three questions asked there and not yet answered; rules marked
+"(proposal)", the data model and the engine are proposals
 **Input**: #94 "Group entities", and the answers on it (comment 7419199095).
 
 In the code a `LayoutGroup` is a bin. To keep the two apart, this spec calls the new thing a
 **group** in the UI and `ItemGroup` in the code.
 
-Anything not settled on #94 is marked "(proposal)" or sits under [Proposal](#proposal). Open
-questions, each with a proposed default, are in [Open questions](#open-questions).
+Anything not settled on #94 is marked "(proposal)" or sits under [Proposal](#proposal). The
+questions asked on #94, and Claude's defaults for every other open choice, are in
+[Open questions](#open-questions).
 
 ## What a group is
 
@@ -28,6 +30,12 @@ Bin                         Canvas
    └─ Socket 12                └─ Bin B
 ```
 
+(proposal) **A member that changes bin, or is deleted, leaves its group** in the same change,
+whatever caused it, and a group left with fewer than two members is removed in that change
+too. The one exception is a whole group of pockets moved together by the group drop rule
+(User Story 3): it stays a group in its new bin. See [Membership rule](#membership-rule) for
+the paths this covers.
+
 Groups are editor-only: the 3D preview and 3MF/STL exports are the same with or without them.
 
 ## User Scenarios & Testing
@@ -36,7 +44,7 @@ Groups are editor-only: the 3D preview and 3MF/STL exports are the same with or 
 
 The person selects two or more pockets in one bin and presses **Cmd/Ctrl+G**. A group appears
 in the sidebar under the bin, holding them, and is selected. **Cmd/Ctrl+Shift+G** ungroups:
-the members are back in the bin directly. Each is one undo step.
+the members are back in the bin directly. (proposal) Each is one undo step.
 
 (proposal) The same commands appear as **Group** and **Ungroup** in the Edit menu, the context
 menu and the toolbar.
@@ -55,18 +63,22 @@ menu and the toolbar.
 
 ### User Story 2 - Select, move and rotate a group (P1)
 
-- **Click** on any member selects the group. The selection box, align and distribute treat the
-  group as one item.
-- **Double-click** on the canvas enters the group (in the sidebar, double-click still renames):
-  the member under the pointer is selected and can be edited, moved or resized on its own.
-  Clicking outside the group, or Escape, leaves it.
+- **Click** on any member selects the group. (proposal) The selection box, align and
+  distribute treat the group as one item.
+- **Double-click** on the canvas enters the group: the member under the pointer is selected
+  and can be edited, moved or resized on its own. (proposal) In the sidebar, double-click
+  still renames. (proposal) Clicking outside the group, or Escape, leaves it.
+- (proposal) When the member under the pointer is a pattern, the first double-click enters the
+  group with the pattern selected, and a second double-click reaches the pattern's source, as
+  in spec 015.
 - **Dragging** the group moves every member by the same amount.
-- **Rotating** a group of pockets turns every member about the group's center (the center of
-  its members' bounding box). Bins are never rotated today, so a group of bins can't be
-  rotated either.
+- **Rotating** a group of pockets turns every member about the group's center. (proposal) The
+  group's center is the center of its members' bounding box. (proposal) Bins are never
+  rotated today, so a group of bins can't be rotated either.
 - (proposal) A member moved on its own while the group is entered, and dropped over another bin
   (or off every bin), **leaves the group**; a group left with fewer than two members is
-  removed. Both are part of that one undo step.
+  removed. Both are part of that one undo step. This is the general
+  [membership rule](#membership-rule) applied to a drag.
 - (proposal) **Delete** while the group is selected deletes the group and every member. Delete
   on an entered member deletes only that member; a group left with fewer than two members is
   removed and the last member becomes an ordinary pocket or bin, in the same undo step.
@@ -96,14 +108,17 @@ warning.
 
 (proposal) Dropped with its center on no bin, the group leaves its bin and its pockets become
 loose pockets on the canvas, as a single pocket does today (`reassignByCentroid`); the group
-keeps them together as a 'pockets' group with `groupId: null`. This depends on the first open
-question.
+keeps them together as a 'pockets' group with `groupId: null`. This is asked on #94 (question 2) and depends on question 1.
+
+(proposal) Spec 015 refuses a pocket pattern dropped into a bin that is a pattern's source (no
+nesting). A group holding such a pattern is refused as a whole: every member goes back where it
+was, with 015's notice.
 
 ### User Story 4 - Group bins (P2)
 
 Two or more bins selected on the canvas group the same way. Moving the group moves the bins and
-their pockets; collision against other bins applies to the group as a whole, as it does to a
-multi-bin drag today.
+their pockets. (proposal) Collision against other bins applies to the group as a whole, as it
+does to a multi-bin drag today.
 
 ### User Story 5 - Grouping a group (P2)
 
@@ -116,7 +131,8 @@ These follow what `lib/clipboard.ts` does today, with groups carried along:
 
 - Copying, cutting or duplicating a selected group copies every member and the group. The
   paste or duplicate is a new group, with new ids for it and every member, holding the copies.
-  A group of pockets pasted into a bin joins that bin, as copied pockets do today.
+  The bin under the pasted group's center decides where a group of pockets goes, as for a
+  drop (User Story 3); the whole group joins that bin, or none.
 - Copying a bin copies the groups of pockets inside it, the same way.
 - Copying an entered member copies only that member. Its copy is an ordinary item, not in any
   group.
@@ -144,22 +160,47 @@ These follow what `lib/clipboard.ts` does today, with groups carried along:
 
 ## Open questions
 
-1. **Can loose canvas pockets be grouped at all?** Proposed default: yes, as a 'pockets' group
-   with `groupId: null`. User Story 3's drop off every bin relies on this.
-2. **Does a member dragged out of an entered group leave it?** Proposed default: yes when it is
-   dropped over another bin or off every bin; it stays in the group when dropped in its own
-   bin (User Story 2).
-3. **Where do Group and Ungroup appear besides the shortcuts, and what does the hint say?**
-   Proposed default: the Edit menu, the context menu and the toolbar; the hint reads "Group
-   pockets in one bin at a time" (User Story 1).
-4. **What do delete, copy, paste and duplicate do with groups?** Proposed default: the rules
-   in User Story 2 and [Copy, paste and duplicate](#copy-paste-and-duplicate-proposal).
+### Asked on #94
+
+Posted in comment 7685825141. Each has a proposed default, used until Mike answers.
+
+1. **Can loose canvas pockets be grouped?** Proposed default: yes, as a 'pockets' group with
+   `groupId: null`.
+2. **Does dragging a member out leave the group, and does a group dropped on no bin become
+   loose pockets?** Proposed default: yes to both. A member dragged out of an entered group
+   and dropped over another bin or off every bin leaves it (User Story 2); a group dropped
+   with its center on no bin becomes a group of loose pockets on the canvas (User Story 3).
+3. **Does the pattern become the group member in place of its source?** Proposed default: yes.
+   The pattern carries `itemGroupId` and the source's is cleared
+   ([Groups and patterns](#groups-and-patterns)).
+
+### Claude's defaults (proposal)
+
+Every other open choice. Each is used unless Mike objects.
+
+- (proposal) Group and Ungroup appear in the Edit menu, the context menu and the toolbar; when
+  Group is unavailable it is greyed and a hint reads "Group pockets in one bin at a time".
+- (proposal) Group, ungroup, and every move or rotation of a group are one undo step each.
+- (proposal) The selection box, align and distribute treat a group as one item.
+- (proposal) In the sidebar, double-click still renames. Clicking outside an entered group, or
+  Escape, leaves it. On a grouped pattern, the first double-click enters the group with the
+  pattern selected and the second reaches the source.
+- (proposal) A group's center is the center of its members' bounding box.
+- (proposal) Bins are never rotated, so a group of bins can't be rotated.
+- (proposal) Collision against other bins applies to a group of bins as a whole.
+- (proposal) A member that changes bin or is deleted leaves its group, by any path
+  ([Membership rule](#membership-rule)).
+- (proposal) A group drop that would nest a pattern (spec 015) is refused as a whole.
+- (proposal) Delete, cut, copy, paste and duplicate follow User Story 2 and
+  [Copy, paste and duplicate](#copy-paste-and-duplicate-proposal).
 
 ## Proposal
 
 ### Data model
 
-A new list in `LayoutSnapshot`, and one optional field on shapes, bins and patterns:
+A new list in the layout snapshot (`LayoutSnapshot` in `layout-engine/types.ts`, and its saved
+form `LayoutSnapshotData` in `src/shared/types/project.ts`), and one optional field on shapes,
+bins and patterns:
 
 ```ts
 interface ItemGroup {
@@ -176,20 +217,20 @@ interface ItemGroup {
 
 interface LayoutShape {
   // ...
-  itemGroupId?: string
+  /** The item group this shape is in; null or absent when it is in none. */
+  itemGroupId?: string | null
 }
 interface LayoutGroup {
   // ...
-  itemGroupId?: string
+  itemGroupId?: string | null
 }
 interface LayoutPattern {
   // ... (spec 015)
-  itemGroupId?: string
+  itemGroupId?: string | null
 }
 ```
 
-- `LayoutPattern` is defined in spec 015 (#619); its type gains `itemGroupId` here. Whichever
-  spec lands second adds the field to the other's type.
+- `LayoutPattern` is defined in spec 015 (#619), which gives it the same `itemGroupId` field.
 - Membership lives on the member (`itemGroupId`), like a pocket's bin (`groupId`), so a member
   can only be in one group and moving a pocket between bins has one field to keep in step.
 - No transform is stored on the group: members keep their own positions and rotation, so
@@ -199,15 +240,16 @@ interface LayoutPattern {
 - Schema: raise `CURRENT_SCHEMA_VERSION` to the next version (0.6.0, or 0.7.0 if patterns,
   #97, land first) and add a `MIGRATIONS` step from the version before it that adds
   `itemGroups: []`. The validator checks types only, as it does today: ids are text, not empty
-  and unique across all four lists, `kind` is one of the two values, `groupId`, `parentId` and
-  `itemGroupId` are ids or null (or absent for `itemGroupId`). `docs/PROJECT_SCHEMA.md` gains a
-  Groups section.
+  and unique across all four lists, `kind` is one of the two values, `groupId` and `parentId`
+  are ids or null, and `itemGroupId`, where present, is an id or null.
+  `docs/PROJECT_SCHEMA.md` gains a Groups section.
 
 ### Repair on open
 
 References are put back in step on open, not refused. `repairLayout` already fixes shapes'
-`groupId` and bins' `childIds` first; pattern repair (spec 015) runs next, so a pattern whose
-source is gone is already dropped. Then, in this order:
+`groupId` and bins' `childIds` first. Pattern repair (spec 015) runs next: it drops a pattern
+whose source is gone, and moves a source's `itemGroupId` to its pattern (or clears it); see
+015 for those rules. Then, in this order:
 
 1. **Fix the groups' own fields.**
    - A 'bins' group with a non-null `groupId` gets `groupId: null`.
@@ -219,8 +261,7 @@ source is gone is already dropped. Then, in this order:
    - it names no group;
    - the member's kind doesn't match the group's: a bin, or a pattern of bins, in a 'pockets'
      group; a pocket, or a pattern of pockets, in a 'bins' group;
-   - it is in a 'pockets' group and its `groupId` (bin) differs from the group's `groupId`;
-   - it is the source of a pattern (see [Groups and patterns](#groups-and-patterns)).
+   - it is in a 'pockets' group and its `groupId` (bin) differs from the group's `groupId`.
 3. **Remove groups with fewer than two members.**
 4. **Clear the members they leave behind**: the one remaining member of each removed group
    has its `itemGroupId` cleared.
@@ -234,23 +275,54 @@ Tests: one case per rule above, and an idempotence test: for each case,
 
 ### Groups and patterns
 
-Patterns (#97, `specs/015-linear-patterns/spec.md`) add the other level under a bin.
+Patterns (#97, `specs/015-linear-patterns/spec.md`) add the other level under a bin. Whether
+the pattern takes its source's place in the group is asked on #94 (question 3); this is the
+proposed default.
 
 - A pattern counts as one item, so it can be a group member: the **pattern** is the member
   (`itemGroupId` on the pattern) and moves with the group. Its kind is its source's: a pattern
   of pockets can be in a 'pockets' group with the same `groupId`, a pattern of bins in a 'bins'
   group.
-- The source's `itemGroupId` is always cleared. Moving a pattern moves its source (spec 015),
-  so a source that was also a member would move twice when the group moves.
+- The source's `itemGroupId` is always null. Moving a pattern moves its source (spec 015), so a
+  source that was also a member would move twice when the group moves.
 - A group's member can be a pattern's source only once the group is entered. Making the
   pattern puts the pattern in the member's place: the pattern takes the member's
   `itemGroupId` and the source's is cleared, in the same undo step. The group's member count
   doesn't change.
 - Unlocking a pattern that is in a group puts every unlocked item, the former source
   included, in that group.
-- `repairLayout` treats a pattern like any other member (steps 2 to 4 above). A source that
-  still has an `itemGroupId` loses it; if its pattern has none, the pattern takes it first, so a
-  file that put the source in the group keeps the grouping.
+- On open, spec 015's repair moves a source's `itemGroupId` to its pattern; after that
+  `repairLayout` treats a pattern like any other member (steps 2 to 4 above).
+
+### Membership rule
+
+(proposal) Whenever an operation changes a member's bin or deletes it, the engine clears that
+member's `itemGroupId` in the same change, and removes any group left with fewer than two
+members (clearing its last member) in that change too, so it stays one undo step. Repair on
+open would catch the same cases, but only at the next open; the engine keeps the layout right
+as it is edited.
+
+It covers every path that changes a shape's bin or removes an item today:
+
+- drags and handle transforms (`reassignByCentroid`, `finishShapeTransform`,
+  `finalizeMultiSelectDrag` in `konva-engine.ts`);
+- `translateShapes`, which reassigns by center and is used by arrange (align and distribute,
+  `lib/arrange-commands.ts`), position edits in the sidebar, **Move to bin** and **Take out of
+  bin** (`EditContextMenu.tsx`), and Wrap in bins;
+- bin resize (`reassignShapesAfterResize`), which takes pockets out of a bin that shrank and
+  adopts loose ones it now covers;
+- a new bin adopting loose shapes (`addBin` with `adoptShapes`, `lib/new-bin.ts`), and **Wrap
+  in bins** (`lib/wrap-in-bins.ts`);
+- deletes (`lib/remove-items.ts`), including a bin delete, which removes the bin's pockets with
+  it, so a group of pockets in that bin goes too.
+
+The exception is a whole group of pockets moved together by the group drop rule: every member
+changes bin at once, the group's `groupId` follows, and the group is kept. A group of loose
+pockets that a new or resized bin adopts only in part loses the members left outside.
+
+Simplest place to put it: the engine's attach and detach of a shape to a bin
+(`attachToGroup`, `detachFromGroup`, `addToGroup`, `removeFromGroup`) and its remove methods
+call one helper from `item-groups.ts`.
 
 ### Engine
 
@@ -267,16 +339,17 @@ bounds, with the clockwise-on-screen sign the rest of the app uses. The drop rul
 
 ### Undo
 
-Group, ungroup, and every move or rotation of a group are one step each through the snapshot
-undo stack, named by `describe-change.ts` ("Group", "Ungroup", "Move group", "Rotate group").
+(proposal) Group, ungroup, and every move or rotation of a group are one step each through the
+snapshot undo stack, named by `describe-change.ts` ("Group", "Ungroup", "Move group", "Rotate
+group").
 
 ## Delivery
 
 1. Data model, schema migration, validator, `repairLayout` with per-rule and idempotence tests.
 2. Engine: group and ungroup, selection of the whole group, move and rotate (`item-groups.ts`
-   with unit tests), undo naming.
+   with unit tests), the membership rule on every path above, undo naming.
 3. UI: shortcuts, Edit and context menus, toolbar, sidebar tree level, double-click to enter.
-4. Drag a group of pockets to another bin; edge warnings.
+4. Drag a group of pockets to another bin; edge warnings; refusal when it would nest a pattern.
 5. Groups of bins.
 6. Delete, cut, copy, paste and duplicate of groups and entered members.
 7. HELP.md and an e2e spec: group, move, ungroup, save and reopen, STL export unchanged.
