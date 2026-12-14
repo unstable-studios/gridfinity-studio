@@ -44,6 +44,21 @@ function metadataWithoutName(metadata: Record<string, unknown> | undefined): unk
   return Object.fromEntries(Object.entries(metadata ?? {}).filter(([key]) => key !== 'name'))
 }
 
+/** One bin gone and two or more in its place, all within it: the bin was split. */
+function isSplit(removedBins: LayoutGroup[], addedBins: LayoutGroup[]): boolean {
+  if (removedBins.length !== 1 || addedBins.length < 2) return false
+  const [whole] = removedBins
+  const near = 1e-6
+  // Bin x/y is the lower-left corner, with y increasing downward.
+  return addedBins.every(
+    (piece) =>
+      piece.x >= whole.x - near &&
+      piece.x + piece.width <= whole.x + whole.width + near &&
+      piece.y <= whole.y + near &&
+      piece.y - piece.height >= whole.y - whole.height - near
+  )
+}
+
 type Kind = 'Rename' | 'Resize' | 'Rotate' | 'Move' | 'Change'
 
 /** The most telling thing that changed about a bin. */
@@ -91,6 +106,7 @@ export function describeChange(before: LayoutSnapshot, after: LayoutSnapshot): s
 
   const added = addedBins.length + addedShapes.length
   const removed = removedBins.length + removedShapes.length
+  if (isSplit(removedBins, addedBins)) return `Split ${binName(removedBins[0])}`
   if (added > 0 && removed > 0) return 'Replace items'
   if (added > 0) return `Add ${itemsPhrase(addedBins, addedShapes)}`
   if (removed > 0) return `Delete ${itemsPhrase(removedBins, removedShapes)}`
