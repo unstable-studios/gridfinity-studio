@@ -1,6 +1,7 @@
 import { join } from 'node:path'
 import { expect, test } from '@playwright/test'
-import { StudioApp } from './app'
+import { StudioApp, mappingFromDrawnRect } from './app'
+import type { Point } from './app'
 
 let app: StudioApp
 
@@ -247,6 +248,92 @@ test('a bin larger than the print bed is marked, and can still be made', async (
   await choosePrinter('Bambu Lab A1, P1, X1')
   await expect(page.getByTitle(tooBig)).toHaveCount(0)
   await expect.poll(() => canvasMatches(marked), 'the mark is gone from the canvas').toBe(false)
+
+  expect(app.errors, 'no renderer errors').toEqual([])
+})
+
+test('a bin larger than the print bed splits into pieces that fit, in one undo step', async () => {
+  app = await StudioApp.launch()
+  const { page } = app
+  const file = join(app.dir, 'split.gfstudio')
+  const tooBig = 'Larger than the print bed.'
+
+  await page.getByRole('button', { name: 'New project' }).click()
+  await page.getByRole('button', { name: '2×2', exact: true }).first().click()
+  await app.expectBinCount(1)
+
+  // Calibrate world→screen from a rectangle drawn on empty canvas.
+  const looseFrom = { x: 820, y: 180 }
+  const looseTo = { x: 880, y: 230 }
+  await app.selectTool('Rectangle')
+  await app.drag(looseFrom, looseTo)
+  await app.expectShapeCount(1)
+  let saved = await app.save(file)
+  const loose = saved.layoutSnapshot.shapes[0]
+  const toScreen = mappingFromDrawnRect(loose, looseFrom, looseTo)
+  const bin = saved.layoutSnapshot.groups[0]
+  // fx from the left, fy from the top, as fractions of the bin.
+  const inBin = (fx: number, fy: number): Point =>
+    toScreen({ x: bin.x + bin.width * fx, y: bin.y - bin.height * (1 - fy) })
+
+  // A pocket across the middle of the bin, where the cut will go.
+  await app.selectTool('Rectangle')
+  await app.drag(inBin(0.4, 0.3), inBin(0.6, 0.7))
+  await app.expectShapeCount(2)
+  saved = await app.save(file)
+  const pocket = saved.layoutSnapshot.shapes.find((s) => s.id !== loose.id)!
+  expect(pocket.groupId, 'the pocket is in the bin').toBe(bin.id)
+
+  // A 100 × 50 mm bed takes two units across and one deep, so the 2×2 bin is cut in two.
+  await app.menu('Edit', /^Preferences/)
+  await page.getByRole('tab', { name: 'Printer' }).click()
+  await page.getByRole('combobox', { name: 'Print bed' }).click()
+  await page.getByRole('option', { name: 'Custom', exact: true }).click()
+  for (const [side, mm] of [
+    ['Width', 100],
+    ['Depth', 50]
+  ] as const) {
+    const field = page
+      .getByRole('dialog')
+      .locator(`xpath=.//span[normalize-space(.)="${side}"]/following-sibling::div[1]`)
+    await field.getByRole('button').click()
+    await field.locator('input').fill(String(mm))
+    await field.locator('input').press('Enter')
+    await expect(field.getByRole('button')).toHaveText(`${mm}mm`)
+  }
+  await page.keyboard.press('Escape')
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+
+  const binRow = page.getByRole('button', { name: /^Bin 1/ })
+  await expect(binRow.getByTitle(tooBig)).toBeVisible()
+  await app.selectTool('Select')
+  await binRow.click()
+  await page.getByRole('button', { name: 'Split into 2 pieces that fit' }).click()
+
+  // Two bins where the one was, each with its part of the pocket, and none too big.
+  await app.expectBinCount(2)
+  await expect(page.getByTitle(tooBig)).toHaveCount(0)
+  saved = await app.save(file)
+  const pieces = saved.layoutSnapshot.groups
+  expect(pieces.map((g) => g.id)).not.toContain(bin.id)
+  const parts = saved.layoutSnapshot.shapes.filter((s) => s.id !== loose.id)
+  expect(parts, 'the pocket is cut in two').toHaveLength(2)
+  expect(parts.map((s) => s.groupId).sort(), 'one part in each piece').toEqual(
+    pieces.map((g) => g.id).sort()
+  )
+  expect(
+    saved.layoutSnapshot.shapes.find((s) => s.id === loose.id)?.groupId,
+    'a shape outside the bin is left alone'
+  ).toBeNull()
+
+  // One undo puts the bin and its pocket back.
+  await app.menu('Edit', /^Undo/)
+  await app.expectBinCount(1)
+  saved = await app.save(file)
+  expect(saved.layoutSnapshot.groups.map((g) => g.id)).toEqual([bin.id])
+  const restored = saved.layoutSnapshot.shapes.find((s) => s.id === pocket.id)
+  expect(restored?.groupId, 'the pocket is whole and back in the bin').toBe(bin.id)
+  expect(saved.layoutSnapshot.shapes).toHaveLength(2)
 
   expect(app.errors, 'no renderer errors').toEqual([])
 })
