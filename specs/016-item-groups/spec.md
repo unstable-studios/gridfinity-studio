@@ -33,11 +33,12 @@ Bin                         Canvas
    └─ Socket 12                └─ Bin B
 ```
 
-**A member stays in its group when it changes bin.** A move that puts a member pocket outside
-the group's bin is not refused: the pocket takes the bin under it, or none, and is flagged with
-a warning. Members leave a group only by Ungroup or by being deleted, and a group left with
-fewer than two members is removed in that change. See [Membership rule](#membership-rule) for
-the paths this covers.
+**A member stays in its group when it changes bin.** A move that leaves a member pocket outside
+any bin is not refused: the pocket becomes loose, stays in the group, and is flagged with a
+warning. (proposal) A member that lands in another bin takes that bin and is flagged too.
+Members leave a group only by Ungroup or by being deleted, and a group left with fewer than two
+members is removed in that change. See [Membership rule](#membership-rule) for the paths this
+covers.
 
 Groups are editor-only: the 3D preview and 3MF/STL exports are the same with or without them.
 
@@ -61,8 +62,8 @@ menu and the toolbar.
 2. **Given** two loose pockets on the canvas, **When** the person selects both and presses
    Cmd/Ctrl+G, **Then** the sidebar shows one group on the canvas holding them, and the group
    is selected.
-3. **Given** pockets selected in two different bins, or loose pockets and pockets in a bin,
-   **Then** Group is unavailable: the shortcut does nothing. (proposal) Group is greyed in the
+3. (proposal) **Given** pockets selected in two different bins, or loose pockets and pockets in
+   a bin, **Then** Group is unavailable: the shortcut does nothing. Group is greyed in the
    menus and toolbar, and a hint reads "Group pockets in one bin at a time".
 4. **Given** pockets and a bin selected together, **Then** Group is unavailable. (proposal) The
    hint reads "Group pockets or bins, not both".
@@ -75,7 +76,9 @@ menu and the toolbar.
   distribute treat the group as one item.
 - **Double-click** on the canvas enters the group: the member under the pointer is selected
   and can be edited, moved or resized on its own. (proposal) In the sidebar, double-click
-  still renames. (proposal) Clicking outside the group, or Escape, leaves it.
+  still renames. (proposal) Escape steps out one level, as in spec 015: from a pattern level to
+  the one outside it, and from an entered member to the group. Clicking outside the group
+  leaves it.
 - (proposal) When the member under the pointer is a pattern, the first double-click enters the
   group with the pattern selected, and each double-click after that steps one pattern level in,
   down to the root source, as in spec 015 ([Nesting](../015-linear-patterns/spec.md#nesting)).
@@ -83,10 +86,10 @@ menu and the toolbar.
 - **Rotating** a group of pockets turns every member about the group's center. (proposal) The
   group's center is the center of its members' bounding box. (proposal) Bins are never
   rotated today, so a group of bins can't be rotated either.
-- A member moved on its own while the group is entered, and dropped over another bin (or off
-  every bin), **stays in the group**. It takes the bin under its center, or none, and is
-  flagged as outside the group's bin. This is the general [membership rule](#membership-rule)
-  applied to a drag.
+- A member moved on its own while the group is entered, and dropped off every bin, **stays in
+  the group**: it becomes a loose pocket and is flagged. (proposal) Dropped over another bin,
+  it takes that bin, stays in the group and is flagged as outside the group's bin. This is the
+  general [membership rule](#membership-rule) applied to a drag.
 - (proposal) **Delete** while the group is selected deletes the group and every member. Delete
   on an entered member deletes only that member; a group left with fewer than two members is
   removed and the last member becomes an ordinary pocket or bin, in the same undo step.
@@ -103,12 +106,16 @@ menu and the toolbar.
    center and its own `rotation` has grown by 90. Rotation is clockwise as seen on screen
    (`docs/PROJECT_SCHEMA.md`, `lib/pocket-vertices.ts`), so a point right of the center ends
    below it. In stored coordinates (Y down) the same turn takes (+10, 0) to (0, +10).
-4. **Given** a group of two pockets in bin A, **When** the person enters it and drags one member
-   onto bin B, **Then** that member is in bin B, still in the group, and shows the warning that
-   it is outside the group's bin. The group stays under bin A. One undo puts the member back.
+4. (proposal) **Given** a group of two pockets in bin A, **When** the person enters it and drags
+   one member onto bin B, **Then** that member is in bin B, still in the group, and shows the
+   warning that it is outside the group's bin. The group stays under bin A. One undo puts the
+   member back.
 5. (proposal) **Given** a group of three pockets, **When** the person enters it and deletes one
    member, **Then** the group holds the other two. Deleting a second member removes the group,
    and the remaining pocket is an ordinary pocket in the bin.
+6. (proposal) **Given** a group of two pockets in bin A, **When** the person enters it, drags
+   both members onto bin B one at a time, and then deletes bin A, **Then** the group is under
+   bin B, it holds both members, and neither shows the warning.
 
 ### User Story 3 - Drag a group of pockets to another bin (P1)
 
@@ -118,19 +125,33 @@ that bin becomes the group's bin. Each member takes the bin under its own center
 pocket does today (`reassignByCentroid`). The group stays together. Members hanging over the
 edge of the new bin get the usual wall/lip warning.
 
-A drop that leaves a member pocket outside the group's bin is not refused. The group stays
-together, that member takes the bin under its center or none (`groupId: null`), and it is
-flagged with a warning in the sidebar and the properties. (proposal) The warning reads
-"Outside the group's bin".
+A drop that leaves a member pocket outside any bin is not refused. The group stays together,
+that member becomes a loose pocket (`groupId: null`), and it is flagged with a warning in the
+sidebar and the properties. (proposal) A member whose center lands on another bin takes that
+bin and is flagged the same way. (proposal) The warning reads "Outside the group's bin".
+
+(proposal) In the sidebar, a flagged member's row shows the warning icon and stays under its
+group, which stays under the group's bin (or on the canvas). The member does not appear under
+the bin it is in.
 
 Dropped with its center on no bin, the group leaves its bin: it becomes a group of loose
 pockets on the canvas (`groupId: null`), and members whose centers are on no bin become loose
-pockets, as a single pocket does today. A member whose center still lands on a bin takes that
-bin and is flagged.
+pockets, as a single pocket does today. (proposal) A member whose center still lands on a bin
+takes that bin and is flagged.
 
-Patterns may nest (spec 015, [Nesting](../015-linear-patterns/spec.md#nesting)):
-a group drop that puts a pocket pattern into a patterned bin follows 015's rules, and 016 adds
-no refusal of its own.
+**Drops onto a bin copy.** Copies in a pattern of bins are derived and can't hold pockets, so
+spec 015 refuses a drop onto one
+([User Story 3](../015-linear-patterns/spec.md#user-story-3---pattern-a-bin-p2)). (proposal)
+A group follows the same rule as a unit:
+
+- A group drop whose **group center** lands on a bin copy is refused: every member goes back
+  where it was, as 015 does for a single item.
+- A member whose **own center** lands on a copy, while the group's center does not, is not
+  refused: it gets `groupId: null`, stays in the group, and is flagged.
+
+Otherwise patterns may nest (spec 015, [Nesting](../015-linear-patterns/spec.md#nesting)): a
+group drop that puts a pocket pattern into a patterned bin follows 015's rules, and 016 adds
+no refusal beyond the copy rule above.
 
 **Acceptance**:
 
@@ -144,6 +165,12 @@ no refusal of its own.
    sidebar shows the group on the canvas, and its members are loose pockets.
 4. **Given** a member flagged after a drop, **When** the person drags the group so that every
    member's center is on the group's bin, **Then** no member shows the warning.
+5. (proposal) **Given** a group of two pockets in bin A and a pattern of bins, **When** the
+   person drops the group with its center on a copy in that pattern, **Then** both members go
+   back where they were and the copy is unchanged.
+6. (proposal) **Given** that group, **When** the person drops it with its center on bin B and
+   one member's center on a copy, **Then** the group is under bin B, that member is a loose
+   pocket still in the group, and it shows the warning.
 
 ### User Story 4 - Group bins (P2)
 
@@ -156,6 +183,11 @@ does to a multi-bin drag today.
 There are no nested groups for now. Grouping a selection that includes a group merges it: the
 new group holds that group's members and the other selected items, and the old group is gone.
 
+Under the proposal that grouping takes pockets of one bin, or loose pockets only (User Story 1,
+acceptance 3), a group whose members span bins, or mix loose and in-bin pockets, after a
+flagged move can't be merged with another pocket: Group is unavailable with the usual hint
+until its members are back in one bin, or all loose.
+
 ### Copy, paste and duplicate (proposal)
 
 These follow what `lib/clipboard.ts` does today, with groups carried along:
@@ -164,7 +196,7 @@ These follow what `lib/clipboard.ts` does today, with groups carried along:
   paste or duplicate is a new group, with new ids for it and every member, holding the copies.
   Where a group of pockets goes follows the drop rule (User Story 3): the group's bin is the
   bin under the pasted group's center, or none, and each member takes the bin under its own
-  center, flagged when that is not the group's bin.
+  center, or none, flagged when that is not the group's bin.
 - Copying a bin copies the groups of pockets inside it, the same way.
 - Copying an entered member copies only that member. Its copy is an ordinary item, not in any
   group.
@@ -184,7 +216,7 @@ These follow what `lib/clipboard.ts` does today, with groups carried along:
 | --- | -------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
 | 1   | Members        | Any pockets, loose ones included, or any bins. Never a mix of pockets and bins.                                                                 |
 | 2   | Drag to a bin  | The whole group joins the bin under the group's center, like a pattern. Members over the edge get the usual warning.                            |
-| 2b  | Member outside | A move that puts a member pocket outside the group's bin is flagged, not refused. The group stays together and that pocket shows a warning.     |
+| 2b  | Member outside | A member pocket left outside any bin is flagged, not blocked. The group stays together and that pocket shows a warning.                         |
 | 3   | Interaction    | Click selects the group; double-click enters it; Cmd/Ctrl+G groups; Cmd/Ctrl+Shift+G ungroups.                                                  |
 | 3b  | Nesting        | None for now; grouping a group merges it. The file keeps a parent field so nesting needs no format change later.                                |
 | 4   | Export         | Editor-only: nothing changes in the 3D preview or 3MF/STL.                                                                                      |
@@ -227,14 +259,23 @@ Every other open choice. Each is used unless Mike objects.
   after a move puts a member elsewhere.
 - (proposal) Group, ungroup, and every move or rotation of a group are one undo step each.
 - (proposal) The selection box, align and distribute treat a group as one item.
-- (proposal) In the sidebar, double-click still renames. Clicking outside an entered group, or
-  Escape, leaves it. On a grouped pattern, the first double-click enters the group with the
-  pattern selected and the second reaches the source.
+- (proposal) In the sidebar, double-click still renames. Escape steps out one level, as in
+  spec 015; clicking outside an entered group leaves it. On a grouped pattern, the first
+  double-click enters the group with the pattern selected and each one after that steps one
+  pattern level in.
 - (proposal) A group's center is the center of its members' bounding box.
 - (proposal) Bins are never rotated, so a group of bins can't be rotated.
 - (proposal) Collision against other bins applies to a group of bins as a whole.
+- (proposal) A member that lands in another bin, not only one left outside every bin, stays in
+  the group and is flagged.
 - (proposal) A member outside the group's bin shows "Outside the group's bin" in the sidebar
-  and the properties.
+  and the properties. Its sidebar row stays under its group, under the group's bin, with the
+  warning icon.
+- (proposal) A group drop whose center lands on a bin copy is refused as a unit; a member whose
+  own center lands on a copy becomes loose, stays in the group and is flagged (User Story 3).
+- (proposal) Removing a bin re-points every 'pockets' group whose bin it was, with the rule of
+  [Repair on open](#repair-on-open) step 5 ([Membership rule](#membership-rule)).
+- (proposal) Move to bin on a group moves it as one box, keeping the members' layout.
 - (proposal) Wrap in bins puts a group's loose members in one bin, as one cluster.
 - (proposal) Splitting a bin keeps its groups: see [Membership rule](#membership-rule).
 - (proposal) On open, a 'pockets' group whose bin is gone takes the bin most of its members
@@ -284,7 +325,9 @@ interface LayoutPattern {
   can only be in one group.
 - A member's bin and its group's bin are separate fields on purpose: a member outside the
   group's bin is a state the layout can be in, shown with a warning. The warning is worked out
-  from the two fields and not stored.
+  from the two fields and not stored. (proposal) A member whose center is on a bin copy is
+  flagged too, worked out from its position, so the warning holds when its group is loose as
+  well.
 - No transform is stored on the group: members keep their own positions and rotation, so
   export and the CSG pipeline need no change. Moving or rotating a group rewrites its members.
 - Ids are unique across shapes, bins, item groups and patterns: one set, as shapes and bins
@@ -313,8 +356,8 @@ whose source is gone, and moves a source's `itemGroupId` to its pattern (or clea
      group; a pocket, or a pattern of pockets, in a 'bins' group.
 
    A member of a 'pockets' group whose `groupId` (bin) differs from the group's, or is null, is
-   kept: members in different bins, or loose, are what a flagged move leaves, and the warning
-   covers them.
+   kept: loose members, or (proposal) members in different bins, are what a flagged move
+   leaves, and the warning covers them.
 
 3. **Remove groups with fewer than two members.**
 4. **Clear the members they leave behind**: the one remaining member of each removed group
@@ -354,8 +397,10 @@ made from a group member joins the group in the member's place (decided on #94, 
   [Open questions](#open-questions)).
 - Unlocking a pattern that is in a group puts every unlocked item, the former source
   included, in that group.
-- Nesting follows 015's rules ([Nesting](../015-linear-patterns/spec.md#nesting)).
-  016 refuses no move or drop because of a pattern.
+- Nesting follows 015's rules ([Nesting](../015-linear-patterns/spec.md#nesting)). (proposal)
+  The only refusal a pattern causes is 015's: a group whose center lands on a bin copy goes
+  back as a unit, and a member whose own center lands on one becomes loose and is flagged
+  (User Story 3).
 - On open, spec 015's repair moves a source's `itemGroupId` to its pattern; after that
   `repairLayout` treats a pattern like any other member (steps 2 to 5 above).
 
@@ -366,17 +411,27 @@ changes their bin, the engine, in the same change, so it stays one undo step:
 
 1. gives each member it moved the bin under that member's center (`containment.ts`), or null,
    as for a single pocket today;
-2. then, **once per operation**, gives each group it touched the bin under the group's center,
-   or null. It does this after every member has moved, never per member, so no step in the
-   middle of an operation sees a group as broken.
+2. then, **once per operation**, gives each group it moved as a whole the bin under the group's
+   center, or null. It does this after every member has moved, never per member, so no step in
+   the middle of an operation sees a group as broken. (proposal) A member moved on its own,
+   while its group is entered, leaves the group's bin as it was (User Story 2, acceptance 4).
 
-A member whose bin is not its group's bin shows the warning (User Story 3). Nothing is
-refused, and no group is removed by a move.
+A member whose bin is not its group's bin shows the warning (User Story 3). No group is removed
+by a move. The only move refused is a group drop whose center lands on a bin copy, which goes
+back as a unit (proposal, User Story 3, following spec 015's
+[drop rule](../015-linear-patterns/spec.md#user-story-3---pattern-a-bin-p2)). A member whose
+own center lands on a copy is not refused: it gets `groupId: null`, stays in the group, and is
+flagged.
 
-A member leaves its group only when it is deleted (or the group is ungrouped). A delete clears
-nothing else: the member is gone, and a group left with fewer than two members is removed, its
-last member cleared, in the same change. Repair on open would catch the same cases, but only
-at the next open; the engine keeps the layout right as it is edited.
+A member leaves its group only when it is deleted (or the group is ungrouped). The member is
+gone, and a group left with fewer than two members is removed, its last member cleared, in the
+same change.
+
+**Removing a bin** (delete or cut; for a split, see below) re-points every 'pockets' group whose `groupId` is that bin, in the same change. (proposal) It
+uses the rule of [Repair on open](#repair-on-open) step 5: the bin most of the group's
+remaining members are in, on a tie the first such member's in file order, or null when none is
+in a bin. So live editing and repair on open leave a layout in the same state; the engine
+keeps the layout right as it is edited rather than waiting for the next open.
 
 It covers every path that changes a shape's bin or removes an item today:
 
@@ -393,8 +448,9 @@ It covers every path that changes a shape's bin or removes an item today:
   in bins** (`lib/wrap-in-bins.ts`);
 - split bin (`splitBin` in `lib/split-bin.ts`, from `components/SplitControls.tsx`);
 - paste and duplicate (`lib/clipboard.ts`);
-- deletes (`lib/remove-items.ts`), including a bin delete, which removes the bin's pockets with
-  it, so members in that bin leave their group.
+- deletes and cuts (`lib/remove-items.ts`), including a bin delete, which removes the bin's
+  pockets with it, so members in that bin leave their group, and re-points every group whose
+  bin it was (above).
 
 **Operations that move a whole group** apply the rule once for the operation, not once per
 member: dragging or rotating the group, **Move to bin** and **Take out of bin** on a selected
@@ -405,13 +461,22 @@ change. (proposal) Wrap in bins puts a group's loose members in one cluster, so 
 bin. A new or resized bin that covers only some of a loose group's members adopts those; the
 rest stay loose, in the group, and are flagged.
 
+(proposal) **Move to bin** on a selected group moves the group as one box, centered on the bin,
+keeping the members' layout. It does not use `movesIntoBin`'s fallback (`lib/menu-actions.ts`),
+which centers each box on its own when together they don't fit. A member that then overhangs
+the bin with its center off it becomes loose, or takes the bin it lands on, and gets the
+outside warning; one that only hangs over the edge gets the usual wall/lip warning.
+
 **Split bin** replaces a bin with pieces in one change, and is not a delete for this rule:
 
 - (proposal) A split bin that is in a 'bins' group: every piece takes its `itemGroupId`, so the
   group holds the pieces in its place.
 - A 'pockets' group in the split bin stays together. Each member takes the piece under it, as
-  `splitBin` places pockets today, and the group takes the piece under its center. Members in
-  other pieces are flagged.
+  `splitBin` places pockets today, and the group takes the piece under its center. (proposal)
+  Members in other pieces are flagged.
+- A 'pockets' group whose `groupId` is the split bin but none of whose members are in it (all
+  moved elsewhere earlier) touches no piece. The split still removes its bin, so the group is
+  re-pointed by the removal rule above.
 - (proposal) A member pocket that crosses a cut is cut into parts with new ids, one per piece
   (`splitBin`). Every part takes the pocket's `itemGroupId`, so the group gains members rather
   than losing one.
@@ -419,8 +484,9 @@ rest stay loose, in the group, and are flagged.
 Simplest place to put it: the engine's attach and detach of a shape to a bin
 (`attachToGroup`, `detachFromGroup`, `addToGroup`, `removeFromGroup`) records which groups a
 change touched, its remove methods clear deleted members, and the end of the change (the
-engine's `batch`, or the single call) runs one helper from `item-groups.ts` that sets those
-groups' bins and removes groups left with fewer than two members.
+engine's `batch`, or the single call) runs one helper from `item-groups.ts` that sets the bins
+of groups moved as a whole, re-points groups whose bin was removed, and removes groups left
+with fewer than two members.
 
 ### Engine
 
@@ -450,7 +516,7 @@ group").
    with unit tests), the membership rule on every path above, once per operation, undo naming.
 3. UI: shortcuts, Edit and context menus, toolbar, sidebar tree level, double-click to enter.
 4. Drag a group of pockets to another bin; edge warnings; the warning on members outside the
-   group's bin.
+   group's bin; drops onto a bin copy; re-pointing a group when its bin is removed.
 5. Groups of bins.
 6. Delete, cut, copy, paste and duplicate of groups and entered members.
 7. HELP.md and an e2e spec: group, move, ungroup, save and reopen, STL export unchanged.
