@@ -1,5 +1,18 @@
 # Changelog
 
+## [1.31.0](https://github.com/unstable-studios/gridfinity-studio/compare/v1.30.0...v1.31.0) (2026-12-14)
+
+
+### Features
+
+* **ui:** place cuts on any bin, with or without a print bed ([#643](https://github.com/unstable-studios/gridfinity-studio/issues/643)) ([d2fab14](https://github.com/unstable-studios/gridfinity-studio/commit/d2fab14dff1dcd5ecf5874342a8efcc683a2c665))
+
+
+### Documentation
+
+* add a design spec for grouping items ([#624](https://github.com/unstable-studios/gridfinity-studio/issues/624)) ([7673d56](https://github.com/unstable-studios/gridfinity-studio/commit/7673d56792f9317d15f688a835538ee36d2937b2))
+* allow nested patterns in the linear pattern spec ([#642](https://github.com/unstable-studios/gridfinity-studio/issues/642)) ([d61b918](https://github.com/unstable-studios/gridfinity-studio/commit/d61b918a42a020316c172918601d2406595b465d))
+
 ## [1.30.0](https://github.com/unstable-studios/gridfinity-studio/compare/v1.29.1...v1.30.0) (2026-12-14)
 
 
