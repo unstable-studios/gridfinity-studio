@@ -153,8 +153,8 @@ export function arrangeCommands(target: ArrangeTarget | null): ArrangeCommand[] 
         disabledReason: fits
           ? undefined
           : spec.action.axis === 'horizontal'
-            ? 'The pockets don’t fit side by side inside the bin’s walls.'
-            : 'The pockets don’t fit one above another inside the bin’s walls.'
+            ? 'The pockets don’t fit side by side inside the bin’s walls. Make the bin bigger or the pockets smaller.'
+            : 'The pockets don’t fit one above another inside the bin’s walls. Make the bin bigger or the pockets smaller.'
       }
     }
     return { ...command, offered: true }
