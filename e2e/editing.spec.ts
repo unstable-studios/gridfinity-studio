@@ -522,6 +522,97 @@ test('a pocket position reads on the canvas or in its bin', async () => {
   expect(app.errors).toEqual([])
 })
 
+test('a pocket position reads at the point chosen for it', async () => {
+  app = await StudioApp.launch()
+  const { page } = app
+  const file = join(app.dir, 'reference.gfstudio')
+  const field = (label: 'X' | 'Y'): ReturnType<typeof page.locator> =>
+    page
+      .locator('aside')
+      .locator(`xpath=.//span[normalize-space(.)="${label}"]/following-sibling::div[1]`)
+  const type = async (label: 'X' | 'Y', value: number): Promise<void> => {
+    await field(label).getByRole('button').click()
+    await field(label).locator('input').fill(String(value))
+    await field(label).locator('input').press('Enter')
+  }
+  const point = (name: string): ReturnType<typeof page.getByRole> =>
+    page
+      .getByRole('radiogroup', { name: 'Reference point' })
+      .getByRole('radio', { name, exact: true })
+  const fixed = (n: number): string => n.toFixed(1).replace(/^-(0\.0)$/, '$1')
+
+  await page.getByRole('button', { name: 'New project' }).click()
+  await page.getByRole('button', { name: '2×2', exact: true }).first().click()
+  await app.expectBinCount(1)
+
+  // A loose rectangle, which also calibrates world→screen. It is on the canvas, Y up.
+  const looseFrom = { x: 820, y: 180 }
+  const looseTo = { x: 880, y: 230 }
+  await app.selectTool('Rectangle')
+  await app.drag(looseFrom, looseTo)
+  await app.expectShapeCount(1)
+  let saved = await app.save(file)
+  const loose = saved.layoutSnapshot.shapes[0]
+  const toScreen = mappingFromDrawnRect(loose, looseFrom, looseTo)
+  const w = loose.width!
+  const h = loose.height!
+
+  // The center is the default.
+  await expect(point('Center')).toBeChecked()
+  await expect(field('X').getByRole('button')).toHaveText(fixed(loose.x))
+  await expect(field('Y').getByRole('button')).toHaveText(fixed(-loose.y))
+
+  // The top-left corner: half the width left, half the height up.
+  await point('Top left').click()
+  await expect(field('X').getByRole('button')).toHaveText(fixed(loose.x - w / 2))
+  await expect(field('Y').getByRole('button')).toHaveText(fixed(-loose.y + h / 2))
+
+  // A typed X puts that corner there.
+  const x = Math.round(loose.x - w / 2) + 5
+  await type('X', x)
+  await expect(field('X').getByRole('button')).toHaveText(fixed(x))
+  saved = await app.save(file)
+  expect(saved.layoutSnapshot.shapes[0].x, 'the corner is at the typed X').toBeCloseTo(x + w / 2, 3)
+  expect(saved.layoutSnapshot.shapes[0].y, 'Y untouched').toBeCloseTo(loose.y, 3)
+
+  // A pocket in the bin, measured from the bin's corner, at its bottom-right corner.
+  const bin = saved.layoutSnapshot.groups[0]
+  await app.selectTool('Rectangle')
+  await app.drag(
+    toScreen({ x: bin.x + bin.width * 0.2, y: bin.y - bin.height * 0.7 }),
+    toScreen({ x: bin.x + bin.width * 0.4, y: bin.y - bin.height * 0.5 })
+  )
+  await app.expectShapeCount(2)
+  saved = await app.save(file)
+  const pocket = saved.layoutSnapshot.shapes.find((s) => s.id !== loose.id)!
+  expect(pocket.groupId).toBe(bin.id)
+  await page
+    .getByRole('radiogroup', { name: 'Relative to' })
+    .getByRole('radio', { name: 'Bin' })
+    .click()
+  // The choice of point is kept from one pocket to the next.
+  await expect(point('Top left')).toBeChecked()
+  await point('Bottom right').click()
+  const right = pocket.x + pocket.width! / 2 + bin.width / 2
+  const bottom = bin.height / 2 - (pocket.y + pocket.height! / 2)
+  await expect(field('X').getByRole('button')).toHaveText(fixed(right))
+  await expect(field('Y').getByRole('button')).toHaveText(fixed(bottom))
+
+  // A typed Y puts the bottom edge there.
+  const y = Math.round(bottom) + 3
+  await type('Y', y)
+  await expect(field('Y').getByRole('button')).toHaveText(fixed(y))
+  saved = await app.save(file)
+  const moved = saved.layoutSnapshot.shapes.find((s) => s.id === pocket.id)!
+  expect(moved.y + pocket.height! / 2, 'the bottom edge is at the typed Y').toBeCloseTo(
+    bin.height / 2 - y,
+    3
+  )
+  expect(moved.x, 'X untouched').toBeCloseTo(pocket.x, 3)
+
+  expect(app.errors).toEqual([])
+})
+
 test('a bin resized into its neighbor moves to make room', async () => {
   app = await StudioApp.launch()
   const { page } = app

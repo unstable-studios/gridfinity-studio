@@ -13,6 +13,7 @@ import ArrangeControls from './ArrangeControls'
 import NameField from './NameField'
 import { SplitControls } from './SplitControls'
 import { ShapeSizeFields } from './ShapeSizeFields'
+import { ReferencePointPicker } from './ReferencePointPicker'
 import EditContextMenu from './EditContextMenu'
 import { useRenaming } from '@/hooks/useEditCommands'
 import { storedName } from '@/lib/item-name'
@@ -31,6 +32,7 @@ import {
 } from '@/lib/add-bin-section'
 import { arrangeTarget } from '@/layout-engine/arrange-target'
 import {
+  referenceOffset,
   shownPositionLimits,
   toShownPosition,
   toStoredPosition
@@ -184,16 +186,27 @@ function LayoutSidebar(): React.JSX.Element {
     ? groups.find((g) => g.id === selectedShape.groupId)
     : undefined
   // Shown with the origin at the lower left and Y increasing upward.
+  // X and Y are of the chosen point of the shape's bounding box, as it is turned.
+  const referencePoint = usePositionFrame((s) => s.point)
+  const setReferencePoint = usePositionFrame((s) => s.setPoint)
+  const pointOffset = selectedShape
+    ? referenceOffset(
+        selectedShape,
+        selectedShapeBin,
+        engine?.getShapeBounds(selectedShape.id),
+        referencePoint
+      )
+    : undefined
   const shownPosition = selectedShape
-    ? toShownPosition(selectedShape, selectedShapeBin, positionFrame)
+    ? toShownPosition(selectedShape, selectedShapeBin, positionFrame, pointOffset)
     : { x: 0, y: 0 }
   const positionLimits = selectedShape
-    ? shownPositionLimits(selectedShape, selectedShapeBin, positionFrame)
+    ? shownPositionLimits(selectedShape, selectedShapeBin, positionFrame, pointOffset)
     : null
   const editShownPosition = (shown: { x?: number; y?: number }): void => {
     if (!selectedShape) return
     editSelectedShapePosition(
-      toStoredPosition(shown, selectedShape, selectedShapeBin, positionFrame)
+      toStoredPosition(shown, selectedShape, selectedShapeBin, positionFrame, pointOffset)
     )
   }
 
@@ -495,26 +508,31 @@ function LayoutSidebar(): React.JSX.Element {
                 </ToggleGroup>
               </div>
             )}
-            <NumericInput
-              label="X"
-              value={shownPosition.x}
-              step={1}
-              precision={1}
-              min={positionLimits?.min.x}
-              max={positionLimits?.max.x}
-              onChange={(v) => editShownPosition({ x: v })}
-              onCommit={commitPositionEdit}
-            />
-            <NumericInput
-              label="Y"
-              value={shownPosition.y}
-              step={1}
-              precision={1}
-              min={positionLimits?.min.y}
-              max={positionLimits?.max.y}
-              onChange={(v) => editShownPosition({ y: v })}
-              onCommit={commitPositionEdit}
-            />
+            <div className="flex items-center gap-2">
+              <ReferencePointPicker value={referencePoint} onChange={setReferencePoint} />
+              <div className="min-w-0 flex-1 space-y-1">
+                <NumericInput
+                  label="X"
+                  value={shownPosition.x}
+                  step={1}
+                  precision={1}
+                  min={positionLimits?.min.x}
+                  max={positionLimits?.max.x}
+                  onChange={(v) => editShownPosition({ x: v })}
+                  onCommit={commitPositionEdit}
+                />
+                <NumericInput
+                  label="Y"
+                  value={shownPosition.y}
+                  step={1}
+                  precision={1}
+                  min={positionLimits?.min.y}
+                  max={positionLimits?.max.y}
+                  onChange={(v) => editShownPosition({ y: v })}
+                  onCommit={commitPositionEdit}
+                />
+              </div>
+            </div>
             {engine && (
               <ShapeSizeFields key={selectedShape.id} shape={selectedShape} engine={engine} />
             )}
