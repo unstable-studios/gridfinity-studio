@@ -7,7 +7,15 @@ import { useSplitMode } from '@/hooks/useSplitMode'
 import { TOO_BIG_TEXT, binTooBig } from '@/lib/print-bed'
 import type { PrintBed } from '@/lib/print-bed'
 import { autoCuts, splitBin } from '@/lib/split-bin'
-import { addCut, cutPieces, moveCut, removeCut, validCuts } from '@/lib/split-cuts'
+import {
+  addCut,
+  canPlaceCuts,
+  cutPieces,
+  moveCut,
+  removeCut,
+  startCuts,
+  validCuts
+} from '@/lib/split-cuts'
 import type { CutAxis } from '@/lib/split-cuts'
 import type { GridfinityConfig } from '../../../shared/types/project'
 
@@ -17,8 +25,10 @@ const AXIS_NAME: Record<CutAxis, string> = { x: 'Vertical', y: 'Horizontal' }
 const cutName = (axis: CutAxis, index: number): string => `${AXIS_NAME[axis]} cut ${index + 1}`
 
 /**
- * Splitting a bin too big for the print bed: at once, along the cuts that give the fewest
- * pieces that fit, or along cuts placed by hand, starting from those.
+ * Splitting a bin. A bin too big for the print bed can be split at once, along the cuts that
+ * give the fewest pieces that fit. Any bin at least 2 units in one direction can be split
+ * along cuts placed by hand, starting from the cuts that fit when it is too big, and otherwise
+ * from one cut across the middle of its longer side. With no bed, no piece is too big.
  *
  * The buttons are stacked full width: the sidebar's columns are too narrow for two labels
  * like "Add horizontal cut" side by side.
@@ -32,7 +42,7 @@ export function SplitControls({
   engine: LayoutEngine
   bin: LayoutGroup & { metadata: BinMetadata }
   gridfinity: GridfinityConfig
-  bed: PrintBed
+  bed: PrintBed | null
 }): React.JSX.Element | null {
   const placingFor = useSplitMode((s) => s.binId)
   const placed = useSplitMode((s) => s.cuts)
@@ -59,14 +69,23 @@ export function SplitControls({
   }
 
   if (placingFor !== bin.id) {
-    const auto = autoCuts(bin.metadata, gridfinity, bed)
-    if (!auto) return null
-    const pieces = (auto.x.length + 1) * (auto.y.length + 1)
+    const auto =
+      bed && binTooBig(bin.metadata, gridfinity, bed)
+        ? autoCuts(bin.metadata, gridfinity, bed)
+        : null
+    if (!auto && !canPlaceCuts(units)) return null
     return (
       <div ref={rootRef} className="grid grid-cols-1 gap-1">
-        <Button size="sm" variant="outline" className="w-full text-xs" onClick={() => split(auto)}>
-          Split into {pieces} pieces that fit
-        </Button>
+        {auto && (
+          <Button
+            size="sm"
+            variant="outline"
+            className="w-full text-xs"
+            onClick={() => split(auto)}
+          >
+            Split into {(auto.x.length + 1) * (auto.y.length + 1)} pieces that fit
+          </Button>
+        )}
         <Button
           size="sm"
           variant="outline"
@@ -74,7 +93,7 @@ export function SplitControls({
           data-focus="place"
           onClick={() => {
             focusNext.current = '[data-focus="heading"]'
-            start(bin.id, auto)
+            start(bin.id, auto ?? startCuts(units))
           }}
         >
           Place cuts

@@ -12,6 +12,7 @@ import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import ArrangeControls from './ArrangeControls'
 import NameField from './NameField'
 import { SplitControls } from './SplitControls'
+import { canPlaceCuts } from '@/lib/split-cuts'
 import { ShapeSizeFields } from './ShapeSizeFields'
 import { ReferencePointPicker } from './ReferencePointPicker'
 import EditContextMenu from './EditContextMenu'
@@ -456,7 +457,7 @@ function LayoutSidebar(): React.JSX.Element {
                 </span>
               </div>
             )}
-            {engine && tooBig.has(selectedGroup.id) && printBed && (
+            {engine && canPlaceCuts(selectedGroup.metadata) && (
               <SplitControls
                 engine={engine}
                 bin={selectedGroup}
