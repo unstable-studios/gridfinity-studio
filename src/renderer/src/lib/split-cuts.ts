@@ -24,6 +24,23 @@ export interface CutPiece {
 const unitsAlong = (bin: BinUnits, axis: CutAxis): number =>
   axis === 'x' ? bin.widthUnits : bin.depthUnits
 
+/** Whether a bin can be cut at all: it is at least 2 grid units in one direction. */
+export function canPlaceCuts(bin: BinUnits): boolean {
+  return Math.max(bin.widthUnits, bin.depthUnits) >= 2
+}
+
+/**
+ * Where placing cuts starts when there are no cuts that fit to start from (no print bed, or a
+ * bin that fits it): one cut across the middle of the longer side, the width when they are
+ * the same.
+ */
+export function startCuts(bin: BinUnits): SplitCuts {
+  if (bin.widthUnits >= bin.depthUnits) {
+    return { x: bin.widthUnits >= 2 ? [Math.floor(bin.widthUnits / 2)] : [], y: [] }
+  }
+  return { x: [], y: [Math.floor(bin.depthUnits / 2)] }
+}
+
 /** The cuts that are on a grid line inside the bin, sorted, each once. */
 export function validCuts(cuts: SplitCuts, bin: BinUnits): SplitCuts {
   const keep = (list: number[], units: number): number[] =>

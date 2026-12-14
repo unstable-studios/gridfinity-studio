@@ -12,7 +12,7 @@ import { useProject } from '@/hooks/useProject'
 import { usePrintBed } from '@/hooks/usePrintBed'
 import { useSplitMode } from '@/hooks/useSplitMode'
 import { binTooBig } from '@/lib/print-bed'
-import { cutPieces, moveCut, validCuts } from '@/lib/split-cuts'
+import { canPlaceCuts, cutPieces, moveCut, validCuts } from '@/lib/split-cuts'
 import type { CutAxis } from '@/lib/split-cuts'
 import { DEFAULT_GRIDFINITY_CONFIG } from '../../../shared/types/project'
 
@@ -37,13 +37,14 @@ export default function SplitCutsLayer(): React.JSX.Element | null {
   const group = binId ? engine?.getGroup(binId) : undefined
   const bin = group && isBinGroup(group) ? group : undefined
   const selected = selectedIds.length === 1 && selectedIds[0] === binId
-  const tooBig = bin !== undefined && binTooBig(bin.metadata, gridfinity, printBed)
+  const cuttable = bin !== undefined && canPlaceCuts(bin.metadata)
 
-  // The split is called off when its bin is no longer the selection, is gone or now fits the
-  // bed (the sidebar then has no controls for it), and when the canvas is left.
+  // The split is called off when its bin is no longer the selection, is gone or is made too
+  // small to cut (the sidebar then has no controls for it), and when the canvas is left. A bin
+  // that comes to fit the bed keeps its cuts: they can be placed on any bin.
   useEffect(() => {
-    if (binId && (!bin || !selected || !tooBig)) stop()
-  }, [binId, bin, selected, tooBig, stop])
+    if (binId && (!bin || !selected || !cuttable)) stop()
+  }, [binId, bin, selected, cuttable, stop])
   useEffect(() => stop, [stop])
   useEffect(() => {
     if (!binId) return
