@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { addCut, cutPieces, moveCut, nearestLine, removeCut, validCuts } from '../split-cuts'
+import { addCut, cutPieces, moveCut, removeCut, validCuts } from '../split-cuts'
 
 const bin = { widthUnits: 6, depthUnits: 3 }
 
@@ -15,16 +15,17 @@ describe('moveCut', () => {
   })
 
   it('stops a unit in from the edges', () => {
-    expect(nearestLine(bin, 'x', -5)).toBe(1)
-    expect(nearestLine(bin, 'x', 99)).toBe(5)
+    expect(moveCut({ x: [2], y: [] }, bin, 'x', 0, 99)).toEqual({ x: [5], y: [] })
     expect(moveCut({ x: [2], y: [] }, bin, 'x', 0, 0.2)).toEqual({ x: [1], y: [] })
     expect(moveCut({ x: [], y: [1] }, bin, 'y', 0, 7)).toEqual({ x: [], y: [2] })
   })
 
-  it('does not put two cuts on one line, and keeps them sorted', () => {
+  it('stops a unit short of the cuts on either side', () => {
     const cuts = { x: [2, 4], y: [] }
-    expect(moveCut(cuts, bin, 'x', 0, 4)).toBe(cuts)
-    expect(moveCut(cuts, bin, 'x', 0, 5)).toEqual({ x: [4, 5], y: [] })
+    expect(moveCut(cuts, bin, 'x', 0, 4)).toEqual({ x: [3, 4], y: [] })
+    expect(moveCut(cuts, bin, 'x', 0, 5)).toEqual({ x: [3, 4], y: [] })
+    expect(moveCut(cuts, bin, 'x', 1, 0)).toEqual({ x: [2, 3], y: [] })
+    expect(moveCut({ x: [2, 3], y: [] }, bin, 'x', 0, 9)).toEqual({ x: [2, 3], y: [] })
   })
 })
 

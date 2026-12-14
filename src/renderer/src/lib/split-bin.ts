@@ -179,10 +179,14 @@ const VARIANTS = ['', ...'bcdefghijklmnopqrstuvwxyz']
  * The names of the `total` pieces cut from a bin named `name`: "Bin 1 (1 of 2)" and so on.
  * A bin that is itself a piece is named afresh, not "Bin 1 (1 of 2) (1 of 2)". When a name is
  * already taken by another bin, as when one piece of a split is split again, the pieces are
- * "Bin 1b (1 of 2)" and so on instead. Every name stays within the limit.
+ * "Bin 1b (1 of 2)" (or "Screws 2 (1 of 2)" for a name that does not end in a number) and so
+ * on instead. Every name stays within the limit.
  */
 export function pieceNames(name: string, total: number, taken: ReadonlySet<string>): string[] {
-  const stripped = name.replace(PIECE_SUFFIX, '')
+  // A piece's own letter goes too, so a piece of "Bin 1b (1 of 2)" is "Bin 1c (1 of 2)".
+  const stripped = PIECE_SUFFIX.test(name)
+    ? name.replace(PIECE_SUFFIX, '').replace(/(\d)[b-z]$/, '$1')
+    : name
   const named = (variant: string): string[] => {
     const longest = ` (${total} of ${total})`.length + variant.length
     const base = Array.from(stripped)
@@ -191,7 +195,8 @@ export function pieceNames(name: string, total: number, taken: ReadonlySet<strin
       .trimEnd()
     return Array.from({ length: total }, (_, i) => `${base}${variant} (${i + 1} of ${total})`)
   }
-  for (const variant of VARIANTS) {
+  // Letters only after a number: "Bin 1b", but "Screws 2", not "Screwsb".
+  for (const variant of /\d$/.test(stripped) ? VARIANTS : ['']) {
     const names = named(variant)
     if (names.every((n) => !taken.has(n))) return names
   }

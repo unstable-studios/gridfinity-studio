@@ -184,10 +184,16 @@ describe('splitBin', () => {
     expect(pieceNames('Bin 1 (1 of 2)', 2, taken)).toEqual(['Bin 1b (1 of 2)', 'Bin 1b (2 of 2)'])
     taken.add('Bin 1b (1 of 2)')
     expect(pieceNames('Bin 1 (1 of 2)', 2, taken)[0]).toBe('Bin 1c (1 of 2)')
+    // A piece of the second set is named from Bin 1, not "Bin 1bb".
+    expect(pieceNames('Bin 1b (2 of 2)', 2, taken)[0]).toBe('Bin 1c (1 of 2)')
+    expect(pieceNames('Screws (1 of 2)', 2, new Set(['Screws (2 of 2)']))).toEqual([
+      'Screws 2 (1 of 2)',
+      'Screws 2 (2 of 2)'
+    ])
     const long = 'x'.repeat(MAX_NAME_LENGTH)
     const first = pieceNames(long, 2, new Set(pieceNames(long, 2, new Set())))
     expect(first.every((n) => Array.from(n).length <= MAX_NAME_LENGTH)).toBe(true)
-    expect(first[0].endsWith('b (1 of 2)')).toBe(true)
+    expect(first[0].endsWith('x 2 (1 of 2)')).toBe(true)
   })
 
   it('leaves a bin with no cuts alone', () => {

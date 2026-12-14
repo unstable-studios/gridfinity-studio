@@ -12,7 +12,7 @@ import { useProject } from '@/hooks/useProject'
 import { usePrintBed } from '@/hooks/usePrintBed'
 import { useSplitMode } from '@/hooks/useSplitMode'
 import { binTooBig } from '@/lib/print-bed'
-import { cutPieces, moveCut, nearestLine, validCuts } from '@/lib/split-cuts'
+import { cutPieces, moveCut, validCuts } from '@/lib/split-cuts'
 import type { CutAxis } from '@/lib/split-cuts'
 import { DEFAULT_GRIDFINITY_CONFIG } from '../../../shared/types/project'
 
@@ -37,17 +37,21 @@ export default function SplitCutsLayer(): React.JSX.Element | null {
   const group = binId ? engine?.getGroup(binId) : undefined
   const bin = group && isBinGroup(group) ? group : undefined
   const selected = selectedIds.length === 1 && selectedIds[0] === binId
+  const tooBig = bin !== undefined && binTooBig(bin.metadata, gridfinity, printBed)
 
-  // The split is called off when its bin is no longer the selection or is gone, and when
-  // the canvas is left.
+  // The split is called off when its bin is no longer the selection, is gone or now fits the
+  // bed (the sidebar then has no controls for it), and when the canvas is left.
   useEffect(() => {
-    if (binId && (!bin || !selected)) stop()
-  }, [binId, bin, selected, stop])
+    if (binId && (!bin || !selected || !tooBig)) stop()
+  }, [binId, bin, selected, tooBig, stop])
   useEffect(() => stop, [stop])
   useEffect(() => {
     if (!binId) return
     const onKey = (e: KeyboardEvent): void => {
-      if (e.key === 'Escape') stop()
+      // Esc in a field cancels only that edit, and a dialog or menu closes by itself.
+      if (e.key !== 'Escape' || e.defaultPrevented) return
+      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return
+      stop()
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
@@ -83,7 +87,7 @@ export default function SplitCutsLayer(): React.JSX.Element | null {
     const index = valid[drag.axis].indexOf(drag.line)
     const next = moveCut(valid, units, drag.axis, index, to)
     if (next === valid) return
-    drag.line = nearestLine(units, drag.axis, to)
+    drag.line = next[drag.axis][index]
     setCuts(next)
   }
   const endDrag = (): void => {

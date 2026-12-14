@@ -33,14 +33,10 @@ export function validCuts(cuts: SplitCuts, bin: BinUnits): SplitCuts {
   return { x: keep(cuts.x, bin.widthUnits), y: keep(cuts.y, bin.depthUnits) }
 }
 
-/** The grid line nearest `to` that a cut can be on: one unit in from either edge at least. */
-export function nearestLine(bin: BinUnits, axis: CutAxis, to: number): number {
-  return Math.min(unitsAlong(bin, axis) - 1, Math.max(1, Math.round(to)))
-}
-
 /**
  * Cut `index` on `axis` moved to the grid line nearest `to`. It stops one unit in from the
- * bin's edges, and does not move onto a line another cut is on.
+ * bin's edges and from the cuts on either side, so cuts keep their order and never share a
+ * line. The cuts come back unchanged when the cut stays where it is.
  */
 export function moveCut(
   cuts: SplitCuts,
@@ -52,10 +48,11 @@ export function moveCut(
   const units = unitsAlong(bin, axis)
   const list = cuts[axis]
   if (index < 0 || index >= list.length || units < 2) return cuts
-  const line = nearestLine(bin, axis, to)
-  if (list.some((c, i) => i !== index && c === line)) return cuts
-  const next = list.map((c, i) => (i === index ? line : c)).sort((a, b) => a - b)
-  return { ...cuts, [axis]: next }
+  const low = index > 0 ? list[index - 1] + 1 : 1
+  const high = index < list.length - 1 ? list[index + 1] - 1 : units - 1
+  const line = Math.min(high, Math.max(low, Math.round(to)))
+  if (line === list[index]) return cuts
+  return { ...cuts, [axis]: list.map((c, i) => (i === index ? line : c)) }
 }
 
 /**
