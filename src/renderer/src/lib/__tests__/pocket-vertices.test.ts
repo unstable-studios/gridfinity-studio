@@ -50,6 +50,17 @@ describe('shapeToPocketVertices', () => {
     expect(signedArea2(outline)).toBeGreaterThan(0)
   })
 
+  it('rounds a rectangle by its corner radius, counter-clockwise and within its sides', () => {
+    const rect = { ...base, type: 'rect', width: 20, height: 10, cornerRadius: 3 } as LayoutShape
+    const outline = points(shapeToPocketVertices(rect))
+    expect(outline.length).toBeGreaterThan(4)
+    expect(Math.max(...outline.map(([x]) => x))).toBeCloseTo(10, 4)
+    expect(Math.max(...outline.map(([, y]) => y))).toBeCloseTo(5, 4)
+    // The corner itself is cut away: no point sits on it.
+    expect(outline.some(([x, y]) => Math.abs(x) > 9.9 && Math.abs(y) > 4.9)).toBe(false)
+    expect(signedArea2(outline)).toBeGreaterThan(0)
+  })
+
   it('makes an ellipse with both radii and enough segments for its size', () => {
     const ellipse = { ...base, type: 'circle', radiusX: 20, radiusY: 5 } as LayoutShape
     const outline = points(shapeToPocketVertices(ellipse))

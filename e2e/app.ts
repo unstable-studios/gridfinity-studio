@@ -13,6 +13,7 @@ export interface SavedShape {
   height?: number
   radiusX?: number
   radiusY?: number
+  cornerRadius?: number
   groupId: string | null
   metadata?: { name?: string; pocket?: { depth?: number | null; clearance?: number } }
 }
