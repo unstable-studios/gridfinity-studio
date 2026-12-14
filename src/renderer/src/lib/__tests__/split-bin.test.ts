@@ -19,7 +19,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { KonvaEngine } from '@/layout-engine/konva-engine'
 import { isBinGroup } from '@/layout-engine/types'
 import { addBin } from '../new-bin'
-import { autoCuts, clipToBox, pieceName, splitBin } from '../split-bin'
+import { autoCuts, clipToBox, pieceNames, splitBin } from '../split-bin'
 import { MAX_NAME_LENGTH } from '../item-name'
 import { DEFAULT_NEW_BIN } from '../../../../shared/types/project'
 
@@ -133,7 +133,7 @@ describe('splitBin', () => {
     }
   })
 
-  it('keeps what hangs over the outer edge, and cuts rounded corners straight at the seam', () => {
+  it('keeps what hangs over the outer edge, and cuts a rounded rect as its outline', () => {
     const binId = addBin(engine, { x: 0, y: 0, widthUnits: 2, depthUnits: 1 }, U, DEFAULT_NEW_BIN)
     const bin = engine.getGroup(binId)!
     const center = { x: bin.x + bin.width / 2, y: bin.y - bin.height / 2 }
@@ -169,12 +169,25 @@ describe('splitBin', () => {
   })
 
   it('names the pieces afresh when a piece is split again', () => {
-    expect(pieceName('Bin 1', 1, 2)).toBe('Bin 1 (1 of 2)')
-    expect(pieceName('Bin 1 (2 of 2)', 1, 3)).toBe('Bin 1 (1 of 3)')
+    const none = new Set<string>()
+    expect(pieceNames('Bin 1', 2, none)).toEqual(['Bin 1 (1 of 2)', 'Bin 1 (2 of 2)'])
+    expect(pieceNames('Bin 1 (2 of 2)', 3, none)[0]).toBe('Bin 1 (1 of 3)')
     const long = 'x'.repeat(MAX_NAME_LENGTH)
-    const named = pieceName(long, 10, 12)
+    const named = pieceNames(long, 12, none)[9]
     expect(Array.from(named)).toHaveLength(MAX_NAME_LENGTH)
     expect(named.endsWith(' (10 of 12)')).toBe(true)
+  })
+
+  it('never names a piece the same as another bin', () => {
+    // Bin 1 was split in two; its first piece is split in two again.
+    const taken = new Set(['Bin 1 (2 of 2)'])
+    expect(pieceNames('Bin 1 (1 of 2)', 2, taken)).toEqual(['Bin 1b (1 of 2)', 'Bin 1b (2 of 2)'])
+    taken.add('Bin 1b (1 of 2)')
+    expect(pieceNames('Bin 1 (1 of 2)', 2, taken)[0]).toBe('Bin 1c (1 of 2)')
+    const long = 'x'.repeat(MAX_NAME_LENGTH)
+    const first = pieceNames(long, 2, new Set(pieceNames(long, 2, new Set())))
+    expect(first.every((n) => Array.from(n).length <= MAX_NAME_LENGTH)).toBe(true)
+    expect(first[0].endsWith('b (1 of 2)')).toBe(true)
   })
 
   it('leaves a bin with no cuts alone', () => {
