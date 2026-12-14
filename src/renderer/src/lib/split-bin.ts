@@ -9,7 +9,7 @@ import type { LayoutEngine } from '@/layout-engine/interface'
 import { isBinGroup } from '@/layout-engine/types'
 import type { BaseShape, BinMetadata, LayoutGroup, LayoutShape } from '@/layout-engine/types'
 import type { GridfinityConfig } from '../../../shared/types/project'
-import { storedName } from './item-name'
+import { MAX_NAME_LENGTH, storedName } from './item-name'
 import { shapeToPocketVertices } from './pocket-vertices'
 import type { PrintBed } from './print-bed'
 
@@ -73,7 +73,10 @@ interface Point {
   y: number
 }
 
-/** A piece's rectangle on the canvas, in screen coordinates (y down). */
+/**
+ * The part of the canvas a piece takes, in screen coordinates (y down): its rectangle, open
+ * to infinity on a side that is the bin's outer edge.
+ */
 interface Box {
   left: number
   top: number
@@ -166,6 +169,22 @@ function bounds(points: readonly Point[]): Box {
 
 // ─── Splitting ──────────────────────────────────────────────────────────────
 
+/** The " (2 of 4)" a piece's name ends in. */
+const PIECE_SUFFIX = / \(\d+ of \d+\)$/
+
+/**
+ * The name of piece `n` of `total` cut from a bin named `name`. A bin that is itself a piece
+ * is named afresh, not "Bin 1 (1 of 2) (1 of 2)", and the name stays within the limit.
+ */
+export function pieceName(name: string, n: number, total: number): string {
+  const suffix = ` (${n} of ${total})`
+  const base = Array.from(name.replace(PIECE_SUFFIX, ''))
+    .slice(0, MAX_NAME_LENGTH - suffix.length)
+    .join('')
+    .trimEnd()
+  return `${base}${suffix}`
+}
+
 /** A part of a pocket smaller than this, in mm², is too small to keep. */
 const MIN_PART_AREA = 0.01
 
@@ -202,11 +221,18 @@ export function splitBin(
         ...bin.metadata,
         widthUnits: xs[i + 1] - xs[i],
         depthUnits: ys[j + 1] - ys[j],
-        name: `${name} (${pieces.length + 1} of ${total})`
+        name: pieceName(name, pieces.length + 1, total)
       }
+      // A pocket is cut along the cuts only. Past the bin's outer edge, the outermost
+      // pieces take whatever hangs over it, as the bin did.
       pieces.push({
         group: { ...bin, id: newId(), x, y, width, height, childIds: [], metadata },
-        box: { left: x, right: x + width, top: y - height, bottom: y }
+        box: {
+          left: i === 0 ? -Infinity : x,
+          right: i === xs.length - 2 ? Infinity : x + width,
+          top: j === ys.length - 2 ? -Infinity : y - height,
+          bottom: j === 0 ? Infinity : y
+        }
       })
     }
   }
@@ -249,13 +275,14 @@ export function splitBin(
         rotation: 0,
         groupId: null
       }
-      if (shape.type === 'rect' && !shape.rotation) {
+      // A rect part stays a rect only with square corners: a rect's corners are all alike,
+      // and the seam is square. Otherwise it is the outline itself, cut straight at the seam.
+      if (shape.type === 'rect' && !shape.rotation && !shape.cornerRadius) {
         const rect = {
           ...base,
           type: 'rect' as const,
           width: box.right - box.left,
-          height: box.bottom - box.top,
-          cornerRadius: shape.cornerRadius
+          height: box.bottom - box.top
         }
         placed.push({ shape: rect, pieceId: piece.group.id })
       } else {
