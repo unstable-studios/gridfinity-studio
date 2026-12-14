@@ -160,7 +160,8 @@ no refusal beyond the copy rule above.
    sidebar shows the group under bin B.
 2. **Given** that group, **When** the person drops it with its center on bin B and one member's
    center off every bin, **Then** the group is under bin B, that member is a loose pocket still
-   in the group, and it shows the warning. Nothing is refused.
+   in the group, and it shows the warning. Nothing is refused (the layout stays under spec
+   015's instance cap).
 3. **Given** that group, **When** the person drops it with its center on no bin, **Then** the
    sidebar shows the group on the canvas, and its members are loose pockets.
 4. **Given** a member flagged after a drop, **When** the person drags the group so that every
@@ -417,9 +418,12 @@ changes their bin, the engine, in the same change, so it stays one undo step:
    while its group is entered, leaves the group's bin as it was (User Story 2, acceptance 4).
 
 A member whose bin is not its group's bin shows the warning (User Story 3). No group is removed
-by a move. The only move refused is a group drop whose center lands on a bin copy, which goes
-back as a unit (proposal, User Story 3, following spec 015's
-[drop rule](../015-linear-patterns/spec.md#user-story-3---pattern-a-bin-p2)). A member whose
+by a move. A group drop is refused, and goes back as a unit, in two cases only (proposal): its
+center lands on a bin copy (User Story 3, following spec 015's
+[drop rule](../015-linear-patterns/spec.md#user-story-3---pattern-a-bin-p2)), or it would raise
+the layout past spec 015's 50,000 pocket-instance cap
+([Nesting](../015-linear-patterns/spec.md#nesting)), as when it moves pockets into a bin that
+has copies. A member whose
 own center lands on a copy is not refused: it gets `groupId: null`, stays in the group, and is
 flagged.
 
