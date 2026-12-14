@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { arrangeTarget } from '../arrange-target'
 import { distributeAcrossMoves } from '../arrange'
 import type { LayoutEngine } from '../interface'
-import type { LayoutGroup, LayoutShape } from '../types'
+import type { LayoutGroup, RectShape } from '../types'
 
 const bin = (hasLip: boolean): LayoutGroup => ({
   id: 'bin',
@@ -16,27 +16,29 @@ const bin = (hasLip: boolean): LayoutGroup => ({
   metadata: { widthUnits: 2, depthUnits: 1, heightUnits: 3, hasLip, name: 'Bin 1' }
 })
 
-const pocket = (id: string, x: number, clearance?: number): LayoutShape =>
-  ({
-    id,
-    type: 'rect',
-    x,
-    y: 63,
-    width: 10,
-    height: 10,
-    rotation: 0,
-    groupId: 'bin',
-    metadata: clearance === undefined ? {} : { pocket: { clearance } }
-  }) as unknown as LayoutShape
+const pocket = (id: string, x: number, clearance?: number): RectShape => ({
+  id,
+  type: 'rect',
+  x,
+  y: 63,
+  width: 10,
+  height: 10,
+  rotation: 0,
+  fill: '',
+  stroke: '',
+  strokeWidth: 1,
+  groupId: 'bin',
+  metadata: clearance === undefined ? {} : { pocket: { clearance } }
+})
 
 /** Just what `arrangeTarget` reads, for one bin and its pockets, in world coordinates. */
-function engineWith(group: LayoutGroup, shapes: LayoutShape[]): LayoutEngine {
+function engineWith(group: LayoutGroup, shapes: RectShape[]): LayoutEngine {
   return {
     getGroup: (id: string) => (id === group.id ? group : undefined),
     getShape: (id: string) => shapes.find((s) => s.id === id),
     getShapeBounds: (id: string) => {
       const s = shapes.find((shape) => shape.id === id)
-      if (!s || s.width === undefined || s.height === undefined) return undefined
+      if (!s) return undefined
       return {
         minX: s.x - s.width / 2,
         minY: s.y - s.height / 2,
