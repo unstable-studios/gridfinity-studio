@@ -6,10 +6,10 @@
 **Input**: #97 "Linear pattern generator", and the answers on it (comment 7322530437). Spacing
 options are #98 (constant pitch) and #100 (explicit array); breaking a pattern is #101.
 
-Every question is now answered on #97: 1–11 in comment 7322530437, spacing (12–14, which also
-settle #98 and #100) in comment 7419198456. Anything not settled there is marked "(proposal)"
-or sits under [Proposal](#proposal), and is listed in [Open questions](#open-questions) with
-its proposed default.
+Questions 1–11 are answered on #97 in comment 7322530437, and spacing (12–14, which also settle
+#98 and #100) in comment 7419198456. Two more were asked in comment 7685824498 and are still
+open. Anything not settled on #97 is marked "(proposal)" or sits under [Proposal](#proposal),
+and is listed in [Open questions](#open-questions) with its proposed default.
 
 ## What a pattern is
 
@@ -62,6 +62,9 @@ Afterwards the same settings are in the pattern's properties panel, and each cha
 is its own undo step. Pattern is unavailable when the selection is not exactly one pocket or
 one bin, or when the item is already a pattern's source.
 
+A member of a group (#94) can be patterned only while its group is entered. The pattern takes
+the member's place in the group, in the same undo step (see [Groups](#groups-94)).
+
 **Acceptance**:
 
 1. **Given** a 10 × 10 mm rect in a bin, **When** the person patterns it with Count X = 4 and
@@ -75,6 +78,9 @@ one bin, or when the item is already a pattern's source.
    once, **Then** the pattern is gone and the single rect is back as it was.
 5. **Given** that pattern, **When** the person changes Count X to 5 in the properties panel and
    undoes once, **Then** the pattern is back to four rects.
+6. **Given** a group of two pockets, **When** the person enters the group, patterns one member
+   and undoes once, **Then** the group holds the pattern in that member's place, and the undo
+   brings back the group with the plain member.
 
 ### User Story 2 - Patterns in the 3D preview and exports (P1)
 
@@ -97,13 +103,19 @@ person had drawn it: Preview's sidebar lists it under its instance name ("Bin 1 
 ### User Story 3 - Pattern a bin (P2)
 
 The person selects a bin and patterns it. Each instance is a whole copy of the bin and its
-pockets. Spacing defaults to the bin's size, so the copies sit side by side on the grid.
-Editing the source bin (size, height, pockets) changes every copy.
+pockets. (Proposal) Spacing defaults to the bin's size, so the copies sit side by side on the
+grid. Editing the source bin (size, height, pockets) changes every copy.
 
 Bins differ from pockets: today they snap to the bin grid and a bin that would overlap another
-is refused (`collision.ts`). (Proposal, to confirm before this story is built) Bin pattern
-spacing is in whole grid units, and copies that would overlap another bin are shown with the
-overlap warning rather than refused.
+is refused (`collision.ts`). (Proposal, to confirm before this story is built)
+
+- Bin pattern spacing is in whole grid units, and is stored that way (see
+  [Data model](#data-model)).
+- Copies that would overlap another bin are shown with the overlap warning rather than
+  refused.
+- Copies are derived, so nothing can be dropped onto one: a pocket dropped on a copy, or a bin
+  dragged onto a copy, is refused and goes back where it was. The source bin takes drops as
+  any bin does.
 
 **Acceptance**:
 
@@ -114,11 +126,13 @@ overlap warning rather than refused.
    copy shows it.
 3. **Given** that pattern (proposal), **When** the person sets Spacing X to 1 unit, **Then** the
    copies overlap and the pattern shows the overlap warning; nothing is refused.
+4. **Given** that pattern (proposal), **When** the person drops a loose pocket on the second
+   copy, **Then** the pocket goes back where it was and the copy is unchanged.
 
 ### User Story 4 - Unlock a pattern (P2, #101)
 
 **Unlock** turns the pattern into separate items at the same places and removes the pattern.
-It is one undo step, "Unlock pattern".
+It is one undo step, named "Unlock pattern" (proposal).
 
 (Proposal) The source keeps its id and name. Each other instance becomes a new item with a new
 id, named after the source with its place in the pattern counted from 2: "Socket 2",
@@ -135,21 +149,46 @@ that group, as the 016 spec says.
 3. **Given** the unlocked pattern, **When** the person undoes once, **Then** the pattern is
    back with its three instances.
 
+### Delete, copy, paste and duplicate (proposal)
+
+These follow what `lib/clipboard.ts` does today, with patterns carried along, as the 016 spec
+does for groups:
+
+- **Delete** on a selected pattern removes the pattern and its source: everything shown as
+  selected goes. Delete on the source (reached by double-click or the tree) removes the source
+  and so the pattern. Each is one undo step.
+- Copying, cutting or duplicating a selected pattern copies its source and the pattern. The
+  paste or duplicate is a new pattern with a new id, and its `sourceId` names the new copy of
+  the source. A pocket pattern pasted into a bin joins that bin, as copied pockets do today.
+- Copying a bin copies the pocket patterns inside it the same way: new ids, `sourceId`
+  remapped to the copied pockets.
+- Copying the source on its own copies only the source. Its copy is an ordinary item, not a
+  pattern's source.
+
+**Acceptance**:
+
+1. **Given** a bin with a pocket patterned 3 × 1, **When** the person copies the bin and
+   pastes, **Then** the new bin has its own pattern of three pockets, and changing the new
+   source changes only the new pattern.
+2. **Given** a selected pattern, **When** the person presses Delete and undoes once, **Then**
+   the pattern and its source are gone, then back.
+
 ### Spacing
 
 Each axis has one spacing setting with a **mode**, chosen per axis: X can use pitch while Y uses
-an array. Values are in mm, along +X right and +Y up.
+an array. Values are in mm, along +X right and +Y up (in whole grid units for a pattern of bins).
 
 - **Pitch** (#98): one value. An option in the dialog says how it is measured: **center to
   center** (the default) or **gap**, the space between neighboring items.
 - **Array** (#100): a list, edited in a table with one row per copy. An option says what the
   values mean: **offsets from the source** (datum offsets, the default) or **gaps between
   neighbors**. In array mode the count follows the list: the Count field is read-only and
-  shows the number of rows. The list has at least one row. The first row is the source: its
-  value is 0 and can't be edited.
+  shows the number of rows. The list has at least one row. (Proposal) The first row is the
+  source: its value is fixed at 0 and can't be edited.
 - (Proposal) No spacing is negative. A center-to-center pitch and every offset after the first
   row are greater than 0, so no copy lands on the source. A gap may be 0, which puts copies
-  edge to edge.
+  edge to edge. The fields refuse other values, and a file holding them is refused on open
+  (see [Data model](#data-model)), so the app and the file agree.
 
 **Acceptance**:
 
@@ -161,8 +200,9 @@ an array. Values are in mm, along +X right and +Y up.
    the same rows leave 12 mm and then 40 mm between neighboring copies (the first row is the
    source and has no gap).
 3. **Given** X in pitch mode and Y in array mode, **Then** both apply at once, giving a grid.
-4. **Given** X in array mode, **When** the person tries to edit the first row or enter a
-   negative value (proposal), **Then** the row stays at 0 and the value is refused with a hint.
+4. **Given** X in array mode, **When** the person tries to edit the first row, or enter a
+   negative value or a 0 offset after the first row (proposal), **Then** the row keeps its
+   value and the entry is refused with a hint.
 
 ### Warnings
 
@@ -232,8 +272,9 @@ interface LayoutPattern {
   sourceId: string
   /** The bin the pattern sits in, or null for a pattern of bins / on the canvas. */
   groupId: string | null
-  /** The item group (#94) the pattern belongs to, if any. Same meaning as on shapes and bins. */
-  itemGroupId?: string
+  /** The item group (#94) the pattern belongs to; null or absent when it is in none.
+   *  Same type and meaning as on shapes and bins (spec 016). */
+  itemGroupId?: string | null
   /** One entry per direction. Today [x] or [x, y]; later any axis. */
   axes: PatternAxis[]
 }
@@ -245,6 +286,7 @@ interface PatternAxis {
   spacing: PatternSpacing
 }
 
+/** In mm for a pattern of pockets; in whole grid units for a pattern of bins. */
 type PatternSpacing =
   | { mode: 'pitch'; value: number; measure: 'center' | 'gap' }
   | { mode: 'array'; values: number[]; measure: 'offset' | 'gap' }
@@ -252,9 +294,15 @@ type PatternSpacing =
 
 - In array mode `count` is `values.length` (where a file has them differ, `repairLayout` sets
   `count` from the list). `values[0]` is the source row and is always 0; `repairLayout` resets
-  it if a file says otherwise.
+  it to 0 whatever a file says, negative included.
 - Gap measures use the source's extent along the axis (its bounding box in the person's
   frame), so a gap of 0 puts copies edge to edge.
+- A pattern of bins stores its spacing as whole grid units (integers), multiplied by
+  `gridfinity.baseUnit` when it is expanded (`gridSpacing` is kept equal to it). The base unit
+  can change only while the project has no bins, so no bin pattern exists when it does; if that
+  rule is ever lifted, copies stay on the grid at the new size because they are stored in
+  units. The fields take whole numbers only, and `repairLayout` rounds a value that isn't one
+  to the nearest whole unit.
 
 ```ts
 // expandPattern places copy i on each axis at:
@@ -269,29 +317,44 @@ type PatternSpacing =
   without another schema change.
 - Per-instance parameters (decision 10) have no field yet. One is added, with its own
   migration, once the table view and CSV import are designed.
-- **Groups (#94).** The pattern, not its source, is the group member: `itemGroupId` sits on the
-  pattern, and the source's own `itemGroupId` is cleared, so moving the group moves the source
-  once rather than twice. A pocket pattern counts as a pocket member, a bin pattern as a bin
-  member, and the 016 rules apply to it as to any member.
+- <a id="groups-94"></a>**Groups (#94).** The pattern, not its source, is the group member:
+  `itemGroupId` sits on the pattern, and the source's own is cleared, so moving the group moves
+  the source once rather than twice. A pocket pattern counts as a pocket member, a bin pattern
+  as a bin member, and the 016 rules apply to it as to any member. A group member can be
+  patterned only while its group is entered; making the pattern moves the member's
+  `itemGroupId` to the pattern and clears it on the source, in the same undo step, so the
+  group's member count doesn't change.
 - **One pattern per source.** No two patterns share a `sourceId`.
 - Schema: raise `CURRENT_SCHEMA_VERSION` to the next version (0.6.0, or 0.7.0 if groups, #94,
   land first) and add a `MIGRATIONS` step from the version before it that adds
-  `patterns: []`. The validator checks types only, as it does today: pattern ids join the one
-  set of ids shared by bins, shapes and item groups, and none is used twice; `sourceId` is a
-  string; counts are whole numbers ≥ 1; spacing values are numbers, an array has at least one
-  value, no value is negative, and a center pitch is greater than 0. References are put back in
-  step on open, not refused: `repairLayout` drops a pattern whose source is gone, drops every
-  pattern after the first that names the same `sourceId`, drops a bin's pattern when a pocket
-  pattern sits in that bin (no nesting), moves a pattern to its source's bin if they disagree,
-  clears the source's `itemGroupId`, clears the pattern's `itemGroupId` when that group is
-  gone, sets an array axis's `count` from its list, and sets `values[0]` to 0.
+  `patterns: []`. The validator checks types only, as it does today:
+  - pattern ids join the one set of ids shared by bins, shapes and item groups, and none is
+    used twice;
+  - `sourceId` is a string; `groupId` is a string or null; `itemGroupId` is a string or null,
+    or absent;
+  - counts are whole numbers ≥ 1;
+  - spacing values are numbers and an array has at least one value. Leaving out `values[0]`,
+    which repair resets: no value is negative, a center pitch is greater than 0, and no offset
+    after the first row is 0. A file that breaks one of these is refused, as for any other
+    invalid field, since the app never writes one.
+- References are put back in step on open, not refused. `repairLayout`, before the group
+  repair in spec 016:
+  - drops a pattern whose `sourceId` names no shape or bin;
+  - drops every pattern after the first that names the same `sourceId`;
+  - drops a bin's pattern when a pocket pattern sits in that bin (no nesting);
+  - moves a pattern to its source's bin if they disagree;
+  - when the pattern has no `itemGroupId` and its source has one, moves it to the pattern;
+    then clears the source's `itemGroupId`, so a file that put the source in a group keeps
+    the grouping (016 checks the pattern's membership after this);
+  - sets an array axis's `count` from its list and `values[0]` to 0;
+  - rounds a bin pattern's spacing to whole units.
 - The source stays where it is today: a pocket stays in its bin's `childIds` with its own
   `groupId`, a bin stays in `groups`. The tree level "Bin → Pattern → Source" is drawn from
   `pattern.sourceId`; nothing else in the file changes. `groupId` on the pattern matches the
   source's and uses the same name shapes use.
 - `docs/PROJECT_SCHEMA.md` gains a Patterns section, and its "What is checked" summary is
-  updated: `patterns` is a list, ids are unique across bins, shapes and patterns, the pattern
-  checks above, and what is put back in step on open.
+  updated: `patterns` is a list, ids are unique across bins, shapes, patterns and item groups,
+  the pattern checks above, and what is put back in step on open.
 
 ### Engine
 
@@ -308,7 +371,8 @@ included. Dropping a pattern moves the whole pattern into the bin under that cen
 in `containment.ts`, applied to the pattern as a unit, the same rule a group of pockets uses,
 #94). Dropped with its center on no bin, the pattern leaves its bin and its source becomes a
 loose pocket on the canvas, as a single pocket does today (`reassignByCentroid`); the pattern
-keeps its instances with it. Instances hanging over the edge get the usual warning.
+keeps its instances with it. Instances hanging over the edge get the usual warning. A center
+that lands on a copy in a pattern of bins is refused (User Story 3).
 
 ### Undo
 
@@ -332,31 +396,45 @@ Each step that adds or changes a user flow extends the e2e smoke suite (`e2e/`) 
    select the pattern, edit the source, undo removes the pattern.
 4. CSG and export of instances. e2e: preview, export 3MF and STL, save and reopen.
 5. Patterns of bins. e2e: pattern a bin, preview lists each copy.
-6. Unlock (#101); array spacing in a table (#100). e2e: unlock and edit one item; an array
-   axis.
+6. Unlock (#101); array spacing in a table (#100); delete, cut, copy, paste and duplicate of
+   patterns. e2e: unlock and edit one item; an array axis; copy and paste a bin with a pattern.
 7. Later: arbitrary axes, per-instance table, CSV import and reload.
 
 ## Open questions
 
-Each has a proposed default, used unless #97 says otherwise.
+### Asked on #97
 
-1. **Create flow.** Is the create dialog committed once, or are panel edits merged into the
-   Add step? Default: a dialog, committed as one "Add pattern" step; later panel edits are
-   their own steps.
-2. **One pattern per source.** Can an item be the source of more than one pattern? Default:
-   no; `repairLayout` drops later patterns with a duplicate `sourceId`.
-3. **Nesting.** Can a bin whose pockets include a pattern be patterned? Default: not in v1;
-   refused with a notice, and `repairLayout` drops the bin's pattern.
-4. **Reaching the source.** Default: its sidebar tree row, or double-click on the canvas, as
+Posted in comment 7685824498; the defaults below stand until Mike answers.
+
+1. **Create flow.** Is the create dialog committed as one undo step, or are later panel edits
+   merged into the add step? Default: a dialog, committed as one "Add pattern" step; later
+   panel edits are their own steps.
+2. **One source, no nesting.** Can an item be the source of only one pattern, and are nested
+   patterns left out of v1? Default: yes to both. `repairLayout` drops later patterns with a
+   duplicate `sourceId`; patterning a bin that holds a pattern, or a pocket in a patterned bin,
+   is refused with a notice, and `repairLayout` drops the bin's pattern.
+
+### Claude's defaults (proposal)
+
+Used unless Mike objects.
+
+1. **Reaching the source** (proposal): its sidebar tree row, or double-click on the canvas, as
    for groups.
-5. **Zero and negative spacing.** Default: no negative values; center pitch and offsets after
-   the first row greater than 0; a gap of 0 allowed.
-6. **Overlap warning.** Mike's answer is "maybe". Default: warn when instances overlap.
-7. **Count cap.** Default: a cap on instances per pattern, set once the engine's cost is
+2. **Zero and negative spacing** (proposal): no negative values; center pitch and offsets after
+   the first row greater than 0; a gap of 0 allowed. The fields refuse the rest and so does the
+   validator; a wrong `values[0]` is reset to 0 on open.
+3. **Overlap warning** (proposal): Mike's answer is "maybe". Warn when instances overlap.
+4. **Count cap** (proposal): a cap on instances per pattern, set once the engine's cost is
    measured; Create is unavailable above it.
-8. **Bin patterns.** Default: spacing in whole grid units; overlapping copies warned, not
-   refused; each copy its own bin in Preview and its own file with File per bin.
-9. **Unlocked names.** Default: the source keeps its id and name; the others are "<name> 2",
-   "<name> 3", ... with new ids.
-10. **Per-instance parameters.** Out of scope for v1, with no field in the file. Default: design
-    the field with the table view and CSV import (decision 10), not keyed by "i,j" strings.
+5. **Bin patterns** (proposal): spacing defaults to the bin's size and is stored in whole grid
+   units; overlapping copies are warned, not refused; drops onto a copy are refused; each copy
+   is its own bin in Preview and its own file with File per bin.
+6. **Unlocked names** (proposal): the source keeps its id and name; the others are "<name> 2",
+   "<name> 3", ... with new ids. The undo step is "Unlock pattern".
+7. **Delete, copy, paste and duplicate** (proposal): Delete on a pattern removes it and its
+   source; copies get new ids with `sourceId` remapped; see
+   [Delete, copy, paste and duplicate](#delete-copy-paste-and-duplicate-proposal).
+8. **Source as the first array row** (proposal): fixed at 0, not editable.
+9. **Per-instance parameters** (proposal): out of scope for v1, with no field in the file.
+   Design the field with the table view and CSV import (decision 10), not keyed by "i,j"
+   strings.
