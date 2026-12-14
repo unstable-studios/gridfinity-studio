@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest'
-import { addCut, cutPieces, moveCut, removeCut, validCuts } from '../split-cuts'
+import {
+  addCut,
+  canPlaceCuts,
+  cutPieces,
+  moveCut,
+  removeCut,
+  startCuts,
+  validCuts
+} from '../split-cuts'
 
 const bin = { widthUnits: 6, depthUnits: 3 }
 
@@ -55,5 +63,22 @@ describe('cutPieces', () => {
       { x: 0, y: 1, widthUnits: 4, depthUnits: 2 },
       { x: 4, y: 1, widthUnits: 2, depthUnits: 2 }
     ])
+  })
+})
+
+describe('canPlaceCuts', () => {
+  it('needs 2 grid units in one direction', () => {
+    expect(canPlaceCuts({ widthUnits: 1, depthUnits: 1 })).toBe(false)
+    expect(canPlaceCuts({ widthUnits: 1, depthUnits: 2 })).toBe(true)
+    expect(canPlaceCuts({ widthUnits: 2, depthUnits: 1 })).toBe(true)
+  })
+})
+
+describe('startCuts', () => {
+  it('halves the longer side, the width when they are the same', () => {
+    expect(startCuts({ widthUnits: 5, depthUnits: 2 })).toEqual({ x: [2], y: [] })
+    expect(startCuts({ widthUnits: 2, depthUnits: 6 })).toEqual({ x: [], y: [3] })
+    expect(startCuts({ widthUnits: 4, depthUnits: 4 })).toEqual({ x: [2], y: [] })
+    expect(startCuts({ widthUnits: 1, depthUnits: 1 })).toEqual({ x: [], y: [] })
   })
 })

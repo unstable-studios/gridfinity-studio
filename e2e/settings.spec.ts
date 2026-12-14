@@ -473,3 +473,54 @@ test('a bin larger than the print bed can be split along cuts placed by hand', a
 
   expect(app.errors, 'no renderer errors').toEqual([])
 })
+
+test('a bin can be split along cuts placed by hand with no print bed set', async () => {
+  app = await StudioApp.launch()
+  const { page } = app
+  const file = join(app.dir, 'no-bed.gfstudio')
+  const cutsPanel = page.getByRole('group', { name: 'Cuts' })
+
+  await page.getByRole('button', { name: 'New project' }).click()
+  await page.getByRole('button', { name: '2×2', exact: true }).first().click()
+  await app.expectBinCount(1)
+  await page.getByRole('button', { name: /^Bin 1/ }).click()
+  await page.getByRole('button', { name: '3×2', exact: true }).last().click()
+  let saved = await app.save(file)
+  const bin = saved.layoutSnapshot.groups[0]
+  // The default grid unit, in mm.
+  const unit = 42
+
+  // No printer is set: nothing is too big, so there is no split that fits, only cuts by hand.
+  await expect(page.getByRole('button', { name: /pieces that fit$/ })).toHaveCount(0)
+  await page.getByRole('button', { name: 'Place cuts', exact: true }).click()
+  await expect(cutsPanel).toBeVisible()
+  // It starts with one cut across the middle of the longer side, the width.
+  await expect(cutsPanel.getByRole('button', { name: /^Vertical cut 1, / })).toHaveText('1u')
+  await expect(cutsPanel.getByRole('button', { name: /^Horizontal cut/ })).toHaveCount(0)
+  await expect(page.getByText(/larger than the print bed/)).toHaveCount(0)
+
+  await page.getByRole('button', { name: 'Split into 2 pieces', exact: true }).click()
+  await app.expectBinCount(2)
+  saved = await app.save(file)
+  const pieces = saved.layoutSnapshot.groups
+    .map((g) => ({
+      x: Math.round((g.x - bin.x) / unit),
+      y: Math.round((bin.y - g.y) / unit),
+      w: g.metadata?.widthUnits,
+      d: g.metadata?.depthUnits
+    }))
+    .sort((a, b) => a.x - b.x)
+  // In units from the bin's lower-left corner.
+  expect(pieces).toEqual([
+    { x: 0, y: 0, w: 1, d: 2 },
+    { x: 1, y: 0, w: 2, d: 2 }
+  ])
+
+  // One undo puts the bin back.
+  await app.menu('Edit', /^Undo/)
+  await app.expectBinCount(1)
+  saved = await app.save(file)
+  expect(saved.layoutSnapshot.groups.map((g) => g.id)).toEqual([bin.id])
+
+  expect(app.errors, 'no renderer errors').toEqual([])
+})
