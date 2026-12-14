@@ -2,20 +2,31 @@
 
 **Feature Branch**: `015-linear-patterns` (built in several PRs, see [Delivery](#delivery))
 **Created**: 2026-12-01
-**Status**: Agreed on #97; the create flow, data model and engine are proposals
+**Status**: Agreed on #97, including undo and nesting
+([comment 7687977102](https://github.com/unstable-studios/gridfinity-studio/issues/97#issuecomment-7687977102));
+the create flow, data model, engine and nesting limits are proposals
 **Input**: #97 "Linear pattern generator", and the answers on it (comment 7322530437). Spacing
 options are #98 (constant pitch) and #100 (explicit array); breaking a pattern is #101.
 
 Questions 1–11 are answered on #97 in comment 7322530437, and spacing (12–14, which also settle
-#98 and #100) in comment 7419198456. Two more were asked in comment 7685824498 and are still
-open. Anything not settled on #97 is marked "(proposal)" or sits under [Proposal](#proposal),
-and is listed in [Open questions](#open-questions) with its proposed default.
+#98 and #100) in comment 7419198456. The two asked in comment 7685824498, undo and nesting, are
+answered in
+[comment 7687977102](https://github.com/unstable-studios/gridfinity-studio/issues/97#issuecomment-7687977102).
+How patterns join groups is answered on #94
+([comment 7687977794](https://github.com/unstable-studios/gridfinity-studio/issues/94#issuecomment-7687977794),
+[comment 7688098479](https://github.com/unstable-studios/gridfinity-studio/issues/94#issuecomment-7688098479)).
+Review points from
+[comment 7686725002](https://github.com/unstable-studios/gridfinity-studio/issues/97#issuecomment-7686725002)
+are applied. Anything not settled on #97 or #94 is marked "(proposal)" or sits under
+[Proposal](#proposal), and is listed in [Open questions](#open-questions) with its proposed
+default.
 
 ## What a pattern is
 
 A pattern repeats one item, its **source**, along X, along Y, or both. The source is an item
-the person already made: a pocket shape (rect, circle, polygon, svgPath, meshImport) or a bin
-with all its pockets. The person makes the item first, then patterns it.
+the person already made: a pocket shape (rect, circle, polygon, svgPath, meshImport), a bin
+with all its pockets, or another pattern (see [Nesting](#nesting)). The person makes the item
+first, then patterns it.
 
 In the layout tree the pattern is an extra level above the items it repeats:
 
@@ -27,22 +38,29 @@ Bin
    └─ ...
 ```
 
+- **The pattern consumes its source.** The source becomes the pattern's first copy, and
+  clicking any copy, the source included, selects the pattern (#97).
 - **The source stays editable.** Changing its size, shape, depth or name changes every
   instance. (Proposal) The person reaches it from its row in the sidebar tree, or by
-  double-clicking any member of the pattern on the canvas, which selects the source, as
-  double-click enters a group (`specs/016-item-groups/spec.md`). Clicking outside the pattern,
-  or Escape, goes back to selecting the pattern as a whole.
+  double-clicking any member of the pattern on the canvas, as double-click enters a group
+  (`specs/016-item-groups/spec.md`). A nested pattern takes one double-click per level (see
+  [Nesting](#nesting)). Clicking outside the pattern goes back to selecting the pattern as a
+  whole; Escape steps out one level.
 - **Instances are locked.** They belong to the pattern, are drawn and baked like any pocket,
   and cannot be edited on their own.
 - **The pattern's own settings stay editable**: direction, count in each direction, spacing.
 - **Unlocking flattens it.** The instances become ordinary, unrelated items in the pattern's
   place, and the pattern is gone (#101).
-- **(Proposal) One pattern per source.** An item can be the source of at most one pattern.
-- **(Proposal) No nesting in v1.** A pattern never contains another pattern. See
+- **One source per pattern, one pattern per source** (#97). A pattern repeats exactly one item,
+  and an item is the source of at most one pattern. Patterning an item that is already a
+  pattern's source patterns that pattern instead, which nests it.
+- **Patterns nest** (#97). Any item can be patterned, a pattern included. See
   [Nesting](#nesting).
 
-A pattern inside a bin moves with that bin like any pocket. A pattern of bins sits on the
-canvas like a bin.
+A pattern's **kind** is its root source's: the shape or bin at the end of its source chain. A
+pattern whose root is a pocket is a pattern of pockets; one whose root is a bin is a pattern of
+bins, at every level. A pattern inside a bin moves with that bin like any pocket. A pattern of
+bins sits on the canvas like a bin.
 
 ## User Scenarios & Testing
 
@@ -57,13 +75,18 @@ menu). A dialog opens with the pattern's settings (Mike's answers call this "the
   [Spacing](#spacing).
 
 The canvas shows the pattern while the dialog is open. **Create** adds it as one undo step,
-"Add pattern", and selects it; **Cancel** leaves the layout and the undo history as they were.
-Afterwards the same settings are in the pattern's properties panel, and each change made there
-is its own undo step. Pattern is unavailable when the selection is not exactly one pocket or
-one bin, or when the item is already a pattern's source.
+"Add pattern", and selects it; one undo removes the whole pattern (#97,
+[comment 7687977102](https://github.com/unstable-studios/gridfinity-studio/issues/97#issuecomment-7687977102)).
+**Cancel** leaves the layout and the undo history as they were. (Proposal) Afterwards the same
+settings are in the pattern's properties panel, and each change made there is its own undo
+step. Pattern is unavailable when the selection is not exactly one pocket, one bin or one
+pattern. On an item that is already a pattern's source, Pattern patterns that item's outermost
+pattern, the one selected by a click.
 
-A member of a group (#94) can be patterned only while its group is entered. The pattern takes
-the member's place in the group, in the same undo step (see [Groups](#groups-94)).
+A member of a group (#94) can be patterned only while its group is entered. The pattern joins
+the group in the member's place, in the same undo step (#94,
+[comment 7687977794](https://github.com/unstable-studios/gridfinity-studio/issues/94#issuecomment-7687977794);
+see [Groups](#groups-94)).
 
 **Acceptance**:
 
@@ -76,16 +99,18 @@ the member's place in the group, in the same undo step (see [Groups](#groups-94)
    is selected.
 4. **Given** a rect patterned through the dialog with Count X = 4, **When** the person undoes
    once, **Then** the pattern is gone and the single rect is back as it was.
-5. **Given** that pattern, **When** the person changes Count X to 5 in the properties panel and
-   undoes once, **Then** the pattern is back to four rects.
+5. **Given** that pattern (proposal), **When** the person changes Count X to 5 in the
+   properties panel and undoes once, **Then** the pattern is back to four rects.
 6. **Given** a group of two pockets, **When** the person enters the group, patterns one member
    and undoes once, **Then** the group holds the pattern in that member's place, and the undo
-   brings back the group with the plain member.
+   brings back the group with the plain member. Decided on #94
+   ([comment 7687977794](https://github.com/unstable-studios/gridfinity-studio/issues/94#issuecomment-7687977794)).
 
 ### User Story 2 - Patterns in the 3D preview and exports (P1)
 
 Every instance is a pocket: the 3D preview and 3MF/STL exports cut all of them, exactly as if
-the person had drawn each one.
+the person had drawn each one. Nested instances are cut the same way (see
+[Nesting](#nesting)).
 
 (Proposal) Each copy in a pattern of bins is its own bin in Preview and export, as if the
 person had drawn it: Preview's sidebar lists it under its instance name ("Bin 1 2", "Bin 1 3",
@@ -103,8 +128,9 @@ person had drawn it: Preview's sidebar lists it under its instance name ("Bin 1 
 ### User Story 3 - Pattern a bin (P2)
 
 The person selects a bin and patterns it. Each instance is a whole copy of the bin and its
-pockets. (Proposal) Spacing defaults to the bin's size, so the copies sit side by side on the
-grid. Editing the source bin (size, height, pockets) changes every copy.
+pockets, pocket patterns included. (Proposal) Spacing defaults to the bin's size, so the copies
+sit side by side on the grid. Editing the source bin (size, height, pockets) changes every
+copy.
 
 Bins differ from pockets: today they snap to the bin grid and a bin that would overlap another
 is refused (`collision.ts`). (Proposal, to confirm before this story is built)
@@ -115,7 +141,7 @@ is refused (`collision.ts`). (Proposal, to confirm before this story is built)
   refused.
 - Copies are derived, so nothing can be dropped onto one: a pocket dropped on a copy, or a bin
   dragged onto a copy, is refused and goes back where it was. The source bin takes drops as
-  any bin does.
+  any bin does, pocket patterns included.
 
 **Acceptance**:
 
@@ -137,7 +163,8 @@ It is one undo step, named "Unlock pattern" (proposal).
 (Proposal) The source keeps its id and name. Each other instance becomes a new item with a new
 id, named after the source with its place in the pattern counted from 2: "Socket 2",
 "Socket 3", ... (row by row for a grid). A pattern in a group (#94) puts every unlocked item in
-that group, as the 016 spec says.
+that group, as the 016 spec says. Unlocking a nested pattern is described under
+[Nesting](#nesting).
 
 **Acceptance**:
 
@@ -156,10 +183,12 @@ does for groups:
 
 - **Delete** on a selected pattern removes the pattern and its source: everything shown as
   selected goes. Delete on the source (reached by double-click or the tree) removes the source
-  and so the pattern. Each is one undo step.
-- Copying, cutting or duplicating a selected pattern copies its source and the pattern. The
-  paste or duplicate is a new pattern with a new id, and its `sourceId` names the new copy of
-  the source. A pocket pattern pasted into a bin joins that bin, as copied pockets do today.
+  and so the pattern. In a nested pattern, deleting any level removes it, its source chain and
+  every pattern around it. Each is one undo step.
+- Copying, cutting or duplicating a selected pattern copies its source and the pattern, and for
+  a nested pattern every pattern in its source chain. The paste or duplicate is a new pattern
+  with a new id, and its `sourceId` names the new copy of the source. A pocket pattern pasted
+  into a bin joins that bin, as copied pockets do today.
 - Copying a bin copies the pocket patterns inside it the same way: new ids, `sourceId`
   remapped to the copied pockets.
 - Copying the source on its own copies only the source. Its copy is an ordinary item, not a
@@ -211,8 +240,9 @@ other. Neither is refused: the pattern is marked with a warning in the sidebar a
 properties, saying which.
 
 There is no minimum or maximum count beyond "at least 1". (Proposal) The count fields cap how
-many instances one pattern holds, only to keep the app responsive; the cap is measured once
-the engine work exists.
+many instances one outermost pattern holds, nested levels multiplied, only to keep the app
+responsive; the cap is measured once the engine work exists, and is never above the file
+limits in [Nesting](#nesting).
 
 **Acceptance**:
 
@@ -226,15 +256,75 @@ the engine work exists.
 
 ### Nesting
 
-(Proposal) Patterns don't nest in v1. Pattern is refused, with a notice, when:
+Patterns nest (#97,
+[comment 7687977102](https://github.com/unstable-studios/gridfinity-studio/issues/97#issuecomment-7687977102)).
+A pattern's source can be another pattern, and patterning an item that is already a pattern's
+source patterns that pattern. Nothing is refused for nesting: a bin holding a pocket pattern
+can be patterned, a pocket in a patterned bin can be patterned, and a pocket pattern can be
+dropped into a patterned bin's source.
 
-- the selected bin holds a pattern ("A bin with a pattern in it can't be patterned. Unlock the
-  pattern first."), or
-- the selected pocket sits in a bin that is a pattern's source ("Pockets in a patterned bin
-  can't be patterned. Unlock the bin's pattern first.").
+```
+Bin
+└─ Pattern "Row × 3"          ← outer: repeats the inner pattern along Y
+   └─ Pattern "Socket × 4"    ← inner: repeats Socket along X; outer's source
+      ├─ Socket               ← root source, editable
+      └─ ...
+```
 
-Dropping a pocket pattern into a patterned bin is refused the same way; the pattern goes back
-where it was.
+- **Expansion.** `expandPattern` expands recursively: the instances of a pattern whose source
+  is a pattern are the inner pattern's instances, repeated as a set at each of the outer
+  pattern's places. Offsets add up; patterns only translate, so no level turns the one inside
+  it. For a gap measure the inner pattern's extent is the bounding box of all its instances.
+- **Limits (proposal).** A source chain is at most 4 patterns deep, and one outermost pattern
+  holds at most 10,000 instances, counts multiplied across levels. Pattern and the count fields
+  refuse a change that would pass either, with a hint giving the limit.
+- **A file over the limits is refused on open (proposal)**, with the `invalid` reason, as for
+  a negative spacing: the app never writes one, and dropping levels on repair would lose the
+  person's copies without saying so. The validator walks each `sourceId` chain (stopping at an
+  id it has already seen, which repair handles as a cycle) and multiplies the counts.
+- **CSG and export.** The converter never sees a pattern. Before `buildBinParams`
+  (`lib/bin-params.ts`) turns a bin's shapes into `PocketSpec[]`, the bake loop
+  (`hooks/useBinBaker.ts`) adds every instance of the bin's pocket patterns, fully expanded to
+  plain `LayoutShape`s. `geometry.worker.ts` and `bin-csg-builder.ts` are unchanged. A pattern
+  of bins, at any depth, is flattened the same way to one bake entry per bin copy, each with
+  the source bin's pockets and their patterns expanded. `placementsFromGroups` and
+  `combineBakedMeshes` (`lib/export-baked.ts`) then place and join those copies for 3MF and
+  STL, and **File per bin** writes one file per copy. (Proposal) A copy's bake key is its
+  pattern ids and its index at each level, so it keeps its bake result while unrelated parts
+  of the layout change; copies are named in the order `expandPattern` returns them.
+- **Selection.** A click on any instance selects the outermost pattern. (Proposal) Each
+  double-click steps in one level: the first selects the pattern one level in, the next the
+  one inside that, and the last the root source. Double-clicking a derived copy selects the
+  real item at that level, so an edit there changes every copy. Escape steps out one level;
+  clicking outside the outermost pattern ends it. In a group (016), entering the group comes
+  first, then one double-click per pattern level.
+- **Unlock (proposal).** Unlock is available on an outermost pattern only. Unlocking it turns
+  each of its copies into a plain copy of its source: the inner pattern keeps its id and stays
+  at the first place, and each other place gets a new pattern with the inner one's settings and
+  a new copy of its source chain, new ids throughout, named as in User Story 4 ("Row 2",
+  "Row 3", ...; the new sources "Socket 2", "Socket 3", ...). Each new pattern is independent:
+  editing one changes only its own copies. On an inner pattern, Unlock is unavailable with a
+  hint: "Unlock the outer pattern first."
+- **Groups.** The outermost pattern is the group member. Patterning a pattern that is a group
+  member moves its `itemGroupId` to the new pattern, in the same undo step, as for any source.
+
+**Acceptance**:
+
+1. **Given** a rect patterned 4 × 1, **When** the person clicks one rect and patterns the
+   selection 1 × 3, **Then** twelve rects appear, the sidebar shows the new pattern holding the
+   first, and one undo removes only the new pattern.
+2. **Given** that nested pattern, **When** the person clicks any rect, **Then** the outer
+   pattern is selected; one double-click selects the inner pattern, a second the source rect.
+3. **Given** that nested pattern, **When** the person makes the source rect wider, **Then** all
+   twelve change, and Preview and the 3MF and STL exports cut twelve pockets.
+4. **Given** a bin holding a pocket pattern, **When** the person patterns the bin 3 × 1,
+   **Then** each of the three bins shows the pocket pattern, and Preview lists three bins.
+5. **Given** the nested pattern from 1 (proposal), **When** the person unlocks the outer
+   pattern, **Then** the sidebar shows three patterns of four rects, and widening the second
+   one's source changes only its four.
+6. **Given** a pattern whose next level would pass the limits (proposal), **When** the person
+   chooses Pattern or raises a count, **Then** the change is refused with a hint giving the
+   limit.
 
 ## Decisions (from #97)
 
@@ -246,14 +336,16 @@ where it was.
 | 4   | Engine                  | Left to the implementation, behind good interfaces. Proposal below.                                                                               |
 | 5   | Selection               | Clicking any member of a locked pattern selects the whole pattern.                                                                                |
 | 6   | Bins                    | The pattern moves with its bin, like any child of a bin: one more level in the tree.                                                              |
-| 7   | Undo                    | Adding a pattern is one step; one undo removes it whole.                                                                                          |
+| 7   | Undo                    | Adding a pattern is one step; one undo removes it whole. Confirmed for the create dialog in comment 7687977102.                                   |
 | 8   | 3D and export           | Every instance is baked as a pocket.                                                                                                              |
-| 9   | What can be patterned   | rect, circle, polygon, svgPath, meshImport, and bins with their pockets.                                                                          |
+| 9   | What can be patterned   | rect, circle, polygon, svgPath, meshImport, bins with their pockets, and patterns.                                                                |
 | 10  | Directions and controls | X and Y with a count in each for now. Anticipate arbitrary axes and per-instance parameters (table view, CSV import and reload).                  |
 | 11  | Limits                  | None within reason. Hanging off the bin is a warning; overlap "maybe" one too.                                                                    |
 | 12  | Spacing settings        | One per axis with a mode, pitch or array; axes may differ.                                                                                        |
 | 13  | Pitch                   | Center to center by default; switchable to gap. In mm, +X right, +Y up.                                                                           |
 | 14  | Array                   | Offsets from the source by default; switchable to gaps between neighbors. A table, one row per copy; the count follows the list and is read-only. |
+| 15  | Nesting                 | Allowed (comment 7687977102). The pattern consumes its source; patterning a patterned item patterns its pattern. One source per pattern.          |
+| —   | Groups (#94)            | A pattern made from a group member joins the group; groups never mix bins and pockets (#94 comments 7687977794, 7688098479).                      |
 | —   | Schema version          | Groups (#94) also change the format. Whichever of the two lands second takes the next version after the first.                                    |
 
 ## Proposal
@@ -268,7 +360,7 @@ A new list in the snapshot, `patterns`, in both places it is typed: `LayoutSnaps
 interface LayoutPattern {
   id: string
   name?: string
-  /** The item repeated: a shape id or a bin (group) id. */
+  /** The item repeated: a shape id, a bin (group) id, or another pattern's id. */
   sourceId: string
   /** The bin the pattern sits in, or null for a pattern of bins / on the canvas. */
   groupId: string | null
@@ -296,38 +388,46 @@ type PatternSpacing =
   `count` from the list). `values[0]` is the source row and is always 0; `repairLayout` resets
   it to 0 whatever a file says, negative included.
 - Gap measures use the source's extent along the axis (its bounding box in the person's
-  frame), so a gap of 0 puts copies edge to edge.
-- A pattern of bins stores its spacing as whole grid units (integers), multiplied by
-  `gridfinity.baseUnit` when it is expanded (`gridSpacing` is kept equal to it). The base unit
-  can change only while the project has no bins, so no bin pattern exists when it does; if that
-  rule is ever lifted, copies stay on the grid at the new size because they are stored in
-  units. The fields take whole numbers only, and `repairLayout` rounds a value that isn't one
-  to the nearest whole unit.
+  frame; for a pattern source, the box of all its instances), so a gap of 0 puts copies edge
+  to edge.
+- A pattern of bins (root source a bin) stores its spacing as whole grid units (integers),
+  multiplied by `gridfinity.baseUnit` when it is expanded (`gridSpacing` is kept equal to it).
+  The base unit can change only while the project has no bins, so no bin pattern exists when it
+  does; if that rule is ever lifted, copies stay on the grid at the new size because they are
+  stored in units. The fields take whole numbers only, and `repairLayout` rounds a value that
+  isn't one to the nearest whole unit, and up to 1 where the value must be above 0 (a center
+  pitch, an offset after the first row).
 
 ```ts
 // expandPattern places copy i on each axis at:
 //   pitch/center: i × value        pitch/gap: i × (extent + value)
 //   array/offset: values[i]        array/gap: Σ_{k=1..i} (extent + values[k])
+// A pattern source is expanded first; each of its instances is placed at each offset.
 ```
 
 - Instances are **not stored**. They are worked out from the source and the axes whenever the
-  layout changes (`expandPattern(pattern, source) → instances`), so a file cannot hold
-  instances that disagree with their pattern, and editing the source needs no fan-out.
+  layout changes (`expandPattern(pattern, layout) → instances`, recursive for a pattern
+  source), so a file cannot hold instances that disagree with their pattern, and editing the
+  source needs no fan-out.
 - `axes` with a direction vector, rather than fixed X/Y fields, lets arbitrary axes come later
   without another schema change.
 - Per-instance parameters (decision 10) have no field yet. One is added, with its own
   migration, once the table view and CSV import are designed.
-- <a id="groups-94"></a>**Groups (#94).** The pattern, not its source, is the group member:
-  `itemGroupId` sits on the pattern, and the source's own is cleared, so moving the group moves
-  the source once rather than twice. A pocket pattern counts as a pocket member, a bin pattern
-  as a bin member, and the 016 rules apply to it as to any member. A group member can be
+- <a id="groups-94"></a>**Groups (#94).** Decided on #94
+  ([comment 7687977794](https://github.com/unstable-studios/gridfinity-studio/issues/94#issuecomment-7687977794),
+  [comment 7688098479](https://github.com/unstable-studios/gridfinity-studio/issues/94#issuecomment-7688098479)):
+  a pattern made from a group member joins the group, and groups never mix bins and pockets.
+  The pattern, not its source, is the group member: `itemGroupId` sits on the outermost
+  pattern, and its source's is cleared (an inner pattern's too), so moving the group moves the
+  source once rather than twice. A pocket pattern counts as a pocket member, a bin pattern as
+  a bin member, and the 016 rules apply to it as to any member. A group member can be
   patterned only while its group is entered; making the pattern moves the member's
   `itemGroupId` to the pattern and clears it on the source, in the same undo step, so the
   group's member count doesn't change.
 - **One pattern per source.** No two patterns share a `sourceId`.
 - Schema: raise `CURRENT_SCHEMA_VERSION` to the next version (0.6.0, or 0.7.0 if groups, #94,
   land first) and add a `MIGRATIONS` step from the version before it that adds
-  `patterns: []`. The validator checks types only, as it does today:
+  `patterns: []`. The validator checks types only, as it does today, plus the nesting limits:
   - pattern ids join the one set of ids shared by bins, shapes and item groups, and none is
     used twice;
   - `sourceId` is a string; `groupId` is a string or null; `itemGroupId` is a string or null,
@@ -336,96 +436,121 @@ type PatternSpacing =
   - spacing values are numbers and an array has at least one value. Leaving out `values[0]`,
     which repair resets: no value is negative, a center pitch is greater than 0, and no offset
     after the first row is 0. A file that breaks one of these is refused, as for any other
-    invalid field, since the app never writes one.
+    invalid field, since the app never writes one;
+  - (proposal) no `sourceId` chain is more than 4 patterns deep and no outermost pattern holds
+    more than 10,000 instances (see [Nesting](#nesting)); a file over either is refused.
 - References are put back in step on open, not refused. `repairLayout`, before the group
-  repair in spec 016:
-  - drops a pattern whose `sourceId` names no shape or bin;
-  - drops every pattern after the first that names the same `sourceId`;
-  - drops a bin's pattern when a pocket pattern sits in that bin (no nesting);
-  - moves a pattern to its source's bin if they disagree;
-  - when the pattern has no `itemGroupId` and its source has one, moves it to the pattern;
-    then clears the source's `itemGroupId`, so a file that put the source in a group keeps
-    the grouping (016 checks the pattern's membership after this);
-  - sets an array axis's `count` from its list and `values[0]` to 0;
-  - rounds a bin pattern's spacing to whole units.
+  repair in spec 016, in this order:
+  1. drops every pattern after the first that names the same `sourceId`;
+  2. drops a pattern whose source chain loops back to itself (a cycle), and a pattern whose
+     chain ends at an id that names no shape or bin, including one that names a pattern
+     dropped in step 1 or this step;
+  3. moves a pattern to its source's bin if they disagree, innermost pattern first, so every
+     level ends with its root source's `groupId` (null for a pattern of bins). It runs once the
+     chains are known to end at a shape or bin, and before anything reads `groupId`;
+  4. when the pattern has no `itemGroupId` and its source has one, moves it to the pattern;
+     then clears the source's `itemGroupId`. Innermost first, so a nested pattern's membership
+     ends on the outermost pattern, and a file that put the source in a group keeps the
+     grouping (016 checks the pattern's membership after this);
+  5. sets an array axis's `count` from its list and `values[0]` to 0;
+  6. rounds a bin pattern's spacing to whole units, at least 1 where the value must be above 0.
+
+  Each step only removes patterns or sets fields from ones that earlier steps have settled, so
+  a second pass changes nothing.
+
 - The source stays where it is today: a pocket stays in its bin's `childIds` with its own
-  `groupId`, a bin stays in `groups`. The tree level "Bin → Pattern → Source" is drawn from
-  `pattern.sourceId`; nothing else in the file changes. `groupId` on the pattern matches the
-  source's and uses the same name shapes use.
+  `groupId`, a bin stays in `groups`, an inner pattern stays in `patterns`. The tree levels
+  "Bin → Pattern → ... → Source" are drawn from `pattern.sourceId`; nothing else in the file
+  changes. `groupId` on the pattern matches its root source's and uses the same name shapes
+  use.
 - `docs/PROJECT_SCHEMA.md` gains a Patterns section, and its "What is checked" summary is
   updated: `patterns` is a list, ids are unique across bins, shapes, patterns and item groups,
-  the pattern checks above, and what is put back in step on open.
+  the pattern checks and nesting limits above, and what is put back in step on open.
 
 ### Engine
 
-Expansion is a pure module (`layout-engine/patterns.ts`) the engine and the CSG converter
-both use, so the 2D view and the baked pockets come from the same instances. The
-`LayoutEngine` interface gains pattern methods (`addPattern`, `updatePattern`,
-`removePattern`, `unlockPattern`, `getPatterns`) and selects patterns by id like bins.
-The Konva adapter draws instances as non-interactive copies of the source; a hit on one
-selects the pattern, and a double-click selects the source. Nothing Konva-specific is saved.
+Expansion is a pure module (`layout-engine/patterns.ts`) the engine and the bake loop both
+use, so the 2D view and the baked pockets come from the same instances. The `LayoutEngine`
+interface gains pattern methods (`addPattern`, `updatePattern`, `removePattern`,
+`unlockPattern`, `getPatterns`) and selects patterns by id like bins. The Konva adapter draws
+instances as non-interactive copies of the source; a hit on one selects the outermost pattern,
+and each double-click steps in one level toward the root source. Nothing Konva-specific is
+saved.
 
-Moving the pattern moves its source; instances follow because they are derived. The
-pattern's center is the center of the bounding box of all its instances, the source
-included. Dropping a pattern moves the whole pattern into the bin under that center (the rule
-in `containment.ts`, applied to the pattern as a unit, the same rule a group of pockets uses,
-#94). Dropped with its center on no bin, the pattern leaves its bin and its source becomes a
-loose pocket on the canvas, as a single pocket does today (`reassignByCentroid`); the pattern
-keeps its instances with it. Instances hanging over the edge get the usual warning. A center
-that lands on a copy in a pattern of bins is refused (User Story 3).
+Moving the pattern moves its root source; instances follow because they are derived. The
+pattern's center is the center of the bounding box of all its instances, the source and
+nested instances included. Dropping a pattern moves the whole pattern into the bin under that
+center (the rule in `containment.ts`, applied to the pattern as a unit, the same rule a group
+of pockets uses, #94). Dropped with its center on no bin, the pattern leaves its bin and its
+root source becomes a loose pocket on the canvas, as a single pocket does today
+(`reassignByCentroid`); the pattern keeps its instances with it, and every level's `groupId`
+follows. Instances hanging over the edge get the usual warning. A center that lands on a copy
+in a pattern of bins is refused (User Story 3).
 
 ### Undo
 
 Every pattern change goes through the snapshot undo stack as one step, named by
-`describe-change.ts`: "Add pattern" (the whole create dialog), "Change pattern" (each change
-in the properties panel), "Unlock pattern". Dragging a count or spacing field commits once on
-release.
+`describe-change.ts`: "Add pattern" (the whole create dialog, nested patterns included),
+"Change pattern" (each change in the properties panel), "Unlock pattern". Dragging a count or
+spacing field commits once on release.
 
 ## Delivery
 
 Each step that adds or changes a user flow extends the e2e smoke suite (`e2e/`) and
 `docs/HELP.md` in the same step.
 
-1. Data model, schema migration, validator, `repairLayout`, `expandPattern` with tests;
-   `docs/PROJECT_SCHEMA.md`. No user flow.
-2. Engine methods and Konva drawing, selection of the whole pattern, double-click to the
-   source, sidebar tree level. Contract tests; the e2e flow comes with step 3, which is the
-   first way to make a pattern.
+1. Data model, schema migration, validator with the nesting limits, `repairLayout` with cycle
+   repair, recursive `expandPattern`, with tests (one per repair rule, and an idempotence
+   test); `docs/PROJECT_SCHEMA.md`. No user flow.
+2. Engine methods and Konva drawing, selection of the outermost pattern, double-click stepping
+   one level in, sidebar tree levels. Contract tests; the e2e flow comes with step 3, which is
+   the first way to make a pattern.
 3. Pattern command and create dialog (count, pitch spacing with center or gap), properties
-   panel, undo naming, warnings, nesting refusals. e2e: pattern a pocket, click an instance to
-   select the pattern, edit the source, undo removes the pattern.
-4. CSG and export of instances. e2e: preview, export 3MF and STL, save and reopen.
-5. Patterns of bins. e2e: pattern a bin, preview lists each copy.
-6. Unlock (#101); array spacing in a table (#100); delete, cut, copy, paste and duplicate of
-   patterns. e2e: unlock and edit one item; an array axis; copy and paste a bin with a pattern.
+   panel, undo naming, warnings, nesting and its limits. e2e: pattern a pocket, click an
+   instance to select the pattern, edit the source, undo removes the pattern; pattern that
+   pattern, click selects the outer one, double-click steps to the inner one and the source,
+   undo removes only the outer one.
+4. CSG and export of instances, nested ones included. e2e: preview, export 3MF and STL, save
+   and reopen, for a plain and a nested pattern.
+5. Patterns of bins. e2e: pattern a bin, preview lists each copy; pattern a bin holding a
+   pocket pattern, each copy shows it.
+6. Unlock (#101), nested unlock included; array spacing in a table (#100); delete, cut, copy,
+   paste and duplicate of patterns. e2e: unlock and edit one item; unlock an outer pattern and
+   edit one of the resulting patterns; an array axis; copy and paste a bin with a pattern.
 7. Later: arbitrary axes, per-instance table, CSV import and reload.
 
 ## Open questions
 
 ### Asked on #97
 
-Posted in comment 7685824498; the defaults below stand until Mike answers.
+Posted in comment 7685824498. Both are answered in
+[comment 7687977102](https://github.com/unstable-studios/gridfinity-studio/issues/97#issuecomment-7687977102).
 
-1. **Create flow.** Is the create dialog committed as one undo step, or are later panel edits
-   merged into the add step? Default: a dialog, committed as one "Add pattern" step; later
-   panel edits are their own steps.
-2. **One source, no nesting.** Can an item be the source of only one pattern, and are nested
-   patterns left out of v1? Default: yes to both. `repairLayout` drops later patterns with a
-   duplicate `sourceId`; patterning a bin that holds a pattern, or a pocket in a patterned bin,
-   is refused with a notice, and `repairLayout` drops the bin's pattern.
+1. **Create flow.** Answered: creating a pattern is one undo step, and undo removes the whole
+   pattern. (Proposal) Later panel edits stay their own steps.
+2. **One source, no nesting.** Answered: one source per pattern holds, and nesting is allowed.
+   The pattern consumes its source, so patterning a patterned item patterns its pattern. See
+   [Nesting](#nesting).
+
+### Asked on #94
+
+1. **Does a pattern made from a group member join the group?** Answered: yes, and groups never
+   mix bins and pockets
+   ([comment 7687977794](https://github.com/unstable-studios/gridfinity-studio/issues/94#issuecomment-7687977794),
+   [comment 7688098479](https://github.com/unstable-studios/gridfinity-studio/issues/94#issuecomment-7688098479)).
 
 ### Claude's defaults (proposal)
 
 Used unless Mike objects.
 
 1. **Reaching the source** (proposal): its sidebar tree row, or double-click on the canvas, as
-   for groups.
+   for groups, one double-click per nested level; Escape steps out one level.
 2. **Zero and negative spacing** (proposal): no negative values; center pitch and offsets after
    the first row greater than 0; a gap of 0 allowed. The fields refuse the rest and so does the
    validator; a wrong `values[0]` is reset to 0 on open.
 3. **Overlap warning** (proposal): Mike's answer is "maybe". Warn when instances overlap.
-4. **Count cap** (proposal): a cap on instances per pattern, set once the engine's cost is
-   measured; Create is unavailable above it.
+4. **Count cap** (proposal): a cap on instances per outermost pattern, set once the engine's
+   cost is measured and never above the file limit; Create is unavailable above it.
 5. **Bin patterns** (proposal): spacing defaults to the bin's size and is stored in whole grid
    units; overlapping copies are warned, not refused; drops onto a copy are refused; each copy
    is its own bin in Preview and its own file with File per bin.
@@ -438,3 +563,9 @@ Used unless Mike objects.
 9. **Per-instance parameters** (proposal): out of scope for v1, with no field in the file.
    Design the field with the table view and CSV import (decision 10), not keyed by "i,j"
    strings.
+10. **Nesting limits** (proposal): at most 4 patterns deep and 10,000 instances per outermost
+    pattern. A file over either is refused on open, not repaired.
+11. **Nested unlock** (proposal): only an outermost pattern unlocks; each of its copies becomes
+    an independent copy of the inner pattern with new ids.
+12. **Bake keys for copies** (proposal): pattern ids plus the index at each level, so a copy's
+    bake result survives unrelated edits.
