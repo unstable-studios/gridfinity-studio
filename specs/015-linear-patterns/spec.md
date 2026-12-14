@@ -281,19 +281,31 @@ Bin
 - **Limits (proposal).** The limits bound what is drawn and baked:
   - a source chain is at most 4 patterns deep;
   - one outermost pattern holds at most 10,000 instances, counts multiplied across levels;
-  - a layout holds at most 50,000 pocket instances in all. A bin pattern counts its copies
-    times the instances of the pocket patterns in its source bin (and one per pocket that is in
-    no pattern), since every copy is drawn and baked with them.
+  - a layout holds at most 50,000 pocket instances in all.
 
-  An array axis counts `values.length`, not `count`, so a later repair that sets `count` from
-  the list cannot push a file over. Pattern and the count fields refuse a change that would
-  pass any limit, with a hint giving it.
+  The layout's count is one function, `layoutInstanceCount(snapshot)`, which both the edit
+  check and the validator call:
+  - only outermost pocket patterns count, as their full expansion, copy 0 included once: a
+    4 × 1 pattern inside a 1 × 3 pattern gives 12. A pattern's source is not counted again on
+    its own, and an inner pattern is not counted apart from the outer one;
+  - every pocket in no pattern counts once, in a bin or loose on the canvas;
+  - a bin in a bin pattern counts its pockets (as above) times the bin pattern's copies, and
+    nested bin patterns multiply; a bin in no bin pattern counts its pockets once;
+  - an array axis counts `values.length`, not `count`, so a later repair that sets `count`
+    from the list cannot change the total.
+
+  Every edit that would raise the layout's total past the cap is refused with a hint giving
+  the limit, so a file the app saves is never over it: drawing a pocket, a drop or a move into
+  a bin (including reassignment after a resize), paste, duplicate, a group drop (016), making
+  a pattern, and editing a pattern's counts or array. The depth and per-pattern limits are
+  refused the same way when Pattern or a count field would pass them.
 
 - **A file over the limits is refused on open (proposal)**, with the `invalid` reason, as for
-  a negative spacing: the app never writes one, and dropping levels on repair would lose the
-  person's copies without saying so. The validator walks each `sourceId` chain (stopping at an
-  id it has already seen, which repair handles as a cycle) and multiplies the counts, taking
-  `values.length` for an array axis.
+  a negative spacing. The app refuses every edit that would pass them, so it never writes such
+  a file, and dropping levels on repair would lose the person's copies without saying so. The
+  validator walks each `sourceId` chain (stopping at an id it has already seen, which repair
+  handles as a cycle) for the depth and per-pattern limits, and calls `layoutInstanceCount`
+  for the layout's.
 - **CSG and export.** The converter never sees a pattern. Before `buildBinParams`
   (`lib/bin-params.ts`) turns a bin's shapes into `PocketSpec[]`, the bake loop
   (`hooks/useBinBaker.ts`) adds the instances of the bin's pocket patterns, fully expanded to
@@ -301,14 +313,31 @@ Bin
   other instances are added. `geometry.worker.ts` and `bin-csg-builder.ts` are unchanged.
 - **Bin copies in preview and export (proposal).** Copies of a bin have the same geometry, so
   each source bin is baked once, under its own id as today, and placed once per copy. The bake
-  loop's `liveBinIds` cleanup keeps the source bin's id while it has copies, and drops it with
-  the bin. `hooks/useExport.ts` builds its bin list from `getAllGroups().filter(isBinGroup)`;
-  that list is widened with one entry per copy: the copy's id is the pattern's id and its index
-  at each level (for example `pattern-id:2`, never stored), its placement the source bin's
-  position plus the copy's offset, and its bake the source bin's. Everything that follows from
-  the list follows from that: the export checkboxes, `canExport`, **File per bin** naming
-  (copies are named in the order `expandPattern` returns them, as in User Story 4) and
-  `placementsFromGroups` and `combineBakedMeshes` (`lib/export-baked.ts`) for 3MF and STL.
+  loop's `liveBinIds` cleanup in `useBinBaker` keeps the source bin's id while it has copies,
+  and drops it with the bin.
+  - **One widened bin list.** `hooks/useExport.ts` builds its bin list from
+    `getAllGroups().filter(isBinGroup)`. That list is widened with one entry per bin copy.
+    - A copy's `id` is the outermost bin pattern's id plus its full index tuple, counted from
+      0 at every level (for example `pattern-id:2` or `pattern-id:1,0`). It is never stored.
+      The all-zero tuple is the source bin itself, which keeps its real id.
+    - Every entry carries a `bakeId`: the source bin's id (for the source bin, its own id).
+      Every bake lookup uses `bakeId`, never `id`.
+    - Its placement is the source bin's position plus the copy's offset.
+  - **What reads the list.** Each of these takes the widened list, so copies appear and are
+    exported wherever bins are:
+    - Preview: `ReviewScene` (`components/review/ReviewCanvas.tsx`) builds its placements,
+      `onPick` and `sceneBounds` from the list, one mesh per entry, each reusing its
+      `bakeId`'s bake result. Today it places one mesh per `bakeResults` entry through
+      `engine.getGroup(binId)`, so copies would never appear.
+    - Bake lookups by `bakeId`: `canExport` (`bakeStatus.get` in `useExport`), the
+      `PreviewSidebar` status badge (`Sidebar.tsx`), `anyError` (`Sidebar.tsx` and
+      `ExportMenu.tsx`), the bake warnings (`Sidebar.tsx`), and the meshes map in
+      `useExport`'s `build()` that `combineBakedMeshes` (`lib/export-baked.ts`) joins.
+    - The export checkboxes: `useExportChoiceReset` and `setAllChecked` build their lists from
+      the widened list, so **Export this bin** checks only that entry and leaves its copies
+      unchecked.
+    - **File per bin** naming: copies are named in the order `expandPattern` returns them, as
+      in User Story 4, and `placementsFromGroups` places each entry for 3MF and STL.
 - **Selection.** A click on any instance selects the outermost pattern. (Proposal) Each
   double-click steps in one level: the first selects the pattern one level in, the next the
   one inside that, and the last the root source.
@@ -464,8 +493,7 @@ type PatternSpacing =
     invalid field, since the app never writes one;
   - (proposal) no `sourceId` chain is more than 4 patterns deep, no outermost pattern holds
     more than 10,000 instances and the layout holds no more than 50,000 pocket instances,
-    counting `values.length` for an array axis (see [Nesting](#nesting)); a file over any is
-    refused.
+    counted by `layoutInstanceCount` (see [Nesting](#nesting)); a file over any is refused.
 - References are put back in step on open, not refused. `repairLayout`, before the group
   repair in spec 016, in this order:
   1. drops every pattern after the first that names the same `sourceId`;
@@ -590,9 +618,12 @@ Used unless Mike objects.
 9. **Per-instance parameters** (proposal): out of scope for v1, with no field in the file.
    Design the field with the table view and CSV import (decision 10), not keyed by "i,j"
    strings.
-10. **Nesting limits** (proposal): at most 4 patterns deep and 10,000 instances per outermost
-    pattern. A file over either is refused on open, not repaired.
+10. **Nesting limits** (proposal): at most 4 patterns deep, 10,000 instances per outermost
+    pattern and 50,000 pocket instances per layout (`layoutInstanceCount`). Every edit that would
+    pass one is refused with a hint, and a file over any is refused on open, not repaired.
 11. **Nested unlock** (proposal): only an outermost pattern unlocks; each of its copies becomes
     an independent copy of the inner pattern with new ids.
-12. **Bin copies in export** (proposal): each source bin is baked once and placed once per
-    copy; a copy carries the pattern's id and its index at each level, never stored.
+12. **Bin copies in preview and export** (proposal): each source bin is baked once and placed
+    once per copy. A copy's id is the outermost bin pattern's id plus its index tuple from 0,
+    never stored, with the all-zero tuple the source bin's own id; every bake lookup uses the
+    entry's `bakeId`, the source bin's id.
