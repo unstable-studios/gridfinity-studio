@@ -32,7 +32,7 @@ Select a pocket to set its depth, size and position. A pocket drawn too close to
 - When you drop pockets, each one goes to the bin its center is in.
 - When you resize a bin, pockets whose center is inside it join it, and its pockets whose center is now outside it leave it, for the bin their center is in if there is one. If a size set in the sidebar or the right-click menu doesn't fit where the bin is, the bin moves with its pockets and takes in the pockets at its new spot.
 - **Arrange**, in the menu bar and the sidebar, lines pockets up and spaces them evenly. Two or more selected pockets align to each other, and three or more can be spaced evenly. One pocket can be centered in its bin.
-- Select a bin to arrange its pockets: center them together, or space them evenly across the bin. Spacing keeps them clear of the wall and, if the bin has one, the stacking lip, with equal gaps between them and to that margin.
+- Select a bin to arrange its pockets: center them together, or space them evenly across the bin. Spacing keeps them clear of the wall and, if the bin has one, the stacking lip, with equal gaps between them and to the margin the walls need.
 - Arrange shortcuts are **Ctrl+Shift** (Command+Shift on a Mac) with an arrow key to align to an edge, **H** or **V** to align centers, and **D** or **E** to distribute horizontally or vertically.
 - Right-click a bin or pocket for cut, copy, paste, rename and delete. The menu has more, depending on what is under the pointer:
   - A bin: arrange its pockets, turn its stacking lip on or off, add an empty bin beside it, add or remove a column or a row, make it taller or shorter, or go to Preview to export it on its own.
@@ -70,7 +70,9 @@ Tolerance, unit height, and magnet and screw holes are set per project in **Edit
 
 Choose your printer in **Edit > Preferences…**, under **Printer**, or choose **Custom** and enter the bed's width and depth. A bin too large for the bed at any angle is outlined in amber on the canvas and marked with ⚠ in the bin list. Preview names it when it is checked for export. It can still be made and exported.
 
-To print one anyway, select it and click **Split into … pieces that fit** under its settings. The bin is cut along grid lines into the fewest pieces that each fit on the bed, as even in size as can be. The pieces sit where the bin was and keep its settings and pockets; a pocket that crosses a cut is cut with it, each part going to its piece, and is open where the pieces meet. Those parts are marked as leaving a thin wall; put the pieces side by side and the pocket is whole again. **Edit > Undo** puts the bin back in one step.
+To print one anyway, select it and click **Split into … pieces that fit** under its settings. The bin is cut along grid lines into the fewest pieces that each fit on the bed, as even in size as can be. The pieces sit where the bin was and keep its settings and pockets. A pocket that crosses a cut is cut with it, each part going to its piece, and is open where the pieces meet. Those parts are marked as leaving a thin wall. Put the pieces side by side and the pocket is whole again. **Edit > Undo** puts the bin back in one step.
+
+To choose where it is cut, click **Place cuts** instead. The cuts that would be used are drawn on the bin as dashed lines. Drag a line to another grid line, or type its place in grid units from the bin's lower-left corner in the sidebar. **Add vertical cut** cuts the widest column of pieces in two and **Add horizontal cut** the deepest row, and **Remove** takes a cut away. A piece still too large for the bed is shaded on the canvas, and the sidebar says how many there are. Click **Split into … pieces** to cut the bin, or **Cancel** or press **Esc** to leave it as it is. Cutting by hand is offered for a bin larger than the bed.
 
 The bed is kept on this computer, for every project.
 

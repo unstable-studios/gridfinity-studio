@@ -17,12 +17,12 @@ export interface NewBin {
 
 /**
  * "Bin 4" when the highest numbered bin is "Bin 3", so a name is not handed out twice. The
- * pieces of a split bin, "Bin 3 (1 of 2)", count as Bin 3.
+ * pieces of a split bin, "Bin 3 (1 of 2)" or "Bin 3b (1 of 2)", count as Bin 3.
  */
 export function nextBinName(names: Array<string | undefined>): string {
   let highest = 0
   for (const name of names) {
-    const number = Number(name?.match(/^Bin (\d+)(?: \(\d+ of \d+\))?$/)?.[1] ?? 0)
+    const number = Number(name?.match(/^Bin (\d+)(?:(?:[b-z]| \d+)? \(\d+ of \d+\))?$/)?.[1] ?? 0)
     if (number > highest) highest = number
   }
   return `Bin ${highest + 1}`

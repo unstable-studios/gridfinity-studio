@@ -16,6 +16,9 @@ describe('nextBinName', () => {
 
   it('counts the pieces of a split bin as that bin', () => {
     expect(nextBinName(['Bin 1', 'Bin 3 (1 of 2)', 'Bin 3 (2 of 2)'])).toBe('Bin 4')
+    expect(nextBinName(['Bin 5b (1 of 2)'])).toBe('Bin 6')
+    expect(nextBinName(['Bin 7 2 (2 of 2)'])).toBe('Bin 8')
+    expect(nextBinName(['Bin 9b'])).toBe('Bin 1')
   })
 })
 

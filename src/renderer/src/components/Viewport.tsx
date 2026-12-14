@@ -14,6 +14,7 @@ import {
   useLayoutEngine
 } from '@/layout-engine'
 import DrawingToolLayer from './DrawingToolLayer'
+import SplitCutsLayer from './SplitCutsLayer'
 import EditContextMenu from './EditContextMenu'
 import { removeItems } from '@/lib/remove-items'
 import ShapeTooltip from './ShapeTooltip'
@@ -124,6 +125,7 @@ export default function Viewport(): React.JSX.Element {
           <LayoutEngineCanvas />
           {mode === 'layout' && <LayoutViewport />}
           {mode === 'layout' && <DrawingToolLayer />}
+          {mode === 'layout' && <SplitCutsLayer />}
           {mode === 'layout' && <ShapeTooltip />}
         </div>
       </EditContextMenu>

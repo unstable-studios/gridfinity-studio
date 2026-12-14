@@ -172,17 +172,45 @@ function bounds(points: readonly Point[]): Box {
 /** The " (2 of 4)" a piece's name ends in. */
 const PIECE_SUFFIX = / \(\d+ of \d+\)$/
 
+/** Letters added to a base name to tell a second set of pieces from the first: "Bin 1b". */
+const VARIANTS = ['', ...'bcdefghijklmnopqrstuvwxyz']
+
 /**
- * The name of piece `n` of `total` cut from a bin named `name`. A bin that is itself a piece
- * is named afresh, not "Bin 1 (1 of 2) (1 of 2)", and the name stays within the limit.
+ * The names of the `total` pieces cut from a bin named `name`: "Bin 1 (1 of 2)" and so on.
+ * A bin that is itself a piece is named afresh, not "Bin 1 (1 of 2) (1 of 2)". When a name is
+ * already taken by another bin, as when one piece of a split is split again, the pieces are
+ * "Bin 1b (1 of 2)" (or "Screws 2 (1 of 2)" for a name that does not end in a number) and so
+ * on instead. Every name stays within the limit.
  */
-export function pieceName(name: string, n: number, total: number): string {
-  const suffix = ` (${n} of ${total})`
-  const base = Array.from(name.replace(PIECE_SUFFIX, ''))
-    .slice(0, MAX_NAME_LENGTH - suffix.length)
-    .join('')
-    .trimEnd()
-  return `${base}${suffix}`
+export function pieceNames(name: string, total: number, taken: ReadonlySet<string>): string[] {
+  // A piece's own letter goes too, so a piece of "Bin 1b (1 of 2)" is "Bin 1c (1 of 2)". The
+  // letter is only taken for one of ours while pieces of the name without it are still about:
+  // "Drawer 2b" may be what the bin was called.
+  const unsplit = name.replace(PIECE_SUFFIX, '')
+  const lettered = PIECE_SUFFIX.test(name) ? unsplit.match(/^(.*\d)[b-z]$/) : null
+  const stripped =
+    lettered &&
+    [...taken].some((n) => PIECE_SUFFIX.test(n) && n.replace(PIECE_SUFFIX, '') === lettered[1])
+      ? lettered[1]
+      : unsplit
+  const named = (variant: string): string[] => {
+    const longest = ` (${total} of ${total})`.length + variant.length
+    const base = Array.from(stripped)
+      .slice(0, Math.max(0, MAX_NAME_LENGTH - longest))
+      .join('')
+      .trimEnd()
+    return Array.from({ length: total }, (_, i) => `${base}${variant} (${i + 1} of ${total})`)
+  }
+  // Letters only after a number: "Bin 1b", but "Screws 2", not "Screwsb".
+  for (const variant of /\d$/.test(stripped) ? VARIANTS : ['']) {
+    const names = named(variant)
+    if (names.every((n) => !taken.has(n))) return names
+  }
+  // Every letter taken: a number, which can always be made free.
+  for (let k = 2; ; k++) {
+    const names = named(` ${k}`)
+    if (names.every((n) => !taken.has(n))) return names
+  }
 }
 
 /** A part of a pocket smaller than this, in mm², is too small to keep. */
@@ -209,6 +237,12 @@ export function splitBin(
   const binCenter = centerOf(bin)
   const name = storedName(bin.metadata) ?? 'Bin'
   const total = (xs.length - 1) * (ys.length - 1)
+  const others = engine.getAllGroups().filter((group) => group.id !== binId)
+  const names = pieceNames(
+    name,
+    total,
+    new Set(others.map((group) => storedName(group.metadata)).filter((n) => n !== undefined))
+  )
 
   const pieces: Array<{ group: LayoutGroup; box: Box }> = []
   for (let j = 0; j < ys.length - 1; j++) {
@@ -221,7 +255,7 @@ export function splitBin(
         ...bin.metadata,
         widthUnits: xs[i + 1] - xs[i],
         depthUnits: ys[j + 1] - ys[j],
-        name: pieceName(name, pieces.length + 1, total)
+        name: names[pieces.length]
       }
       // A pocket is cut along the cuts only. Past the bin's outer edge, the outermost
       // pieces take whatever hangs over it, as the bin did.
@@ -276,7 +310,9 @@ export function splitBin(
         groupId: null
       }
       // A rect part stays a rect only with square corners: a rect's corners are all alike,
-      // and the seam is square. Otherwise it is the outline itself, cut straight at the seam.
+      // and the seam is square. Otherwise the part is the pocket's outline as Preview cuts it
+      // (`shapeToPocketVertices`), clipped straight at the seam, so the canvas and Preview
+      // agree on every corner.
       if (shape.type === 'rect' && !shape.rotation && !shape.cornerRadius) {
         const rect = {
           ...base,
