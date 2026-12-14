@@ -489,6 +489,7 @@ export class KonvaEngine implements LayoutEngine {
     if ('height' in patch && patch.height !== undefined) attrs.height = patch.height
     if ('radiusX' in patch && patch.radiusX !== undefined) attrs.radiusX = patch.radiusX
     if ('radiusY' in patch && patch.radiusY !== undefined) attrs.radiusY = patch.radiusY
+    if ('cornerRadius' in patch) attrs.cornerRadius = patch.cornerRadius ?? 0
 
     // Update rect offset when dimensions change (centroid convention)
     if (updated.type === 'rect') {

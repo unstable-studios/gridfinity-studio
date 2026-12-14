@@ -150,6 +150,28 @@ describe('LayoutEngine contract', () => {
       expect(shape!.x).toBe(100)
     })
 
+    it('C3a: updateShape resizes a rect and rounds its corners about its center', () => {
+      engine.addShape(makeRect())
+      engine.updateShape('rect-1', { width: 40, height: 20, cornerRadius: 5 })
+      const shape = engine.getShape('rect-1')
+      expect(shape!.type).toBe('rect')
+      if (shape!.type !== 'rect') return
+      expect(shape!.width).toBe(40)
+      expect(shape!.height).toBe(20)
+      expect(shape!.cornerRadius).toBe(5)
+      // The center stays where it was.
+      expect(shape!.x).toBe(42)
+      expect(shape!.y).toBe(42)
+      const bounds = engine.getShapeBounds('rect-1')!
+      expect(bounds.maxX - bounds.minX).toBeCloseTo(40, 6)
+      expect(bounds.maxY - bounds.minY).toBeCloseTo(20, 6)
+      expect(engine.toSnapshot().shapes[0]).toMatchObject({
+        width: 40,
+        height: 20,
+        cornerRadius: 5
+      })
+    })
+
     it('C3b: updateShape reports a finished change, or a step when transient', () => {
       engine.addShape(makeRect())
       const events: string[] = []
