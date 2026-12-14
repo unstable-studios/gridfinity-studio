@@ -343,8 +343,9 @@ test('a bin larger than the print bed can be split along cuts placed by hand', a
   const { page } = app
   const file = join(app.dir, 'cuts.gfstudio')
   const cutsPanel = page.getByRole('group', { name: 'Cuts' })
-  const field = (label: 'X' | 'Y'): ReturnType<typeof page.locator> =>
-    cutsPanel.locator(`xpath=.//span[normalize-space(.)="${label}"]/following-sibling::div[1]`)
+  const cutField = (name: string): ReturnType<typeof page.getByRole> =>
+    cutsPanel.getByRole('button', { name, exact: true })
+  const removeButtons = cutsPanel.getByRole('button', { name: /^Remove / })
   const tooMany = (n: number): ReturnType<typeof page.getByText> =>
     page.getByText(
       n === 1
@@ -366,9 +367,9 @@ test('a bin larger than the print bed can be split along cuts placed by hand', a
   const toScreen = mappingFromDrawnRect(saved.layoutSnapshot.shapes[0], looseFrom, looseTo)
   await app.selectTool('Select')
 
-  // Four units by two. A 100 × 50 mm bed takes two units across and one deep.
+  // Four units by three, on a 100 × 50 mm bed.
   await page.getByRole('button', { name: /^Bin 1/ }).click()
-  await page.getByRole('button', { name: '4×2', exact: true }).last().click()
+  await page.getByRole('button', { name: '4×3', exact: true }).last().click()
   saved = await app.save(file)
   const bin = saved.layoutSnapshot.groups[0]
   expect(bin.width).toBeGreaterThan(160)
@@ -393,48 +394,60 @@ test('a bin larger than the print bed can be split along cuts placed by hand', a
   await page.keyboard.press('Escape')
   await expect(page.getByRole('dialog')).toHaveCount(0)
 
-  // Placing starts from the cuts that fit: one across at 2, one along at 1.
+  // Placing starts from the cuts that fit. Take them all away to start from none.
   await page.getByRole('button', { name: /^Bin 1/ }).click()
   await page.getByRole('button', { name: 'Place cuts', exact: true }).click()
   await expect(cutsPanel).toBeVisible()
-  await expect(field('X').getByRole('button')).toHaveText('2u')
-  await expect(field('Y').getByRole('button')).toHaveText('1u')
-  await expect(tooMany(1)).toHaveCount(0)
-  await expect(tooMany(2)).toHaveCount(0)
+  await expect(removeButtons.first()).toBeVisible()
+  while ((await removeButtons.count()) > 0) await removeButtons.first().click()
+  await expect(page.getByRole('button', { name: 'Add a cut to split', exact: true })).toBeDisabled()
 
-  // Drag the vertical cut one unit right: the pieces left of it are now too big.
-  const middle = bin.y - bin.height / 2 - unit / 2
+  // A vertical cut, added in the middle at 2 and dragged one unit right to 3.
+  await page.getByRole('button', { name: 'Add vertical cut', exact: true }).click()
+  await expect(cutField('Vertical cut 1')).toHaveText('2u')
+  await expect(cutField('Vertical cut 1')).toBeFocused()
+  const middle = bin.y - bin.height / 2
   await app.drag(
     toScreen({ x: bin.x + 2 * unit, y: middle }),
     toScreen({ x: bin.x + 3 * unit, y: middle })
   )
-  await expect(field('X').getByRole('button')).toHaveText('3u')
+  await expect(cutField('Vertical cut 1')).toHaveText('3u')
+
+  // A horizontal cut, added at 1 and typed to 2.
+  await page.getByRole('button', { name: 'Add horizontal cut', exact: true }).click()
+  await expect(cutField('Horizontal cut 1')).toHaveText('1u')
+  await cutField('Horizontal cut 1').click()
+  const typed = cutsPanel.getByRole('textbox', { name: 'Horizontal cut 1' })
+  await typed.fill('2')
+  await typed.press('Enter')
+  await expect(cutField('Horizontal cut 1')).toHaveText('2u')
+  // The 3 × 2 and 3 × 1 pieces are too wide for the bed.
   await expect(tooMany(2)).toBeVisible()
 
   // Nothing has changed yet: the bin is whole.
   saved = await app.save(file)
   expect(saved.layoutSnapshot.groups.map((g) => g.id)).toEqual([bin.id])
 
-  // Without the horizontal cut, only the 3×2 piece is too big.
-  await page.getByRole('button', { name: 'Remove the horizontal cut at 1' }).click()
-  await expect(field('Y')).toHaveCount(0)
-  await expect(tooMany(1)).toBeVisible()
-
-  // Typed back to 2, and the horizontal cut added again: four pieces that fit.
-  await field('X').getByRole('button').click()
-  await field('X').locator('input').fill('2')
-  await field('X').locator('input').press('Enter')
-  await expect(field('X').getByRole('button')).toHaveText('2u')
-  await page.getByRole('button', { name: 'Add horizontal cut', exact: true }).click()
-  await expect(field('Y').getByRole('button')).toHaveText('1u')
-  await expect(tooMany(1)).toHaveCount(0)
-  await expect(tooMany(2)).toHaveCount(0)
-  await expect(page.getByRole('button', { name: 'Add horizontal cut', exact: true })).toBeDisabled()
-
-  // Splitting is one step, named for the bin.
+  // Splitting is one step, named for the bin, into the pieces placed.
   await page.getByRole('button', { name: 'Split into 4 pieces', exact: true }).click()
   await app.expectBinCount(4)
   await expect(cutsPanel).toHaveCount(0)
+  saved = await app.save(file)
+  const pieces = saved.layoutSnapshot.groups
+    .map((g) => ({
+      x: Math.round((g.x - bin.x) / unit),
+      y: Math.round((bin.y - g.y) / unit),
+      w: g.metadata?.widthUnits,
+      d: g.metadata?.depthUnits
+    }))
+    .sort((a, b) => a.y - b.y || a.x - b.x)
+  // In units from the bin's lower-left corner, X right and Y up.
+  expect(pieces).toEqual([
+    { x: 0, y: 0, w: 3, d: 2 },
+    { x: 3, y: 0, w: 1, d: 2 },
+    { x: 0, y: 2, w: 3, d: 1 },
+    { x: 3, y: 2, w: 1, d: 1 }
+  ])
   await page.getByRole('button', { name: 'History', exact: true }).click()
   await expect(
     page.getByRole('region', { name: 'History' }).locator('ol button').first()
@@ -444,8 +457,13 @@ test('a bin larger than the print bed can be split along cuts placed by hand', a
   saved = await app.save(file)
   expect(saved.layoutSnapshot.groups.map((g) => g.id)).toEqual([bin.id])
 
-  // Esc leaves the bin as it is.
+  // Cancel and Esc leave the bin as it is.
   await page.getByRole('button', { name: /^Bin 1/ }).click()
+  await page.getByRole('button', { name: 'Place cuts', exact: true }).click()
+  await expect(cutsPanel).toBeVisible()
+  await cutsPanel.getByRole('button', { name: 'Cancel', exact: true }).click()
+  await expect(cutsPanel).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Place cuts', exact: true })).toBeFocused()
   await page.getByRole('button', { name: 'Place cuts', exact: true }).click()
   await expect(cutsPanel).toBeVisible()
   await page.keyboard.press('Escape')

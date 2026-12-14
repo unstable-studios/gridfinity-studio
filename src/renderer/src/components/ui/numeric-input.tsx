@@ -20,6 +20,8 @@ export interface NumericInputProps {
   suffix?: string
   precision?: number
   label?: string
+  /** The field's name for assistive tech, when `label` alone does not say what it is. */
+  ariaLabel?: string
   /** When set, value is treated as mm internally and displayed in this unit. */
   displayUnit?: DisplayUnit
 }
@@ -61,6 +63,7 @@ export function NumericInput({
   suffix: suffixProp,
   precision: precisionProp = 1,
   label,
+  ariaLabel,
   displayUnit
 }: NumericInputProps): React.JSX.Element {
   const fineStep = fineStepProp ?? step / 10
@@ -270,6 +273,7 @@ export function NumericInput({
             inputMode="decimal"
             // Lets a dialog tell a number being typed from its other fields: see Preferences.
             data-numeric-edit
+            aria-label={ariaLabel}
             className="w-20 max-w-full bg-zinc-100 text-zinc-800 dark:bg-zinc-800 dark:text-zinc-200 font-mono text-xs text-right rounded px-1.5 py-0.5 outline-none ring-1 ring-blue-500"
             value={editText}
             onChange={(e) => setEditText(e.target.value)}
@@ -279,6 +283,7 @@ export function NumericInput({
         ) : (
           <button
             type="button"
+            aria-label={ariaLabel}
             className="w-20 max-w-full bg-zinc-200/60 text-zinc-700 dark:bg-zinc-800/50 dark:text-zinc-300 font-mono text-xs text-right rounded px-1.5 py-0.5 hover:bg-zinc-300/60 dark:hover:bg-zinc-700/60 transition cursor-text"
             onClick={startEditing}
           >

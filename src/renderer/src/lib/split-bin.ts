@@ -183,10 +183,16 @@ const VARIANTS = ['', ...'bcdefghijklmnopqrstuvwxyz']
  * on instead. Every name stays within the limit.
  */
 export function pieceNames(name: string, total: number, taken: ReadonlySet<string>): string[] {
-  // A piece's own letter goes too, so a piece of "Bin 1b (1 of 2)" is "Bin 1c (1 of 2)".
-  const stripped = PIECE_SUFFIX.test(name)
-    ? name.replace(PIECE_SUFFIX, '').replace(/(\d)[b-z]$/, '$1')
-    : name
+  // A piece's own letter goes too, so a piece of "Bin 1b (1 of 2)" is "Bin 1c (1 of 2)". The
+  // letter is only taken for one of ours while pieces of the name without it are still about:
+  // "Drawer 2b" may be what the bin was called.
+  const unsplit = name.replace(PIECE_SUFFIX, '')
+  const lettered = PIECE_SUFFIX.test(name) ? unsplit.match(/^(.*\d)[b-z]$/) : null
+  const stripped =
+    lettered &&
+    [...taken].some((n) => PIECE_SUFFIX.test(n) && n.replace(PIECE_SUFFIX, '') === lettered[1])
+      ? lettered[1]
+      : unsplit
   const named = (variant: string): string[] => {
     const longest = ` (${total} of ${total})`.length + variant.length
     const base = Array.from(stripped)

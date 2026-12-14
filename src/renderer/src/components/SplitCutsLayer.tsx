@@ -93,6 +93,14 @@ export default function SplitCutsLayer(): React.JSX.Element | null {
   const endDrag = (): void => {
     dragRef.current = null
   }
+  // The wheel over a grip zooms the canvas, as it does everywhere else on it: the grip is
+  // over the engine's container, which never sees the event.
+  const onWheel = (e: React.WheelEvent): void => {
+    const overlay = overlayRef.current
+    if (!overlay) return
+    const rect = overlay.getBoundingClientRect()
+    engine.applyZoom(e.deltaY, e.clientX - rect.left, e.clientY - rect.top)
+  }
 
   const grip = (axis: CutAxis, index: number, c: number): React.JSX.Element => {
     // Keyed by place, not by line, so the line being dragged keeps its element as it moves.
@@ -127,6 +135,7 @@ export default function SplitCutsLayer(): React.JSX.Element | null {
           onPointerUp={endDrag}
           onPointerCancel={endDrag}
           onLostPointerCapture={endDrag}
+          onWheel={onWheel}
         />
       </g>
     )
@@ -134,7 +143,8 @@ export default function SplitCutsLayer(): React.JSX.Element | null {
 
   return (
     <div ref={overlayRef} className="pointer-events-none absolute inset-0 z-20">
-      <svg className="absolute inset-0" width="100%" height="100%">
+      {/* Pointer only: the sidebar's cut fields are the way to place cuts from the keyboard. */}
+      <svg className="absolute inset-0" width="100%" height="100%" aria-hidden="true">
         {cutPieces(valid, units)
           .filter((piece) => binTooBig(piece, gridfinity, printBed))
           .map((piece) => (

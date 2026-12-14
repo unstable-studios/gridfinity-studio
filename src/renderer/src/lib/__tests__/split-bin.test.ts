@@ -186,6 +186,13 @@ describe('splitBin', () => {
     expect(pieceNames('Bin 1 (1 of 2)', 2, taken)[0]).toBe('Bin 1c (1 of 2)')
     // A piece of the second set is named from Bin 1, not "Bin 1bb".
     expect(pieceNames('Bin 1b (2 of 2)', 2, taken)[0]).toBe('Bin 1c (1 of 2)')
+    // A letter the bin was named with stays when no pieces of the name without it are about.
+    expect(pieceNames('Drawer 2b (1 of 2)', 2, new Set(['Drawer 2b (2 of 2)']))[0]).toBe(
+      'Drawer 2b 2 (1 of 2)'
+    )
+    expect(pieceNames('Drawer 2b (1 of 2)', 2, new Set(['Drawer 3 (1 of 2)']))[0]).toBe(
+      'Drawer 2b (1 of 2)'
+    )
     expect(pieceNames('Screws (1 of 2)', 2, new Set(['Screws (2 of 2)']))).toEqual([
       'Screws 2 (1 of 2)',
       'Screws 2 (2 of 2)'
