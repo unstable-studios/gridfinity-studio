@@ -1,7 +1,33 @@
+import type { ShapeAABB } from './containment'
 import type { LayoutGroup, LayoutShape } from './types'
 
 /** What a shape's position is measured from. */
 export type PositionFrame = 'canvas' | 'bin'
+
+/** Which point of a shape's bounding box its shown position is: a corner, an edge's middle or the center. */
+export type ReferencePoint =
+  | 'top-left'
+  | 'top'
+  | 'top-right'
+  | 'left'
+  | 'center'
+  | 'right'
+  | 'bottom-left'
+  | 'bottom'
+  | 'bottom-right'
+
+/** The nine points in reading order, as the picker lays them out. */
+export const REFERENCE_POINTS: readonly ReferencePoint[] = [
+  'top-left',
+  'top',
+  'top-right',
+  'left',
+  'center',
+  'right',
+  'bottom-left',
+  'bottom',
+  'bottom-right'
+]
 
 export interface Point {
   x: number
@@ -35,40 +61,82 @@ function frameOrigin(
   return { x: bin.x + bin.width / 2, y: -(bin.y - bin.height / 2) }
 }
 
-/** A stored position as it is shown in `frame`. */
+const CENTER: Point = { x: 0, y: 0 }
+
+/**
+ * How far `point` of a shape's bounding box is from the shape's stored position, in stored
+ * (Y-down) units. `bounds` is the box on the canvas, around the shape as it is turned. With
+ * no bounds, or for the center of a box centered on the shape, it is no distance.
+ */
+export function referenceOffset(
+  shape: Pick<LayoutShape, 'groupId' | 'x' | 'y'>,
+  bin: BinBox | undefined,
+  bounds: ShapeAABB | undefined,
+  point: ReferencePoint
+): Point {
+  if (!bounds) return CENTER
+  // Where the shape is on the canvas, Y down: the canvas frame, with Y turned back over.
+  const shown = toShownPosition(shape, bin, 'canvas')
+  const x = point.endsWith('left')
+    ? bounds.minX
+    : point.endsWith('right')
+      ? bounds.maxX
+      : (bounds.minX + bounds.maxX) / 2
+  const y = point.startsWith('top')
+    ? bounds.minY
+    : point.startsWith('bottom')
+      ? bounds.maxY
+      : (bounds.minY + bounds.maxY) / 2
+  return { x: x - shown.x, y: y + shown.y }
+}
+
+/**
+ * A stored position as it is shown in `frame`. `offset`, from `referenceOffset`, shows a
+ * point of the shape other than its position.
+ */
 export function toShownPosition(
   shape: Pick<LayoutShape, 'groupId' | 'x' | 'y'>,
   bin: BinBox | undefined,
-  frame: PositionFrame
+  frame: PositionFrame,
+  offset: Point = CENTER
 ): Point {
   const origin = frameOrigin(shape, bin, frame)
-  return { x: shape.x + origin.x, y: origin.y - shape.y }
+  return { x: shape.x + offset.x + origin.x, y: origin.y - (shape.y + offset.y) }
 }
 
-/** The stored value for whichever of X and Y is given as shown in `frame`. */
+/**
+ * The stored value for whichever of X and Y is given as shown in `frame`: where the shape
+ * goes so that the point `offset` names is at the shown position.
+ */
 export function toStoredPosition(
   shown: Partial<Point>,
   shape: Pick<LayoutShape, 'groupId'>,
   bin: BinBox | undefined,
-  frame: PositionFrame
+  frame: PositionFrame,
+  offset: Point = CENTER
 ): Partial<Point> {
   const origin = frameOrigin(shape, bin, frame)
   return {
-    ...(shown.x !== undefined && { x: shown.x - origin.x }),
-    ...(shown.y !== undefined && { y: origin.y - shown.y })
+    ...(shown.x !== undefined && { x: shown.x - origin.x - offset.x }),
+    ...(shown.y !== undefined && { y: origin.y - shown.y - offset.y })
   }
 }
 
 /**
  * The range a shown position can take. Relative to a bin, a shape's center
  * stays inside the bin, so the numbers always mean the same thing. On the
- * canvas there is no limit.
+ * canvas there is no limit. With `offset`, the range is that of the point it
+ * names while the center stays inside.
  */
 export function shownPositionLimits(
   shape: Pick<LayoutShape, 'groupId'>,
   bin: BinBox | undefined,
-  frame: PositionFrame
+  frame: PositionFrame,
+  offset: Point = CENTER
 ): { min: Point; max: Point } | null {
   if (!shape.groupId || !bin || frame !== 'bin') return null
-  return { min: { x: 0, y: 0 }, max: { x: bin.width, y: bin.height } }
+  return {
+    min: { x: offset.x, y: -offset.y },
+    max: { x: bin.width + offset.x, y: bin.height - offset.y }
+  }
 }
