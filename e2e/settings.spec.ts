@@ -343,8 +343,9 @@ test('a bin larger than the print bed can be split along cuts placed by hand', a
   const { page } = app
   const file = join(app.dir, 'cuts.gfstudio')
   const cutsPanel = page.getByRole('group', { name: 'Cuts' })
+  // A cut field's name is its cut and value: "Vertical cut 1, 2u".
   const cutField = (name: string): ReturnType<typeof page.getByRole> =>
-    cutsPanel.getByRole('button', { name, exact: true })
+    cutsPanel.getByRole('button', { name: new RegExp(`^${name}, `) })
   const removeButtons = cutsPanel.getByRole('button', { name: /^Remove / })
   const tooMany = (n: number): ReturnType<typeof page.getByText> =>
     page.getByText(

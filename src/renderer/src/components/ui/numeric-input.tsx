@@ -283,7 +283,8 @@ export function NumericInput({
         ) : (
           <button
             type="button"
-            aria-label={ariaLabel}
+            // The name replaces the button's text, so it carries the value too: "Width, 20.0mm".
+            aria-label={ariaLabel && `${ariaLabel}, ${displayValue}${suffix ?? ''}`}
             className="w-20 max-w-full bg-zinc-200/60 text-zinc-700 dark:bg-zinc-800/50 dark:text-zinc-300 font-mono text-xs text-right rounded px-1.5 py-0.5 hover:bg-zinc-300/60 dark:hover:bg-zinc-700/60 transition cursor-text"
             onClick={startEditing}
           >

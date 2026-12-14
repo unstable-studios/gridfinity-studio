@@ -133,7 +133,7 @@ describe('splitBin', () => {
     }
   })
 
-  it('keeps what hangs over the outer edge, and cuts a rounded rect as its outline', () => {
+  it('keeps what hangs over the outer edge, and cuts a rounded rect with its rounded corners', () => {
     const binId = addBin(engine, { x: 0, y: 0, widthUnits: 2, depthUnits: 1 }, U, DEFAULT_NEW_BIN)
     const bin = engine.getGroup(binId)!
     const center = { x: bin.x + bin.width / 2, y: bin.y - bin.height / 2 }
@@ -166,6 +166,19 @@ describe('splitBin', () => {
     expect(widths[1]).toBeCloseTo(50, 6)
     // A rect's corners are all alike, so a part with a square seam is drawn as its outline.
     expect(parts.every((part) => part.type === 'polygon')).toBe(true)
+    for (const part of parts) {
+      if (part.type !== 'polygon') continue
+      const xs = part.points.map((p) => p.x)
+      // How far apart the points on each end of the part are, top to bottom.
+      const spans = [Math.min(...xs), Math.max(...xs)].map((end) => {
+        const ys = part.points.filter((p) => Math.abs(p.x - end) < 1e-6).map((p) => p.y)
+        return Math.max(...ys) - Math.min(...ys)
+      })
+      // Square at the seam: its corners the full 20 mm apart. Rounded at the outer end: the
+      // straight part of that edge is shorter by the two radii.
+      expect(Math.max(...spans)).toBeCloseTo(20, 6)
+      expect(Math.min(...spans)).toBeCloseTo(20 - 2 * 3, 6)
+    }
   })
 
   it('names the pieces afresh when a piece is split again', () => {

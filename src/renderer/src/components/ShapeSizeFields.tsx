@@ -42,12 +42,14 @@ export function ShapeSizeFields({
 
   const field = (
     label: string,
+    name: string,
     value: number,
     edit: (v: number) => SizeEdit,
     range: { min: number; max?: number } = { min: MIN_SHAPE_SIZE }
   ): React.JSX.Element => (
     <NumericInput
       label={label}
+      ariaLabel={name}
       value={value}
       suffix="mm"
       step={1}
@@ -61,16 +63,16 @@ export function ShapeSizeFields({
   )
 
   if (size.kind === 'circle') {
-    return field('Ø', size.diameter, (diameter) => ({ diameter }))
+    return field('Ø', 'Diameter', size.diameter, (diameter) => ({ diameter }))
   }
   return (
     <div className="space-y-1">
       <div className="grid grid-cols-2 gap-1">
-        {field('W', size.width, (width) => ({ width }))}
-        {field('H', size.height, (height) => ({ height }))}
+        {field('W', 'Width', size.width, (width) => ({ width }))}
+        {field('H', 'Height', size.height, (height) => ({ height }))}
       </div>
       {size.kind === 'rect' &&
-        field('R', size.cornerRadius, (cornerRadius) => ({ cornerRadius }), {
+        field('R', 'Corner radius', size.cornerRadius, (cornerRadius) => ({ cornerRadius }), {
           min: 0,
           max: maxCornerRadius(size)
         })}

@@ -318,6 +318,13 @@ test('a pocket is sized and rounded in the sidebar, one undo step each', async (
   await expect(field('W').getByRole('button')).toHaveText(`${drawn.width!.toFixed(1)}mm`)
   await expect(field('H').getByRole('button')).toHaveText(`${drawn.height!.toFixed(1)}mm`)
   await expect(field('R').getByRole('button')).toHaveText('0.0mm')
+  // Each field is named with its value, as the letter alone does not say what it is.
+  await expect(
+    page.getByRole('button', { name: `Width, ${drawn.width!.toFixed(1)}mm`, exact: true })
+  ).toBeVisible()
+  await expect(
+    page.getByRole('button', { name: 'Corner radius, 0.0mm', exact: true })
+  ).toBeVisible()
 
   // A typed width resizes it about its center: X and Y read as before.
   const width = Math.round(drawn.width!) + 10
