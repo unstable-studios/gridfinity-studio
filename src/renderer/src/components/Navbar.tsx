@@ -312,6 +312,7 @@ function AppMenubar({
                 </MenubarItem>
               </Fragment>
             ))}
+            <MenubarSeparator />
             <MenubarItem disabled={!pocketRows.canArrange} onSelect={pocketRows.arrange}>
               Arrange pockets in rows
             </MenubarItem>
