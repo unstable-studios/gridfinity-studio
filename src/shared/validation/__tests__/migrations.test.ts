@@ -7,7 +7,7 @@ import {
   type Migration
 } from '../migrations'
 import { CURRENT_SCHEMA_VERSION, createEmptyProject, type ProjectData } from '../../types/project'
-import { validateProject } from '../project-validator'
+import { repairProject, validateProject } from '../project-validator'
 
 describe('bringUpToDate', () => {
   it('leaves a project in the current format exactly as it is', () => {
@@ -225,5 +225,34 @@ describe('the steps the app ships with', () => {
     expect(opened.schemaVersion).toBe(CURRENT_SCHEMA_VERSION)
     expect(opened.layoutSnapshot.groups[0].metadata).not.toHaveProperty('hollow')
     expect(validateProject(opened).valid).toBe(true)
+  })
+
+  it('opens a 0.6.0 project with a hollow bin still hollow, with no patterns', () => {
+    // A hollow, empty bin as 0.6.0 saved it: no `patterns` list in the layout.
+    const project = createEmptyProject()
+    const bin = {
+      id: 'bin',
+      x: 0,
+      y: 0,
+      width: 84,
+      height: 42,
+      rotation: 0,
+      childIds: [],
+      style: { fill: '#fff', stroke: '#000', strokeWidth: 1 },
+      metadata: { widthUnits: 2, depthUnits: 1, heightUnits: 3, hasLip: true, hollow: true }
+    }
+    const layoutSnapshot: Partial<ProjectData['layoutSnapshot']> = {
+      ...project.layoutSnapshot,
+      groups: [bin]
+    }
+    delete layoutSnapshot.patterns
+    const result = bringUpToDate({ ...project, schemaVersion: '0.6.0', layoutSnapshot })
+    if (!result.ok) throw new Error(`not brought up to date: ${result.reason}`)
+    const opened = result.project as ProjectData
+    expect(opened.schemaVersion).toBe(CURRENT_SCHEMA_VERSION)
+    expect(validateProject(opened).valid).toBe(true)
+    const repaired = repairProject(opened)
+    expect(repaired.layoutSnapshot.patterns).toEqual([])
+    expect(repaired.layoutSnapshot.groups[0].metadata.hollow).toBe(true)
   })
 })
