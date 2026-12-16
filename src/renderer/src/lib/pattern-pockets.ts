@@ -6,9 +6,10 @@
 import type { LayoutPattern, LayoutShape } from '@/layout-engine/types'
 import {
   expandPattern,
+  indexPatterns,
   livePatterns,
   outermostPatterns,
-  patternRoot,
+  sourceChain,
   type ExpandOptions,
   type PatternLayout
 } from '../../../shared/patterns'
@@ -40,15 +41,16 @@ export function binPocketShapes(
   const byId = new Map(inBin.map((shape) => [shape.id, shape]))
   const live = { ...layout, patterns: livePatterns({ ...layout, patterns }) }
   const copies: LayoutShape[] = []
+  const index = indexPatterns(live)
   for (const pattern of outermostPatterns(live)) {
-    const root = patternRoot(pattern, live)
+    const root = sourceChain(pattern, live, index).root
     const source = root?.kind === 'shape' ? byId.get(root.id) : undefined
     if (!source) continue
     // A shape in a bin is stored from the bin's center, and its box is centered on it.
     const box = options.shapeExtent(source.id)
     const name = storedName(source.metadata)
     const metadata = name ? { ...source.metadata, name: `${name} copy` } : source.metadata
-    for (const instance of expandPattern(pattern, live, options)) {
+    for (const instance of expandPattern(pattern, live, options, index)) {
       // The copy whose index is all zeros is the source, already in the bin.
       if (instance.index.every((place) => place === 0)) continue
       const x = source.x + instance.dx

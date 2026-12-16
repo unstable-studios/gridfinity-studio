@@ -62,9 +62,12 @@ const layout = (shapes: LayoutShape[], patterns: LayoutPattern[]): PocketLayout 
 
 /** The pockets the converter makes for the bin, as [posX, posY] pairs, sorted. */
 function pocketPlaces(shapes: LayoutShape[]): [number, number][] {
-  return buildBinParams(bin('bin'), shapes, config)
-    .pockets.map((p): [number, number] => [p.posX, p.posY])
-    .sort((a, b) => a[0] - b[0] || a[1] - b[1])
+  return (
+    buildBinParams(bin('bin'), shapes, config)
+      // `+ 0` reads a flipped -0 as 0.
+      .pockets.map((p): [number, number] => [p.posX + 0, p.posY + 0])
+      .sort((a, b) => a[0] - b[0] || a[1] - b[1])
+  )
 }
 
 describe('binPocketShapes', () => {
@@ -167,6 +170,21 @@ describe('binPocketShapes', () => {
     ])
     expect(binPocketShapes('bin', patterned, options).map((s) => s.id)).toEqual(['s'])
     expect(binPocketShapes('other', patterned, options)).toHaveLength(3)
+  })
+
+  it('cuts each copy of a turned pocket turned the same, spaced by its turned box', () => {
+    // A 10 by 4 pocket turned a quarter: its box is 4 wide, so a 2 mm gap makes a 6 mm pitch.
+    const turned = { ...pocket('s', 'bin'), width: 10, height: 4, rotation: 90 } as LayoutShape
+    const shapes = binPocketShapes(
+      'bin',
+      layout([turned], [pattern('p', 's', [along(1, 0, 3, 2, true)])]),
+      { ...options, shapeExtent: () => ({ width: 4, height: 10 }) }
+    )
+    expect(shapes.map((s) => [s.x, s.rotation])).toEqual([
+      [0, 90],
+      [6, 90],
+      [12, 90]
+    ])
   })
 
   it('cuts nothing more for a pattern whose source is gone', () => {
