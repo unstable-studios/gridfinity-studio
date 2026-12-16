@@ -6,7 +6,7 @@
  */
 import { checkGroupCollision } from '@/layout-engine/collision'
 import { isHollowBin } from '@/layout-engine/bin-contents'
-import { groupContainsPoint } from '@/layout-engine/containment'
+import { boxCenter, groupContainsPoint } from '@/layout-engine/containment'
 import type { LayoutEngine } from '@/layout-engine/interface'
 import { isBinGroup } from '@/layout-engine/types'
 import type { BinMetadata, LayoutGroup, LayoutShape } from '@/layout-engine/types'
@@ -188,9 +188,8 @@ function contents(
     }
     if (shape.groupId !== null) return []
     const bounds = engine.getShapeBounds(shape.id)
-    const inside =
-      bounds !== undefined &&
-      groupContainsPoint(area, (bounds.minX + bounds.maxX) / 2, (bounds.minY + bounds.maxY) / 2)
+    const center = bounds && boxCenter(bounds)
+    const inside = center !== undefined && groupContainsPoint(area, center.x, center.y)
     return inside ? [{ shape, loose: true }] : []
   })
 }
