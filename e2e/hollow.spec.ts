@@ -120,6 +120,11 @@ test('a hollow bin has no pockets and exports as walls and a floor', async ({}, 
   await binRow.click()
   await expect(hollow).toBeDisabled()
   await expect(hollow).toHaveAccessibleDescription('Remove the bin’s pockets to make it hollow.')
+  // The keyboard reaches it and its reason, and it doesn't change.
+  await hollow.focus()
+  await expect(hollow).toBeFocused()
+  await page.keyboard.press('Space')
+  await expect(hollow).not.toBeChecked()
 
   // ── With the pocket cut, Hollow turns on: one step, undone in one ─────────
   await page.getByRole('button', { name: /^Rectangle 2/ }).click()
