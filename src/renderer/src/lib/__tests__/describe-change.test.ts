@@ -100,6 +100,18 @@ describe('describeChange', () => {
     expect(describeChange(before, layout([bin('a', {}, 'Tray')]))).toBe('Rename Tray')
   })
 
+  it('names a bin turned a quarter turn, and bins turned or moved together', () => {
+    const wide = bin('a', { width: 84 }, 'Bin 1')
+    const turned = bin('a', { x: 21, y: 63, width: 42, height: 84 }, 'Bin 1')
+    expect(describeChange(layout([wide]), layout([turned]))).toBe('Turn Bin 1')
+    // Squaring off a bin is a resize, not a turn.
+    expect(describeChange(layout([bin('a')]), layout([bin('a', { width: 84 })]))).toBe('Resize bin')
+    const other = bin('b', { x: 100 }, 'Bin 2')
+    expect(
+      describeChange(layout([wide, other]), layout([turned, bin('b', { x: 200 }, 'Bin 2')]))
+    ).toBe('Move 2 bins')
+  })
+
   it('calls a change of height or lip a change', () => {
     const before = layout([bin('a', {}, 'Bin 1')])
     const taller = bin('a', {}, 'Bin 1')

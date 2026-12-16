@@ -81,10 +81,18 @@ function joinedPhrase(bins: LayoutGroup[]): string {
     : binsPhrase(bins)
 }
 
-type Kind = 'Rename' | 'Resize' | 'Rotate' | 'Move' | 'Change'
+type Kind = 'Rename' | 'Resize' | 'Rotate' | 'Turn' | 'Move' | 'Change'
 
 /** The most telling thing that changed about a bin. */
 function binChange(before: LayoutGroup, after: LayoutGroup): Kind | null {
+  // Its width and depth swapped places: turned a quarter turn, as by auto-arrange.
+  if (
+    before.width !== before.height &&
+    before.width === after.height &&
+    before.height === after.width
+  ) {
+    return 'Turn'
+  }
   if (before.width !== after.width || before.height !== after.height) return 'Resize'
   if (before.x !== after.x || before.y !== after.y) return 'Move'
   if (storedName(before.metadata) !== storedName(after.metadata)) return 'Rename'
@@ -109,9 +117,14 @@ function shapeChange(before: LayoutShape, after: LayoutShape): Kind | null {
   return null
 }
 
-/** One kind if every change is of that kind, otherwise "Change". */
+/**
+ * One kind if every change is of that kind, otherwise "Change". Bins some of which were
+ * turned and the rest only moved were moved, as by auto-arrange.
+ */
 function commonKind(kinds: Kind[]): Kind {
-  return kinds.every((kind) => kind === kinds[0]) ? kinds[0] : 'Change'
+  if (kinds.every((kind) => kind === kinds[0])) return kinds[0]
+  if (kinds.every((kind) => kind === 'Move' || kind === 'Turn')) return 'Move'
+  return 'Change'
 }
 
 /** What turned the layout `before` into `after`, such as "Move Bin 2" or "Add rectangle". */

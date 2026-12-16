@@ -867,6 +867,7 @@ export class KonvaEngine implements LayoutEngine {
     if (this.disposed) return false
     // Each group's bounds once placed, and whether it turns.
     const placed = new Map<string, { bounds: LayoutGroup; turn: boolean }>()
+    if (placements.some(({ x, y }) => !Number.isFinite(x) || !Number.isFinite(y))) return false
     for (const { id, x, y, turn = false } of placements) {
       const group = this.groupMap.get(id)
       if (!group || !this.rendererMap.has(id)) continue
@@ -905,29 +906,63 @@ export class KonvaEngine implements LayoutEngine {
   }
 
   /**
-   * Turn a group's shapes a quarter turn clockwise on the canvas about its center, and a
-   * bin's units with them. Shapes are placed relative to the center, which a turn keeps, so
-   * each keeps its place in the group. Callers update the group's size and batch.
+   * Turn a group's shapes and artwork a quarter turn clockwise on the canvas about its
+   * center, and a bin's units with them. Shapes are placed relative to the center, which a
+   * turn keeps, so each keeps its place in the group. A rectangle or ellipse swaps its width
+   * and height rather than taking 90° more, so a square-cornered slot stays one. Callers
+   * update the group's size and batch.
    */
   private turnContents(group: LayoutGroup, renderer: KonvaGroupRenderer): void {
     if (isBinGroup(group)) {
       const { widthUnits, depthUnits } = group.metadata
       group.metadata = { ...group.metadata, widthUnits: depthUnits, depthUnits: widthUnits }
     }
+    // Y points down, so (x, y) to (−y, x) is clockwise on screen, as is a rotation of +90°.
+    const turnPlace = (node: Konva.Node): void => {
+      node.position({ x: -node.y(), y: node.x() })
+    }
+    const turnAngle = (node: Konva.Node): void => {
+      node.rotation((node.rotation() + 90) % 360)
+    }
     for (const child of renderer.konvaGroup.getChildren()) {
-      if (isBinFurniture(child)) continue
-      // Y points down, so (x, y) to (−y, x) is clockwise on screen, as is a rotation of +90°.
-      child.position({ x: -child.y(), y: child.x() })
-      child.rotation((child.rotation() + 90) % 360)
+      if (!child.hasName('__binArtwork')) continue
+      turnPlace(child)
+      turnAngle(child)
     }
     for (const id of group.childIds) {
       const node = this.konvaMap.get(id)
       const data = this.shapeMap.get(id)
       if (!node || !data) continue
+      turnPlace(node)
+      if (data.type === 'rect') {
+        node.scale({ x: node.scaleY(), y: node.scaleX() })
+        const rect = node as Konva.Rect
+        rect.setAttrs({
+          width: rect.height(),
+          height: rect.width(),
+          offsetX: rect.height() / 2,
+          offsetY: rect.width() / 2
+        })
+        data.width = rect.width() * rect.scaleX()
+        data.height = rect.height() * rect.scaleY()
+      } else if (data.type === 'circle') {
+        node.scale({ x: node.scaleY(), y: node.scaleX() })
+        const ellipse = node as Konva.Ellipse
+        ellipse.setAttrs({ radiusX: ellipse.radiusY(), radiusY: ellipse.radiusX() })
+        data.radiusX = ellipse.radiusX() * ellipse.scaleX()
+        data.radiusY = ellipse.radiusY() * ellipse.scaleY()
+      } else {
+        turnAngle(node)
+      }
       data.x = node.x()
       data.y = node.y()
       data.rotation = node.rotation()
       this.emit('shapeMoved', { id, x: data.x, y: data.y })
+      if (data.type === 'rect') {
+        this.emit('shapeResized', { id, width: data.width, height: data.height })
+      } else if (data.type === 'circle') {
+        this.emit('shapeResized', { id, radiusX: data.radiusX, radiusY: data.radiusY })
+      }
       this.emit('shapeUpdated', { id })
     }
   }

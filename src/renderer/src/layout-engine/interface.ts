@@ -59,11 +59,16 @@ export interface LayoutEngine {
   updateGroup(id: string, patch: Partial<LayoutGroup>): boolean
   /**
    * Move groups, and turn them a quarter turn, as one change. Each lands with its lower-left
-   * corner at the placement's x and y. A turned group swaps its width and height, a bin its
-   * width and depth units too, and its shapes turn with it about its center, keeping their
-   * place in it. All are checked in their new places together, so a group may move onto
-   * where another moved from. If any would be on top of another group, nothing changes,
-   * `collisionRejected` is emitted for it and the result is false.
+   * corner at the placement's x and y, as given: callers snap to the grid. A turned group
+   * swaps its width and height, a bin its width and depth units too, and its shapes turn
+   * with it about its center, keeping their place in it. A rectangle or ellipse swaps its
+   * width and height instead of turning, so its angle stays as it was. Shapes stay in the
+   * groups they were in, and a loose shape a group lands on stays loose, as on a drag.
+   *
+   * All are checked in their new places together, so a group may move onto where another
+   * moved from. If any would be on top of another group, nothing changes,
+   * `collisionRejected` is emitted for it (`resize` for one that turns, as its size changes)
+   * and the result is false. So is it for a position that is not a finite number.
    */
   placeGroups(placements: GroupPlacement[]): boolean
   removeGroup(id: string): void

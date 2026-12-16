@@ -139,9 +139,55 @@ describe('placeGroups', () => {
     expect([meta.widthUnits, meta.depthUnits]).toEqual([1, 2])
     // Clockwise on screen, with Y down: to the right of center goes to below it.
     expect(bounds('r')).toEqual([37, 89, 47, 109])
-    expect(engine.getShape('r')!.rotation).toBe(90)
+    // A rectangle swaps its sides instead of turning, so it stays square to the bin.
+    expect(engine.getShape('r')).toMatchObject({ width: 10, height: 20, rotation: 0 })
     expect(engine.getShape('r')!.groupId).toBe('a')
     expect(snapshots.size, 'one undo step').toBe(1)
+  })
+
+  it('turns ellipses, angled rectangles and polygons with the bin', () => {
+    engine.createGroup(bin('a', 0, 100, 2))
+    const ellipse: LayoutShape = {
+      ...base,
+      id: 'e',
+      type: 'circle',
+      x: 22,
+      y: 79,
+      radiusX: 8,
+      radiusY: 4
+    }
+    const polygon: LayoutShape = {
+      ...base,
+      id: 'p',
+      type: 'polygon',
+      x: 62,
+      y: 74,
+      rotation: 300,
+      points: [
+        { x: -6, y: -3 },
+        { x: 6, y: -3 },
+        { x: 0, y: 5 }
+      ]
+    }
+    engine.addShape(ellipse)
+    engine.addShape({ ...rect('r', 42, 84, 12, 4), rotation: 30 })
+    engine.addShape(polygon)
+    for (const id of ['e', 'r', 'p']) engine.addToGroup(id, 'a')
+    const before = { e: bounds('e'), r: bounds('r'), p: bounds('p') }
+
+    engine.placeGroups([{ id: 'a', x: 21, y: 121, turn: true }])
+
+    // A box turned clockwise about the center (42, 79): (x, y) to (42 − (y − 79), 79 + (x − 42)).
+    const turned = ([minX, minY, maxX, maxY]: number[]): number[] =>
+      [42 - (maxY - 79), 79 + (minX - 42), 42 - (minY - 79), 79 + (maxX - 42)].map(
+        (n) => Math.round(n * 100) / 100
+      )
+    expect(bounds('e')).toEqual(turned(before.e))
+    expect(engine.getShape('e')).toMatchObject({ radiusX: 4, radiusY: 8, rotation: 0 })
+    expect(bounds('r')).toEqual(turned(before.r))
+    expect(engine.getShape('r')).toMatchObject({ width: 4, height: 12, rotation: 30 })
+    expect(bounds('p')).toEqual(turned(before.p))
+    expect(engine.getShape('p')!.rotation).toBe(30)
   })
 
   it('keeps a turned bin as it is through a saved snapshot', () => {
@@ -187,6 +233,30 @@ describe('placeGroups', () => {
     ).toBe(false)
     expect(rejected).toEqual([{ id: 'a', reason: 'move' }])
     expect(seen).toEqual([])
+    expect(JSON.stringify(engine.toSnapshot())).toBe(before)
+  })
+
+  it('refuses two bins placed on each other, and a turn that no longer fits', () => {
+    engine.createGroup(bin('a', 0, 100, 2))
+    engine.createGroup(bin('b', 200))
+    engine.createGroup(bin('c', 0, 142))
+    const rejected: Array<EngineEventMap['collisionRejected']> = []
+    engine.on('collisionRejected', (e) => rejected.push(e))
+    const before = JSON.stringify(engine.toSnapshot())
+
+    expect(
+      engine.placeGroups([
+        { id: 'a', x: 300, y: 100 },
+        { id: 'b', x: 320, y: 100 }
+      ])
+    ).toBe(false)
+    // Turned in place, a reaches down over c.
+    expect(engine.placeGroups([{ id: 'a', x: 0, y: 121, turn: true }])).toBe(false)
+    expect(rejected).toEqual([
+      { id: 'a', reason: 'move' },
+      { id: 'a', reason: 'resize' }
+    ])
+    expect(engine.placeGroups([{ id: 'b', x: Number.NaN, y: 100 }])).toBe(false)
     expect(JSON.stringify(engine.toSnapshot())).toBe(before)
   })
 
