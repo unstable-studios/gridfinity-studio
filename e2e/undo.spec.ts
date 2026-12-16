@@ -176,3 +176,42 @@ test('a base unit change starts the history over, so undo cannot bring back old 
 
   expect(app.errors, 'no renderer errors').toEqual([])
 })
+
+test('undo and Delete leave the canvas alone while a dialog is open', async () => {
+  app = await StudioApp.launch()
+  const { page } = app
+  const file = join(app.dir, 'dialog-keys.gfstudio')
+
+  await page.getByRole('button', { name: 'New project' }).click()
+  await app.selectTool('Rectangle')
+  await app.drag({ x: 820, y: 180 }, { x: 880, y: 230 })
+  await app.expectShapeCount(1)
+  // Saved, so New project opens its dialog without asking about unsaved changes.
+  await app.save(file)
+
+  // The rectangle is still selected behind the dialog.
+  await app.menu('File', /^New project/)
+  const dialog = page.getByRole('dialog', { name: 'New project' })
+  await expect(dialog).toBeVisible()
+
+  // The name field keeps its own Backspace.
+  const name = dialog.getByRole('textbox')
+  await name.fill('Drawer')
+  await name.press('Backspace')
+  await expect(name).toHaveValue('Drawe')
+
+  // Away from the field, undo, redo and Delete don't reach the canvas.
+  await dialog.getByRole('button', { name: 'Cancel' }).focus()
+  for (const key of ['ControlOrMeta+z', 'ControlOrMeta+Shift+z', 'Delete', 'Backspace']) {
+    await page.keyboard.press(key)
+  }
+  await page.keyboard.press('Escape')
+  await expect(dialog).toHaveCount(0)
+  await app.expectShapeCount(1)
+
+  // With the dialog closed, they work again.
+  await page.keyboard.press('ControlOrMeta+z')
+  await app.expectShapeCount(0)
+
+  expect(app.errors, 'no renderer errors').toEqual([])
+})
