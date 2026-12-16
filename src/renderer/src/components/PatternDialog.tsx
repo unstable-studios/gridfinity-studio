@@ -52,11 +52,6 @@ export default function PatternDialog(): React.JSX.Element {
 /** The app's file and settings shortcuts, with Cmd or Ctrl. */
 const FILE_KEYS = new Set(['KeyS', 'KeyO', 'KeyN', 'Comma'])
 
-/** Whether a key press belongs to a text field being typed in. */
-function inField(target: EventTarget | null): boolean {
-  return target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement
-}
-
 function PatternDialogBody({
   engine,
   sourceId,
@@ -102,17 +97,11 @@ function PatternDialogBody({
     }
   }, [engine, opened])
 
-  // With the dialog open, the canvas behind it is out of reach: no undo, save or delete
-  // while the preview is drawn. A field being typed in keeps its keys, all but the app's
-  // file shortcuts, which would save or drop the preview.
+  // The canvas's own keys (undo, delete) stop at an open dialog (`reachesCanvas`). The app's
+  // file shortcuts do not, and would save or drop the preview, so they stop here.
   useEffect(() => {
     const onKey = (e: KeyboardEvent): void => {
-      const mod = e.metaKey || e.ctrlKey
-      if (inField(e.target)) {
-        if (mod && FILE_KEYS.has(e.code)) e.stopPropagation()
-        return
-      }
-      if (mod || e.key === 'Delete' || e.key === 'Backspace') e.stopPropagation()
+      if ((e.metaKey || e.ctrlKey) && FILE_KEYS.has(e.code)) e.stopPropagation()
     }
     window.addEventListener('keydown', onKey, true)
     return () => window.removeEventListener('keydown', onKey, true)
