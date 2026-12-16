@@ -1668,7 +1668,9 @@ export class KonvaEngine implements LayoutEngine {
     if (hasCollision) {
       for (const node of nodes) {
         const pre = this.preDragPositions.get(node.id())
-        if (pre) node.position(pre)
+        if (!pre) continue
+        node.position(pre)
+        this.patternRenderer.follow(node.id())
       }
       this.transformer?.forceUpdate()
       this.mainLayer?.batchDraw()

@@ -27,6 +27,7 @@ interface EngineInternals {
   konvaMap: Map<string, Konva.Shape>
   mainLayer: Konva.Layer
   patternRenderer: KonvaPatternRenderer
+  rendererMap: Map<string, { konvaGroup: Konva.Group }>
 }
 
 function socket(id: string, x: number, y = 0): LayoutShape {
@@ -238,6 +239,27 @@ describe('drawing and dragging patterns', () => {
     source.fire('dragend')
 
     expect(engine.getShape('s')).toMatchObject({ x: 0, y: 0, groupId: null })
+    expect(copies()).toEqual(['0,0', '30,0', '60,0'])
+  })
+
+  it('puts the copies back with a source dragged with a bin that would overlap another', () => {
+    engine.createGroup(bin())
+    engine.createGroup({ ...bin(), id: 'other', x: 500 })
+    engine.addShape(socket('s', 0))
+    engine.addPattern(pattern('p', 's', 'x'))
+    engine.select(['s', 'other'])
+
+    // 200 to the left, which takes the selected bin onto the first one.
+    const source = internals().konvaMap.get('s')!
+    const other = internals().rendererMap.get('other')!.konvaGroup
+    source.fire('dragstart')
+    source.position({ x: -200, y: 0 })
+    source.fire('dragmove')
+    expect(other.x()).toBe(342)
+    source.fire('dragend')
+
+    expect(engine.getShape('s')).toMatchObject({ x: 0, y: 0 })
+    expect(engine.getGroup('other')!.x).toBe(500)
     expect(copies()).toEqual(['0,0', '30,0', '60,0'])
   })
 
