@@ -265,13 +265,11 @@ export class KonvaEngine implements LayoutEngine {
     // Highlight target bin during shape drag (drop-target feedback)
     node.on('dragmove', () => {
       if ((this.transformer?.nodes().length ?? 0) > 1) return // skip multi-select
-      const absPos = node.getAbsolutePosition()
-      const stage = this.stage
-      if (!stage) return
-      const stagePos = stage.position()
-      const scale = stage.scaleX()
-      const worldX = (absPos.x - stagePos.x) / scale
-      const worldY = (absPos.y - stagePos.y) / scale
+      // The center of the box around the shape, as the drop uses (`reassignByCentroid`).
+      const bounds = this.getShapeBounds(node.id())
+      if (!bounds) return
+      const worldX = (bounds.minX + bounds.maxX) / 2
+      const worldY = (bounds.minY + bounds.maxY) / 2
       const targetBin = findContainingBinGroup(this.getAllGroups(), worldX, worldY)
       const targetId = targetBin?.id ?? null
       if (targetId !== this.highlightedGroupId) {

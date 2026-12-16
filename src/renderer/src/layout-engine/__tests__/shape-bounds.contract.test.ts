@@ -130,11 +130,13 @@ describe('getShapeBounds of turned shapes', () => {
     expect(size('r').h).toBeCloseTo(60 * S, 6)
   })
 
-  it('a scaled ellipse has the box around its scaled outline', () => {
-    engine.addShape({ ...circle('e', 100, 100, 90, 20, 10), scaleX: 2 })
-    // Scaled to 80 × 20, then turned a quarter turn.
-    expect(size('e').w).toBeCloseTo(20, 6)
-    expect(size('e').h).toBeCloseTo(80, 6)
+  it('a scaled and turned ellipse has the box around its scaled outline', () => {
+    engine.addShape({ ...circle('e', 100, 100, 30, 20, 10), scaleX: 2 })
+    // Scaled to radii 40 and 10, then turned 30°: each half-side is √((r₁ cos)² + (r₂ sin)²).
+    const cos = Math.cos(Math.PI / 6)
+    const sin = Math.sin(Math.PI / 6)
+    expect(size('e').w).toBeCloseTo(2 * Math.hypot(40 * cos, 10 * sin), 6)
+    expect(size('e').h).toBeCloseTo(2 * Math.hypot(40 * sin, 10 * cos), 6)
   })
 })
 
