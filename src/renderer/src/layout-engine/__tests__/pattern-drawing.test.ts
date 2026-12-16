@@ -186,16 +186,17 @@ describe('drawing and dragging patterns', () => {
     expect(copies()).toEqual(['312,42', '342,42', '372,42'])
   })
 
-  it('takes the copies out of a bin that is removed, where they were', () => {
+  it('takes the copies out of a bin that is removed, with their source', () => {
     engine.createGroup(bin())
     engine.addShape(socket('s', 312, 42))
     engine.addToGroup('s', 'bin')
     engine.addPattern(pattern('p', 's', 'x'))
-    const before = copies()
 
     engine.removeGroup('bin')
 
     expect(engine.getPattern('p')!.groupId).toBeNull()
-    expect(copies()).toEqual(before)
+    const { minX, minY } = engine.getShapeBounds('s')!
+    const [x, y] = [Math.round(minX + 10), Math.round(minY + 10)]
+    expect(copies()).toEqual([`${x},${y}`, `${x + 30},${y}`, `${x + 60},${y}`].sort())
   })
 })
