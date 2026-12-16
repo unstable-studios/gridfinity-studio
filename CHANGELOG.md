@@ -1,5 +1,35 @@
 # Changelog
 
+## [1.32.0](https://github.com/unstable-studios/gridfinity-studio/compare/v1.31.0...v1.32.0) (2026-12-16)
+
+
+### Features
+
+* **core:** add linear patterns to the project format ([#651](https://github.com/unstable-studios/gridfinity-studio/issues/651)) ([e650701](https://github.com/unstable-studios/gridfinity-studio/commit/e650701d5c92d0f93794eb5fc6df011abaedada0))
+* **core:** cut every pattern copy in preview and export ([#674](https://github.com/unstable-studios/gridfinity-studio/issues/674)) ([6e24240](https://github.com/unstable-studios/gridfinity-studio/commit/6e2424009035b562e1032423359f591872f97874))
+* **core:** draw and select patterns in the layout engine ([#655](https://github.com/unstable-studios/gridfinity-studio/issues/655)) ([037030d](https://github.com/unstable-studios/gridfinity-studio/commit/037030df080b07b2b70395726214c3f8d3e710db))
+* **core:** move and turn several bins as one change ([#664](https://github.com/unstable-studios/gridfinity-studio/issues/664)) ([7f8aae8](https://github.com/unstable-studios/gridfinity-studio/commit/7f8aae8ff19e123726b20d196826fc0dbd4b00bc))
+* **ui:** arrange a bin's pockets in rows with equal gaps ([#672](https://github.com/unstable-studios/gridfinity-studio/issues/672)) ([ba7bf8d](https://github.com/unstable-studios/gridfinity-studio/commit/ba7bf8dbbf0248f8ce87a59207bd728a10223a19))
+* **ui:** auto-arrange bins into the smallest area, the bed or a drawer ([#668](https://github.com/unstable-studios/gridfinity-studio/issues/668)) ([b06713c](https://github.com/unstable-studios/gridfinity-studio/commit/b06713cfc4074ec59c97d9ef79a29bc19d4717dc))
+* **ui:** dividers in hollow bins ([#679](https://github.com/unstable-studios/gridfinity-studio/issues/679)) ([2c8c6b5](https://github.com/unstable-studios/gridfinity-studio/commit/2c8c6b5a3945c0db98094d7dcd0d1733c6657b12))
+* **ui:** hollow bins, walls and floor only ([#653](https://github.com/unstable-studios/gridfinity-studio/issues/653)) ([34d5b52](https://github.com/unstable-studios/gridfinity-studio/commit/34d5b5218e4b8c98ee8b86f3cc4b20ed6196dec3))
+* **ui:** join selected bins into one ([#654](https://github.com/unstable-studios/gridfinity-studio/issues/654)) ([b11a7cb](https://github.com/unstable-studios/gridfinity-studio/commit/b11a7cbce9caa45bf337eaf67c53ab6b87d41e85))
+* **ui:** move item properties to their own sidebar ([#658](https://github.com/unstable-studios/gridfinity-studio/issues/658)) ([2e06f6f](https://github.com/unstable-studios/gridfinity-studio/commit/2e06f6f478947400ba43f79d6842a8ccdf087394))
+* **ui:** pattern a pocket from the edit menus ([#665](https://github.com/unstable-studios/gridfinity-studio/issues/665)) ([c84f34e](https://github.com/unstable-studios/gridfinity-studio/commit/c84f34ec9ae97ed59cfc69e9c6cf2f21f2d82e32))
+
+
+### Bug Fixes
+
+* **core:** decide bins by box center and the marquee by tight box ([#661](https://github.com/unstable-studios/gridfinity-studio/issues/661)) ([392a8f8](https://github.com/unstable-studios/gridfinity-studio/commit/392a8f883ba08a59f9cb86dadace647156860dda))
+* **core:** use the tight box around turned pockets in getShapeBounds ([#647](https://github.com/unstable-studios/gridfinity-studio/issues/647)) ([7782513](https://github.com/unstable-studios/gridfinity-studio/commit/778251399a295fdd98445b32f4c78b859b4e8d97))
+* **ui:** keep canvas keys from acting behind open menus and selects ([#666](https://github.com/unstable-studios/gridfinity-studio/issues/666)) ([c7bce90](https://github.com/unstable-studios/gridfinity-studio/commit/c7bce90b70cef485e7376a71d9d613e515f6c4ed))
+* **ui:** keep latin letters outside a-z out of the key fallback ([#677](https://github.com/unstable-studios/gridfinity-studio/issues/677)) ([7795d85](https://github.com/unstable-studios/gridfinity-studio/commit/7795d852af792064ed663295d6cd746106cade20))
+* **ui:** keep undo and delete from the canvas while a dialog is open ([#659](https://github.com/unstable-studios/gridfinity-studio/issues/659)) ([a059705](https://github.com/unstable-studios/gridfinity-studio/commit/a059705e51d24dd0d8ea68fe432a2078146b9a1e))
+* **ui:** match the edit shortcuts by the letter the layout types ([#670](https://github.com/unstable-studios/gridfinity-studio/issues/670)) ([b09cfb6](https://github.com/unstable-studios/gridfinity-studio/commit/b09cfb642ae92ca8436733d4eb9a61ed16587321))
+* **ui:** match undo, redo and file shortcuts by the typed letter ([#673](https://github.com/unstable-studios/gridfinity-studio/issues/673)) ([2819c78](https://github.com/unstable-studios/gridfinity-studio/commit/2819c78c6909762f7183117bb69bec1a80d93990))
+* **ui:** tidy focus, bin names and pinch zoom in place cuts ([#648](https://github.com/unstable-studios/gridfinity-studio/issues/648)) ([ff80c29](https://github.com/unstable-studios/gridfinity-studio/commit/ff80c297bfef1e66460e43a7f64916263757a590))
+* **ui:** tidy hollow bin notices, engine guard, paste and tests ([#662](https://github.com/unstable-studios/gridfinity-studio/issues/662)) ([213afbb](https://github.com/unstable-studios/gridfinity-studio/commit/213afbb5e4ec6712fc4666e4504baea408ef80f7))
+
 ## [1.31.0](https://github.com/unstable-studios/gridfinity-studio/compare/v1.30.0...v1.31.0) (2026-12-14)
 
 
