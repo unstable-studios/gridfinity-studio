@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { binsToArrange, planAutoArrange } from '../auto-arrange'
+import { binsToArrange, planAutoArrange, unitsIn } from '../auto-arrange'
 import type { GroupPlacement, LayoutGroup } from '@/layout-engine/types'
 
 const U = 42
@@ -111,5 +111,55 @@ describe('planAutoArrange', () => {
     expect(places.get('a')).toEqual([0, 1, 1, 1])
     expect(places.get('c')).toEqual([2, 1, 1, 1])
     expectNoOverlap(places)
+  })
+
+  it('leaves out the bin outside the area, whatever order the bins were made in', () => {
+    // b was made first but stands outside a one-cell area; a is already in it.
+    const groups = [bin('b', 1, 1), bin('a', 0, 1)]
+    const into = { kind: 'size', width: U, depth: U } as const
+    const plan = planAutoArrange(groups, ['b', 'a'], into, false, U)
+    expect(plan.left.map((g) => g.id)).toEqual(['b'])
+    const places = after(groups, plan.placements)
+    expect(places.get('a')).toEqual([0, 1, 1, 1])
+    expectNoOverlap(places)
+  })
+
+  it('counts whole units in a size typed in mm, allowing for the tolerance', () => {
+    expect(unitsIn(126, U, 0)).toBe(3)
+    expect(unitsIn(125.9, U, 0)).toBe(2)
+    // Three bins side by side measure 126 − 2 × 0.25 mm.
+    expect(unitsIn(125.5, U, 0.25)).toBe(3)
+    const groups = [bin('a', 0, 1), bin('b', 2, 1), bin('c', 4, 1)]
+    const into = { kind: 'size', width: 125.5, depth: 41.5 } as const
+    expect(planAutoArrange(groups, ['a', 'b', 'c'], into, false, U, 0.25).left).toEqual([])
+    expect(planAutoArrange(groups, ['a', 'b', 'c'], into, false, U, 0).left).toHaveLength(3)
+  })
+
+  it('keeps packed bins on the grid when the bins start off it', () => {
+    const groups = [{ ...bin('a', 0, 1), x: 5, y: 40 }, bin('b', 3, 1)]
+    const plan = planAutoArrange(groups, ['a', 'b'], { kind: 'smallest' }, false, U)
+    for (const p of plan.placements) {
+      expect(Number.isInteger(p.x / U) && Number.isInteger(p.y / U)).toBe(true)
+    }
+  })
+
+  it('arranges a hundred bins of mixed sizes quickly', () => {
+    const sizes = [
+      [1, 1],
+      [2, 1],
+      [1, 3],
+      [2, 2],
+      [3, 2]
+    ]
+    const groups = Array.from({ length: 100 }, (_, i) => {
+      const [w, d] = sizes[i % sizes.length]
+      return bin(`b${i}`, (i % 10) * 4, Math.floor(i / 10) * 4 + 3, w, d)
+    })
+    const ids = groups.map((g) => g.id)
+    const started = performance.now()
+    const plan = planAutoArrange(groups, ids, { kind: 'smallest' }, true, U)
+    expect(performance.now() - started).toBeLessThan(2000)
+    expect(plan.left).toEqual([])
+    expectNoOverlap(after(groups, plan.placements))
   })
 })

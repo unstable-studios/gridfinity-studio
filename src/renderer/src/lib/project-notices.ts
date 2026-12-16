@@ -125,21 +125,29 @@ function namesList(names: readonly string[]): string {
 }
 
 /**
- * Auto-arrange had no room for some bins in the print bed or drawer, and left them where
- * they were. `names` are their names, or "A bin".
+ * Auto-arrange had no room for some bins on the print bed or in the drawer, and left them
+ * where they were. `names` are their names, undefined for a bin with none.
  */
 export function notifyBinsLeftOut(
-  names: readonly string[],
+  names: ReadonlyArray<string | undefined>,
   into: 'bed' | 'drawer',
   rotationAllowed: boolean
 ): void {
   const one = names.length === 1
-  const place = into === 'bed' ? 'the print bed' : 'the drawer'
-  toast.info(`${namesList(names)} ${one ? 'doesn’t' : 'don’t'} fit in ${place}`, {
-    description:
-      `${one ? 'It’s' : 'They’re'} left where ${one ? 'it was' : 'they were'}. ` +
-      (into === 'drawer' ? 'Make the drawer larger' : 'Arrange fewer bins') +
-      (rotationAllowed ? ', then try again.' : ', or allow rotation.'),
+  const named = names.every((name) => name !== undefined)
+  const who = named ? namesList(names as string[]) : one ? 'A bin' : `${names.length} bins`
+  const place = into === 'bed' ? 'on the print bed' : 'in the drawer'
+  const them = one ? 'it' : 'them'
+  const advice =
+    into === 'drawer'
+      ? rotationAllowed
+        ? 'Make the drawer larger.'
+        : 'Make the drawer larger, or allow rotation.'
+      : rotationAllowed
+        ? `Select ${them} and arrange again to fill another bed.`
+        : `Allow rotation, or select ${them} and arrange again to fill another bed.`
+  toast.info(`${who} ${one ? 'doesn’t' : 'don’t'} fit ${place}`, {
+    description: `${one ? 'It’s' : 'They’re'} left where ${one ? 'it was' : 'they were'}. ${advice}`,
     id: 'bins-left-out'
   })
 }
@@ -147,7 +155,7 @@ export function notifyBinsLeftOut(
 /** Auto-arrange found places, but the engine refused them: a bin was in the way. */
 export function notifyArrangeBlocked(): void {
   toast.error('Couldn’t arrange the bins', {
-    description: 'Another bin is in the way. Move it, then try again.',
+    description: 'Something is in the way. Move it, then try again.',
     id: 'arrange-blocked'
   })
 }

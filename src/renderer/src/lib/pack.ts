@@ -63,6 +63,32 @@ function apart(a: PackRect, b: PackRect, gap: number): boolean {
   )
 }
 
+/** 0 and the given places at or past it, each once, in increasing order. */
+function candidates(places: number[]): number[] {
+  const sorted = [0, ...places.filter((p) => p >= -NEAR)].sort((a, b) => a - b)
+  return sorted.filter((p, i) => i === 0 || p - sorted[i - 1] > NEAR)
+}
+
+/** The lowest, then leftmost, place among the candidates where a `size` box fits. */
+function firstFit(
+  xs: number[],
+  ys: number[],
+  size: { width: number; height: number },
+  taken: readonly PackRect[],
+  gap: number,
+  region: { width: number; height: number }
+): PackRect | null {
+  for (const y of ys) {
+    if (y + size.height > region.height + NEAR) break
+    for (const x of xs) {
+      if (x + size.width > region.width + NEAR) break
+      const rect = { x, y, width: size.width, height: size.height }
+      if (taken.every((other) => apart(rect, other, gap))) return rect
+    }
+  }
+  return null
+}
+
 /** Tallest first, then widest; with rotation, by the longer side, then the shorter. */
 function packingOrder(items: readonly PackItem[], allowRotation: boolean): PackItem[] {
   const key = (item: PackItem): [number, number] =>
@@ -87,8 +113,9 @@ export function pack(items: readonly PackItem[], options: PackOptions): PackResu
 
   for (const item of packingOrder(items, allowRotation)) {
     // Every place an item can rest against: the region's edges, or another item's far side.
-    const xs = [0, ...taken.map((r) => r.x + r.width + gap)].filter((x) => x >= -NEAR)
-    const ys = [0, ...taken.map((r) => r.y + r.height + gap)].filter((y) => y >= -NEAR)
+    // Lowest first, then leftmost, so the first place that fits is the best for its size.
+    const xs = candidates(taken.map((r) => r.x + r.width + gap))
+    const ys = candidates(taken.map((r) => r.y + r.height + gap))
     const sizes: Array<{ width: number; height: number; turned: boolean }> = [
       { width: item.width, height: item.height, turned: false }
     ]
@@ -97,18 +124,12 @@ export function pack(items: readonly PackItem[], options: PackOptions): PackResu
     }
     let best: (PackRect & { turned: boolean }) | null = null
     for (const size of sizes) {
-      for (const y of ys) {
-        if (y + size.height > options.height + NEAR) continue
-        // Lower places first: a place no lower than the best so far can't beat it.
-        if (best && y > best.y + NEAR) continue
-        for (const x of xs) {
-          if (x + size.width > options.width + NEAR) continue
-          if (best && Math.abs(y - best.y) <= NEAR && x >= best.x - NEAR) continue
-          const rect = { x, y, width: size.width, height: size.height }
-          if (taken.every((other) => apart(rect, other, gap))) {
-            best = { ...rect, turned: size.turned }
-          }
-        }
+      const found = firstFit(xs, ys, size, taken, gap, options)
+      if (
+        found &&
+        (!best || found.y < best.y - NEAR || (found.y <= best.y + NEAR && found.x < best.x - NEAR))
+      ) {
+        best = { ...found, turned: size.turned }
       }
     }
     if (!best) {
@@ -160,7 +181,11 @@ export function packSmallest(
     Math.max(r.width, r.height) / Math.max(NEAR, Math.min(r.width, r.height)),
     r.width
   ]
+  const area = items.reduce((sum, item) => sum + item.width * item.height, 0)
   for (let width = narrowest; width <= widest + NEAR; width += 1) {
+    // Whole-number sizes: this width needs at least this height, so it can't beat a smaller
+    // area found already.
+    if (best && width * Math.ceil(area / width - NEAR) > best.width * best.height + NEAR) continue
     const result = pack(items, { ...options, width, height: Infinity })
     if (result.unplaced.length > 0) continue
     if (!best) {

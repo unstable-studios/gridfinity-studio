@@ -37,7 +37,10 @@ function expectTiling(bins: SavedGroup[], width: number, depth: number): void {
   const area = boxes.reduce((sum, b) => sum + (b.right - b.left) * (b.bottom - b.top), 0)
   const spanX = Math.max(...boxes.map((b) => b.right)) - Math.min(...boxes.map((b) => b.left))
   const spanY = Math.max(...boxes.map((b) => b.bottom)) - Math.min(...boxes.map((b) => b.top))
-  expect([spanX, spanY].sort(), 'packed into the box').toEqual([width, depth].sort())
+  expect(
+    [spanX, spanY].sort((a, b) => a - b),
+    'packed into the box'
+  ).toEqual([width, depth].sort((a, b) => a - b))
   expect(area, 'no gaps').toBe(width * depth)
 }
 

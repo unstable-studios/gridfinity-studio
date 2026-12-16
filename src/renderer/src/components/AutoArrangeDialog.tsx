@@ -17,6 +17,8 @@ import { binsToArrange, planAutoArrange } from '@/lib/auto-arrange'
 import type { ArrangeInto } from '@/lib/auto-arrange'
 import { storedName } from '@/lib/item-name'
 import { notifyArrangeBlocked, notifyBinsLeftOut } from '@/lib/project-notices'
+import { useProject } from '@/hooks/useProject'
+import { DEFAULT_GRIDFINITY_CONFIG } from '../../../shared/types/project'
 
 type Into = 'smallest' | 'bed' | 'drawer'
 
@@ -37,6 +39,8 @@ export function AutoArrangeDialog({
   const engine = useLayoutEngine()
   const { selectedIds, tick } = useEngineState()
   const bed = usePrintBed()
+  const tolerance =
+    useProject((s) => s.project?.gridfinity.tolerance) ?? DEFAULT_GRIDFINITY_CONFIG.tolerance
   const [into, setInto] = useState<Into>('smallest')
   const [drawer, setDrawer] = useState({ width: 400, depth: 300 })
   const [allowRotation, setAllowRotation] = useState(false)
@@ -45,9 +49,14 @@ export function AutoArrangeDialog({
   void tick
   const bins = engine ? binsToArrange(engine.getAllGroups(), selectedIds) : []
   const selected = bins.length > 0 && bins.every((bin) => selectedIds.includes(bin.id))
-  const scope = selected
-    ? `The ${bins.length === 1 ? 'selected bin' : `${bins.length} selected bins`}`
-    : `All ${bins.length === 1 ? '' : `${bins.length} `}bins`
+  const scope =
+    bins.length === 1
+      ? selected
+        ? 'The selected bin goes'
+        : 'The bin goes'
+      : selected
+        ? `The ${bins.length} selected bins go`
+        : `All ${bins.length} bins go`
   // No bed chosen: there's none to pack into.
   const choice: Into = into === 'bed' && !bed ? 'smallest' : into
 
@@ -64,7 +73,8 @@ export function AutoArrangeDialog({
       bins.map((bin) => bin.id),
       target,
       allowRotation,
-      engine.getGridConfig().size
+      engine.getGridConfig().size,
+      tolerance
     )
     if (!engine.placeGroups(plan.placements)) {
       notifyArrangeBlocked()
@@ -72,7 +82,7 @@ export function AutoArrangeDialog({
     }
     if (plan.left.length > 0) {
       notifyBinsLeftOut(
-        plan.left.map((bin) => storedName(bin.metadata) ?? 'A bin'),
+        plan.left.map((bin) => storedName(bin.metadata)),
         choice === 'bed' ? 'bed' : 'drawer',
         allowRotation
       )
@@ -96,7 +106,7 @@ export function AutoArrangeDialog({
           <DialogDescription>
             {bins.length === 0
               ? 'No bins to arrange. Add some in Design.'
-              : `${scope} go side by side on the grid, from the lower left of where they are.`}
+              : `${scope} side by side on the grid, from the lower left of where they are.`}
           </DialogDescription>
         </DialogHeader>
         <div className="space-y-3 text-xs">
