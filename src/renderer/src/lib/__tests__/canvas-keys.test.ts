@@ -38,4 +38,11 @@ describe('reachesCanvas', () => {
     dialog.dataset.state = 'closed'
     expect(reachesCanvas(press(document.body))).toBe(true)
   })
+
+  it('keeps a key from the canvas while an alert is open', () => {
+    const alert = document.body.appendChild(document.createElement('div'))
+    alert.setAttribute('role', 'alertdialog')
+    alert.dataset.state = 'open'
+    expect(reachesCanvas(press(alert.appendChild(document.createElement('button'))))).toBe(false)
+  })
 })

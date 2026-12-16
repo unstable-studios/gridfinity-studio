@@ -4,13 +4,13 @@ export function isTyping(target: EventTarget | null): boolean {
   return target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable
 }
 
+/** An open dialog, alert or popover. One that is closing stays on the page while it fades out. */
+const OPEN_DIALOG = '[role="dialog"][data-state="open"], [role="alertdialog"][data-state="open"]'
+
 /**
  * Whether a key press can act on the canvas. Not one typed in a text field, which keeps its own
- * undo and Backspace, and not one pressed while a dialog or popover is open. One that is closing
- * stays on the page while it fades out, marked closed.
+ * undo and Backspace, and not one pressed while a dialog, alert or popover is open.
  */
 export function reachesCanvas(e: KeyboardEvent): boolean {
-  return (
-    !isTyping(e.target) && document.querySelector('[role="dialog"][data-state="open"]') === null
-  )
+  return !isTyping(e.target) && document.querySelector(OPEN_DIALOG) === null
 }
