@@ -144,7 +144,7 @@ function refusesDrawnShape(engine: LayoutEngine, aabb: ShapeAABB): boolean {
     (aabb.minY + aabb.maxY) / 2
   )
   if (!bin || canHoldPockets(bin)) return false
-  notifyPocketsRefused(storedName(bin.metadata) ?? 'the bin')
+  notifyPocketsRefused(storedName(bin.metadata) ?? 'the bin', false)
   return true
 }
 

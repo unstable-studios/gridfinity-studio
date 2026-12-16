@@ -98,8 +98,10 @@ export function useEditCommands(): EditCommands {
       if (!engine) return
       // A shape pasted on its own joins the bin its center lands in, the same rule a dragged
       // shape follows. One landing in a bin that can't hold it refuses the whole paste, as a
-      // drop of a selection is refused, before anything is added.
+      // drop of a selection is refused, before anything is added. A bin pasted with it is the
+      // exception: the shape was copied lying loose on that bin, and is pasted the same way.
       const groups = [...engine.getAllGroups(), ...plan.groups]
+      const pastedBins = new Set(plan.groups.map((group) => group.id))
       const landing = new Map<string, LayoutGroup | null>()
       for (const shape of plan.shapes) {
         if (plan.shapeGroup.has(shape.id)) continue
@@ -110,7 +112,8 @@ export function useEditCommands(): EditCommands {
           (bounds.minY + bounds.maxY) / 2
         )
         if (bin && !canHoldPockets(bin)) {
-          notifyPocketsRefused(storedName(bin.metadata) ?? 'the bin')
+          if (pastedBins.has(bin.id)) continue
+          notifyPocketsRefused(storedName(bin.metadata) ?? 'the bin', false)
           return
         }
         landing.set(shape.id, bin)

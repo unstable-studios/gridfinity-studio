@@ -19,7 +19,7 @@ import { findContainingBinGroup, groupContainsPoint } from './containment'
 import type { ShapeAABB } from './containment'
 import type { ShapeMove } from './arrange'
 import { isBinGroup } from './types'
-import { canHoldPockets } from './bin-contents'
+import { canHoldPockets, isHollowBin } from './bin-contents'
 import { depthToOpacity } from '../../../shared/types/project'
 import { polygonBboxCenter } from './polygon-center'
 import { konvaShapeBounds } from './konva-shape-bounds'
@@ -316,7 +316,7 @@ export class KonvaEngine implements LayoutEngine {
         node.position(dragStart)
         this.transformer?.forceUpdate()
         this.mainLayer?.batchDraw()
-        this.emit('shapesRefused', { groupId: refusing.id, shapeIds: [shape.id] })
+        this.emit('shapesRefused', { groupId: refusing.id, shapeIds: [shape.id], moved: true })
         return
       }
       // One change: listeners see the shape at its new position and in its
@@ -713,8 +713,14 @@ export class KonvaEngine implements LayoutEngine {
 
   // ─── Group Operations ──────────────────────────────────────────────────────
 
-  createGroup(group: LayoutGroup): void {
+  createGroup(given: LayoutGroup): void {
     if (this.disposed || !this.mainLayer) return
+    // A hollow bin holds no pockets. One given with some is made solid, keeping them, as a
+    // file is put right when it is opened (`repairLayout`).
+    const group =
+      isHollowBin(given) && given.childIds.length > 0
+        ? { ...given, metadata: { ...given.metadata, hollow: false } }
+        : given
     this.groupMap.set(group.id, { ...group })
 
     const renderer = new KonvaGroupRenderer(
@@ -799,6 +805,10 @@ export class KonvaEngine implements LayoutEngine {
     if (!group) return false
     const renderer = this.rendererMap.get(id)
     if (!renderer) return false
+    // A bin with pockets can't be made hollow, nor a hollow bin given pockets.
+    if (isHollowBin({ ...group, ...patch }) && (patch.childIds ?? group.childIds).length > 0) {
+      return false
+    }
 
     const movesOrResizes =
       patch.x !== undefined ||
@@ -894,7 +904,7 @@ export class KonvaEngine implements LayoutEngine {
         this.emit('shapeReassigned', { shapeId: id, oldGroupId: null, newGroupId: groupId })
       }
     }
-    if (refused.length > 0) this.emit('shapesRefused', { groupId, shapeIds: refused })
+    if (refused.length > 0) this.emit('shapesRefused', { groupId, shapeIds: refused, moved: false })
   }
 
   removeGroup(id: string): void {
@@ -932,7 +942,7 @@ export class KonvaEngine implements LayoutEngine {
   addToGroup(shapeId: string, groupId: string): void {
     const group = this.groupMap.get(groupId)
     if (group && this.shapeMap.has(shapeId) && !canHoldPockets(group)) {
-      this.emit('shapesRefused', { groupId, shapeIds: [shapeId] })
+      this.emit('shapesRefused', { groupId, shapeIds: [shapeId], moved: false })
       return
     }
     const oldGroupId = this.shapeMap.get(shapeId)?.groupId ?? null
@@ -1311,7 +1321,7 @@ export class KonvaEngine implements LayoutEngine {
 
   /**
    * Whether any of these shapes is over a bin that can't hold it, and was not over it before
-   * the move (`startBins`). Says so for each such bin, with `shapesRefused`.
+   * the move (`startBins`). Says so for each such bin, with `shapesRefused`, as moves.
    */
   private refuseShapes(shapeIds: string[], startBins: Map<string, string | null>): boolean {
     const byBin = new Map<string, string[]>()
@@ -1319,7 +1329,9 @@ export class KonvaEngine implements LayoutEngine {
       const bin = this.refusingBin(id, startBins)
       if (bin) byBin.set(bin.id, [...(byBin.get(bin.id) ?? []), id])
     }
-    for (const [groupId, ids] of byBin) this.emit('shapesRefused', { groupId, shapeIds: ids })
+    for (const [groupId, ids] of byBin) {
+      this.emit('shapesRefused', { groupId, shapeIds: ids, moved: true })
+    }
     return byBin.size > 0
   }
 

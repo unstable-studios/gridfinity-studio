@@ -1,5 +1,6 @@
 import { join } from 'node:path'
 import { expect, test } from '@playwright/test'
+import JSZip from 'jszip'
 import { StudioApp, mappingFromDrawnRect, readWhenComplete } from './app'
 
 let app: StudioApp
@@ -34,6 +35,24 @@ async function stlTriangles(path: string): Promise<Array<[Corner, Corner, Corner
   })
 }
 
+/** The triangles of a 3MF file's model: vertices listed once, triangles by vertex number. */
+async function threeMfTriangles(path: string): Promise<Array<[Corner, Corner, Corner]>> {
+  const model = await readWhenComplete(path, async (bytes) => {
+    const zip = await JSZip.loadAsync(bytes)
+    const modelFile = Object.keys(zip.files).find((name) => name.endsWith('.model'))
+    if (!modelFile) throw new Error('3MF has no .model part')
+    return zip.file(modelFile)!.async('string')
+  })
+  const vertices = [...model.matchAll(/<vertex x="([^"]+)" y="([^"]+)" z="([^"]+)"/g)].map(
+    ([, x, y, z]): Corner => [Number(x), Number(y), Number(z)]
+  )
+  return [...model.matchAll(/<triangle v1="(\d+)" v2="(\d+)" v3="(\d+)"/g)].map(([, a, b, c]) => [
+    vertices[Number(a)],
+    vertices[Number(b)],
+    vertices[Number(c)]
+  ])
+}
+
 /** The volume a closed mesh holds. */
 function volume(triangles: Array<[Corner, Corner, Corner]>): number {
   let sum = 0
@@ -66,12 +85,14 @@ test('a hollow bin has no pockets and exports as walls and a floor', async ({}, 
   const hollow = page.getByRole('switch', { name: 'Hollow' })
   const binRow = page.getByRole('button', { name: /^Bin 1/ })
   const refusal = page.getByText('Not added: Bin 1 is hollow')
+  const moveRefusal = page.getByText('Not moved: Bin 1 is hollow')
   const history = page.getByRole('region', { name: 'History' }).locator('ol button')
   const dismissNotices = async (): Promise<void> => {
     for (const close of await page.getByRole('button', { name: 'Close toast' }).all()) {
       await close.click()
     }
     await expect(refusal).toHaveCount(0)
+    await expect(moveRefusal).toHaveCount(0)
   }
 
   await page.getByRole('button', { name: 'New project' }).click()
@@ -138,7 +159,7 @@ test('a hollow bin has no pockets and exports as walls and a floor', async ({}, 
   // ── A shape dropped on it is refused, and goes back ───────────────────────
   await app.selectTool('Select')
   await app.drag(toScreen({ x: loose.x, y: loose.y }), binCenter)
-  await expect(refusal).toBeVisible()
+  await expect(moveRefusal).toBeVisible()
   saved = await app.save(file)
   expect(saved.layoutSnapshot.groups[0].metadata).toMatchObject({ hollow: true })
   expect(saved.layoutSnapshot.groups[0].childIds).toEqual([])
@@ -158,15 +179,19 @@ test('a hollow bin has no pockets and exports as walls and a floor', async ({}, 
   await page.getByRole('radio', { name: 'Preview', exact: true }).click()
   await expect(page.getByText(/\bReady$/)).toHaveCount(2, { timeout: 30_000 })
   await page.screenshot({ path: testInfo.outputPath('hollow-preview.png') })
-  const exportOne = async (name: string): Promise<Array<[Corner, Corner, Corner]>> => {
-    const path = join(app.dir, `${name}.stl`)
+  const exportOne = async (
+    name: string,
+    format: 'STL' | '3MF' = 'STL'
+  ): Promise<Array<[Corner, Corner, Corner]>> => {
+    const path = join(app.dir, `${name}.${format.toLowerCase()}`)
     await app.stubSaveDialog(path)
-    await app.exportAs('STL')
-    expect(await app.lastSaveDialogDefault()).toBe(`${name}.stl`)
-    return stlTriangles(path)
+    await app.exportAs(format)
+    expect(await app.lastSaveDialogDefault()).toBe(`${name}.${format.toLowerCase()}`)
+    return format === 'STL' ? stlTriangles(path) : threeMfTriangles(path)
   }
   await page.getByRole('checkbox', { name: 'Export Bin 2' }).click()
   const hollowMesh = await exportOne('Bin 1')
+  const hollow3mf = await exportOne('Bin 1', '3MF')
   await page.getByRole('checkbox', { name: 'Export Bin 2' }).click()
   await page.getByRole('checkbox', { name: 'Export Bin 1' }).click()
   const solidMesh = await exportOne('Bin 2')
@@ -181,6 +206,86 @@ test('a hollow bin has no pockets and exports as walls and a floor', async ({}, 
   const removed = volume(solidMesh) - volume(hollowMesh)
   expect(removed).toBeGreaterThan(insideWall * (21 - 1.9 - 5.95) * 0.99)
   expect(removed).toBeLessThan(insideWall * (21 - 5.95))
+  // The 3MF holds the same hollow bin: the same floor, and the same solid.
+  expect(upwardAreaAt(hollow3mf, 5.95) / insideWall, '3MF floor').toBeCloseTo(1, 2)
+  expect(volume(hollow3mf) / volume(hollowMesh), '3MF volume').toBeCloseTo(1, 3)
+
+  expect(app.errors, 'no renderer errors').toEqual([])
+})
+
+test('a hollow bin resized over a loose shape leaves it out, and copies with it', async () => {
+  app = await StudioApp.launch()
+  const { page } = app
+  const file = join(app.dir, 'hollow-resize.gfstudio')
+  const binRow = page.getByRole('button', { name: /^Bin 1/ })
+  const notAdded = page.getByText('Not added: Bin 1 is hollow')
+
+  await page.getByRole('button', { name: 'New project' }).click()
+  await page.getByRole('button', { name: '2×1', exact: true }).first().click()
+  await app.expectBinCount(1)
+
+  // A rectangle far from the bin, to find the bin on screen from the saved file.
+  const calFrom = { x: 820, y: 180 }
+  const calTo = { x: 880, y: 230 }
+  await app.selectTool('Rectangle')
+  await app.drag(calFrom, calTo)
+  await app.expectShapeCount(1)
+  let saved = await app.save(file)
+  const [calibration] = saved.layoutSnapshot.shapes
+  const toScreen = mappingFromDrawnRect(calibration, calFrom, calTo)
+  const [start] = saved.layoutSnapshot.groups
+  const unit = start.width / 2
+  const midY = start.y - start.height / 2
+  const screenUnit = toScreen({ x: unit, y: 0 }).x - toScreen({ x: 0, y: 0 }).x
+
+  // A loose shape half a unit to the right of the bin.
+  await app.drag(
+    toScreen({ x: start.x + start.width + unit * 0.3, y: midY - start.height * 0.2 }),
+    toScreen({ x: start.x + start.width + unit * 0.7, y: midY + start.height * 0.2 })
+  )
+  await app.expectShapeCount(2)
+  saved = await app.save(file)
+  const loose = saved.layoutSnapshot.shapes.find((s) => s.id !== calibration.id)!
+  expect(loose.groupId).toBeNull()
+
+  await binRow.click()
+  await page.getByRole('switch', { name: 'Hollow' }).click()
+
+  // ── Grown over the shape with its handle, the hollow bin leaves it out ─────
+  await app.selectTool('Select')
+  await binRow.click()
+  const edge = toScreen({ x: start.x + start.width, y: midY })
+  const handle = { x: edge.x + 2, y: edge.y }
+  await app.drag(handle, { x: handle.x + screenUnit, y: handle.y })
+  await expect(notAdded).toBeVisible()
+  await expect(page.getByText('Turn off Hollow for Bin 1 to add pockets to it.')).toBeVisible()
+  saved = await app.save(file)
+  expect(saved.layoutSnapshot.groups[0].width, 'three units wide').toBeCloseTo(unit * 3, 3)
+  expect(saved.layoutSnapshot.groups[0].childIds).toEqual([])
+  for (const close of await page.getByRole('button', { name: 'Close toast' }).all()) {
+    await close.click()
+  }
+  await expect(notAdded).toHaveCount(0)
+
+  // ── Already over it, the shape moves freely ────────────────────────────────
+  const at = toScreen({ x: loose.x, y: loose.y })
+  await app.drag(at, { x: at.x + screenUnit * 0.1, y: at.y })
+  saved = await app.save(file)
+  const moved = saved.layoutSnapshot.shapes.find((s) => s.id === loose.id)!
+  expect(moved.x, 'moved to the right').toBeGreaterThan(loose.x)
+  expect(moved.groupId).toBeNull()
+  await expect(page.getByText(/is hollow$/)).toHaveCount(0)
+
+  // ── Copied with the bin under it, it is pasted with the copy, still loose ──
+  await app.menu('Edit', /^Select all/)
+  await app.menu('Edit', /^Copy/)
+  await app.menu('Edit', /^Paste/)
+  await app.expectBinCount(2)
+  await app.expectShapeCount(4)
+  saved = await app.save(file)
+  expect(saved.layoutSnapshot.groups.map((g) => g.metadata?.hollow)).toEqual([true, true])
+  expect(saved.layoutSnapshot.shapes.map((s) => s.groupId)).toEqual([null, null, null, null])
+  await expect(page.getByText(/is hollow$/)).toHaveCount(0)
 
   expect(app.errors, 'no renderer errors').toEqual([])
 })
