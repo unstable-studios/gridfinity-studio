@@ -284,17 +284,17 @@ export default function DrawingToolLayer(): React.JSX.Element | null {
       }
       // A polygon's position is the center of the box around it, and its points are measured
       // from there. Anything else and it would jump as it is added.
-      const cx = (minX + maxX) / 2
-      const cy = (minY + maxY) / 2
+      const box = { minX, minY, maxX, maxY }
+      const { x: cx, y: cy } = boxCenter(box)
       const relativePoints = pts.map((p) => ({ x: p.x - cx, y: p.y - cy }))
-      if (refusesDrawnShape(engine, { minX, minY, maxX, maxY })) {
+      if (refusesDrawnShape(engine, box)) {
         setState(INITIAL_STATE)
         queueMicrotask(() => {
           finishingRef.current = false
         })
         return
       }
-      const bin = findBinForDrawnShape(engine, { minX, minY, maxX, maxY })
+      const bin = findBinForDrawnShape(engine, box)
       const id = crypto.randomUUID()
       const name = nextShapeName(engine, 'polygon')
 
