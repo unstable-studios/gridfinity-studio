@@ -47,13 +47,13 @@ const US_PUNCTUATION: Record<string, string> = {
 
 /**
  * The key a press names, lowercased. Letters are the character the layout types, so a shortcut
- * follows the keyboard layout. On a layout without Latin letters, where a key types a letter of
- * its own, the key in that place on a US layout is used: on Russian, the Comma key types б, so
- * Comma is used.
+ * follows the keyboard layout. Where a key types a letter outside the Latin script, the key in
+ * that place on a US layout is used: on Russian, the Comma key types б, so Comma is used. A Latin
+ * letter outside a–z, such as ö on Turkish, is kept, so it matches no shortcut.
  */
 export function layoutKey(e: Pick<KeyboardEvent, 'key' | 'code'>): string {
   const key = e.key.length === 1 ? e.key.toLowerCase() : e.key
-  if (/^\p{L}$/u.test(key) && !/^[a-z]$/.test(key)) {
+  if (/^\p{L}$/u.test(key) && !/^\p{Script=Latin}$/u.test(key)) {
     if (/^Key[A-Z]$/.test(e.code)) return e.code.slice(3).toLowerCase()
     if (Object.hasOwn(US_PUNCTUATION, e.code)) return US_PUNCTUATION[e.code]
   }

@@ -98,3 +98,38 @@ describe('the file shortcuts', () => {
     expect(fileCommandForKey(press('s', 'KeyS', { metaKey: false }))).toBeUndefined()
   })
 })
+
+describe('the shortcuts on layouts with Latin letters outside a–z', () => {
+  const ctrl = { metaKey: false, ctrlKey: true }
+  /** What every shortcut makes of a press: none of them, for a letter no shortcut has. */
+  const matched = (e: KeyPress): unknown[] =>
+    [
+      editCommandForKey(e),
+      isJoinKey(e) || undefined,
+      historyCommandForKey(e),
+      fileCommandForKey(e)
+    ].filter((command) => command !== undefined)
+
+  it('leave a Latin letter that isn’t a–z alone, wherever its key is', () => {
+    // Turkish F types ö where QWERTY has X: Ctrl+ö doesn't cut.
+    expect(matched(press('ö', 'KeyX', ctrl))).toEqual([])
+    // Turkish Q types ö where QWERTY has the comma: Ctrl+ö doesn't open Preferences.
+    expect(matched(press('ö', 'Comma', ctrl))).toEqual([])
+    // German types ü where QWERTY has [, and ß where it has the minus.
+    expect(matched(press('ü', 'BracketLeft', ctrl))).toEqual([])
+    expect(matched(press('ß', 'Minus', ctrl))).toEqual([])
+  })
+
+  it('still use the key’s place on Russian and Hebrew', () => {
+    expect(editCommandForKey(press('ч', 'KeyX', ctrl))).toBe('cut')
+    expect(editCommandForKey(press('ס', 'KeyX', ctrl))).toBe('cut')
+    expect(fileCommandForKey(press('ת', 'Comma', ctrl))).toBe('preferences')
+  })
+
+  it('follow French AZERTY, where A, Q, Z, W and the comma move', () => {
+    expect(editCommandForKey(press('a', 'KeyQ', ctrl))).toBe('selectAll')
+    expect(matched(press('q', 'KeyA', ctrl))).toEqual([])
+    expect(historyCommandForKey(press('z', 'KeyW', ctrl))).toBe('undo')
+    expect(fileCommandForKey(press(',', 'KeyM', ctrl))).toBe('preferences')
+  })
+})

@@ -120,6 +120,23 @@ describe('layoutKey', () => {
     expect(layoutKey({ key: 'ж', code: 'Semicolon' })).toBe(';')
   })
 
+  it('uses the key’s place for any script without Latin letters, such as Hebrew', () => {
+    expect(layoutKey({ key: 'ס', code: 'KeyX' })).toBe('x')
+    expect(layoutKey({ key: 'ת', code: 'Comma' })).toBe(',')
+  })
+
+  it('keeps a Latin letter outside a–z as it is, wherever the key is', () => {
+    // Turkish F types ö where QWERTY has X; Turkish Q types it where QWERTY has the comma.
+    expect(layoutKey({ key: 'ö', code: 'KeyX' })).toBe('ö')
+    expect(layoutKey({ key: 'ö', code: 'Comma' })).toBe('ö')
+    // German types ü where QWERTY has [, and ß where it has the minus.
+    expect(layoutKey({ key: 'ü', code: 'BracketLeft' })).toBe('ü')
+    expect(layoutKey({ key: 'ß', code: 'Minus' })).toBe('ß')
+    // French AZERTY types é on the 2 key.
+    expect(layoutKey({ key: 'é', code: 'Digit2' })).toBe('é')
+    expect(layoutKey({ key: 'Ö', code: 'KeyX' })).toBe('ö')
+  })
+
   it('leaves punctuation a layout types as it is', () => {
     // On Dvorak, the comma is where QWERTY has W, and the key where QWERTY has the comma types W.
     expect(layoutKey({ key: ',', code: 'KeyW' })).toBe(',')
