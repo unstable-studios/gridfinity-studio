@@ -96,7 +96,8 @@ describe('planAutoArrange', () => {
   })
 
   it('never turns a bin whose pockets are patterned, as its copies would run off it', () => {
-    const groups = [bin('a', 0, 3, 1, 3), bin('b', 4, 3, 3, 1)]
+    // a starts right of the size, so left where it is it isn't in b's way.
+    const groups = [bin('a', 10, 3, 1, 3), bin('b', 4, 3, 3, 1)]
     const ids = ['a', 'b']
     const into = { kind: 'size', width: 3 * U, depth: 2 * U } as const
     const along = { direction: { x: 1, y: 0 }, count: 3 }
@@ -109,7 +110,8 @@ describe('planAutoArrange', () => {
     const upright = binsWithPocketPatterns(patterns)
     expect(upright).toEqual(['a'])
 
-    // a fits only turned, so it is left where it is.
+    // a fits only turned: turned without the pattern, left where it is with it.
+    expect(planAutoArrange(groups, ids, into, true, U).left).toEqual([])
     const plan = planAutoArrange(groups, ids, into, true, U, 0, [], upright)
     expect(plan.left.map((g) => g.id)).toEqual(['a'])
     expect(plan.placements.every((p) => p.id !== 'a')).toBe(true)
