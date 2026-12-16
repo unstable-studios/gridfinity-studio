@@ -6,8 +6,11 @@ export function isTyping(target: EventTarget | null): boolean {
 
 /**
  * Whether a key press can act on the canvas. Not one typed in a text field, which keeps its own
- * undo and Backspace, and not one pressed while a dialog covers the canvas.
+ * undo and Backspace, and not one pressed while a dialog or popover is open. One that is closing
+ * stays on the page while it fades out, marked closed.
  */
 export function reachesCanvas(e: KeyboardEvent): boolean {
-  return !isTyping(e.target) && document.querySelector('[role="dialog"]') === null
+  return (
+    !isTyping(e.target) && document.querySelector('[role="dialog"][data-state="open"]') === null
+  )
 }

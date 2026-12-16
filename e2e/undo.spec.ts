@@ -226,5 +226,11 @@ test('undo and Delete leave the canvas alone while a dialog is open', async () =
   await page.keyboard.press('ControlOrMeta+z')
   await app.expectShapeCount(1)
 
+  // Redo doesn't delete it again behind a dialog, and does once the dialog is closed.
+  await pressInDialog(['ControlOrMeta+Shift+z'])
+  await app.expectShapeCount(1)
+  await page.keyboard.press('ControlOrMeta+Shift+z')
+  await app.expectShapeCount(0)
+
   expect(app.errors, 'no renderer errors').toEqual([])
 })

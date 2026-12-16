@@ -31,9 +31,11 @@ describe('reachesCanvas', () => {
   it('keeps a key from the canvas while a dialog is open', () => {
     const dialog = document.body.appendChild(document.createElement('div'))
     dialog.setAttribute('role', 'dialog')
+    dialog.dataset.state = 'open'
     const button = dialog.appendChild(document.createElement('button'))
     expect(reachesCanvas(press(button))).toBe(false)
-    dialog.remove()
+    // Fading out after it closed, it no longer keeps keys from the canvas.
+    dialog.dataset.state = 'closed'
     expect(reachesCanvas(press(document.body))).toBe(true)
   })
 })
