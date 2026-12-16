@@ -211,6 +211,10 @@ export class GestureRecognizer {
 
   private handlePointerUp(e: PointerEvent): void {
     if (!this.handler) return
+    // Only a plain click on an item can be the first of a double-click: every other way a
+    // press ends forgets the last click.
+    const last = this.lastClick
+    this.lastClick = null
 
     switch (this.mode) {
       case 'panning': {
@@ -240,11 +244,9 @@ export class GestureRecognizer {
           } else {
             this.handler.selectIds([this.startTargetId])
             // A second click on the same item steps into it, as into a pattern.
-            const last = this.lastClick
             const now = e.timeStamp
             if (last && last.id === this.startTargetId && now - last.at <= DOUBLE_CLICK_MS) {
               this.handler.stepIn()
-              this.lastClick = null
             } else {
               this.lastClick = { id: this.startTargetId, at: now }
             }

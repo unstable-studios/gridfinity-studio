@@ -27,9 +27,15 @@ function handlerOver(id: string): InputActionHandler {
 }
 
 /** A press and release in place at `at` ms. */
-function click(container: HTMLDivElement, at: number): void {
+function click(container: HTMLDivElement, at: number, shiftKey = false): void {
   for (const type of ['pointerdown', 'pointerup']) {
-    const event = new MouseEvent(type, { button: 0, clientX: 10, clientY: 10, bubbles: true })
+    const event = new MouseEvent(type, {
+      button: 0,
+      clientX: 10,
+      clientY: 10,
+      bubbles: true,
+      shiftKey
+    })
     Object.defineProperty(event, 'timeStamp', { value: at })
     container.dispatchEvent(event)
   }
@@ -76,5 +82,25 @@ describe('double-click', () => {
 
     click(container, 1600)
     expect(handler.stepIn).toHaveBeenCalledTimes(2)
+  })
+
+  it('forgets the last click after a click on empty canvas or a Shift-click', () => {
+    let under: string | null = 'outer'
+    const handler = {
+      ...handlerOver('outer'),
+      objectAt: () => under && { type: 'pattern', id: under }
+    }
+    const container = setUp(handler as InputActionHandler)
+
+    click(container, 1000)
+    under = null
+    click(container, 1100)
+    under = 'outer'
+    click(container, 1200)
+    expect(handler.stepIn).not.toHaveBeenCalled()
+
+    click(container, 1300, true)
+    click(container, 1400)
+    expect(handler.stepIn).not.toHaveBeenCalled()
   })
 })
