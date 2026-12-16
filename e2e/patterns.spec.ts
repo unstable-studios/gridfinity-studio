@@ -1,4 +1,3 @@
-import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { expect, test } from '@playwright/test'
 import type { Locator } from '@playwright/test'
@@ -204,27 +203,6 @@ async function exportedTriangles(format: '3MF' | 'STL'): Promise<number> {
   return readWhenComplete(path, (bytes) => countTriangles(format, bytes))
 }
 
-/**
- * The triangles in an STL export made once the bake has caught up, or -1 when the export
- * was not written: right after a switch to Preview, Export can go unavailable while the
- * bin is baked again, and a click then writes nothing.
- */
-async function triedTriangles(): Promise<number> {
-  exportCount += 1
-  const path = join(app.dir, `cut-${exportCount}.stl`)
-  await app.stubSaveDialog(path)
-  await app.exportAs('STL')
-  try {
-    let count = -1
-    await expect(async () => {
-      count = await countTriangles('STL', await readFile(path))
-    }).toPass({ timeout: 3_000 })
-    return count
-  } catch {
-    return -1
-  }
-}
-
 /** The triangles in an exported file: a binary STL, or the model part of a 3MF. */
 async function countTriangles(format: '3MF' | 'STL', bytes: Buffer): Promise<number> {
   if (format === 'STL') {
@@ -267,27 +245,27 @@ test('Preview and both exports cut every copy of a pattern, nested ones included
   const toScreen = mappingFromDrawnRect(saved.layoutSnapshot.shapes[0], looseFrom, looseTo)
   const bin = saved.layoutSnapshot.groups[0]
 
-  // A 15 mm pocket at the bin's front left: copies go right and up from it. Copies sent the
-  // wrong way would land outside the bin and cut nothing, so the counts below would not grow.
+  // A 15 mm pocket 3 mm from the bin's left and front edges: copies go right and up from it,
+  // about 20 mm apart, the default 5 mm gap. A copy sent the wrong way would end short of the
+  // bin, wholly outside it, and cut nothing, so the counts below would not grow.
   await app.selectTool('Rectangle')
   await app.drag(
-    toScreen({ x: bin.x + 8, y: bin.y - 23 }),
-    toScreen({ x: bin.x + 23, y: bin.y - 8 })
+    toScreen({ x: bin.x + 3, y: bin.y - 18 }),
+    toScreen({ x: bin.x + 18, y: bin.y - 3 })
   )
   await app.expectShapeCount(2)
   const one = await previewAndExport()
 
-  // A row of three. A copy is cut once its bake is done, so export until the file has it.
+  // A row of three.
   await page.getByRole('radio', { name: 'Design', exact: true }).click()
   await app.selectTool('Select')
-  const pocket = toScreen({ x: bin.x + 15, y: bin.y - 15 })
+  const pocket = toScreen({ x: bin.x + 10, y: bin.y - 10 })
   await page.mouse.click(pocket.x, pocket.y)
   await expect(page.locator('aside button[aria-pressed="true"]')).toHaveText(/^Rectangle 2/)
   await pattern({ x: 3, y: 1 })
+  // Export at once in Preview: it waits for the row to be cut, never writing the last mesh.
   await page.getByRole('radio', { name: 'Preview', exact: true }).click()
-  await expect
-    .poll(triedTriangles, { timeout: 45_000, message: 'the row is cut' })
-    .toBeGreaterThan(one.stl)
+  expect(await exportedTriangles('STL'), 'an export at once has the row').toBeGreaterThan(one.stl)
   const row = await previewAndExport()
   expect(row.threeMf, 'the 3MF has the row').toBeGreaterThan(one.threeMf)
 
@@ -297,9 +275,7 @@ test('Preview and both exports cut every copy of a pattern, nested ones included
   await expect(page.locator('aside button[aria-pressed="true"]')).toHaveText(/^Pattern/)
   await pattern({ x: 1, y: 2 })
   await page.getByRole('radio', { name: 'Preview', exact: true }).click()
-  await expect
-    .poll(triedTriangles, { timeout: 45_000, message: 'both rows are cut' })
-    .toBeGreaterThan(row.stl)
+  expect(await exportedTriangles('STL'), 'an export at once has both rows').toBeGreaterThan(row.stl)
   const grid = await previewAndExport()
   expect(grid.threeMf, 'the 3MF has both rows').toBeGreaterThan(row.threeMf)
 

@@ -14,6 +14,8 @@
  *   failed (no edits dropped). `BakeQueue` owns that bookkeeping.
  * - On bake failure, status becomes 'error' so UI can surface it and disable
  *   export.
+ * - An edit drops every 'ready' status at once, in Design too, so Export waits for the next
+ *   bake rather than writing the last mesh before that bake starts.
  * - Cleans up results when bins are deleted, and ignores a bake that was
  *   still running for a deleted bin.
  * - `enabled` gates new bakes — caller passes `mode === 'review'` so we don't
@@ -75,6 +77,14 @@ export function useBinBaker(enabled: boolean): void {
       queueRef.current = null
     }
   }, [engine, bakePockets])
+
+  // The last mesh of each bin is out of date once the layout or the settings change. Its
+  // status goes until the bin is baked again (the mesh stays, for Preview to show).
+  useEffect(() => {
+    if (!engine) return
+    const { bakeStatus, setBakeStatus } = useProject.getState()
+    for (const [id, status] of bakeStatus) if (status === 'ready') setBakeStatus(id, null)
+  }, [tick, engine, gridfinity])
 
   useEffect(() => {
     if (!engine || !ready || !enabled) return
