@@ -95,3 +95,14 @@ export function notifyShapesMovedForBins(count: number): void {
     }
   )
 }
+
+/**
+ * Pockets were kept out of a hollow bin: drawn, dropped, pasted or moved there. `bin` is its
+ * name, or "the bin".
+ */
+export function notifyPocketsRefused(bin: string): void {
+  toast.error(`Not added: ${bin} is hollow`, {
+    description: `Turn off Hollow for ${bin} to add pockets to it.`,
+    id: 'pockets-refused'
+  })
+}

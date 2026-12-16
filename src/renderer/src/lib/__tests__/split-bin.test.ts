@@ -224,6 +224,18 @@ describe('splitBin', () => {
     expect(nextBinName(names)).toBe('Bin 2')
   })
 
+  it('splits a hollow bin into hollow pieces', () => {
+    const binId = addBin(engine, { x: 0, y: 0, widthUnits: 4, depthUnits: 2 }, U, DEFAULT_NEW_BIN)
+    const bin = engine.getGroup(binId)!
+    engine.updateGroup(binId, { metadata: { ...bin.metadata, hollow: true } })
+    const pieces = splitBin(engine, binId, { x: [2], y: [] }, U)
+    expect(pieces).toHaveLength(2)
+    for (const id of pieces) {
+      expect(engine.getGroup(id)!.metadata).toMatchObject({ hollow: true, widthUnits: 2 })
+      expect(engine.getGroup(id)!.childIds).toEqual([])
+    }
+  })
+
   it('leaves a bin with no cuts alone', () => {
     const binId = addBin(engine, { x: 0, y: 0, widthUnits: 2, depthUnits: 2 }, U, DEFAULT_NEW_BIN)
     expect(splitBin(engine, binId, { x: [], y: [] }, U)).toEqual([])

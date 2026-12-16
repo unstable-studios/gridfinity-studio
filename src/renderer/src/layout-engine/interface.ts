@@ -36,6 +36,8 @@ export interface LayoutEngine {
   getAllShapes(): LayoutShape[]
   /** World-space box around a shape's outline as drawn, turned and scaled. */
   getShapeBounds(id: string): ShapeAABB | undefined
+  /** The box `getShapeBounds` gives for a shape once added in no bin, before adding it. */
+  looseShapeBounds(shape: LayoutShape): ShapeAABB
   /**
    * Move shapes by world-space offsets as one change. A shape whose center
    * lands in a different bin, or outside every bin, is reassigned.

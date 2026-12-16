@@ -310,6 +310,10 @@ function validateLayout(layout: unknown, all: ValidationError[]): void {
     if (group.metadata !== undefined && !isRecord(group.metadata)) {
       add(`${field}.metadata`, 'metadata must be an object', group.metadata)
     }
+    const hollow = isRecord(group.metadata) ? group.metadata.hollow : undefined
+    if (hollow !== undefined && typeof hollow !== 'boolean') {
+      add(`${field}.metadata.hollow`, 'hollow must be true or false', hollow)
+    }
   })
 
   shapes?.forEach((shape, i) => {
@@ -364,6 +368,8 @@ function validateLayout(layout: unknown, all: ValidationError[]): void {
  * - A shape whose `groupId` names no bin is in no bin.
  * - Each bin's `childIds` lists the shapes that say they are in it. A bin keeps the order
  *   it had, with shapes it did not list added at the end.
+ * - A hollow bin holds no pockets. One with shapes in it is made solid, so the pockets
+ *   are kept.
  *
  * Returns the same layout when nothing needed repair.
  */
@@ -388,9 +394,14 @@ export function repairLayout(layout: LayoutSnapshotData): LayoutSnapshotData {
     const same =
       childIds.length === group.childIds.length &&
       childIds.every((id, i) => id === group.childIds[i])
-    if (same) return group
+    const solid = group.metadata?.hollow === true && childIds.length > 0
+    if (same && !solid) return group
     changed = true
-    return { ...group, childIds }
+    return {
+      ...group,
+      childIds,
+      ...(solid && { metadata: { ...group.metadata, hollow: false } })
+    }
   })
   return changed ? { ...layout, shapes, groups } : layout
 }

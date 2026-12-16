@@ -10,7 +10,7 @@ import { BASE_PROFILE_HEIGHT, FLOOR_THICKNESS } from '../gridfinity-dimensions'
  * the format changes in a way an older app would misread. Raising it needs a step in
  * `validation/migrations.ts`, so files written before the change still open.
  */
-export const CURRENT_SCHEMA_VERSION = '0.5.0'
+export const CURRENT_SCHEMA_VERSION = '0.6.0'
 
 /**
  * Global settings for the project

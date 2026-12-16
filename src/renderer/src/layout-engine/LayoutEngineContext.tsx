@@ -1,6 +1,8 @@
 import { useContext, useEffect, useRef, useState } from 'react'
 import { useTheme } from '@unstable-studios/ui'
 import { resolveColors } from '@/lib/theme-config'
+import { notifyPocketsRefused } from '@/lib/project-notices'
+import { storedName } from '@/lib/item-name'
 import { useProject } from '@/hooks/useProject'
 import { createLayoutEngine } from './create-engine'
 import type { LayoutEngine } from './interface'
@@ -98,6 +100,14 @@ export function LayoutEngineProvider({
         resolvedTheme === 'light' ? 'rgba(100, 100, 120, 0.4)' : 'rgba(113, 113, 122, 0.35)'
     })
   }, [resolvedTheme, engine])
+
+  // Whatever kept shapes out of a bin, the notice is the same.
+  useEffect(() => {
+    if (!engine) return
+    return engine.on('shapesRefused', ({ groupId }) => {
+      notifyPocketsRefused(storedName(engine.getGroup(groupId)?.metadata) ?? 'the bin')
+    })
+  }, [engine])
 
   // Push unitHeight changes (rare — only when the user changes Gridfinity
   // preset/config) into the engine so depth-based opacity stays accurate.

@@ -86,6 +86,8 @@ export interface BinMetadata extends Record<string, unknown> {
   depthUnits: number
   heightUnits: number
   hasLip: boolean
+  /** Walls and floor only, with no pockets. Absent means solid. */
+  hollow?: boolean
   name?: string
 }
 
@@ -202,5 +204,10 @@ export type EngineEventMap = {
   groupResized: { id: string; width: number; height: number }
   collisionRejected: { id: string; reason: 'move' | 'resize' }
   shapeReassigned: { shapeId: string; oldGroupId: string | null; newGroupId: string | null }
+  /**
+   * Shapes were kept out of a bin that can't hold them (`bin-contents.ts`). A drop or move
+   * that would have put them there was undone; a bin resized over them left them out.
+   */
+  shapesRefused: { groupId: string; shapeIds: string[] }
   viewportChanged: { panX: number; panY: number; zoom: number }
 }
