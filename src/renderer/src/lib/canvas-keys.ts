@@ -4,15 +4,28 @@ export function isTyping(target: EventTarget | null): boolean {
   return target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable
 }
 
-/** An open dialog, alert or popover. One that is closing stays on the page while it fades out. */
-const OPEN_DIALOG = '[role="dialog"][data-state="open"], [role="alertdialog"][data-state="open"]'
+/**
+ * An open dialog, alert, popover, menu (dropdown, context or menubar, and their submenus) or
+ * select list. One that is closing stays on the page while it fades out. Tooltips, tabs and
+ * collapsibles say open or active too, but have none of these roles.
+ */
+const open = (roles: string[]): string =>
+  roles.map((role) => `[role="${role}"][data-state="open"]`).join(', ')
+const OPEN_MENU = open(['menu', 'listbox'])
+const OPEN_LAYER = `${open(['dialog', 'alertdialog'])}, ${OPEN_MENU}`
+
+/** Whether a menu or select list is open. It has no text of its own to select or copy. */
+export function menuIsOpen(): boolean {
+  return document.querySelector(OPEN_MENU) !== null
+}
 
 /**
  * Whether a key press can act on the canvas. Not one typed in a text field, which keeps its own
- * undo and Backspace, and not one pressed while a dialog, alert or popover is open.
+ * undo and Backspace, and not one pressed while a dialog, alert, popover, menu or select list is
+ * open: its keys are its own.
  */
 export function reachesCanvas(e: KeyboardEvent): boolean {
-  return !isTyping(e.target) && document.querySelector(OPEN_DIALOG) === null
+  return !isTyping(e.target) && document.querySelector(OPEN_LAYER) === null
 }
 
 /**
