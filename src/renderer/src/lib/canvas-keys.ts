@@ -50,10 +50,11 @@ export type KeyPress = Pick<
 >
 
 /**
- * The key pressed with the platform's command key alone, without Shift or Alt, as the layout
- * names it (see `layoutKey`). Null for any other press.
+ * The key pressed with the platform's command key, without Alt, as the layout names it (see
+ * `layoutKey`). With `shift`, Shift must be held too; without it, Shift must not be. Null for
+ * any other press.
  */
-export function commandKey(e: KeyPress): string | null {
-  if (!(e.metaKey || e.ctrlKey) || e.shiftKey || e.altKey) return null
+export function commandKey(e: KeyPress, { shift = false } = {}): string | null {
+  if (!(e.metaKey || e.ctrlKey) || e.shiftKey !== shift || e.altKey) return null
   return layoutKey(e)
 }

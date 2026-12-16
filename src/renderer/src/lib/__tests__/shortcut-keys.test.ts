@@ -4,6 +4,8 @@
 import { describe, expect, it } from 'vitest'
 import { editCommandForKey } from '@/hooks/useEditCommands'
 import { isJoinKey } from '@/hooks/useJoinBins'
+import { historyCommandForKey } from '@/layout-engine/useEngineUndoRedo'
+import { fileCommandForKey } from '../file-keys'
 import type { KeyPress } from '../canvas-keys'
 
 const press = (key: string, code: string, mods: Partial<KeyPress> = {}): KeyPress => ({
@@ -44,5 +46,53 @@ describe('the edit and join shortcuts', () => {
     expect(editCommandForKey(press('c', 'KeyC', { metaKey: false }))).toBeUndefined()
     expect(isJoinKey(press('J', 'KeyJ', { shiftKey: true }))).toBe(false)
     expect(editCommandForKey(press('z', 'KeyZ'))).toBeUndefined()
+  })
+})
+
+describe('undo and redo', () => {
+  it('follow the letter the layout types: on QWERTZ, where Z and Y swap places', () => {
+    expect(historyCommandForKey(press('z', 'KeyY'))).toBe('undo')
+    expect(historyCommandForKey(press('y', 'KeyZ'))).toBe('redo')
+  })
+
+  it('redo with Shift and Z, or with Y, and Ctrl as the command key', () => {
+    expect(historyCommandForKey(press('Z', 'KeyZ', { shiftKey: true }))).toBe('redo')
+    expect(historyCommandForKey(press('z', 'KeyY', { shiftKey: true }))).toBe('redo')
+    expect(historyCommandForKey(press('y', 'KeyY', { metaKey: false, ctrlKey: true }))).toBe('redo')
+    expect(historyCommandForKey(press('z', 'KeyZ', { metaKey: false, ctrlKey: true }))).toBe('undo')
+  })
+
+  it('use the key’s place on a layout without Latin letters', () => {
+    expect(historyCommandForKey(press('я', 'KeyZ'))).toBe('undo')
+    expect(historyCommandForKey(press('Я', 'KeyZ', { shiftKey: true }))).toBe('redo')
+    expect(historyCommandForKey(press('н', 'KeyY'))).toBe('redo')
+  })
+
+  it('leave Alt and a press without the command key alone', () => {
+    expect(historyCommandForKey(press('z', 'KeyZ', { altKey: true }))).toBeUndefined()
+    expect(historyCommandForKey(press('z', 'KeyZ', { metaKey: false }))).toBeUndefined()
+    expect(historyCommandForKey(press('y', 'KeyY', { shiftKey: true }))).toBeUndefined()
+  })
+})
+
+describe('the file shortcuts', () => {
+  it('follow the letter the layout types: on Dvorak, S is where QWERTY has the semicolon', () => {
+    expect(fileCommandForKey(press('s', 'Semicolon'))).toBe('save')
+    expect(fileCommandForKey(press('S', 'Semicolon', { shiftKey: true }))).toBe('saveAs')
+    expect(fileCommandForKey(press('n', 'KeyB'))).toBe('new')
+    // The key QWERTY calls S types O on Dvorak: it opens, and doesn't save.
+    expect(fileCommandForKey(press('o', 'KeyS'))).toBe('open')
+    expect(fileCommandForKey(press(',', 'KeyW'))).toBe('preferences')
+  })
+
+  it('use the key’s place on a layout without Latin letters', () => {
+    expect(fileCommandForKey(press('ы', 'KeyS'))).toBe('save')
+    expect(fileCommandForKey(press('т', 'KeyN'))).toBe('new')
+  })
+
+  it('save as only with Shift, and leave Alt alone', () => {
+    expect(fileCommandForKey(press('N', 'KeyN', { shiftKey: true }))).toBeUndefined()
+    expect(fileCommandForKey(press('s', 'KeyS', { altKey: true }))).toBeUndefined()
+    expect(fileCommandForKey(press('s', 'KeyS', { metaKey: false }))).toBeUndefined()
   })
 })

@@ -30,6 +30,7 @@ import { JOIN_KEY, useJoinCommand, useJoinShortcut } from '@/hooks/useJoinBins'
 import { useCloseGuard } from '@/hooks/useCloseGuard'
 import { useUndoRedo } from '@/hooks/useUndoRedo'
 import { useAppMode } from '@/hooks/useAppMode'
+import { fileCommandForKey } from '@/lib/file-keys'
 import { MOD_KEY } from '@/lib/platform'
 import { useAppUpdate } from '@/hooks/useAppUpdate'
 import type { UpdateState } from '../../../shared/types/updates'
@@ -73,7 +74,7 @@ export default function Navbar(): React.JSX.Element {
   // Cmd+, shortcut for preferences
   useEffect(() => {
     const handler = (e: KeyboardEvent): void => {
-      if ((e.metaKey || e.ctrlKey) && e.code === 'Comma') {
+      if (fileCommandForKey(e) === 'preferences') {
         e.preventDefault()
         setPrefsOpen(true)
       }
@@ -167,26 +168,20 @@ function AppMenubar({
   // File keyboard shortcuts (undo/redo handled by useEngineUndoRedo)
   const handleFileKeys = useCallback(
     (e: KeyboardEvent) => {
-      const mod = e.metaKey || e.ctrlKey
-      if (!mod) return
+      const command = fileCommandForKey(e)
+      // Preferences has its own handler, in Navbar.
+      if (!command || command === 'preferences') return
+      e.preventDefault()
       // A value still being typed in a field is stored when the field loses the keyboard.
       // Do that first, so saving includes it.
-      if (e.code === 'KeyS' && document.activeElement instanceof HTMLInputElement) {
+      const saving = command === 'save' || command === 'saveAs'
+      if (saving && document.activeElement instanceof HTMLInputElement) {
         document.activeElement.blur()
       }
-      if (e.code === 'KeyN' && !e.shiftKey) {
-        e.preventDefault()
-        onNewProject()
-      } else if (e.code === 'KeyO' && !e.shiftKey) {
-        e.preventDefault()
-        void loadProject()
-      } else if (e.code === 'KeyS' && !e.shiftKey) {
-        e.preventDefault()
-        void saveProject()
-      } else if (e.code === 'KeyS' && e.shiftKey) {
-        e.preventDefault()
-        void saveProjectAs()
-      }
+      if (command === 'new') onNewProject()
+      else if (command === 'open') void loadProject()
+      else if (command === 'save') void saveProject()
+      else void saveProjectAs()
     },
     [onNewProject, loadProject, saveProject, saveProjectAs]
   )
