@@ -11,6 +11,7 @@ import { FieldNote } from './FieldNote'
 import { SidebarSection } from './Sidebar'
 import { SplitControls } from './SplitControls'
 import { ShapeSizeFields } from './ShapeSizeFields'
+import { DividerFields } from './DividerFields'
 import { ReferencePointPicker } from './ReferencePointPicker'
 import { PatternProperties } from './PatternFields'
 import { enginePatternWarnings } from '@/lib/pattern-edits'
@@ -48,10 +49,46 @@ import {
   isBinGroup
 } from '@/layout-engine'
 import type { BinMetadata, LayoutEngine, LayoutGroup, LayoutShape } from '@/layout-engine'
+import { isDivider } from '@/layout-engine/types'
 import type { LayoutPattern } from '@/layout-engine/types'
 import { computeDefaultPocketDepth, DEFAULT_GRIDFINITY_CONFIG } from '../../../shared/types/project'
+import { hasRoomInside } from '@/lib/hollow-room'
 
 type Bin = LayoutGroup & { metadata: BinMetadata }
+
+/**
+ * Why Hollow can't be changed for the selected bins, or null when it can: some have pockets,
+ * which a hollow bin can't have; some have dividers, which a solid bin can't have; or some
+ * are too low to have room inside over their holes.
+ */
+function hollowLockReason(
+  count: number,
+  withPockets: Bin[],
+  withDividers: Bin[],
+  tooLow: Bin[],
+  holes: string
+): string | null {
+  const one = count === 1
+  if (withPockets.length > 0 && withDividers.length > 0) {
+    return 'Remove the pockets and dividers from the bins that have them to change Hollow.'
+  }
+  if (withPockets.length > 0) {
+    return one
+      ? 'Remove the bin’s pockets to make it hollow.'
+      : 'Remove the pockets from the bins that have them to make them hollow.'
+  }
+  if (withDividers.length > 0) {
+    return one
+      ? 'Remove the bin’s dividers to make it solid.'
+      : 'Remove the dividers from the bins that have them to make them solid.'
+  }
+  if (tooLow.length > 0) {
+    return one
+      ? `The bin is too low for a floor over its ${holes}. Make it taller to make it hollow.`
+      : `Some bins are too low for a floor over their ${holes}. Make them taller to make them hollow.`
+  }
+  return null
+}
 type UnitsKey = 'widthUnits' | 'depthUnits' | 'heightUnits'
 
 /** Depth threshold (mm) below the bin's max safe depth at which we warn. */
@@ -253,7 +290,9 @@ function Properties({
       ? `${selectionTitle(bins.length, shapes.length)} selected`
       : bins.length === 1
         ? 'Bin properties'
-        : 'Shape properties'
+        : isDivider(shapes[0])
+          ? 'Divider properties'
+          : 'Shape properties'
   const mixedKinds = bins.length > 0 && shapes.length > 0
 
   // Which arrange buttons to offer. Follows the items so it is not measured again on every
@@ -461,8 +500,23 @@ function BinFields({
   }
   const lip = shared(bins.map((bin) => bin.metadata.hasLip))
   const hollow = shared(bins.map((bin) => bin.metadata.hollow === true))
-  // A hollow bin has no pockets, so a bin with pockets can't be made hollow.
+  // A hollow bin has no pockets, so a bin with pockets can't be made hollow. Its dividers
+  // are part of a hollow bin, so a bin with dividers can't be made solid.
   const withPockets = bins.filter((bin) => bin.metadata.hollow !== true && bin.childIds.length > 0)
+  const withDividers = bins.filter((bin) => bin.metadata.hollow === true && bin.childIds.length > 0)
+  // A bin too low for the floor over its holes has no room inside to be hollow.
+  const tooLow = bins.filter(
+    (bin) =>
+      bin.metadata.hollow !== true &&
+      !hasRoomInside({ ...gridfinity, heightUnits: bin.metadata.heightUnits })
+  )
+  // The deeper holes are the ones the floor is raised over.
+  const { magnetHoles, screwHoles } = gridfinity
+  const holes =
+    screwHoles.enabled && (!magnetHoles.enabled || screwHoles.depth >= magnetHoles.depth)
+      ? 'screw holes'
+      : 'magnet holes'
+  const hollowNote = hollowLockReason(bins.length, withPockets, withDividers, tooLow, holes)
   const hollowNoteId = useId()
 
   return (
@@ -507,9 +561,12 @@ function BinFields({
           <Switch
             // Several bins, some hollow: turning it on makes every one hollow.
             checked={hollow.value && !hollow.mixed}
-            disabled={withPockets.length > 0}
-            aria-describedby={withPockets.length > 0 ? hollowNoteId : undefined}
-            onCheckedChange={(v) =>
+            // Kept in the tab order with its reason, which a disabled switch is not.
+            aria-disabled={hollowNote ? true : undefined}
+            aria-describedby={hollowNote ? hollowNoteId : undefined}
+            className="aria-disabled:cursor-not-allowed aria-disabled:opacity-50"
+            onCheckedChange={(v) => {
+              if (hollowNote) return
               engine.batch(() => {
                 for (const bin of bins) {
                   if ((bin.metadata.hollow === true) !== (v === true)) {
@@ -517,17 +574,22 @@ function BinFields({
                   }
                 }
               })
-            }
+            }}
           />
         </span>
       </label>
-      {withPockets.length > 0 && (
-        <FieldNote id={hollowNoteId}>
-          {bins.length === 1
-            ? 'Remove the bin’s pockets to make it hollow.'
-            : 'Remove the pockets from the bins that have them to make them hollow.'}
-        </FieldNote>
-      )}
+      {hollowNote && <FieldNote id={hollowNoteId}>{hollowNote}</FieldNote>}
+      {single &&
+        single.metadata.hollow === true &&
+        !hasRoomInside({ ...gridfinity, heightUnits: single.metadata.heightUnits }) && (
+          <div className={WARNING_CLASS}>
+            <span aria-hidden="true">⚠</span>
+            <span>
+              The bin is too low for a floor over its {holes}, so it is printed solid. Make it
+              taller to print it hollow.
+            </span>
+          </div>
+        )}
       {single && binTooBig(single.metadata, gridfinity, printBed) && printBed && (
         <div className={WARNING_CLASS}>
           <span aria-hidden="true">⚠</span>
@@ -582,6 +644,9 @@ function ShapeFields({
       )
     : null
   const ids = shapes.map((shape) => shape.id)
+  // A divider has a length, an angle and a thickness instead of a size and a depth.
+  const dividers = shapes.filter(isDivider)
+  const pockets = shapes.filter((shape) => !isDivider(shape))
 
   const wallIssue = useMemo(() => {
     const bin = single?.groupId ? engine.getGroup(single.groupId) : undefined
@@ -647,8 +712,15 @@ function ShapeFields({
           />
         </div>
       </div>
-      <ShapeSizeFields shapes={shapes} engine={engine} disabled={disabled} />
-      <DepthFields engine={engine} shapes={shapes} disabled={disabled} />
+      {pockets.length > 0 && (
+        <>
+          <ShapeSizeFields shapes={pockets} engine={engine} disabled={disabled} />
+          <DepthFields engine={engine} shapes={pockets} disabled={disabled} />
+        </>
+      )}
+      {dividers.length > 0 && (
+        <DividerFields engine={engine} dividers={dividers} disabled={disabled} />
+      )}
       {wallIssue && (
         <div className={WARNING_CLASS}>
           <span aria-hidden="true">⚠</span>

@@ -3,10 +3,11 @@ import { create } from 'zustand'
 import { useLayoutEngine, useEngineState } from '@/layout-engine'
 import type { LayoutEngine } from '@/layout-engine/interface'
 import { boxCenter, findContainingBinGroup } from '@/layout-engine/containment'
-import { canHoldPockets } from '@/layout-engine/bin-contents'
+import { canHoldPockets, isHollowBin } from '@/layout-engine/bin-contents'
+import { isDivider } from '@/layout-engine/types'
 import type { LayoutGroup } from '@/layout-engine/types'
 import { storedName } from '@/lib/item-name'
-import { notifyPocketsRefused } from '@/lib/project-notices'
+import { notifyDividersRefused, notifyPocketsRefused } from '@/lib/project-notices'
 import {
   copySelection,
   planPaste,
@@ -121,14 +122,20 @@ export function useEditCommands(): EditCommands {
       // A shape pasted on its own joins the bin its center lands in, the same rule a dragged
       // shape follows. One landing in a bin that can't hold it refuses the whole paste, as a
       // drop of a selection is refused, before anything is added. The exception is a shape
-      // copied lying loose on a hollow bin copied with it: it is pasted the same way.
+      // copied lying loose on a hollow bin copied with it: it is pasted the same way. A divider
+      // pasted on its own goes in the hollow bin its center lands in, and in no other place.
       const groups = [...engine.getAllGroups(), ...plan.groups]
       const landing = new Map<string, LayoutGroup | null>()
       for (const shape of plan.shapes) {
         if (plan.shapeGroup.has(shape.id)) continue
         const center = boxCenter(engine.looseShapeBounds(shape))
         const bin = findContainingBinGroup(groups, center.x, center.y)
-        if (bin && !canHoldPockets(bin)) {
+        if (isDivider(shape)) {
+          if (!bin || !isHollowBin(bin)) {
+            notifyDividersRefused(false, groups.some(isHollowBin))
+            return
+          }
+        } else if (bin && !canHoldPockets(bin)) {
           if (plan.liesOn.get(shape.id) === bin.id) continue
           notifyPocketsRefused(storedName(bin.metadata) ?? 'the bin', false)
           return
