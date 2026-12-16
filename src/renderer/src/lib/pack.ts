@@ -216,8 +216,10 @@ interface Row {
  * order as `pack`, tallest first, each into the first row it fits, or a new row above.
  * Then the space left is shared out: in each row the gaps between items and at its two ends
  * are equal, and so are the gaps between rows and at the top and bottom. Each item is
- * centered in its row's height. `gap` is the least any gap may be, ends included; `obstacles`
- * are not used. Items that don't fit are listed, in the order given.
+ * centered in its row's height. `gap` is the least gap between two items or two rows; the
+ * region's edges need none, so when equal gaps would be less than `gap`, the items are `gap`
+ * apart and what is left is shared between the two ends. `obstacles` are not used. Items
+ * that don't fit are listed, in the order given.
  */
 export function packRows(
   items: readonly PackItem[],
@@ -227,11 +229,17 @@ export function packRows(
   const allowRotation = options.allowRotation ?? false
   const rows: Row[] = []
   const left = new Set<string>()
-  // A row of these widths, with the least gap between and at both ends.
+  // A row of these widths, with the least gap between them.
   const rowFits = (width: number, count: number): boolean =>
-    width + gap * (count + 1) <= options.width + NEAR
+    width + gap * (count - 1) <= options.width + NEAR
   const rowsFit = (heights: number[]): boolean =>
-    heights.reduce((sum, h) => sum + h, 0) + gap * (heights.length + 1) <= options.height + NEAR
+    heights.reduce((sum, h) => sum + h, 0) + gap * (heights.length - 1) <= options.height + NEAR
+  /** Where the first of `count` sizes adding up to `used` goes in `size`, and the gap after each. */
+  const spacing = (size: number, used: number, count: number): { start: number; step: number } => {
+    const even = (size - used) / (count + 1)
+    if (even >= gap || count < 2) return { start: even, step: even }
+    return { start: (size - used - gap * (count - 1)) / 2, step: gap }
+  }
 
   for (const item of packingOrder(items, allowRotation)) {
     const sizes = [{ width: item.width, height: item.height, turned: false }]
@@ -267,19 +275,23 @@ export function packRows(
   const placed: Packed[] = []
   let width = 0
   let height = 0
-  const gapY = (options.height - rows.reduce((sum, r) => sum + r.height, 0)) / (rows.length + 1)
-  let y = gapY
+  const ys = spacing(
+    options.height,
+    rows.reduce((sum, r) => sum + r.height, 0),
+    rows.length
+  )
+  let y = ys.start
   for (const row of rows) {
-    const gapX = (options.width - row.width) / (row.items.length + 1)
-    let x = gapX
+    const xs = spacing(options.width, row.width, row.items.length)
+    let x = xs.start
     for (const it of row.items) {
       const itemY = y + (row.height - it.height) / 2
       placed.push({ id: it.id, x, y: itemY, turned: it.turned })
       width = Math.max(width, x + it.width)
       height = Math.max(height, itemY + it.height)
-      x += it.width + gapX
+      x += it.width + xs.step
     }
-    y += row.height + gapY
+    y += row.height + ys.step
   }
   return {
     placed,

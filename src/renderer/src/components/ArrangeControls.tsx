@@ -29,7 +29,7 @@ export default function ArrangeControls({
   const reasonId = useId()
   const [allowRotation, setAllowRotation] = useState(false)
 
-  const packRows = (): void => {
+  const arrangeRows = (): void => {
     const result = arrangeBinPockets(engine, selectedIds[0], allowRotation, tolerance)
     if (result && result.left.length > 0) notifyPocketsLeftOut(result.left, allowRotation)
   }
@@ -80,7 +80,7 @@ export default function ArrangeControls({
       )}
       {target.kind === 'binPockets' && (
         <div role="group" aria-label="Rows" className="flex items-center gap-2">
-          <Button variant="outline" size="sm" className="flex-1 text-xs" onClick={packRows}>
+          <Button variant="outline" size="sm" className="flex-1 text-xs" onClick={arrangeRows}>
             Arrange in rows
           </Button>
           <label className="flex select-none items-center gap-1.5 text-[11px] text-zinc-600 dark:text-zinc-300">

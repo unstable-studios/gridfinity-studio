@@ -6,13 +6,11 @@
  */
 import type { LayoutEngine } from '@/layout-engine/interface'
 import type { ShapeAABB } from '@/layout-engine/containment'
-import { arrangeTarget } from '@/layout-engine/arrange-target'
+import { arrangeTarget, largestClearance } from '@/layout-engine/arrange-target'
 import { quarterTurnRotation } from '@/layout-engine/quarter-turn'
 import type { LayoutShape } from '@/layout-engine/types'
-import { DEFAULT_CLEARANCE } from './bin-params'
 import { storedName } from './item-name'
 import { packRows } from './pack'
-import { shapeTypeLabel } from './shape-labels'
 import { WALL_THICKNESS } from '../../../shared/gridfinity-dimensions'
 
 export interface PocketPlacement {
@@ -70,34 +68,22 @@ export function planPocketRows(
  * when their bin turns (`quarterTurnShape`), and any other shape takes 90° more.
  */
 function turnedPatch(shape: LayoutShape): Partial<LayoutShape> {
-  const scales = { scaleX: shape.scaleY, scaleY: shape.scaleX }
-  if (shape.type === 'rect') return { width: shape.height, height: shape.width, ...scales }
-  if (shape.type === 'circle') return { radiusX: shape.radiusY, radiusY: shape.radiusX, ...scales }
+  if (shape.type === 'rect') return { width: shape.height, height: shape.width }
+  if (shape.type === 'circle') return { radiusX: shape.radiusY, radiusY: shape.radiusX }
   return { rotation: quarterTurnRotation(shape.rotation) }
 }
 
-/** The clearance of the pocket that is cut largest, as `arrangeTarget`'s frame allows for. */
-function largestClearance(engine: LayoutEngine, ids: readonly string[]): number {
-  return Math.max(
-    0,
-    ...ids.map((id) => {
-      const meta = engine.getShape(id)?.metadata as { pocket?: { clearance?: number } } | undefined
-      return meta?.pocket?.clearance ?? DEFAULT_CLEARANCE
-    })
-  )
-}
-
 /**
- * Arrange the pockets of the bin `binId` into rows, as one change. Returns the names of the
- * pockets with no room, which are left where they were, or null when the bin has no pockets.
- * `tolerance` is the project's.
+ * Arrange the pockets of the bin `binId` into rows, as one change. Returns the stored names
+ * of the pockets with no room, which are left where they were (undefined for one with no
+ * name), or null when the bin has no pockets. `tolerance` is the project's.
  */
 export function arrangeBinPockets(
   engine: LayoutEngine,
   binId: string,
   allowRotation: boolean,
   tolerance: number
-): { left: string[] } | null {
+): { left: Array<string | undefined> } | null {
   const target = arrangeTarget(engine, [binId], tolerance)
   if (target?.kind !== 'binPockets' || !target.frame) return null
   const ids = target.boxes.map((box) => box.id)
@@ -120,9 +106,6 @@ export function arrangeBinPockets(
     if (moves.length > 0) engine.translateShapes(moves)
   })
   return {
-    left: plan.left.map((id) => {
-      const shape = engine.getShape(id)
-      return shape ? (storedName(shape.metadata) ?? shapeTypeLabel(shape.type)) : 'A pocket'
-    })
+    left: plan.left.map((id) => storedName(engine.getShape(id)?.metadata))
   }
 }

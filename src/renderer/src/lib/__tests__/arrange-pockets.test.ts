@@ -150,12 +150,34 @@ describe('arrangeBinPockets', () => {
   it('turns a long pocket to fit only when rotation is allowed', () => {
     engine.createGroup(bin('b', 1, 2))
     add(rect('long', 21, 160, 60, 10), 'b')
-    expect(arrangeBinPockets(engine, 'b', false, 0.25)!.left).toEqual(['Rectangle'])
+    expect(arrangeBinPockets(engine, 'b', false, 0.25)!.left).toEqual([undefined])
     expect(arrangeBinPockets(engine, 'b', true, 0.25)!.left).toEqual([])
     const [minX, minY, maxX, maxY] = box('long')
     expect(maxX - minX).toBeCloseTo(10)
     expect(maxY - minY).toBeCloseTo(60)
     expect(engine.getShape('long')!.rotation).toBe(0)
+  })
+
+  it('turns a polygon by its rotation and keeps it inside the margin', () => {
+    engine.createGroup(bin('b', 1, 2))
+    const points = [
+      { x: 0, y: 0 },
+      { x: 60, y: 0 },
+      { x: 60, y: 10 },
+      { x: 0, y: 10 }
+    ]
+    add({ ...base, id: 'poly', type: 'polygon', x: -9, y: 155, points, metadata: {} }, 'b')
+    expect(arrangeBinPockets(engine, 'b', true, 0.25)!.left).toEqual([])
+    expect(engine.getShape('poly')!.rotation).toBe(90)
+    const frame = arrangeTarget(engine, ['b'], 0.25)!.frame!
+    const [minX, minY, maxX, maxY] = box('poly')
+    expect(maxX - minX).toBeCloseTo(10)
+    expect(maxY - minY).toBeCloseTo(60)
+    expect(minX).toBeGreaterThanOrEqual(frame.minX - 1e-6)
+    expect(maxX).toBeLessThanOrEqual(frame.maxX + 1e-6)
+    expect(minY).toBeGreaterThanOrEqual(frame.minY - 1e-6)
+    expect(maxY).toBeLessThanOrEqual(frame.maxY + 1e-6)
+    expect(engine.getShape('poly')!.groupId).toBe('b')
   })
 
   it('does nothing for a bin with no pockets, or an id that is no bin', () => {

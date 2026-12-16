@@ -135,6 +135,18 @@ describe('packRows', () => {
     expect(placed.get('c')!.x).toBe(20)
   })
 
+  it('needs no gap at the edges: when equal gaps are too small, items keep the least', () => {
+    const items = [item('a', 20, 10), item('b', 20, 10)]
+    // Equal gaps would be 5/3; the two keep 4 between them and share the 1 left at the ends.
+    const result = packRows(items, { width: 45, height: 10, gap: 4 })
+    const xs = result.placed.map((p) => p.x).sort((m, n) => m - n)
+    expect(xs[0]).toBeCloseTo(0.5)
+    expect(xs[1]).toBeCloseTo(24.5)
+    expect(result.placed.map((p) => p.y)).toEqual([0, 0])
+    // One item on its own needs no gap at all.
+    expect(packRows([item('w', 30, 10)], { width: 30, height: 10, gap: 4 }).unplaced).toEqual([])
+  })
+
   it('centers a short item in its row', () => {
     const items = [item('tall', 10, 20), item('short', 10, 10)]
     const result = packRows(items, { width: 40, height: 30, gap: 1 })
@@ -143,10 +155,10 @@ describe('packRows', () => {
     expect(placed.get('short')!.y).toBe(10)
   })
 
-  it('keeps the least gap, and lists what has no room in the order given', () => {
+  it('keeps the least gap between items, and lists what has no room in the order given', () => {
     const items = [item('a', 20, 10), item('b', 20, 10), item('c', 20, 10)]
-    // Two of 20 and three gaps of 5 take 55; a third row of 10 doesn't fit in 30.
-    const result = packRows(items, { width: 55, height: 30, gap: 5 })
+    // Three of 20 and two gaps of 5 take 70, more than 55; a second row needs 25, more than 20.
+    const result = packRows(items, { width: 55, height: 20, gap: 5 })
     expect(result.placed.map((p) => p.id)).toEqual(['a', 'b'])
     expect(result.unplaced).toEqual(['c'])
   })

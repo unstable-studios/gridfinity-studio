@@ -162,15 +162,21 @@ export function notifyArrangeBlocked(): void {
 
 /**
  * Arranging a bin's pockets in rows had no room for some of them, and left them where they
- * were. `names` are the names shown for them.
+ * were, where the others may now be. `names` are their stored names, undefined for one with
+ * none; they are named only when every one has a name.
  */
-export function notifyPocketsLeftOut(names: readonly string[], rotationAllowed: boolean): void {
+export function notifyPocketsLeftOut(
+  names: ReadonlyArray<string | undefined>,
+  rotationAllowed: boolean
+): void {
   const one = names.length === 1
+  const named = names.every((name) => name !== undefined)
+  const who = named ? namesList(names as string[]) : one ? 'A pocket' : `${names.length} pockets`
   const advice = rotationAllowed
     ? 'Make the bin larger or the pockets smaller.'
     : 'Allow rotation, or make the bin larger or the pockets smaller.'
-  toast.info(`${namesList(names)} ${one ? 'doesn’t' : 'don’t'} fit in the rows`, {
-    description: `${one ? 'It’s' : 'They’re'} left where ${one ? 'it was' : 'they were'}. ${advice}`,
+  toast.info(`${who} ${one ? 'doesn’t' : 'don’t'} fit in the rows`, {
+    description: `${one ? 'It’s' : 'They’re'} left where ${one ? 'it was' : 'they were'} and may overlap the others. ${advice}`,
     id: 'pockets-left-out'
   })
 }

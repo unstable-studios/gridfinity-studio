@@ -28,6 +28,17 @@ export interface ArrangeTarget {
   canDistribute: boolean
 }
 
+/** The largest clearance among `shapeIds`: the pocket cut largest sets the room they all need. */
+export function largestClearance(engine: LayoutEngine, shapeIds: readonly string[]): number {
+  return Math.max(
+    0,
+    ...shapeIds.map((id) => {
+      const meta = engine.getShape(id)?.metadata as { pocket?: { clearance?: number } } | undefined
+      return meta?.pocket?.clearance ?? DEFAULT_CLEARANCE
+    })
+  )
+}
+
 /**
  * The inside of `bin` that `shapeIds` can take: its grid footprint, less the tolerance that
  * makes the bin smaller than its grid squares and the inset that keeps the wall and the lip
@@ -40,14 +51,7 @@ function binFrame(
   tolerance: number
 ): ShapeAABB {
   const hasLip = isBinGroup(bin) && bin.metadata.hasLip
-  const clearance = Math.max(
-    0,
-    ...shapeIds.map((id) => {
-      const meta = engine.getShape(id)?.metadata as { pocket?: { clearance?: number } } | undefined
-      return meta?.pocket?.clearance ?? DEFAULT_CLEARANCE
-    })
-  )
-  const inset = Math.max(0, tolerance) + safeInset(hasLip, clearance)
+  const inset = Math.max(0, tolerance) + safeInset(hasLip, largestClearance(engine, shapeIds))
   return {
     minX: bin.x + inset,
     minY: bin.y - bin.height + inset,

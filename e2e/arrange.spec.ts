@@ -443,7 +443,7 @@ test('arrange a bin’s pockets in rows, leaving one with no room where it is', 
   await app.selectTool('Select')
   await binRow.click()
   await page.getByRole('button', { name: 'Arrange in rows', exact: true }).click()
-  const bigName = big.metadata?.name ?? 'Rectangle'
+  const bigName = big.metadata?.name ?? 'A pocket'
   await expect(page.getByText(`${bigName} doesn’t fit in the rows`)).toBeVisible()
   saved = await app.save(file)
   const still = pocketsOf(saved).find((s) => s.id === big.id)!
