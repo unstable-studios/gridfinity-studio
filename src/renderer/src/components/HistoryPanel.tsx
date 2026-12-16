@@ -36,7 +36,7 @@ export default function HistoryPanel(): React.JSX.Element {
         <section
           aria-label="History"
           onContextMenu={keepMenuAway}
-          className="absolute bottom-16 right-2 z-30 flex max-h-80 w-60 flex-col rounded-md border border-zinc-200 bg-white text-xs shadow-lg dark:border-zinc-700 dark:bg-zinc-900"
+          className="absolute bottom-16 right-2 z-40 flex max-h-80 w-60 flex-col rounded-md border border-zinc-200 bg-white text-xs shadow-lg dark:border-zinc-700 dark:bg-zinc-900"
         >
           <header className="flex items-center justify-between border-b border-zinc-200 px-2 py-1 dark:border-zinc-700">
             <h2 className="font-semibold text-zinc-900 dark:text-zinc-100">History</h2>

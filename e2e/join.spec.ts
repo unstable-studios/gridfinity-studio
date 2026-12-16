@@ -60,7 +60,10 @@ test('join bins that differ, choosing what to keep', async () => {
   const binName = page.getByRole('textbox', { name: 'Bin name' })
   await binName.fill('Screws')
   await binName.press('Enter')
-  await page.locator('aside').getByRole('switch', { name: 'Stacking lip' }).click()
+  await page
+    .getByRole('region', { name: 'Properties' })
+    .getByRole('switch', { name: 'Stacking lip' })
+    .click()
   await row('Screws').click({ button: 'right' })
   await page.getByRole('menuitem', { name: 'Size' }).hover()
   await page.getByRole('menuitem', { name: 'Taller' }).click()
@@ -168,14 +171,19 @@ test('join bins that differ, choosing what to keep', async () => {
   // Bin 3 is made hollow. Screws has a pocket, so a bin joined from the two can't be hollow,
   // and the prompt doesn't ask.
   await row('Bin 3').click()
-  const hollow = page.locator('aside').getByRole('switch', { name: 'Hollow' })
+  const hollow = page
+    .getByRole('region', { name: 'Properties' })
+    .getByRole('switch', { name: 'Hollow' })
   await hollow.click()
   await expect(hollow).toBeChecked()
 
-  // From the sidebar: the last two, keeping what Screws has.
+  // From the properties: the last two, keeping what Screws has.
   await row('Screws').click()
   await row('Bin 3').click({ modifiers: ['ControlOrMeta'] })
-  await page.locator('aside').getByRole('button', { name: 'Join bins' }).click()
+  await page
+    .getByRole('region', { name: 'Properties' })
+    .getByRole('button', { name: 'Join bins' })
+    .click()
   await expect(dialog).toBeVisible()
   await expect(dialog.getByRole('group', { name: 'Hollow' })).toHaveCount(0)
   await expect(dialog.getByRole('group')).toHaveCount(2)
@@ -242,7 +250,9 @@ test('hollow bins join into a hollow bin, and a loose shape between them stays l
   expect(project!.layoutSnapshot.shapes[0].groupId, 'loose, between the bins').toBeNull()
 
   // Both are made hollow.
-  const hollow = page.locator('aside').getByRole('switch', { name: 'Hollow' })
+  const hollow = page
+    .getByRole('region', { name: 'Properties' })
+    .getByRole('switch', { name: 'Hollow' })
   for (const name of ['Bin 1', 'Bin 2']) {
     await row(name).click()
     await hollow.click()

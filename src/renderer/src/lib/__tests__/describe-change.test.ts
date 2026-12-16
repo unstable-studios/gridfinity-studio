@@ -141,6 +141,12 @@ describe('describeChange', () => {
     expect(describeChange(before, after)).toBe('Change 2 shapes')
   })
 
+  it('names a bin and a shape renamed together as items', () => {
+    const before = layout([bin('a', {}, 'Bin 1')], [rect('s')])
+    const after = layout([bin('a', {}, 'Tray')], [rect('s', {}, 'Tray')])
+    expect(describeChange(before, after)).toBe('Rename 2 items')
+  })
+
   it('has a name for a step with nothing it can point at', () => {
     expect(describeChange(layout(), layout())).toBe('Change layout')
   })

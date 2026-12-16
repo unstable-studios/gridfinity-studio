@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react'
 import Navbar from '@/components/Navbar'
 import Sidebar from '@/components/Sidebar'
+import PropertiesSidebar from '@/components/PropertiesSidebar'
 import Viewport from '@/components/Viewport'
 import WelcomeScreen from '@/components/WelcomeScreen'
 import { ThemeProvider, Toaster, useTheme } from '@unstable-studios/ui'
@@ -41,10 +42,11 @@ function AppContent(): React.JSX.Element {
       <BakeLoop />
       {/* Navbar: solid bar at top */}
       <Navbar />
-      {/* Canvas fills remaining space; sidebar floats above it */}
+      {/* Canvas fills remaining space; the sidebar and the properties float above it */}
       <div className="relative flex-1 min-h-0 overflow-hidden">
         <Viewport />
         <Sidebar />
+        <PropertiesSidebar />
       </div>
     </LayoutEngineProvider>
   )

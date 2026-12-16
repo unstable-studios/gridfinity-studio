@@ -145,6 +145,16 @@ export function describeChange(before: LayoutSnapshot, after: LayoutSnapshot): s
     if (kind) changedShapes.push({ shape, kind })
   }
 
+  // Bins and shapes renamed together, from the properties of a mixed selection. A pocket never
+  // takes a new name by riding along with its bin.
+  const kinds = [...changedBins, ...changedShapes].map((change) => change.kind)
+  if (changedBins.length > 0 && changedShapes.length > 0 && commonKind(kinds) === 'Rename') {
+    return `Rename ${itemsPhrase(
+      changedBins.map((change) => change.bin),
+      changedShapes.map((change) => change.shape)
+    )}`
+  }
+
   // Pockets ride along when their bin moves, so a bin's change names the step.
   if (changedBins.length > 0) {
     const kind = commonKind(changedBins.map((change) => change.kind))
