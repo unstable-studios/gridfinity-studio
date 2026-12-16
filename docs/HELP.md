@@ -12,7 +12,7 @@ Work is saved as a `.gfstudio` file. **File > Save** saves it, and the **Unsaved
 
 Open **Add bin** in the sidebar and pick a size, or choose the **Bin** tool and drag on the canvas. Bins snap to the grid and can't overlap.
 
-Select a bin to change its width, depth and height, or to turn the stacking lip off. A bin grows to the right and upward. If another bin is in the way, it grows the other way or moves to the nearest place its new size fits, and says so. With no room nearby it stays as it is, and the notice names the bin in the way.
+Select a bin and its properties open at the right of the canvas, to change its width, depth and height, or to turn the stacking lip off. A bin grows to the right and upward. If another bin is in the way, it grows the other way or moves to the nearest place its new size fits, and says so. With no room nearby it stays as it is, and the notice names the bin in the way.
 
 ## Draw pockets
 
@@ -23,7 +23,7 @@ Choose **Rectangle**, **Ellipse** or **Polygon** and draw inside a bin. Each poc
 - **Ctrl** (Command on a Mac) snaps to 1 mm.
 - With the **Polygon** tool, click to add points. Click the first point or press **Enter** to finish, and **Esc** to cancel.
 
-Select a pocket to set its depth, size and position. A pocket drawn too close to the wall or the stacking lip is marked with a warning.
+Select a pocket to set its depth, size and position in its properties. A pocket drawn too close to the wall or the stacking lip is marked with a warning.
 
 - **W** and **H** are a rectangle's or an ellipse's width and height in mm, and **Ø** a circle's diameter. They are the pocket's own size, before it is turned: a pocket turned 90° keeps its W and H. A resize keeps the pocket's center in place, so with a corner or side picked as the reference point, its X and Y change with the size.
 - **R** rounds a rectangle's corners, from 0 to half its shorter side. Preview and the exported file are rounded the same way.
@@ -35,9 +35,12 @@ Select a pocket to set its depth, size and position. A pocket drawn too close to
 
 - Click to select, and drag to move. Where shapes overlap, a click selects the smallest one under the pointer.
 - **Shift+click** adds to the selection.
+- The properties of what is selected open at the right of the canvas, and close when nothing is selected. They float over the canvas, which stays where it is.
+- With several items selected, a field they all have shows their value, or **Mixed** when they differ. Type a value and every one of them takes it; scrub or scroll a field and each moves by the same step. One **Edit > Undo** takes back the change to all of them.
+- Fields only some of the selected items have are shown grayed out, with a note saying which items have them: a bin and a pocket share only their name, and only pockets in a bin have a depth. Select only those items to change them.
 - When you drop pockets, each one goes to the bin its center is in.
-- When you resize a bin, pockets whose center is inside it join it, and its pockets whose center is now outside it leave it, for the bin their center is in if there is one. If a size set in the sidebar or the right-click menu doesn't fit where the bin is, the bin moves with its pockets and takes in the pockets at its new spot.
-- **Arrange**, in the menu bar and the sidebar, lines pockets up and spaces them evenly. Two or more selected pockets align to each other, and three or more can be spaced evenly. One pocket can be centered in its bin.
+- When you resize a bin, pockets whose center is inside it join it, and its pockets whose center is now outside it leave it, for the bin their center is in if there is one. If a size set in the properties or the right-click menu doesn't fit where the bin is, the bin moves with its pockets and takes in the pockets at its new spot.
+- **Arrange**, in the menu bar and the properties, lines pockets up and spaces them evenly. Two or more selected pockets align to each other, and three or more can be spaced evenly. One pocket can be centered in its bin.
 - Select a bin to arrange its pockets: center them together, or space them evenly across the bin. Spacing keeps them clear of the wall and, if the bin has one, the stacking lip, with equal gaps between them and to the margin the walls need.
 - Arrange shortcuts are **Ctrl+Shift** (Command+Shift on a Mac) with an arrow key to align to an edge, **H** or **V** to align centers, and **D** or **E** to distribute horizontally or vertically.
 - Right-click a bin or pocket for cut, copy, paste, rename and delete. The menu has more, depending on what is under the pointer:
@@ -78,7 +81,7 @@ Choose your printer in **Edit > Preferences…**, under **Printer**, or choose *
 
 To print one anyway, select it and click **Split into … pieces that fit** under its settings. The bin is cut along grid lines into the fewest pieces that each fit on the bed, as even in size as can be. The pieces sit where the bin was and keep its settings and pockets. A pocket that crosses a cut is cut with it, each part going to its piece, and is open where the pieces meet. Those parts are marked as leaving a thin wall. Put the pieces side by side and the pocket is whole again. **Edit > Undo** puts the bin back in one step.
 
-To choose where it is cut, click **Place cuts** instead. The cuts that would be used are drawn on the bin as dashed lines. **Place cuts** is there for any bin at least 2 grid units in one direction, with or without a printer set: a bin that fits the bed, or any bin when no printer is chosen, starts with one cut across the middle of its longer side, and nothing is shaded as too large. Drag a line to another grid line, or type its place in grid units from the bin's lower-left corner in the sidebar. **Add vertical cut** cuts the widest column of pieces in two and **Add horizontal cut** the deepest row, and **Remove** takes a cut away. A piece still too large for the bed is shaded on the canvas, and the sidebar says how many there are. Click **Split into … pieces** to cut the bin, or **Cancel** or press **Esc** to leave it as it is.
+To choose where it is cut, click **Place cuts** instead. The cuts that would be used are drawn on the bin as dashed lines. **Place cuts** is there for any bin at least 2 grid units in one direction, with or without a printer set: a bin that fits the bed, or any bin when no printer is chosen, starts with one cut across the middle of its longer side, and nothing is shaded as too large. Drag a line to another grid line, or type its place in grid units from the bin's lower-left corner in its properties. **Add vertical cut** cuts the widest column of pieces in two and **Add horizontal cut** the deepest row, and **Remove** takes a cut away. A piece still too large for the bed is shaded on the canvas, and its properties say how many there are. Click **Split into … pieces** to cut the bin, or **Cancel** or press **Esc** to leave it as it is.
 
 The bed is kept on this computer, for every project.
 

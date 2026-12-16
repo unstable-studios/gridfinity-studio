@@ -25,7 +25,13 @@ export interface SavedGroup {
   width: number
   height: number
   childIds: string[]
-  metadata?: { hasLip?: boolean; widthUnits?: number; depthUnits?: number }
+  metadata?: {
+    name?: string
+    hasLip?: boolean
+    widthUnits?: number
+    depthUnits?: number
+    heightUnits?: number
+  }
 }
 
 export interface SavedProject {
