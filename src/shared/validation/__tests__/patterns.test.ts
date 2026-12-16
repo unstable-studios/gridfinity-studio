@@ -202,6 +202,18 @@ describe('validating patterns', () => {
     expect(validateProject(projectWith([negative])).errors.some((e) => e.overLimit)).toBe(false)
   })
 
+  it('marks the summary of unlisted problems as over a limit when every one of them is', () => {
+    // 25 patterns of 10,100 copies, each of its own pocket: 25 problems, and the layout's.
+    const ids = Array.from({ length: 25 }, (_, i) => `s${i}`)
+    const project = projectWith(
+      ids.map((id) => pattern(`p-${id}`, id, null, { axes: [alongX(101), alongX(100)] })),
+      { shapes: ids.map((id) => rect(id, null)), groups: [] }
+    )
+    const { errors } = validateProject(project)
+    expect(errors.at(-1)).toMatchObject({ message: 'and 6 more problems', overLimit: true })
+    expect(errors.every((e) => e.overLimit)).toBe(true)
+  })
+
   it('checks a 20,000-long chain in one walk, whether it ends at nothing or at a pocket', () => {
     // Each pattern repeats the next one. Walking each chain from the start would take seconds.
     const chain = (end: string): LayoutPatternData[] =>

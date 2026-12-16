@@ -50,7 +50,7 @@ export function notifyOpenFailed(
       : reason === 'too-old'
         ? 'It was made with an early version of Gridfinity Studio and can’t be opened.'
         : reason === 'over-limits'
-          ? `Its patterns hold more than Gridfinity Studio allows. Lower their counts in the file, then open it again.${firstProblem(detail)}`
+          ? `Its patterns go past what Gridfinity Studio can open. Change them in the file to fit, then open it again.${firstProblem(detail)}`
           : reason === 'invalid'
             ? `It isn’t a Gridfinity Studio project, or it is damaged.${firstProblem(detail)}`
             : describeFileError(detail)

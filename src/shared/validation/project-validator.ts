@@ -387,7 +387,15 @@ function validateLayout(layout: unknown, all: ValidationError[]): void {
 
   const extra = errors.length - MAX_LAYOUT_ERRORS
   all.push(...errors.slice(0, MAX_LAYOUT_ERRORS))
-  if (extra > 0) all.push({ field: 'layoutSnapshot', message: `and ${extra} more problems` })
+  if (extra > 0) {
+    // Problems left unlisted that are all over a limit still leave the file sound.
+    const overLimit = errors.slice(MAX_LAYOUT_ERRORS).every((e) => e.overLimit)
+    all.push({
+      field: 'layoutSnapshot',
+      message: `and ${extra} more problems`,
+      ...(overLimit && { overLimit })
+    })
+  }
 }
 
 /** A count as people read it: 50,000. */
