@@ -68,9 +68,11 @@ export function SplitControls({
 
   const units = { widthUnits: bin.metadata.widthUnits, depthUnits: bin.metadata.depthUnits }
   const split = (cuts: { x: number[]; y: number[] }): void => {
-    stop()
     const ids = splitBin(engine, bin.id, cuts, gridfinity.baseUnit)
-    if (ids.length > 0) engine.select(ids)
+    // A refused split, past the pocket limit, keeps the cuts placed so far.
+    if (ids.length === 0) return
+    stop()
+    engine.select(ids)
   }
 
   if (placingFor !== bin.id) {

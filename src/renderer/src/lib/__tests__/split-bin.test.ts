@@ -240,6 +240,7 @@ describe('splitBin', () => {
   })
 
   it('refuses a split that cuts a pocket in two past the pocket limit, and says so', () => {
+    vi.mocked(notifyPocketLimit).mockClear()
     const style = { fill: '#000', stroke: '#000', strokeWidth: 1, rotation: 0, groupId: null }
     const pocketIn = (id: string, binId: string, width = 10): void => {
       const bin = engine.getGroup(binId)!
@@ -277,6 +278,7 @@ describe('splitBin', () => {
 
     expect(splitBin(engine, binId, { x: [2], y: [] }, U)).toEqual([])
     expect(JSON.stringify(engine.toSnapshot())).toBe(before)
+    expect(notifyPocketLimit).toHaveBeenCalledOnce()
     expect(notifyPocketLimit).toHaveBeenCalledWith(50_000, 'split')
   })
 

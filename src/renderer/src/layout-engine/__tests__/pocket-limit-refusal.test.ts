@@ -99,9 +99,10 @@ describe('the pocket limit, through a patterned bin', () => {
     document.body.appendChild(container)
     engine = new KonvaEngine()
     engine.mount(container)
-    // A bin from x 0 to 84 holding four pockets, patterned 10,000 times: 40,000 pockets.
+    // A bin from x 0 to 84 holding five pockets, patterned 10,000 times: 50,000 pockets, and
+    // with the five loose ones below the layout is already past the limit.
     engine.createGroup(makeBin('solid', 0, false))
-    for (const id of ['p1', 'p2', 'p3', 'p4']) {
+    for (const id of ['p1', 'p2', 'p3', 'p4', 'p5']) {
       engine.addShape(makeRect(id, 42))
       engine.addToGroup(id, 'solid')
     }
@@ -190,10 +191,23 @@ describe('the pocket limit, through a patterned bin', () => {
     expect(refused).toEqual([{ max: 50_000, moved: false }])
   })
 
-  it('lets a pocket move within the bin, which adds nothing', () => {
+  it('lets a pocket move within the bin past the limit, which adds nothing', () => {
     engine.translateShapes([{ id: 'p1', dx: 5, dy: 0 }])
+    drag(['a'], 5)
 
-    expect(engine.getShape('p1')!.groupId).toBe('solid')
+    expect(engine.getShape('p1')).toMatchObject({ x: 47, groupId: 'solid' })
+    expect(engine.getShape('a')).toMatchObject({ x: 125, groupId: null })
+    expect(refused).toEqual([])
+  })
+
+  it('lets a bin that is not patterned be resized over a loose pocket past the limit', () => {
+    // From x -300 to -216; the pocket, at -180, is in it at twice the width.
+    engine.createGroup(makeBin('other', -300, false))
+    engine.addShape(makeRect('c', -180))
+
+    engine.updateGroup('other', { width: 168 })
+
+    expect(engine.getShape('c')!.groupId).toBe('other')
     expect(refused).toEqual([])
   })
 })
