@@ -24,6 +24,9 @@ import { DEFAULT_NEW_BIN, createEmptyProject } from '../../../../shared/types/pr
 import { repairLayout, validateProject } from '../../../../shared/validation/project-validator'
 import type { LayoutSnapshotData } from '../../../../shared/types/project'
 
+/** No shape copied on its own lies over a bin. */
+const noBin = (): null => null
+
 const base = { rotation: 0, fill: '#bbb', stroke: '#000', strokeWidth: 1, groupId: null }
 
 describe('a snapshot from the canvas', () => {
@@ -85,7 +88,7 @@ describe('a snapshot from the canvas', () => {
     for (const id of ['rect', 'ellipse', 'polygon']) engine.addToGroup(id, bin)
 
     // A copy of the bin and its pockets, pasted as the app does it.
-    const copied = copySelection(engine.getAllGroups(), engine.getAllShapes(), [bin])
+    const copied = copySelection(engine.getAllGroups(), engine.getAllShapes(), [bin], noBin)
     const pasted = planPaste(copied!, engine.getAllGroups(), 42, 1, () => crypto.randomUUID())
     engine.batch(() => {
       for (const group of pasted.groups) engine.createGroup(group)

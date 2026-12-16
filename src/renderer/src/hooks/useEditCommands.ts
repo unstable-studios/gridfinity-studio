@@ -1,6 +1,7 @@
 import { useCallback, useEffect } from 'react'
 import { create } from 'zustand'
 import { useLayoutEngine, useEngineState } from '@/layout-engine'
+import type { LayoutEngine } from '@/layout-engine/interface'
 import { boxCenter, findContainingBinGroup } from '@/layout-engine/containment'
 import { canHoldPockets } from '@/layout-engine/bin-contents'
 import type { LayoutGroup } from '@/layout-engine/types'
@@ -14,7 +15,8 @@ import {
   type PastePlan
 } from '@/lib/clipboard'
 import { removeItems } from '@/lib/remove-items'
-import { menuIsOpen, reachesCanvas } from '@/lib/canvas-keys'
+import { commandKey, menuIsOpen, reachesCanvas } from '@/lib/canvas-keys'
+import type { KeyPress } from '@/lib/canvas-keys'
 import { useAppMode } from './useAppMode'
 import { useProject } from './useProject'
 
@@ -26,6 +28,14 @@ interface ClipboardState {
 
 /** What was last cut or copied. Kept in the app, not on the system clipboard. */
 const useClipboard = create<ClipboardState>(() => ({ content: null, nextOffset: 0 }))
+
+/** The bin a shape's center is over, if any. */
+function binUnder(engine: LayoutEngine, shapeId: string): string | null {
+  const bounds = engine.getShapeBounds(shapeId)
+  if (!bounds) return null
+  const center = boxCenter(bounds)
+  return findContainingBinGroup(engine.getAllGroups(), center.x, center.y)?.id ?? null
+}
 
 export interface EditCommands {
   /** Something is selected, so it can be cut, copied, duplicated or deleted. */
@@ -70,7 +80,8 @@ export function useEditCommands(): EditCommands {
       const content = copySelection(
         engine.getAllGroups(),
         engine.getAllShapes(),
-        engine.getSelectedIds()
+        engine.getSelectedIds(),
+        (id) => binUnder(engine, id)
       )
       if (content) useClipboard.setState({ content, nextOffset })
       return content
@@ -93,7 +104,8 @@ export function useEditCommands(): EditCommands {
       if (!engine) return
       // A shape pasted on its own joins the bin its center lands in, the same rule a dragged
       // shape follows. One landing in a bin that can't hold it refuses the whole paste, as a
-      // drop of a selection is refused, before anything is added.
+      // drop of a selection is refused, before anything is added. The exception is a shape
+      // copied lying loose on a hollow bin copied with it: it is pasted the same way.
       const groups = [...engine.getAllGroups(), ...plan.groups]
       const landing = new Map<string, LayoutGroup | null>()
       for (const shape of plan.shapes) {
@@ -101,7 +113,8 @@ export function useEditCommands(): EditCommands {
         const center = boxCenter(engine.looseShapeBounds(shape))
         const bin = findContainingBinGroup(groups, center.x, center.y)
         if (bin && !canHoldPockets(bin)) {
-          notifyPocketsRefused(storedName(bin.metadata) ?? 'the bin')
+          if (plan.liesOn.get(shape.id) === bin.id) continue
+          notifyPocketsRefused(storedName(bin.metadata) ?? 'the bin', false)
           return
         }
         landing.set(shape.id, bin)
@@ -175,7 +188,8 @@ export function useEditCommands(): EditCommands {
     const content = copySelection(
       engine.getAllGroups(),
       engine.getAllShapes(),
-      engine.getSelectedIds()
+      engine.getSelectedIds(),
+      (id) => binUnder(engine, id)
     )
     if (content) pasteContent(content, 1)
   }, [engine, pasteContent])
@@ -221,6 +235,20 @@ export function useEditCommands(): EditCommands {
   }
 }
 
+type EditCommand = 'copy' | 'cut' | 'paste' | 'selectAll'
+
+/** The edit shortcuts, by the letter the keyboard layout types. */
+const EDIT_KEYS: Record<string, EditCommand> = { c: 'copy', x: 'cut', v: 'paste', a: 'selectAll' }
+
+/**
+ * The edit command a key press asks for: the platform's command key and a letter, matched by
+ * the letter the layout types, as Join and the arrange shortcuts are.
+ */
+export function editCommandForKey(e: KeyPress): EditCommand | undefined {
+  const key = commandKey(e)
+  return key !== null && Object.hasOwn(EDIT_KEYS, key) ? EDIT_KEYS[key] : undefined
+}
+
 /**
  * The edit commands, plus their keyboard shortcuts. Mount this once: two would run every
  * shortcut twice.
@@ -245,25 +273,26 @@ export function useEditShortcuts(): EditCommands {
   useEffect(() => {
     if (!designing) return
     const onKey = (e: KeyboardEvent): void => {
-      if (!(e.metaKey || e.ctrlKey) || e.shiftKey || e.altKey) return
+      const name = editCommandForKey(e)
+      if (!name) return
       if (!reachesCanvas(e)) {
         // Select all in an open menu would select the page's text behind it.
-        if (e.code === 'KeyA' && menuIsOpen()) e.preventDefault()
+        if (name === 'selectAll' && menuIsOpen()) e.preventDefault()
         return
       }
       // Text selected on the page is what the person means to copy.
-      if (e.code === 'KeyC' && !window.getSelection()?.isCollapsed) return
-      const commands: Record<string, [enabled: boolean, run: () => void]> = {
-        KeyC: [engine.getSelectedIds().length > 0, copy],
-        KeyX: [engine.getSelectedIds().length > 0, cut],
-        KeyV: [useClipboard.getState().content !== null, paste],
-        KeyA: [true, selectAll]
+      if (name === 'copy' && !window.getSelection()?.isCollapsed) return
+      const commands: Record<EditCommand, [enabled: boolean, run: () => void]> = {
+        copy: [engine.getSelectedIds().length > 0, copy],
+        cut: [engine.getSelectedIds().length > 0, cut],
+        paste: [useClipboard.getState().content !== null, paste],
+        selectAll: [true, selectAll]
       }
-      const command = commands[e.code]
+      const [enabled, run] = commands[name]
       // With nothing to act on, the key keeps its usual meaning, such as copying selected text.
-      if (!command || !command[0]) return
+      if (!enabled) return
       e.preventDefault()
-      command[1]()
+      run()
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)

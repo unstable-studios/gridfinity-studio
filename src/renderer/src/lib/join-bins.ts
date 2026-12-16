@@ -52,8 +52,6 @@ export type JoinPlan =
     }
   /** A bin that isn't selected is in the box. `blocker` is its name, or "Another bin". */
   | { kind: 'blocked'; blocker: string }
-  /** Every bin is hollow, so the joined bin would be, with shapes inside it. */
-  | { kind: 'hollow' }
 
 /** Settings that are not asked about: the size comes from the box, the height is the tallest. */
 const SIZE_KEYS = new Set(['widthUnits', 'depthUnits', 'heightUnits'])
@@ -148,8 +146,6 @@ export function planJoin(
     return { kind: 'blocked', blocker: storedName(blocker?.metadata) ?? 'Another bin' }
   }
   const held = contents(engine, bins, box)
-  // Hollow bins hold no pockets, so this is a project from before Hollow kept them out.
-  if (bins.every(isHollowBin) && held.some((item) => !item.loose)) return { kind: 'hollow' }
   const holdsShapes = held.length > 0
 
   return {

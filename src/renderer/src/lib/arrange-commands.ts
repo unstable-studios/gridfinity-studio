@@ -26,6 +26,7 @@ import type { AlignMode, DistributeAxis, ShapeMove } from '@/layout-engine/arran
 import { arrangeTarget } from '@/layout-engine/arrange-target'
 import type { ArrangeTarget } from '@/layout-engine/arrange-target'
 import { layoutKey } from './canvas-keys'
+import type { KeyPress } from './canvas-keys'
 
 export type ArrangeAction =
   { type: 'align'; mode: AlignMode } | { type: 'distribute'; axis: DistributeAxis }
@@ -200,10 +201,7 @@ export function runArrangeCommand(
  * The command a key press asks for: the platform's command key, Shift and a command's key, as
  * the keyboard layout names it (see `layoutKey`).
  */
-export function commandForKey(
-  commands: ArrangeCommand[],
-  e: Pick<KeyboardEvent, 'key' | 'code' | 'metaKey' | 'ctrlKey' | 'shiftKey' | 'altKey'>
-): ArrangeCommand | undefined {
+export function commandForKey(commands: ArrangeCommand[], e: KeyPress): ArrangeCommand | undefined {
   if (!(e.metaKey || e.ctrlKey) || !e.shiftKey || e.altKey) return undefined
   const key = layoutKey(e)
   return commands.find((c) => c.key === key)

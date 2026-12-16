@@ -143,7 +143,7 @@ function refusesDrawnShape(engine: LayoutEngine, aabb: ShapeAABB): boolean {
   const center = boxCenter(aabb)
   const bin = findContainingBinGroup(engine.getAllGroups(), center.x, center.y)
   if (!bin || canHoldPockets(bin)) return false
-  notifyPocketsRefused(storedName(bin.metadata) ?? 'the bin')
+  notifyPocketsRefused(storedName(bin.metadata) ?? 'the bin', false)
   return true
 }
 

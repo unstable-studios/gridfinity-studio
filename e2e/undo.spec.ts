@@ -301,6 +301,11 @@ test('canvas keys leave the layout alone while a menu is open', async () => {
   await app.drag({ x: 820, y: 180 }, { x: 880, y: 230 })
   await app.selectTool('Rectangle')
   await app.drag({ x: 820, y: 280 }, { x: 880, y: 330 })
+  // A third, undone, so that redo in the menu would have something to bring back.
+  await app.selectTool('Rectangle')
+  await app.drag({ x: 820, y: 380 }, { x: 880, y: 430 })
+  await app.expectShapeCount(3)
+  await app.menu('Edit', /^Undo/)
   await app.expectShapeCount(2)
   await rectangle.click()
   const saved = await app.save(file)

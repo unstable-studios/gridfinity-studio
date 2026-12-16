@@ -22,7 +22,9 @@ export function menuIsOpen(): boolean {
 /**
  * Whether a key press can act on the canvas. Not one typed in a text field, which keeps its own
  * undo and Backspace, and not one pressed while a dialog, alert, popover, menu or select list is
- * open: its keys are its own.
+ * open: its keys are its own. A key that closes the menu or dialog, such as Esc or Enter on a
+ * select list's option, reaches window listeners after the layer has closed, so this lets it
+ * through: a listener must also check `e.defaultPrevented`.
  */
 export function reachesCanvas(e: KeyboardEvent): boolean {
   return !isTyping(e.target) && document.querySelector(OPEN_LAYER) === null
@@ -39,4 +41,19 @@ export function layoutKey(e: Pick<KeyboardEvent, 'key' | 'code'>): string {
     return e.code.slice(3).toLowerCase()
   }
   return key
+}
+
+/** A key press, as the shortcut checks read it. */
+export type KeyPress = Pick<
+  KeyboardEvent,
+  'key' | 'code' | 'metaKey' | 'ctrlKey' | 'shiftKey' | 'altKey'
+>
+
+/**
+ * The key pressed with the platform's command key alone, without Shift or Alt, as the layout
+ * names it (see `layoutKey`). Null for any other press.
+ */
+export function commandKey(e: KeyPress): string | null {
+  if (!(e.metaKey || e.ctrlKey) || e.shiftKey || e.altKey) return null
+  return layoutKey(e)
 }

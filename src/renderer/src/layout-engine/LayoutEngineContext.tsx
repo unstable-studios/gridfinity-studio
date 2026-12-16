@@ -101,11 +101,11 @@ export function LayoutEngineProvider({
     })
   }, [resolvedTheme, engine])
 
-  // Whatever kept shapes out of a bin, the notice is the same.
+  // Shapes kept out of a bin: the notice says whether they were not moved or not added.
   useEffect(() => {
     if (!engine) return
-    return engine.on('shapesRefused', ({ groupId }) => {
-      notifyPocketsRefused(storedName(engine.getGroup(groupId)?.metadata) ?? 'the bin')
+    return engine.on('shapesRefused', ({ groupId, moved }) => {
+      notifyPocketsRefused(storedName(engine.getGroup(groupId)?.metadata) ?? 'the bin', moved)
     })
   }, [engine])
 
