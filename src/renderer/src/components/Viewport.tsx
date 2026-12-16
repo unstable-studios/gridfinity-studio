@@ -37,10 +37,14 @@ function LayoutViewport(): React.JSX.Element {
   // Mark bins that do not fit the print bed
   useBedMarks(engine, project?.gridfinity, tick)
 
-  // Delete key for selected shapes
+  // Delete key for selected shapes, Escape to step out of a pattern
   useEffect(() => {
     const handler = (e: KeyboardEvent): void => {
       if (!engine || !reachesCanvas(e)) return
+      if (e.key === 'Escape' && !e.defaultPrevented) {
+        if (engine.stepOut()) e.preventDefault()
+        return
+      }
       if (e.key === 'Delete' || e.key === 'Backspace') {
         e.preventDefault()
         removeItems(engine, engine.getSelectedIds())

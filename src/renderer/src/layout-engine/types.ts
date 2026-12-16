@@ -235,4 +235,9 @@ export type EngineEventMap = {
    */
   shapesRefused: { groupId: string; shapeIds: string[]; moved: boolean }
   viewportChanged: { panX: number; panY: number; zoom: number }
+  /**
+   * Patterns were added, changed or removed, the ones around a removed pattern or a removed
+   * source included. Recorded for undo and saved with the project.
+   */
+  patternsChanged: { ids: string[] }
 }
