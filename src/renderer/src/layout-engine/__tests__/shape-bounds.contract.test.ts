@@ -153,15 +153,27 @@ describe('arranging a turned circle', () => {
     container.remove()
   })
 
-  /** Where the circle ends up after `arrange`, with it turned by `rotation`. */
-  function arranged(rotation: number, arrange: (ids: string[]) => void): { x: number; y: number } {
+  type Places = Record<string, { x: number; y: number }>
+
+  /**
+   * Where the shapes end up after `arrange`, with the circle `c` turned by `rotation`. The
+   * rectangle `d` sits between it and `b`, so where it goes depends on the circle's box too.
+   */
+  function arranged(rotation: number, arrange: (ids: string[]) => void): Places {
     for (const s of engine.getAllShapes()) engine.removeShape(s.id)
     engine.addShape(rect('a', 40, 60, 20, 30))
     engine.addShape(circle('c', 110, 140, rotation))
+    engine.addShape(rect('d', 160, 170, 10, 10))
     engine.addShape(rect('b', 220, 200, 30, 20))
-    arrange(['a', 'c', 'b'])
-    const c = engine.getShape('c')!
-    return { x: c.x, y: c.y }
+    arrange(['a', 'c', 'd', 'b'])
+    return Object.fromEntries(engine.getAllShapes().map((s) => [s.id, { x: s.x, y: s.y }]))
+  }
+
+  function expectSamePlaces(turned: Places, plain: Places): void {
+    for (const id of ['a', 'c', 'd', 'b']) {
+      expect(turned[id].x).toBeCloseTo(plain[id].x, 6)
+      expect(turned[id].y).toBeCloseTo(plain[id].y, 6)
+    }
   }
 
   function align(mode: AlignMode) {
@@ -173,10 +185,7 @@ describe('arranging a turned circle', () => {
 
   for (const mode of ['left', 'right', 'top', 'bottom'] as const) {
     it(`aligns its ${mode} edge as if it were not turned`, () => {
-      const plain = arranged(0, align(mode))
-      const turned = arranged(45, align(mode))
-      expect(turned.x).toBeCloseTo(plain.x, 6)
-      expect(turned.y).toBeCloseTo(plain.y, 6)
+      expectSamePlaces(arranged(45, align(mode)), arranged(0, align(mode)))
     })
   }
 
@@ -189,11 +198,9 @@ describe('arranging a turned circle', () => {
       ])
     }
     const plain = arranged(0, distribute)
-    const turned = arranged(45, distribute)
-    // It moves, so a wrong box would put it somewhere else.
-    expect(plain.x).not.toBeCloseTo(110, 3)
-    expect(turned.x).toBeCloseTo(plain.x, 6)
-    expect(turned.y).toBeCloseTo(plain.y, 6)
+    // The rectangle after the circle moves, so a wrong box for the circle would show.
+    expect(plain.d.x).not.toBeCloseTo(160, 3)
+    expectSamePlaces(arranged(45, distribute), plain)
   })
 
   it('shows the same reference points as when it is not turned', () => {
