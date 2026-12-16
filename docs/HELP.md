@@ -14,7 +14,7 @@ Open **Add bin** in the sidebar and pick a size, or choose the **Bin** tool and 
 
 Select a bin and its properties open at the right of the canvas, to change its width, depth and height, or to turn the stacking lip off. A bin grows to the right and upward. If another bin is in the way, it grows the other way or moves to the nearest place its new size fits, and says so. With no room nearby it stays as it is, and the notice names the bin in the way.
 
-Turn on **Hollow** for a bin that is only walls and a floor, empty inside. The wall is the standard 0.95 mm and the floor 1 mm. The stacking lip and base stay as they are. Magnet or screw holes deeper than the base keep the 1 mm floor over them. With 6 mm deep screw holes, the floor is 7 mm from the bottom instead of 5.95 mm. A bin 1 unit tall with 6 mm deep screw holes has no room above that floor, so it stays solid. A hollow bin has no pockets. Hollow can't be turned on while the bin has any. A shape drawn, pasted, dropped, moved, turned or resized so its center is in a hollow bin is refused with a notice. A shape drawn only partly over a hollow bin goes in the other bin it covers, or in none. A loose shape already over a hollow bin moves freely. One copied with the hollow bin it lies on is pasted on the copy, still loose. Resizing a hollow bin over loose shapes leaves them out, with a notice. Turn Hollow off to add pockets to it.
+Turn on **Hollow** for a bin that is only walls and a floor, empty inside. The wall is the standard 0.95 mm and the floor 1 mm. The stacking lip and base stay as they are. Magnet or screw holes deeper than the base keep the 1 mm floor over them. With 6 mm deep screw holes, the floor is 7 mm from the bottom instead of 5.95 mm. A bin 1 unit tall with 6 mm deep screw holes has no room above that floor, so Hollow can't be turned on for it until it is taller. A hollow bin has no pockets. Hollow can't be turned on while the bin has any. A shape drawn, pasted, dropped, moved, turned or resized so its center is in a hollow bin is refused with a notice. A shape drawn only partly over a hollow bin goes in the other bin it covers, or in none. A loose shape already over a hollow bin moves freely. One copied with the hollow bin it lies on is pasted on the copy, still loose. Resizing a hollow bin over loose shapes leaves them out, with a notice. Turn Hollow off to add pockets to it. A hollow bin can have [dividers](#add-dividers) instead; Hollow can't be turned off while it has any.
 
 ## Draw pockets
 
@@ -33,6 +33,28 @@ Select a pocket to set its depth, size and position in its properties. A pocket 
 - **X** and **Y** are in mm from the lower left, Y up: from the canvas origin, or with **Relative to** set to **Bin**, from the bin's lower-left corner.
 - The grid of nine points beside X and Y picks which point of the pocket they are: a corner, the middle of a side, or the center. For a turned pocket it is a point of the box around it. Type an X or Y and that point moves there. The choice applies to every pocket until you change it.
 
+## Add dividers
+
+A divider is a straight wall across a hollow bin, from the floor to the top of the bin's walls, below the stacking lip. Make a bin hollow first: the **Divider** tool is grayed out until there is a hollow bin.
+
+Choose **Divider** and drag across a hollow bin, from one end of the divider to the other. It goes in the hollow bin you start in, or in the selected hollow bin if you start outside one.
+
+- Each end snaps to the inside of the walls, and to the ends and middle line of other dividers in the bin, when it is near them. Ends stay inside the walls. A divider that ends on a thinner one stops at its far side.
+- **Shift** keeps the divider at a multiple of 45°.
+- **Ctrl** (Command on a Mac) snaps the ends to 1 mm.
+- **Esc** cancels the divider being drawn.
+
+Drag a divider to move it within its bin; it snaps the same way and stops at the walls. Drag one of the handles on its ends to make it longer or shorter, or the handle off its side to turn it. A divider made longer than the bin is cut back at the walls. To move one to another hollow bin, cut and paste it there, or right-click it and choose **Move to bin**.
+
+Select a divider to set it in its properties:
+
+- **L** is its length in mm, from end to end. Its ends are rounded, and an end against a wall is joined to it.
+- **∠** is its angle in degrees, counterclockwise from the X axis, from 0 to 180.
+- **T** is its thickness in mm. It starts at the wall's 0.95 mm, and can be from 0.8 mm, the thinnest a printer reliably makes, to 10 mm.
+- **X** and **Y** are its position, as for a pocket: with the center picked in the grid of nine points, its center; otherwise that point of the box around it, rounded ends included.
+
+Preview and the exported file have the dividers joined to the floor and the walls. Each move, resize, turn, copy, paste and delete is one step for **Edit > Undo**. A bin made smaller cuts its dividers back at its new walls, and removes any left outside them.
+
 ## Select and arrange
 
 - Click to select, and drag to move. Where shapes overlap, a click selects the smallest one under the pointer.
@@ -46,12 +68,13 @@ Select a pocket to set its depth, size and position in its properties. A pocket 
 - Select a bin to arrange its pockets: center them together, or space them evenly across the bin. Spacing keeps them clear of the wall and, if the bin has one, the stacking lip, with equal gaps between them and to the margin the walls need.
 - **Arrange in rows**, in the Arrange section of a selected bin's properties, or **Arrange > Arrange pockets in rows**, packs its pockets into rows inside that margin, with equal gaps between pockets, between rows and at the ends. Pockets stay at least a wall apart, plus their clearance; when space is tight they keep that gap and the margin takes what is left. With **Allow rotation**, a pocket may turn a quarter turn to fit. Pockets with no room are left where they are, where they may overlap the others, and a notice names them. **Edit > Undo** puts every pocket back in one step.
 - Arrange shortcuts are **Ctrl+Shift** (Command+Shift on a Mac) with an arrow key to align to an edge, **H** or **V** to align centers, and **D** or **E** to distribute horizontally or vertically.
-- Select two or more bins and choose **Arrange > Join bins** (**Ctrl+J**, or Command+J on a Mac), **Join bins** in the properties or in the right-click menu to make them one bin. The joined bin covers the box around them, gaps and corners included, and its pockets stay where they are. A loose shape whose center is inside it becomes one of its pockets. It is as tall as the tallest of them. Where they differ in anything else, such as the stacking lip or the name, you choose which to keep. A joined bin with pockets is solid, so Hollow is only offered when it would have none. When every bin is hollow, the joined bin is hollow too, and a loose shape inside it stays loose. A bin in the way that isn't selected stops the join: move it, or select it too. **Edit > Undo** puts the bins back in one step.
+- Select two or more bins and choose **Arrange > Join bins** (**Ctrl+J**, or Command+J on a Mac), **Join bins** in the properties or in the right-click menu to make them one bin. The joined bin covers the box around them, gaps and corners included, and its pockets stay where they are. A loose shape whose center is inside it becomes one of its pockets. It is as tall as the tallest of them. Where they differ in anything else, such as the stacking lip or the name, you choose which to keep. A joined bin with pockets is solid, so Hollow is only offered when it would have none. A joined bin with dividers is hollow. Bins with dividers can't be joined with bins with pockets: remove one or the other first. When every bin is hollow, the joined bin is hollow too, and a loose shape inside it stays loose. A bin in the way that isn't selected stops the join: move it, or select it too. **Edit > Undo** puts the bins back in one step.
 - **Arrange > Auto-arrange bins…** packs bins side by side on the grid, from the lower left of where they are. It packs the selected bins, or every bin when none is selected; other bins stay where they are, and the packed ones go around them. Pack into the smallest area, the print bed chosen in Preferences, or a drawer whose width and depth you type in mm. The bed and drawer allow for the project's tolerance. With **Allow rotation**, a bin may rotate a quarter turn to fit, and its pockets rotate with it. A bin with a pattern of pockets is never rotated. Bins with no room are left where they are, and a notice names them. **Edit > Undo** puts every bin back in one step.
 - Right-click a bin or pocket for cut, copy, paste, rename and delete. The menu has more, depending on what is under the pointer:
   - A bin: arrange its pockets, turn its stacking lip on or off, add an empty bin beside it, add or remove a column or a row, make it taller or shorter, or go to Preview to export it on its own.
   - Two or more bins: join them into one.
   - Pockets: align and distribute them, set how deep they are cut, move them to another bin that isn't hollow, or take them out of their bin.
+  - Dividers: move them to another hollow bin.
   - Shapes in no bin: put them in bins. Shapes share a bin when the boxes around them are less than a grid unit apart, measured across or down, whichever is further. Each bin is the fewest grid units that keeps its shapes clear of the wall, and shapes whose bins would overlap share one bin. A bin that has room where its shapes are stays there and also takes in other loose shapes inside it. A bin that would land on another bin moves, with its shapes, to the nearest place clear of other bins and loose shapes.
   - Empty canvas: add a bin there, paste what was copied there, or reset the view.
 - Scroll to zoom, and drag with the middle button to pan.
@@ -101,7 +124,7 @@ Tolerance, unit height, and magnet and screw holes are set per project in **Edit
 
 Choose your printer in **Edit > Preferences…**, under **Printer**, or choose **Custom** and enter the bed's width and depth. A bin too large for the bed at any angle is outlined in amber on the canvas and marked with ⚠ in the bin list. Preview names it when it is checked for export. It can still be made and exported.
 
-To print one anyway, select it and click **Split into … pieces that fit** under its settings. The bin is cut along grid lines into the fewest pieces that each fit on the bed, as even in size as can be. The pieces sit where the bin was and keep its settings and pockets. A pocket that crosses a cut is cut with it, each part going to its piece, and is open where the pieces meet. Those parts are marked as leaving a thin wall. Put the pieces side by side and the pocket is whole again. **Edit > Undo** puts the bin back in one step.
+To print one anyway, select it and click **Split into … pieces that fit** under its settings. The bin is cut along grid lines into the fewest pieces that each fit on the bed, as even in size as can be. The pieces sit where the bin was and keep its settings and pockets. A pocket that crosses a cut is cut with it, each part going to its piece, and is open where the pieces meet. Those parts are marked as leaving a thin wall. Put the pieces side by side and the pocket is whole again. A divider that crosses a cut is cut there too, into one divider in each piece. **Edit > Undo** puts the bin back in one step.
 
 The bed is kept on this computer, for every project.
 

@@ -1,6 +1,6 @@
 # Project file format
 
-A Gridfinity Studio project is one JSON file with the `.gfstudio` extension. This describes schema version `0.7.0`.
+A Gridfinity Studio project is one JSON file with the `.gfstudio` extension. This describes schema version `0.8.0`.
 
 The types in [`src/shared/types/project.ts`](../src/shared/types/project.ts) are the source of truth. If this document and the types disagree, the types are right.
 
@@ -8,7 +8,7 @@ The types in [`src/shared/types/project.ts`](../src/shared/types/project.ts) are
 
 ```typescript
 interface ProjectData {
-  schemaVersion: string // "0.7.0"
+  schemaVersion: string // "0.8.0"
   settings: GlobalSettings
   gridfinity: GridfinityConfig
   layoutSnapshot: LayoutSnapshotData
@@ -78,24 +78,24 @@ Each group is a bin.
 
 Bin `metadata`:
 
-| Field                      | Type    | Notes                                                          |
-| -------------------------- | ------- | -------------------------------------------------------------- |
-| `widthUnits`, `depthUnits` | number  | Size in grid squares.                                          |
-| `heightUnits`              | number  | Height in height units. New bins get 3.                        |
-| `hasLip`                   | boolean | Whether the bin has a stacking lip.                            |
-| `hollow`                   | boolean | Optional. Walls and floor only, no pockets. Absent: solid.     |
-| `name`                     | string  | Optional. Shown in the sidebar and used for export file names. |
+| Field                      | Type    | Notes                                                                            |
+| -------------------------- | ------- | -------------------------------------------------------------------------------- |
+| `widthUnits`, `depthUnits` | number  | Size in grid squares.                                                            |
+| `heightUnits`              | number  | Height in height units. New bins get 3.                                          |
+| `hasLip`                   | boolean | Whether the bin has a stacking lip.                                              |
+| `hollow`                   | boolean | Optional. Walls and floor only, no pockets; it can hold dividers. Absent: solid. |
+| `name`                     | string  | Optional. Shown in the sidebar and used for export file names.                   |
 
 ### Shapes
 
-A shape in a bin is a pocket cut into it. A shape in no bin is only a drawing.
+A shape in a bin is a pocket cut into it, or, in a hollow bin, a divider added to it. A shape in no bin is only a drawing. A divider is always in a hollow bin.
 
 Fields every shape has:
 
 | Field                           | Type                   | Notes                                                                                                                                                          |
 | ------------------------------- | ---------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `id`                            | string                 | Unique.                                                                                                                                                        |
-| `type`                          | string                 | `"rect"`, `"circle"`, `"polygon"`, `"svgPath"` or `"meshImport"`.                                                                                              |
+| `type`                          | string                 | `"rect"`, `"circle"`, `"polygon"`, `"svgPath"`, `"meshImport"` or `"divider"`.                                                                                 |
 | `x`, `y`                        | number                 | The shape's center, or for an `svgPath` the path's origin. For a shape in a bin, measured **from the center of the bin**. Otherwise, a position on the canvas. |
 | `rotation`                      | number                 | Degrees, clockwise as seen on screen, about the shape's center.                                                                                                |
 | `groupId`                       | string or null         | The bin the shape is in, or null. A bin's `childIds` follows from it.                                                                                          |
@@ -112,6 +112,9 @@ Fields by type:
 | `polygon`    | `points`                                                 | `{ x, y }` pairs. The shape's `x`, `y` is the center of the box around the points. The points do not have to be centered on it. |
 | `svgPath`    | `pathData`, optional `viewBox`, `scaleX`, `scaleY`       | Not cut into bins yet.                                                                                                          |
 | `meshImport` | `meshRef`, optional `silhouettePath`, `scaleX`, `scaleY` | Not cut into bins yet.                                                                                                          |
+| `divider`    | `length`, `thickness`                                    | A wall in a hollow bin. See below.                                                                                              |
+
+A divider is stored as its line. `x`, `y` is the middle of the line, from the center of its bin; `rotation` is its angle; `length` runs from end to end of the line, in mm; and `thickness` is across, in mm, from 0.8 to 10. Each end is rounded, half the thickness past the end of the line. It is added to the bin from the floor to the top of the bin's walls, and cut off halfway into the outer wall. An end snapped to another divider is on that divider's center line; a divider that ends on a thinner one is cut off at the thinner one's far face.
 
 Shape `metadata`:
 
@@ -168,7 +171,7 @@ A 2×1 bin with one rectangular pocket in the middle of its left half.
 
 ```json
 {
-  "schemaVersion": "0.7.0",
+  "schemaVersion": "0.8.0",
   "settings": {
     "name": "Workbench drawer",
     "description": "",
@@ -249,10 +252,18 @@ The bin's lower-left corner is at (0, 0), so it covers x from 0 to 84 and y from
 - A bin's `hollow`, if it is there, is `true` or `false`.
 - A pattern's `sourceId` is an id, `groupId` an id or null, `itemGroupId` an id, null or absent. It has at least one axis, each with a direction, a whole `count` of 1 or more, and spacing the app writes: no value below 0, a center pitch and every offset after the first above 0. The first array value must be a number; its sign is not checked.
 - Patterns stay within the nesting limits: no source chain more than 4 patterns deep, no outermost pattern holding more than 10,000 copies, and no more than 50,000 pockets in the layout, every copy counted.
+- A divider's `length` and `thickness` are numbers.
 
 A file that fails is not opened. The notice gives the first problem found, and the console has the rest. A file whose only problem is a nesting limit is called over the limits, not damaged.
 
-Apart from the nesting limits, bins, shapes and patterns are not checked against each other. When a file is opened they are put back in step: a shape whose `groupId` names no bin is in no bin, each bin's `childIds` is rebuilt from its shapes, patterns are repaired as [Patterns](#patterns) describes, and a hollow bin with shapes in it is made solid, so its pockets are kept.
+Apart from the nesting limits, bins, shapes and patterns are not checked against each other. When a file is opened they are put back in step:
+
+- A shape whose `groupId` names no bin is in no bin, and each bin's `childIds` is rebuilt from its shapes.
+- Patterns are repaired as [Patterns](#patterns) describes.
+- A hollow bin with pockets in it is made solid, so its pockets are kept. A solid bin holding only dividers is made hollow, so its dividers are kept.
+- A divider in no bin, or in a bin with pockets, is removed.
+- A divider that reaches past its bin's edge is cut back to it, keeping its angle, and one with less than 2 mm inside the bin is removed.
+- A divider's thickness is brought into 0.8 to 10 mm, and a negative length is made positive by turning the divider half a turn, so it is the same line.
 
 ## Other versions
 
@@ -265,7 +276,7 @@ A file's `schemaVersion` decides what happens when it is opened.
 | Older than `0.5.0`     | Not opened. The notice says it was made with an early version                                                                      |
 | Newer than the app     | Not opened. The notice says to update the app                                                                                      |
 
-`0.5.0` is the first format with a `layoutSnapshot`. Earlier ones kept bins and entities in their own lists. `0.6.0` added `hollow` to bin `metadata`; a `0.5.0` bin has none and opens solid, as it was. `0.7.0` adds `patterns`; an older file opens with none.
+`0.5.0` is the first format with a `layoutSnapshot`. Earlier ones kept bins and entities in their own lists. `0.6.0` added `hollow` to bin `metadata`; a `0.5.0` bin has none and opens solid, as it was. `0.7.0` adds `patterns`; an older file opens with none. `0.8.0` adds dividers, shapes of type `divider` in hollow bins; a `0.7.0` file has none and opens as it was.
 
 ### Changing the format
 
