@@ -5,7 +5,9 @@
  *   valid project) or on save (the project in memory is inconsistent).
  * - `too-new`: the project file was written by a later version of the app.
  * - `too-old`: the project file is from before the oldest format the app reads.
- * - `over-limits`: the project file is sound, but its patterns hold more than the app allows.
+ * - `over-limits`: a sound project file whose patterns pass a limit:
+ *   nested more than 4 deep, more than 10,000 copies in one pattern, or more than 50,000
+ *   pockets in the layout.
  */
 export type FailureReason = 'cancelled' | 'invalid' | 'too-new' | 'too-old' | 'over-limits'
 
