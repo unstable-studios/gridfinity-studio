@@ -186,8 +186,9 @@ test('a hollow bin has no pockets and exports as walls and a floor', async ({}, 
     const path = join(app.dir, `${name}.${format.toLowerCase()}`)
     await app.stubSaveDialog(path)
     await app.exportAs(format)
+    const mesh = await (format === 'STL' ? stlTriangles(path) : threeMfTriangles(path))
     expect(await app.lastSaveDialogDefault()).toBe(`${name}.${format.toLowerCase()}`)
-    return format === 'STL' ? stlTriangles(path) : threeMfTriangles(path)
+    return mesh
   }
   await page.getByRole('checkbox', { name: 'Export Bin 2' }).click()
   const hollowMesh = await exportOne('Bin 1')
@@ -239,6 +240,7 @@ test('a hollow bin resized over a loose shape leaves it out, and copies with it'
   const screenUnit = toScreen({ x: unit, y: 0 }).x - toScreen({ x: 0, y: 0 }).x
 
   // A loose shape half a unit to the right of the bin.
+  await app.selectTool('Rectangle')
   await app.drag(
     toScreen({ x: start.x + start.width + unit * 0.3, y: midY - start.height * 0.2 }),
     toScreen({ x: start.x + start.width + unit * 0.7, y: midY + start.height * 0.2 })
