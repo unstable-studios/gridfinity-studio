@@ -2,7 +2,7 @@
  * @vitest-environment jsdom
  */
 import { afterEach, describe, expect, it } from 'vitest'
-import { reachesCanvas } from '../canvas-keys'
+import { layoutKey, reachesCanvas } from '../canvas-keys'
 
 const press = (target: HTMLElement): KeyboardEvent => {
   const event = new KeyboardEvent('keydown', { key: 'Delete' })
@@ -44,5 +44,23 @@ describe('reachesCanvas', () => {
     alert.setAttribute('role', 'alertdialog')
     alert.dataset.state = 'open'
     expect(reachesCanvas(press(alert.appendChild(document.createElement('button'))))).toBe(false)
+  })
+})
+
+describe('layoutKey', () => {
+  it('names a letter by what the layout types, not where the key is', () => {
+    // On Dvorak, J is typed by the key where QWERTY has C.
+    expect(layoutKey({ key: 'j', code: 'KeyC' })).toBe('j')
+    expect(layoutKey({ key: 'c', code: 'KeyI' })).toBe('c')
+    expect(layoutKey({ key: 'J', code: 'KeyJ' })).toBe('j')
+  })
+
+  it('uses the key’s place on a layout without Latin letters', () => {
+    expect(layoutKey({ key: 'о', code: 'KeyJ' })).toBe('j')
+  })
+
+  it('leaves keys that are not letters alone', () => {
+    expect(layoutKey({ key: 'ArrowLeft', code: 'ArrowLeft' })).toBe('ArrowLeft')
+    expect(layoutKey({ key: '1', code: 'Digit1' })).toBe('1')
   })
 })

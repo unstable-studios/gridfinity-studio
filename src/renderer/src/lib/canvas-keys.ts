@@ -14,3 +14,16 @@ const OPEN_DIALOG = '[role="dialog"][data-state="open"], [role="alertdialog"][da
 export function reachesCanvas(e: KeyboardEvent): boolean {
   return !isTyping(e.target) && document.querySelector(OPEN_DIALOG) === null
 }
+
+/**
+ * The key a press names, lowercased. Letters are the character the layout types, so a shortcut
+ * follows the keyboard layout. On a layout without Latin letters, the key in that place on a US
+ * layout is used.
+ */
+export function layoutKey(e: Pick<KeyboardEvent, 'key' | 'code'>): string {
+  const key = e.key.length === 1 ? e.key.toLowerCase() : e.key
+  if (/^\p{L}$/u.test(key) && !/^[a-z]$/.test(key) && /^Key[A-Z]$/.test(e.code)) {
+    return e.code.slice(3).toLowerCase()
+  }
+  return key
+}

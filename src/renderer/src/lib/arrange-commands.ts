@@ -25,6 +25,7 @@ import {
 import type { AlignMode, DistributeAxis, ShapeMove } from '@/layout-engine/arrange'
 import { arrangeTarget } from '@/layout-engine/arrange-target'
 import type { ArrangeTarget } from '@/layout-engine/arrange-target'
+import { layoutKey } from './canvas-keys'
 
 export type ArrangeAction =
   { type: 'align'; mode: AlignMode } | { type: 'distribute'; axis: DistributeAxis }
@@ -196,18 +197,14 @@ export function runArrangeCommand(
 }
 
 /**
- * The command a key press asks for: the platform's command key, Shift and a command's key.
- * Letters are matched by the character the layout types, so they follow the keyboard layout.
- * On a layout without Latin letters, the key in that place on a US layout is used.
+ * The command a key press asks for: the platform's command key, Shift and a command's key, as
+ * the keyboard layout names it (see `layoutKey`).
  */
 export function commandForKey(
   commands: ArrangeCommand[],
   e: Pick<KeyboardEvent, 'key' | 'code' | 'metaKey' | 'ctrlKey' | 'shiftKey' | 'altKey'>
 ): ArrangeCommand | undefined {
   if (!(e.metaKey || e.ctrlKey) || !e.shiftKey || e.altKey) return undefined
-  let key = e.key.length === 1 ? e.key.toLowerCase() : e.key
-  if (/^\p{L}$/u.test(key) && !/^[a-z]$/.test(key) && /^Key[A-Z]$/.test(e.code)) {
-    key = e.code.slice(3).toLowerCase()
-  }
+  const key = layoutKey(e)
   return commands.find((c) => c.key === key)
 }

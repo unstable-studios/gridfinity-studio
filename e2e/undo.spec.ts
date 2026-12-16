@@ -269,9 +269,10 @@ test('a polygon being drawn is left alone while a dialog is open', async () => {
   await expect(dialog).toHaveCount(0)
   await app.expectShapeCount(0)
 
-  // Esc closes the dialog and doesn't throw the points away.
+  // Esc closes the dialog and doesn't throw the points away, with the keyboard on its button.
   await app.menu('File', /^New project/)
   await expect(dialog).toBeVisible()
+  await dialog.getByRole('button', { name: 'Cancel' }).focus()
   await page.keyboard.press('Escape')
   await expect(dialog).toHaveCount(0)
   await app.expectShapeCount(0)
