@@ -6,7 +6,6 @@ import type { CSGBinParams, CSGMesh } from '../bin-csg-builder'
 import {
   BASE_PROFILE_HEIGHT,
   FLOOR_THICKNESS,
-  LIP_HEIGHT,
   LIP_INSET,
   OUTER_CORNER_RADIUS,
   WALL_THICKNESS
@@ -101,14 +100,30 @@ function upwardAreaAt(mesh: CSGMesh, z: number): number {
   return area
 }
 
-/** The area of the surface wholly above height z, in mm². */
-function areaAbove(mesh: CSGMesh, z: number): number {
-  let area = 0
-  for (const [a, b, c] of triangles(mesh)) {
-    if ([a, b, c].some((corner) => corner[2] < z)) continue
-    area += Math.hypot(...cross(a, b, c)) / 2
+interface Solid {
+  trimByPlane(normal: Corner, offset: number): Solid
+  volume(): number
+}
+
+/** The volume of the solid above height z, cut there with Manifold. */
+function volumeAbove(mesh: CSGMesh, z: number): number {
+  const M = manifold as {
+    Mesh: new (options: {
+      numProp: number
+      vertProperties: Float32Array
+      triVerts: Uint32Array
+    }) => unknown
+    Manifold: new (mesh: unknown) => Solid
   }
-  return area
+  // The mesh repeats a corner for each crease; the solid has one vertex per corner.
+  const count = Math.max(...mesh.solidVertices) + 1
+  const vertProperties = new Float32Array(count * 3)
+  mesh.solidVertices.forEach((solid, at) => {
+    vertProperties.set(mesh.positions.subarray(at * 3, at * 3 + 3), solid * 3)
+  })
+  const triVerts = mesh.indices.map((at) => mesh.solidVertices[at])
+  const solid = new M.Manifold(new M.Mesh({ numProp: 3, vertProperties, triVerts }))
+  return solid.trimByPlane([0, 0, 1], z).volume()
 }
 
 /** Edges of the solid not used exactly once in each direction. A closed solid has none. */
@@ -167,10 +182,10 @@ describe('a hollow bin', () => {
     const support = LIP_INSET - WALL_THICKNESS
     expect(removed).toBeGreaterThan(inner * (top - support - FLOOR_Z) * 0.99)
     expect(removed).toBeLessThan(inner * (top - FLOOR_Z))
-    // The lip, from just over the cut into its groove, is the solid bin's.
-    const overCut = top + LIP_HEIGHT / 10 + 0.1
-    expect(areaAbove(solid, overCut)).toBeGreaterThan(0)
-    expect(areaAbove(hollow, overCut) / areaAbove(solid, overCut)).toBeCloseTo(1, 3)
+    // Over the walls only the lip is left, the same as the solid bin's: the cut reaches into
+    // the lip's groove, but no further than the lip's inner face.
+    expect(volumeAbove(solid, top)).toBeGreaterThan(0)
+    expect(volumeAbove(hollow, top) / volumeAbove(solid, top)).toBeCloseTo(1, 3)
   })
 
   it('keeps the standard floor over screw holes that reach past the base', () => {
