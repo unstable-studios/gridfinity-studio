@@ -4,7 +4,8 @@ import { useEngineState, useLayoutEngine } from '@/layout-engine'
 import { canJoin, joinBins, planJoin } from '@/lib/join-bins'
 import type { JoinPlan } from '@/lib/join-bins'
 import { notifyJoinBlocked } from '@/lib/project-notices'
-import { layoutKey, reachesCanvas } from '@/lib/canvas-keys'
+import { commandKey, reachesCanvas } from '@/lib/canvas-keys'
+import type { KeyPress } from '@/lib/canvas-keys'
 import { useAppMode } from './useAppMode'
 
 type ReadyPlan = Extract<JoinPlan, { kind: 'join' }>
@@ -75,6 +76,11 @@ export function useJoinCommand(): { canJoin: boolean; join: (onJoined?: OnJoined
   return { canJoin: designing && canJoin(engine, selectedIds), join }
 }
 
+/** Whether a key press is the join shortcut: the platform's command key and `JOIN_KEY`. */
+export function isJoinKey(e: KeyPress): boolean {
+  return commandKey(e) === JOIN_KEY.key
+}
+
 /** The keyboard shortcut for joining bins. Mount this once. */
 export function useJoinShortcut(): void {
   const engine = useLayoutEngine()
@@ -85,9 +91,7 @@ export function useJoinShortcut(): void {
   useEffect(() => {
     if (!designing) return
     const onKey = (e: KeyboardEvent): void => {
-      if (!(e.metaKey || e.ctrlKey) || e.shiftKey || e.altKey || layoutKey(e) !== JOIN_KEY.key)
-        return
-      if (!reachesCanvas(e)) return
+      if (!isJoinKey(e) || !reachesCanvas(e)) return
       if (!canJoin(engine, engine.getSelectedIds())) return
       e.preventDefault()
       join()
