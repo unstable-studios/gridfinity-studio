@@ -66,8 +66,8 @@ bins sits on the canvas like a bin.
 
 ### User Story 1 - Pattern a pocket (P1)
 
-(Proposal) The person selects one pocket and chooses **Pattern** (toolbar, Edit menu, context
-menu). A dialog opens with the pattern's settings (Mike's answers call this "the dialog"):
+(Proposal) The person selects one pocket and chooses **Pattern** (Edit menu, context menu;
+the toolbar holds only the drawing tools). A dialog opens with the pattern's settings (Mike's answers call this "the dialog"):
 
 - **Count X** and **Count Y**: whole numbers, at least 1.
 - **Spacing X** and **Spacing Y**: in mm, along +X (right) and +Y (up) in the frame shown to the
