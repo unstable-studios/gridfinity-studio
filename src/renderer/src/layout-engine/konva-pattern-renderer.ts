@@ -2,6 +2,7 @@ import Konva from 'konva'
 import {
   outermostPatterns,
   patternLevels,
+  sourceChain,
   type ExpandOptions,
   type PatternLayout
 } from '../../../shared/patterns'
@@ -90,19 +91,20 @@ export class KonvaPatternRenderer {
     let remade = false
 
     for (const outer of outermostPatterns(layout)) {
-      const levels = patternLevels(outer, layout, options)
-      const rootId = levels[0]?.pattern.sourceId
-      const root = rootId === undefined ? undefined : shapes.get(rootId)
+      const chain = sourceChain(outer, layout)
+      const root = chain.root?.kind === 'shape' ? shapes.get(chain.root.id) : undefined
       const node = root && this.host.shapeNode(root.id)
       const parent = node?.getParent()
       if (!root || !node || !parent) continue
       wanted.add(outer.id)
 
-      // Everything that shapes a copy, apart from where the source is.
+      // Everything the copies are worked out from, apart from where the source is: the
+      // levels' own fields and the source's. The offsets follow from these, so they are only
+      // worked out when something changed.
       const look: Record<string, unknown> = { ...root }
       delete look.x
       delete look.y
-      const made = JSON.stringify([levels, look, parent._id, node.opacity()])
+      const made = JSON.stringify([chain.patterns, look, parent._id, node.opacity()])
       const existing = this.drawn.get(outer.id)
       if (existing && existing.made === made) {
         this.place(existing)
@@ -113,6 +115,7 @@ export class KonvaPatternRenderer {
         // A pattern given a new source lets its old one be seen again.
         if (existing.rootId !== root.id) this.host.shapeNode(existing.rootId)?.visible(true)
       }
+      const levels = patternLevels(outer, layout, options)
       const drawn = this.draw(levels, root.id, node, parent, made)
       this.drawn.set(outer.id, drawn)
       this.host.onCreate(drawn.group, outer.id)
