@@ -460,9 +460,9 @@ type PatternSpacing =
 ```
 
 - Instances are **not stored**. They are worked out from the source and the axes whenever the
-  layout changes (`expandPattern(pattern, layout) → instances`, recursive for a pattern
-  source), so a file cannot hold instances that disagree with their pattern, and editing the
-  source needs no fan-out.
+  layout changes (`expandPattern(pattern, layout, options) → instances`, recursive for a
+  pattern source; `options` give the base unit and a shape's extent for gaps), so a file cannot
+  hold instances that disagree with their pattern, and editing the source needs no fan-out.
 - `axes` with a direction vector, rather than fixed X/Y fields, lets arbitrary axes come later
   without another schema change.
 - Per-instance parameters (decision 10) have no field yet. One is added, with its own
@@ -524,8 +524,9 @@ type PatternSpacing =
 
 ### Engine
 
-Expansion is a pure module (`layout-engine/patterns.ts`) the engine and the bake loop both
-use, so the 2D view and the baked pockets come from the same instances. The `LayoutEngine`
+Expansion is a pure module (`src/shared/patterns.ts`, in `shared` so the validator can count
+copies too) the engine and the bake loop both use, so the 2D view and the baked pockets come
+from the same instances. The `LayoutEngine`
 interface gains pattern methods (`addPattern`, `updatePattern`, `removePattern`,
 `unlockPattern`, `getPatterns`) and selects patterns by id like bins. The Konva adapter draws
 instances as non-interactive copies of the source; a hit on one selects the outermost pattern,

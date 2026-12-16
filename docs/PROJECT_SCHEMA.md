@@ -125,14 +125,14 @@ Shape `metadata`:
 
 A pattern repeats one item, its **source**, along one or more axes. The source is a shape, a bin, or another pattern, which nests them. Only the source and the axes are stored: the copies are worked out from them each time ([`src/shared/patterns.ts`](../src/shared/patterns.ts)), so editing the source changes every copy. The source is stored where it would be without the pattern: a shape in its bin's `childIds`, a bin in `groups`, an inner pattern in `patterns`.
 
-| Field         | Type           | Notes                                                                                                                |
-| ------------- | -------------- | -------------------------------------------------------------------------------------------------------------------- |
-| `id`          | string         | Unique across bins, shapes and patterns.                                                                             |
-| `name`        | string         | Optional. Shown in the sidebar.                                                                                      |
-| `sourceId`    | string         | The item repeated: a shape, a bin or a pattern. No two patterns repeat the same item.                                |
-| `groupId`     | string or null | The bin the pattern is in: its root source's (the shape or bin at the end of the chain). Null for a pattern of bins. |
-| `itemGroupId` | string or null | Optional. The item group the pattern is in. A pattern's source is never in one: the pattern is the member.           |
-| `axes`        | object[]       | One per direction, each `direction`, `count` and `spacing`, below. Two axes make a grid.                             |
+| Field         | Type           | Notes                                                                                                                                   |
+| ------------- | -------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
+| `id`          | string         | Unique across bins, shapes and patterns.                                                                                                |
+| `name`        | string         | Optional. Shown in the sidebar.                                                                                                         |
+| `sourceId`    | string         | The item repeated: a shape, a bin or a pattern. No two patterns repeat the same item.                                                   |
+| `groupId`     | string or null | The bin the pattern is in: its root source's (the shape or bin at the end of the chain). Null for a pattern of bins or of loose shapes. |
+| `itemGroupId` | string or null | Optional. The item group the pattern is in. A pattern's source is never in one: the pattern is the member.                              |
+| `axes`        | object[]       | One per direction, each `direction`, `count` and `spacing`, below. Two axes make a grid.                                                |
 
 Each axis:
 
@@ -247,12 +247,12 @@ The bin's lower-left corner is at (0, 0), so it covers x from 0 to 84 and y from
 - Every bin, shape and pattern has an id, and no id is used twice across them.
 - Positions, sizes and rotations are numbers. A shape has a known `type` and the fields that type needs.
 - A bin's `hollow`, if it is there, is `true` or `false`.
-- A pattern's `sourceId` is an id, `groupId` an id or null, `itemGroupId` an id, null or absent. It has at least one axis, each with a direction, a whole `count` of 1 or more, and spacing the app writes: no value below 0, a center pitch and every offset after the first above 0. The first array value is not checked.
+- A pattern's `sourceId` is an id, `groupId` an id or null, `itemGroupId` an id, null or absent. It has at least one axis, each with a direction, a whole `count` of 1 or more, and spacing the app writes: no value below 0, a center pitch and every offset after the first above 0. The first array value must be a number; its sign is not checked.
 - Patterns stay within the nesting limits: no source chain more than 4 patterns deep, no outermost pattern holding more than 10,000 copies, and no more than 50,000 pockets in the layout, every copy counted.
 
 A file that fails is not opened. The notice gives the first problem found, and the console has the rest.
 
-Bins, shapes and patterns are not checked against each other. When a file is opened they are put back in step: a shape whose `groupId` names no bin is in no bin, each bin's `childIds` is rebuilt from its shapes, patterns are repaired as [Patterns](#patterns) describes, and a hollow bin with shapes in it is made solid, so its pockets are kept.
+Apart from the nesting limits, bins, shapes and patterns are not checked against each other. When a file is opened they are put back in step: a shape whose `groupId` names no bin is in no bin, each bin's `childIds` is rebuilt from its shapes, patterns are repaired as [Patterns](#patterns) describes, and a hollow bin with shapes in it is made solid, so its pockets are kept.
 
 ## Other versions
 
