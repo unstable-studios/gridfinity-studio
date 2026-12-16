@@ -1,13 +1,13 @@
 /**
  * @vitest-environment jsdom
  */
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { editCommandForKey } from '@/hooks/useEditCommands'
 import { isJoinKey } from '@/hooks/useJoinBins'
 import { historyCommandForKey } from '@/layout-engine/useEngineUndoRedo'
 import { arrangeCommands, commandForKey } from '../arrange-commands'
 import { fileCommandForKey } from '../file-keys'
-import { setKeyboardLayout } from '../canvas-keys'
+import { setKeyboardLayout, watchKeyboardLayout } from '../canvas-keys'
 import type { KeyPress } from '../canvas-keys'
 
 const press = (key: string, code: string, mods: Partial<KeyPress> = {}): KeyPress => ({
@@ -164,6 +164,46 @@ describe('the shortcuts on layouts with Latin letters outside a–z', () => {
     // Azerbaijani: ç where US has the comma, which takes Shift there.
     layout({ Comma: 'ç', Slash: '.' })
     expect(fileCommandForKey(press('ç', 'Comma', ctrl))).toBe('preferences')
+  })
+
+  it('leave it alone where the layout read isn’t the one in use, and read it again', async () => {
+    /** Lets every read that has answered finish. */
+    const settle = (): Promise<void> => new Promise((resolve) => setTimeout(resolve))
+    const answers: ((read: ReadonlyMap<string, string>) => void)[] = []
+    const getLayoutMap = vi.fn(
+      () => new Promise<ReadonlyMap<string, string>>((resolve) => answers.push(resolve))
+    )
+    const stop = watchKeyboardLayout({ getLayoutMap })
+    await vi.waitFor(() => expect(answers).toHaveLength(1))
+    // US is read, then the keyboard switches to Turkmen without the browser saying so.
+    answers[0](
+      new Map([
+        ['KeyX', 'x'],
+        ['KeyC', 'c'],
+        ['Comma', ',']
+      ])
+    )
+    await settle()
+    expect(matched(press('ü', 'KeyX', ctrl))).toEqual([])
+    expect(matched(press('ü', 'KeyX', ctrl)), 'while the read is out').toEqual([])
+    await vi.waitFor(() => expect(answers).toHaveLength(2))
+    answers[1](
+      new Map([
+        ['KeyX', 'ü'],
+        ['KeyC', 'ç'],
+        ['Comma', ',']
+      ])
+    )
+    await settle()
+    expect(editCommandForKey(press('ü', 'KeyX', ctrl))).toBe('cut')
+    expect(getLayoutMap).toHaveBeenCalledTimes(2)
+    stop()
+  })
+
+  it('leave Turkish Q’s ö alone with an Azerbaijani layout read', () => {
+    // Ö is on the Comma key, which types ç on Azerbaijani: Ctrl+ö doesn't open Preferences.
+    layout({ Comma: 'ç', Slash: '.' })
+    expect(matched(press('ö', 'Comma', ctrl))).toEqual([])
   })
 
   it('use the key’s place for non-Latin letters whatever the layout types', () => {

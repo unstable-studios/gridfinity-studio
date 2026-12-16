@@ -28,5 +28,7 @@ test('the app can read the keyboard layout from the Keyboard Map API', async () 
   expect(read.api, 'navigator.keyboard.getLayoutMap is there').toBe(true)
   expect(read.error, 'the layout is read').toBeUndefined()
   expect(read.keys, 'what each key types').toBeGreaterThan(0)
+  // This assumes a platform with a real keymap (xvfb, Windows, macOS) set to US, as CI's is.
+  expect(read.keyX, 'the X key types x on a US layout').toBe('x')
   expect(app.errors, 'no renderer errors').toEqual([])
 })

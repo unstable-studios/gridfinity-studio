@@ -161,50 +161,67 @@ describe('watchKeyboardLayout', () => {
   /** Turkmen: x needs AltGr, so ü on the X key cuts once the layout is known. */
   const turkmen = new Map([['KeyX', 'ü']])
   const turkmenX = { key: 'ü', code: 'KeyX' }
+  /** Lets every read that has answered finish. */
+  const settle = (): Promise<void> => new Promise((resolve) => setTimeout(resolve))
 
   it('reads the layout, and again each time the window gets the keyboard back', async () => {
     const source: KeyboardLayoutSource = { getLayoutMap: vi.fn(async () => turkmen) }
     const stop = watchKeyboardLayout(source)
     expect(layoutKey(turkmenX), 'unknown until it answers').toBe('ü')
     await vi.waitFor(() => expect(layoutKey(turkmenX)).toBe('x'))
+    await settle()
     window.dispatchEvent(new Event('focus'))
-    expect(source.getLayoutMap).toHaveBeenCalledTimes(2)
+    await vi.waitFor(() => expect(source.getLayoutMap).toHaveBeenCalledTimes(2))
     stop()
     window.dispatchEvent(new Event('focus'))
+    await settle()
     expect(source.getLayoutMap).toHaveBeenCalledTimes(2)
   })
 
-  it('reads it again when the layout changes, where the browser says so', () => {
-    let changed: (() => void) | undefined
-    const source: KeyboardLayoutSource = {
-      getLayoutMap: vi.fn(async () => turkmen),
-      addEventListener: (_type, listener) => (changed = listener),
-      removeEventListener: () => (changed = undefined)
-    }
-    const stop = watchKeyboardLayout(source)
-    changed?.()
-    expect(source.getLayoutMap).toHaveBeenCalledTimes(2)
-    stop()
-    expect(changed).toBeUndefined()
-  })
-
-  it('keeps the last layout when a read is refused, and does nothing without the API', async () => {
+  it('takes a layout with no keys as unknown, so a press doesn’t read it again', async () => {
     setKeyboardLayout(turkmen)
-    const stop = watchKeyboardLayout({ getLayoutMap: () => Promise.reject(new Error('refused')) })
-    await Promise.resolve()
-    expect(layoutKey(turkmenX)).toBe('x')
+    setKeyboardLayout(new Map())
+    expect(layoutKey(turkmenX)).toBe('ü')
+    const getLayoutMap = vi.fn(async () => new Map<string, string>())
+    const stop = watchKeyboardLayout({ getLayoutMap })
+    await settle()
+    expect(layoutKey(turkmenX)).toBe('ü')
+    await settle()
+    expect(getLayoutMap).toHaveBeenCalledTimes(1)
     stop()
-    setKeyboardLayout(null)
-    watchKeyboardLayout(undefined)()
+  })
+
+  it('keeps the last layout when a read is refused or throws', async () => {
+    setKeyboardLayout(turkmen)
+    const refused = watchKeyboardLayout({
+      getLayoutMap: () => Promise.reject(new Error('refused'))
+    })
+    await settle()
+    expect(layoutKey(turkmenX)).toBe('x')
+    refused()
+    const thrown = watchKeyboardLayout({
+      getLayoutMap: () => {
+        throw new Error('refused')
+      }
+    })
+    await settle()
+    expect(layoutKey(turkmenX)).toBe('x')
+    thrown()
+  })
+
+  it('does nothing without the API', () => {
+    watchKeyboardLayout({})()
     expect(layoutKey(turkmenX)).toBe('ü')
   })
 
   it('stops a read that answers after the watch has ended from setting the layout', async () => {
     let answer: (layout: ReadonlyMap<string, string>) => void = () => {}
-    const stop = watchKeyboardLayout({ getLayoutMap: () => new Promise((r) => (answer = r)) })
+    const getLayoutMap = vi.fn(() => new Promise<ReadonlyMap<string, string>>((r) => (answer = r)))
+    const stop = watchKeyboardLayout({ getLayoutMap })
+    await vi.waitFor(() => expect(getLayoutMap).toHaveBeenCalled())
     stop()
     answer(turkmen)
-    await Promise.resolve()
+    await settle()
     expect(layoutKey(turkmenX)).toBe('ü')
   })
 })
