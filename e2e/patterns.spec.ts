@@ -115,7 +115,7 @@ test('pattern a pocket, select it by any copy, edit its source, undo it', async 
   await page.mouse.dblclick(third.x, third.y)
   await expect(selectedRows).toHaveText(/^Rectangle 1/)
   const width = Math.round(shape.width!) + 2
-  await setField(page.locator('aside'), 'Width', width)
+  await setField(page.getByRole('region', { name: 'Properties' }), 'Width', width)
   saved = await savePatterns(file)
   expect(saved.shapes[0].width, 'the source resized').toBeCloseTo(width, 3)
   expect(saved.patterns, 'the pattern kept').toEqual([made])
