@@ -378,6 +378,8 @@ export class KonvaEngine implements LayoutEngine {
       if (refusing) {
         this.clearDropHighlight()
         node.position(dragStart)
+        // Copies dragged along with a source go back with it.
+        this.patternRenderer.follow(shape.id)
         this.transformer?.forceUpdate()
         this.mainLayer?.batchDraw()
         this.emit('shapesRefused', { groupId: refusing.id, shapeIds: [shape.id], moved: true })
@@ -1701,7 +1703,9 @@ export class KonvaEngine implements LayoutEngine {
     if (refusedShapes || refusedPatterns) {
       for (const node of nodes) {
         const pre = this.preDragPositions.get(node.id())
-        if (pre) node.position(pre)
+        if (!pre) continue
+        node.position(pre)
+        this.patternRenderer.follow(node.id())
       }
       this.clearDropHighlight()
       this.transformer?.forceUpdate()

@@ -204,6 +204,43 @@ describe('drawing and dragging patterns', () => {
     expect(copies()).toEqual(['0,0', '30,0', '60,0'])
   })
 
+  it('puts the copies back with a source whose drag onto a hollow bin is refused', () => {
+    engine.createGroup({ ...bin(), metadata: { ...bin().metadata, hollow: true } })
+    engine.addShape(socket('s', 0))
+    engine.addPattern(pattern('p', 's', 'x'))
+
+    const node = internals().konvaMap.get('s')!
+    node.fire('dragstart')
+    node.position({ x: 312, y: 42 })
+    node.fire('dragmove')
+    node.fire('dragend')
+
+    expect(engine.getShape('s')).toMatchObject({ x: 0, y: 0, groupId: null })
+    expect(copies()).toEqual(['0,0', '30,0', '60,0'])
+    // The copies' group is where its source says it rests, so the next drag starts right.
+    const group = internals().patternRenderer.node('p')!
+    expect({ x: group.x(), y: group.y() }).toEqual(internals().patternRenderer.restingOffset('p'))
+  })
+
+  it('puts the copies back with a source in a selection whose drag is refused', () => {
+    engine.createGroup({ ...bin(), metadata: { ...bin().metadata, hollow: true } })
+    engine.addShape(socket('s', 0))
+    engine.addShape(socket('t', 0, 200))
+    engine.addPattern(pattern('p', 's', 'x'))
+    engine.select(['s', 't'])
+
+    const source = internals().konvaMap.get('s')!
+    const other = internals().konvaMap.get('t')!
+    source.fire('dragstart')
+    source.position({ x: 312, y: 42 })
+    other.position({ x: 312, y: 242 })
+    source.fire('dragmove')
+    source.fire('dragend')
+
+    expect(engine.getShape('s')).toMatchObject({ x: 0, y: 0, groupId: null })
+    expect(copies()).toEqual(['0,0', '30,0', '60,0'])
+  })
+
   it('keeps the source loose when the copies start and end over a hollow bin', () => {
     engine.createGroup({ ...bin(), metadata: { ...bin().metadata, hollow: true } })
     // The source is left of the bin; the copies' center, at 320, is over it.
