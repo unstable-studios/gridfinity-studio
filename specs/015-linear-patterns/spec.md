@@ -479,9 +479,8 @@ type PatternSpacing =
   `itemGroupId` to the pattern and clears it on the source, in the same undo step, so the
   group's member count doesn't change.
 - **One pattern per source.** No two patterns share a `sourceId`.
-- Schema: raise `CURRENT_SCHEMA_VERSION` to the next version (0.6.0, or 0.7.0 if groups, #94,
-  land first) and add a `MIGRATIONS` step from the version before it that adds
-  `patterns: []`. The validator checks types only, as it does today, plus the nesting limits:
+- Schema: raise `CURRENT_SCHEMA_VERSION` to 0.7.0 (0.6.0 is hollow bins, #632) and add a
+  `MIGRATIONS` step from 0.6.0 that adds `patterns: []`. The validator checks types only, as it does today, plus the nesting limits:
   - pattern ids join the one set of ids shared by bins, shapes and item groups, and none is
     used twice;
   - `sourceId` is a string; `groupId` is a string or null; `itemGroupId` is a string or null,

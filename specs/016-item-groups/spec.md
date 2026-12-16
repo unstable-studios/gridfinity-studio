@@ -337,9 +337,8 @@ interface LayoutPattern {
   export and the CSG pipeline need no change. Moving or rotating a group rewrites its members.
 - Ids are unique across shapes, bins, item groups and patterns: one set, as shapes and bins
   share one today, so a lookup by id never needs to know the kind.
-- Schema: raise `CURRENT_SCHEMA_VERSION` to the next version (0.6.0, or 0.7.0 if patterns,
-  #97, land first) and add a `MIGRATIONS` step from the version before it that adds
-  `itemGroups: []`. The validator checks types only, as it does today: ids are text, not empty
+- Schema: raise `CURRENT_SCHEMA_VERSION` to the next version after patterns' 0.7.0 (#97) and
+  add a `MIGRATIONS` step from the version before it that adds `itemGroups: []`. The validator checks types only, as it does today: ids are text, not empty
   and unique across all four lists, `kind` is one of the two values, `groupId` and `parentId`
   are ids or null, and `itemGroupId`, where present, is an id or null.
   `docs/PROJECT_SCHEMA.md` gains a Groups section.
