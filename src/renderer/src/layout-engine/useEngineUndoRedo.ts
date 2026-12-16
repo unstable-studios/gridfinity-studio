@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { useUndoRedo } from '@/hooks/useUndoRedo'
 import { flushPendingCommits } from '@/lib/pending-commits'
 import { describeChange } from '@/lib/describe-change'
+import { stepName } from '@/lib/step-name'
 import { commandKey, reachesCanvas } from '@/lib/canvas-keys'
 import type { KeyPress } from '@/lib/canvas-keys'
 import { UndoRedoStack } from './undo-redo-stack'
@@ -47,6 +48,9 @@ export function useEngineUndoRedo(engine: LayoutEngine | null): {
     setHistory(s.history)
   }, [])
 
+  // Bins the change being recorded rotated, from `groupsRotated`, to name the step.
+  const rotatedRef = useRef<ReadonlySet<string>>(new Set())
+
   const pushSnapshot = useCallback(() => {
     if (!engine || isUndoingRef.current) return
     const snapshot = engine.toSnapshot()
@@ -55,9 +59,11 @@ export function useEngineUndoRedo(engine: LayoutEngine | null): {
     // Several events can report one change. The stack keeps the first and drops the rest,
     // so only a snapshot that differs needs a name.
     if (before === json) return
-    // The step is named for what it did, whichever event reported it.
+    // The step is named for what it did, whichever event reported it: by the command that
+    // made it if it gave a name, or else from what changed.
     const label = before
-      ? describeChange(JSON.parse(before) as LayoutSnapshot, snapshot)
+      ? (stepName() ??
+        describeChange(JSON.parse(before) as LayoutSnapshot, snapshot, rotatedRef.current))
       : 'Change layout'
     stackRef.current.push(json, label)
     syncState()
@@ -131,6 +137,18 @@ export function useEngineUndoRedo(engine: LayoutEngine | null): {
       'groupChanged'
     ] as const
     const unsubs = events.map((event) => engine.on(event, pushSnapshot))
+    // Raised first in its change, once the engine is in its final state: the step is
+    // recorded here, knowing which bins rotated, and the events after it add nothing.
+    unsubs.push(
+      engine.on('groupsRotated', ({ ids }) => {
+        rotatedRef.current = new Set(ids)
+        try {
+          pushSnapshot()
+        } finally {
+          rotatedRef.current = new Set()
+        }
+      })
+    )
 
     return () => {
       unsubs.forEach((u) => u())

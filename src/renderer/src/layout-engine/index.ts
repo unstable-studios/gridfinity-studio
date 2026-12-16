@@ -8,6 +8,7 @@ export type {
   EngineEventMap,
   BinMetadata,
   GroupDecoration,
+  GroupPlacement,
   ViewportInsets
 } from './types'
 export { isBinGroup } from './types'

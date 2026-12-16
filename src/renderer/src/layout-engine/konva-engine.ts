@@ -9,10 +9,12 @@ import type {
   ViewportState,
   ViewportInsets,
   EngineEventMap,
-  GroupDecoration
+  GroupDecoration,
+  GroupPlacement
 } from './types'
 import { KonvaGroupRenderer, isBinFurniture } from './konva-group-renderer'
 import { checkGroupCollision, wouldOverlapAnotherGroup } from './collision'
+import { quarterTurnShape, quarterTurnSize } from './quarter-turn'
 import type { HitResult } from './input-action-handler'
 import { largestFirst } from './stacking'
 import { boxCenter, findContainingBinGroup, groupContainsPoint } from './containment'
@@ -862,6 +864,109 @@ export class KonvaEngine implements LayoutEngine {
     return true
   }
 
+  placeGroups(placements: GroupPlacement[]): boolean {
+    if (this.disposed) return false
+    // Each group's bounds once placed, and whether it turns.
+    const placed = new Map<string, { bounds: LayoutGroup; turn: boolean }>()
+    if (placements.some(({ x, y }) => !Number.isFinite(x) || !Number.isFinite(y))) return false
+    for (const { id, x, y, turn = false } of placements) {
+      const group = this.groupMap.get(id)
+      // A group that isn't there can't be placed: nothing changes, as with `updateGroup`.
+      if (!group || !this.rendererMap.has(id)) return false
+      const width = turn ? group.height : group.width
+      const height = turn ? group.width : group.height
+      if (!turn && x === group.x && y === group.y) continue
+      placed.set(id, { bounds: { ...group, x, y, width, height }, turn })
+    }
+    if (placed.size === 0) return true
+
+    // Every group as it will be, so a group may land where another moved from.
+    const after = this.getAllGroups().map((group) => placed.get(group.id)?.bounds ?? group)
+    for (const [id, { bounds, turn }] of placed) {
+      if (checkGroupCollision(bounds, id, after) === null) continue
+      this.rendererMap.get(id)?.flashCollision()
+      this.emit('collisionRejected', { id, reason: turn ? 'resize' : 'move' })
+      return false
+    }
+
+    this.batch(() => {
+      // Said first, so whatever records the change knows which groups were rotated.
+      const rotated = [...placed].filter(([, { turn }]) => turn).map(([id]) => id)
+      if (rotated.length > 0) this.emit('groupsRotated', { ids: rotated })
+      for (const [id, { bounds, turn }] of placed) {
+        const group = this.groupMap.get(id)!
+        const renderer = this.rendererMap.get(id)!
+        if (turn) this.turnContents(group, renderer)
+        const patch = { x: bounds.x, y: bounds.y, width: bounds.width, height: bounds.height }
+        Object.assign(group, patch)
+        renderer.update(patch, group)
+        this.emit('groupMoved', { id, x: group.x, y: group.y })
+        if (turn) this.emit('groupResized', { id, width: group.width, height: group.height })
+        this.emit('groupChanged', { groupId: id, childIds: [...group.childIds] })
+      }
+      this.transformer?.forceUpdate()
+      this.mainLayer?.batchDraw()
+    })
+    return true
+  }
+
+  /**
+   * Turn a group's shapes and artwork a quarter turn clockwise on the canvas about its
+   * center, and a bin's units with them. Shapes are placed relative to the center, which a
+   * turn keeps, so each keeps its place in the group. A rectangle or ellipse swaps its width
+   * and height rather than taking 90° more, so a square-cornered slot stays one. Callers
+   * update the group's size and batch.
+   */
+  private turnContents(group: LayoutGroup, renderer: KonvaGroupRenderer): void {
+    if (isBinGroup(group)) {
+      const { widthUnits, depthUnits } = group.metadata
+      group.metadata = { ...group.metadata, widthUnits: depthUnits, depthUnits: widthUnits }
+    }
+    // Konva places nodes as stored, Y down: the shown-frame turn with Y turned over.
+    for (const child of renderer.konvaGroup.getChildren()) {
+      if (!child.hasName('__binArtwork')) continue
+      const turned = quarterTurnShape(
+        { x: child.x(), y: child.y(), rotation: child.rotation() },
+        false
+      )
+      child.setAttrs({ x: turned.x, y: turned.y, rotation: turned.rotation })
+    }
+    for (const id of group.childIds) {
+      const node = this.konvaMap.get(id)
+      const data = this.shapeMap.get(id)
+      if (!node || !data) continue
+      const isBox = data.type === 'rect' || data.type === 'circle'
+      const turned = quarterTurnShape(
+        { x: node.x(), y: node.y(), rotation: node.rotation() },
+        isBox
+      )
+      node.setAttrs({ x: turned.x, y: turned.y, rotation: turned.rotation })
+      if (turned.swapSides) node.scale({ x: node.scaleY(), y: node.scaleX() })
+      if (data.type === 'rect') {
+        const rect = node as Konva.Rect
+        const { width, height } = quarterTurnSize({ width: rect.width(), height: rect.height() })
+        rect.setAttrs({ width, height, offsetX: width / 2, offsetY: height / 2 })
+        data.width = rect.width() * rect.scaleX()
+        data.height = rect.height() * rect.scaleY()
+      } else if (data.type === 'circle') {
+        const ellipse = node as Konva.Ellipse
+        ellipse.setAttrs({ radiusX: ellipse.radiusY(), radiusY: ellipse.radiusX() })
+        data.radiusX = ellipse.radiusX() * ellipse.scaleX()
+        data.radiusY = ellipse.radiusY() * ellipse.scaleY()
+      }
+      data.x = node.x()
+      data.y = node.y()
+      data.rotation = node.rotation()
+      this.emit('shapeMoved', { id, x: data.x, y: data.y })
+      if (data.type === 'rect') {
+        this.emit('shapeResized', { id, width: data.width, height: data.height })
+      } else if (data.type === 'circle') {
+        this.emit('shapeResized', { id, radiusX: data.radiusX, radiusY: data.radiusY })
+      }
+      this.emit('shapeUpdated', { id })
+    }
+  }
+
   /**
    * After a group is resized, settle the shapes it can affect. Shapes in other groups are
    * left alone, even one whose center is now inside this group: only a drop or a move takes
@@ -1590,7 +1695,13 @@ export class KonvaEngine implements LayoutEngine {
 
   private emit<K extends keyof EngineEventMap>(event: K, payload: EngineEventMap[K]): void {
     if (this.batchDepth > 0) {
-      this.batchedEvents.push(() => this.emitter.emit(event, payload))
+      const fire = (): void => {
+        this.emitter.emit(event, payload)
+      }
+      // Ahead of everything else in the change, even in an outer batch: whatever records the
+      // change on its first event knows which groups rotated.
+      if (event === 'groupsRotated') this.batchedEvents.unshift(fire)
+      else this.batchedEvents.push(fire)
     } else {
       this.emitter.emit(event, payload)
     }

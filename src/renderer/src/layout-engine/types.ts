@@ -79,6 +79,17 @@ export interface LayoutGroup {
   metadata?: Record<string, unknown>
 }
 
+/**
+ * Where `placeGroups` puts a group: its new lower-left corner, and whether it first turns a
+ * quarter turn clockwise on the canvas.
+ */
+export interface GroupPlacement {
+  id: string
+  x: number
+  y: number
+  turn?: boolean
+}
+
 // ─── Bin Metadata (stored in LayoutGroup.metadata) ──────────────────────────
 
 export interface BinMetadata extends Record<string, unknown> {
@@ -202,6 +213,11 @@ export type EngineEventMap = {
   groupChanged: { groupId: string; childIds: string[] }
   groupMoved: { id: string; x: number; y: number }
   groupResized: { id: string; width: number; height: number }
+  /**
+   * `placeGroups` rotated these groups a quarter turn. Raised before every other event of
+   * the change, even inside an outer `batch`, so the undo history can name the step "Rotate".
+   */
+  groupsRotated: { ids: string[] }
   collisionRejected: { id: string; reason: 'move' | 'resize' }
   shapeReassigned: { shapeId: string; oldGroupId: string | null; newGroupId: string | null }
   /**

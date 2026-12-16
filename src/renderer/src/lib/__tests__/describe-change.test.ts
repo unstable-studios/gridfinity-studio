@@ -100,6 +100,25 @@ describe('describeChange', () => {
     expect(describeChange(before, layout([bin('a', {}, 'Tray')]))).toBe('Rename Tray')
   })
 
+  it('names a bin rotated only when the operation rotated it', () => {
+    const wide = bin('a', { width: 84 }, 'Bin 1')
+    const tall = bin('a', { x: 21, y: 63, width: 42, height: 84 }, 'Bin 1')
+    const rotated = new Set(['a'])
+    expect(describeChange(layout([wide]), layout([tall]), rotated)).toBe('Rotate Bin 1')
+    // The same width and depth swapped by a resize is a resize.
+    expect(describeChange(layout([wide]), layout([tall]))).toBe('Resize Bin 1')
+    // A square bin rotated in place is named for itself, not its pockets.
+    const square = bin('a', {}, 'Bin 1')
+    const before = layout([square], [rect('s', { groupId: 'a', x: 10, y: 0 })])
+    const after = layout([square], [rect('s', { groupId: 'a', x: 0, y: 10 })])
+    expect(describeChange(before, after, rotated)).toBe('Rotate Bin 1')
+    // Bins rotated and moved together were moved.
+    const other = bin('b', { x: 100 }, 'Bin 2')
+    expect(
+      describeChange(layout([wide, other]), layout([tall, bin('b', { x: 200 }, 'Bin 2')]), rotated)
+    ).toBe('Move 2 bins')
+  })
+
   it('calls a change of height or lip a change', () => {
     const before = layout([bin('a', {}, 'Bin 1')])
     const taller = bin('a', {}, 'Bin 1')

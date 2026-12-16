@@ -25,12 +25,14 @@ import { useProject } from '@/hooks/useProject'
 import { useProjectName } from '@/hooks/useProjectName'
 import { useEditShortcuts } from '@/hooks/useEditCommands'
 import { useArrangeShortcuts } from '@/hooks/useArrangeShortcuts'
+import { usePocketRows } from '@/hooks/usePocketRows'
 import { canRun } from '@/lib/arrange-commands'
 import { JOIN_KEY, useJoinCommand, useJoinShortcut } from '@/hooks/useJoinBins'
 import { useCloseGuard } from '@/hooks/useCloseGuard'
 import { useUndoRedo } from '@/hooks/useUndoRedo'
 import { useAppMode } from '@/hooks/useAppMode'
 import { fileCommandForKey } from '@/lib/file-keys'
+import { isBinGroup, useEngineState, useLayoutEngine } from '@/layout-engine'
 import { MOD_KEY } from '@/lib/platform'
 import { useAppUpdate } from '@/hooks/useAppUpdate'
 import type { UpdateState } from '../../../shared/types/updates'
@@ -39,6 +41,7 @@ import { cn } from '@/lib/utils'
 import { useExport, useExportChoiceReset } from '@/hooks/useExport'
 import ExportMenu from './ExportMenu'
 import HelpDialog from './HelpDialog'
+import { AutoArrangeDialog } from './AutoArrangeDialog'
 import AboutDialog from './AboutDialog'
 import JoinBinsDialog from './JoinBinsDialog'
 import {
@@ -146,12 +149,18 @@ function AppMenubar({
   const { mode } = useAppMode()
   const edit = useEditShortcuts()
   const arrange = useArrangeShortcuts()
+  const pocketRows = usePocketRows()
   const joinCommand = useJoinCommand()
   useJoinShortcut()
   useCloseGuard()
   const { state: updateState, installNow, check: checkForUpdates } = useAppUpdate()
   const [helpOpen, setHelpOpen] = useState(false)
   const [aboutOpen, setAboutOpen] = useState(false)
+  const [autoArrangeOpen, setAutoArrangeOpen] = useState(false)
+  const engine = useLayoutEngine()
+  const { tick } = useEngineState()
+  void tick
+  const hasBins = engine !== null && engine.getAllGroups().some(isBinGroup)
   const updateActions: Record<UpdateAction, () => void> = {
     check: checkForUpdates,
     install: installNow,
@@ -304,11 +313,21 @@ function AppMenubar({
               </Fragment>
             ))}
             <MenubarSeparator />
+            <MenubarItem disabled={!pocketRows.canArrange} onSelect={pocketRows.arrange}>
+              Arrange pockets in rows
+            </MenubarItem>
+            <MenubarSeparator />
             <MenubarItem disabled={!joinCommand.canJoin} onSelect={() => joinCommand.join()}>
               Join bins
               <MenubarShortcut>
                 {MOD_KEY}+{JOIN_KEY.label}
               </MenubarShortcut>
+            </MenubarItem>
+            <MenubarItem
+              disabled={mode !== 'layout' || !hasBins}
+              onSelect={() => setAutoArrangeOpen(true)}
+            >
+              Auto-arrange bins…
             </MenubarItem>
           </MenubarContent>
         </MenubarMenu>
@@ -338,6 +357,7 @@ function AppMenubar({
       </Menubar>
       <HelpDialog open={helpOpen} onOpenChange={setHelpOpen} />
       <JoinBinsDialog />
+      <AutoArrangeDialog open={autoArrangeOpen} onOpenChange={setAutoArrangeOpen} />
       <AboutDialog
         open={aboutOpen}
         onOpenChange={setAboutOpen}
