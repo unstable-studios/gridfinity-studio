@@ -283,3 +283,54 @@ test('a polygon being drawn is left alone while a dialog is open', async () => {
 
   expect(app.errors, 'no renderer errors').toEqual([])
 })
+
+test('canvas keys leave the layout alone while a menu is open', async () => {
+  app = await StudioApp.launch()
+  const { page } = app
+  const file = join(app.dir, 'menu-keys.gfstudio')
+  const menu = page.getByRole('menu')
+  const item = (name: string): ReturnType<typeof page.getByRole> =>
+    menu.getByRole('menuitem', { name, exact: true })
+  const rectangle = page.locator('aside').getByRole('button', { name: /^Rectangle 1/ })
+  const unsaved = page.getByText('Unsaved', { exact: true })
+
+  await page.getByRole('button', { name: 'New project' }).click()
+  await app.selectTool('Rectangle')
+  await app.drag({ x: 820, y: 180 }, { x: 880, y: 230 })
+  await app.selectTool('Rectangle')
+  await app.drag({ x: 820, y: 280 }, { x: 880, y: 330 })
+  await app.expectShapeCount(2)
+  await rectangle.click()
+  const saved = await app.save(file)
+
+  // ── With the context menu open, Delete, Backspace, undo and redo do nothing ─
+  await page.mouse.click(850, 205, { button: 'right' })
+  await expect(item('Delete')).toBeVisible()
+  for (const key of ['Backspace', 'Delete', 'ControlOrMeta+z', 'ControlOrMeta+Shift+z']) {
+    await page.keyboard.press(key)
+    await expect(unsaved, `${key} changed nothing`).toHaveCount(0)
+    await expect(menu, `${key} left the menu open`).toBeVisible()
+  }
+
+  // ── The menu keeps its own keys: typeahead, arrows and Escape ───────────────
+  await page.keyboard.type('Sel')
+  await expect(item('Select all')).toBeFocused()
+  await page.keyboard.press('ArrowDown')
+  await expect(item('Delete')).toBeFocused()
+  await page.keyboard.press('Escape')
+  await expect(menu).toHaveCount(0)
+  await expect(rectangle, 'Escape closed only the menu').toHaveAttribute('aria-pressed', 'true')
+  await expect(unsaved).toHaveCount(0)
+  await app.expectShapeCount(2)
+  expect((await app.save(file)).layoutSnapshot.shapes).toEqual(saved.layoutSnapshot.shapes)
+
+  // ── Enter picks the focused item, and only that ─────────────────────────────
+  await page.mouse.click(850, 205, { button: 'right' })
+  await page.keyboard.type('Dup')
+  await expect(item('Duplicate')).toBeFocused()
+  await page.keyboard.press('Enter')
+  await expect(menu).toHaveCount(0)
+  await app.expectShapeCount(3)
+
+  expect(app.errors, 'no renderer errors').toEqual([])
+})
