@@ -58,12 +58,12 @@ function sentence(text: string): string {
   return `${text.charAt(0).toUpperCase()}${text.slice(1)}.`
 }
 
-/** A row in the bin or shape list. `select-none` keeps a Shift-click from selecting text. */
 /** A row's indent for its depth in the tree. */
 function treeIndent(depth: number): React.CSSProperties | undefined {
   return depth === 0 ? undefined : { paddingLeft: `${0.5 + depth * 0.75}rem` }
 }
 
+/** A row in the bin or shape list. `select-none` keeps a Shift-click from selecting text. */
 function listRowClass(isSelected: boolean): string {
   return `w-full select-none rounded px-2 py-1 text-left text-xs transition-colors ${
     isSelected

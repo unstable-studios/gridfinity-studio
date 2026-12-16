@@ -83,8 +83,7 @@ export class KonvaPatternRenderer {
    * moved. Returns whether any group was made again or taken away, so a selection on one can
    * be put on the new nodes.
    */
-  sync(): boolean {
-    const layout = this.host.layout()
+  sync(layout = this.host.layout()): boolean {
     const options = this.host.expandOptions()
     const shapes = new Map(layout.shapes.map((shape) => [shape.id, shape]))
     const wanted = new Set<string>()
@@ -109,7 +108,11 @@ export class KonvaPatternRenderer {
         this.place(existing)
         continue
       }
-      existing?.group.destroy()
+      if (existing) {
+        existing.group.destroy()
+        // A pattern given a new source lets its old one be seen again.
+        if (existing.rootId !== root.id) this.host.shapeNode(existing.rootId)?.visible(true)
+      }
       const drawn = this.draw(levels, root.id, node, parent, made)
       this.drawn.set(outer.id, drawn)
       this.host.onCreate(drawn.group, outer.id)
@@ -178,6 +181,22 @@ export class KonvaPatternRenderer {
     for (const drawn of this.drawn.values()) if (drawn.rootId === rootId) this.place(drawn)
   }
 
+  /**
+   * While a pattern's group is dragged its source, if shown for editing, gives way to the copy
+   * in its place, which moves with the others.
+   */
+  dragging(outerId: string, active: boolean): void {
+    const drawn = this.drawn.get(outerId)
+    if (!drawn) return
+    if (active) {
+      const source = this.host.shapeNode(drawn.rootId)
+      source?.visible(false)
+      drawn.rootCopy.opacity(source?.opacity() ?? 1).listening(true)
+    } else {
+      this.applyShown()
+    }
+  }
+
   /** Draw these root sources as themselves, for editing, and hide every other one. */
   showSources(ids: Iterable<string>): void {
     this.shown = new Set(ids)
@@ -187,8 +206,11 @@ export class KonvaPatternRenderer {
   private applyShown(): void {
     for (const drawn of this.drawn.values()) {
       const shown = this.shown.has(drawn.rootId)
-      this.host.shapeNode(drawn.rootId)?.visible(shown)
-      drawn.rootCopy.visible(!shown)
+      const source = this.host.shapeNode(drawn.rootId)
+      source?.visible(shown)
+      // The copy in the source's place still counts toward the pattern's box, but does not
+      // take clicks meant for the source.
+      drawn.rootCopy.opacity(shown ? 0 : (source?.opacity() ?? 1)).listening(!shown)
     }
   }
 

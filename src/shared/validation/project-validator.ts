@@ -411,6 +411,17 @@ const LIMIT_MESSAGES: Record<PatternLimitBreach['limit'], (value: number, max: n
 type AddError = (field: string, message: string, value?: unknown) => void
 
 /**
+ * What is wrong with one pattern's own fields, as `validateProject` reports it: one message
+ * per problem, empty when there is none. Its source and bin are not checked.
+ */
+export function patternFieldErrors(pattern: unknown): string[] {
+  if (!isRecord(pattern)) return ['A pattern must be an object']
+  const errors: string[] = []
+  validatePattern('pattern', pattern, (field, message) => errors.push(`${field}: ${message}`))
+  return errors
+}
+
+/**
  * Check one pattern's own fields. Whether its source exists, and its bin, are put right on
  * open (`repairLayout`). Spacing the app never writes is refused: no value below 0, a center
  * pitch and every offset after the source above 0. `values[0]` is the source, which repair

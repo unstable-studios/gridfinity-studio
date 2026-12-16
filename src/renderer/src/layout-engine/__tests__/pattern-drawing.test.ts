@@ -1,0 +1,200 @@
+/**
+ * @vitest-environment jsdom
+ */
+import 'vitest-canvas-mock'
+
+// jsdom doesn't provide ResizeObserver — stub it
+globalThis.ResizeObserver = class ResizeObserver {
+  // eslint-disable-next-line @typescript-eslint/no-empty-function
+  observe(): void {}
+  // eslint-disable-next-line @typescript-eslint/no-empty-function
+  unobserve(): void {}
+  // eslint-disable-next-line @typescript-eslint/no-empty-function
+  disconnect(): void {}
+}
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import Konva from 'konva'
+import { KonvaEngine } from '../konva-engine'
+import { PATTERN_COPY, type KonvaPatternRenderer } from '../konva-pattern-renderer'
+import type { LayoutGroup, LayoutPattern, LayoutShape } from '../types'
+
+/**
+ * How the Konva adapter draws patterns and drags them. The copies are Konva internals, so
+ * these tests read the adapter's nodes.
+ */
+
+interface EngineInternals {
+  konvaMap: Map<string, Konva.Shape>
+  mainLayer: Konva.Layer
+  patternRenderer: KonvaPatternRenderer
+}
+
+function socket(id: string, x: number, y = 0): LayoutShape {
+  return {
+    id,
+    type: 'rect',
+    x,
+    y,
+    width: 20,
+    height: 20,
+    rotation: 0,
+    fill: '#cccccc',
+    stroke: '#000000',
+    strokeWidth: 1,
+    groupId: null
+  } as LayoutShape
+}
+
+/** A 2 by 2 bin covering x 300..384 and y 0..84. */
+function bin(): LayoutGroup {
+  return {
+    id: 'bin',
+    x: 300,
+    y: 84,
+    width: 84,
+    height: 84,
+    rotation: 0,
+    childIds: [],
+    style: { fill: 'transparent', stroke: '#666', strokeWidth: 1 },
+    metadata: { widthUnits: 2, depthUnits: 2, heightUnits: 3, hasLip: true, name: 'Bin 1' }
+  }
+}
+
+function pattern(id: string, sourceId: string, along: 'x' | 'y', count = 3): LayoutPattern {
+  return {
+    id,
+    sourceId,
+    groupId: null,
+    axes: [
+      {
+        direction: along === 'x' ? { x: 1, y: 0 } : { x: 0, y: 1 },
+        count,
+        spacing: { mode: 'pitch', value: 30, measure: 'center' }
+      }
+    ]
+  }
+}
+
+describe('drawing and dragging patterns', () => {
+  let engine: KonvaEngine
+  let container: HTMLDivElement
+  const internals = (): EngineInternals => engine as unknown as EngineInternals
+
+  /** Where every drawn copy is, in world space, sorted. */
+  const copies = (): string[] =>
+    internals()
+      .mainLayer.find(`.${PATTERN_COPY}`)
+      .map((node) => {
+        const at = node.getAbsolutePosition(internals().mainLayer)
+        return `${Math.round(at.x)},${Math.round(at.y)}`
+      })
+      .sort()
+  /** Drag the groups of these patterns by the same offset and let go, as Konva does. */
+  const drag = (ids: string[], dx: number, dy: number): void => {
+    const groups = ids.map((id) => internals().patternRenderer.node(id)!)
+    for (const group of groups) group.fire('dragstart')
+    for (const group of groups) group.position({ x: group.x() + dx, y: group.y() + dy })
+    for (const group of groups) group.fire('dragend')
+  }
+
+  beforeEach(() => {
+    container = document.createElement('div')
+    Object.defineProperty(container, 'clientWidth', { value: 800, configurable: true })
+    Object.defineProperty(container, 'clientHeight', { value: 600, configurable: true })
+    document.body.appendChild(container)
+    engine = new KonvaEngine()
+    engine.mount(container)
+  })
+
+  afterEach(() => {
+    engine.dispose()
+    container.remove()
+  })
+
+  it('draws one copy at each place, the source hidden behind the first', () => {
+    engine.addShape(socket('s', 0))
+    engine.addPattern(pattern('p', 's', 'x'))
+
+    expect(copies()).toEqual(['0,0', '30,0', '60,0'])
+    expect(internals().konvaMap.get('s')!.visible()).toBe(false)
+  })
+
+  it('draws a nested pattern as every copy of every copy, up being up', () => {
+    engine.addShape(socket('s', 0))
+    engine.addPattern(pattern('inner', 's', 'x'))
+    engine.addPattern(pattern('outer', 'inner', 'y', 2))
+
+    expect(copies()).toEqual(['0,-30', '0,0', '30,-30', '30,0', '60,-30', '60,0'])
+  })
+
+  it('shows the source while it is selected, and hides it again after', () => {
+    engine.addShape(socket('s', 0))
+    engine.addPattern(pattern('p', 's', 'x'))
+    const source = internals().konvaMap.get('s')!
+
+    engine.select(['s'])
+    expect(source.visible()).toBe(true)
+
+    engine.clearSelection()
+    expect(source.visible()).toBe(false)
+  })
+
+  it('shows a source again once no pattern repeats it', () => {
+    engine.addShape(socket('a', 0))
+    engine.addShape(socket('b', 0, 100))
+    engine.addPattern(pattern('p', 'a', 'x'))
+
+    engine.updatePattern('p', { sourceId: 'b' })
+
+    expect(internals().konvaMap.get('a')!.visible()).toBe(true)
+    expect(internals().konvaMap.get('b')!.visible()).toBe(false)
+  })
+
+  it('moves the source by as much as the pattern is dragged', () => {
+    engine.addShape(socket('s', 0))
+    engine.addPattern(pattern('p', 's', 'x'))
+
+    drag(['p'], 10, 40)
+
+    expect(engine.getShape('s')).toMatchObject({ x: 10, y: 40 })
+    expect(copies()).toEqual(['10,40', '40,40', '70,40'])
+  })
+
+  it('moves every pattern dragged together', () => {
+    engine.addShape(socket('a', 0))
+    engine.addShape(socket('b', 0, 100))
+    engine.addPattern(pattern('p', 'a', 'x'))
+    engine.addPattern(pattern('q', 'b', 'x'))
+    engine.select(['p', 'q'])
+
+    drag(['p', 'q'], 10, 0)
+
+    expect(engine.getShape('a')!.x).toBe(10)
+    expect(engine.getShape('b')!.x).toBe(10)
+  })
+
+  it('drops a pattern into the bin under its center, every level with it', () => {
+    engine.createGroup(bin())
+    engine.addShape(socket('s', 0))
+    engine.addPattern(pattern('p', 's', 'x'))
+
+    // The pattern's center goes from x 30 to x 342, inside the bin. The source lands at 312.
+    drag(['p'], 312, 42)
+
+    expect(engine.getShape('s')!.groupId).toBe('bin')
+    expect(engine.getPattern('p')!.groupId).toBe('bin')
+    expect(copies()).toEqual(['312,42', '342,42', '372,42'])
+  })
+
+  it('takes the copies out of a bin that is removed, where they were', () => {
+    engine.createGroup(bin())
+    engine.addShape({ ...socket('s', -30), groupId: 'bin' })
+    engine.addPattern(pattern('p', 's', 'x'))
+    const before = copies()
+
+    engine.removeGroup('bin')
+
+    expect(engine.getPattern('p')!.groupId).toBeNull()
+    expect(copies()).toEqual(before)
+  })
+})

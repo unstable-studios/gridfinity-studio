@@ -109,9 +109,15 @@ export default function Viewport(): React.JSX.Element {
       engine.clearSelection()
       return
     }
-    // A shape in a selected bin is part of that selection, though only the bin is listed.
+    // A shape or pattern in a selected bin is part of that selection, though only the bin is
+    // listed.
     const selected = engine.getSelectedIds()
-    const binId = hit.type === 'shape' ? engine.getShape(hit.id)?.groupId : null
+    const binId =
+      hit.type === 'shape'
+        ? engine.getShape(hit.id)?.groupId
+        : hit.type === 'pattern'
+          ? engine.getPattern(hit.id)?.groupId
+          : null
     const isSelected = selected.includes(hit.id) || (binId != null && selected.includes(binId))
     if (!isSelected) engine.select([hit.id])
   }

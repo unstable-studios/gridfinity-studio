@@ -150,7 +150,7 @@ describe('Patterns in the engine', () => {
     expect(itemsAt(engine, 60, 60)).toEqual([])
   })
 
-  it('selects a pattern as one item, with no handles to resize or turn it', () => {
+  it('selects a pattern as one item', () => {
     engine.addShape(socket())
     engine.addPattern(row('p', 'socket'))
 
@@ -232,16 +232,36 @@ describe('Patterns in the engine', () => {
     expect(itemsAt(engine, 0, 0)).toEqual(['socket'])
   })
 
-  it('removes the patterns of a shape that is removed', () => {
+  it('removes the patterns of a shape that is removed, in the same change', () => {
     engine.addShape(socket())
     engine.addPattern(row('p', 'socket'))
     const changed = vi.fn()
     engine.on('patternsChanged', changed)
+    // What a listener to the removal sees, as the undo stack does.
+    const seen: number[] = []
+    engine.on('shapeDeleted', () => seen.push(engine.getPatterns().length))
 
     engine.removeShape('socket')
 
     expect(engine.getPatterns()).toEqual([])
     expect(changed).toHaveBeenCalledWith({ ids: ['p'] })
+    expect(seen).toEqual([0])
+  })
+
+  it('refuses axes a project file may not hold', () => {
+    engine.addShape(socket())
+    const axis = row('p', 'socket').axes[0]
+
+    expect(engine.addPattern({ ...row('p', 'socket'), axes: [{ ...axis, count: 0 }] })).toBe(false)
+    expect(
+      engine.addPattern({
+        ...row('p', 'socket'),
+        axes: [
+          { ...axis, count: 3, spacing: { mode: 'array', values: [0, 10], measure: 'offset' } }
+        ]
+      })
+    ).toBe(false)
+    expect(engine.getPatterns()).toEqual([])
   })
 
   it('draws the patterns of a snapshot it loads, and drops the drawing of the last one', () => {
