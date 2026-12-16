@@ -107,11 +107,14 @@ export function notifyJoinBlocked(blocker: string): void {
   })
 }
 
-/** The selected bins could not be joined: they are all hollow, and shapes are inside them. */
+/**
+ * The selected bins could not be joined: they are all hollow, and some have pockets, as a
+ * project saved before Hollow kept pockets out can have.
+ */
 export function notifyJoinHollow(): void {
   toast.error('Couldn’t join the bins', {
     description:
-      'They are hollow, and the joined bin would have shapes in it. Turn off Hollow for one of them or move the shapes out, then join again.',
+      'They are hollow, and some have pockets. Turn off Hollow for one of them, then join again.',
     id: 'join-blocked'
   })
 }

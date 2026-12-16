@@ -147,8 +147,10 @@ export function planJoin(
     const blocker = engine.getGroup(blockerId)
     return { kind: 'blocked', blocker: storedName(blocker?.metadata) ?? 'Another bin' }
   }
-  const holdsShapes = contents(engine, bins, box).length > 0
-  if (holdsShapes && bins.every(isHollowBin)) return { kind: 'hollow' }
+  const held = contents(engine, bins, box)
+  // Hollow bins hold no pockets, so this is a project from before Hollow kept them out.
+  if (bins.every(isHollowBin) && held.some((item) => !item.loose)) return { kind: 'hollow' }
+  const holdsShapes = held.length > 0
 
   return {
     kind: 'join',
@@ -197,7 +199,8 @@ function contents(
  * Join the bins `plan` names into one, as one change, and select it. `picked` is the value to
  * keep for each setting in `plan.choices`, by key; a setting left out keeps the first bin's.
  * Loose shapes whose center is in the joined bin go in it, as they do when a bin is resized
- * over them. Returns the joined bin's id.
+ * over them. Hollow bins join into a hollow bin, which leaves them loose and says so with
+ * `shapesRefused`, as a hollow bin resized over them does. Returns the joined bin's id.
  */
 export function joinBins(
   engine: LayoutEngine,
@@ -225,8 +228,8 @@ export function joinBins(
     else metadata[choice.key] = value
   }
   const held = contents(engine, bins, plan)
-  // A bin with pockets is solid, even when the first bin was hollow.
-  if (held.length > 0) delete metadata.hollow
+  // A bin with pockets is solid, even when the first bin was hollow. Hollow bins stay hollow.
+  if (held.length > 0 && !bins.every(isHollowBin)) delete metadata.hollow
   const joined: LayoutGroup = {
     ...first,
     id: newId(),
@@ -251,6 +254,7 @@ export function joinBins(
       engine.addShape(shape)
       engine.addToGroup(shape.id, joined.id)
     }
+    // A hollow bin refuses them, and the engine says so.
     for (const shape of loose) engine.addToGroup(shape.id, joined.id)
   })
   engine.select([joined.id])

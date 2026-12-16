@@ -66,7 +66,7 @@ export default function JoinBinsDialog(): React.JSX.Element {
             The joined bin is as tall as the tallest. Choose what to keep where they differ.
           </DialogDescription>
         </DialogHeader>
-        <div className="space-y-3 py-2">
+        <div className="max-h-[60vh] space-y-3 overflow-y-auto px-1 py-2">
           {shown?.choices.map((choice) => (
             <fieldset key={choice.key} className="space-y-1">
               <legend className="mb-1 text-xs font-medium text-zinc-500 dark:text-zinc-400">

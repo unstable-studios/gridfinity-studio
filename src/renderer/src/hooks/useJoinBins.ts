@@ -4,8 +4,8 @@ import { useEngineState, useLayoutEngine } from '@/layout-engine'
 import { canJoin, joinBins, planJoin } from '@/lib/join-bins'
 import type { JoinPlan } from '@/lib/join-bins'
 import { notifyJoinBlocked, notifyJoinHollow } from '@/lib/project-notices'
+import { layoutKey, reachesCanvas } from '@/lib/canvas-keys'
 import { useAppMode } from './useAppMode'
-import { isTyping } from './useEditCommands'
 
 type ReadyPlan = Extract<JoinPlan, { kind: 'join' }>
 
@@ -38,8 +38,11 @@ export function focusBinRow(binId: string, { ifLost = false } = {}): void {
 
 const focusIfLost: OnJoined = (binId) => focusBinRow(binId, { ifLost: true })
 
-/** The key pressed with the platform's command key to join the selected bins. */
-export const JOIN_KEY = { code: 'KeyJ', label: 'J' }
+/**
+ * The key pressed with the platform's command key to join the selected bins, as the keyboard
+ * layout names it (see `layoutKey`).
+ */
+export const JOIN_KEY = { key: 'j', label: 'J' }
 
 /**
  * Joining the selected bins, as the Arrange menu, the right-click menu, the sidebar and the
@@ -83,10 +86,9 @@ export function useJoinShortcut(): void {
   useEffect(() => {
     if (!designing) return
     const onKey = (e: KeyboardEvent): void => {
-      if (!(e.metaKey || e.ctrlKey) || e.shiftKey || e.altKey || e.code !== JOIN_KEY.code) return
-      if (isTyping(e.target)) return
-      // With a dialog open, the canvas behind it is out of reach.
-      if (document.querySelector('[role="dialog"]')) return
+      if (!(e.metaKey || e.ctrlKey) || e.shiftKey || e.altKey || layoutKey(e) !== JOIN_KEY.key)
+        return
+      if (!reachesCanvas(e)) return
       if (!canJoin(engine, engine.getSelectedIds())) return
       e.preventDefault()
       join()

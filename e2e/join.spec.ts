@@ -155,10 +155,15 @@ test('join bins that differ, choosing what to keep', async () => {
   await app.menu('Edit', /^Undo/)
   await app.expectBinCount(3)
   saved = await bins()
+  expect(saved.map((bin) => bin.id).sort()).toEqual([first.id, second.id, third.id].sort())
   expect(saved.find((bin) => bin.metadata.name === 'Screws')!.metadata).toMatchObject({
     hasLip: false,
     widthUnits: 1
   })
+  const restored = pocket(saved)
+  expect(restored.groupId, 'the pocket is back in Screws').toBe(second.id)
+  expect(restored.x).toBeCloseTo(before.x, 3)
+  expect(restored.y).toBeCloseTo(before.y, 3)
 
   // Bin 3 is made hollow. Screws has a pocket, so a bin joined from the two can't be hollow,
   // and the prompt doesn't ask.
