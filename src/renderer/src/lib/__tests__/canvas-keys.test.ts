@@ -2,7 +2,7 @@
  * @vitest-environment jsdom
  */
 import { afterEach, describe, expect, it } from 'vitest'
-import { layoutKey, reachesCanvas } from '../canvas-keys'
+import { layoutKey, menuIsOpen, reachesCanvas } from '../canvas-keys'
 
 const press = (target: HTMLElement): KeyboardEvent => {
   const event = new KeyboardEvent('keydown', { key: 'Delete' })
@@ -68,6 +68,18 @@ describe('reachesCanvas', () => {
     expect(reachesCanvas(press(list.appendChild(document.createElement('div'))))).toBe(false)
     list.dataset.state = 'closed'
     expect(reachesCanvas(press(document.body))).toBe(true)
+  })
+
+  it('tells an open menu or select list from a dialog', () => {
+    const dialog = layer('dialog', 'open')
+    expect(menuIsOpen()).toBe(false)
+    dialog.remove()
+    for (const role of ['menu', 'listbox']) {
+      const element = layer(role, 'open')
+      expect(menuIsOpen(), role).toBe(true)
+      element.dataset.state = 'closed'
+      expect(menuIsOpen(), `${role} closed`).toBe(false)
+    }
   })
 
   it('lets a key through while a tooltip shows', () => {

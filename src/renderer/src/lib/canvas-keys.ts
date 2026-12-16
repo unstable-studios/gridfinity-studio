@@ -9,9 +9,15 @@ export function isTyping(target: EventTarget | null): boolean {
  * select list. One that is closing stays on the page while it fades out. Tooltips, tabs and
  * collapsibles say open or active too, but have none of these roles.
  */
-const OPEN_LAYER = ['dialog', 'alertdialog', 'menu', 'listbox']
-  .map((role) => `[role="${role}"][data-state="open"]`)
-  .join(', ')
+const open = (roles: string[]): string =>
+  roles.map((role) => `[role="${role}"][data-state="open"]`).join(', ')
+const OPEN_MENU = open(['menu', 'listbox'])
+const OPEN_LAYER = `${open(['dialog', 'alertdialog'])}, ${OPEN_MENU}`
+
+/** Whether a menu or select list is open. It has no text of its own to select or copy. */
+export function menuIsOpen(): boolean {
+  return document.querySelector(OPEN_MENU) !== null
+}
 
 /**
  * Whether a key press can act on the canvas. Not one typed in a text field, which keeps its own
