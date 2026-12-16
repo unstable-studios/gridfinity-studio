@@ -333,7 +333,14 @@ test('canvas keys leave the layout alone while a menu is open', async () => {
   )
   await expect(unsaved).toHaveCount(0)
   await app.expectShapeCount(2)
-  const after = await app.save(join(app.dir, 'menu-keys-after.gfstudio'))
+  // Saved as a new file, so the comparison reads what the app holds now.
+  const afterPath = join(app.dir, 'menu-keys-after.gfstudio')
+  await app.stubSaveDialog(afterPath)
+  await app.menu('File', /^Save as/)
+  const after = await readWhenComplete(
+    afterPath,
+    async (bytes) => JSON.parse(bytes.toString('utf8')) as SavedProject
+  )
   expect(after.layoutSnapshot.shapes).toEqual(saved.layoutSnapshot.shapes)
 
   // ── Enter picks the focused item, and only that ─────────────────────────────
