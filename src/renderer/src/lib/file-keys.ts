@@ -21,3 +21,15 @@ export function fileCommandForKey(e: KeyPress): FileCommand | undefined {
   if (key !== null && Object.hasOwn(FILE_KEYS, key)) return FILE_KEYS[key]
   return commandKey(e, { shift: true }) === 's' ? 'saveAs' : undefined
 }
+
+/**
+ * Keeps the file shortcuts, matched as the app's menus match them, from reaching the menus
+ * while a dialog is open: they would save or drop what the dialog shows. Returns the undo.
+ */
+export function holdFileKeys(target: Window = window): () => void {
+  const onKey = (e: KeyboardEvent): void => {
+    if (fileCommandForKey(e)) e.stopPropagation()
+  }
+  target.addEventListener('keydown', onKey, true)
+  return () => target.removeEventListener('keydown', onKey, true)
+}

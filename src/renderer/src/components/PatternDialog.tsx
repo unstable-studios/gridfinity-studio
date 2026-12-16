@@ -22,6 +22,7 @@ import {
   showPatternPreview
 } from '@/lib/pattern-edits'
 import { PatternNote, PatternSettingsFields } from './PatternFields'
+import { holdFileKeys } from '@/lib/file-keys'
 
 /**
  * The Pattern dialog (spec 015): counts and spacing along X and Y for the item Pattern was
@@ -48,9 +49,6 @@ export default function PatternDialog(): React.JSX.Element {
     </Dialog>
   )
 }
-
-/** The app's file and settings shortcuts, with Cmd or Ctrl. */
-const FILE_KEYS = new Set(['KeyS', 'KeyO', 'KeyN', 'Comma'])
 
 function PatternDialogBody({
   engine,
@@ -99,13 +97,7 @@ function PatternDialogBody({
 
   // The canvas's own keys (undo, delete) stop at an open dialog (`reachesCanvas`). The app's
   // file shortcuts do not, and would save or drop the preview, so they stop here.
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent): void => {
-      if ((e.metaKey || e.ctrlKey) && FILE_KEYS.has(e.code)) e.stopPropagation()
-    }
-    window.addEventListener('keydown', onKey, true)
-    return () => window.removeEventListener('keydown', onKey, true)
-  }, [])
+  useEffect(() => holdFileKeys(), [])
 
   const create = (): void => {
     if (problem) return
