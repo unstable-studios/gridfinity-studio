@@ -14,7 +14,7 @@ import {
   type PastePlan
 } from '@/lib/clipboard'
 import { removeItems } from '@/lib/remove-items'
-import { reachesCanvas } from '@/lib/canvas-keys'
+import { menuIsOpen, reachesCanvas } from '@/lib/canvas-keys'
 import { useAppMode } from './useAppMode'
 import { useProject } from './useProject'
 
@@ -250,7 +250,11 @@ export function useEditShortcuts(): EditCommands {
     if (!designing) return
     const onKey = (e: KeyboardEvent): void => {
       if (!(e.metaKey || e.ctrlKey) || e.shiftKey || e.altKey) return
-      if (!reachesCanvas(e)) return
+      if (!reachesCanvas(e)) {
+        // Select all in an open menu would select the page's text behind it.
+        if (e.code === 'KeyA' && menuIsOpen()) e.preventDefault()
+        return
+      }
       // Text selected on the page is what the person means to copy.
       if (e.code === 'KeyC' && !window.getSelection()?.isCollapsed) return
       const commands: Record<string, [enabled: boolean, run: () => void]> = {
