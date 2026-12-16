@@ -142,7 +142,7 @@ describe('a hollow bin', () => {
   })
 
   it('leaves out a loose shape it is resized over', () => {
-    // Centered at x 305: outside the hollow bin, inside it at twice the width.
+    // Centered at x 300: outside the hollow bin, inside it at twice the width.
     engine.addShape(makeRect('loose', 300))
 
     engine.updateGroup('hollow', { width: 168 })
@@ -150,6 +150,36 @@ describe('a hollow bin', () => {
     expect(engine.getGroup('hollow')!.width).toBe(168)
     expect(engine.getShape('loose')!.groupId).toBeNull()
     expect(refused).toEqual([{ groupId: 'hollow', shapeIds: ['loose'] }])
+  })
+
+  it('refuses a pocket turned or resized so its center is in it, putting it back', () => {
+    // Centered at x 150, between the bins.
+    engine.addShape(makeRect('a', 150))
+    engine.select(['a'])
+    const before = snapshot()
+    const { transformer } = internals()
+
+    // Stretched to the right with a handle: three times as wide, centered at x 230.
+    transformer.fire('transformstart')
+    node('a').setAttrs({ x: 230, scaleX: 3 })
+    transformer.fire('transformend')
+
+    expect(snapshot()).toBe(before)
+    expect(node('a').scaleX()).toBe(1)
+    expect(refused).toEqual([{ groupId: 'hollow', shapeIds: ['a'] }])
+  })
+
+  it('lets a loose shape already over it move, which adds nothing to it', () => {
+    // Left over the hollow bin when it was dragged or resized onto the shape.
+    engine.addShape(makeRect('over', 230))
+
+    engine.translateShapes([{ id: 'over', dx: 5, dy: 0 }])
+    drag(['over'], 5)
+    engine.updateGroup('hollow', { width: 168 })
+
+    expect(engine.getShape('over')).toMatchObject({ x: 240, groupId: null })
+    expect(engine.getGroup('hollow')!.childIds).toEqual([])
+    expect(refused).toEqual([])
   })
 
   it('is not lit up as somewhere to drop a pocket', () => {

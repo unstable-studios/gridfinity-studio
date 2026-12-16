@@ -101,7 +101,7 @@ export function notifyShapesMovedForBins(count: number): void {
  * name, or "the bin".
  */
 export function notifyPocketsRefused(bin: string): void {
-  toast.error('Hollow bins have no pockets', {
+  toast.error(`Not added: ${bin} is hollow`, {
     description: `Turn off Hollow for ${bin} to add pockets to it.`,
     id: 'pockets-refused'
   })

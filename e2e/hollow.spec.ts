@@ -65,7 +65,7 @@ test('a hollow bin has no pockets and exports as walls and a floor', async ({}, 
   const file = join(app.dir, 'hollow.gfstudio')
   const hollow = page.getByRole('switch', { name: 'Hollow' })
   const binRow = page.getByRole('button', { name: /^Bin 1/ })
-  const refusal = page.getByText('Hollow bins have no pockets')
+  const refusal = page.getByText('Not added: Bin 1 is hollow')
   const history = page.getByRole('region', { name: 'History' }).locator('ol button')
   const dismissNotices = async (): Promise<void> => {
     for (const close of await page.getByRole('button', { name: 'Close toast' }).all()) {

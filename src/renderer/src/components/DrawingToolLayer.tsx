@@ -11,7 +11,11 @@ import { useAppMode } from '@/hooks/useAppMode'
 import { useLayoutEngineContext, useEngineState } from '@/layout-engine'
 import type { LayoutEngine } from '@/layout-engine'
 import type { LayoutShape, BinMetadata, LayoutGroup } from '@/layout-engine/types'
-import { findBestBinForShape, type ShapeAABB } from '@/layout-engine/containment'
+import {
+  findBestBinForShape,
+  findContainingBinGroup,
+  type ShapeAABB
+} from '@/layout-engine/containment'
 import { canHoldPockets } from '@/layout-engine/bin-contents'
 import { notifyPocketsRefused } from '@/lib/project-notices'
 import { storedName } from '@/lib/item-name'
@@ -119,20 +123,26 @@ function nextShapeName(engine: LayoutEngine, type: LayoutShape['type']): string 
  * Find the bin a newly drawn shape should be assigned to. Uses AABB overlap
  * with a centroid-containment tiebreak so shapes whose centroid lands a hair
  * outside a bin (snap-to-grid edge cases, drag started just outside) still
- * get assigned when they visually cover the bin.
+ * get assigned when they visually cover the bin. A hollow bin holds no pockets, so it is
+ * never the one.
  */
 function findBinForDrawnShape(
   engine: LayoutEngine,
   aabb: ShapeAABB
 ): (LayoutGroup & { metadata: BinMetadata }) | null {
-  return findBestBinForShape(engine.getAllGroups(), aabb)
+  return findBestBinForShape(engine.getAllGroups().filter(canHoldPockets), aabb)
 }
 
 /**
- * Whether a shape drawn over `bin` is refused: the bin can't hold pockets. Says so when it
- * is, and the shape is not drawn.
+ * Whether a shape drawn here is refused: its center is in a bin that can't hold pockets.
+ * Says so when it is, and the shape is not drawn. Drawn partly over such a bin, it is not.
  */
-function refusesDrawnShape(bin: LayoutGroup | null): boolean {
+function refusesDrawnShape(engine: LayoutEngine, aabb: ShapeAABB): boolean {
+  const bin = findContainingBinGroup(
+    engine.getAllGroups(),
+    (aabb.minX + aabb.maxX) / 2,
+    (aabb.minY + aabb.maxY) / 2
+  )
   if (!bin || canHoldPockets(bin)) return false
   notifyPocketsRefused(storedName(bin.metadata) ?? 'the bin')
   return true
@@ -278,14 +288,14 @@ export default function DrawingToolLayer(): React.JSX.Element | null {
       const cx = (minX + maxX) / 2
       const cy = (minY + maxY) / 2
       const relativePoints = pts.map((p) => ({ x: p.x - cx, y: p.y - cy }))
-      const bin = findBinForDrawnShape(engine, { minX, minY, maxX, maxY })
-      if (refusesDrawnShape(bin)) {
+      if (refusesDrawnShape(engine, { minX, minY, maxX, maxY })) {
         setState(INITIAL_STATE)
         queueMicrotask(() => {
           finishingRef.current = false
         })
         return
       }
+      const bin = findBinForDrawnShape(engine, { minX, minY, maxX, maxY })
       const id = crypto.randomUUID()
       const name = nextShapeName(engine, 'polygon')
 
@@ -458,12 +468,12 @@ export default function DrawingToolLayer(): React.JSX.Element | null {
       if (w > MIN_DRAWN_SIZE && h > MIN_DRAWN_SIZE) {
         const type = activeTool === 'rectangle' ? 'rect' : 'circle'
         const center = { x: box.minX + w / 2, y: box.minY + h / 2 }
-        const bin = findBinForDrawnShape(engine, box)
-        if (refusesDrawnShape(bin)) {
+        if (refusesDrawnShape(engine, box)) {
           dragStartRef.current = null
           dragCurrentRef.current = null
           return
         }
+        const bin = findBinForDrawnShape(engine, box)
         const id = crypto.randomUUID()
         const common = {
           id,
