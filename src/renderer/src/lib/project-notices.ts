@@ -49,9 +49,11 @@ export function notifyOpenFailed(
       ? 'It was made with a newer version of Gridfinity Studio. Update the app, then open it again.'
       : reason === 'too-old'
         ? 'It was made with an early version of Gridfinity Studio and can’t be opened.'
-        : reason === 'invalid'
-          ? `It isn’t a Gridfinity Studio project, or it is damaged.${firstProblem(detail)}`
-          : describeFileError(detail)
+        : reason === 'over-limits'
+          ? `Its patterns hold more than Gridfinity Studio allows. Lower their counts in the file, then open it again.${firstProblem(detail)}`
+          : reason === 'invalid'
+            ? `It isn’t a Gridfinity Studio project, or it is damaged.${firstProblem(detail)}`
+            : describeFileError(detail)
   toast.error('Couldn’t open that file', { description, ...untilDismissed('open-failed') })
 }
 

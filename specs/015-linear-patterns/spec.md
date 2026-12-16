@@ -300,8 +300,8 @@ Bin
   a pattern, and editing a pattern's counts or array. The depth and per-pattern limits are
   refused the same way when Pattern or a count field would pass them.
 
-- **A file over the limits is refused on open (proposal)**, with the `invalid` reason, as for
-  a negative spacing. The app refuses every edit that would pass them, so it never writes such
+- **A file over the limits is refused on open (proposal)**, with the `over-limits` reason: the
+  notice says the patterns hold more than the app allows, not that the file is damaged. The app refuses every edit that would pass them, so it never writes such
   a file, and dropping levels on repair would lose the person's copies without saying so. The
   validator walks each `sourceId` chain (stopping at an id it has already seen, which repair
   handles as a cycle) for the depth and per-pattern limits, and calls `layoutInstanceCount`

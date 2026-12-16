@@ -250,7 +250,7 @@ The bin's lower-left corner is at (0, 0), so it covers x from 0 to 84 and y from
 - A pattern's `sourceId` is an id, `groupId` an id or null, `itemGroupId` an id, null or absent. It has at least one axis, each with a direction, a whole `count` of 1 or more, and spacing the app writes: no value below 0, a center pitch and every offset after the first above 0. The first array value must be a number; its sign is not checked.
 - Patterns stay within the nesting limits: no source chain more than 4 patterns deep, no outermost pattern holding more than 10,000 copies, and no more than 50,000 pockets in the layout, every copy counted.
 
-A file that fails is not opened. The notice gives the first problem found, and the console has the rest.
+A file that fails is not opened. The notice gives the first problem found, and the console has the rest. A file whose only problem is a nesting limit is called over the limits, not damaged.
 
 Apart from the nesting limits, bins, shapes and patterns are not checked against each other. When a file is opened they are put back in step: a shape whose `groupId` names no bin is in no bin, each bin's `childIds` is rebuilt from its shapes, patterns are repaired as [Patterns](#patterns) describes, and a hollow bin with shapes in it is made solid, so its pockets are kept.
 
