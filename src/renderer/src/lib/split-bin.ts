@@ -279,8 +279,9 @@ export function splitBin(
     const outline = canvasOutline(shape, binCenter)
     const whole = outline ? bounds(outline) : null
     const center = { x: binCenter.x + shape.x, y: binCenter.y + shape.y }
-    // A whole shape with no outline to test (an imported mesh) goes to the piece the center
-    // of the box around it is in, as a drop decides. Its stored position is its origin.
+    // A whole shape with no outline to test (an SVG path or imported mesh) goes to the piece
+    // the center of the box around it is in, as a drop decides. A path's stored position is
+    // its origin, which can lie outside what it draws.
     const drawn = engine.getShapeBounds(shape.id)
     const middle = drawn ? boxCenter(drawn) : center
     const holder =

@@ -1,7 +1,7 @@
 /**
  * Adding a bin to the layout, from the sidebar's size grid or by drawing it on the canvas.
  */
-import { boxCenter } from '@/layout-engine/containment'
+import { boxCenter, groupContainsPoint } from '@/layout-engine/containment'
 import { isBinGroup } from '@/layout-engine/types'
 import type { BinMetadata, LayoutShape } from '@/layout-engine/types'
 import type { LayoutEngine } from '@/layout-engine/interface'
@@ -120,12 +120,12 @@ export function addBin(
     )
   }
   // A shape is in the bin when the center of the box around it is, as when it is dropped.
-  // The lower-left corner has the largest y: the bin reaches up from it.
+  const area = { x: bin.x, y: bin.y, width, height }
   const inside = (shape: LayoutShape): boolean => {
     const box = engine.getShapeBounds(shape.id)
     if (!box) return false
     const { x, y } = boxCenter(box)
-    return x >= bin.x && x <= bin.x + width && y <= bin.y && y >= bin.y - height
+    return groupContainsPoint(area, x, y)
   }
   const adopted = options.adoptShapes
     ? engine.getAllShapes().filter((shape) => shape.groupId === null && inside(shape))

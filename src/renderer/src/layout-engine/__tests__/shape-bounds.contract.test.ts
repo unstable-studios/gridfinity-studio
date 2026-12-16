@@ -258,6 +258,7 @@ describe('getShapeBounds on a zoomed and panned canvas', () => {
     })
     engine.addShape(rect('r', 40, 40, 40, 20, 45, 5))
     engine.addToGroup('r', 'bin')
+    expect(engine.getShape('r')?.groupId).toBe('bin')
     const expected = {
       minX: 40 - (20 * S + 5),
       maxX: 40 + (20 * S + 5),
@@ -305,6 +306,12 @@ describe('konvaShapeBounds of a rectangle with odd corner radii', () => {
     // the left edge and leaves the right edge where it was.
     expect(box([0, 0, 0, 8]).minX).toBeGreaterThan(box(0).minX)
     expect(box([0, 0, 0, 8]).maxX).toBeCloseTo(box(0).maxX, 6)
+    // A list too short for every corner leaves the rest sharp.
+    const short = box([5])
+    const first = box([5, 0, 0, 0])
+    for (const key of ['minX', 'maxX', 'minY', 'maxY'] as const) {
+      expect(short[key], key).toBeCloseTo(first[key], 6)
+    }
   })
 })
 

@@ -1,7 +1,7 @@
 import { useCallback, useEffect } from 'react'
 import { create } from 'zustand'
 import { useLayoutEngine, useEngineState } from '@/layout-engine'
-import { findContainingBinGroup } from '@/layout-engine/containment'
+import { boxCenter, findContainingBinGroup } from '@/layout-engine/containment'
 import {
   copySelection,
   planPaste,
@@ -103,12 +103,9 @@ export function useEditCommands(): EditCommands {
             // dragged shape follows.
             pasted.push(shape.id)
             const bounds = engine.getShapeBounds(shape.id)
-            groupId = bounds
-              ? findContainingBinGroup(
-                  engine.getAllGroups(),
-                  (bounds.minX + bounds.maxX) / 2,
-                  (bounds.minY + bounds.maxY) / 2
-                )?.id
+            const center = bounds && boxCenter(bounds)
+            groupId = center
+              ? findContainingBinGroup(engine.getAllGroups(), center.x, center.y)?.id
               : undefined
           }
           if (groupId) engine.addToGroup(shape.id, groupId)

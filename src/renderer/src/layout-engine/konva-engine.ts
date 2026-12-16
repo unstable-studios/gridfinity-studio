@@ -15,7 +15,7 @@ import { KonvaGroupRenderer, isBinFurniture } from './konva-group-renderer'
 import { checkGroupCollision, wouldOverlapAnotherGroup } from './collision'
 import type { HitResult } from './input-action-handler'
 import { largestFirst } from './stacking'
-import { findContainingBinGroup, groupContainsPoint } from './containment'
+import { boxCenter, findContainingBinGroup, groupContainsPoint } from './containment'
 import type { ShapeAABB } from './containment'
 import type { ShapeMove } from './arrange'
 import { isBinGroup } from './types'
@@ -268,9 +268,8 @@ export class KonvaEngine implements LayoutEngine {
       // The center of the box around the shape, as the drop uses (`reassignByCentroid`).
       const bounds = this.getShapeBounds(node.id())
       if (!bounds) return
-      const worldX = (bounds.minX + bounds.maxX) / 2
-      const worldY = (bounds.minY + bounds.maxY) / 2
-      const targetBin = findContainingBinGroup(this.getAllGroups(), worldX, worldY)
+      const center = boxCenter(bounds)
+      const targetBin = findContainingBinGroup(this.getAllGroups(), center.x, center.y)
       const targetId = targetBin?.id ?? null
       if (targetId !== this.highlightedGroupId) {
         if (this.highlightedGroupId) {
@@ -818,9 +817,8 @@ export class KonvaEngine implements LayoutEngine {
       if (!own && !(isBin && shape.groupId === null)) continue
       const bounds = this.getShapeBounds(id)
       if (!bounds) continue
-      const centerX = (bounds.minX + bounds.maxX) / 2
-      const centerY = (bounds.minY + bounds.maxY) / 2
-      const inside = groupContainsPoint(group, centerX, centerY)
+      const center = boxCenter(bounds)
+      const inside = groupContainsPoint(group, center.x, center.y)
       if (own && !inside) {
         if (isBin) this.reassignByCentroid(id)
         else this.detachFromGroup(id)
@@ -1187,11 +1185,10 @@ export class KonvaEngine implements LayoutEngine {
     // which can sit outside the shape.
     const bounds = this.getShapeBounds(shapeId)
     if (!data || !bounds) return
-    const worldX = (bounds.minX + bounds.maxX) / 2
-    const worldY = (bounds.minY + bounds.maxY) / 2
+    const center = boxCenter(bounds)
 
     // Find which bin contains the shape's centroid
-    const targetBin = findContainingBinGroup(this.getAllGroups(), worldX, worldY)
+    const targetBin = findContainingBinGroup(this.getAllGroups(), center.x, center.y)
     const targetGroupId = targetBin?.id ?? null
     const currentGroupId = data.groupId
 

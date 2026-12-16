@@ -16,10 +16,14 @@ import { isBinGroup } from './types'
 const EDGE_TOLERANCE = 1e-6
 
 /**
- * Whether a world-space point is inside a group's AABB, its edges included. Uses the
- * lower-left corner convention, as `findContainingBinGroup` does.
+ * Whether a world-space point is inside a group's AABB, or a box stored the same way, its
+ * edges included. Uses the lower-left corner convention, as `findContainingBinGroup` does.
  */
-export function groupContainsPoint(group: LayoutGroup, worldX: number, worldY: number): boolean {
+export function groupContainsPoint(
+  group: Pick<LayoutGroup, 'x' | 'y' | 'width' | 'height'>,
+  worldX: number,
+  worldY: number
+): boolean {
   return (
     worldX >= group.x - EDGE_TOLERANCE &&
     worldX <= group.x + group.width + EDGE_TOLERANCE &&

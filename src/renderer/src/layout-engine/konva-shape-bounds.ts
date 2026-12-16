@@ -24,11 +24,12 @@ function outlineOf(node: Konva.Shape): Outline | null {
     // a list is the top-left, top-right, bottom-right and bottom-left corners'.
     const max = Math.min(Math.abs(w), Math.abs(h)) / 2
     const cornerRadius = node.cornerRadius()
-    const [tl, tr, br, bl] = (
+    // A list that is too short leaves the corners it doesn't reach sharp.
+    const radii =
       typeof cornerRadius === 'number'
         ? [cornerRadius, cornerRadius, cornerRadius, cornerRadius]
         : cornerRadius
-    ).map((r) => clampRadius(r, max))
+    const [tl, tr, br, bl] = [0, 1, 2, 3].map((i) => clampRadius(radii[i], max))
     const left = Math.min(0, w)
     const right = Math.max(0, w)
     const top = Math.min(0, h)
