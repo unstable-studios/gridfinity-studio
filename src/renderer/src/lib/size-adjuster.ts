@@ -1,5 +1,5 @@
 /**
- * Adjusting the size of one pocket or several from the sidebar's fields: each step is shown
+ * Adjusting the size of one pocket or several from the properties' fields: each step is shown
  * live, and the whole adjustment is recorded once, when it ends, so it is a single undo step.
  */
 import type { LayoutEngine, LayoutShape } from '@/layout-engine'

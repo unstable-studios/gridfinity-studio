@@ -1,5 +1,5 @@
 /**
- * Moving one shape or several by typing or scrubbing X or Y in the sidebar.
+ * Moving one shape or several by typing or scrubbing X or Y in the properties.
  *
  * Each step moves the shapes for live feedback. When the adjustment is finished the whole move
  * is replayed as one change, so it is a single undo step and each shape changes bin at most
@@ -56,8 +56,8 @@ export interface PositionAdjuster {
    * moves each by as much as it moves the first.
    */
   adjust(ids: readonly string[], axis: Axis, value: number, how?: NumericChange): void
-  /** The adjustment has ended: record it as one change. */
-  commit(): void
+  /** `axis`'s adjustment has ended: record it as one change, if it is still the one open. */
+  commit(axis: Axis): void
 }
 
 const clamp = (value: number, min: number | undefined, max: number | undefined): number =>
@@ -73,7 +73,7 @@ export function positionAdjuster(
     starts: Map<string, { x: number; y: number; shown: Point }>
   } | null = null
 
-  const commit = (): void => {
+  const finish = (): void => {
     const start = open
     open = null
     if (!start) return
@@ -99,7 +99,7 @@ export function positionAdjuster(
     adjust(ids, axis, value, how = 'stepped') {
       const sameIds =
         open !== null && open.ids.length === ids.length && open.ids.every((id, i) => id === ids[i])
-      if (open && (!sameIds || open.axis !== axis)) commit()
+      if (open && (!sameIds || open.axis !== axis)) finish()
       const now = view()
       if (!open) {
         const starts = new Map<string, { x: number; y: number; shown: Point }>()
@@ -125,6 +125,9 @@ export function positionAdjuster(
         engine.updateShape(id, stored, { transient: true })
       }
     },
-    commit
+    // A late end for X, as from the wheel's quiet timer after Y has started, leaves Y open.
+    commit(axis) {
+      if (open?.axis === axis) finish()
+    }
   }
 }

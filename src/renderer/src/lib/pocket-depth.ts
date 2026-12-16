@@ -42,7 +42,7 @@ export interface DepthAdjuster {
 }
 
 /**
- * Setting the depth of one pocket or several from the sidebar. Each step is shown live and
+ * Setting the depth of one pocket or several from the properties. Each step is shown live and
  * the adjustment is recorded once, when it ends, so it is a single undo step. `maxDepth` is
  * the deepest a shape's pocket can be cut in its bin.
  */
