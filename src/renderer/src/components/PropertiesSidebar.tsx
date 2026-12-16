@@ -1,0 +1,680 @@
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { Button } from '@unstable-studios/ui'
+import { Switch } from '@/components/ui/switch'
+import { GridPicker } from '@/components/ui/grid-picker'
+import { NumericInput } from '@/components/ui/numeric-input'
+import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
+import ArrangeControls from './ArrangeControls'
+import NameField from './NameField'
+import { FieldNote } from './FieldNote'
+import { SidebarSection } from './Sidebar'
+import { SplitControls } from './SplitControls'
+import { ShapeSizeFields } from './ShapeSizeFields'
+import { ReferencePointPicker } from './ReferencePointPicker'
+import { canPlaceCuts } from '@/lib/split-cuts'
+import { shapeTypeLabel } from '@/lib/shape-labels'
+import { storedName } from '@/lib/item-name'
+import { shapeWallIssue, wallIssueText } from '@/lib/wall-clearance'
+import { TOO_BIG_TEXT, bedSizeText, binTooBig } from '@/lib/print-bed'
+import { removeItems } from '@/lib/remove-items'
+import { updateBin } from '@/lib/bin-update'
+import { depthAdjuster, storedPocketDepth } from '@/lib/pocket-depth'
+import { positionAdjuster, shownPosition } from '@/lib/position-adjuster'
+import {
+  BINS_ONLY_NOTE,
+  DEPTH_NOTE,
+  SHAPES_ONLY_NOTE,
+  editedValue,
+  fieldReach,
+  selectionTitle,
+  shared
+} from '@/lib/selection-fields'
+import { arrangeTarget } from '@/layout-engine/arrange-target'
+import { referenceOffset, shownPositionLimits } from '@/layout-engine/position-frame'
+import type { PositionFrame } from '@/layout-engine/position-frame'
+import { usePositionFrame } from '@/hooks/usePositionFrame'
+import { usePrintBed } from '@/hooks/usePrintBed'
+import { useProject } from '@/hooks/useProject'
+import { useAppMode } from '@/hooks/useAppMode'
+import {
+  useLayoutEngine,
+  useLayoutEngineContext,
+  useEngineState,
+  isBinGroup
+} from '@/layout-engine'
+import type { BinMetadata, LayoutEngine, LayoutGroup, LayoutShape } from '@/layout-engine'
+import { computeDefaultPocketDepth, DEFAULT_GRIDFINITY_CONFIG } from '../../../shared/types/project'
+
+type Bin = LayoutGroup & { metadata: BinMetadata }
+
+/** Depth threshold (mm) below the bin's max safe depth at which we warn. */
+const DEPTH_WARN_MARGIN = 2
+
+/** "leaves a thin wall" -> "Leaves a thin wall." */
+function sentence(text: string): string {
+  return `${text.charAt(0).toUpperCase()}${text.slice(1)}.`
+}
+
+const WARNING_CLASS =
+  'flex items-start gap-1 text-amber-700 dark:text-amber-400 text-[10px] leading-tight'
+
+/** The controls in `root` that Tab reaches, in order. */
+function focusables(root: HTMLElement): HTMLElement[] {
+  return [...root.querySelectorAll<HTMLElement>('button, input, [tabindex]')].filter(
+    (el) => el.tabIndex >= 0 && !el.matches(':disabled')
+  )
+}
+
+/**
+ * The properties of what is selected, in a panel at the right of the canvas. It opens when
+ * something is selected and closes when nothing is.
+ *
+ * It floats over the canvas, as the sidebar does on the left, so the canvas does not move or
+ * change size as it opens and closes.
+ *
+ * It takes no keyboard focus when it opens: whatever selected the items keeps it. When a
+ * control in it goes away while it has the keyboard, the one now in its place takes it; when
+ * the panel closes, focus goes back to where it was before it came into the panel, or to the
+ * sidebar.
+ */
+export default function PropertiesSidebar(): React.JSX.Element | null {
+  const { mode } = useAppMode()
+  const engine = useLayoutEngine()
+  const { sidebarRef } = useLayoutEngineContext()
+  const { selectedIds, tick } = useEngineState()
+
+  const { bins, shapes } = useMemo(() => {
+    const picked = {
+      bins: [] as Bin[],
+      shapes: [] as LayoutShape[]
+    }
+    for (const id of selectedIds) {
+      const group = engine?.getGroup(id)
+      if (group && isBinGroup(group)) picked.bins.push(group)
+      const shape = engine?.getShape(id)
+      if (shape) picked.shapes.push(shape)
+    }
+    return picked
+    // Re-read the items on any change to them (tick).
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [engine, selectedIds, tick])
+  const open = mode === 'layout' && engine !== null && bins.length + shapes.length > 0
+
+  const panelRef = useRef<HTMLElement>(null)
+  const focusRef = useRef<{ inside: boolean; index: number; before: HTMLElement | null }>({
+    inside: false,
+    index: 0,
+    before: null
+  })
+
+  useEffect(() => {
+    const onFocusIn = (e: FocusEvent): void => {
+      const panel = panelRef.current
+      const target = e.target
+      if (!(target instanceof HTMLElement)) return
+      if (panel?.contains(target)) {
+        focusRef.current.inside = true
+        focusRef.current.index = Math.max(0, focusables(panel).indexOf(target))
+      } else {
+        focusRef.current.inside = false
+        focusRef.current.before = target
+      }
+    }
+    // Focus that leaves for nowhere while its control stays, as on a click on the canvas, was
+    // given up, not taken away.
+    const onFocusOut = (e: FocusEvent): void => {
+      const target = e.target
+      if (
+        e.relatedTarget === null &&
+        target instanceof Node &&
+        target.isConnected &&
+        panelRef.current?.contains(target)
+      ) {
+        focusRef.current.inside = false
+      }
+    }
+    document.addEventListener('focusin', onFocusIn)
+    document.addEventListener('focusout', onFocusOut)
+    return () => {
+      document.removeEventListener('focusin', onFocusIn)
+      document.removeEventListener('focusout', onFocusOut)
+    }
+  }, [])
+
+  const lostFocus = (): boolean =>
+    focusRef.current.inside &&
+    (document.activeElement === null || document.activeElement === document.body)
+
+  // A control that had the keyboard went away, as when a typed value is entered or the
+  // selection changes: the control now in its place takes the keyboard.
+  useEffect(() => {
+    const panel = panelRef.current
+    if (!open || !panel) return
+    const observer = new MutationObserver(() => {
+      if (!lostFocus()) return
+      const list = focusables(panel)
+      list[Math.min(focusRef.current.index, list.length - 1)]?.focus()
+    })
+    observer.observe(panel, { childList: true, subtree: true, attributes: true })
+    return () => observer.disconnect()
+  }, [open])
+
+  // The panel closed with the keyboard in it: back to where focus was before, or the sidebar.
+  useLayoutEffect(() => {
+    if (open || !lostFocus()) return
+    focusRef.current.inside = false
+    const before = focusRef.current.before
+    if (before?.isConnected && !before.matches(':disabled')) {
+      before.focus()
+      return
+    }
+    const sidebar = sidebarRef.current
+    if (sidebar) focusables(sidebar)[0]?.focus()
+  }, [open, sidebarRef])
+
+  if (!open || !engine) return null
+  return (
+    <section
+      ref={panelRef}
+      aria-label="Properties"
+      // Clear of the History button and the undo hint in the canvas's lower right corner.
+      // The right padding is 8px less than the left: `panel-scroll` keeps 8px for the scrollbar.
+      className="absolute top-3 right-3 z-30 max-h-[calc(100%-5.5rem)] w-64 rounded-xl border border-zinc-300/60 bg-white/90 py-4 pl-4 pr-2 shadow-lg backdrop-blur-xl dark:border-zinc-700/60 dark:bg-zinc-900/90 panel-scroll"
+    >
+      <Properties
+        // Fields keep what is being typed for the items it was typed for, never others.
+        key={selectedIds.join(' ')}
+        engine={engine}
+        selectedIds={selectedIds}
+        bins={bins}
+        shapes={shapes}
+      />
+    </section>
+  )
+}
+
+function Properties({
+  engine,
+  selectedIds,
+  bins,
+  shapes
+}: {
+  engine: LayoutEngine
+  selectedIds: string[]
+  bins: Bin[]
+  shapes: LayoutShape[]
+}): React.JSX.Element {
+  const gridfinity = useProject((s) => s.project?.gridfinity) ?? DEFAULT_GRIDFINITY_CONFIG
+  const count = bins.length + shapes.length
+  const title =
+    count > 1
+      ? `${selectionTitle(bins.length, shapes.length)} selected`
+      : bins.length === 1
+        ? 'Bin properties'
+        : 'Shape properties'
+  const mixedKinds = bins.length > 0 && shapes.length > 0
+
+  // Which arrange buttons to offer. Follows the items so it is not measured again on every
+  // pan and zoom.
+  const arrange = useMemo(
+    () => arrangeTarget(engine, selectedIds, gridfinity.tolerance),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [engine, selectedIds, bins, shapes, gridfinity.tolerance]
+  )
+
+  return (
+    <div className="space-y-4">
+      <SidebarSection title={title}>
+        <div className="space-y-3 text-xs">
+          <NameRow engine={engine} bins={bins} shapes={shapes} />
+          {bins.length > 0 && (
+            <FieldGroup
+              title={mixedKinds ? 'Bins' : undefined}
+              note={mixedKinds ? BINS_ONLY_NOTE : undefined}
+            >
+              <BinFields engine={engine} bins={bins} disabled={mixedKinds} />
+            </FieldGroup>
+          )}
+          {shapes.length > 0 && (
+            <FieldGroup
+              title={mixedKinds ? 'Shapes' : undefined}
+              note={mixedKinds ? SHAPES_ONLY_NOTE : undefined}
+            >
+              <ShapeFields engine={engine} shapes={shapes} disabled={mixedKinds} />
+            </FieldGroup>
+          )}
+        </div>
+      </SidebarSection>
+
+      {arrange && (
+        <SidebarSection title="Arrange">
+          <ArrangeControls
+            engine={engine}
+            selectedIds={selectedIds}
+            target={arrange}
+            tolerance={gridfinity.tolerance}
+          />
+        </SidebarSection>
+      )}
+
+      <Button
+        variant="outline"
+        className="w-full text-red-500 border-red-500/30 hover:bg-red-500/10"
+        onClick={() => removeItems(engine, selectedIds)}
+      >
+        Delete selected
+      </Button>
+    </div>
+  )
+}
+
+/**
+ * Fields for some of the selection. With a `note` they are shown disabled, and the note says
+ * why: only some of the selected items have them.
+ */
+function FieldGroup({
+  title,
+  note,
+  children
+}: {
+  title?: string
+  note?: string
+  children: React.ReactNode
+}): React.JSX.Element {
+  const noteId = useId()
+  return (
+    <div className="space-y-2">
+      {title && <p className="font-medium text-zinc-600 dark:text-zinc-300">{title}</p>}
+      {note && <FieldNote id={noteId}>{note}</FieldNote>}
+      <fieldset
+        disabled={note !== undefined}
+        aria-label={title}
+        aria-describedby={note ? noteId : undefined}
+        className="min-w-0 space-y-2 disabled:opacity-50"
+      >
+        {children}
+      </fieldset>
+    </div>
+  )
+}
+
+// ─── Name ───────────────────────────────────────────────────
+
+function NameRow({
+  engine,
+  bins,
+  shapes
+}: {
+  engine: LayoutEngine
+  bins: Bin[]
+  shapes: LayoutShape[]
+}): React.JSX.Element {
+  const name = shared([
+    ...bins.map((bin) => storedName(bin.metadata) ?? 'Bin'),
+    ...shapes.map((shape) => storedName(shape.metadata) ?? shapeTypeLabel(shape.type))
+  ])
+  const label =
+    bins.length + shapes.length > 1 ? 'Name' : bins.length === 1 ? 'Bin name' : 'Shape name'
+
+  // Every selected item takes the name, as one change.
+  const rename = (to: string): void => {
+    engine.batch(() => {
+      for (const bin of bins) {
+        engine.updateGroup(bin.id, { metadata: { ...bin.metadata, name: to } })
+      }
+      for (const shape of shapes) {
+        engine.updateShape(shape.id, { metadata: { ...shape.metadata, name: to } })
+      }
+    })
+  }
+
+  return (
+    <label className="flex items-center gap-2">
+      <span className="text-zinc-500">Name</span>
+      <NameField
+        aria-label={label}
+        className="px-2 py-1 text-xs"
+        value={name.mixed ? '' : name.value}
+        placeholder={name.mixed ? 'Mixed' : undefined}
+        onRename={rename}
+      />
+    </label>
+  )
+}
+
+// ─── Bins ───────────────────────────────────────────────────
+
+function BinFields({
+  engine,
+  bins,
+  disabled
+}: {
+  engine: LayoutEngine
+  bins: Bin[]
+  disabled: boolean
+}): React.JSX.Element {
+  const project = useProject((s) => s.project)
+  const gridfinity = project?.gridfinity ?? DEFAULT_GRIDFINITY_CONFIG
+  const baseUnit = gridfinity.baseUnit
+  const printBed = usePrintBed()
+  const single = bins.length === 1 && !disabled ? bins[0] : null
+
+  // A typed number of units goes to every bin; a step adds to or takes from each the same.
+  // Each step is its own change, as a bin has no step-by-step resize.
+  const editUnits = (
+    key: 'widthUnits' | 'depthUnits' | 'heightUnits',
+    value: number,
+    how: 'typed' | 'stepped'
+  ): void => {
+    const first = bins[0].metadata[key]
+    engine.batch(() => {
+      for (const bin of bins) {
+        const units = Math.max(1, Math.round(editedValue(how, value, bin.metadata[key], first)))
+        if (units !== bin.metadata[key]) updateBin(engine, bin.id, { [key]: units }, baseUnit)
+      }
+    })
+  }
+  const unitsField = (label: string, key: 'widthUnits' | 'depthUnits' | 'heightUnits') => {
+    const units = shared(bins.map((bin) => bin.metadata[key]))
+    return (
+      <NumericInput
+        label={label}
+        value={units.value}
+        mixed={units.mixed}
+        disabled={disabled}
+        suffix="u"
+        step={1}
+        min={1}
+        precision={0}
+        onChange={(v, how) => editUnits(key, v, how)}
+      />
+    )
+  }
+  const lip = shared(bins.map((bin) => bin.metadata.hasLip))
+  const hollow = shared(bins.map((bin) => bin.metadata.hollow === true))
+  // A hollow bin has no pockets, so a bin with pockets can't be made hollow.
+  const withPockets = bins.filter((bin) => bin.metadata.hollow !== true && bin.childIds.length > 0)
+  const hollowNoteId = useId()
+
+  return (
+    <div className="space-y-2">
+      {single && (
+        <GridPicker
+          width={single.metadata.widthUnits}
+          depth={single.metadata.depthUnits}
+          onChange={(w, d) =>
+            updateBin(engine, single.id, { widthUnits: w, depthUnits: d }, baseUnit)
+          }
+        />
+      )}
+      <div className="grid grid-cols-3 gap-1">
+        {unitsField('W', 'widthUnits')}
+        {unitsField('D', 'depthUnits')}
+        {unitsField('H', 'heightUnits')}
+      </div>
+      <label className="flex items-center justify-between">
+        <span className="text-zinc-400">Stacking lip</span>
+        <span className="flex items-center gap-2">
+          {lip.mixed && <span className="text-zinc-500">Mixed</span>}
+          <Switch
+            // Several bins, some with a lip: turning it on gives every one a lip.
+            checked={lip.value && !lip.mixed}
+            onCheckedChange={(v) =>
+              engine.batch(() => {
+                for (const bin of bins) {
+                  if (bin.metadata.hasLip !== (v === true)) {
+                    updateBin(engine, bin.id, { hasLip: v === true }, baseUnit)
+                  }
+                }
+              })
+            }
+          />
+        </span>
+      </label>
+      <label className="flex items-center justify-between">
+        <span className="text-zinc-400">Hollow</span>
+        <span className="flex items-center gap-2">
+          {hollow.mixed && <span className="text-zinc-500">Mixed</span>}
+          <Switch
+            // Several bins, some hollow: turning it on makes every one hollow.
+            checked={hollow.value && !hollow.mixed}
+            disabled={withPockets.length > 0}
+            aria-describedby={withPockets.length > 0 ? hollowNoteId : undefined}
+            onCheckedChange={(v) =>
+              engine.batch(() => {
+                for (const bin of bins) {
+                  if ((bin.metadata.hollow === true) !== (v === true)) {
+                    updateBin(engine, bin.id, { hollow: v === true }, baseUnit)
+                  }
+                }
+              })
+            }
+          />
+        </span>
+      </label>
+      {withPockets.length > 0 && (
+        <FieldNote id={hollowNoteId}>
+          {bins.length === 1
+            ? 'Remove the bin’s pockets to make it hollow.'
+            : 'Remove the pockets from the bins that have them to make them hollow.'}
+        </FieldNote>
+      )}
+      {single && binTooBig(single.metadata, gridfinity, printBed) && printBed && (
+        <div className={WARNING_CLASS}>
+          <span aria-hidden="true">⚠</span>
+          <span>
+            {sentence(TOO_BIG_TEXT)} The bed is {bedSizeText(printBed)}.
+          </span>
+        </div>
+      )}
+      {single && canPlaceCuts(single.metadata) && (
+        <SplitControls engine={engine} bin={single} gridfinity={gridfinity} bed={printBed} />
+      )}
+    </div>
+  )
+}
+
+// ─── Shapes ─────────────────────────────────────────────────
+
+function ShapeFields({
+  engine,
+  shapes,
+  disabled
+}: {
+  engine: LayoutEngine
+  shapes: LayoutShape[]
+  disabled: boolean
+}): React.JSX.Element {
+  const gridfinity = useProject((s) => s.project?.gridfinity) ?? DEFAULT_GRIDFINITY_CONFIG
+  const single = shapes.length === 1 ? shapes[0] : null
+  const type = shared(shapes.map((shape) => shapeTypeLabel(shape.type)))
+
+  // X and Y are shown on the canvas unless the person asks for them relative to the bin. On
+  // the canvas the numbers keep their meaning when a shape moves into or out of a bin.
+  // Shown with the origin at the lower left and Y increasing upward, of the chosen point of
+  // each shape's bounding box, as it is turned.
+  const positionFrame = usePositionFrame((s) => s.frame)
+  const setPositionFrame = usePositionFrame((s) => s.setFrame)
+  const referencePoint = usePositionFrame((s) => s.point)
+  const setReferencePoint = usePositionFrame((s) => s.setPoint)
+  const view = { frame: positionFrame, point: referencePoint }
+  const [positions] = useState(() => positionAdjuster(engine, () => usePositionFrame.getState()))
+  const shown = shapes.map((shape) => shownPosition(engine, shape, view))
+  const x = shared(shown.map((point) => point.x))
+  const y = shared(shown.map((point) => point.y))
+  // One shape relative to its bin stays inside it. Several are each kept inside their own.
+  const singleBin = single?.groupId ? engine.getGroup(single.groupId) : undefined
+  const limits = single
+    ? shownPositionLimits(
+        single,
+        singleBin,
+        positionFrame,
+        referenceOffset(single, singleBin, engine.getShapeBounds(single.id), referencePoint)
+      )
+    : null
+  const ids = shapes.map((shape) => shape.id)
+
+  const wallIssue = useMemo(() => {
+    const bin = single?.groupId ? engine.getGroup(single.groupId) : undefined
+    return single && bin && isBinGroup(bin) ? shapeWallIssue(bin, single, gridfinity) : null
+  }, [engine, single, gridfinity])
+
+  return (
+    <div className="space-y-2">
+      <div className="flex items-center justify-between">
+        <span className="text-zinc-500">Type</span>
+        <span className="text-zinc-700 dark:text-zinc-300">
+          {type.mixed ? 'Mixed' : type.value}
+        </span>
+      </div>
+      {shapes.some((shape) => shape.groupId) && (
+        <div className="flex items-center justify-between">
+          <span className="text-zinc-500">Relative to</span>
+          <ToggleGroup
+            type="single"
+            aria-label="Relative to"
+            value={positionFrame}
+            onValueChange={(value) => {
+              if (value) setPositionFrame(value as PositionFrame)
+            }}
+          >
+            <ToggleGroupItem value="canvas" className="px-2 py-0.5">
+              Canvas
+            </ToggleGroupItem>
+            <ToggleGroupItem value="bin" className="px-2 py-0.5">
+              Bin
+            </ToggleGroupItem>
+          </ToggleGroup>
+        </div>
+      )}
+      <div className="flex items-center gap-2">
+        <ReferencePointPicker value={referencePoint} onChange={setReferencePoint} />
+        <div className="min-w-0 flex-1 space-y-1">
+          <NumericInput
+            label="X"
+            value={x.value}
+            mixed={x.mixed}
+            disabled={disabled}
+            step={1}
+            precision={1}
+            min={limits?.min.x}
+            max={limits?.max.x}
+            onChange={(v, how) => positions.adjust(ids, 'x', v, how)}
+            onCommit={positions.commit}
+          />
+          <NumericInput
+            label="Y"
+            value={y.value}
+            mixed={y.mixed}
+            disabled={disabled}
+            step={1}
+            precision={1}
+            min={limits?.min.y}
+            max={limits?.max.y}
+            onChange={(v, how) => positions.adjust(ids, 'y', v, how)}
+            onCommit={positions.commit}
+          />
+        </div>
+      </div>
+      <ShapeSizeFields shapes={shapes} engine={engine} disabled={disabled} />
+      <DepthFields engine={engine} shapes={shapes} disabled={disabled} />
+      {wallIssue && (
+        <div className={WARNING_CLASS}>
+          <span aria-hidden="true">⚠</span>
+          <span>{sentence(wallIssueText(wallIssue))}</span>
+        </div>
+      )}
+    </div>
+  )
+}
+
+/**
+ * Pocket depth. Auto cuts a pocket as deep as its bin allows (the interior cavity height);
+ * switching it off lets the person set a depth, capped at that maximum, with a warning when
+ * within DEPTH_WARN_MARGIN of it.
+ *
+ * Not shown for shapes in no bin: depth has no meaning for shapes that don't get baked. With
+ * some of the selected shapes in no bin, it is shown disabled.
+ */
+function DepthFields({
+  engine,
+  shapes,
+  disabled
+}: {
+  engine: LayoutEngine
+  shapes: LayoutShape[]
+  disabled: boolean
+}): React.JSX.Element | null {
+  const maxDepth = (shape: LayoutShape): number => {
+    const bin = shape.groupId ? engine.getGroup(shape.groupId) : undefined
+    const unitHeight =
+      useProject.getState().project?.gridfinity.unitHeight ?? DEFAULT_GRIDFINITY_CONFIG.unitHeight
+    return bin && isBinGroup(bin)
+      ? computeDefaultPocketDepth(bin.metadata.heightUnits, unitHeight)
+      : 0
+  }
+  const [depths] = useState(() => depthAdjuster(engine, maxDepth))
+  // Subscribed, so the fields follow a change of unit height.
+  useProject((s) => s.project?.gridfinity.unitHeight)
+
+  const pockets = shapes.filter((shape) => {
+    const bin = shape.groupId ? engine.getGroup(shape.groupId) : undefined
+    return bin !== undefined && isBinGroup(bin)
+  })
+  const reach = fieldReach(pockets.length, shapes.length)
+  if (reach === 'none') return null
+  const off = disabled || reach === 'some'
+
+  const auto = shared(pockets.map((shape) => storedPocketDepth(shape.metadata) === null))
+  const depth = shared(pockets.map((shape) => storedPocketDepth(shape.metadata) ?? maxDepth(shape)))
+  const ids = pockets.map((shape) => shape.id)
+  const single = pockets.length === 1 ? pockets[0] : null
+  const singleMax = single ? maxDepth(single) : undefined
+  const nearMax = pockets.some((shape) => {
+    const stored = storedPocketDepth(shape.metadata)
+    return stored !== null && stored >= maxDepth(shape) - DEPTH_WARN_MARGIN
+  })
+
+  return (
+    <div className="space-y-1">
+      {!disabled && reach === 'some' && <FieldNote>{DEPTH_NOTE}</FieldNote>}
+      <div className="flex items-center justify-between">
+        <span className="text-zinc-500">Depth</span>
+        <label className="flex items-center gap-1 text-zinc-500 cursor-pointer">
+          <span>{auto.mixed ? 'Auto (mixed)' : 'Auto'}</span>
+          <Switch
+            disabled={off}
+            // Some on Auto: switching it on puts every one on Auto.
+            checked={auto.value && !auto.mixed}
+            onCheckedChange={(checked) => depths.setAuto(ids, checked === true)}
+          />
+        </label>
+      </div>
+      {!auto.value && !auto.mixed && (
+        <NumericInput
+          label="mm"
+          value={depth.value}
+          mixed={depth.mixed}
+          disabled={off}
+          step={0.5}
+          fineStep={0.1}
+          precision={1}
+          min={0.1}
+          max={singleMax}
+          onChange={(v, how) => depths.adjust(ids, v, how)}
+          onCommit={depths.commit}
+        />
+      )}
+      {nearMax && (
+        <div className={WARNING_CLASS}>
+          <span aria-hidden="true">⚠</span>
+          <span>
+            {single && singleMax !== undefined
+              ? `Leaves a thin floor. Max ${singleMax.toFixed(1)} mm.`
+              : 'Leaves a thin floor in some pockets.'}
+          </span>
+        </div>
+      )}
+    </div>
+  )
+}

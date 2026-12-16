@@ -21,9 +21,9 @@ test('edit bins and pockets', async () => {
   await page.getByRole('button', { name: '2×2', exact: true }).first().click()
 
   // The new bin is selected: its W, D and H fields sit side by side inside
-  // the sidebar, each clear of the next field's label.
+  // its properties, each clear of the next field's label.
   const sizeFields = await page.evaluate(() => {
-    const sidebar = document.querySelector('aside')!
+    const sidebar = document.querySelector('section[aria-label="Properties"]')!
     const fields = [...sidebar.querySelectorAll('button')]
       .filter((b) => /^\d+u$/.test(b.textContent ?? ''))
       .map((field) => {
@@ -36,7 +36,7 @@ test('edit bins and pockets', async () => {
     return { fields, overflows: sidebar.scrollWidth > sidebar.clientWidth }
   })
   expect(sizeFields.fields, 'W, D and H fields').toHaveLength(3)
-  expect(sizeFields.overflows, 'sidebar does not scroll sideways').toBe(false)
+  expect(sizeFields.overflows, 'properties do not scroll sideways').toBe(false)
   for (let i = 1; i < sizeFields.fields.length; i++) {
     expect(sizeFields.fields[i].left, 'size fields do not overlap').toBeGreaterThanOrEqual(
       sizeFields.fields[i - 1].right
@@ -87,7 +87,7 @@ test('edit bins and pockets', async () => {
   // and can be undone and redone. First a typed depth.
   const fullDepth = shapeById(saved, pocketId).metadata!.pocket!.depth as number
   const depthField = page
-    .locator('aside')
+    .getByRole('region', { name: 'Properties' })
     .locator('xpath=.//span[normalize-space(.)="mm"]/following-sibling::div[1]')
   await depthField.getByRole('button').click()
   await depthField.locator('input').fill('5')
@@ -182,15 +182,15 @@ test('edit bins and pockets', async () => {
     .toBeCloseTo(bin.x, 3)
   expect.soft(shapeById(saved, pocketId).groupId, 'pocket survives resize').toBe(bin.id)
 
-  // Circle and polygon tools.
+  // Circle and polygon tools, clear of the properties of what is selected, at the right.
   await app.selectTool('Ellipse')
   await app.drag({ x: 950, y: 180 }, { x: 990, y: 220 })
   await app.selectTool('Polygon')
   for (const p of [
-    { x: 1050, y: 180 },
-    { x: 1110, y: 180 },
-    { x: 1080, y: 240 },
-    { x: 1050, y: 180 }
+    { x: 880, y: 300 },
+    { x: 940, y: 300 },
+    { x: 910, y: 360 },
+    { x: 880, y: 300 }
   ]) {
     await page.mouse.click(p.x, p.y)
   }
@@ -240,7 +240,7 @@ test('changing a position in the sidebar is one undo step', async () => {
   const file = join(app.dir, 'position.gfstudio')
   // The value button next to the X label; clicking it turns it into an input.
   const xField = page
-    .locator('aside')
+    .getByRole('region', { name: 'Properties' })
     .locator('xpath=.//span[normalize-space(.)="X"]/following-sibling::div[1]')
 
   await page.getByRole('button', { name: 'New project' }).click()
@@ -297,7 +297,7 @@ test('a pocket is sized and rounded in the sidebar, one undo step each', async (
   const file = join(app.dir, 'size.gfstudio')
   const field = (label: string): ReturnType<typeof page.locator> =>
     page
-      .locator('aside')
+      .getByRole('region', { name: 'Properties' })
       .locator(`xpath=.//span[normalize-space(.)="${label}"]/following-sibling::div[1]`)
   const type = async (label: string, value: number): Promise<void> => {
     await field(label).getByRole('button').click()
@@ -401,10 +401,10 @@ test('a pocket position reads on the canvas or in its bin', async () => {
   const { page } = app
   const file = join(app.dir, 'frame.gfstudio')
   const xValue = page
-    .locator('aside')
+    .getByRole('region', { name: 'Properties' })
     .locator('xpath=.//span[normalize-space(.)="X"]/following-sibling::div[1]')
   const yValue = page
-    .locator('aside')
+    .getByRole('region', { name: 'Properties' })
     .locator('xpath=.//span[normalize-space(.)="Y"]/following-sibling::div[1]')
   const frame = (name: 'Canvas' | 'Bin'): ReturnType<typeof page.getByRole> =>
     page.getByRole('radiogroup', { name: 'Relative to' }).getByRole('radio', { name, exact: true })
@@ -528,7 +528,7 @@ test('a pocket position reads at the point chosen for it', async () => {
   const file = join(app.dir, 'reference.gfstudio')
   const field = (label: 'X' | 'Y'): ReturnType<typeof page.locator> =>
     page
-      .locator('aside')
+      .getByRole('region', { name: 'Properties' })
       .locator(`xpath=.//span[normalize-space(.)="${label}"]/following-sibling::div[1]`)
   const type = async (label: 'X' | 'Y', value: number): Promise<void> => {
     await field(label).getByRole('button').click()
