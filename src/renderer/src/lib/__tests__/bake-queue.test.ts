@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { BakeQueue } from '../bake-queue'
+import { BakeEdits, BakeQueue } from '../bake-queue'
 
 interface Pending {
   id: string
@@ -158,5 +158,41 @@ describe('BakeQueue', () => {
     resolvers[1]('v3')
     await settled()
     expect(log).toEqual(['start a', 'done a v1', 'error a bad params', 'start a', 'done a v3'])
+  })
+})
+
+describe('BakeEdits', () => {
+  it('leaves a bake that started before an edit not ready, and the next one ready', async () => {
+    const edits = new BakeEdits()
+    const bakes: Array<(value: string) => void> = []
+    const ready: string[] = []
+    const queue = new BakeQueue<string>({
+      bake: (id) => {
+        edits.start(id)
+        return new Promise<string>((resolve) => bakes.push(resolve))
+      },
+      onStart: () => {},
+      onDone: (id, mesh) =>
+        ready.push(`${id} ${mesh} ${edits.isCurrent(id) ? 'ready' : 'out of date'}`),
+      onError: () => {}
+    })
+
+    queue.request('a')
+    edits.edit()
+    queue.request('a')
+    bakes[0]('old')
+    await settled()
+    bakes[1]('new')
+    await settled()
+
+    expect(ready).toEqual(['a old out of date', 'a new ready'])
+  })
+
+  it('counts a bin as baked anew once forgotten', () => {
+    const edits = new BakeEdits()
+    edits.start('a')
+    expect(edits.isCurrent('a')).toBe(true)
+    edits.forget('a')
+    expect(edits.isCurrent('a')).toBe(false)
   })
 })

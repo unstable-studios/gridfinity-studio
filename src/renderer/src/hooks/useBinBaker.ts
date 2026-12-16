@@ -26,7 +26,7 @@ import { useLayoutEngine, useEngineState } from '@/layout-engine'
 import { isBinGroup } from '@/layout-engine/types'
 import { useGeometryWorker } from './useGeometryWorker'
 import type { BakePocketsResult } from './useGeometryWorker'
-import { BakeQueue } from '@/lib/bake-queue'
+import { BakeEdits, BakeQueue } from '@/lib/bake-queue'
 import { buildBinParams } from '@/lib/bin-params'
 import { binPocketShapes } from '@/lib/pattern-pockets'
 import { engineExpandOptions } from '@/lib/pattern-edits'
@@ -47,10 +47,7 @@ export function useBinBaker(enabled: boolean): void {
   // Bin IDs we've previously baked, to detect deletions.
   const lastSeenBinIdsRef = useRef<Set<string>>(new Set())
   const queueRef = useRef<BakeQueue<BakePocketsResult> | null>(null)
-  // Counts edits, and notes the count each bin's bake started at: a bake that started before
-  // an edit gives an out-of-date mesh, which is kept but not ready to export.
-  const editsRef = useRef(0)
-  const bakedAtRef = useRef(new Map<string, number>())
+  const editsRef = useRef(new BakeEdits())
 
   useEffect(() => {
     if (!engine) return
@@ -64,15 +61,14 @@ export function useBinBaker(enabled: boolean): void {
         // layout as it is saved: a preview in the Pattern dialog is not cut.
         const childShapes = binPocketShapes(binId, engine.toSnapshot(), engineExpandOptions(engine))
         const config = useProject.getState().project?.gridfinity ?? DEFAULT_GRIDFINITY_CONFIG
-        bakedAtRef.current.set(binId, editsRef.current)
+        editsRef.current.start(binId)
         return bakePockets(buildBinParams(bin, childShapes, config))
       },
       onStart: (binId) => useProject.getState().setBakeStatus(binId, 'baking'),
       onDone: (binId, result) => {
         const { setBakeResult, setBakeStatus } = useProject.getState()
         setBakeResult(binId, { mesh: result, timestamp: Date.now(), warnings: result.warnings })
-        const current = bakedAtRef.current.get(binId) === editsRef.current
-        setBakeStatus(binId, current ? 'ready' : null)
+        setBakeStatus(binId, editsRef.current.isCurrent(binId) ? 'ready' : null)
       },
       onError: (binId, err) => {
         useProject.getState().setBakeStatus(binId, 'error')
@@ -89,7 +85,7 @@ export function useBinBaker(enabled: boolean): void {
   // bake already running when the change came is not ready when it ends.
   useEffect(() => {
     if (!engine) return
-    editsRef.current += 1
+    editsRef.current.edit()
     const { bakeStatus } = useProject.getState()
     if (![...bakeStatus.values()].includes('ready')) return
     const next = new Map([...bakeStatus].filter(([, status]) => status !== 'ready'))
@@ -114,7 +110,7 @@ export function useBinBaker(enabled: boolean): void {
       for (const id of lastSeenBinIdsRef.current) {
         if (!liveBinIds.has(id)) {
           queue.forget(id)
-          bakedAtRef.current.delete(id)
+          editsRef.current.forget(id)
           setBakeResult(id, null)
           setBakeStatus(id, null)
         }

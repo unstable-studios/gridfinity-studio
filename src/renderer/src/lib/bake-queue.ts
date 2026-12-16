@@ -64,3 +64,32 @@ export class BakeQueue<T> {
     )
   }
 }
+
+/**
+ * Which bakes are of the layout as it is. Each edit is counted, and each bin's bake notes the
+ * count it started at: a bake that started before an edit gives an out-of-date mesh, which
+ * is kept for Preview to show but is not ready to export.
+ */
+export class BakeEdits {
+  private edits = 0
+  private startedAt = new Map<string, number>()
+
+  /** The layout or the settings changed. */
+  edit(): void {
+    this.edits += 1
+  }
+
+  /** A bake of `id` starts now, from the layout as it is. */
+  start(id: string): void {
+    this.startedAt.set(id, this.edits)
+  }
+
+  /** Whether the last bake of `id` started after the last edit. */
+  isCurrent(id: string): boolean {
+    return this.startedAt.get(id) === this.edits
+  }
+
+  forget(id: string): void {
+    this.startedAt.delete(id)
+  }
+}
