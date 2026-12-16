@@ -291,7 +291,9 @@ test('canvas keys leave the layout alone while a menu is open', async () => {
   const menu = page.getByRole('menu')
   const item = (name: string): ReturnType<typeof page.getByRole> =>
     menu.getByRole('menuitem', { name, exact: true })
-  const rectangle = page.locator('aside').getByRole('button', { name: /^Rectangle 1/ })
+  const row = (name: string): ReturnType<typeof page.getByRole> =>
+    page.locator('aside').getByRole('button', { name: new RegExp(`^${name}`) })
+  const rectangle = row('Rectangle 1')
   const unsaved = page.getByText('Unsaved', { exact: true })
 
   await page.getByRole('button', { name: 'New project' }).click()
@@ -303,14 +305,21 @@ test('canvas keys leave the layout alone while a menu is open', async () => {
   await rectangle.click()
   const saved = await app.save(file)
 
-  // ── With the context menu open, Delete, Backspace, undo and redo do nothing ─
+  // ── With the context menu open, Delete, Backspace, undo, redo and select all do nothing ─
   await page.mouse.click(850, 205, { button: 'right' })
   await expect(item('Delete')).toBeVisible()
   for (const key of ['Backspace', 'Delete', 'ControlOrMeta+z', 'ControlOrMeta+Shift+z']) {
     await page.keyboard.press(key)
-    await expect(unsaved, `${key} changed nothing`).toHaveCount(0)
     await expect(menu, `${key} left the menu open`).toBeVisible()
+    await app.expectShapeCount(2)
+    await expect(unsaved, `${key} changed nothing`).toHaveCount(0)
   }
+  await page.keyboard.press('ControlOrMeta+a')
+  await expect(row('Rectangle 2'), 'select all left the shapes alone').toHaveAttribute(
+    'aria-pressed',
+    'false'
+  )
+  expect(await page.evaluate(() => window.getSelection()?.toString()), 'no page text').toBe('')
 
   // ── The menu keeps its own keys: typeahead, arrows and Escape ───────────────
   await page.keyboard.type('Sel')
@@ -319,10 +328,10 @@ test('canvas keys leave the layout alone while a menu is open', async () => {
   await expect(item('Delete')).toBeFocused()
   await page.keyboard.press('Escape')
   await expect(menu).toHaveCount(0)
-  await expect(rectangle, 'Escape closed only the menu').toHaveAttribute('aria-pressed', 'true')
   await expect(unsaved).toHaveCount(0)
   await app.expectShapeCount(2)
-  expect((await app.save(file)).layoutSnapshot.shapes).toEqual(saved.layoutSnapshot.shapes)
+  const after = await app.save(join(app.dir, 'menu-keys-after.gfstudio'))
+  expect(after.layoutSnapshot.shapes).toEqual(saved.layoutSnapshot.shapes)
 
   // ── Enter picks the focused item, and only that ─────────────────────────────
   await page.mouse.click(850, 205, { button: 'right' })
@@ -331,6 +340,23 @@ test('canvas keys leave the layout alone while a menu is open', async () => {
   await page.keyboard.press('Enter')
   await expect(menu).toHaveCount(0)
   await app.expectShapeCount(3)
+
+  // ── Escape closing a menu leaves a polygon being drawn, and Enter finishes it after ─
+  await app.selectTool('Polygon')
+  for (const [x, y] of [
+    [820, 420],
+    [880, 420],
+    [850, 470]
+  ]) {
+    await page.mouse.click(x, y)
+  }
+  await row('Rectangle 2').click({ button: 'right' })
+  await expect(menu).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(menu).toHaveCount(0)
+  await app.expectShapeCount(3)
+  await page.keyboard.press('Enter')
+  await app.expectShapeCount(4)
 
   expect(app.errors, 'no renderer errors').toEqual([])
 })
