@@ -18,6 +18,7 @@ interface SavedBin {
   metadata: {
     name?: string
     hasLip: boolean
+    hollow?: boolean
     widthUnits: number
     depthUnits: number
     heightUnits: number
@@ -159,11 +160,20 @@ test('join bins that differ, choosing what to keep', async () => {
     widthUnits: 1
   })
 
+  // Bin 3 is made hollow. Screws has a pocket, so a bin joined from the two can't be hollow,
+  // and the prompt doesn't ask.
+  await row('Bin 3').click()
+  const hollow = page.locator('aside').getByRole('switch', { name: 'Hollow' })
+  await hollow.click()
+  await expect(hollow).toBeChecked()
+
   // From the sidebar: the last two, keeping what Screws has.
   await row('Screws').click()
   await row('Bin 3').click({ modifiers: ['ControlOrMeta'] })
   await page.locator('aside').getByRole('button', { name: 'Join bins' }).click()
   await expect(dialog).toBeVisible()
+  await expect(dialog.getByRole('group', { name: 'Hollow' })).toHaveCount(0)
+  await expect(dialog.getByRole('group')).toHaveCount(2)
   await dialog.getByRole('button', { name: 'Join', exact: true }).click()
   await app.expectBinCount(2)
   // The button went with the selection: the joined bin's row has the keyboard.
@@ -172,6 +182,7 @@ test('join bins that differ, choosing what to keep', async () => {
   const right = saved.find((bin) => bin.metadata.name === 'Screws')!
   expect(right.x).toBeCloseTo(second.x, 3)
   expect(right.metadata).toMatchObject({ hasLip: false, widthUnits: 3 })
+  expect(right.metadata.hollow ?? false, 'solid, with its pocket').toBe(false)
   expect(pocket(saved)).toMatchObject({ groupId: right.id })
   expect(pocket(saved).x).toBeCloseTo(before.x, 3)
 
