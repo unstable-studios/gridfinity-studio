@@ -176,3 +176,109 @@ test('a base unit change starts the history over, so undo cannot bring back old 
 
   expect(app.errors, 'no renderer errors').toEqual([])
 })
+
+test('undo and Delete leave the canvas alone while a dialog is open', async () => {
+  app = await StudioApp.launch()
+  const { page } = app
+  const file = join(app.dir, 'dialog-keys.gfstudio')
+  const dialog = page.getByRole('dialog', { name: 'New project' })
+  const rectangle = page.locator('aside').getByRole('button', { name: /^Rectangle 1/ })
+  const unsaved = page.getByText('Unsaved', { exact: true })
+  /**
+   * Save, open the New project dialog, press `keys` away from its fields, and close it. Each key
+   * leaves the project as saved: nothing behind the dialog is moved, edited or removed.
+   */
+  const pressInDialog = async (keys: string[]): Promise<void> => {
+    await app.save(file)
+    await app.menu('File', /^New project/)
+    await expect(dialog).toBeVisible()
+    await dialog.getByRole('button', { name: 'Cancel' }).focus()
+    for (const key of keys) {
+      await page.keyboard.press(key)
+      await expect(unsaved, `${key} changed nothing`).toHaveCount(0)
+    }
+    await dialog.getByRole('button', { name: 'Cancel' }).click()
+    await expect(dialog).toHaveCount(0)
+  }
+
+  await page.getByRole('button', { name: 'New project' }).click()
+  await app.selectTool('Rectangle')
+  await app.drag({ x: 820, y: 180 }, { x: 880, y: 230 })
+  await app.expectShapeCount(1)
+
+  // Undo doesn't take the rectangle back.
+  await pressInDialog(['ControlOrMeta+z'])
+  await app.expectShapeCount(1)
+
+  // Delete and Backspace don't remove it, selected behind the dialog.
+  await rectangle.click()
+  await pressInDialog(['Delete', 'Backspace'])
+  await app.expectShapeCount(1)
+  await expect(rectangle).toHaveAttribute('aria-pressed', 'true')
+
+  // The name field keeps its own Backspace.
+  await app.menu('File', /^New project/)
+  const name = dialog.getByRole('textbox').first()
+  await name.fill('Drawer')
+  await name.press('Backspace')
+  await expect(name).toHaveValue('Drawe')
+  await dialog.getByRole('button', { name: 'Cancel' }).click()
+  await app.expectShapeCount(1)
+
+  // With the dialog closed, the keys work again.
+  await rectangle.click()
+  await page.keyboard.press('Delete')
+  await app.expectShapeCount(0)
+  await page.keyboard.press('ControlOrMeta+z')
+  await app.expectShapeCount(1)
+
+  // Redo doesn't delete it again behind a dialog, and does once the dialog is closed.
+  await pressInDialog(['ControlOrMeta+Shift+z'])
+  await app.expectShapeCount(1)
+  await page.keyboard.press('ControlOrMeta+Shift+z')
+  await app.expectShapeCount(0)
+
+  expect(app.errors, 'no renderer errors').toEqual([])
+})
+
+test('a polygon being drawn is left alone while a dialog is open', async () => {
+  app = await StudioApp.launch()
+  const { page } = app
+  const { mouse } = page
+  const file = join(app.dir, 'dialog-polygon.gfstudio')
+  const dialog = page.getByRole('dialog', { name: 'New project' })
+
+  await page.getByRole('button', { name: 'New project' }).click()
+  // Saved, so New project opens its dialog without asking about unsaved changes.
+  await app.save(file)
+
+  // Three points of a polygon, not finished yet.
+  await app.selectTool('Polygon')
+  for (const [x, y] of [
+    [820, 180],
+    [880, 180],
+    [850, 230]
+  ]) {
+    await mouse.click(x, y)
+  }
+
+  // Enter on the dialog's Cancel button closes the dialog and doesn't finish the polygon.
+  await app.menu('File', /^New project/)
+  await dialog.getByRole('button', { name: 'Cancel' }).focus()
+  await page.keyboard.press('Enter')
+  await expect(dialog).toHaveCount(0)
+  await app.expectShapeCount(0)
+
+  // Esc closes the dialog and doesn't throw the points away.
+  await app.menu('File', /^New project/)
+  await expect(dialog).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(dialog).toHaveCount(0)
+  await app.expectShapeCount(0)
+
+  // The three points are still there: Enter finishes the polygon.
+  await page.keyboard.press('Enter')
+  await app.expectShapeCount(1)
+
+  expect(app.errors, 'no renderer errors').toEqual([])
+})

@@ -23,6 +23,7 @@ import { shapeTypeLabel } from '@/lib/shape-labels'
 import { boxFromDrag, type DrawOptions, type Point } from '@/lib/draw-box'
 import { binFromDrag, binOverlaps, type DrawnBin } from '@/lib/draw-bin'
 import { addBin } from '@/lib/new-bin'
+import { reachesCanvas } from '@/lib/canvas-keys'
 import { useProject } from '@/hooks/useProject'
 import { DEFAULT_GRIDFINITY_CONFIG, newBinDefaults } from '../../../shared/types/project'
 
@@ -333,8 +334,9 @@ export default function DrawingToolLayer(): React.JSX.Element | null {
   useEffect(() => {
     if (activeTool !== 'polygon') return
     const handler = (e: KeyboardEvent): void => {
-      // Enter and Esc in a text field belong to the field.
-      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return
+      // Enter and Esc in a text field belong to the field, and with a dialog open, to the
+      // dialog. A dialog closing on Esc has already taken it (`defaultPrevented`).
+      if (e.defaultPrevented || !reachesCanvas(e)) return
       if (e.key === 'Escape') {
         setState(INITIAL_STATE)
       } else if (e.key === 'Enter') {

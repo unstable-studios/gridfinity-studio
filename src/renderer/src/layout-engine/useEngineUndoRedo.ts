@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { useUndoRedo } from '@/hooks/useUndoRedo'
 import { flushPendingCommits } from '@/lib/pending-commits'
 import { describeChange } from '@/lib/describe-change'
+import { reachesCanvas } from '@/lib/canvas-keys'
 import { UndoRedoStack } from './undo-redo-stack'
 import type { UndoHistory } from './undo-redo-stack'
 import type { LayoutEngine } from './interface'
@@ -126,8 +127,7 @@ export function useEngineUndoRedo(engine: LayoutEngine | null): {
   // Keyboard shortcuts: Ctrl+Z undo, Ctrl+Shift+Z / Ctrl+Y redo
   useEffect(() => {
     const handler = (e: KeyboardEvent): void => {
-      if (!engine) return
-      if ((e.target as HTMLElement).tagName === 'INPUT') return
+      if (!engine || !reachesCanvas(e)) return
 
       const mod = e.metaKey || e.ctrlKey
 
