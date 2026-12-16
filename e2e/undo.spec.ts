@@ -181,6 +181,17 @@ test('undo and Delete leave the canvas alone while a dialog is open', async () =
   app = await StudioApp.launch()
   const { page } = app
   const file = join(app.dir, 'dialog-keys.gfstudio')
+  const dialog = page.getByRole('dialog', { name: 'New project' })
+  const rectangle = page.locator('aside').getByRole('button', { name: /^Rectangle 1/ })
+  /** Open the New project dialog, press `keys` away from its fields, and close it. */
+  const pressInDialog = async (keys: string[]): Promise<void> => {
+    await app.menu('File', /^New project/)
+    await expect(dialog).toBeVisible()
+    await dialog.getByRole('button', { name: 'Cancel' }).focus()
+    for (const key of keys) await page.keyboard.press(key)
+    await dialog.getByRole('button', { name: 'Cancel' }).click()
+    await expect(dialog).toHaveCount(0)
+  }
 
   await page.getByRole('button', { name: 'New project' }).click()
   await app.selectTool('Rectangle')
@@ -189,29 +200,31 @@ test('undo and Delete leave the canvas alone while a dialog is open', async () =
   // Saved, so New project opens its dialog without asking about unsaved changes.
   await app.save(file)
 
-  // The rectangle is still selected behind the dialog.
-  await app.menu('File', /^New project/)
-  const dialog = page.getByRole('dialog', { name: 'New project' })
-  await expect(dialog).toBeVisible()
+  // Undo doesn't take the rectangle back.
+  await pressInDialog(['ControlOrMeta+z'])
+  await app.expectShapeCount(1)
+
+  // Delete and Backspace don't remove it, selected behind the dialog.
+  await rectangle.click()
+  await pressInDialog(['Delete', 'Backspace'])
+  await app.expectShapeCount(1)
+  await expect(rectangle).toHaveAttribute('aria-pressed', 'true')
 
   // The name field keeps its own Backspace.
-  const name = dialog.getByRole('textbox')
+  await app.menu('File', /^New project/)
+  const name = dialog.getByRole('textbox').first()
   await name.fill('Drawer')
   await name.press('Backspace')
   await expect(name).toHaveValue('Drawe')
-
-  // Away from the field, undo, redo and Delete don't reach the canvas.
-  await dialog.getByRole('button', { name: 'Cancel' }).focus()
-  for (const key of ['ControlOrMeta+z', 'ControlOrMeta+Shift+z', 'Delete', 'Backspace']) {
-    await page.keyboard.press(key)
-  }
-  await page.keyboard.press('Escape')
-  await expect(dialog).toHaveCount(0)
+  await dialog.getByRole('button', { name: 'Cancel' }).click()
   await app.expectShapeCount(1)
 
-  // With the dialog closed, they work again.
-  await page.keyboard.press('ControlOrMeta+z')
+  // With the dialog closed, the keys work again.
+  await rectangle.click()
+  await page.keyboard.press('Delete')
   await app.expectShapeCount(0)
+  await page.keyboard.press('ControlOrMeta+z')
+  await app.expectShapeCount(1)
 
   expect(app.errors, 'no renderer errors').toEqual([])
 })
