@@ -173,6 +173,13 @@ function LayoutSidebar(): React.JSX.Element {
     return groups.find((g) => g.id === selectedIds[0]) ?? null
   }, [selectedIds, groups])
 
+  // A hollow bin has no pockets, so a bin with pockets can't be made hollow.
+  const hollowUnavailable =
+    selectedGroup !== null &&
+    isBinGroup(selectedGroup) &&
+    selectedGroup.metadata.hollow !== true &&
+    selectedGroup.childIds.length > 0
+
   const selectedShape = useMemo(() => {
     if (selectedIds.length !== 1) return null
     return shapes.find((s) => s.id === selectedIds[0]) ?? null
@@ -326,7 +333,8 @@ function LayoutSidebar(): React.JSX.Element {
                       </span>
                     )}
                     <span className="ml-2 opacity-60">
-                      {meta.widthUnits}×{meta.depthUnits} ({meta.heightUnits}u)
+                      {meta.widthUnits}×{meta.depthUnits} ({meta.heightUnits}u
+                      {meta.hollow === true && ', hollow'})
                     </span>
                   </button>
                 )
@@ -449,6 +457,22 @@ function LayoutSidebar(): React.JSX.Element {
                 }
               />
             </label>
+            <label className="flex items-center justify-between">
+              <span className="text-zinc-400">Hollow</span>
+              <Switch
+                checked={selectedGroup.metadata.hollow === true}
+                disabled={hollowUnavailable}
+                aria-describedby={hollowUnavailable ? 'hollow-unavailable' : undefined}
+                onCheckedChange={(v) =>
+                  handleUpdateBinMetadata(selectedGroup.id, { hollow: v === true })
+                }
+              />
+            </label>
+            {hollowUnavailable && (
+              <p id="hollow-unavailable" className="text-zinc-500 text-[10px] leading-tight">
+                Remove the bin’s pockets to make it hollow.
+              </p>
+            )}
             {tooBig.has(selectedGroup.id) && printBed && (
               <div className="flex items-start gap-1 text-amber-700 dark:text-amber-400 text-[10px] leading-tight">
                 <span aria-hidden="true">⚠</span>
