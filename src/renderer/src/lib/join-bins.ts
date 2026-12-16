@@ -173,7 +173,6 @@ function contents(
   bins: Bin[],
   box: Pick<LayoutGroup, 'x' | 'y' | 'width' | 'height'>
 ): { shape: LayoutShape; loose: boolean }[] {
-  const area = { ...bins[0], ...box }
   return engine.getAllShapes().flatMap((shape): { shape: LayoutShape; loose: boolean }[] => {
     const bin = bins.find((b) => b.id === shape.groupId)
     if (bin) {
@@ -189,7 +188,7 @@ function contents(
     if (shape.groupId !== null) return []
     const bounds = engine.getShapeBounds(shape.id)
     const center = bounds && boxCenter(bounds)
-    const inside = center !== undefined && groupContainsPoint(area, center.x, center.y)
+    const inside = center !== undefined && groupContainsPoint(box, center.x, center.y)
     return inside ? [{ shape, loose: true }] : []
   })
 }

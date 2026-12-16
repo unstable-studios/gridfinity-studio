@@ -103,8 +103,7 @@ export function findBestBinForShape(
   groups: LayoutGroup[],
   shape: ShapeAABB
 ): (LayoutGroup & { metadata: BinMetadata }) | null {
-  const cx = (shape.minX + shape.maxX) / 2
-  const cy = (shape.minY + shape.maxY) / 2
+  const { x: cx, y: cy } = boxCenter(shape)
 
   let bestByOverlap: { bin: LayoutGroup & { metadata: BinMetadata }; area: number } | null = null
   let bestByCentroid: (LayoutGroup & { metadata: BinMetadata }) | null = null
