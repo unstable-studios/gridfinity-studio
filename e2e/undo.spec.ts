@@ -283,3 +283,90 @@ test('a polygon being drawn is left alone while a dialog is open', async () => {
 
   expect(app.errors, 'no renderer errors').toEqual([])
 })
+
+test('canvas keys leave the layout alone while a menu is open', async () => {
+  app = await StudioApp.launch()
+  const { page } = app
+  const file = join(app.dir, 'menu-keys.gfstudio')
+  const menu = page.getByRole('menu')
+  const item = (name: string): ReturnType<typeof page.getByRole> =>
+    menu.getByRole('menuitem', { name, exact: true })
+  const row = (name: string): ReturnType<typeof page.getByRole> =>
+    page.locator('aside').getByRole('button', { name: new RegExp(`^${name}`) })
+  const rectangle = row('Rectangle 1')
+  const unsaved = page.getByText('Unsaved', { exact: true })
+
+  await page.getByRole('button', { name: 'New project' }).click()
+  await app.selectTool('Rectangle')
+  await app.drag({ x: 820, y: 180 }, { x: 880, y: 230 })
+  await app.selectTool('Rectangle')
+  await app.drag({ x: 820, y: 280 }, { x: 880, y: 330 })
+  await app.expectShapeCount(2)
+  await rectangle.click()
+  const saved = await app.save(file)
+
+  // ── With the context menu open, Delete, Backspace, undo, redo and select all do nothing ─
+  await page.mouse.click(850, 205, { button: 'right' })
+  await expect(item('Delete')).toBeVisible()
+  for (const key of ['Backspace', 'Delete', 'ControlOrMeta+z', 'ControlOrMeta+Shift+z']) {
+    await page.keyboard.press(key)
+    await expect(menu, `${key} left the menu open`).toBeVisible()
+    await app.expectShapeCount(2)
+    await expect(unsaved, `${key} changed nothing`).toHaveCount(0)
+  }
+  await page.keyboard.press('ControlOrMeta+a')
+  expect(await page.evaluate(() => window.getSelection()?.toString()), 'no page text').toBe('')
+
+  // ── The menu keeps its own keys: typeahead, arrows and Escape ───────────────
+  await page.keyboard.type('Sel')
+  await expect(item('Select all')).toBeFocused()
+  await page.keyboard.press('ArrowDown')
+  await expect(item('Delete')).toBeFocused()
+  await page.keyboard.press('Escape')
+  await expect(menu).toHaveCount(0)
+  // The sidebar is hidden from the accessibility tree while the menu is open, so the
+  // selection is checked once it closes: select all didn't add the second rectangle.
+  await expect(rectangle).toHaveAttribute('aria-pressed', 'true')
+  await expect(row('Rectangle 2'), 'select all left the shapes alone').toHaveAttribute(
+    'aria-pressed',
+    'false'
+  )
+  await expect(unsaved).toHaveCount(0)
+  await app.expectShapeCount(2)
+  // Saved as a new file, so the comparison reads what the app holds now.
+  const afterPath = join(app.dir, 'menu-keys-after.gfstudio')
+  await app.stubSaveDialog(afterPath)
+  await app.menu('File', /^Save as/)
+  const after = await readWhenComplete(
+    afterPath,
+    async (bytes) => JSON.parse(bytes.toString('utf8')) as SavedProject
+  )
+  expect(after.layoutSnapshot.shapes).toEqual(saved.layoutSnapshot.shapes)
+
+  // ── Enter picks the focused item, and only that ─────────────────────────────
+  await page.mouse.click(850, 205, { button: 'right' })
+  await page.keyboard.type('Dup')
+  await expect(item('Duplicate')).toBeFocused()
+  await page.keyboard.press('Enter')
+  await expect(menu).toHaveCount(0)
+  await app.expectShapeCount(3)
+
+  // ── Escape closing a menu leaves a polygon being drawn, and Enter finishes it after ─
+  await app.selectTool('Polygon')
+  for (const [x, y] of [
+    [820, 420],
+    [880, 420],
+    [850, 470]
+  ]) {
+    await page.mouse.click(x, y)
+  }
+  await row('Rectangle 2').click({ button: 'right' })
+  await expect(menu).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(menu).toHaveCount(0)
+  await app.expectShapeCount(3)
+  await page.keyboard.press('Enter')
+  await app.expectShapeCount(4)
+
+  expect(app.errors, 'no renderer errors').toEqual([])
+})
