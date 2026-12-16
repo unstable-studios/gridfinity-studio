@@ -79,7 +79,7 @@ describe('the file shortcuts', () => {
   it('follow the letter the layout types: on Dvorak, S is where QWERTY has the semicolon', () => {
     expect(fileCommandForKey(press('s', 'Semicolon'))).toBe('save')
     expect(fileCommandForKey(press('S', 'Semicolon', { shiftKey: true }))).toBe('saveAs')
-    expect(fileCommandForKey(press('n', 'KeyB'))).toBe('new')
+    expect(fileCommandForKey(press('n', 'KeyL'))).toBe('new')
     // The key QWERTY calls S types O on Dvorak: it opens, and doesn't save.
     expect(fileCommandForKey(press('o', 'KeyS'))).toBe('open')
     expect(fileCommandForKey(press(',', 'KeyW'))).toBe('preferences')
@@ -88,6 +88,8 @@ describe('the file shortcuts', () => {
   it('use the key’s place on a layout without Latin letters', () => {
     expect(fileCommandForKey(press('ы', 'KeyS'))).toBe('save')
     expect(fileCommandForKey(press('т', 'KeyN'))).toBe('new')
+    // On Russian, the Comma key types б, and a comma takes Shift.
+    expect(fileCommandForKey(press('б', 'Comma'))).toBe('preferences')
   })
 
   it('save as only with Shift, and leave Alt alone', () => {
