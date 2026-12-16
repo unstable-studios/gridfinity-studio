@@ -17,6 +17,7 @@ import DrawingToolLayer from './DrawingToolLayer'
 import SplitCutsLayer from './SplitCutsLayer'
 import EditContextMenu from './EditContextMenu'
 import { removeItems } from '@/lib/remove-items'
+import { reachesCanvas } from '@/lib/canvas-keys'
 import ShapeTooltip from './ShapeTooltip'
 import HintCard from './HintCard'
 import HistoryPanel from './HistoryPanel'
@@ -39,8 +40,7 @@ function LayoutViewport(): React.JSX.Element {
   // Delete key for selected shapes
   useEffect(() => {
     const handler = (e: KeyboardEvent): void => {
-      if (!engine) return
-      if ((e.target as HTMLElement).tagName === 'INPUT') return
+      if (!engine || !reachesCanvas(e)) return
       if (e.key === 'Delete' || e.key === 'Backspace') {
         e.preventDefault()
         removeItems(engine, engine.getSelectedIds())
