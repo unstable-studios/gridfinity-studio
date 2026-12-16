@@ -13,6 +13,7 @@ import type {
 import type { HitResult } from './input-action-handler'
 import type { ShapeAABB } from './containment'
 import type { ShapeMove } from './arrange'
+import type { SnapTargets } from '../../../shared/dividers'
 
 export interface LayoutEngine {
   // ─── Lifecycle ──────────────────────────────────────────────────────────────
@@ -183,6 +184,23 @@ export interface LayoutEngine {
    * grouped shapes' opacities.
    */
   setUnitHeight(mm: number): void
+
+  /**
+   * How far in from a bin's edge on the canvas the inside of its walls is, in mm: the gap
+   * between a bin and its grid cells and the wall's thickness. Dividers snap to it and stay
+   * inside it.
+   */
+  setWallInset(mm: number): void
+
+  /**
+   * What a divider's ends snap to in the hollow bin `groupId`: the inside of its walls and
+   * the other dividers in it, leaving out `exceptId`. Null when the bin is not hollow.
+   * Positions are from the bin's center.
+   */
+  dividerTargets(groupId: string, exceptId?: string): SnapTargets | null
+
+  /** How near, in mm at the current zoom, an end must come to something to snap to it. */
+  dividerReach(): number
 
   // ─── Capabilities ──────────────────────────────────────────────────────────
   capabilities(): Set<string>

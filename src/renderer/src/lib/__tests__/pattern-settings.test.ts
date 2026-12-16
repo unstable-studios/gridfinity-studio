@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import {
   NO_BIN_PATTERNS_TEXT,
+  NO_DIVIDER_PATTERNS_TEXT,
   SELECT_ONE_TEXT,
   axesFromSettings,
   defaultPatternSettings,
@@ -26,8 +27,8 @@ function pattern(id: string, sourceId: string, axes: PatternAxis[]): LayoutPatte
 
 const layout = (patterns: LayoutPatternData[] = []): Parameters<typeof patternTarget>[0] => ({
   shapes: [
-    { id: 'socket', groupId: 'bin' },
-    { id: 'loose', groupId: null }
+    { id: 'socket', groupId: 'bin', type: 'rect' },
+    { id: 'loose', groupId: null, type: 'circle' }
   ],
   groups: [{ id: 'bin', width: 84, height: 84 }],
   patterns
@@ -53,6 +54,15 @@ describe('patternTarget', () => {
 
   it('is unavailable for a bin, saying what to select instead', () => {
     expect(patternTarget(layout(), ['bin'])).toEqual({ ok: false, reason: NO_BIN_PATTERNS_TEXT })
+  })
+
+  it('is unavailable for a divider, saying it can’t be patterned yet', () => {
+    const divided = layout()
+    divided.shapes = [...divided.shapes, { id: 'wall', groupId: 'bin', type: 'divider' }]
+    expect(patternTarget(divided, ['wall'])).toEqual({
+      ok: false,
+      reason: NO_DIVIDER_PATTERNS_TEXT
+    })
   })
 
   it('is unavailable for nothing, several items or an unknown id', () => {
@@ -174,7 +184,7 @@ describe('patternLimitHint', () => {
     const many = layout([first])
     many.shapes = [
       ...many.shapes,
-      ...Array.from({ length: 5 }, (_, i) => ({ id: `s${i}`, groupId: null }))
+      ...Array.from({ length: 5 }, (_, i) => ({ id: `s${i}`, groupId: null, type: 'rect' }))
     ]
     const others = [0, 1, 2, 3].map((i) =>
       pattern(`q${i}`, `s${i}`, [pitch('x', 100), pitch('y', 100)])

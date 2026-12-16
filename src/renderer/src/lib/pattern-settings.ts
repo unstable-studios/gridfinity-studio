@@ -139,6 +139,7 @@ export type PatternTarget = { ok: true; sourceId: string } | { ok: false; reason
 
 export const SELECT_ONE_TEXT = 'Select one pocket or pattern.'
 export const NO_BIN_PATTERNS_TEXT = 'Select a pocket. Bins can’t be patterned yet.'
+export const NO_DIVIDER_PATTERNS_TEXT = 'Dividers can’t be patterned yet.'
 
 /** The hint for a limit a pattern would pass. */
 export function limitText(breach: PatternLimitBreach): string {
@@ -151,13 +152,21 @@ export function limitText(breach: PatternLimitBreach): string {
 /**
  * What Pattern repeats when these items are selected. One pocket or one pattern: a pocket or
  * level that is already in a pattern patterns the outermost pattern, the one a click
- * selects. Bins can't be patterned yet.
+ * selects. Bins and dividers can't be patterned yet.
  */
-export function patternTarget(layout: PatternLayout, selectedIds: string[]): PatternTarget {
+export function patternTarget(
+  layout: Omit<PatternLayout, 'shapes'> & {
+    shapes: readonly { id: string; groupId: string | null; type: string }[]
+  },
+  selectedIds: string[]
+): PatternTarget {
   if (selectedIds.length !== 1) return { ok: false, reason: SELECT_ONE_TEXT }
   const [id] = selectedIds
   if (layout.groups.some((group) => group.id === id)) {
     return { ok: false, reason: NO_BIN_PATTERNS_TEXT }
+  }
+  if (layout.shapes.some((shape) => shape.id === id && shape.type === 'divider')) {
+    return { ok: false, reason: NO_DIVIDER_PATTERNS_TEXT }
   }
   const isShape = layout.shapes.some((shape) => shape.id === id)
   const isPattern = layout.patterns.some((pattern) => pattern.id === id)

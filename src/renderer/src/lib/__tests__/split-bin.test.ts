@@ -18,6 +18,7 @@ globalThis.ResizeObserver = class ResizeObserver {
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { KonvaEngine } from '@/layout-engine/konva-engine'
 import { isBinGroup } from '@/layout-engine/types'
+import type { LayoutShape } from '@/layout-engine/types'
 import { addBin, nextBinName } from '../new-bin'
 import { autoCuts, clipToBox, pieceNames, splitBin } from '../split-bin'
 import { MAX_NAME_LENGTH } from '../item-name'
@@ -280,6 +281,45 @@ describe('splitBin', () => {
     expect(JSON.stringify(engine.toSnapshot())).toBe(before)
     expect(notifyPocketLimit).toHaveBeenCalledOnce()
     expect(notifyPocketLimit).toHaveBeenCalledWith(50_000, 'split')
+  })
+
+  it('cuts a divider that crosses a cut, and keeps one that does not', () => {
+    const binId = addBin(engine, { x: 0, y: 0, widthUnits: 4, depthUnits: 2 }, U, DEFAULT_NEW_BIN)
+    const bin = engine.getGroup(binId)!
+    engine.updateGroup(binId, { metadata: { ...bin.metadata, hollow: true } })
+    const middle = bin.y - bin.height / 2
+    const divider = (id: string, x: number, length: number): void => {
+      engine.addShape({
+        id,
+        type: 'divider',
+        x,
+        y: middle,
+        rotation: 0,
+        length,
+        thickness: 1,
+        fill: '#000',
+        stroke: '#000',
+        strokeWidth: 1,
+        groupId: null
+      })
+      engine.addToGroup(id, binId)
+    }
+    // From 60 to 110 mm in, across the cut at 84; and from 10 to 30 mm in.
+    divider('across', bin.x + 85, 50)
+    divider('left', bin.x + 20, 20)
+
+    const [left, right] = splitBin(engine, binId, { x: [2], y: [] }, U)
+    const parts = (piece: string): LayoutShape[] =>
+      engine.getAllShapes().filter((shape) => shape.groupId === piece)
+    const lengths = (piece: string): number[] =>
+      parts(piece).map((shape) =>
+        shape.type === 'divider' ? Math.round(shape.length * 1e6) / 1e6 : NaN
+      )
+    // Cut at the inside of each piece's wall, 1.45 mm from the cut: the tolerance and the wall.
+    expect(lengths(left).sort((a, b) => a - b)).toEqual([20, 22.55])
+    expect(lengths(right)).toEqual([24.55])
+    expect(engine.getShape('left')!.groupId).toBe(left)
+    expect(engine.getShape('across')).toBeUndefined()
   })
 
   it('leaves a bin with no cuts alone', () => {

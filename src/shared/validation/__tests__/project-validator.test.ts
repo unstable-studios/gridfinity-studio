@@ -11,6 +11,7 @@ import {
   type LayoutShapeData,
   type ProjectData
 } from '../../types/project'
+import { dividerEnds } from '../../dividers'
 
 // ─── Helpers ────────────────────────────────────────────────────────
 
@@ -350,6 +351,21 @@ describe('ProjectValidator', () => {
       expect(errors.at(-1)!.message).toBe('and 80 more problems')
     })
 
+    it('accepts a divider, and refuses one without a length and a thickness', () => {
+      const divider = (overrides: Partial<LayoutShapeData> = {}): LayoutShapeData =>
+        rect({ type: 'divider', width: undefined, height: undefined, ...overrides })
+      const hollow = bin({ metadata: { ...bin().metadata, hollow: true } })
+      expect(
+        validateProject(withLayout([divider({ length: 30, thickness: 1 })], [hollow])).valid
+      ).toBe(true)
+      expect(fields(withLayout([divider({ thickness: 1 })], [hollow]))).toEqual([
+        'layoutSnapshot.shapes[0].length'
+      ])
+      expect(
+        fields(withLayout([divider({ length: 30, thickness: '1' as never })], [hollow]))
+      ).toEqual(['layoutSnapshot.shapes[0].thickness'])
+    })
+
     it('accepts a hollow bin and a solid one, and refuses hollow that is not true or false', () => {
       const hollow = (value: unknown): unknown =>
         withLayout([], [bin({ childIds: [], metadata: { ...bin().metadata, hollow: value } })])
@@ -436,6 +452,104 @@ describe('ProjectValidator', () => {
         groups: [{ id: 'bin', childIds: [], metadata: { hollow: true } }]
       } as ProjectData['layoutSnapshot']
       expect(repairLayout(empty)).toBe(empty)
+    })
+
+    describe('with dividers', () => {
+      /** A 2×1 hollow bin, 84 by 42, holding `shapes`. */
+      const divided = (
+        shapes: Array<Partial<LayoutShapeData>>,
+        metadata: Record<string, unknown> = { hollow: true }
+      ): ProjectData['layoutSnapshot'] =>
+        ({
+          ...createEmptyProject().layoutSnapshot,
+          shapes: shapes.map((shape, i) => ({
+            id: `d${i}`,
+            type: 'divider',
+            x: 0,
+            y: 0,
+            rotation: 0,
+            length: 20,
+            thickness: 1,
+            groupId: 'bin',
+            ...shape
+          })),
+          groups: [
+            {
+              id: 'bin',
+              x: 0,
+              y: 42,
+              width: 84,
+              height: 42,
+              childIds: shapes.map((_, i) => `d${i}`),
+              metadata
+            }
+          ]
+        }) as ProjectData['layoutSnapshot']
+
+      it('leaves dividers inside a hollow bin as they are', () => {
+        const good = divided([{}, { x: 10, rotation: 90 }])
+        expect(repairLayout(good)).toBe(good)
+      })
+
+      it('cuts a divider back to the edge of its bin, keeping its angle', () => {
+        // From x -50 to 10: the bin's left edge is at -42.
+        const repaired = repairLayout(divided([{ x: -20, length: 60, rotation: 180 }]))
+        const [shape] = repaired.shapes
+        expect(shape.length).toBeCloseTo(52)
+        expect(shape.x).toBeCloseTo(-16)
+        expect(shape.rotation).toBe(180)
+      })
+
+      it('brings a thickness a printer can’t make to the nearest one it can', () => {
+        const repaired = repairLayout(divided([{ thickness: 0 }, { thickness: 500 }, {}]))
+        expect(repaired.shapes.map((shape) => shape.thickness)).toEqual([0.8, 10, 1])
+      })
+
+      it('turns a divider with a negative length half a turn, so it is the same line', () => {
+        const given = divided([{ x: 5, y: -3, length: -20, rotation: 30 }])
+        const repaired = repairLayout(given)
+        const [shape] = repaired.shapes
+        expect(shape.length).toBeCloseTo(20)
+        expect(shape.rotation).toBeCloseTo(-150)
+        expect(shape.x).toBeCloseTo(5)
+        expect(shape.y).toBeCloseTo(-3)
+        const ends = (line: LayoutShapeData): number[][] =>
+          dividerEnds({ ...line, length: line.length! })
+            .map((end) => [end.x, end.y])
+            .sort((p, q) => p[0] - q[0])
+        expect(ends(shape)).toEqual(
+          ends(given.shapes[0]).map((end) => end.map((v) => expect.closeTo(v)))
+        )
+        expect(repairLayout(repaired)).toBe(repaired)
+      })
+
+      it('removes a divider entirely outside its bin, or in no bin', () => {
+        const repaired = repairLayout(
+          divided([{ x: 100 }, { groupId: null }, { groupId: 'gone' }, {}])
+        )
+        expect(repaired.shapes.map((shape) => shape.id)).toEqual(['d3'])
+        expect(repaired.groups[0].childIds).toEqual(['d3'])
+      })
+
+      it('removes a divider from a bin with pockets, which stays solid', () => {
+        const layout = divided([{}], {})
+        const mixed = {
+          ...layout,
+          shapes: [...layout.shapes, { id: 'p', type: 'rect', groupId: 'bin' }],
+          groups: [{ ...layout.groups[0], childIds: ['d0', 'p'] }]
+        } as ProjectData['layoutSnapshot']
+        const repaired = repairLayout(mixed)
+        expect(repaired.shapes.map((shape) => shape.id)).toEqual(['p'])
+        expect(repaired.groups[0].childIds).toEqual(['p'])
+        expect(repaired.groups[0].metadata).toEqual({})
+      })
+
+      it('makes a solid bin that holds only dividers hollow, keeping them', () => {
+        const repaired = repairLayout(divided([{}], { hasLip: true }))
+        expect(repaired.groups[0].metadata).toEqual({ hasLip: true, hollow: true })
+        expect(repaired.shapes).toHaveLength(1)
+        expect(repairLayout(repaired)).toBe(repaired)
+      })
     })
 
     it('gives the same layout when run on its own result', () => {

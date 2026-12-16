@@ -1,7 +1,11 @@
 import { useContext, useEffect, useRef, useState } from 'react'
 import { useTheme } from '@unstable-studios/ui'
 import { resolveColors } from '@/lib/theme-config'
-import { notifyPocketLimit, notifyPocketsRefused } from '@/lib/project-notices'
+import {
+  notifyDividersRefused,
+  notifyPocketLimit,
+  notifyPocketsRefused
+} from '@/lib/project-notices'
 import { storedName } from '@/lib/item-name'
 import { useProject } from '@/hooks/useProject'
 import { createLayoutEngine } from './create-engine'
@@ -9,6 +13,9 @@ import type { LayoutEngine } from './interface'
 import { LayoutEngineCtx } from './engine-context'
 import { GestureRecognizer } from './gesture-recognizer'
 import { DEFAULT_GRIDFINITY_CONFIG } from '../../../shared/types/project'
+import { WALL_THICKNESS } from '../../../shared/gridfinity-dimensions'
+import { isDivider } from './types'
+import { isHollowBin } from './bin-contents'
 
 export function LayoutEngineProvider({
   children
@@ -22,6 +29,9 @@ export function LayoutEngineProvider({
   const { resolvedTheme } = useTheme()
   const unitHeight = useProject(
     (s) => s.project?.gridfinity.unitHeight ?? DEFAULT_GRIDFINITY_CONFIG.unitHeight
+  )
+  const tolerance = useProject(
+    (s) => s.project?.gridfinity.tolerance ?? DEFAULT_GRIDFINITY_CONFIG.tolerance
   )
 
   useEffect(() => {
@@ -42,6 +52,7 @@ export function LayoutEngineProvider({
 
     // Sync unitHeight so depth-based shape opacity reflects the project config.
     newEngine.setUnitHeight(unitHeight)
+    newEngine.setWallInset(tolerance + WALL_THICKNESS)
 
     // Derive sidebar inset from measured sidebar element, fallback to 0
     const sidebar = sidebarRef.current
@@ -104,7 +115,12 @@ export function LayoutEngineProvider({
   // Shapes kept out of a bin: the notice says whether they were not moved or not added.
   useEffect(() => {
     if (!engine) return
-    return engine.on('shapesRefused', ({ groupId, moved }) => {
+    return engine.on('shapesRefused', ({ groupId, shapeIds, moved }) => {
+      const shape = engine.getShape(shapeIds[0])
+      if (groupId === null || (shape && isDivider(shape))) {
+        notifyDividersRefused(moved, engine.getAllGroups().some(isHollowBin))
+        return
+      }
       notifyPocketsRefused(storedName(engine.getGroup(groupId)?.metadata) ?? 'the bin', moved)
     })
   }, [engine])
@@ -122,6 +138,11 @@ export function LayoutEngineProvider({
   useEffect(() => {
     engine?.setUnitHeight(unitHeight)
   }, [unitHeight, engine])
+
+  // Dividers snap to the inside of a bin's walls, which the gap around a bin moves.
+  useEffect(() => {
+    engine?.setWallInset(tolerance + WALL_THICKNESS)
+  }, [tolerance, engine])
 
   return (
     <LayoutEngineCtx.Provider

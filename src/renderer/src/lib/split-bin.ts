@@ -3,17 +3,24 @@
  *
  * The pieces sit where the bin was, each a bin of its own with the bin's settings. A pocket
  * inside one piece goes to that piece; a pocket that crosses a cut is cut in two (or more),
- * each part going to the piece it lies in. It is one change, so one step to undo.
+ * each part going to the piece it lies in, and so is a divider. It is one change, so one step
+ * to undo.
  */
 import { boxCenter } from '@/layout-engine/containment'
 import type { LayoutEngine } from '@/layout-engine/interface'
-import { isBinGroup } from '@/layout-engine/types'
+import { isBinGroup, isDivider } from '@/layout-engine/types'
 import type { BaseShape, BinMetadata, LayoutGroup, LayoutShape } from '@/layout-engine/types'
 import type { GridfinityConfig } from '../../../shared/types/project'
 import { MAX_NAME_LENGTH, storedName } from './item-name'
 import { shapeToPocketVertices } from './pocket-vertices'
 import { refusesPocketCount } from './pattern-edits'
 import type { PrintBed } from './print-bed'
+import {
+  MIN_DIVIDER_LENGTH,
+  clipToInside,
+  dividerEnds,
+  dividerFromEnds
+} from '../../../shared/dividers'
 
 /**
  * Where a bin is cut, in grid units from its left and its bottom edge. `x` cuts run from
@@ -276,7 +283,40 @@ export function splitBin(
   const shapes = engine.getAllShapes().filter((s) => s.groupId === binId)
   // Added on the canvas (not relative to a bin), then put in their piece.
   const placed: Array<{ shape: LayoutShape; pieceId: string }> = []
+  // How far in from a bin's edge the inside of its walls is, where a divider is cut.
+  const walls = engine.dividerTargets(binId)?.inside
+  const wallInset = walls ? bin.width / 2 - walls.halfWidth : 0
   for (const shape of shapes) {
+    if (isDivider(shape)) {
+      // Its line, cut at the cuts: a part in each piece it reaches, the same divider when it
+      // reaches only one.
+      const [a, b] = dividerEnds({ ...shape, x: binCenter.x + shape.x, y: binCenter.y + shape.y })
+      const reached = pieces.flatMap((piece) => {
+        const c = centerOf(piece.group)
+        const from = (p: Point): Point => ({ x: p.x - c.x, y: p.y - c.y })
+        const inside = {
+          halfWidth: Math.max(0, piece.group.width / 2 - wallInset),
+          halfDepth: Math.max(0, piece.group.height / 2 - wallInset)
+        }
+        const part = clipToInside(from(a), from(b), inside)
+        const line = part && dividerFromEnds(...part)
+        if (!line || line.length < MIN_DIVIDER_LENGTH) return []
+        return [{ line: { ...line, x: c.x + line.x, y: c.y + line.y }, pieceId: piece.group.id }]
+      })
+      // One lying along a cut is in the pieces on both sides of it: it goes to the first.
+      const parts = reached.filter(
+        ({ line }, i) =>
+          !reached
+            .slice(0, i)
+            .some((earlier) => Math.hypot(earlier.line.x - line.x, earlier.line.y - line.y) < 1e-6)
+      )
+      for (const { line, pieceId } of parts) {
+        const id = parts.length === 1 ? shape.id : newId()
+        const part = { ...shape, id, x: line.x, y: line.y, length: line.length, groupId: null }
+        placed.push({ shape: part, pieceId })
+      }
+      continue
+    }
     const outline = canvasOutline(shape, binCenter)
     const whole = outline ? bounds(outline) : null
     const center = { x: binCenter.x + shape.x, y: binCenter.y + shape.y }

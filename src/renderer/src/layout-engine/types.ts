@@ -47,7 +47,26 @@ export interface MeshImportShape extends BaseShape {
   silhouettePath?: string
 }
 
-export type LayoutShape = RectShape | CircleShape | PolygonShape | SvgPathShape | MeshImportShape
+/**
+ * A straight wall in a hollow bin, from its floor to the top of its walls. Stored as its line
+ * (`src/shared/dividers.ts`): `x`, `y` is its center and `rotation` its angle. Its ends are
+ * rounded.
+ */
+export interface DividerShape extends BaseShape {
+  type: 'divider'
+  /** From end to end of its line, in mm. */
+  length: number
+  /** Across, in mm. */
+  thickness: number
+}
+
+export type LayoutShape =
+  RectShape | CircleShape | PolygonShape | SvgPathShape | MeshImportShape | DividerShape
+
+/** Whether a shape is a divider rather than a pocket. */
+export function isDivider(shape: Pick<LayoutShape, 'type'>): shape is DividerShape {
+  return shape.type === 'divider'
+}
 
 // ─── Group ──────────────────────────────────────────────────────────────────
 
@@ -233,7 +252,7 @@ export type EngineEventMap = {
    * transform that would have put them there was undone (`moved`); a bin resized over them,
    * or adding them, left them out.
    */
-  shapesRefused: { groupId: string; shapeIds: string[]; moved: boolean }
+  shapesRefused: { groupId: string | null; shapeIds: string[]; moved: boolean }
   viewportChanged: { panX: number; panY: number; zoom: number }
   /**
    * Patterns were added, changed or removed, the ones around a removed pattern or a removed

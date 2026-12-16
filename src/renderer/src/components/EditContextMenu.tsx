@@ -29,8 +29,8 @@ import { withPocketDepth } from '@/lib/pocket-depth'
 import { storedName } from '@/lib/item-name'
 import { useAppMode } from '@/hooks/useAppMode'
 import { exportOnly } from '@/hooks/useExport'
-import { isBinGroup } from '@/layout-engine/types'
-import { canHoldPockets } from '@/layout-engine/bin-contents'
+import { isBinGroup, isDivider } from '@/layout-engine/types'
+import { canHold } from '@/layout-engine/bin-contents'
 import type { ShapeAABB } from '@/layout-engine/containment'
 import {
   DEFAULT_GRIDFINITY_CONFIG,
@@ -133,14 +133,14 @@ function MenuItems({
   const beside = target.kind === 'bin' ? placeBeside(target.bin, groups) : null
 
   // Pockets: the selected shapes that are in a bin, each with its bin and how deep that
-  // bin lets a pocket go.
+  // bin lets a pocket go. A divider is not a pocket, and is never taken out of its bin.
   const bins = groups.filter(isBinGroup)
   const pockets =
     engine && target.kind === 'shapes'
       ? selectedIds.flatMap((id) => {
           const shape = engine.getShape(id)
           const bin = bins.find((candidate) => candidate.id === shape?.groupId)
-          if (!shape || !bin) return []
+          if (!shape || !bin || isDivider(shape)) return []
           const maxDepth = computeDefaultPocketDepth(
             bin.metadata.heightUnits,
             gridfinity.unitHeight
@@ -166,16 +166,25 @@ function MenuItems({
       const bounds = engine?.getShapeBounds(id)
       return bounds ? [{ id, ...bounds }] : []
     })
+  const selectedShapes = selectedIds.flatMap((id) => {
+    const shape = engine?.getShape(id)
+    return shape ? [shape] : []
+  })
   // A bin every selected shape is already in is not somewhere to move them to.
+  const homes = new Set(selectedShapes.map((shape) => shape.groupId))
+  const [onlyHome] = homes
   const home =
-    pockets.length > 0 &&
-    pockets.length === selectedIds.length &&
-    pockets.every((pocket) => pocket.bin.id === pockets[0].bin.id)
-      ? pockets[0].bin.id
+    selectedShapes.length > 0 && selectedShapes.length === selectedIds.length && homes.size === 1
+      ? onlyHome
       : null
-  // A hollow bin holds no pockets, so it is not offered.
+  // Only a bin that can hold every selected shape is offered: a solid bin for pockets, a
+  // hollow one for dividers.
   const otherBins =
-    target.kind === 'shapes' ? bins.filter((bin) => bin.id !== home && canHoldPockets(bin)) : []
+    target.kind === 'shapes'
+      ? bins.filter(
+          (bin) => bin.id !== home && selectedShapes.every((shape) => canHold(bin, shape))
+        )
+      : []
   // Loose shapes among the selection go in new bins: one per cluster of shapes near each other.
   const wrapPlan =
     engine && target.kind === 'shapes' ? planWrapSelection(engine, selectedIds, gridfinity) : null

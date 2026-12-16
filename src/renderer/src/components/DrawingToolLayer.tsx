@@ -1,7 +1,8 @@
 /**
  * Transparent DOM overlay that captures pointer events when a drawing tool
- * is active (bin, rectangle, circle, polygon). Converts screen coordinates to
- * engine world coordinates and drives tool-specific state machines.
+ * is active (bin, rectangle, circle, polygon, divider). Converts screen coordinates to
+ * engine world coordinates and drives tool-specific state machines. The divider tool has its
+ * own layer, `DividerToolLayer`.
  *
  * Mounted on top of the engine canvas in layout mode only.
  */
@@ -20,10 +21,11 @@ import {
 import { canHoldPockets } from '@/layout-engine/bin-contents'
 import { notifyPocketsRefused } from '@/lib/project-notices'
 import { storedName } from '@/lib/item-name'
-import { shapeTypeLabel } from '@/lib/shape-labels'
+import { nextShapeName } from '@/lib/shape-labels'
 import { boxFromDrag, type DrawOptions, type Point } from '@/lib/draw-box'
 import { binFromDrag, binOverlaps, type DrawnBin } from '@/lib/draw-bin'
 import { addBin } from '@/lib/new-bin'
+import DividerToolLayer from './DividerToolLayer'
 import { reachesCanvas } from '@/lib/canvas-keys'
 import { refusesNewPockets } from '@/lib/pattern-edits'
 import { useProject } from '@/hooks/useProject'
@@ -102,22 +104,6 @@ function baseShapeProps(): Pick<
     strokeWidth: SHAPE_STROKE_WIDTH,
     groupId: null
   }
-}
-
-// ─── Shape naming ───────────────────────────────────────────────────────────
-
-function nextShapeName(engine: LayoutEngine, type: LayoutShape['type']): string {
-  const label = shapeTypeLabel(type)
-  const shapes = engine.getAllShapes()
-  let max = 0
-  for (const s of shapes) {
-    const name = s.metadata?.name as string | undefined
-    if (name?.startsWith(label + ' ')) {
-      const num = parseInt(name.slice(label.length + 1), 10)
-      if (!isNaN(num) && num > max) max = num
-    }
-  }
-  return `${label} ${max + 1}`
 }
 
 // ─── Bin hit testing ────────────────────────────────────────────────────────
@@ -303,7 +289,7 @@ export default function DrawingToolLayer(): React.JSX.Element | null {
       }
       const bin = findBinForDrawnShape(engine, box)
       const id = crypto.randomUUID()
-      const name = nextShapeName(engine, 'polygon')
+      const name = nextShapeName(engine.getAllShapes(), 'polygon')
 
       // Create ungrouped at world coords, then reparent via addToGroup which
       // handles world→local conversion. Passing groupId directly to addShape
@@ -487,7 +473,7 @@ export default function DrawingToolLayer(): React.JSX.Element | null {
           ...center,
           ...baseShapeProps(),
           groupId: null,
-          metadata: { ...pocketMetadata(bin), name: nextShapeName(engine, type) }
+          metadata: { ...pocketMetadata(bin), name: nextShapeName(engine.getAllShapes(), type) }
         }
         engine.batch(() => {
           engine.addShape(
@@ -510,6 +496,7 @@ export default function DrawingToolLayer(): React.JSX.Element | null {
   // ─── Render ────────────────────────────────────────────────────────────────
 
   if (!activeTool || activeTool === 'select' || !engine) return null
+  if (activeTool === 'divider') return <DividerToolLayer engine={engine} />
 
   return (
     <div

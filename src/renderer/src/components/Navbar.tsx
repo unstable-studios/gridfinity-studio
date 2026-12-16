@@ -33,6 +33,7 @@ import { useUndoRedo } from '@/hooks/useUndoRedo'
 import { useAppMode } from '@/hooks/useAppMode'
 import { fileCommandForKey } from '@/lib/file-keys'
 import { isBinGroup, useEngineState, useLayoutEngine } from '@/layout-engine'
+import { isHollowBin } from '@/layout-engine/bin-contents'
 import { MOD_KEY } from '@/lib/platform'
 import { useAppUpdate } from '@/hooks/useAppUpdate'
 import type { UpdateState } from '../../../shared/types/updates'
@@ -53,7 +54,8 @@ import {
   Grid2x2PlusIcon,
   SquareIcon,
   CircleIcon,
-  PentagonIcon
+  PentagonIcon,
+  Columns2Icon
 } from 'lucide-react'
 
 const GITHUB_REPO = 'https://github.com/unstable-studios/gridfinity-studio'
@@ -411,8 +413,17 @@ function PreviewActions() {
   return <ExportMenu className="absolute left-0" />
 }
 
+/** Whether the layout has a hollow bin to draw dividers in. Follows every change to it. */
+function useHasHollowBin(): boolean {
+  const engine = useLayoutEngine()
+  // Read again on every change: a bin made hollow or solid changes no selection.
+  useEngineState()
+  return engine?.getAllGroups().some(isHollowBin) ?? false
+}
+
 function ToolBar() {
   const { mode, activeTool, setActiveTool } = useAppMode()
+  const canDivide = useHasHollowBin()
 
   const hidden = mode !== 'layout'
 
@@ -421,8 +432,12 @@ function ToolBar() {
     { id: 'bin' as const, label: 'Bin', icon: Grid2x2PlusIcon },
     { id: 'rectangle' as const, label: 'Rectangle', icon: SquareIcon },
     { id: 'circle' as const, label: 'Ellipse', icon: CircleIcon },
-    { id: 'polygon' as const, label: 'Polygon', icon: PentagonIcon }
+    { id: 'polygon' as const, label: 'Polygon', icon: PentagonIcon },
+    { id: 'divider' as const, label: 'Divider', icon: Columns2Icon }
   ]
+  // Offered, and kept where the keyboard can reach it, with the reason it can't be used yet.
+  const unavailable = (id: string): string | undefined =>
+    id === 'divider' && !canDivide ? 'Make a bin hollow to add dividers to it.' : undefined
 
   return (
     <ToggleGroup
@@ -432,7 +447,7 @@ function ToolBar() {
       inert={hidden}
       value={activeTool ?? ''}
       onValueChange={(value) => {
-        if (value) setActiveTool(value as typeof activeTool)
+        if (value && !unavailable(value)) setActiveTool(value as typeof activeTool)
       }}
       className={`transition-opacity ${hidden ? 'opacity-0 pointer-events-none' : ''}`}
     >
@@ -440,7 +455,9 @@ function ToolBar() {
         <ToggleGroupItem
           key={tool.id}
           value={tool.id}
-          className="gap-1.5 data-[state=on]:bg-blue-600 data-[state=on]:text-white dark:data-[state=on]:bg-blue-600 dark:data-[state=on]:text-white"
+          aria-disabled={unavailable(tool.id) ? true : undefined}
+          title={unavailable(tool.id)}
+          className="gap-1.5 aria-disabled:opacity-50 aria-disabled:cursor-not-allowed data-[state=on]:bg-blue-600 data-[state=on]:text-white dark:data-[state=on]:bg-blue-600 dark:data-[state=on]:text-white"
         >
           <tool.icon className="size-3.5" />
           {tool.label}
