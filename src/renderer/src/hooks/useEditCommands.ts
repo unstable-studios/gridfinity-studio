@@ -226,10 +226,6 @@ export function useEditCommands(): EditCommands {
   }
 }
 
-/**
- * The edit commands, plus their keyboard shortcuts. Mount this once: two would run every
- * shortcut twice.
- */
 type EditCommand = 'copy' | 'cut' | 'paste' | 'selectAll'
 
 /** The edit shortcuts, by the letter the keyboard layout types. */
@@ -244,6 +240,10 @@ export function editCommandForKey(e: KeyPress): EditCommand | undefined {
   return key !== null && Object.hasOwn(EDIT_KEYS, key) ? EDIT_KEYS[key] : undefined
 }
 
+/**
+ * The edit commands, plus their keyboard shortcuts. Mount this once: two would run every
+ * shortcut twice.
+ */
 export function useEditShortcuts(): EditCommands {
   const commands = useEditCommands()
   const engine = useLayoutEngine()
@@ -274,11 +274,11 @@ export function useEditShortcuts(): EditCommands {
         paste: [useClipboard.getState().content !== null, paste],
         selectAll: [true, selectAll]
       }
-      const command = commands[name]
+      const [enabled, run] = commands[name]
       // With nothing to act on, the key keeps its usual meaning, such as copying selected text.
-      if (!command || !command[0]) return
+      if (!enabled) return
       e.preventDefault()
-      command[1]()
+      run()
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)

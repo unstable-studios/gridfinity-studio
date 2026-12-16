@@ -214,6 +214,7 @@ test('hollow bins join into a hollow bin, and a loose shape between them stays l
   }
   await app.expectBinCount(2)
   const [first, second] = [...(await bins())].sort((a, b) => a.x - b.x)
+  expect(second.x - first.x, 'a square between them').toBeCloseTo(2 * first.width, 3)
 
   // A loose shape in the gap. A rectangle drawn first, and deleted, says where the canvas is.
   const from = { x: 820, y: 180 }
@@ -237,7 +238,7 @@ test('hollow bins join into a hollow bin, and a loose shape between them stays l
   await app.selectTool('Rectangle')
   await app.drag(toScreen({ x: gap.x - 8, y: gap.y - 6 }), toScreen({ x: gap.x + 8, y: gap.y + 6 }))
   await app.expectShapeCount(1)
-  saved = await bins()
+  await bins()
   expect(project!.layoutSnapshot.shapes[0].groupId, 'loose, between the bins').toBeNull()
 
   // Both are made hollow.
@@ -248,16 +249,29 @@ test('hollow bins join into a hollow bin, and a loose shape between them stays l
     await expect(hollow).toBeChecked()
   }
 
-  // They differ in nothing but place, so they join without a prompt.
+  // Command+J as Dvorak types it: J is on the key QWERTY calls C. It joins, and copies nothing.
+  // They differ only in name, so the prompt asks which to keep, Bin 1's to start with. Hollow
+  // isn't asked: both are hollow.
   await row('Bin 1').click()
   await row('Bin 2').click({ modifiers: ['ControlOrMeta'] })
-  await page.keyboard.press('ControlOrMeta+J')
+  await page.evaluate(() => {
+    const init = { key: 'j', code: 'KeyC', metaKey: true, bubbles: true, cancelable: true }
+    window.dispatchEvent(new KeyboardEvent('keydown', init))
+  })
+  const dialog = page.getByRole('dialog', { name: 'Join 2 bins' })
+  await expect(dialog).toBeVisible()
+  await expect(dialog.getByRole('group')).toHaveCount(1)
+  await expect(dialog.getByRole('group', { name: 'Name' })).toBeVisible()
+  await dialog.getByRole('button', { name: 'Join', exact: true }).click()
   await app.expectBinCount(1)
-  await expect(page.getByText('Not added: the bin is hollow')).toBeVisible()
+  await expect(page.getByText('Not added: Bin 1 is hollow')).toBeVisible()
+  await page.getByRole('menuitem', { name: 'Edit', exact: true }).click()
+  await expect(page.getByRole('menuitem', { name: /^Paste/ }), 'nothing was copied').toBeDisabled()
+  await page.keyboard.press('Escape')
 
   saved = await bins()
   expect(saved).toHaveLength(1)
-  expect(saved[0].metadata.hollow).toBe(true)
+  expect(saved[0].metadata).toMatchObject({ name: 'Bin 1', hollow: true, widthUnits: 3 })
   expect(project!.layoutSnapshot.shapes).toHaveLength(1)
   expect(project!.layoutSnapshot.shapes[0].groupId).toBeNull()
 
