@@ -14,8 +14,8 @@
  *   failed (no edits dropped). `BakeQueue` owns that bookkeeping.
  * - On bake failure, status becomes 'error' so UI can surface it and disable
  *   export.
- * - An edit drops every 'ready' status at once, in Design too, so Export waits for the next
- *   bake rather than writing the last mesh before that bake starts.
+ * - An edit drops every 'ready' status at once, in Design too, and a bake running at the
+ *   time ends not ready, so Export waits for a bake of the layout as it is.
  * - Cleans up results when bins are deleted, and ignores a bake that was
  *   still running for a deleted bin.
  * - `enabled` gates new bakes — caller passes `mode === 'review'` so we don't
@@ -47,6 +47,10 @@ export function useBinBaker(enabled: boolean): void {
   // Bin IDs we've previously baked, to detect deletions.
   const lastSeenBinIdsRef = useRef<Set<string>>(new Set())
   const queueRef = useRef<BakeQueue<BakePocketsResult> | null>(null)
+  // Counts edits, and notes the count each bin's bake started at: a bake that started before
+  // an edit gives an out-of-date mesh, which is kept but not ready to export.
+  const editsRef = useRef(0)
+  const bakedAtRef = useRef(new Map<string, number>())
 
   useEffect(() => {
     if (!engine) return
@@ -60,13 +64,15 @@ export function useBinBaker(enabled: boolean): void {
         // layout as it is saved: a preview in the Pattern dialog is not cut.
         const childShapes = binPocketShapes(binId, engine.toSnapshot(), engineExpandOptions(engine))
         const config = useProject.getState().project?.gridfinity ?? DEFAULT_GRIDFINITY_CONFIG
+        bakedAtRef.current.set(binId, editsRef.current)
         return bakePockets(buildBinParams(bin, childShapes, config))
       },
       onStart: (binId) => useProject.getState().setBakeStatus(binId, 'baking'),
       onDone: (binId, result) => {
         const { setBakeResult, setBakeStatus } = useProject.getState()
         setBakeResult(binId, { mesh: result, timestamp: Date.now(), warnings: result.warnings })
-        setBakeStatus(binId, 'ready')
+        const current = bakedAtRef.current.get(binId) === editsRef.current
+        setBakeStatus(binId, current ? 'ready' : null)
       },
       onError: (binId, err) => {
         useProject.getState().setBakeStatus(binId, 'error')
@@ -79,11 +85,15 @@ export function useBinBaker(enabled: boolean): void {
   }, [engine, bakePockets])
 
   // The last mesh of each bin is out of date once the layout or the settings change. Its
-  // status goes until the bin is baked again (the mesh stays, for Preview to show).
+  // status goes until the bin is baked again (the mesh stays, for Preview to show), and a
+  // bake already running when the change came is not ready when it ends.
   useEffect(() => {
     if (!engine) return
-    const { bakeStatus, setBakeStatus } = useProject.getState()
-    for (const [id, status] of bakeStatus) if (status === 'ready') setBakeStatus(id, null)
+    editsRef.current += 1
+    const { bakeStatus } = useProject.getState()
+    if (![...bakeStatus.values()].includes('ready')) return
+    const next = new Map([...bakeStatus].filter(([, status]) => status !== 'ready'))
+    useProject.setState({ bakeStatus: next })
   }, [tick, engine, gridfinity])
 
   useEffect(() => {
@@ -104,6 +114,7 @@ export function useBinBaker(enabled: boolean): void {
       for (const id of lastSeenBinIdsRef.current) {
         if (!liveBinIds.has(id)) {
           queue.forget(id)
+          bakedAtRef.current.delete(id)
           setBakeResult(id, null)
           setBakeStatus(id, null)
         }
