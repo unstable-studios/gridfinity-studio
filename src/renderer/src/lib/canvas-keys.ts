@@ -46,18 +46,106 @@ const US_PUNCTUATION: Record<string, string> = {
 }
 
 /**
+ * The keyboard layout last read: each key's code and what it types with no modifier, as the
+ * Keyboard Map API gives it. Null until it is known, or where the API isn't there.
+ */
+let layout: ReadonlyMap<string, string> | null = null
+/** The characters `layout` types, lowercased. */
+let typed: ReadonlySet<string> = new Set()
+/** Reads the layout again without waiting for it, while `watchKeyboardLayout` is watching. */
+let reread: (() => void) | null = null
+
+/**
+ * Set the keyboard layout `layoutKey` reads: each key's code and what it types with no
+ * modifier. Null, or a map with no keys, when it isn't known. `watchKeyboardLayout` keeps it
+ * current; tests set it.
+ */
+export function setKeyboardLayout(next: ReadonlyMap<string, string> | null): void {
+  layout = next !== null && next.size > 0 ? next : null
+  typed = new Set(layout ? [...layout.values()].map((value) => value.toLowerCase()) : [])
+}
+
+/** The part of the Keyboard Map API this reads, which TypeScript's DOM types don't have. */
+export interface KeyboardLayoutSource {
+  getLayoutMap(): Promise<ReadonlyMap<string, string>>
+}
+
+/**
+ * Keep the keyboard layout current from the Keyboard Map API: now, each time the window gets
+ * the keyboard back, and when a press shows the layout read isn't the one in use (see
+ * `layoutKey`). Chromium fires no event when the layout changes. Key handlers read the last
+ * layout read and never wait for one. Without the API, or until it answers, the layout stays
+ * unknown. Returns a function that stops watching.
+ */
+export function watchKeyboardLayout(
+  source: Partial<KeyboardLayoutSource> = (
+    navigator as Navigator & { keyboard?: Partial<KeyboardLayoutSource> }
+  ).keyboard ?? {}
+): () => void {
+  if (typeof source.getLayoutMap !== 'function') return () => {}
+  const keyboard = source as KeyboardLayoutSource
+  let watching = true
+  let reading = false
+  const read = (): void => {
+    if (reading) return
+    reading = true
+    // Started in a promise, so a read that throws is refused like one that rejects.
+    Promise.resolve()
+      .then(() => keyboard.getLayoutMap())
+      .then(
+        (next) => {
+          if (watching) setKeyboardLayout(next)
+        },
+        // Refused, as when the window isn't in front: the last layout read still stands.
+        () => {}
+      )
+      .finally(() => {
+        reading = false
+      })
+  }
+  read()
+  window.addEventListener('focus', read)
+  reread = read
+  return () => {
+    watching = false
+    window.removeEventListener('focus', read)
+    if (reread === read) reread = null
+  }
+}
+
+/** The US key in a key's place, for a letter key or a punctuation key. */
+function usKeyAt(code: string): string | undefined {
+  if (/^Key[A-Z]$/.test(code)) return code.slice(3).toLowerCase()
+  return Object.hasOwn(US_PUNCTUATION, code) ? US_PUNCTUATION[code] : undefined
+}
+
+/**
  * The key a press names, lowercased. Letters are the character the layout types, so a shortcut
- * follows the keyboard layout. On a layout without Latin letters, where a key types a letter of
- * its own, the key in that place on a US layout is used: on Russian, the Comma key types б, so
- * Comma is used.
+ * follows the keyboard layout. Where a key types a letter or mark outside the Latin script, the
+ * key in that place on a US layout is used: on Russian, the Comma key types б, so Comma is used.
+ *
+ * A Latin letter outside a–z, such as ö, is kept, so it matches no shortcut, when the layout
+ * types the US key's character on a key of its own: on Turkish F, ö is where US has X, and x is
+ * on another key. When the layout types it on no key without a modifier, the US key is used, so
+ * the shortcut can still be pressed: on Turkmen, ü is where US has X, and x needs AltGr.
+ *
+ * The letter is also kept with the layout unknown (see `watchKeyboardLayout`), and when the
+ * layout read doesn't type that letter on that key. Then the layout read isn't the one in use,
+ * as after a switch the browser didn't report, so it is read again for the next press: a
+ * shortcut missed once is better than the wrong command.
  */
 export function layoutKey(e: Pick<KeyboardEvent, 'key' | 'code'>): string {
   const key = e.key.length === 1 ? e.key.toLowerCase() : e.key
-  if (/^\p{L}$/u.test(key) && !/^[a-z]$/.test(key)) {
-    if (/^Key[A-Z]$/.test(e.code)) return e.code.slice(3).toLowerCase()
-    if (Object.hasOwn(US_PUNCTUATION, e.code)) return US_PUNCTUATION[e.code]
+  if (!/^[\p{L}\p{M}]$/u.test(key) || /^[a-z]$/.test(key)) return key
+  const us = usKeyAt(e.code)
+  if (us === undefined) return key
+  if (!/^\p{Script=Latin}$/u.test(key)) return us
+  if (layout === null) return key
+  if (layout.get(e.code)?.toLowerCase() !== key) {
+    reread?.()
+    return key
   }
-  return key
+  return typed.has(us) ? key : us
 }
 
 /** A key press, as the shortcut checks read it. */

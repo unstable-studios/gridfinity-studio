@@ -10,6 +10,7 @@ import { useProject } from '@/hooks/useProject'
 import { useBinBaker } from '@/hooks/useBinBaker'
 import { ReviewPrefsCtx } from '@/hooks/useReviewPrefs'
 import { LayoutEngineProvider } from '@/layout-engine'
+import { watchKeyboardLayout } from '@/lib/canvas-keys'
 import type { AppMode, ActiveTool } from '@/hooks/useAppMode'
 
 /**
@@ -81,6 +82,8 @@ export default function App(): React.JSX.Element {
   useEffect(() => {
     sessionStorage.setItem(WIREFRAME_KEY, String(wireframe))
   }, [wireframe])
+  // Shortcuts read the keyboard layout to tell which letters it can type (see `layoutKey`).
+  useEffect(() => watchKeyboardLayout(), [])
 
   return (
     <ThemeProvider defaultTheme="dark" storageKey="vite-ui-theme">
