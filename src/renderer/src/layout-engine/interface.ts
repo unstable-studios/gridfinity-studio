@@ -88,7 +88,9 @@ export interface LayoutEngine {
    *
    * With `transient`, here and in `updatePattern` and `removePattern`, the change is drawn and
    * reported as `patternAdjusting`, but not recorded for undo or saved: a preview, or one step
-   * of an adjustment still in progress. Finish with a call that is not transient.
+   * of an adjustment still in progress. Finish with a call that is not transient. A pattern
+   * added with `transient` is a preview: `toSnapshot` leaves it out, so it is never saved,
+   * until it is removed and added again without `transient`.
    */
   addPattern(pattern: LayoutPattern, options?: { transient?: boolean }): boolean
   /** Change a pattern. Refused, with false, on the same grounds as `addPattern`. */

@@ -137,6 +137,17 @@ describe('pattern edits', () => {
     expect(engine.getSelectedIds()).toEqual(['socket'])
   })
 
+  it('leaves the preview out of what is saved, and saves the pattern once created', () => {
+    // A save while the dialog is open, as the close guard makes, writes the layout as it was.
+    showPatternPreview(engine, 'p', row('p', 'socket'))
+    showPatternPreview(engine, 'p', row('p', 'socket', 6))
+    expect(engine.getPattern('p')).toBeDefined()
+    expect(engine.toSnapshot().patterns).toEqual([])
+
+    createPattern(engine, row('p', 'socket', 6))
+    expect(engine.toSnapshot().patterns.map((p) => p.axes[0].count)).toEqual([6])
+  })
+
   it('takes the preview away while it has no copies or passes a limit', () => {
     showPatternPreview(engine, 'p', row('p', 'socket'))
 

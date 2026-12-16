@@ -186,6 +186,8 @@ export class KonvaEngine implements LayoutEngine {
     }),
     onCreate: (group, id) => this.wirePatternGroup(group, id)
   })
+  /** Patterns added with `transient`: previews, left out of every snapshot. */
+  private previewPatternIds = new Set<string>()
   /** Set while a snapshot loads, so patterns are drawn once, at the end. */
   private loadingSnapshot = false
   /** Set when a change inside a batch may need patterns drawn again, at the batch's end. */
@@ -1263,11 +1265,13 @@ export class KonvaEngine implements LayoutEngine {
     if (this.disposed) return false
     const taken = this.shapeMap.has(pattern.id) || this.groupMap.has(pattern.id)
     if (taken || this.patterns.some((p) => p.id === pattern.id)) return false
-    return this.setPatterns(
+    const added = this.setPatterns(
       [...this.patterns, structuredClone(pattern)],
       [pattern.id],
       options?.transient
     )
+    if (added && options?.transient) this.previewPatternIds.add(pattern.id)
+    return added
   }
 
   updatePattern(
@@ -1303,6 +1307,7 @@ export class KonvaEngine implements LayoutEngine {
     const kept = this.patterns.filter((p) => !doomed.has(p.id))
     if (kept.length === this.patterns.length) return
     this.patterns = kept
+    for (const gone of doomed) this.previewPatternIds.delete(gone)
     this.emit(options?.transient ? 'patternAdjusting' : 'patternsChanged', { ids: [...doomed] })
   }
 
@@ -2133,7 +2138,8 @@ export class KonvaEngine implements LayoutEngine {
       version: '1.0.0',
       shapes: this.getAllShapes(),
       groups: this.getAllGroups(),
-      patterns: structuredClone(this.patterns),
+      // A preview is drawn, never saved or recorded.
+      patterns: structuredClone(this.patterns.filter((p) => !this.previewPatternIds.has(p.id))),
       gridConfig: this.getGridConfig()
     }
   }
@@ -2161,6 +2167,7 @@ export class KonvaEngine implements LayoutEngine {
 
     this.setGridConfig(snapshot.gridConfig)
     this.patterns = structuredClone(snapshot.patterns)
+    this.previewPatternIds.clear()
 
     const ungrouped = snapshot.shapes.filter((s) => !s.groupId)
     const grouped = snapshot.shapes.filter((s) => s.groupId)
