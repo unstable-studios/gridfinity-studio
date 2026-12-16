@@ -887,7 +887,7 @@ export class KonvaEngine implements LayoutEngine {
         else this.detachFromGroup(id)
       } else if (!own && inside && !canHoldPockets(group)) {
         // Left out, and said so, unless it was over the bin before and is only left as it was.
-        if (!before || !groupContainsPoint(before, centerX, centerY)) refused.push(id)
+        if (!before || !groupContainsPoint(before, center.x, center.y)) refused.push(id)
       } else if (!own && inside && this.attachToGroup(id, groupId)) {
         this.emit('shapeReassigned', { shapeId: id, oldGroupId: null, newGroupId: groupId })
       }
