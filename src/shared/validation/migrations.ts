@@ -31,8 +31,15 @@ export interface Migration {
 /** The first format with a layout snapshot. Nothing earlier is read. */
 export const OLDEST_SUPPORTED_VERSION = '0.5.0'
 
-/** Steps by the version they convert from. Empty while only one format has been released. */
-export const MIGRATIONS: Record<string, Migration> = {}
+/** Steps by the version they convert from. */
+export const MIGRATIONS: Record<string, Migration> = {
+  /**
+   * 0.6.0 lets a bin be hollow (`metadata.hollow`). A bin without the field is solid, so a
+   * 0.5.0 project reads the same: only the version changes. An app that reads 0.5.0 would
+   * show a hollow bin as solid, which is why the version is raised.
+   */
+  '0.5.0': { to: '0.6.0', migrate: (project) => project }
+}
 
 export type UpToDate =
   | { ok: true; project: unknown }

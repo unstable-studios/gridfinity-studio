@@ -43,6 +43,7 @@ describe('buildBinParams', () => {
       depthUnits: 2,
       heightUnits: 4,
       hasLip: false,
+      hollow: false,
       baseUnit: config.baseUnit,
       unitHeight: config.unitHeight,
       tolerance: config.tolerance,

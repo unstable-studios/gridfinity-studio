@@ -19,6 +19,7 @@ import { findContainingBinGroup, groupContainsPoint } from './containment'
 import type { ShapeAABB } from './containment'
 import type { ShapeMove } from './arrange'
 import { isBinGroup } from './types'
+import { canHoldPockets } from './bin-contents'
 import { depthToOpacity } from '../../../shared/types/project'
 import { polygonBboxCenter } from './polygon-center'
 import { konvaShapeBounds } from './konva-shape-bounds'
@@ -142,6 +143,10 @@ export class KonvaEngine implements LayoutEngine {
   private highlightedGroupId: string | null = null
   /** The selected shapes as they were when the handles were grabbed. */
   private shapesAtTransformStart: string | null = null
+  /** Their nodes then, to put back a transform that is refused. */
+  private nodesAtTransformStart = new Map<string, Konva.NodeConfig>()
+  /** The bin each of them was over then. */
+  private binsAtTransformStart = new Map<string, string | null>()
 
   // Pan/zoom, click-select, and rubber-band now handled by GestureRecognizer (#226)
 
@@ -179,6 +184,11 @@ export class KonvaEngine implements LayoutEngine {
     this.mainLayer.add(this.transformer)
     this.transformer.on('transformstart', () => {
       this.shapesAtTransformStart = this.transformedShapesState()
+      const ids = this.transformedShapeIds()
+      this.nodesAtTransformStart = new Map(
+        ids.map((id) => [id, { ...this.konvaMap.get(id)?.getAttrs() }])
+      )
+      this.binsAtTransformStart = this.binsUnder(ids)
     })
     this.transformer.on('transformend', () => this.finishShapeTransform())
 
@@ -271,7 +281,8 @@ export class KonvaEngine implements LayoutEngine {
       const worldX = (bounds.minX + bounds.maxX) / 2
       const worldY = (bounds.minY + bounds.maxY) / 2
       const targetBin = findContainingBinGroup(this.getAllGroups(), worldX, worldY)
-      const targetId = targetBin?.id ?? null
+      // A bin that would refuse the shape is not lit up as somewhere to drop it.
+      const targetId = targetBin && canHoldPockets(targetBin) ? targetBin.id : null
       if (targetId !== this.highlightedGroupId) {
         if (this.highlightedGroupId) {
           this.rendererMap.get(this.highlightedGroupId)?.unhighlight()
@@ -283,13 +294,29 @@ export class KonvaEngine implements LayoutEngine {
       }
     })
 
-    node.on('dragstart', () => this.capturePreDragPositions())
+    // Where a drag of this shape alone started, to put it back if the drop is refused.
+    let dragStart = { x: node.x(), y: node.y() }
+    let dragStartBin = new Map<string, string | null>()
+    node.on('dragstart', () => {
+      this.capturePreDragPositions()
+      dragStart = { x: node.x(), y: node.y() }
+      dragStartBin = this.binsUnder([shape.id])
+    })
 
     node.on('dragend', () => {
       // A multi-selection is committed as one change for every shape in it.
       const selected = this.transformer?.nodes() ?? []
       if (selected.length > 1 && selected.includes(node)) {
         this.finalizeMultiSelectDrag()
+        return
+      }
+      const refusing = this.refusingBin(shape.id, dragStartBin)
+      if (refusing) {
+        this.clearDropHighlight()
+        node.position(dragStart)
+        this.transformer?.forceUpdate()
+        this.mainLayer?.batchDraw()
+        this.emit('shapesRefused', { groupId: refusing.id, shapeIds: [shape.id] })
         return
       }
       // One change: listeners see the shape at its new position and in its
@@ -421,6 +448,21 @@ export class KonvaEngine implements LayoutEngine {
     const before = this.shapesAtTransformStart
     this.shapesAtTransformStart = null
     if (before !== null && before === this.transformedShapesState()) return
+
+    // Turned or resized so its center is in a bin that can't hold it, every shape goes back.
+    const startNodes = this.nodesAtTransformStart
+    this.nodesAtTransformStart = new Map()
+    if (before !== null && this.refuseShapes(ids, this.binsAtTransformStart)) {
+      for (const shape of JSON.parse(before) as Array<LayoutShape | undefined>) {
+        if (shape) this.shapeMap.set(shape.id, shape)
+      }
+      for (const [id, attrs] of startNodes) {
+        this.konvaMap.get(id)?.setAttrs({ scaleX: 1, scaleY: 1, skewX: 0, skewY: 0, ...attrs })
+      }
+      this.transformer.forceUpdate()
+      this.mainLayer?.batchDraw()
+      return
+    }
 
     this.batch(() => {
       for (const id of ids) this.foldScaleIntoSize(id)
@@ -580,6 +622,15 @@ export class KonvaEngine implements LayoutEngine {
     this.emit('shapeDeleted', { id })
   }
 
+  looseShapeBounds(shape: LayoutShape): ShapeAABB {
+    const node = layoutShapeToKonva(shape)
+    const top = new Konva.Group()
+    top.add(node)
+    const bounds = konvaShapeBounds(node, top)
+    top.destroy()
+    return bounds
+  }
+
   getShapeBounds(id: string): ShapeAABB | undefined {
     const node = this.konvaMap.get(id)
     if (!node || !this.mainLayer) return undefined
@@ -589,18 +640,26 @@ export class KonvaEngine implements LayoutEngine {
   translateShapes(moves: ShapeMove[]): void {
     if (this.disposed) return
     this.batch(() => {
-      const moved = new Set<string>()
-      for (const { id, dx, dy } of moves) {
+      const moving = moves.filter(({ dx, dy }) => dx !== 0 || dy !== 0)
+      const startBins = this.binsUnder(moving.map(({ id }) => id))
+      const moved = new Map<string, { x: number; y: number }>()
+      for (const { id, dx, dy } of moving) {
         const node = this.konvaMap.get(id)
-        if (!node || (dx === 0 && dy === 0)) continue
+        if (!node) continue
+        moved.set(id, node.position())
         // Bins are neither rotated nor scaled, so a world-space offset is the
         // same offset in a bin's local coordinates.
         node.position({ x: node.x() + dx, y: node.y() + dy })
-        moved.add(id)
+      }
+      // A move that would put a shape in a bin that can't hold it moves nothing.
+      if (this.refuseShapes([...moved.keys()], startBins)) {
+        for (const [id, start] of moved) this.konvaMap.get(id)?.position(start)
+        this.mainLayer?.batchDraw()
+        return
       }
       // Reassign after every shape is in place, then report final positions.
-      for (const id of moved) this.reassignByCentroid(id)
-      for (const id of moved) {
+      for (const id of moved.keys()) this.reassignByCentroid(id)
+      for (const id of moved.keys()) {
         const node = this.konvaMap.get(id)
         const data = this.shapeMap.get(id)
         if (!node || !data) continue
@@ -680,6 +739,7 @@ export class KonvaEngine implements LayoutEngine {
         // reported together, so the resize is a single undo step.
         this.batch(() => {
           const g = this.groupMap.get(id)
+          const before = g ? { ...g } : undefined
           if (g) {
             g.x = x
             g.y = y
@@ -693,7 +753,7 @@ export class KonvaEngine implements LayoutEngine {
             }
             // The user-handle resize commits state directly through this callback and
             // doesn't go through updateGroup, so it reassigns shapes here too.
-            this.reassignShapesAfterResize(id)
+            this.reassignShapesAfterResize(id, before)
           }
           this.emit('groupResized', { id, width, height })
           this.emit('groupChanged', { groupId: id, childIds: [...(g?.childIds ?? [])] })
@@ -770,6 +830,7 @@ export class KonvaEngine implements LayoutEngine {
     const dx = -deltaW / 2
     const dy = deltaH / 2
 
+    const before = { ...group }
     Object.assign(group, patch, { id })
 
     if (dx !== 0 || dy !== 0) {
@@ -785,7 +846,7 @@ export class KonvaEngine implements LayoutEngine {
       // A patch that repeats the current size, such as a click on it in the sidebar, is not
       // a resize and takes nothing in.
       if (deltaW !== 0 || deltaH !== 0) {
-        this.reassignShapesAfterResize(id)
+        this.reassignShapesAfterResize(id, before)
       }
       this.emit('groupChanged', { groupId: id, childIds: [...group.childIds] })
     })
@@ -802,17 +863,19 @@ export class KonvaEngine implements LayoutEngine {
    * For a bin: loose shapes whose center is inside it are taken in, and its own shapes whose
    * center is outside it go to the bin their center is in, as on a drop, or to none. Only
    * this bin is considered for a shape inside it, so a shape centered on the wall it shares
-   * with another bin stays with it or joins it.
+   * with another bin stays with it or joins it. A hollow bin takes none in, and refuses the
+   * ones that were not over it as it was (`before`).
    *
    * A group that is not a bin only releases its children whose center is now outside it.
    *
    * A released shape would otherwise stay parented but unselectable (hit-testing is gated
    * by the parent's AABB) and bake pockets past the bin walls (#297).
    */
-  private reassignShapesAfterResize(groupId: string): void {
+  private reassignShapesAfterResize(groupId: string, before?: LayoutGroup): void {
     const group = this.getGroup(groupId)
     if (!group) return
     const isBin = isBinGroup(group)
+    const refused: string[] = []
     for (const [id, shape] of [...this.shapeMap]) {
       const own = shape.groupId === groupId
       if (!own && !(isBin && shape.groupId === null)) continue
@@ -824,10 +887,14 @@ export class KonvaEngine implements LayoutEngine {
       if (own && !inside) {
         if (isBin) this.reassignByCentroid(id)
         else this.detachFromGroup(id)
+      } else if (!own && inside && !canHoldPockets(group)) {
+        // Left out, and said so, unless it was over the bin before and is only left as it was.
+        if (!before || !groupContainsPoint(before, centerX, centerY)) refused.push(id)
       } else if (!own && inside && this.attachToGroup(id, groupId)) {
         this.emit('shapeReassigned', { shapeId: id, oldGroupId: null, newGroupId: groupId })
       }
     }
+    if (refused.length > 0) this.emit('shapesRefused', { groupId, shapeIds: refused })
   }
 
   removeGroup(id: string): void {
@@ -863,6 +930,11 @@ export class KonvaEngine implements LayoutEngine {
   }
 
   addToGroup(shapeId: string, groupId: string): void {
+    const group = this.groupMap.get(groupId)
+    if (group && this.shapeMap.has(shapeId) && !canHoldPockets(group)) {
+      this.emit('shapesRefused', { groupId, shapeIds: [shapeId] })
+      return
+    }
     const oldGroupId = this.shapeMap.get(shapeId)?.groupId ?? null
     if (!this.attachToGroup(shapeId, groupId)) return
     this.batch(() => {
@@ -890,7 +962,7 @@ export class KonvaEngine implements LayoutEngine {
     const shape = this.shapeMap.get(shapeId)
 
     if (!newGroup || !newRenderer || !node || !shape) return false
-    if (shape.groupId === groupId) return false
+    if (shape.groupId === groupId || !canHoldPockets(newGroup)) return false
 
     // Compute world position via getAbsolutePosition (screen-space) and undo
     // the stage transform. Reading node.x()/y() directly is unsafe when the
@@ -1003,6 +1075,9 @@ export class KonvaEngine implements LayoutEngine {
   /** Pre-drag positions for all nodes in the selection, keyed by node ID. */
   private preDragPositions = new Map<string, { x: number; y: number }>()
 
+  /** The bin each selected shape was over when the drag started. */
+  private binsAtDragStart = new Map<string, string | null>()
+
   /** Idempotent guard: ensures only one finalization per drag batch. */
   private multiDragFinalized = false
 
@@ -1031,6 +1106,9 @@ export class KonvaEngine implements LayoutEngine {
     for (const node of nodes) {
       this.preDragPositions.set(node.id(), { x: node.x(), y: node.y() })
     }
+    this.binsAtDragStart = this.binsUnder(
+      nodes.filter((node) => node.name() === 'shape').map((node) => node.id())
+    )
   }
 
   /**
@@ -1131,6 +1209,28 @@ export class KonvaEngine implements LayoutEngine {
       return
     }
 
+    // A shape dropped in a bin that can't hold it puts the whole selection back.
+    const loose = nodes.filter((node) => {
+      if (node.name() === 'group') return false
+      const parentId = this.shapeMap.get(node.id())?.groupId
+      return !(parentId && selectedIds.has(parentId))
+    })
+    if (
+      this.refuseShapes(
+        loose.map((node) => node.id()),
+        this.binsAtDragStart
+      )
+    ) {
+      for (const node of nodes) {
+        const pre = this.preDragPositions.get(node.id())
+        if (pre) node.position(pre)
+      }
+      this.clearDropHighlight()
+      this.transformer?.forceUpdate()
+      this.mainLayer?.batchDraw()
+      return
+    }
+
     // Step 5: No collision → commit all data model updates, emit events. One batch, so
     // listeners see every move and every reassignment together: one undo step.
     this.clearDropHighlight()
@@ -1180,7 +1280,53 @@ export class KonvaEngine implements LayoutEngine {
     this.reassignByCentroid(shapeId)
   }
 
-  /** Put a shape in the bin that contains its center, or in none. */
+  /**
+   * The bin a shape's center is in, when that bin can't hold it. Null when the shape can go
+   * where its center is: in a bin that holds it, its own bin, or no bin.
+   */
+  private refusingBin(shapeId: string, startBins: Map<string, string | null>): LayoutGroup | null {
+    const data = this.shapeMap.get(shapeId)
+    const target = this.binUnder(shapeId)
+    if (!data || !target || target.id === data.groupId || canHoldPockets(target)) return null
+    // A loose shape that was already over the bin is only moved: nothing is added to it.
+    if (startBins.get(shapeId) === target.id) return null
+    return target
+  }
+
+  /** The bin a shape's center is in, if any. */
+  private binUnder(shapeId: string): LayoutGroup | null {
+    const bounds = this.getShapeBounds(shapeId)
+    if (!bounds) return null
+    return findContainingBinGroup(
+      this.getAllGroups(),
+      (bounds.minX + bounds.maxX) / 2,
+      (bounds.minY + bounds.maxY) / 2
+    )
+  }
+
+  /** The bin each of these shapes is over before a move, to tell what the move takes it to. */
+  private binsUnder(shapeIds: string[]): Map<string, string | null> {
+    return new Map(shapeIds.map((id) => [id, this.binUnder(id)?.id ?? null]))
+  }
+
+  /**
+   * Whether any of these shapes is over a bin that can't hold it, and was not over it before
+   * the move (`startBins`). Says so for each such bin, with `shapesRefused`.
+   */
+  private refuseShapes(shapeIds: string[], startBins: Map<string, string | null>): boolean {
+    const byBin = new Map<string, string[]>()
+    for (const id of shapeIds) {
+      const bin = this.refusingBin(id, startBins)
+      if (bin) byBin.set(bin.id, [...(byBin.get(bin.id) ?? []), id])
+    }
+    for (const [groupId, ids] of byBin) this.emit('shapesRefused', { groupId, shapeIds: ids })
+    return byBin.size > 0
+  }
+
+  /**
+   * Put a shape in the bin that contains its center, or in none. A bin that can't hold it
+   * leaves it in none: callers that move shapes refuse such a move first.
+   */
   private reassignByCentroid(shapeId: string): void {
     const data = this.shapeMap.get(shapeId)
     // The center of the shape as drawn. A path's own position is its origin,
@@ -1192,7 +1338,7 @@ export class KonvaEngine implements LayoutEngine {
 
     // Find which bin contains the shape's centroid
     const targetBin = findContainingBinGroup(this.getAllGroups(), worldX, worldY)
-    const targetGroupId = targetBin?.id ?? null
+    const targetGroupId = targetBin && canHoldPockets(targetBin) ? targetBin.id : null
     const currentGroupId = data.groupId
 
     // No change needed
