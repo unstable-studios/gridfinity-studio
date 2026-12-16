@@ -215,6 +215,79 @@ describe('joining bins', () => {
   })
 })
 
+describe('joining hollow bins', () => {
+  let engine: LayoutEngine
+  let container: HTMLDivElement
+
+  beforeEach(() => {
+    container = document.createElement('div')
+    Object.defineProperty(container, 'clientWidth', { value: 800, configurable: true })
+    Object.defineProperty(container, 'clientHeight', { value: 600, configurable: true })
+    document.body.appendChild(container)
+    engine = createLayoutEngine()
+    engine.mount(container)
+  })
+
+  afterEach(() => {
+    engine.dispose()
+    container.remove()
+  })
+
+  const hollowChoice = (plan: JoinPlan | null): unknown =>
+    plan?.kind === 'join' ? plan.choices.find((c) => c.key === 'hollow') : 'not a join'
+
+  it('asks whether to keep Hollow when the bins have no pockets', () => {
+    engine.createGroup(bin('a', 0, 0, 1, 1, { name: 'Tray', hollow: true }))
+    engine.createGroup(bin('b', 1, 0, 1, 1, { name: 'Tray' }))
+    const plan = planJoin(engine, ['a', 'b'], U)
+    expect(hollowChoice(plan)).toMatchObject({
+      label: 'Hollow',
+      options: [
+        { value: true, label: 'On' },
+        { value: false, label: 'Off' }
+      ]
+    })
+    const id = joinBins(engine, plan as Extract<JoinPlan, { kind: 'join' }>, { hollow: true })!
+    expect(engine.getGroup(id)!.metadata).toMatchObject({ hollow: true })
+  })
+
+  it('makes the joined bin solid, without asking, when it will have pockets', () => {
+    // The first bin is hollow; the second has a pocket.
+    engine.createGroup(bin('a', 0, 0, 1, 1, { name: 'Tray', hollow: true }))
+    engine.createGroup(bin('b', 1, 0, 1, 1, { name: 'Tray' }))
+    engine.addShape(rect('in-b', 60, -20))
+    engine.addToGroup('in-b', 'b')
+    const plan = planJoin(engine, ['a', 'b'], U)
+    expect(plan).toMatchObject({ kind: 'join', choices: [] })
+
+    const id = joinBins(engine, plan as Extract<JoinPlan, { kind: 'join' }>)!
+    expect(engine.getGroup(id)!.metadata?.hollow ?? false).toBe(false)
+    expect(engine.getShape('in-b')!.groupId).toBe(id)
+  })
+
+  it('does the same when a loose shape would be taken in', () => {
+    engine.createGroup(bin('a', 0, 0, 1, 1, { name: 'Tray', hollow: true }))
+    engine.createGroup(bin('b', 2, 0, 1, 1, { name: 'Tray' }))
+    // In the gap between them.
+    engine.addShape(rect('loose', 60, -20))
+    const plan = planJoin(engine, ['a', 'b'], U)
+    expect(plan).toMatchObject({ kind: 'join', choices: [] })
+    const id = joinBins(engine, plan as Extract<JoinPlan, { kind: 'join' }>)!
+    expect(engine.getGroup(id)!.metadata?.hollow ?? false).toBe(false)
+    expect(engine.getShape('loose')!.groupId).toBe(id)
+  })
+
+  it('joins hollow bins into a hollow bin, and refuses when shapes are inside', () => {
+    engine.createGroup(bin('a', 0, 0, 1, 1, { name: 'Tray', hollow: true }))
+    engine.createGroup(bin('b', 2, 0, 1, 1, { name: 'Tray', hollow: true }))
+    expect(planJoin(engine, ['a', 'b'], U)).toMatchObject({ kind: 'join', choices: [] })
+
+    engine.addShape(rect('loose', 60, -20))
+    expect(planJoin(engine, ['a', 'b'], U)).toEqual({ kind: 'hollow' })
+    expect(engine.getAllGroups()).toHaveLength(2)
+  })
+})
+
 describe('joinChoices', () => {
   const meta = (metadata: Partial<BinMetadata>): LayoutGroup & { metadata: BinMetadata } =>
     bin('x', 0, 0, 1, 1, metadata) as LayoutGroup & { metadata: BinMetadata }
@@ -250,6 +323,17 @@ describe('joinChoices', () => {
         ]
       }
     ])
+  })
+
+  it('counts a bin with no Hollow setting as solid', () => {
+    expect(joinChoices([meta({ hollow: false }), meta({})])).toEqual([])
+    const [hollow] = joinChoices([meta({}), meta({ hollow: true })])
+    expect(hollow.options.map((o) => [o.value, o.label])).toEqual([
+      [false, 'Off'],
+      [true, 'On']
+    ])
+    // A joined bin with pockets stays solid: Hollow is not offered.
+    expect(joinChoices([meta({}), meta({ hollow: true })], { holdsShapes: true })).toEqual([])
   })
 
   it('counts a missing or empty name as no name', () => {

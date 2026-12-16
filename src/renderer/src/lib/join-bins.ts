@@ -1,9 +1,11 @@
 /**
  * Joining the selected bins into one bin that covers the box around them, gaps and corners
  * filled. Pockets stay where they are on the canvas. The joined bin is as tall as the tallest;
- * for every other setting the bins differ in, the person picks which bin's value to keep.
+ * for every other setting the bins differ in, the person picks which bin's value to keep. A
+ * joined bin with pockets is solid: a hollow bin holds none.
  */
 import { checkGroupCollision } from '@/layout-engine/collision'
+import { isHollowBin } from '@/layout-engine/bin-contents'
 import { groupContainsPoint } from '@/layout-engine/containment'
 import type { LayoutEngine } from '@/layout-engine/interface'
 import { isBinGroup } from '@/layout-engine/types'
@@ -50,13 +52,23 @@ export type JoinPlan =
     }
   /** A bin that isn't selected is in the box. `blocker` is its name, or "Another bin". */
   | { kind: 'blocked'; blocker: string }
+  /** Every bin is hollow, so the joined bin would be, with shapes inside it. */
+  | { kind: 'hollow' }
 
 /** Settings that are not asked about: the size comes from the box, the height is the tallest. */
 const SIZE_KEYS = new Set(['widthUnits', 'depthUnits', 'heightUnits'])
 
 const SETTING_LABELS: Record<string, string> = {
   name: 'Name',
-  hasLip: 'Stacking lip'
+  hasLip: 'Stacking lip',
+  hollow: 'Hollow'
+}
+
+/** A setting's value as it counts: an empty name is no name, and a bin with no `hollow` is solid. */
+function settingValue(bin: Bin, key: string): unknown {
+  if (key === 'name') return storedName(bin.metadata)
+  if (key === 'hollow') return bin.metadata.hollow === true
+  return bin.metadata[key]
 }
 
 function valueLabel(key: string, value: unknown): string {
@@ -70,8 +82,11 @@ function valueLabel(key: string, value: unknown): string {
 
 const same = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.stringify(b)
 
-/** The settings `bins` differ in, with each value they have. */
-export function joinChoices(bins: Bin[]): JoinChoice[] {
+/**
+ * The settings `bins` differ in, with each value they have. With `holdsShapes`, the joined bin
+ * will have pockets, so Hollow is not offered: it stays off.
+ */
+export function joinChoices(bins: Bin[], { holdsShapes = false } = {}): JoinChoice[] {
   const keys: string[] = []
   for (const bin of bins) {
     for (const key of Object.keys(bin.metadata)) {
@@ -82,9 +97,8 @@ export function joinChoices(bins: Bin[]): JoinChoice[] {
   for (const key of keys) {
     const options: JoinOption[] = []
     for (const bin of bins) {
-      // An empty name is no name.
-      const raw = bin.metadata[key]
-      const value = key === 'name' ? storedName(bin.metadata) : raw
+      const value = settingValue(bin, key)
+      if (key === 'hollow' && holdsShapes && value === true) continue
       // As the sidebar lists a bin with no name.
       const binLabel = storedName(bin.metadata) ?? 'Bin'
       const option = options.find((o) => same(o.value, value))
@@ -133,6 +147,8 @@ export function planJoin(
     const blocker = engine.getGroup(blockerId)
     return { kind: 'blocked', blocker: storedName(blocker?.metadata) ?? 'Another bin' }
   }
+  const holdsShapes = contents(engine, bins, box).length > 0
+  if (holdsShapes && bins.every(isHollowBin)) return { kind: 'hollow' }
 
   return {
     kind: 'join',
@@ -141,8 +157,40 @@ export function planJoin(
     widthUnits: Math.round(box.width / baseUnit),
     depthUnits: Math.round(box.height / baseUnit),
     heightUnits: Math.max(...bins.map((b) => b.metadata.heightUnits)),
-    choices: joinChoices(bins)
+    choices: joinChoices(bins, { holdsShapes })
   }
+}
+
+/**
+ * What the joined bin will hold: every pocket of `bins`, placed on the canvas where it is now
+ * (a pocket in a bin is stored from its center), and the loose shapes whose box center is in
+ * `box`, as when a bin is resized over them.
+ */
+function contents(
+  engine: LayoutEngine,
+  bins: Bin[],
+  box: Pick<LayoutGroup, 'x' | 'y' | 'width' | 'height'>
+): { shape: LayoutShape; loose: boolean }[] {
+  const area = { ...bins[0], ...box }
+  return engine.getAllShapes().flatMap((shape): { shape: LayoutShape; loose: boolean }[] => {
+    const bin = bins.find((b) => b.id === shape.groupId)
+    if (bin) {
+      const center = { x: bin.x + bin.width / 2, y: bin.y - bin.height / 2 }
+      const placed: LayoutShape = {
+        ...shape,
+        x: center.x + shape.x,
+        y: center.y + shape.y,
+        groupId: null
+      }
+      return [{ shape: placed, loose: false }]
+    }
+    if (shape.groupId !== null) return []
+    const bounds = engine.getShapeBounds(shape.id)
+    const inside =
+      bounds !== undefined &&
+      groupContainsPoint(area, (bounds.minX + bounds.maxX) / 2, (bounds.minY + bounds.maxY) / 2)
+    return inside ? [{ shape, loose: true }] : []
+  })
 }
 
 /**
@@ -176,6 +224,9 @@ export function joinBins(
     if (value === undefined) delete metadata[choice.key]
     else metadata[choice.key] = value
   }
+  const held = contents(engine, bins, plan)
+  // A bin with pockets is solid, even when the first bin was hollow.
+  if (held.length > 0) delete metadata.hollow
   const joined: LayoutGroup = {
     ...first,
     id: newId(),
@@ -187,22 +238,9 @@ export function joinBins(
     metadata
   }
 
-  // Every pocket on the canvas, where it is now: a pocket in a bin is stored from its center.
   const binIds = new Set(bins.map((b) => b.id))
-  const pockets: LayoutShape[] = engine.getAllShapes().flatMap((shape) => {
-    const bin = bins.find((b) => b.id === shape.groupId)
-    if (!bin) return []
-    const center = { x: bin.x + bin.width / 2, y: bin.y - bin.height / 2 }
-    return [{ ...shape, x: center.x + shape.x, y: center.y + shape.y, groupId: null }]
-  })
-  const loose = engine.getAllShapes().filter((shape) => {
-    if (shape.groupId !== null) return false
-    const bounds = engine.getShapeBounds(shape.id)
-    return (
-      bounds !== undefined &&
-      groupContainsPoint(joined, (bounds.minX + bounds.maxX) / 2, (bounds.minY + bounds.maxY) / 2)
-    )
-  })
+  const pockets = held.filter((item) => !item.loose).map((item) => item.shape)
+  const loose = held.filter((item) => item.loose).map((item) => item.shape)
 
   engine.clearSelection()
   engine.batch(() => {

@@ -3,11 +3,17 @@ import { create } from 'zustand'
 import { useEngineState, useLayoutEngine } from '@/layout-engine'
 import { canJoin, joinBins, planJoin } from '@/lib/join-bins'
 import type { JoinPlan } from '@/lib/join-bins'
-import { notifyJoinBlocked } from '@/lib/project-notices'
+import { notifyJoinBlocked, notifyJoinHollow } from '@/lib/project-notices'
 import { useAppMode } from './useAppMode'
 import { isTyping } from './useEditCommands'
 
 type ReadyPlan = Extract<JoinPlan, { kind: 'join' }>
+
+/** Say why a join that can't be done wasn't. */
+export function notifyJoinRefused(plan: Exclude<JoinPlan, ReadyPlan>): void {
+  if (plan.kind === 'blocked') notifyJoinBlocked(plan.blocker)
+  else notifyJoinHollow()
+}
 
 /** What to do with the joined bin's id once the bins are joined. */
 type OnJoined = (binId: string) => void
@@ -52,8 +58,8 @@ export function useJoinCommand(): { canJoin: boolean; join: (onJoined?: OnJoined
       if (!engine || mode !== 'layout') return
       const plan = planJoin(engine, engine.getSelectedIds(), engine.getGridConfig().size)
       if (!plan) return
-      if (plan.kind === 'blocked') {
-        notifyJoinBlocked(plan.blocker)
+      if (plan.kind !== 'join') {
+        notifyJoinRefused(plan)
       } else if (plan.choices.length === 0) {
         const id = joinBins(engine, plan)
         if (id) onJoined(id)

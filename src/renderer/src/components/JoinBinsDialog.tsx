@@ -9,9 +9,8 @@ import {
   DialogTitle
 } from '@/components/ui/dialog'
 import { useLayoutEngine } from '@/layout-engine'
-import { useJoinRequest } from '@/hooks/useJoinBins'
+import { notifyJoinRefused, useJoinRequest } from '@/hooks/useJoinBins'
 import { joinBins, planJoin } from '@/lib/join-bins'
-import { notifyJoinBlocked } from '@/lib/project-notices'
 
 /**
  * Which value to keep for each setting the bins being joined differ in. Opens when a join
@@ -38,8 +37,8 @@ export default function JoinBinsDialog(): React.JSX.Element {
     close()
     // The layout can change behind the dialog, by undo for one: plan again from what is there.
     const now = planJoin(engine, plan.binIds, engine.getGridConfig().size)
-    if (now?.kind === 'blocked') notifyJoinBlocked(now.blocker)
-    if (now?.kind !== 'join') return
+    if (!now) return
+    if (now.kind !== 'join') return notifyJoinRefused(now)
     const values = Object.fromEntries(
       plan.choices.map((choice) => [choice.key, choice.options[picked[choice.key] ?? 0].value])
     )
