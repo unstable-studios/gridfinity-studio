@@ -5,6 +5,7 @@
  * corner of where they are now. Other bins stay where they are and are kept clear of. Bins
  * that don't fit are left where they are.
  */
+import type { ShapeAABB } from '@/layout-engine/containment'
 import type { GroupPlacement, LayoutGroup } from '@/layout-engine/types'
 import { isBinGroup } from '@/layout-engine/types'
 import { pack, packSmallest } from './pack'
@@ -42,7 +43,9 @@ export function unitsIn(mm: number, unit: number, tolerance: number): number {
 /**
  * Where each bin goes. `unit` is the grid size and `tolerance` the clearance a bin has on
  * each side, in mm. A bin's position is its lower-left corner with y down, so the packing
- * frame (y up) starts at the grid line at or below the lowest left edge.
+ * frame (y up) starts at the grid line at or below the lowest left edge. `looseShapes` are
+ * the boxes around shapes in no bin: bins are kept clear of them, since a bin packed over
+ * one would seem to hold it but not cut it.
  */
 export function planAutoArrange(
   groups: readonly LayoutGroup[],
@@ -50,7 +53,8 @@ export function planAutoArrange(
   into: ArrangeInto,
   allowRotation: boolean,
   unit: number,
-  tolerance = 0
+  tolerance = 0,
+  looseShapes: readonly ShapeAABB[] = []
 ): ArrangePlan {
   const bins = groups.filter((group) => binIds.includes(group.id))
   if (bins.length === 0) return { placements: [], left: [] }
@@ -58,8 +62,8 @@ export function planAutoArrange(
   const originX = Math.floor(Math.min(...bins.map((bin) => bin.x)) / unit + NEAR) * unit
   const originY = Math.ceil(Math.max(...bins.map((bin) => bin.y)) / unit - NEAR) * unit
 
-  // A group in the frame, grown to whole grid cells.
-  const inFrame = (group: LayoutGroup): PackRect => {
+  // A box in the frame, by its lower-left corner (y down), grown to whole grid cells.
+  const inFrame = (group: { x: number; y: number; width: number; height: number }): PackRect => {
     const left = (group.x - originX) / unit
     const bottom = (originY - group.y) / unit
     const x = Math.floor(left + NEAR)
@@ -71,11 +75,17 @@ export function planAutoArrange(
       height: Math.ceil(bottom + group.height / unit - NEAR) - y
     }
   }
-  const others = groups.filter((group) => !binIds.includes(group.id)).map(inFrame)
+  const others = [
+    ...groups.filter((group) => !binIds.includes(group.id)).map(inFrame),
+    ...looseShapes.map((box) =>
+      inFrame({ x: box.minX, y: box.maxY, width: box.maxX - box.minX, height: box.maxY - box.minY })
+    )
+  ]
+  // Whole cells, as `inFrame` counts them: a joined bin can be off the grid's size.
   const itemOf = (bin: LayoutGroup): PackItem => ({
     id: bin.id,
-    width: Math.round(bin.width / unit),
-    height: Math.round(bin.height / unit)
+    width: Math.ceil(bin.width / unit - NEAR),
+    height: Math.ceil(bin.height / unit - NEAR)
   })
   const region =
     into.kind === 'smallest'

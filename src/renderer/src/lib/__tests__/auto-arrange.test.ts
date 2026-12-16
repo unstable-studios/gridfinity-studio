@@ -162,4 +162,32 @@ describe('planAutoArrange', () => {
     expect(plan.left).toEqual([])
     expectNoOverlap(after(groups, plan.placements))
   })
+
+  it('packs a bin that is not a whole number of units as the cells it covers', () => {
+    // Two 1u bins joined 10 mm apart make a 94 mm bin: it takes three cells, not two.
+    const joined = { ...bin('j', 0, 1), width: 94 }
+    const groups = [joined, bin('b', 5, 1)]
+    const plan = planAutoArrange(groups, ['j', 'b'], { kind: 'smallest' }, false, U)
+    const places = new Map(
+      groups.map((g) => {
+        const p = plan.placements.find((placement) => placement.id === g.id)!
+        return [g.id, [p.x / U, p.y / U, g.width / U, g.height / U]]
+      })
+    )
+    expectNoOverlap(places)
+    expect(plan.left).toEqual([])
+  })
+
+  it('keeps bins clear of shapes in no bin', () => {
+    const groups = [bin('a', 0, 1), bin('b', 3, 1)]
+    // A loose shape in the cell right of a's: b goes past it.
+    const loose = { minX: U + 5, minY: 5, maxX: U + 30, maxY: 30 }
+    const plan = planAutoArrange(groups, ['a', 'b'], { kind: 'smallest' }, false, U, 0, [loose])
+    const places = after(groups, plan.placements)
+    for (const [x, y, w, h] of places.values()) {
+      const apart = x + w <= 1 || x >= 2 || y <= 0 || y - h >= 1
+      expect(apart, 'clear of the loose shape').toBe(true)
+    }
+    expectNoOverlap(places)
+  })
 })

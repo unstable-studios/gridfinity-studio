@@ -74,7 +74,11 @@ export function AutoArrangeDialog({
       target,
       allowRotation,
       engine.getGridConfig().size,
-      tolerance
+      tolerance,
+      engine.getAllShapes().flatMap((shape) => {
+        const box = shape.groupId === null ? engine.getShapeBounds(shape.id) : undefined
+        return box ? [box] : []
+      })
     )
     if (!engine.placeGroups(plan.placements)) {
       notifyArrangeBlocked()
@@ -112,7 +116,7 @@ export function AutoArrangeDialog({
         <div className="space-y-3 text-xs">
           <div className="space-y-1">
             <p id="arrange-into" className="text-zinc-500 dark:text-zinc-400">
-              Pack into
+              Area
             </p>
             <ToggleGroup
               type="single"
