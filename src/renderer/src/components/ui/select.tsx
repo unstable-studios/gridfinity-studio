@@ -33,6 +33,7 @@ function SelectTrigger({
 function SelectContent({
   className,
   position = 'popper',
+  onKeyDown,
   ...props
 }: React.ComponentProps<typeof SelectPrimitive.Content>) {
   return (
@@ -46,6 +47,12 @@ function SelectContent({
             'data-[side=bottom]:translate-y-1 data-[side=left]:-translate-x-1 data-[side=right]:translate-x-1 data-[side=top]:-translate-y-1',
           className
         )}
+        // Enter picks the option and nothing else: the item has handled it by now, and a
+        // shortcut behind the list, such as finishing a polygon, sees it as taken.
+        onKeyDown={(e) => {
+          onKeyDown?.(e)
+          if (e.key === 'Enter') e.preventDefault()
+        }}
         {...props}
       />
     </SelectPrimitive.Portal>
