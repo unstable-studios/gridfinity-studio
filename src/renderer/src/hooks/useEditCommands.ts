@@ -105,7 +105,12 @@ export function useEditCommands(): EditCommands {
   const cut = useCallback(() => {
     if (!engine) return
     const selected = engine.getSelectedIds()
-    if (copyToClipboard(0)) removeItems(engine, selected)
+    // Patterns are not copied yet, so a cut leaves them, and the pockets they repeat, in place.
+    if (copyToClipboard(0))
+      removeItems(
+        engine,
+        selected.filter((id) => !engine.getPattern(id))
+      )
   }, [engine, copyToClipboard])
 
   /** Add what a paste planned to the layout, as one change, and select it. */

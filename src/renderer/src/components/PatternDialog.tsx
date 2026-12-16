@@ -125,7 +125,15 @@ function PatternDialogBody({
   }
 
   return (
-    <DialogContent className="sm:max-w-sm">
+    <DialogContent
+      className="sm:max-w-sm"
+      // Escape in a number being typed gives up the typing. It does not close the dialog.
+      onEscapeKeyDown={(event) => {
+        if (event.target instanceof Element && event.target.matches('[data-numeric-edit]')) {
+          event.preventDefault()
+        }
+      }}
+    >
       <DialogHeader>
         <DialogTitle>Pattern</DialogTitle>
         <DialogDescription>X runs right and Y runs up.</DialogDescription>

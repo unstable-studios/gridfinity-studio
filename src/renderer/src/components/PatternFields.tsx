@@ -130,9 +130,21 @@ export function PatternNote({ id, text }: { id?: string; text: string }): React.
 }
 
 /**
+ * The pattern's settings, with the spacing and measure last set for an axis with one copy.
+ * That axis is not stored, so without this its fields would go back to the defaults.
+ */
+function withIdleAxes(stored: PatternSettings, idle: PatternSettings | null): PatternSettings {
+  if (!idle) return stored
+  const axis = (name: AxisName): AxisSettings =>
+    stored[name].count === 1 ? { ...idle[name], count: 1 } : stored[name]
+  return { x: axis('x'), y: axis('y') }
+}
+
+/**
  * The selected pattern's settings in the sidebar. Each change is one undo step, recorded when
- * the adjustment ends. A change that would pass a limit is refused, with the limit shown.
- * Key it by the pattern's id, so a refusal shown for one pattern is not shown for the next.
+ * the adjustment ends. A change that would pass a limit is refused, with the limit shown until
+ * the pattern changes. Key it by the pattern's id, so nothing set for one pattern shows on the
+ * next.
  */
 export function PatternProperties({
   pattern,
@@ -144,13 +156,19 @@ export function PatternProperties({
   warnings: PatternWarning[]
 }): React.JSX.Element {
   const [adjuster] = useState(() => patternAdjuster(engine))
-  const [problem, setProblem] = useState<string | null>(null)
+  const [refusal, setRefusal] = useState<{ pattern: string; text: string } | null>(null)
+  const [idle, setIdle] = useState<PatternSettings | null>(null)
   const extent = sourceExtent(
     pattern.sourceId,
     enginePatternLayout(engine),
     engineExpandOptions(engine)
   )
-  const settings = settingsFromAxes(pattern.axes, extent)
+  const stored = settingsFromAxes(pattern.axes, extent)
+  const settings = stored && withIdleAxes(stored, idle)
+  // A refusal stays shown only while the pattern is the one it was refused for.
+  const problem = refusal?.pattern === JSON.stringify(pattern) ? refusal.text : null
+  const report = (text: string | null): void =>
+    setRefusal(text ? { pattern: JSON.stringify(engine.getPattern(pattern.id)), text } : null)
 
   return (
     <div className="space-y-2 text-xs">
@@ -160,16 +178,17 @@ export function PatternProperties({
           aria-label="Pattern name"
           className="px-2 py-1 text-xs"
           value={patternLabel(pattern)}
-          onRename={(name) => setProblem(adjuster.change(pattern.id, { name }))}
+          onRename={(name) => report(adjuster.change(pattern.id, { name }))}
         />
       </label>
       {settings ? (
         <PatternSettingsFields
           settings={settings}
           extent={extent}
-          onChange={(next) =>
-            setProblem(adjuster.adjust(pattern.id, { axes: axesFromSettings(next) }))
-          }
+          onChange={(next) => {
+            setIdle(next)
+            report(adjuster.adjust(pattern.id, { axes: axesFromSettings(next) }))
+          }}
           onCommit={adjuster.commit}
         />
       ) : (

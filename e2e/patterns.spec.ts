@@ -78,6 +78,7 @@ test('pattern a pocket, select it by any copy, edit its source, undo it', async 
   await setField(dialog, 'Count X', 4)
   await dialog.getByRole('button', { name: 'Cancel', exact: true }).click()
   await expect(dialog).toHaveCount(0)
+  await expect(page.locator('aside').getByRole('button', { name: /^Pattern/ })).toHaveCount(0)
   expect((await savePatterns(file)).patterns, 'nothing made on Cancel').toEqual([])
   await page.getByRole('button', { name: 'History', exact: true }).click()
   const history = page.getByRole('region', { name: 'History' }).locator('ol button')
