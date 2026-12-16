@@ -1,0 +1,182 @@
+import { useState } from 'react'
+import { Button } from '@unstable-studios/ui'
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle
+} from '@/components/ui/dialog'
+import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
+import { Checkbox } from '@/components/ui/checkbox'
+import { NumericInput } from '@/components/ui/numeric-input'
+import { useEngineState, useLayoutEngine } from '@/layout-engine'
+import { usePrintBed } from '@/hooks/usePrintBed'
+import { binsToArrange, planAutoArrange } from '@/lib/auto-arrange'
+import type { ArrangeInto } from '@/lib/auto-arrange'
+import { storedName } from '@/lib/item-name'
+import { notifyArrangeBlocked, notifyBinsLeftOut } from '@/lib/project-notices'
+
+type Into = 'smallest' | 'bed' | 'drawer'
+
+/** The smallest and largest drawer side that can be typed, in mm. */
+const DRAWER_LIMITS = { min: 42, max: 5000 }
+
+/**
+ * Auto-arrange bins (#576): pack the selected bins, or all of them, with no gaps on the grid,
+ * into the smallest rectangle, the print bed or a drawer. One undo step.
+ */
+export function AutoArrangeDialog({
+  open,
+  onOpenChange
+}: {
+  open: boolean
+  onOpenChange: (open: boolean) => void
+}): React.JSX.Element {
+  const engine = useLayoutEngine()
+  const { selectedIds, tick } = useEngineState()
+  const bed = usePrintBed()
+  const [into, setInto] = useState<Into>('smallest')
+  const [drawer, setDrawer] = useState({ width: 400, depth: 300 })
+  const [allowRotation, setAllowRotation] = useState(false)
+
+  // Read again on every change to the canvas (`tick`).
+  void tick
+  const bins = engine ? binsToArrange(engine.getAllGroups(), selectedIds) : []
+  const selected = bins.length > 0 && bins.every((bin) => selectedIds.includes(bin.id))
+  const scope = selected
+    ? `The ${bins.length === 1 ? 'selected bin' : `${bins.length} selected bins`}`
+    : `All ${bins.length === 1 ? '' : `${bins.length} `}bins`
+  // No bed chosen: there's none to pack into.
+  const choice: Into = into === 'bed' && !bed ? 'smallest' : into
+
+  const arrange = (): void => {
+    if (!engine || bins.length === 0) return
+    const target: ArrangeInto =
+      choice === 'smallest'
+        ? { kind: 'smallest' }
+        : choice === 'bed' && bed
+          ? { kind: 'size', width: bed.width, depth: bed.depth }
+          : { kind: 'size', width: drawer.width, depth: drawer.depth }
+    const plan = planAutoArrange(
+      engine.getAllGroups(),
+      bins.map((bin) => bin.id),
+      target,
+      allowRotation,
+      engine.getGridConfig().size
+    )
+    if (!engine.placeGroups(plan.placements)) {
+      notifyArrangeBlocked()
+      return
+    }
+    if (plan.left.length > 0) {
+      notifyBinsLeftOut(
+        plan.left.map((bin) => storedName(bin.metadata) ?? 'A bin'),
+        choice === 'bed' ? 'bed' : 'drawer',
+        allowRotation
+      )
+    }
+    onOpenChange(false)
+  }
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent
+        className="sm:max-w-sm"
+        // Escape in a number being typed gives up the typing. It does not close the dialog.
+        onEscapeKeyDown={(event) => {
+          if (event.target instanceof Element && event.target.matches('[data-numeric-edit]')) {
+            event.preventDefault()
+          }
+        }}
+      >
+        <DialogHeader>
+          <DialogTitle>Auto-arrange bins</DialogTitle>
+          <DialogDescription>
+            {bins.length === 0
+              ? 'No bins to arrange. Add some in Design.'
+              : `${scope} go side by side on the grid, from the lower left of where they are.`}
+          </DialogDescription>
+        </DialogHeader>
+        <div className="space-y-3 text-xs">
+          <div className="space-y-1">
+            <p id="arrange-into" className="text-zinc-500 dark:text-zinc-400">
+              Pack into
+            </p>
+            <ToggleGroup
+              type="single"
+              aria-labelledby="arrange-into"
+              className="flex w-full"
+              value={choice}
+              onValueChange={(value) => {
+                if (value === 'smallest' || value === 'bed' || value === 'drawer') setInto(value)
+              }}
+            >
+              <ToggleGroupItem value="smallest" className="flex-1 justify-center">
+                Smallest area
+              </ToggleGroupItem>
+              <ToggleGroupItem value="bed" disabled={!bed} className="flex-1 justify-center">
+                Print bed
+              </ToggleGroupItem>
+              <ToggleGroupItem value="drawer" className="flex-1 justify-center">
+                Drawer
+              </ToggleGroupItem>
+            </ToggleGroup>
+            {choice === 'bed' && bed && (
+              <p className="text-[10px] leading-tight text-zinc-500 dark:text-zinc-400">
+                {bed.width} × {bed.depth} mm, from Preferences.
+              </p>
+            )}
+            {!bed && (
+              <p className="text-[10px] leading-tight text-zinc-500 dark:text-zinc-400">
+                Choose a printer in Preferences to pack into its bed.
+              </p>
+            )}
+          </div>
+          {choice === 'drawer' && (
+            <div className="grid grid-cols-2 gap-2">
+              <NumericInput
+                label="W"
+                ariaLabel="Drawer width"
+                value={drawer.width}
+                suffix="mm"
+                step={1}
+                precision={0}
+                min={DRAWER_LIMITS.min}
+                max={DRAWER_LIMITS.max}
+                onChange={(width) => setDrawer((d) => ({ ...d, width }))}
+              />
+              <NumericInput
+                label="D"
+                ariaLabel="Drawer depth"
+                value={drawer.depth}
+                suffix="mm"
+                step={1}
+                precision={0}
+                min={DRAWER_LIMITS.min}
+                max={DRAWER_LIMITS.max}
+                onChange={(depth) => setDrawer((d) => ({ ...d, depth }))}
+              />
+            </div>
+          )}
+          <label className="flex select-none items-center gap-2 text-zinc-600 dark:text-zinc-300">
+            <Checkbox
+              checked={allowRotation}
+              onCheckedChange={(checked) => setAllowRotation(checked === true)}
+            />
+            Allow rotation
+          </label>
+        </div>
+        <DialogFooter>
+          <Button variant="outline" size="sm" onClick={() => onOpenChange(false)}>
+            Cancel
+          </Button>
+          <Button size="sm" disabled={bins.length === 0} onClick={arrange}>
+            Arrange
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  )
+}
