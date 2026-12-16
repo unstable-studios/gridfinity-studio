@@ -221,7 +221,7 @@ describe('splitBin', () => {
     const sibling = 'Bin 1b (2 of 2)'
     const names = pieceNames('Bin 1b (1 of 2)', 2, new Set([sibling]))
     expect(names).not.toContain(sibling)
-    expect(nextBinName([...names, sibling])).toBe('Bin 2')
+    expect(nextBinName(names)).toBe('Bin 2')
   })
 
   it('leaves a bin with no cuts alone', () => {

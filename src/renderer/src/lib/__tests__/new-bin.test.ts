@@ -20,6 +20,7 @@ describe('nextBinName', () => {
     expect(nextBinName(['Bin 7 2 (2 of 2)'])).toBe('Bin 8')
     // A lettered piece split again while its sibling is about.
     expect(nextBinName(['Bin 4b 2 (1 of 2)'])).toBe('Bin 5')
+    expect(nextBinName(['Bin 6b 2b (2 of 2)'])).toBe('Bin 7')
     expect(nextBinName(['Bin 9b'])).toBe('Bin 1')
   })
 })
