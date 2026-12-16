@@ -6,7 +6,7 @@
  * that don't fit are left where they are.
  */
 import type { ShapeAABB } from '@/layout-engine/containment'
-import type { GroupPlacement, LayoutGroup } from '@/layout-engine/types'
+import type { GroupPlacement, LayoutGroup, LayoutPattern } from '@/layout-engine/types'
 import { isBinGroup } from '@/layout-engine/types'
 import { pack, packSmallest } from './pack'
 import type { PackItem, PackRect, PackResult } from './pack'
@@ -45,7 +45,9 @@ export function unitsIn(mm: number, unit: number, tolerance: number): number {
  * each side, in mm. A bin's position is its lower-left corner with y down, so the packing
  * frame (y up) starts at the grid line at or below the lowest left edge. `looseShapes` are
  * the boxes around shapes in no bin: bins are kept clear of them, since a bin packed over
- * one would seem to hold it but not cut it.
+ * one would seem to hold it but not cut it. `uprightIds` are bins never turned, even with
+ * `allowRotation`: a bin whose pockets are patterned, as turning it would turn its pockets
+ * but not the pattern's axes, so the copies would run off the bin.
  */
 export function planAutoArrange(
   groups: readonly LayoutGroup[],
@@ -54,7 +56,8 @@ export function planAutoArrange(
   allowRotation: boolean,
   unit: number,
   tolerance = 0,
-  looseShapes: readonly ShapeAABB[] = []
+  looseShapes: readonly ShapeAABB[] = [],
+  uprightIds: readonly string[] = []
 ): ArrangePlan {
   const bins = groups.filter((group) => binIds.includes(group.id))
   if (bins.length === 0) return { placements: [], left: [] }
@@ -85,7 +88,8 @@ export function planAutoArrange(
   const itemOf = (bin: LayoutGroup): PackItem => ({
     id: bin.id,
     width: Math.ceil(bin.width / unit - NEAR),
-    height: Math.ceil(bin.height / unit - NEAR)
+    height: Math.ceil(bin.height / unit - NEAR),
+    upright: uprightIds.includes(bin.id)
   })
   const region =
     into.kind === 'smallest'
@@ -148,4 +152,9 @@ export function planAutoArrange(
     })),
     left: bins.filter((bin) => plan.left.includes(bin))
   }
+}
+
+/** The bins that hold a pocket pattern, which auto-arrange never turns (see `planAutoArrange`). */
+export function binsWithPocketPatterns(patterns: readonly LayoutPattern[]): string[] {
+  return [...new Set(patterns.flatMap((pattern) => (pattern.groupId ? [pattern.groupId] : [])))]
 }
