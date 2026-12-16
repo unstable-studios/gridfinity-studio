@@ -105,6 +105,28 @@ describe('removeItems', () => {
     expect(engine.getSelectedIds()).toEqual([])
   })
 
+  it('removes a pattern, at any level, with its source and every pattern around it', () => {
+    const along = (id: string, sourceId: string, x: number, y: number) => ({
+      id,
+      sourceId,
+      groupId: null,
+      axes: [
+        {
+          direction: { x, y },
+          count: 2,
+          spacing: { mode: 'pitch' as const, value: 12, measure: 'center' as const }
+        }
+      ]
+    })
+    engine.addPattern(along('inner', 'loose', 1, 0))
+    engine.addPattern(along('outer', 'inner', 0, 1))
+
+    removeItems(engine, ['inner'])
+
+    expect(ids()).toEqual(['a', 'b', 'in-a', 'in-b'])
+    expect(engine.getPatterns()).toEqual([])
+  })
+
   it('tells listeners once, when everything has been removed', () => {
     const seen: string[][] = []
     const record = (): void => void seen.push(ids())
