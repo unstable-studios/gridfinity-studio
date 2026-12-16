@@ -442,9 +442,14 @@ test('arrange a bin’s pockets in rows, leaving one with no room where it is', 
   const big = pocketsOf(saved).find((s) => !before.some((b) => b.id === s.id))!
   await app.selectTool('Select')
   await binRow.click()
-  await page.getByRole('button', { name: 'Arrange in rows', exact: true }).click()
+  await app.menu('Arrange', 'Arrange pockets in rows')
   const bigName = big.metadata?.name ?? 'A pocket'
   await expect(page.getByText(`${bigName} doesn’t fit in the rows`)).toBeVisible()
+  await page.getByRole('button', { name: 'History', exact: true }).click()
+  await expect(
+    page.getByRole('region', { name: 'History' }).locator('ol button').first()
+  ).toHaveText('Arrange 3 pockets')
+  await page.getByRole('button', { name: 'Close history' }).click()
   saved = await app.save(file)
   const still = pocketsOf(saved).find((s) => s.id === big.id)!
   expect([still.x, still.y, still.width], 'left where it was').toEqual([big.x, big.y, big.width])

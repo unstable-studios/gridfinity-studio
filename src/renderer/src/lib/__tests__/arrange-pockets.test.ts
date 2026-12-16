@@ -19,6 +19,7 @@ import type { LayoutGroup, LayoutShape } from '@/layout-engine/types'
 import { createLayoutEngine } from '@/layout-engine/create-engine'
 import { arrangeTarget } from '@/layout-engine/arrange-target'
 import { arrangeBinPockets, planPocketRows, pocketGap } from '../arrange-pockets'
+import { stepName } from '../step-name'
 
 function makeContainer(): HTMLDivElement {
   const div = document.createElement('div')
@@ -117,11 +118,19 @@ describe('arrangeBinPockets', () => {
     engine.createGroup(bin('b', 2, 1))
     add(rect('p1', 20, 180, 20, 10), 'b')
     add(rect('p2', 60, 170, 20, 10), 'b')
-    let changes = 0
-    engine.on('shapeMoved', () => changes++)
-    engine.on('shapeUpdated', () => changes++)
+    // As the history records it: a step per new snapshot, named when it is recorded.
+    const steps = new Map<string, string | null>()
+    for (const event of ['shapeMoved', 'shapeUpdated', 'shapeResized'] as const) {
+      engine.on(event, () => {
+        const json = JSON.stringify(engine.toSnapshot())
+        if (!steps.has(json)) steps.set(json, stepName())
+      })
+    }
 
-    expect(arrangeBinPockets(engine, 'b', false, 0.25)).toEqual({ left: [] })
+    expect(arrangeBinPockets(engine, 'b', false, 0.25)).toEqual({
+      left: [],
+      rotationWouldHelp: false
+    })
     const frame = arrangeTarget(engine, ['b'], 0.25)!.frame!
     const [a, b] = [box('p1'), box('p2')]
     // One row: the gaps at the ends and between the two are equal.
@@ -133,7 +142,8 @@ describe('arrangeBinPockets', () => {
     // Every pocket stays in its bin.
     expect(engine.getShape('p1')!.groupId).toBe('b')
     expect(engine.getShape('p2')!.groupId).toBe('b')
-    expect(changes).toBeGreaterThan(0)
+    expect([...steps.values()], 'one step, named for what was done').toEqual(['Arrange 2 pockets'])
+    expect(stepName(), 'and only that step').toBeNull()
   })
 
   it('leaves a pocket with no room where it was, and names it', () => {
@@ -143,14 +153,20 @@ describe('arrangeBinPockets', () => {
     add(rect('b2', 21, 180, 30, 15), 'b')
     add({ ...rect('c', 21, 190, 30, 15), metadata: { name: 'Screws', pocket: {} } }, 'b')
     const before = box('c')
-    expect(arrangeBinPockets(engine, 'b', false, 0.25)).toEqual({ left: ['Screws'] })
+    expect(arrangeBinPockets(engine, 'b', false, 0.25)).toEqual({
+      left: ['Screws'],
+      rotationWouldHelp: false
+    })
     expect(box('c')).toEqual(before)
   })
 
   it('turns a long pocket to fit only when rotation is allowed', () => {
     engine.createGroup(bin('b', 1, 2))
     add(rect('long', 21, 160, 60, 10), 'b')
-    expect(arrangeBinPockets(engine, 'b', false, 0.25)!.left).toEqual([undefined])
+    expect(arrangeBinPockets(engine, 'b', false, 0.25)).toEqual({
+      left: [undefined],
+      rotationWouldHelp: true
+    })
     expect(arrangeBinPockets(engine, 'b', true, 0.25)!.left).toEqual([])
     const [minX, minY, maxX, maxY] = box('long')
     expect(maxX - minX).toBeCloseTo(10)

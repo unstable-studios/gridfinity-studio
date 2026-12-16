@@ -10,6 +10,7 @@ import { arrangeTarget, largestClearance } from '@/layout-engine/arrange-target'
 import { quarterTurnRotation } from '@/layout-engine/quarter-turn'
 import type { LayoutShape } from '@/layout-engine/types'
 import { storedName } from './item-name'
+import { withStepName } from './step-name'
 import { packRows } from './pack'
 import { WALL_THICKNESS } from '../../../shared/gridfinity-dimensions'
 
@@ -74,38 +75,43 @@ function turnedPatch(shape: LayoutShape): Partial<LayoutShape> {
 }
 
 /**
- * Arrange the pockets of the bin `binId` into rows, as one change. Returns the stored names
- * of the pockets with no room, which are left where they were (undefined for one with no
- * name), or null when the bin has no pockets. `tolerance` is the project's.
+ * Arrange the pockets of the bin `binId` into rows, as one change named for it ("Arrange 3 pockets").
+ * Returns the stored names of the pockets with no room, which are left where they were
+ * (undefined for one with no name), and whether allowing rotation would leave out fewer; or
+ * null when the bin has no pockets. `tolerance` is the project's.
  */
 export function arrangeBinPockets(
   engine: LayoutEngine,
   binId: string,
   allowRotation: boolean,
   tolerance: number
-): { left: Array<string | undefined> } | null {
+): { left: Array<string | undefined>; rotationWouldHelp: boolean } | null {
   const target = arrangeTarget(engine, [binId], tolerance)
   if (target?.kind !== 'binPockets' || !target.frame) return null
   const ids = target.boxes.map((box) => box.id)
-  const plan = planPocketRows(
-    target.boxes,
-    target.frame,
-    pocketGap(largestClearance(engine, ids)),
-    allowRotation
-  )
-  engine.batch(() => {
-    for (const { id, turned } of plan.placements) {
-      const shape = engine.getShape(id)
-      if (turned && shape) engine.updateShape(id, turnedPatch(shape))
-    }
-    // Measured after turning: a shape that turns about its corner moves its box too.
-    const moves = plan.placements.flatMap(({ id, minX, maxY }) => {
-      const bounds = engine.getShapeBounds(id)
-      return bounds ? [{ id, dx: minX - bounds.minX, dy: maxY - bounds.maxY }] : []
+  const gap = pocketGap(largestClearance(engine, ids))
+  const plan = planPocketRows(target.boxes, target.frame, gap, allowRotation)
+  const rotationWouldHelp =
+    !allowRotation &&
+    plan.left.length > 0 &&
+    planPocketRows(target.boxes, target.frame, gap, true).left.length < plan.left.length
+  const count = plan.placements.length
+  withStepName(`Arrange ${count === 1 ? '1 pocket' : `${count} pockets`}`, () =>
+    engine.batch(() => {
+      for (const { id, turned } of plan.placements) {
+        const shape = engine.getShape(id)
+        if (turned && shape) engine.updateShape(id, turnedPatch(shape))
+      }
+      // Measured after turning: a shape that turns about its corner moves its box too.
+      const moves = plan.placements.flatMap(({ id, minX, maxY }) => {
+        const bounds = engine.getShapeBounds(id)
+        return bounds ? [{ id, dx: minX - bounds.minX, dy: maxY - bounds.maxY }] : []
+      })
+      if (moves.length > 0) engine.translateShapes(moves)
     })
-    if (moves.length > 0) engine.translateShapes(moves)
-  })
+  )
   return {
-    left: plan.left.map((id) => storedName(engine.getShape(id)?.metadata))
+    left: plan.left.map((id) => storedName(engine.getShape(id)?.metadata)),
+    rotationWouldHelp
   }
 }

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { useUndoRedo } from '@/hooks/useUndoRedo'
 import { flushPendingCommits } from '@/lib/pending-commits'
 import { describeChange } from '@/lib/describe-change'
+import { stepName } from '@/lib/step-name'
 import { commandKey, reachesCanvas } from '@/lib/canvas-keys'
 import type { KeyPress } from '@/lib/canvas-keys'
 import { UndoRedoStack } from './undo-redo-stack'
@@ -58,9 +59,11 @@ export function useEngineUndoRedo(engine: LayoutEngine | null): {
     // Several events can report one change. The stack keeps the first and drops the rest,
     // so only a snapshot that differs needs a name.
     if (before === json) return
-    // The step is named for what it did, whichever event reported it.
+    // The step is named for what it did, whichever event reported it: by the command that
+    // made it if it gave a name, or else from what changed.
     const label = before
-      ? describeChange(JSON.parse(before) as LayoutSnapshot, snapshot, rotatedRef.current)
+      ? (stepName() ??
+        describeChange(JSON.parse(before) as LayoutSnapshot, snapshot, rotatedRef.current))
       : 'Change layout'
     stackRef.current.push(json, label)
     syncState()
