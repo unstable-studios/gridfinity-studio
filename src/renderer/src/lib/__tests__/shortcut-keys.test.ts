@@ -5,6 +5,7 @@ import { describe, expect, it } from 'vitest'
 import { editCommandForKey } from '@/hooks/useEditCommands'
 import { isJoinKey } from '@/hooks/useJoinBins'
 import { historyCommandForKey } from '@/layout-engine/useEngineUndoRedo'
+import { arrangeCommands, commandForKey } from '../arrange-commands'
 import { fileCommandForKey } from '../file-keys'
 import type { KeyPress } from '../canvas-keys'
 
@@ -107,7 +108,8 @@ describe('the shortcuts on layouts with Latin letters outside a–z', () => {
       editCommandForKey(e),
       isJoinKey(e) || undefined,
       historyCommandForKey(e),
-      fileCommandForKey(e)
+      fileCommandForKey(e),
+      commandForKey(arrangeCommands(null), e)?.id
     ].filter((command) => command !== undefined)
 
   it('leave a Latin letter that isn’t a–z alone, wherever its key is', () => {
@@ -115,7 +117,10 @@ describe('the shortcuts on layouts with Latin letters outside a–z', () => {
     expect(matched(press('ö', 'KeyX', ctrl))).toEqual([])
     // Turkish Q types ö where QWERTY has the comma: Ctrl+ö doesn't open Preferences.
     expect(matched(press('ö', 'Comma', ctrl))).toEqual([])
-    // German types ü where QWERTY has [, and ß where it has the minus.
+    // Turkish F types ğ where QWERTY has E: Ctrl+Shift+Ğ doesn't distribute.
+    expect(matched(press('Ğ', 'KeyE', { ...ctrl, shiftKey: true }))).toEqual([])
+    // German types ü where QWERTY has [, and ß where it has the minus. No shortcut is on those
+    // keys, so these only show that nothing new matches.
     expect(matched(press('ü', 'BracketLeft', ctrl))).toEqual([])
     expect(matched(press('ß', 'Minus', ctrl))).toEqual([])
   })
