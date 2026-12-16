@@ -13,7 +13,7 @@ import { Checkbox } from '@/components/ui/checkbox'
 import { NumericInput } from '@/components/ui/numeric-input'
 import { useEngineState, useLayoutEngine } from '@/layout-engine'
 import { usePrintBed } from '@/hooks/usePrintBed'
-import { binsToArrange, planAutoArrange } from '@/lib/auto-arrange'
+import { binsToArrange, binsWithPocketPatterns, planAutoArrange } from '@/lib/auto-arrange'
 import type { ArrangeInto } from '@/lib/auto-arrange'
 import { storedName } from '@/lib/item-name'
 import { notifyArrangeBlocked, notifyBinsLeftOut } from '@/lib/project-notices'
@@ -68,6 +68,7 @@ export function AutoArrangeDialog({
         : choice === 'bed' && bed
           ? { kind: 'size', width: bed.width, depth: bed.depth }
           : { kind: 'size', width: drawer.width, depth: drawer.depth }
+    const upright = binsWithPocketPatterns(engine.getPatterns())
     const plan = planAutoArrange(
       engine.getAllGroups(),
       bins.map((bin) => bin.id),
@@ -78,7 +79,8 @@ export function AutoArrangeDialog({
       engine.getAllShapes().flatMap((shape) => {
         const box = shape.groupId === null ? engine.getShapeBounds(shape.id) : undefined
         return box ? [box] : []
-      })
+      }),
+      upright
     )
     if (!engine.placeGroups(plan.placements)) {
       notifyArrangeBlocked()
@@ -88,7 +90,8 @@ export function AutoArrangeDialog({
       notifyBinsLeftOut(
         plan.left.map((bin) => storedName(bin.metadata)),
         choice === 'bed' ? 'bed' : 'drawer',
-        allowRotation
+        // Allowing rotation wouldn't help a bin that is never turned.
+        allowRotation || plan.left.every((bin) => upright.includes(bin.id))
       )
     }
     onOpenChange(false)

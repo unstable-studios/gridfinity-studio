@@ -1,7 +1,8 @@
 import { join } from 'node:path'
 import { expect, test } from '@playwright/test'
 import type { Locator } from '@playwright/test'
-import { StudioApp, mappingFromDrawnRect } from './app'
+import JSZip from 'jszip'
+import { StudioApp, mappingFromDrawnRect, readWhenComplete } from './app'
 import type { SavedProject, SavedShape } from './app'
 
 interface SavedPattern {
@@ -189,4 +190,108 @@ test('pattern a pattern, step in level by level, undo only the outer one', async
   expect(saved.shapes).toHaveLength(1)
 
   expect(app.errors, 'no renderer errors').toEqual([])
+})
+
+let exportCount = 0
+
+/** Export the layout in a new file, and count the triangles in the file. */
+async function exportedTriangles(format: '3MF' | 'STL'): Promise<number> {
+  exportCount += 1
+  const path = join(app.dir, `cut-${exportCount}.${format.toLowerCase()}`)
+  await app.stubSaveDialog(path)
+  await app.exportAs(format)
+  return readWhenComplete(path, (bytes) => countTriangles(format, bytes))
+}
+
+/** The triangles in an exported file: a binary STL, or the model part of a 3MF. */
+async function countTriangles(format: '3MF' | 'STL', bytes: Buffer): Promise<number> {
+  if (format === 'STL') {
+    // Binary STL: an 80-byte header, the count, then 50 bytes per triangle.
+    const count = bytes.length >= 84 ? bytes.readUInt32LE(80) : -1
+    if (bytes.length !== 84 + count * 50) throw new Error(`STL is ${bytes.length} bytes`)
+    return count
+  }
+  const zip = await JSZip.loadAsync(bytes)
+  const modelFile = Object.keys(zip.files).find((name) => name.endsWith('.model'))
+  if (!modelFile) throw new Error('3MF has no .model part')
+  const model = await zip.file(modelFile)!.async('string')
+  return (model.match(/<triangle /g) ?? []).length
+}
+
+/** Go to Preview and export both formats, once the bin is cut. */
+async function previewAndExport(): Promise<{ stl: number; threeMf: number }> {
+  await app.page.getByRole('radio', { name: 'Preview', exact: true }).click()
+  await expect(app.page.getByText(/\bReady$/)).toBeVisible({ timeout: 30_000 })
+  return { stl: await exportedTriangles('STL'), threeMf: await exportedTriangles('3MF') }
+}
+
+test('Preview and both exports cut every copy of a pattern, nested ones included', async () => {
+  // Three bakes, a dozen exports and a reopen.
+  test.slow()
+  app = await StudioApp.launch()
+  const { page } = app
+  const file = join(app.dir, 'cut.gfstudio')
+
+  // A 2×2 bin, found on screen through a loose rectangle (loose shapes are not exported).
+  await page.getByRole('button', { name: 'New project' }).click()
+  await page.getByRole('button', { name: '2×2', exact: true }).first().click()
+  await app.expectBinCount(1)
+  const looseFrom = { x: 820, y: 180 }
+  const looseTo = { x: 880, y: 230 }
+  await app.selectTool('Rectangle')
+  await app.drag(looseFrom, looseTo)
+  await app.expectShapeCount(1)
+  let saved = (await app.save(file)) as PatternProject
+  const toScreen = mappingFromDrawnRect(saved.layoutSnapshot.shapes[0], looseFrom, looseTo)
+  const bin = saved.layoutSnapshot.groups[0]
+
+  // A 15 mm pocket 3 mm from the bin's left and front edges: copies go right and up from it,
+  // about 20 mm apart, the default 5 mm gap. A copy sent the wrong way would end short of the
+  // bin, wholly outside it, and cut nothing, so the counts below would not grow.
+  await app.selectTool('Rectangle')
+  await app.drag(
+    toScreen({ x: bin.x + 3, y: bin.y - 18 }),
+    toScreen({ x: bin.x + 18, y: bin.y - 3 })
+  )
+  await app.expectShapeCount(2)
+  const one = await previewAndExport()
+
+  // A row of three.
+  await page.getByRole('radio', { name: 'Design', exact: true }).click()
+  await app.selectTool('Select')
+  const pocket = toScreen({ x: bin.x + 10, y: bin.y - 10 })
+  await page.mouse.click(pocket.x, pocket.y)
+  await expect(page.locator('aside button[aria-pressed="true"]')).toHaveText(/^Rectangle 2/)
+  await pattern({ x: 3, y: 1 })
+  // Export at once in Preview: it waits for the row to be cut, never writing the last mesh.
+  await page.getByRole('radio', { name: 'Preview', exact: true }).click()
+  expect(await exportedTriangles('STL'), 'an export at once has the row').toBeGreaterThan(one.stl)
+  const row = await previewAndExport()
+  expect(row.threeMf, 'the 3MF has the row').toBeGreaterThan(one.threeMf)
+
+  // That row twice up: six pockets.
+  await page.getByRole('radio', { name: 'Design', exact: true }).click()
+  await page.mouse.click(pocket.x, pocket.y)
+  await expect(page.locator('aside button[aria-pressed="true"]')).toHaveText(/^Pattern/)
+  await pattern({ x: 1, y: 2 })
+  await page.getByRole('radio', { name: 'Preview', exact: true }).click()
+  expect(await exportedTriangles('STL'), 'an export at once has both rows').toBeGreaterThan(row.stl)
+  const grid = await previewAndExport()
+  expect(grid.threeMf, 'the 3MF has both rows').toBeGreaterThan(row.threeMf)
+
+  // The file keeps the two patterns and the one pocket, not the copies.
+  await page.getByRole('radio', { name: 'Design', exact: true }).click()
+  saved = (await app.save(file)) as PatternProject
+  expect(saved.layoutSnapshot.patterns).toHaveLength(2)
+  expect(saved.layoutSnapshot.shapes.filter((s) => s.groupId === bin.id)).toHaveLength(1)
+  expect(app.errors, 'no renderer errors').toEqual([])
+
+  // Opened again in a new session, it is cut the same.
+  await app.close()
+  app = await StudioApp.launch()
+  await app.stubOpenDialog(file)
+  await app.page.getByRole('button', { name: 'Open project' }).click()
+  await app.expectBinCount(1)
+  expect(await previewAndExport(), 'the reopened file cuts the same').toEqual(grid)
+  expect(app.errors, 'no renderer errors after reopening').toEqual([])
 })

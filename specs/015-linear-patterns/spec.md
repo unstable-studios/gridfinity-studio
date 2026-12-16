@@ -311,6 +311,10 @@ Bin
   (`hooks/useBinBaker.ts`) adds the instances of the bin's pocket patterns, fully expanded to
   plain `LayoutShape`s. The source is copy 0 and is already among the bin's shapes, so only the
   other instances are added. `geometry.worker.ts` and `bin-csg-builder.ts` are unchanged.
+  An instance is cut wherever its box overlaps the bin, even with its center outside the bin,
+  so Preview matches the copies drawn on the canvas (a copy is its source moved, never moved
+  to another bin, decision 8 and 11); the bin solid clips it at the wall. An instance wholly
+  outside the bin is left out.
 - **Bin copies in preview and export (proposal).** Copies of a bin have the same geometry, so
   each source bin is baked once, under its own id as today, and placed once per copy. The bake
   loop's `liveBinIds` cleanup in `useBinBaker` keeps the source bin's id while it has copies,

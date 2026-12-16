@@ -1,6 +1,6 @@
 /**
  * Bake loop: watches the LayoutEngine for changes, converts each bin + its
- * child shapes into CSG params, dispatches `bakePockets` to the geometry
+ * child shapes, pattern copies included, into CSG params, dispatches `bakePockets` to the geometry
  * worker, and stores the resulting mesh in `useProject.bakeResults` keyed by
  * bin id. The Preview canvas reads from `bakeResults` and renders.
  *
@@ -14,6 +14,8 @@
  *   failed (no edits dropped). `BakeQueue` owns that bookkeeping.
  * - On bake failure, status becomes 'error' so UI can surface it and disable
  *   export.
+ * - An edit drops every 'ready' status at once, in Design too, and a bake running at the
+ *   time ends not ready, so Export waits for a bake of the layout as it is.
  * - Cleans up results when bins are deleted, and ignores a bake that was
  *   still running for a deleted bin.
  * - `enabled` gates new bakes — caller passes `mode === 'review'` so we don't
@@ -24,8 +26,10 @@ import { useLayoutEngine, useEngineState } from '@/layout-engine'
 import { isBinGroup } from '@/layout-engine/types'
 import { useGeometryWorker } from './useGeometryWorker'
 import type { BakePocketsResult } from './useGeometryWorker'
-import { BakeQueue } from '@/lib/bake-queue'
+import { BakeEdits, BakeQueue } from '@/lib/bake-queue'
 import { buildBinParams } from '@/lib/bin-params'
+import { binPocketShapes } from '@/lib/pattern-pockets'
+import { engineExpandOptions } from '@/lib/pattern-edits'
 import { useProject } from './useProject'
 import { DEFAULT_GRIDFINITY_CONFIG } from '../../../shared/types/project'
 
@@ -43,6 +47,7 @@ export function useBinBaker(enabled: boolean): void {
   // Bin IDs we've previously baked, to detect deletions.
   const lastSeenBinIdsRef = useRef<Set<string>>(new Set())
   const queueRef = useRef<BakeQueue<BakePocketsResult> | null>(null)
+  const editsRef = useRef(new BakeEdits())
 
   useEffect(() => {
     if (!engine) return
@@ -52,15 +57,18 @@ export function useBinBaker(enabled: boolean): void {
       bake: (binId) => {
         const bin = engine.getGroup(binId)
         if (!bin || !isBinGroup(bin)) return null
-        const childShapes = engine.getAllShapes().filter((s) => s.groupId === binId)
+        // Every copy of a pocket pattern is cut as a pocket of its own (spec 015), from the
+        // layout as it is saved: a preview in the Pattern dialog is not cut.
+        const childShapes = binPocketShapes(binId, engine.toSnapshot(), engineExpandOptions(engine))
         const config = useProject.getState().project?.gridfinity ?? DEFAULT_GRIDFINITY_CONFIG
+        editsRef.current.start(binId)
         return bakePockets(buildBinParams(bin, childShapes, config))
       },
       onStart: (binId) => useProject.getState().setBakeStatus(binId, 'baking'),
       onDone: (binId, result) => {
         const { setBakeResult, setBakeStatus } = useProject.getState()
         setBakeResult(binId, { mesh: result, timestamp: Date.now(), warnings: result.warnings })
-        setBakeStatus(binId, 'ready')
+        setBakeStatus(binId, editsRef.current.isCurrent(binId) ? 'ready' : null)
       },
       onError: (binId, err) => {
         useProject.getState().setBakeStatus(binId, 'error')
@@ -71,6 +79,18 @@ export function useBinBaker(enabled: boolean): void {
       queueRef.current = null
     }
   }, [engine, bakePockets])
+
+  // The last mesh of each bin is out of date once the layout or the settings change. Its
+  // status goes until the bin is baked again (the mesh stays, for Preview to show), and a
+  // bake already running when the change came is not ready when it ends.
+  useEffect(() => {
+    if (!engine) return
+    editsRef.current.edit()
+    const { bakeStatus } = useProject.getState()
+    if (![...bakeStatus.values()].includes('ready')) return
+    const next = new Map([...bakeStatus].filter(([, status]) => status !== 'ready'))
+    useProject.setState({ bakeStatus: next })
+  }, [tick, engine, gridfinity])
 
   useEffect(() => {
     if (!engine || !ready || !enabled) return
@@ -90,6 +110,7 @@ export function useBinBaker(enabled: boolean): void {
       for (const id of lastSeenBinIdsRef.current) {
         if (!liveBinIds.has(id)) {
           queue.forget(id)
+          editsRef.current.forget(id)
           setBakeResult(id, null)
           setBakeStatus(id, null)
         }

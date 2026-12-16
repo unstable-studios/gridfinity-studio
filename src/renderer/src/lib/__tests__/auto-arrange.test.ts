@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
-import { binsToArrange, planAutoArrange, unitsIn } from '../auto-arrange'
-import type { GroupPlacement, LayoutGroup } from '@/layout-engine/types'
+import { binsToArrange, binsWithPocketPatterns, planAutoArrange, unitsIn } from '../auto-arrange'
+import type { GroupPlacement, LayoutGroup, LayoutPattern } from '@/layout-engine/types'
 
 const U = 42
 
@@ -93,6 +93,32 @@ describe('planAutoArrange', () => {
     expect(plan.left).toEqual([])
     expect(plan.placements.find((p) => p.id === 'a')?.turn).toBe(true)
     expectNoOverlap(after(groups, plan.placements))
+  })
+
+  it('never turns a bin whose pockets are patterned, as its copies would run off it', () => {
+    // a starts right of the size, so left where it is it isn't in b's way.
+    const groups = [bin('a', 10, 3, 1, 3), bin('b', 4, 3, 3, 1)]
+    const ids = ['a', 'b']
+    const into = { kind: 'size', width: 3 * U, depth: 2 * U } as const
+    const along = { direction: { x: 1, y: 0 }, count: 3 }
+    const spacing = { mode: 'pitch' as const, value: 10, measure: 'center' as const }
+    const patterns: LayoutPattern[] = [
+      // A pattern of pockets in a, and one of bin b itself, which a turn doesn't upset.
+      { id: 'p', sourceId: 'pocket', groupId: 'a', axes: [{ ...along, spacing }] },
+      { id: 'q', sourceId: 'b', groupId: null, axes: [{ ...along, spacing }] }
+    ]
+    const upright = binsWithPocketPatterns(patterns)
+    expect(upright).toEqual(['a'])
+
+    // a fits only turned: turned without the pattern, left where it is with it.
+    expect(planAutoArrange(groups, ids, into, true, U).left).toEqual([])
+    const plan = planAutoArrange(groups, ids, into, true, U, 0, [], upright)
+    expect(plan.left.map((g) => g.id)).toEqual(['a'])
+    expect(plan.placements.every((p) => p.id !== 'a')).toBe(true)
+    // In the smallest area it is packed as it stands.
+    const smallest = planAutoArrange(groups, ids, { kind: 'smallest' }, true, U, 0, [], upright)
+    expect(smallest.placements.find((p) => p.id === 'a')?.turn).toBe(false)
+    expectNoOverlap(after(groups, smallest.placements))
   })
 
   it('keeps clear of bins it is not arranging, and of the bins it leaves out', () => {
