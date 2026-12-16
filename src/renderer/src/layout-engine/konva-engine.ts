@@ -106,19 +106,6 @@ function layoutShapeToKonva(shape: LayoutShape): Konva.Shape {
   return node
 }
 
-/**
- * The box around a shape in no bin that is not on the canvas yet, as `getShapeBounds` will
- * give once it is added: to tell where it would land before adding it.
- */
-export function looseShapeBounds(shape: LayoutShape): ShapeAABB {
-  const node = layoutShapeToKonva(shape)
-  const top = new Konva.Group()
-  top.add(node)
-  const bounds = konvaShapeBounds(node, top)
-  top.destroy()
-  return bounds
-}
-
 // ─── KonvaEngine ────────────────────────────────────────────────────────────────
 
 export class KonvaEngine implements LayoutEngine {
@@ -633,6 +620,15 @@ export class KonvaEngine implements LayoutEngine {
     this.konvaMap.delete(id)
     this.mainLayer?.batchDraw()
     this.emit('shapeDeleted', { id })
+  }
+
+  looseShapeBounds(shape: LayoutShape): ShapeAABB {
+    const node = layoutShapeToKonva(shape)
+    const top = new Konva.Group()
+    top.add(node)
+    const bounds = konvaShapeBounds(node, top)
+    top.destroy()
+    return bounds
   }
 
   getShapeBounds(id: string): ShapeAABB | undefined {

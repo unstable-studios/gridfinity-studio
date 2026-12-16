@@ -2,7 +2,6 @@ import { useCallback, useEffect } from 'react'
 import { create } from 'zustand'
 import { useLayoutEngine, useEngineState } from '@/layout-engine'
 import { findContainingBinGroup } from '@/layout-engine/containment'
-import { looseShapeBounds } from '@/layout-engine/konva-engine'
 import { canHoldPockets } from '@/layout-engine/bin-contents'
 import type { LayoutGroup } from '@/layout-engine/types'
 import { storedName } from '@/lib/item-name'
@@ -104,7 +103,7 @@ export function useEditCommands(): EditCommands {
       const landing = new Map<string, LayoutGroup | null>()
       for (const shape of plan.shapes) {
         if (plan.shapeGroup.has(shape.id)) continue
-        const bounds = looseShapeBounds(shape)
+        const bounds = engine.looseShapeBounds(shape)
         const bin = findContainingBinGroup(
           groups,
           (bounds.minX + bounds.maxX) / 2,
