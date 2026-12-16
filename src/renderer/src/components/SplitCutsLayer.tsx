@@ -57,6 +57,21 @@ export default function SplitCutsLayer(): React.JSX.Element | null {
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   }, [binId, stop])
+  // The wheel over a grip zooms the canvas, as it does everywhere else on it: the grip is
+  // over the engine's container, which never sees the event. React's wheel listeners are
+  // passive and cannot keep a trackpad pinch from zooming the whole window: listen natively.
+  const shown = Boolean(engine && bin && selected)
+  useEffect(() => {
+    const overlay = overlayRef.current
+    if (!engine || !overlay) return
+    const onWheel = (e: WheelEvent): void => {
+      e.preventDefault()
+      const rect = overlay.getBoundingClientRect()
+      engine.applyZoom(e.deltaY, e.clientX - rect.left, e.clientY - rect.top)
+    }
+    overlay.addEventListener('wheel', onWheel, { passive: false })
+    return () => overlay.removeEventListener('wheel', onWheel)
+  }, [engine, shown])
 
   if (!engine || !bin || !selected) return null
 
@@ -94,15 +109,6 @@ export default function SplitCutsLayer(): React.JSX.Element | null {
   const endDrag = (): void => {
     dragRef.current = null
   }
-  // The wheel over a grip zooms the canvas, as it does everywhere else on it: the grip is
-  // over the engine's container, which never sees the event.
-  const onWheel = (e: React.WheelEvent): void => {
-    const overlay = overlayRef.current
-    if (!overlay) return
-    const rect = overlay.getBoundingClientRect()
-    engine.applyZoom(e.deltaY, e.clientX - rect.left, e.clientY - rect.top)
-  }
-
   const grip = (axis: CutAxis, index: number, c: number): React.JSX.Element => {
     // Keyed by place, not by line, so the line being dragged keeps its element as it moves.
     const at = lineAt(axis, c)
@@ -136,7 +142,6 @@ export default function SplitCutsLayer(): React.JSX.Element | null {
           onPointerUp={endDrag}
           onPointerCancel={endDrag}
           onLostPointerCapture={endDrag}
-          onWheel={onWheel}
         />
       </g>
     )
