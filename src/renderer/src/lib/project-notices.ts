@@ -116,11 +116,11 @@ export function notifyJoinBlocked(blocker: string): void {
 export function notifyJoinDroppedPatterns(count: number): void {
   toast.info(
     count === 1
-      ? 'Deleted a pattern of a joined bin'
-      : `Deleted ${count} patterns of the joined bins`,
+      ? 'Deleted a pattern of a bin you joined'
+      : `Deleted ${count} patterns of the bins you joined`,
     {
       description:
-        'The joined bin is a new bin and isn’t patterned. Undo to get the bins and their patterns back.',
+        'The joined bin is a new bin and isn’t patterned. Undo to get back the bins you joined and their patterns.',
       id: 'join-patterns'
     }
   )
