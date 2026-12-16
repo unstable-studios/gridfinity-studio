@@ -15,6 +15,8 @@ export interface ClipboardContent {
    * copied bin the shape belongs to, or is null for a shape copied on its own.
    */
   shapes: LayoutShape[]
+  /** For each shape copied on its own lying over a copied bin: shape id to that bin's id. */
+  liesOn: Record<string, string>
 }
 
 /** Center of a group on the canvas. Its x and y are the lower-left corner. */
@@ -27,12 +29,13 @@ function centerOf(group: LayoutGroup): { x: number; y: number } {
  * selected shape that is not already inside one of those bins. Null when that is nothing.
  *
  * `shapes` are as the engine reports them: a shape in a bin has x and y relative to the
- * center of its bin.
+ * center of its bin. `binUnder` gives the bin a shape's center is over, if any.
  */
 export function copySelection(
   groups: LayoutGroup[],
   shapes: LayoutShape[],
-  selectedIds: string[]
+  selectedIds: string[],
+  binUnder: (shapeId: string) => string | null
 ): ClipboardContent | null {
   const selected = new Set(selectedIds)
   const groupById = new Map(groups.map((g) => [g.id, g]))
@@ -40,9 +43,12 @@ export function copySelection(
   const copiedGroupIds = new Set(copiedGroups.map((g) => g.id))
 
   const copiedShapes: LayoutShape[] = []
+  const liesOn: Record<string, string> = {}
   for (const shape of shapes) {
     const inCopiedGroup = shape.groupId !== null && copiedGroupIds.has(shape.groupId)
     if (!inCopiedGroup && !selected.has(shape.id)) continue
+    const under = inCopiedGroup || shape.groupId !== null ? null : binUnder(shape.id)
+    if (under !== null && copiedGroupIds.has(under)) liesOn[shape.id] = under
     const parent = shape.groupId === null ? undefined : groupById.get(shape.groupId)
     const origin = parent ? centerOf(parent) : { x: 0, y: 0 }
     copiedShapes.push({
@@ -54,7 +60,7 @@ export function copySelection(
   }
 
   if (copiedGroups.length === 0 && copiedShapes.length === 0) return null
-  return { groups: copiedGroups.map((g) => structuredClone(g)), shapes: copiedShapes }
+  return { groups: copiedGroups.map((g) => structuredClone(g)), shapes: copiedShapes, liesOn }
 }
 
 export interface PastePlan {
@@ -64,6 +70,8 @@ export interface PastePlan {
   shapes: LayoutShape[]
   /** For each new shape that belongs in a new bin: shape id to bin id. */
   shapeGroup: Map<string, string>
+  /** For each new shape copied lying loose over a copied bin: shape id to that bin's copy. */
+  liesOn: Map<string, string>
 }
 
 /** Whether two groups cover any of the same area. Touching edges do not count. */
@@ -97,7 +105,8 @@ function copyName(name: unknown): string | undefined {
  * Bins keep their arrangement. They go back where they were copied from when that space is
  * free, as after a cut. Otherwise they go to the right of every bin on the canvas, one grid
  * unit clear, so a pasted bin never lands on another. Shapes copied on their own land a
- * little down and to the right of where they were, further with each paste of the same copy.
+ * little down and to the right of where they were, further with each paste of the same copy,
+ * unless they were lying over a copied bin: those keep their place on its copy.
  *
  * `pasteCount` is how many paste offsets to apply: 0 for the first paste after a cut, which
  * lands in place, and 1 or more for copies.
@@ -157,15 +166,18 @@ function place(
   })
 
   const shapeGroup = new Map<string, string>()
+  const liesOn = new Map<string, string>()
   const shapes = content.shapes.map((shape) => {
     const id = newId()
     const groupId = shape.groupId === null ? undefined : newGroupId.get(shape.groupId)
     if (groupId) shapeGroup.set(id, groupId)
+    const under = newGroupId.get(content.liesOn[shape.id] ?? '')
+    if (under) liesOn.set(id, under)
     // A shape pasted along with its bin keeps its name. One pasted beside the original gets
     // a name that tells them apart.
     const keptName = typeof shape.metadata?.name === 'string' ? shape.metadata.name : undefined
     const metadata = renamed(shape.metadata, groupId ? keptName : nameFor(keptName))
-    const shift = groupId ? binShift : looseShift
+    const shift = groupId || under ? binShift : looseShift
     return {
       ...structuredClone(shape),
       id,
@@ -176,7 +188,7 @@ function place(
     }
   })
 
-  return { groups, shapes, shapeGroup }
+  return { groups, shapes, shapeGroup, liesOn }
 }
 
 /**
