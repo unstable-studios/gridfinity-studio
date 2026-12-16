@@ -169,7 +169,7 @@ describe('the steps the app ships with', () => {
     })
   })
 
-  it('open a 0.5.0 project with its bins solid, as they were', () => {
+  it('opens a 0.5.0 project with its bins solid, as they were', () => {
     const project = createEmptyProject()
     const bin = {
       id: 'bin',

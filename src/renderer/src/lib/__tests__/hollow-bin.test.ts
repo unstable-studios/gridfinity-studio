@@ -6,6 +6,7 @@ import type { CSGBinParams, CSGMesh } from '../bin-csg-builder'
 import {
   BASE_PROFILE_HEIGHT,
   FLOOR_THICKNESS,
+  LIP_HEIGHT,
   LIP_INSET,
   OUTER_CORNER_RADIUS,
   WALL_THICKNESS
@@ -100,6 +101,16 @@ function upwardAreaAt(mesh: CSGMesh, z: number): number {
   return area
 }
 
+/** The area of the surface wholly above height z, in mm². */
+function areaAbove(mesh: CSGMesh, z: number): number {
+  let area = 0
+  for (const [a, b, c] of triangles(mesh)) {
+    if ([a, b, c].some((corner) => corner[2] < z)) continue
+    area += Math.hypot(...cross(a, b, c)) / 2
+  }
+  return area
+}
+
 /** Edges of the solid not used exactly once in each direction. A closed solid has none. */
 function openEdges(mesh: CSGMesh): number {
   const uses = new Map<string, number>()
@@ -156,6 +167,19 @@ describe('a hollow bin', () => {
     const support = LIP_INSET - WALL_THICKNESS
     expect(removed).toBeGreaterThan(inner * (top - support - FLOOR_Z) * 0.99)
     expect(removed).toBeLessThan(inner * (top - FLOOR_Z))
+    // The lip, from just over the cut into its groove, is the solid bin's.
+    const overCut = top + LIP_HEIGHT / 10 + 0.1
+    expect(areaAbove(solid, overCut)).toBeGreaterThan(0)
+    expect(areaAbove(hollow, overCut) / areaAbove(solid, overCut)).toBeCloseTo(1, 3)
+  })
+
+  it('keeps the standard floor over screw holes that reach past the base', () => {
+    const screwHoles = { enabled: true, diameter: 3, depth: 6 }
+    const params = binParams({ hollow: true, screwHoles })
+    const mesh = buildBinCSG(params, manifold)
+    // The floor is whole, with nothing open in it, 1 mm over the 6 mm holes.
+    expect(upwardAreaAt(mesh, 6 + FLOOR_THICKNESS) / outlines(params).inner).toBeCloseTo(1, 2)
+    expect(openEdges(mesh)).toBe(0)
   })
 
   it('is one closed solid, with or without a lip and in the lowest bin', () => {

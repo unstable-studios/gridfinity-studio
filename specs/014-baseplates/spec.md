@@ -155,7 +155,8 @@ The cut logic is shared with splitting bins (#585), as far as their answers allo
 
 ### Data model
 
-New in the project file (schema 0.6.0, with a migration from 0.5.0 that adds the empty parts):
+New in the project file (the next schema version, with a migration from the one before that adds
+the empty parts; 0.6.0 is taken by hollow bins):
 
 ```ts
 // layoutSnapshot.baseplates — engine-agnostic, like groups
@@ -195,7 +196,7 @@ reason.
   schema version (with a migration that has nothing to convert), because an older app that
   ignored the feature would export a different plate. An older app then refuses the file as
   `too-new`, which is what the format already does.
-- The whole 0.6.0 format (baseplates with padding, features and cuts, the drawer and the
+- The whole new format (baseplates with padding, features and cuts, the drawer and the
   preference) is defined, validated and saved from the first PR, even before the controls that
   set each part exist, so no release in between drops a part it does not know yet.
 - `docs/PROJECT_SCHEMA.md` and `docs/HELP.md` are updated in the PRs that build each part.
@@ -272,7 +273,7 @@ refuses every file a newer one saves, even one that does not use the new feature
 ### Tests
 
 - Unit: cell and padding geometry, fill and pad maths, cut proposal and refusal, contents
-  selection, the 0.5.0 → 0.6.0 migration, validation, watertight export of every feature and
+  selection, the migration to the new schema version, validation, watertight export of every feature and
   of split pieces.
 - Contract: the engine's baseplate operations and mode.
 - End-to-end (`e2e/`): baseplate mode → draw a baseplate → move it with a bin on it →
@@ -282,7 +283,7 @@ refuses every file a newer one saves, even one that does not use the new feature
 
 One PR per step, each usable on its own and passing `pnpm verify`:
 
-1. Schema 0.6.0 and migration (the whole format, see Data model), baseplates in the engine and
+1. The schema version and migration (the whole format, see Data model), baseplates in the engine and
    snapshot, baseplate mode: draw, select, move, resize, copy, delete, sidebar. No 3D yet.
 2. Geometry: plain plate, magnet holes, screw holes; preview and export.
 3. "Move contents with baseplate".

@@ -332,7 +332,9 @@ function buildLipGroove(params: CSGBinParams, M: ManifoldModule): Manifold | nul
 
 /**
  * The inside of a hollow bin, to cut out of the trunk: everything inside the standard wall,
- * from the top of the standard floor up.
+ * from the top of the standard floor up. Magnet or screw holes that reach past the base
+ * keep the standard floor over them, so the floor is that much higher and no hole opens
+ * into the bin.
  *
  * With a stacking lip, the lip reaches further in than the wall. Its underside is cut at 45°
  * from the wall out to the lip's widest reach, so it prints without support, and the cut runs
@@ -345,7 +347,10 @@ function buildCavity(params: CSGBinParams, M: ManifoldModule): Manifold | null {
   const hw = (widthUnits * baseUnit - tolerance * 2) / 2
   const hd = (depthUnits * baseUnit - tolerance * 2) / 2
   const totalH = heightUnits * unitHeight
-  const floorZ = BASE_PROFILE_HEIGHT + FLOOR_THICKNESS
+  const holeDepths = [params.magnetHoles, params.screwHoles]
+    .filter((hole) => hole.enabled)
+    .map((hole) => hole.depth)
+  const floorZ = Math.max(BASE_PROFILE_HEIGHT, ...holeDepths) + FLOOR_THICKNESS
   /** The inside's outline at `inset` from the outer wall, at height z. */
   const ring = (inset: number, z: number): Array<[number, number, number]> =>
     ringAt(hw - inset, hd - inset, Math.max(0.01, OUTER_CORNER_RADIUS - inset), 0, 0, z)
