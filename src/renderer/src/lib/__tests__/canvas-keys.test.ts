@@ -2,7 +2,7 @@
  * @vitest-environment jsdom
  */
 import { afterEach, describe, expect, it } from 'vitest'
-import { layoutKey, reachesCanvas } from '../canvas-keys'
+import { layoutKey, menuIsOpen, reachesCanvas } from '../canvas-keys'
 
 const press = (target: HTMLElement): KeyboardEvent => {
   const event = new KeyboardEvent('keydown', { key: 'Delete' })
@@ -44,6 +44,64 @@ describe('reachesCanvas', () => {
     alert.setAttribute('role', 'alertdialog')
     alert.dataset.state = 'open'
     expect(reachesCanvas(press(alert.appendChild(document.createElement('button'))))).toBe(false)
+  })
+
+  /** An element with `role` in `state`, on the page. */
+  const layer = (role: string | null, state: string): HTMLElement => {
+    const element = document.body.appendChild(document.createElement('div'))
+    if (role) element.setAttribute('role', role)
+    element.dataset.state = state
+    return element
+  }
+
+  // Dropdown, context and menubar menus, and their submenus, are all a menu.
+  it('keeps a key from the canvas while a menu is open, and not once it closes', () => {
+    const menu = layer('menu', 'open')
+    expect(reachesCanvas(press(menu.appendChild(document.createElement('div'))))).toBe(false)
+    expect(reachesCanvas(press(document.body))).toBe(false)
+    menu.dataset.state = 'closed'
+    expect(reachesCanvas(press(document.body))).toBe(true)
+  })
+
+  it('keeps a key from the canvas while a select list is open, and not once it closes', () => {
+    const list = layer('listbox', 'open')
+    expect(reachesCanvas(press(list.appendChild(document.createElement('div'))))).toBe(false)
+    list.dataset.state = 'closed'
+    expect(reachesCanvas(press(document.body))).toBe(true)
+  })
+
+  it('tells an open menu or select list from a dialog', () => {
+    const dialog = layer('dialog', 'open')
+    expect(menuIsOpen()).toBe(false)
+    dialog.remove()
+    for (const role of ['menu', 'listbox']) {
+      const element = layer(role, 'open')
+      expect(menuIsOpen(), role).toBe(true)
+      element.dataset.state = 'closed'
+      expect(menuIsOpen(), `${role} closed`).toBe(false)
+    }
+  })
+
+  it('lets a key through while a tooltip shows', () => {
+    for (const state of ['delayed-open', 'instant-open', 'open']) {
+      layer('tooltip', state)
+      expect(reachesCanvas(press(document.body)), state).toBe(true)
+    }
+  })
+
+  it('lets a key through with a tab active', () => {
+    layer('tablist', 'active')
+    layer('tab', 'active')
+    layer('tabpanel', 'active')
+    expect(reachesCanvas(press(document.body))).toBe(true)
+  })
+
+  it('lets a key through with a collapsible open', () => {
+    const trigger = document.body.appendChild(document.createElement('button'))
+    trigger.dataset.state = 'open'
+    layer(null, 'open')
+    layer('region', 'open')
+    expect(reachesCanvas(press(trigger))).toBe(true)
   })
 })
 
