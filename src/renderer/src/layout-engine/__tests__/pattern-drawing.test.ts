@@ -12,7 +12,7 @@ globalThis.ResizeObserver = class ResizeObserver {
   // eslint-disable-next-line @typescript-eslint/no-empty-function
   disconnect(): void {}
 }
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import Konva from 'konva'
 import { KonvaEngine } from '../konva-engine'
 import { PATTERN_COPY, type KonvaPatternRenderer } from '../konva-pattern-renderer'
@@ -184,6 +184,60 @@ describe('drawing and dragging patterns', () => {
     expect(engine.getShape('s')!.groupId).toBe('bin')
     expect(engine.getPattern('p')!.groupId).toBe('bin')
     expect(copies()).toEqual(['312,42', '342,42', '372,42'])
+  })
+
+  it('refuses a pattern dropped on a hollow bin, and puts it back where it was', () => {
+    engine.createGroup({ ...bin(), metadata: { ...bin().metadata, hollow: true } })
+    engine.addShape(socket('s', 0))
+    engine.addPattern(pattern('p', 's', 'x'))
+    const refused: string[][] = []
+    const reassigned: string[] = []
+    engine.on('shapesRefused', ({ groupId, shapeIds }) => refused.push([groupId, ...shapeIds]))
+    engine.on('shapeReassigned', ({ shapeId }) => reassigned.push(shapeId))
+
+    drag(['p'], 312, 42)
+
+    expect(refused).toEqual([['bin', 's']])
+    expect(reassigned).toEqual([])
+    expect(engine.getShape('s')).toMatchObject({ x: 0, y: 0, groupId: null })
+    expect(engine.getPattern('p')!.groupId).toBeNull()
+    expect(copies()).toEqual(['0,0', '30,0', '60,0'])
+  })
+
+  it('refuses a selection dragged with a pattern onto a hollow bin, all of it', () => {
+    engine.createGroup({ ...bin(), metadata: { ...bin().metadata, hollow: true } })
+    engine.addShape(socket('s', 0))
+    engine.addShape(socket('t', 0, 200))
+    engine.addPattern(pattern('p', 's', 'x'))
+    engine.select(['p', 't'])
+    const refused: string[][] = []
+    engine.on('shapesRefused', ({ groupId, shapeIds }) => refused.push([groupId, ...shapeIds]))
+
+    const group = internals().patternRenderer.node('p')!
+    const other = internals().konvaMap.get('t')!
+    group.fire('dragstart')
+    group.position({ x: group.x() + 312, y: group.y() + 42 })
+    other.position({ x: other.x() + 312, y: other.y() + 42 })
+    group.fire('dragend')
+
+    expect(refused).toEqual([['bin', 's']])
+    expect(engine.getShape('s')).toMatchObject({ x: 0, y: 0, groupId: null })
+    expect(engine.getShape('t')).toMatchObject({ x: 0, y: 200 })
+    expect(copies()).toEqual(['0,0', '30,0', '60,0'])
+  })
+
+  it('leaves the copies alone while another pocket is scrubbed, and redraws for the source', () => {
+    engine.addShape(socket('s', 0))
+    engine.addShape(socket('other', 0, 200))
+    engine.addPattern(pattern('p', 's', 'x'))
+    const sync = vi.spyOn(internals().patternRenderer, 'sync')
+
+    engine.updateShape('other', { width: 30 }, { transient: true })
+    engine.translateShapes([{ id: 'other', dx: 10, dy: 0 }])
+    expect(sync).not.toHaveBeenCalled()
+
+    engine.updateShape('s', { width: 25 }, { transient: true })
+    expect(sync).toHaveBeenCalledTimes(1)
   })
 
   it('takes the copies out of a bin that is removed, with their source', () => {

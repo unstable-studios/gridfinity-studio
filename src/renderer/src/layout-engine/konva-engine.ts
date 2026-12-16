@@ -57,6 +57,14 @@ const PATTERN_INPUTS = new Set<keyof EngineEventMap>([
   'patternsChanged'
 ])
 
+/** Changes to one shape, named by `id`: they matter to patterns only for a source. */
+const ONE_SHAPE_EVENTS = new Set<keyof EngineEventMap>([
+  'shapeMoved',
+  'shapeResized',
+  'shapeUpdated',
+  'shapeAdjusting'
+])
+
 const ZERO_EXTENT = { width: 0, height: 0 }
 
 /** An array's count is its number of values, as repair makes it on open. */
@@ -1422,14 +1430,16 @@ export class KonvaEngine implements LayoutEngine {
   private wirePatternGroup(group: Konva.Group, outerId: string): void {
     group.on('dragstart', () => {
       this.capturePreDragPositions()
+      this.patternBinsAtDragStart.set(outerId, this.patternBinUnder(outerId)?.id ?? null)
       // A source shown for editing would stay behind while its copies move.
       this.patternRenderer.dragging(outerId, true)
     })
     group.on('dragmove', () => {
       if ((this.transformer?.nodes().length ?? 0) > 1) return
-      // The pattern drops into the bin under its center.
-      const center = this.patternCenter(group)
-      const targetId = findContainingBinGroup(this.getAllGroups(), center.x, center.y)?.id ?? null
+      // The pattern drops into the bin under its center. A bin that would refuse its pockets
+      // is not lit up as somewhere to drop it.
+      const target = this.patternBinUnder(outerId)
+      const targetId = target && canHoldPockets(target) ? target.id : null
       if (targetId === this.highlightedGroupId) return
       if (this.highlightedGroupId) this.rendererMap.get(this.highlightedGroupId)?.unhighlight()
       if (targetId) this.rendererMap.get(targetId)?.highlight()
@@ -1442,8 +1452,42 @@ export class KonvaEngine implements LayoutEngine {
         this.finalizeMultiSelectDrag()
         return
       }
+      if (this.refusePatterns([outerId])) {
+        const rest = this.patternRenderer.restingOffset(outerId)
+        if (rest) group.position(rest)
+        this.clearDropHighlight()
+        this.mainLayer?.batchDraw()
+        return
+      }
       this.batch(() => this.commitPatternMove(outerId, false))
     })
+  }
+
+  /** The bin under the center of an outermost pattern's copies, if any. */
+  private patternBinUnder(outerId: string): LayoutGroup | null {
+    const drawn = this.patternRenderer.outermost().find((o) => o.id === outerId)
+    if (!drawn) return null
+    const center = this.patternCenter(drawn.group)
+    return findContainingBinGroup(this.getAllGroups(), center.x, center.y)
+  }
+
+  /**
+   * Whether any of these outermost patterns is over a bin that can't hold its pockets, and
+   * was not over it when the drag started. Says so for each such bin, with `shapesRefused`
+   * naming the patterns' root sources, as `refuseShapes` does for shapes.
+   */
+  private refusePatterns(outerIds: string[]): boolean {
+    const byBin = new Map<string, string[]>()
+    for (const outerId of outerIds) {
+      const rootId = this.patternRenderer.outermost().find((o) => o.id === outerId)?.rootId
+      const data = rootId ? this.shapeMap.get(rootId) : undefined
+      const target = this.patternBinUnder(outerId)
+      if (!rootId || !data || !target || target.id === data.groupId) continue
+      if (canHoldPockets(target) || this.patternBinsAtDragStart.get(outerId) === target.id) continue
+      byBin.set(target.id, [...(byBin.get(target.id) ?? []), rootId])
+    }
+    for (const [groupId, ids] of byBin) this.emit('shapesRefused', { groupId, shapeIds: ids })
+    return byBin.size > 0
   }
 
   /**
@@ -1492,6 +1536,8 @@ export class KonvaEngine implements LayoutEngine {
 
   /** The bin each selected shape was over when the drag started. */
   private binsAtDragStart = new Map<string, string | null>()
+  /** The bin under each dragged outermost pattern's center when its drag started. */
+  private patternBinsAtDragStart = new Map<string, string | null>()
 
   /** Idempotent guard: ensures only one finalization per drag batch. */
   private multiDragFinalized = false
@@ -1523,6 +1569,11 @@ export class KonvaEngine implements LayoutEngine {
     }
     this.binsAtDragStart = this.binsUnder(
       nodes.filter((node) => node.name() === 'shape').map((node) => node.id())
+    )
+    this.patternBinsAtDragStart = new Map(
+      nodes
+        .filter((node) => node.name() === PATTERN_NODE)
+        .map((node) => [node.id(), this.patternBinUnder(node.id())?.id ?? null])
     )
   }
 
@@ -1630,12 +1681,19 @@ export class KonvaEngine implements LayoutEngine {
       const parentId = this.shapeMap.get(node.id())?.groupId
       return !(parentId && selectedIds.has(parentId))
     })
-    if (
-      this.refuseShapes(
-        loose.map((node) => node.id()),
-        this.binsAtDragStart
-      )
-    ) {
+    // A pattern goes into a bin with its source, unless the source's bin is dragged with it.
+    const loosePatterns = nodes.filter((node) => {
+      if (node.name() !== PATTERN_NODE) return false
+      const rootId = this.patternRenderer.outermost().find((o) => o.id === node.id())?.rootId
+      const parentId = rootId ? this.shapeMap.get(rootId)?.groupId : null
+      return !(parentId && selectedIds.has(parentId))
+    })
+    const refusedShapes = this.refuseShapes(
+      loose.filter((node) => node.name() !== PATTERN_NODE).map((node) => node.id()),
+      this.binsAtDragStart
+    )
+    const refusedPatterns = this.refusePatterns(loosePatterns.map((node) => node.id()))
+    if (refusedShapes || refusedPatterns) {
       for (const node of nodes) {
         const pre = this.preDragPositions.get(node.id())
         if (pre) node.position(pre)
@@ -2004,8 +2062,25 @@ export class KonvaEngine implements LayoutEngine {
     }
   }
 
+  /**
+   * Whether a change can alter how patterns are drawn. A change to one shape counts only when
+   * a pattern repeats that shape, so a scrub on any other pocket leaves the copies as they
+   * are. Shapes added, removed or moved between bins, bin changes and pattern changes count.
+   */
+  private touchesPatterns<K extends keyof EngineEventMap>(
+    event: K,
+    payload: EngineEventMap[K]
+  ): boolean {
+    if (this.patterns.length === 0 && this.patternRenderer.outermost().length === 0) return false
+    if (!PATTERN_INPUTS.has(event)) return false
+    if (!ONE_SHAPE_EVENTS.has(event)) return true
+    const { id } = payload as { id: string }
+    if (this.patterns.some((pattern) => pattern.sourceId === id)) return true
+    return this.patternRenderer.isRoot(id)
+  }
+
   private emit<K extends keyof EngineEventMap>(event: K, payload: EngineEventMap[K]): void {
-    if (PATTERN_INPUTS.has(event)) {
+    if (this.touchesPatterns(event, payload)) {
       // In a batch, once at its end: a drawing made in the middle would put back a pattern
       // the batch has dragged but not yet moved.
       if (this.batchDepth > 0) this.patternsStale = true
