@@ -2359,6 +2359,16 @@ export class KonvaEngine implements LayoutEngine {
     // world space: the box around them all reaches into the gaps between them.
     const layer = this.mainLayer
     for (const { id, group } of layer ? this.patternRenderer.outermost() : []) {
+      // Most patterns are nowhere near the band: the box around them all, on screen, says so.
+      const all = group.getClientRect()
+      if (
+        all.x >= selBox.x + selBox.width ||
+        all.x + all.width <= selBox.x ||
+        all.y >= selBox.y + selBox.height ||
+        all.y + all.height <= selBox.y
+      ) {
+        continue
+      }
       const copies = group.find<Konva.Shape>(`.${PATTERN_COPY}`)
       if (copies.some((copy) => inBand(konvaShapeBounds(copy, layer!)))) {
         hits.push({ type: 'pattern', id })
