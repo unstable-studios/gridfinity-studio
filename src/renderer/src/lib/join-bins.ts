@@ -85,7 +85,8 @@ export function joinChoices(bins: Bin[]): JoinChoice[] {
       // An empty name is no name.
       const raw = bin.metadata[key]
       const value = key === 'name' ? storedName(bin.metadata) : raw
-      const binLabel = storedName(bin.metadata) ?? 'Unnamed bin'
+      // As the sidebar lists a bin with no name.
+      const binLabel = storedName(bin.metadata) ?? 'Bin'
       const option = options.find((o) => same(o.value, value))
       if (option) option.bins.push(binLabel)
       else options.push({ value, label: valueLabel(key, value), bins: [binLabel] })

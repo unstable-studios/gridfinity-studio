@@ -75,7 +75,10 @@ function isJoin(removedBins: LayoutGroup[], addedBins: LayoutGroup[]): boolean {
 
 /** "Bin 1 and Bin 2" for two bins, "3 bins" for more. */
 function joinedPhrase(bins: LayoutGroup[]): string {
-  return bins.length === 2 ? `${binName(bins[0])} and ${binName(bins[1])}` : binsPhrase(bins)
+  const named = bins.every((bin) => storedName(bin.metadata) !== undefined)
+  return bins.length === 2 && named
+    ? `${binName(bins[0])} and ${binName(bins[1])}`
+    : binsPhrase(bins)
 }
 
 type Kind = 'Rename' | 'Resize' | 'Rotate' | 'Move' | 'Change'
