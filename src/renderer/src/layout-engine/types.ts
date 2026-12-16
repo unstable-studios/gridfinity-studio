@@ -240,4 +240,6 @@ export type EngineEventMap = {
    * source included. Recorded for undo and saved with the project.
    */
   patternsChanged: { ids: string[] }
+  /** A transient pattern change: drawn, but not recorded for undo or saved. */
+  patternAdjusting: { ids: string[] }
 }

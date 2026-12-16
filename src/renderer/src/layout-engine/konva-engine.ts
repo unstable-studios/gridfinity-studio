@@ -54,7 +54,8 @@ const PATTERN_INPUTS = new Set<keyof EngineEventMap>([
   'groupChanged',
   'groupMoved',
   'groupResized',
-  'patternsChanged'
+  'patternsChanged',
+  'patternAdjusting'
 ])
 
 /** Changes to one shape, named by `id`: they matter to patterns only for a source. */
@@ -1258,25 +1259,34 @@ export class KonvaEngine implements LayoutEngine {
 
   // ─── Patterns ───────────────────────────────────────────────────────────────
 
-  addPattern(pattern: LayoutPattern): boolean {
+  addPattern(pattern: LayoutPattern, options?: { transient?: boolean }): boolean {
     if (this.disposed) return false
     const taken = this.shapeMap.has(pattern.id) || this.groupMap.has(pattern.id)
     if (taken || this.patterns.some((p) => p.id === pattern.id)) return false
-    return this.setPatterns([...this.patterns, structuredClone(pattern)], [pattern.id])
+    return this.setPatterns(
+      [...this.patterns, structuredClone(pattern)],
+      [pattern.id],
+      options?.transient
+    )
   }
 
-  updatePattern(id: string, patch: Partial<Omit<LayoutPattern, 'id'>>): boolean {
+  updatePattern(
+    id: string,
+    patch: Partial<Omit<LayoutPattern, 'id'>>,
+    options?: { transient?: boolean }
+  ): boolean {
     if (this.disposed) return false
     const existing = this.patterns.find((p) => p.id === id)
     if (!existing) return false
     const updated = { ...structuredClone(existing), ...structuredClone(patch), id }
     return this.setPatterns(
       this.patterns.map((p) => (p.id === id ? updated : p)),
-      [id]
+      [id],
+      options?.transient
     )
   }
 
-  removePattern(id: string): void {
+  removePattern(id: string, options?: { transient?: boolean }): void {
     if (this.disposed) return
     // A pattern around this one would repeat nothing: it goes too.
     const doomed = new Set([id])
@@ -1293,7 +1303,7 @@ export class KonvaEngine implements LayoutEngine {
     const kept = this.patterns.filter((p) => !doomed.has(p.id))
     if (kept.length === this.patterns.length) return
     this.patterns = kept
-    this.emit('patternsChanged', { ids: [...doomed] })
+    this.emit(options?.transient ? 'patternAdjusting' : 'patternsChanged', { ids: [...doomed] })
   }
 
   getPattern(id: string): LayoutPattern | undefined {
@@ -1328,15 +1338,15 @@ export class KonvaEngine implements LayoutEngine {
 
   /**
    * Take these patterns if every one of them repeats something and has axes a file may hold,
-   * and report the change.
+   * and report the change: as `patternAdjusting` when it is `transient`.
    */
-  private setPatterns(next: LayoutPattern[], ids: string[]): boolean {
+  private setPatterns(next: LayoutPattern[], ids: string[], transient = false): boolean {
     const layout = { ...this.idLayout(), patterns: next }
     if (livePatterns(layout).length !== next.length) return false
     const changed = next.filter((p) => ids.includes(p.id))
     if (changed.some((p) => patternFieldErrors(p).length > 0 || !countsMatch(p))) return false
     this.patterns = next
-    this.emit('patternsChanged', { ids })
+    this.emit(transient ? 'patternAdjusting' : 'patternsChanged', { ids })
     return true
   }
 
