@@ -53,7 +53,13 @@ export const MIGRATIONS: Record<string, Migration> = {
    * show a hollow bin as solid, which is why the version is raised.
    */
   '0.5.0': { to: '0.6.0', migrate: (project) => project },
-  '0.6.0': addPatterns
+  '0.6.0': addPatterns,
+  /**
+   * 0.8.0 adds dividers: shapes of type `divider` in a hollow bin. A 0.7.0 project has none,
+   * so it reads the same: only the version changes. An app that reads 0.7.0 would refuse a
+   * divider, a shape type it does not know, which is why the version is raised.
+   */
+  '0.7.0': { to: '0.8.0', migrate: (project) => project }
 }
 
 export type UpToDate =

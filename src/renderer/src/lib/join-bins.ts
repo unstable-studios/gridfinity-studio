@@ -2,13 +2,14 @@
  * Joining the selected bins into one bin that covers the box around them, gaps and corners
  * filled. Pockets stay where they are on the canvas. The joined bin is as tall as the tallest;
  * for every other setting the bins differ in, the person picks which bin's value to keep. A
- * joined bin with pockets is solid: a hollow bin holds none.
+ * joined bin with pockets is solid: a hollow bin holds none. One with dividers is hollow, so
+ * bins with dividers and bins with pockets are not joined.
  */
 import { checkGroupCollision } from '@/layout-engine/collision'
 import { isHollowBin } from '@/layout-engine/bin-contents'
 import { boxCenter, groupContainsPoint } from '@/layout-engine/containment'
 import type { LayoutEngine } from '@/layout-engine/interface'
-import { isBinGroup } from '@/layout-engine/types'
+import { isBinGroup, isDivider } from '@/layout-engine/types'
 import type { BinMetadata, LayoutGroup, LayoutShape } from '@/layout-engine/types'
 import { storedName } from './item-name'
 import { notifyJoinDroppedPatterns } from './project-notices'
@@ -53,6 +54,11 @@ export type JoinPlan =
     }
   /** A bin that isn't selected is in the box. `blocker` is its name, or "Another bin". */
   | { kind: 'blocked'; blocker: string }
+  /**
+   * Some bins have dividers and others pockets, which no bin can hold together. Each is the
+   * name of the first such bin, or "a bin".
+   */
+  | { kind: 'mixed'; divided: string; pocketed: string }
 
 /** Settings that are not asked about: the size comes from the box, the height is the tallest. */
 const SIZE_KEYS = new Set(['widthUnits', 'depthUnits', 'heightUnits'])
@@ -83,9 +89,13 @@ const same = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.str
 
 /**
  * The settings `bins` differ in, with each value they have. With `holdsShapes`, the joined bin
- * will have pockets, so Hollow is not offered: it stays off.
+ * will have pockets, so Hollow is not offered: it stays off. With `holdsDividers`, it will
+ * have dividers, so Hollow stays on.
  */
-export function joinChoices(bins: Bin[], { holdsShapes = false } = {}): JoinChoice[] {
+export function joinChoices(
+  bins: Bin[],
+  { holdsShapes = false, holdsDividers = false } = {}
+): JoinChoice[] {
   const keys: string[] = []
   for (const bin of bins) {
     for (const key of Object.keys(bin.metadata)) {
@@ -98,6 +108,7 @@ export function joinChoices(bins: Bin[], { holdsShapes = false } = {}): JoinChoi
     for (const bin of bins) {
       const value = settingValue(bin, key)
       if (key === 'hollow' && holdsShapes && value === true) continue
+      if (key === 'hollow' && holdsDividers && value === false) continue
       // As the sidebar lists a bin with no name.
       const binLabel = storedName(bin.metadata) ?? 'Bin'
       const option = options.find((o) => same(o.value, value))
@@ -147,7 +158,18 @@ export function planJoin(
     return { kind: 'blocked', blocker: storedName(blocker?.metadata) ?? 'Another bin' }
   }
   const held = contents(engine, bins, box)
-  const holdsShapes = held.length > 0
+  const dividedBin = bins.find((bin) => held.some((item) => holds(bin, item, true)))
+  const pocketedBin = bins.find((bin) => held.some((item) => holds(bin, item, false)))
+  if (dividedBin && pocketedBin) {
+    return {
+      kind: 'mixed',
+      divided: storedName(dividedBin.metadata) ?? 'a bin',
+      pocketed: storedName(pocketedBin.metadata) ?? 'a bin'
+    }
+  }
+  const holdsDividers = dividedBin !== undefined
+  // Loose shapes taken in are pockets, unless the joined bin is hollow and leaves them out.
+  const holdsShapes = !holdsDividers && held.length > 0
 
   return {
     kind: 'join',
@@ -156,8 +178,13 @@ export function planJoin(
     widthUnits: Math.round(box.width / baseUnit),
     depthUnits: Math.round(box.height / baseUnit),
     heightUnits: Math.max(...bins.map((b) => b.metadata.heightUnits)),
-    choices: joinChoices(bins, { holdsShapes })
+    choices: joinChoices(bins, { holdsShapes, holdsDividers })
   }
+}
+
+/** Whether `item` is a divider in `bin` (`divider`), or a pocket in it. */
+function holds(bin: Bin, item: { shape: LayoutShape; loose: boolean }, divider: boolean): boolean {
+  return !item.loose && isDivider(item.shape) === divider && bin.childIds.includes(item.shape.id)
 }
 
 /**
@@ -223,8 +250,10 @@ export function joinBins(
     else metadata[choice.key] = value
   }
   const held = contents(engine, bins, plan)
-  // A bin with pockets is solid, even when the first bin was hollow. Hollow bins stay hollow.
-  if (held.length > 0 && !bins.every(isHollowBin)) delete metadata.hollow
+  // A bin with pockets is solid, even when the first bin was hollow. Hollow bins stay hollow,
+  // and one with dividers is hollow.
+  if (held.some((item) => !item.loose && isDivider(item.shape))) metadata.hollow = true
+  else if (held.length > 0 && !bins.every(isHollowBin)) delete metadata.hollow
   const joined: LayoutGroup = {
     ...first,
     id: newId(),

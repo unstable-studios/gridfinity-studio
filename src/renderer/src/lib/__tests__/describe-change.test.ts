@@ -60,6 +60,24 @@ describe('describeChange', () => {
     expect(describeChange(layout(), layout([bin('a')], [rect('s'), rect('t')]))).toBe('Add 3 items')
   })
 
+  it('names each edit of a divider, and counts dividers as dividers', () => {
+    const divider = (id: string, patch: Record<string, unknown> = {}): LayoutShape =>
+      rect(id, { type: 'divider', length: 30, thickness: 1, ...patch }, `Divider ${id}`)
+    const one = layout([], [divider('1')])
+    expect(describeChange(layout(), one)).toBe('Add Divider 1')
+    expect(describeChange(layout(), layout([], [divider('1'), divider('2')]))).toBe(
+      'Add 2 dividers'
+    )
+    expect(describeChange(one, layout([], [divider('1', { thickness: 2 })]))).toBe(
+      'Resize Divider 1'
+    )
+    expect(describeChange(one, layout([], [divider('1', { length: 40 })]))).toBe('Resize Divider 1')
+    expect(describeChange(one, layout([], [divider('1', { rotation: 30 })]))).toBe(
+      'Rotate Divider 1'
+    )
+    expect(describeChange(one, layout([], [divider('1', { x: 20 })]))).toBe('Move Divider 1')
+  })
+
   it('names what was deleted', () => {
     const full = layout([bin('a', {}, 'Bin 1')], [rect('s'), rect('t')])
     expect(describeChange(full, layout([], [rect('s'), rect('t')]))).toBe('Delete Bin 1')

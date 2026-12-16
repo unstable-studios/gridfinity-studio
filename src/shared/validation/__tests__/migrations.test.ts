@@ -255,4 +255,14 @@ describe('the steps the app ships with', () => {
     expect(repaired.layoutSnapshot.patterns).toEqual([])
     expect(repaired.layoutSnapshot.groups[0].metadata.hollow).toBe(true)
   })
+
+  it('opens a 0.7.0 project as it was: it has no dividers', () => {
+    const project = createEmptyProject()
+    const old = { ...project, schemaVersion: '0.7.0' }
+    const result = bringUpToDate(old)
+    if (!result.ok) throw new Error(`not brought up to date: ${result.reason}`)
+    const opened = result.project as typeof old
+    expect(opened.schemaVersion).toBe(CURRENT_SCHEMA_VERSION)
+    expect(opened.layoutSnapshot).toEqual(old.layoutSnapshot)
+  })
 })

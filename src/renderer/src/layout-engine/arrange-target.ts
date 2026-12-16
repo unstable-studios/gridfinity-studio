@@ -2,7 +2,7 @@ import type { LayoutEngine } from './interface'
 import type { ShapeAABB } from './containment'
 import { ALIGN_MODES } from './arrange'
 import type { AlignMode, ArrangeBox } from './arrange'
-import { isBinGroup } from './types'
+import { isBinGroup, isDivider } from './types'
 import type { LayoutGroup } from './types'
 import { DEFAULT_CLEARANCE } from '../lib/bin-params'
 import { safeInset } from '../lib/wall-clearance'
@@ -113,8 +113,10 @@ function binPocketsTarget(
   tolerance: number
 ): ArrangeTarget | null {
   if (!isBinGroup(bin)) return null
+  // A hollow bin's dividers are walls, not pockets: they are not packed or spaced.
   const boxes: ArrangeBox[] = bin.childIds.flatMap((id) => {
-    const bounds = engine.getShapeBounds(id)
+    const shape = engine.getShape(id)
+    const bounds = shape && !isDivider(shape) ? engine.getShapeBounds(id) : undefined
     return bounds ? [{ id, ...bounds }] : []
   })
   if (boxes.length === 0) return null

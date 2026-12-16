@@ -1,10 +1,12 @@
 /**
  * Turns a bin and its shapes, as laid out in the editor, into the parameters of the solid.
  */
+import { isDivider } from '@/layout-engine/types'
 import type { LayoutGroup, LayoutShape, BinMetadata } from '@/layout-engine/types'
 import { shapeToPocketVertices } from './pocket-vertices'
 import { storedName } from './item-name'
-import type { CSGBinParams, PocketSpec } from '../../../shared/types/worker'
+import type { CSGBinParams, DividerSpec, PocketSpec } from '../../../shared/types/worker'
+import { dividerEnds } from '../../../shared/dividers'
 import type { GridfinityConfig } from '../../../shared/types/project'
 import { computeDefaultPocketDepth } from '../../../shared/types/project'
 
@@ -17,7 +19,7 @@ interface ShapePocketMetadata {
 
 /**
  * What the geometry worker needs to build a bin: its size, the project's Gridfinity settings,
- * and a pocket for each of its shapes that can be cut.
+ * a pocket for each of its shapes that can be cut, and, in a hollow bin, its dividers.
  */
 export function buildBinParams(
   bin: LayoutGroup & { metadata: BinMetadata },
@@ -26,8 +28,17 @@ export function buildBinParams(
 ): CSGBinParams {
   const totalH = bin.metadata.heightUnits * config.unitHeight
   const pockets: PocketSpec[] = []
+  const dividers: DividerSpec[] = []
+  const hollow = bin.metadata.hollow === true
 
   for (const shape of childShapes) {
+    if (isDivider(shape)) {
+      if (!hollow) continue
+      // y flipped, as for pockets below.
+      const [a, b] = dividerEnds(shape)
+      dividers.push({ ax: a.x, ay: -a.y, bx: b.x, by: -b.y, thickness: shape.thickness })
+      continue
+    }
     const verts = shapeToPocketVertices(shape)
     if (!verts) continue
 
@@ -62,9 +73,10 @@ export function buildBinParams(
     unitHeight: config.unitHeight,
     tolerance: config.tolerance,
     hasLip: bin.metadata.hasLip,
-    hollow: bin.metadata.hollow === true,
+    hollow,
     magnetHoles: config.magnetHoles,
     screwHoles: config.screwHoles,
-    pockets
+    pockets,
+    dividers
   }
 }

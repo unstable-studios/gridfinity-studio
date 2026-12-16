@@ -109,6 +109,14 @@ export function notifyJoinBlocked(blocker: string): void {
   })
 }
 
+/** Bins with dividers and bins with pockets can't be joined: `divided` and `pocketed` name one of each. */
+export function notifyJoinMixed(divided: string, pocketed: string): void {
+  toast.error('Couldn’t join the bins', {
+    description: `${divided} has dividers and ${pocketed} has pockets. Remove one or the other, then join again.`,
+    id: 'join-mixed'
+  })
+}
+
 /**
  * Joining bins deleted `count` patterns: patterns of a joined bin, and any pattern of those.
  * The joined bin is a new bin, so they have nothing left to repeat.
@@ -210,5 +218,20 @@ export function notifyPocketsLeftOut(
   toast.info(`${who} ${one ? 'doesn’t' : 'don’t'} fit in the rows`, {
     description: `${one ? 'It’s' : 'They’re'} left where ${one ? 'it was' : 'they were'} and may overlap the others. ${advice}`,
     id: 'pockets-left-out'
+  })
+}
+
+/**
+ * Dividers were kept out of where they were put: a divider goes in a hollow bin. `moved` as
+ * for `notifyPocketsRefused`; `anyHollow` whether the layout has a hollow bin to put one in.
+ */
+export function notifyDividersRefused(moved: boolean, anyHollow: boolean): void {
+  toast.error(`${moved ? 'Not moved' : 'Not added'}: a divider goes in a hollow bin`, {
+    description: !anyHollow
+      ? 'Turn on Hollow for a bin to add dividers to it.'
+      : moved
+        ? 'Move dividers within their bin, or choose Move to bin to put them in another hollow bin.'
+        : 'Start it inside a hollow bin, or select a hollow bin first.',
+    id: 'dividers-refused'
   })
 }

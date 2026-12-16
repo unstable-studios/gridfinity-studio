@@ -49,8 +49,28 @@ describe('buildBinParams', () => {
       tolerance: config.tolerance,
       magnetHoles: config.magnetHoles,
       screwHoles: config.screwHoles,
-      pockets: []
+      pockets: [],
+      dividers: []
     })
+  })
+
+  it('gives a hollow bin its dividers by their ends, with the back of the bin up', () => {
+    const hollow = { ...bin, metadata: { ...bin.metadata, hollow: true } }
+    const divider = shape({ type: 'divider', x: 10, y: -5, rotation: 90, length: 20, thickness: 2 })
+    const params = buildBinParams(hollow, [divider], config)
+    expect(params.pockets).toEqual([])
+    expect(params.dividers).toHaveLength(1)
+    const [d] = params.dividers!
+    // On the canvas from (10, -15) to (10, 5), y down.
+    expect(d.ax).toBeCloseTo(10)
+    expect(d.ay).toBeCloseTo(15)
+    expect(d.bx).toBeCloseTo(10)
+    expect(d.by).toBeCloseTo(-5)
+    expect(d.thickness).toBe(2)
+    // A solid bin has no dividers to add, and does not cut one as a pocket.
+    const solid = buildBinParams(bin, [divider], config)
+    expect(solid.dividers).toEqual([])
+    expect(solid.pockets).toEqual([])
   })
 
   it('puts a shape drawn toward the top of the screen at the back of the bin', () => {

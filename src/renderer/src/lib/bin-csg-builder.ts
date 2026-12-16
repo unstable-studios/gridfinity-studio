@@ -2,8 +2,8 @@
  * CSG-first Gridfinity bin builder using Manifold primitives.
  *
  * Builds a proper manifold-valid solid via boolean operations:
- *   union(feet, trunk) - difference(lip groove) - difference(hollow inside) - difference(holes)
- *   - difference(pockets)
+ *   union(feet, trunk) - difference(lip groove) - difference(hollow inside) + union(dividers)
+ *   - difference(holes) - difference(pockets)
  *
  * Tapers (the feet and the lip groove) are hulls of the outlines at their two ends.
  *
@@ -11,6 +11,7 @@
  */
 
 import { circleSegments } from './curve-segments'
+import { hasRoomInside, hollowFloorZ } from './hollow-room'
 import {
   BASE_HEIGHT,
   BASE_PROFILE,
@@ -45,6 +46,20 @@ export interface CSGBinParams {
   magnetHoles: { enabled: boolean; diameter: number; depth: number }
   screwHoles: { enabled: boolean; diameter: number; depth: number }
   pockets: PocketSpec[]
+  /** Walls inside a hollow bin. None in a solid bin. */
+  dividers?: DividerSpec[]
+}
+
+/**
+ * A divider in a hollow bin: the line its middle runs along, from (ax, ay) to (bx, by) from
+ * the bin's center with y toward the back, and its thickness, in mm.
+ */
+export interface DividerSpec {
+  ax: number
+  ay: number
+  bx: number
+  by: number
+  thickness: number
 }
 
 export interface PocketSpec {
@@ -347,10 +362,9 @@ function buildCavity(params: CSGBinParams, M: ManifoldModule): Manifold | null {
   const hw = (widthUnits * baseUnit - tolerance * 2) / 2
   const hd = (depthUnits * baseUnit - tolerance * 2) / 2
   const totalH = heightUnits * unitHeight
-  const holeDepths = [params.magnetHoles, params.screwHoles]
-    .filter((hole) => hole.enabled)
-    .map((hole) => hole.depth)
-  const floorZ = Math.max(BASE_PROFILE_HEIGHT, ...holeDepths) + FLOOR_THICKNESS
+  // A bin too low for its floor stays solid.
+  if (!hasRoomInside(params)) return null
+  const floorZ = hollowFloorZ(params)
   /** The inside's outline at `inset` from the outer wall, at height z. */
   const ring = (inset: number, z: number): Array<[number, number, number]> =>
     ringAt(hw - inset, hd - inset, Math.max(0.01, OUTER_CORNER_RADIUS - inset), 0, 0, z)
@@ -379,6 +393,97 @@ function buildCavity(params: CSGBinParams, M: ManifoldModule): Manifold | null {
     )
   }
   return keep(Manifold.union(parts))
+}
+
+/**
+ * A hollow bin's dividers, to add to it: each a wall along its line, rounded at both ends,
+ * from inside the floor up to the top of the bin's walls, which is where a stacking lip
+ * starts. They are cut off halfway into the outer wall, so an end that reaches a wall is
+ * joined to it and nothing shows outside the bin, and at the far face of a thinner divider
+ * they end on. Null when there are none to add.
+ */
+function buildDividers(params: CSGBinParams, M: ManifoldModule): Manifold | null {
+  const { Manifold } = M
+  const dividers = (params.dividers ?? []).filter(
+    (d) => [d.ax, d.ay, d.bx, d.by, d.thickness].every(Number.isFinite) && d.thickness > 0
+  )
+  // A bin too low for its floor is solid, with nothing to add to.
+  if (!params.hollow || dividers.length === 0 || !hasRoomInside(params)) return null
+
+  const { widthUnits, depthUnits, baseUnit, tolerance, heightUnits, unitHeight, hasLip } = params
+  const hw = (widthUnits * baseUnit - tolerance * 2) / 2
+  const hd = (depthUnits * baseUnit - tolerance * 2) / 2
+  const totalH = heightUnits * unitHeight
+  // Into the floor, so the two are one solid.
+  const bottomZ = hollowFloorZ(params) - FLOOR_THICKNESS / 2
+  const topZ = hasLip ? totalH : Math.max(totalH, BASE_HEIGHT)
+  const height = topZ - bottomZ
+
+  const walls = dividers.map((d) => {
+    const radius = d.thickness / 2
+    const end = (x: number, y: number): Manifold =>
+      keep(
+        keep(Manifold.cylinder(height, radius, radius, circleSegments(radius))).translate([
+          x,
+          y,
+          bottomZ
+        ])
+      )
+    let wall = keep(Manifold.hull([end(d.ax, d.ay), end(d.bx, d.by)]))
+    for (const face of farFaces(d, dividers)) {
+      wall = keep(wall.trimByPlane([face.normal[0], face.normal[1], 0], face.offset))
+    }
+    return wall
+  })
+  const inset = WALL_THICKNESS / 2
+  const ring = (z: number): Array<[number, number, number]> =>
+    ringAt(hw - inset, hd - inset, OUTER_CORNER_RADIUS - inset, 0, 0, z)
+  const within = keep(Manifold.hull([...ring(bottomZ), ...ring(topZ)]))
+  return keep(Manifold.intersection(keep(Manifold.union(walls)), within))
+}
+
+/**
+ * The far faces of the thinner dividers that `divider` ends on, as planes to cut it at: an end
+ * snapped to another divider is on that divider's center line, and its round end would show
+ * through the far side of a thinner one. Each plane keeps `normal · p >= offset`. An end that
+ * meets another divider's end is a joint, and is left round.
+ */
+export function farFaces(
+  divider: DividerSpec,
+  dividers: readonly DividerSpec[]
+): Array<{ normal: [number, number]; offset: number }> {
+  const near = 1e-3
+  const ends: Array<[[number, number], [number, number]]> = [
+    [
+      [divider.ax, divider.ay],
+      [divider.bx, divider.by]
+    ],
+    [
+      [divider.bx, divider.by],
+      [divider.ax, divider.ay]
+    ]
+  ]
+  const faces: Array<{ normal: [number, number]; offset: number }> = []
+  for (const [end, other] of ends) {
+    for (const met of dividers) {
+      if (met === divider || met.thickness >= divider.thickness) continue
+      const length = Math.hypot(met.bx - met.ax, met.by - met.ay)
+      if (length < near) continue
+      const along: [number, number] = [(met.bx - met.ax) / length, (met.by - met.ay) / length]
+      let normal: [number, number] = [-along[1], along[0]]
+      const from = (p: [number, number], axis: [number, number]): number =>
+        (p[0] - met.ax) * axis[0] + (p[1] - met.ay) * axis[1]
+      const at = from(end, along)
+      if (at <= near || at >= length - near || Math.abs(from(end, normal)) > near) continue
+      // Kept on the side the divider comes from.
+      const side = from(other, normal)
+      if (Math.abs(side) <= near) continue
+      if (side < 0) normal = [-normal[0], -normal[1]]
+      const offset = met.ax * normal[0] + met.ay * normal[1] - met.thickness / 2
+      faces.push({ normal, offset })
+    }
+  }
+  return faces
 }
 
 function subtractHoles(bin: Manifold, params: CSGBinParams, M: ManifoldModule): Manifold {
@@ -794,6 +899,10 @@ function buildSolid(
   // Step 4: Empty a hollow bin, leaving the walls and the floor
   const cavity = params.hollow ? buildCavity(params, M) : null
   if (cavity) bin = keep(Manifold.difference(bin, cavity))
+
+  // Step 4b: Add a hollow bin's dividers
+  const dividers = cavity ? buildDividers(params, M) : null
+  if (dividers) bin = keep(Manifold.union([bin, dividers]))
 
   // Step 5: Subtract magnet/screw holes
   bin = subtractHoles(bin, params, M)

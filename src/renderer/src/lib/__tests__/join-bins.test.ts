@@ -329,12 +329,49 @@ describe('joining hollow bins', () => {
     expect(engine.getShape('loose')!.groupId).toBe(id)
   })
 
+  /** A divider along x, centered on (x, y) on the canvas. */
+  const divider = (id: string, x: number, y: number): LayoutShape => ({
+    ...rect(id, x, y),
+    type: 'divider',
+    length: 20,
+    thickness: 1
+  })
+
+  it('makes the joined bin hollow, without asking, when it will have dividers', () => {
+    engine.createGroup(bin('a', 0, 0, 1, 1, { name: 'Tray', hollow: true }))
+    engine.createGroup(bin('b', 1, 0, 1, 1, { name: 'Tray' }))
+    engine.addShape(divider('d', 21, -21))
+    engine.addToGroup('d', 'a')
+    const plan = planJoin(engine, ['a', 'b'], U)
+    expect(plan).toMatchObject({ kind: 'join', choices: [] })
+
+    const id = joinBins(engine, plan as Extract<JoinPlan, { kind: 'join' }>)!
+    expect(engine.getGroup(id)!.metadata).toMatchObject({ hollow: true })
+    expect(engine.getShape('d')).toMatchObject({ groupId: id, type: 'divider', length: 20 })
+    // Where it was on the canvas: the joined bin's center is at (42, -21).
+    expect(engine.getShape('d')!.x).toBeCloseTo(-21)
+  })
+
+  it('refuses bins with dividers and bins with pockets, naming one of each', () => {
+    engine.createGroup(bin('a', 0, 0, 1, 1, { name: 'Tray', hollow: true }))
+    engine.createGroup(bin('b', 1, 0, 1, 1, { name: 'Box' }))
+    engine.addShape(divider('d', 21, -21))
+    engine.addToGroup('d', 'a')
+    engine.addShape(rect('p', 63, -21))
+    engine.addToGroup('p', 'b')
+    expect(planJoin(engine, ['a', 'b'], U)).toEqual({
+      kind: 'mixed',
+      divided: 'Tray',
+      pocketed: 'Box'
+    })
+  })
+
   it('joins hollow bins into a hollow bin, which leaves loose shapes out and says so', () => {
     engine.createGroup(bin('a', 0, 0, 1, 1, { name: 'Tray', hollow: true }))
     engine.createGroup(bin('b', 2, 0, 1, 1, { name: 'Tray', hollow: true }))
     // In the gap between them.
     engine.addShape(rect('loose', 60, -20))
-    const refused: { groupId: string; shapeIds: string[]; moved: boolean }[] = []
+    const refused: { groupId: string | null; shapeIds: string[]; moved: boolean }[] = []
     engine.on('shapesRefused', (e) => refused.push(e))
 
     const plan = planJoin(engine, ['a', 'b'], U)

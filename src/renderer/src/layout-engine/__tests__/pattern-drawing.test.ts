@@ -191,7 +191,7 @@ describe('drawing and dragging patterns', () => {
     engine.createGroup({ ...bin(), metadata: { ...bin().metadata, hollow: true } })
     engine.addShape(socket('s', 0))
     engine.addPattern(pattern('p', 's', 'x'))
-    const refused: string[][] = []
+    const refused: Array<Array<string | null>> = []
     const reassigned: string[] = []
     engine.on('shapesRefused', ({ groupId, shapeIds }) => refused.push([groupId, ...shapeIds]))
     engine.on('shapeReassigned', ({ shapeId }) => reassigned.push(shapeId))
@@ -329,7 +329,7 @@ describe('drawing and dragging patterns', () => {
     engine.addShape(socket('t', 0, 200))
     engine.addPattern(pattern('p', 's', 'x'))
     engine.select(['p', 't'])
-    const refused: string[][] = []
+    const refused: Array<Array<string | null>> = []
     engine.on('shapesRefused', ({ groupId, shapeIds }) => refused.push([groupId, ...shapeIds]))
 
     const group = internals().patternRenderer.node('p')!

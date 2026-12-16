@@ -18,6 +18,18 @@ export interface BakedMesh {
 
 // ─── Request types ────────────────────────────────────────────────
 
+/**
+ * A divider in a hollow bin: the line its middle runs along, from (ax, ay) to (bx, by) from
+ * the bin's center with y toward the back, and its thickness, in mm.
+ */
+export interface DividerSpec {
+  ax: number
+  ay: number
+  bx: number
+  by: number
+  thickness: number
+}
+
 export interface PocketSpec {
   /** The shape's name, to say which one could not be cut. */
   name?: string
@@ -45,6 +57,8 @@ export interface CSGBinParams {
   magnetHoles: { enabled: boolean; diameter: number; depth: number }
   screwHoles: { enabled: boolean; diameter: number; depth: number }
   pockets: PocketSpec[]
+  /** Walls inside a hollow bin. None in a solid bin. */
+  dividers?: DividerSpec[]
 }
 
 export type WorkerRequest =

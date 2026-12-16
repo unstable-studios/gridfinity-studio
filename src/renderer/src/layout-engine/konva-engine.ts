@@ -21,9 +21,20 @@ import { largestFirst } from './stacking'
 import { boxCenter, findContainingBinGroup, groupContainsPoint } from './containment'
 import type { ShapeAABB } from './containment'
 import type { ShapeMove } from './arrange'
-import { isBinGroup } from './types'
-import { canHoldPockets, isHollowBin } from './bin-contents'
-import { depthToOpacity } from '../../../shared/types/project'
+import { isBinGroup, isDivider } from './types'
+import { canHold, canHoldPockets, isHollowBin } from './bin-contents'
+import { DEFAULT_GRIDFINITY_CONFIG, depthToOpacity } from '../../../shared/types/project'
+import { WALL_THICKNESS } from '../../../shared/gridfinity-dimensions'
+import {
+  MIN_DIVIDER_LENGTH,
+  clipToInside,
+  dividerEnds,
+  dividerFromEnds,
+  keepInside,
+  snapEnd,
+  snapMove
+} from '../../../shared/dividers'
+import type { Inside, SnapTargets } from '../../../shared/dividers'
 import { polygonBboxCenter } from './polygon-center'
 import { konvaShapeBounds } from './konva-shape-bounds'
 import { KonvaPatternRenderer, PATTERN_COPY, PATTERN_NODE } from './konva-pattern-renderer'
@@ -78,6 +89,14 @@ function countsMatch(pattern: LayoutPattern): boolean {
 }
 
 const CORNER_ANCHORS = ['top-left', 'top-right', 'bottom-left', 'bottom-right']
+/** A divider is made longer or shorter from its ends. Its thickness is set in the sidebar. */
+const END_ANCHORS = ['middle-left', 'middle-right']
+
+/** How near a divider's end must come to a wall or another divider to snap to it, in px. */
+const DIVIDER_SNAP_PX = 8
+
+/** The fine grid a divider's end snaps to with Ctrl or Cmd held, in mm, as shapes are drawn. */
+const DIVIDER_GRID = 1
 const ALL_ANCHORS = [
   ...CORNER_ANCHORS,
   'top-center',
@@ -130,6 +149,17 @@ function layoutShapeToKonva(shape: LayoutShape): Konva.Shape {
         height: 100,
         offsetX: 50,
         offsetY: 50
+      })
+      break
+    case 'divider':
+      // Along its line, centered on its center, with its ends rounded past its ends as they
+      // are printed: half its thickness at each end.
+      node = new Konva.Rect({
+        width: shape.length + shape.thickness,
+        height: shape.thickness,
+        cornerRadius: shape.thickness / 2,
+        offsetX: (shape.length + shape.thickness) / 2,
+        offsetY: shape.thickness / 2
       })
       break
   }
@@ -204,6 +234,8 @@ export class KonvaEngine implements LayoutEngine {
   private insets: ViewportInsets = {}
   /** mm per height unit — used to derive depth-based shape opacity. */
   private unitHeight = 7
+  /** How far in from a bin's edge on the canvas the inside of its walls is, in mm. */
+  private wallInset = DEFAULT_GRIDFINITY_CONFIG.tolerance + WALL_THICKNESS
   /** Groups marked as carrying a warning, including ids that have no group at the moment. */
   private warnedGroupIds = new Set<string>()
   /** Currently highlighted group ID during shape drag (for drop-target feedback). */
@@ -351,7 +383,8 @@ export class KonvaEngine implements LayoutEngine {
       const center = boxCenter(bounds)
       const targetBin = findContainingBinGroup(this.getAllGroups(), center.x, center.y)
       // A bin that would refuse the shape is not lit up as somewhere to drop it.
-      const targetId = targetBin && canHoldPockets(targetBin) ? targetBin.id : null
+      const data = this.shapeMap.get(node.id())
+      const targetId = targetBin && data && canHold(targetBin, data) ? targetBin.id : null
       if (targetId !== this.highlightedGroupId) {
         if (this.highlightedGroupId) {
           this.rendererMap.get(this.highlightedGroupId)?.unhighlight()
@@ -362,6 +395,15 @@ export class KonvaEngine implements LayoutEngine {
         this.highlightedGroupId = targetId
       }
     })
+
+    // A divider dragged on its own snaps to the walls and to the other dividers, and stays
+    // inside its bin.
+    if (isDivider(shape)) {
+      node.on('dragmove', (e) => {
+        if ((this.transformer?.nodes().length ?? 0) > 1) return
+        this.snapDividerDrag(shape.id, e.evt)
+      })
+    }
 
     // Where a drag of this shape alone started, to put it back if the drop is refused.
     let dragStart = { x: node.x(), y: node.y() }
@@ -380,15 +422,15 @@ export class KonvaEngine implements LayoutEngine {
         return
       }
       const refusing = this.refusingBin(shape.id, dragStartBin)
-      if (refusing || this.refusesPocketLimit([shape.id])) {
+      if (refusing !== undefined || this.refusesPocketLimit([shape.id])) {
         this.clearDropHighlight()
         node.position(dragStart)
         // Copies dragged along with a source go back with it.
         this.patternRenderer.follow(shape.id)
         this.transformer?.forceUpdate()
         this.mainLayer?.batchDraw()
-        if (refusing) {
-          this.emit('shapesRefused', { groupId: refusing.id, shapeIds: [shape.id], moved: true })
+        if (refusing !== undefined) {
+          this.emit('shapesRefused', { groupId: refusing, shapeIds: [shape.id], moved: true })
         }
         return
       }
@@ -492,6 +534,15 @@ export class KonvaEngine implements LayoutEngine {
       data.radiusY = ellipse.radiusY() * sy
       ellipse.radiusX(data.radiusX)
       ellipse.radiusY(data.radiusY)
+    } else if (data.type === 'divider') {
+      // Only its length: the end handles pull along the line. The node is longer than the
+      // line by its rounded ends.
+      node.scaleX(1)
+      node.scaleY(1)
+      const rect = node as Konva.Rect
+      data.length = Math.max(0, rect.width() * sx - data.thickness)
+      rect.width(data.length + data.thickness)
+      node.offsetX(rect.width() / 2)
     }
   }
 
@@ -555,6 +606,7 @@ export class KonvaEngine implements LayoutEngine {
         data.x = node.x()
         data.y = node.y()
         data.rotation = node.rotation()
+        if (data.type === 'divider') this.fitDivider(id, 'handles')
 
         if (data.type === 'rect') {
           this.emit('shapeResized', { id, width: data.width, height: data.height })
@@ -607,6 +659,17 @@ export class KonvaEngine implements LayoutEngine {
     if ('radiusX' in patch && patch.radiusX !== undefined) attrs.radiusX = patch.radiusX
     if ('radiusY' in patch && patch.radiusY !== undefined) attrs.radiusY = patch.radiusY
     if ('cornerRadius' in patch) attrs.cornerRadius = patch.cornerRadius ?? 0
+    if (updated.type === 'divider') {
+      if ('length' in patch || 'thickness' in patch) {
+        attrs.width = updated.length + updated.thickness
+        attrs.offsetX = (updated.length + updated.thickness) / 2
+      }
+      if ('thickness' in patch) {
+        attrs.height = updated.thickness
+        attrs.offsetY = updated.thickness / 2
+        attrs.cornerRadius = updated.thickness / 2
+      }
+    }
 
     // Update rect offset when dimensions change (centroid convention)
     if (updated.type === 'rect') {
@@ -626,6 +689,8 @@ export class KonvaEngine implements LayoutEngine {
       'radiusY',
       'points',
       'pathData',
+      'length',
+      'thickness',
       'rotation',
       'scaleX',
       'scaleY'
@@ -738,8 +803,10 @@ export class KonvaEngine implements LayoutEngine {
         this.mainLayer?.batchDraw()
         return
       }
-      // Reassign after every shape is in place, then report final positions.
+      // Reassign after every shape is in place, then report final positions. A divider
+      // stays inside the walls of the bin it ends up in.
       for (const id of moved.keys()) this.reassignByCentroid(id)
+      for (const id of moved.keys()) this.fitDivider(id, 'moved')
       for (const id of moved.keys()) {
         const node = this.konvaMap.get(id)
         const data = this.shapeMap.get(id)
@@ -779,6 +846,8 @@ export class KonvaEngine implements LayoutEngine {
       for (let i = 0; i < pts.length; i += 2) {
         result.points.push({ x: pts[i] * sx, y: pts[i + 1] * sy })
       }
+    } else if (result.type === 'divider') {
+      result.length = (node as Konva.Rect).width() * sx - result.thickness
     } else if (sx !== 1 || sy !== 1) {
       // svgPath/meshImport: persist scale for faithful roundtrip
       result.scaleX = sx
@@ -797,9 +866,10 @@ export class KonvaEngine implements LayoutEngine {
   createGroup(given: LayoutGroup): void {
     if (this.disposed || !this.mainLayer) return
     // A hollow bin holds no pockets. One given with some is made solid, keeping them, as a
-    // file is put right when it is opened (`repairLayout`).
+    // file is put right when it is opened (`repairLayout`). Its shapes may not be added yet:
+    // those it holds are checked as they are added.
     const group =
-      isHollowBin(given) && given.childIds.length > 0
+      isHollowBin(given) && given.childIds.some((id) => this.isPocket(id))
         ? { ...given, metadata: { ...given.metadata, hollow: false } }
         : given
     this.groupMap.set(group.id, { ...group })
@@ -886,10 +956,14 @@ export class KonvaEngine implements LayoutEngine {
     if (!group) return false
     const renderer = this.rendererMap.get(id)
     if (!renderer) return false
-    // A bin with pockets can't be made hollow, nor a hollow bin given pockets.
-    if (isHollowBin({ ...group, ...patch }) && (patch.childIds ?? group.childIds).length > 0) {
-      return false
-    }
+    // A bin with pockets can't be made hollow, nor a hollow bin given pockets. A bin with
+    // dividers can't be made solid, nor a solid bin given dividers.
+    const next = { ...group, ...patch }
+    const holding = (patch.childIds ?? group.childIds).flatMap((childId) => {
+      const child = this.shapeMap.get(childId)
+      return child ? [child] : []
+    })
+    if (holding.some((child) => !canHold(next, child))) return false
 
     const movesOrResizes =
       patch.x !== undefined ||
@@ -1078,10 +1152,13 @@ export class KonvaEngine implements LayoutEngine {
       if (!bounds) continue
       const center = boxCenter(bounds)
       const inside = groupContainsPoint(group, center.x, center.y)
-      if (own && !inside) {
+      if (own && isDivider(shape)) {
+        // Part of the bin: cut back to its new walls, or gone with the part of it cut off.
+        this.fitDivider(id, 'bin')
+      } else if (own && !inside) {
         if (isBin) this.reassignByCentroid(id)
         else this.detachFromGroup(id)
-      } else if (!own && inside && !canHoldPockets(group)) {
+      } else if (!own && inside && !canHold(group, shape)) {
         // Left out, and said so, unless it was over the bin before and is only left as it was.
         if (!before || !groupContainsPoint(before, center.x, center.y)) refused.push(id)
       } else if (!own && inside) {
@@ -1138,7 +1215,8 @@ export class KonvaEngine implements LayoutEngine {
 
   addToGroup(shapeId: string, groupId: string): void {
     const group = this.groupMap.get(groupId)
-    if (group && this.shapeMap.has(shapeId) && !canHoldPockets(group)) {
+    const shape = this.shapeMap.get(shapeId)
+    if (group && shape && !canHold(group, shape)) {
       this.emit('shapesRefused', { groupId, shapeIds: [shapeId], moved: false })
       return
     }
@@ -1169,7 +1247,7 @@ export class KonvaEngine implements LayoutEngine {
     const shape = this.shapeMap.get(shapeId)
 
     if (!newGroup || !newRenderer || !node || !shape) return false
-    if (shape.groupId === groupId || !canHoldPockets(newGroup)) return false
+    if (shape.groupId === groupId || !canHold(newGroup, shape)) return false
 
     // Compute world position via getAbsolutePosition (screen-space) and undo
     // the stage transform. Reading node.x()/y() directly is unsafe when the
@@ -1203,6 +1281,8 @@ export class KonvaEngine implements LayoutEngine {
     shape.groupId = groupId
     // How deep a pocket looks depends on the bin it is in.
     this.applyDepthOpacity(shape, node)
+    // A divider put in a bin lies inside its walls.
+    this.fitDivider(shapeId, 'moved')
 
     this.mainLayer?.batchDraw()
     return true
@@ -1762,6 +1842,7 @@ export class KonvaEngine implements LayoutEngine {
         const parentId = this.shapeMap.get(node.id())?.groupId
         if (parentId && selectedIds.has(parentId)) continue
         this.reassignByCentroid(node.id())
+        this.fitDivider(node.id(), 'moved')
       }
       // Read positions after reassigning: a shape's position is measured from its bin.
       for (const node of nodes) {
@@ -1805,16 +1886,22 @@ export class KonvaEngine implements LayoutEngine {
   }
 
   /**
-   * The bin a shape's center is in, when that bin can't hold it. Null when the shape can go
-   * where its center is: in a bin that holds it, its own bin, or no bin.
+   * Why a shape can't go where its center is: the id of the bin there that can't hold it, or
+   * null for a divider with no bin there. Undefined when it can go there: in a bin that holds
+   * it, its own bin, or, for a shape that is not a divider, no bin.
    */
-  private refusingBin(shapeId: string, startBins: Map<string, string | null>): LayoutGroup | null {
+  private refusingBin(
+    shapeId: string,
+    startBins: Map<string, string | null>
+  ): string | null | undefined {
     const data = this.shapeMap.get(shapeId)
     const target = this.binUnder(shapeId)
-    if (!data || !target || target.id === data.groupId || canHoldPockets(target)) return null
+    if (!data) return undefined
+    if (!target) return isDivider(data) ? null : undefined
+    if (target.id === data.groupId || canHold(target, data)) return undefined
     // A loose shape that was already over the bin is only moved: nothing is added to it.
-    if (startBins.get(shapeId) === target.id) return null
-    return target
+    if (!isDivider(data) && startBins.get(shapeId) === target.id) return undefined
+    return target.id
   }
 
   /**
@@ -1864,10 +1951,10 @@ export class KonvaEngine implements LayoutEngine {
    * the move (`startBins`). Says so for each such bin, with `shapesRefused`, as moves.
    */
   private refuseShapes(shapeIds: string[], startBins: Map<string, string | null>): boolean {
-    const byBin = new Map<string, string[]>()
+    const byBin = new Map<string | null, string[]>()
     for (const id of shapeIds) {
       const bin = this.refusingBin(id, startBins)
-      if (bin) byBin.set(bin.id, [...(byBin.get(bin.id) ?? []), id])
+      if (bin !== undefined) byBin.set(bin, [...(byBin.get(bin) ?? []), id])
     }
     for (const [groupId, ids] of byBin) {
       this.emit('shapesRefused', { groupId, shapeIds: ids, moved: true })
@@ -1889,7 +1976,7 @@ export class KonvaEngine implements LayoutEngine {
 
     // Find which bin contains the shape's centroid
     const targetBin = findContainingBinGroup(this.getAllGroups(), center.x, center.y)
-    const targetGroupId = targetBin && canHoldPockets(targetBin) ? targetBin.id : null
+    const targetGroupId = targetBin && canHold(targetBin, data) ? targetBin.id : null
     const currentGroupId = data.groupId
 
     // No change needed
@@ -1958,6 +2045,19 @@ export class KonvaEngine implements LayoutEngine {
     // A bin is not turned, and sets its own rule in `select`.
     if (shapes.length !== nodes.length) {
       this.transformer.enabledAnchors(ALL_ANCHORS)
+      return
+    }
+    // A divider is made longer or shorter on its own, from its ends. Stretching it in a
+    // selection would turn it into a shape that is not a divider.
+    const dividers = shapes.filter((node) => {
+      const data = this.shapeMap.get(node.id())
+      return data !== undefined && isDivider(data)
+    })
+    if (dividers.length > 0) {
+      const one = shapes.length === 1
+      this.transformer.resizeEnabled(one)
+      this.transformer.enabledAnchors(one ? END_ANCHORS : [])
+      this.transformer.keepRatio(false)
       return
     }
 
@@ -2085,6 +2185,118 @@ export class KonvaEngine implements LayoutEngine {
 
   getGridConfig(): GridConfig {
     return { ...this.gridConfig }
+  }
+
+  setWallInset(mm: number): void {
+    this.wallInset = mm
+  }
+
+  dividerTargets(groupId: string, exceptId?: string): SnapTargets | null {
+    const group = this.groupMap.get(groupId)
+    if (!group || !isHollowBin(group)) return null
+    const others = group.childIds.flatMap((id) => {
+      // From the node: a shape's stored position is not updated as it is put in a bin.
+      const shape = id === exceptId ? undefined : this.getShape(id)
+      return shape && isDivider(shape) ? [dividerEnds(shape)] : []
+    })
+    return { inside: this.dividerInside(group), others }
+  }
+
+  dividerReach(): number {
+    return DIVIDER_SNAP_PX / (this.stage?.scaleX() || 1)
+  }
+
+  /** The inside of a bin's walls, from its center. */
+  private dividerInside(group: LayoutGroup): Inside {
+    return {
+      halfWidth: Math.max(0, group.width / 2 - this.wallInset),
+      halfDepth: Math.max(0, group.height / 2 - this.wallInset)
+    }
+  }
+
+  /** Whether `id` is a shape that is a pocket, not a divider. */
+  private isPocket(id: string): boolean {
+    const shape = this.shapeMap.get(id)
+    return shape !== undefined && !isDivider(shape)
+  }
+
+  /**
+   * A divider being dragged: moved as far as makes the end nearer to something snap to it,
+   * and kept inside its bin's walls. With Ctrl or Cmd held, its first end is on the fine grid.
+   */
+  private snapDividerDrag(id: string, keys: { ctrlKey: boolean; metaKey: boolean }): void {
+    const data = this.shapeMap.get(id)
+    const node = this.konvaMap.get(id)
+    if (!data || !isDivider(data) || !node || !data.groupId) return
+    const targets = this.dividerTargets(data.groupId, id)
+    if (!targets) return
+    let line = { x: node.x(), y: node.y(), rotation: node.rotation(), length: data.length }
+    if (keys.ctrlKey || keys.metaKey) {
+      const [a] = dividerEnds(line)
+      line = {
+        ...line,
+        x: line.x + Math.round(a.x / DIVIDER_GRID) * DIVIDER_GRID - a.x,
+        y: line.y + Math.round(a.y / DIVIDER_GRID) * DIVIDER_GRID - a.y
+      }
+    }
+    const offset = snapMove(dividerEnds(line), targets, this.dividerReach())
+    node.position({ x: line.x + offset.x, y: line.y + offset.y })
+  }
+
+  /**
+   * Settle a divider after something changed it, so it lies inside its bin's walls. After
+   * its handles, it is cut back to the walls with each end snapped. After its bin is made
+   * smaller, it is cut back with each end the cut moved snapped, and removed when too
+   * little is left. After a move, it is moved back inside the walls, and cut back only if
+   * it is longer than they allow. A divider is never left shorter than a divider can be.
+   * Callers batch it with the change.
+   */
+  private fitDivider(id: string, after: 'handles' | 'bin' | 'moved'): void {
+    const data = this.shapeMap.get(id)
+    const node = this.konvaMap.get(id)
+    if (!data || !isDivider(data) || !node || !data.groupId) return
+    const targets = this.dividerTargets(data.groupId, id)
+    if (!targets) return
+    const reach = this.dividerReach()
+    let line = { x: node.x(), y: node.y(), rotation: node.rotation(), length: data.length }
+    if (after === 'moved') {
+      const back = snapMove(dividerEnds(line), targets, 0)
+      line = { ...line, x: line.x + back.x, y: line.y + back.y }
+    }
+    const ends = dividerEnds(line)
+    const clipped = clipToInside(ends[0], ends[1], targets.inside)
+    const settled = clipped?.map((end, i) => {
+      const cut = Math.hypot(end.x - ends[i].x, end.y - ends[i].y) > 1e-9
+      const snap = after === 'handles' || (after === 'bin' && cut)
+      return keepInside((snap && snapEnd(end, targets, reach)) || end, targets.inside)
+    })
+    let fitted = settled && dividerFromEnds(settled[0], settled[1])
+    if (!fitted || fitted.length < MIN_DIVIDER_LENGTH) {
+      if (after === 'bin') {
+        this.removeShape(id)
+        return
+      }
+      fitted = { ...line, length: MIN_DIVIDER_LENGTH }
+    }
+    // The same way along, so the angle moves only by as much as an end did.
+    const turn = ((((fitted.rotation - line.rotation) % 360) + 540) % 360) - 180
+    const rotation = line.rotation + turn
+    const near = 1e-9
+    const same =
+      Math.abs(fitted.x - node.x()) < near &&
+      Math.abs(fitted.y - node.y()) < near &&
+      Math.abs(fitted.length - data.length) < near &&
+      Math.abs(rotation - node.rotation()) < near
+    if (same) return
+    Object.assign(data, { x: fitted.x, y: fitted.y, rotation, length: fitted.length })
+    // The node is longer than the line by its rounded ends.
+    node.setAttrs({
+      x: fitted.x,
+      y: fitted.y,
+      rotation,
+      width: fitted.length + data.thickness,
+      offsetX: (fitted.length + data.thickness) / 2
+    })
   }
 
   setUnitHeight(mm: number): void {
@@ -2226,7 +2438,14 @@ export class KonvaEngine implements LayoutEngine {
       this.addShape(shape)
     }
     for (const group of snapshot.groups) {
-      this.createGroup(group)
+      // Its shapes are added after it, so a hollow bin with pockets and no dividers is made
+      // solid here, as one given its pockets as it is created is.
+      const held = grouped.filter((shape) => shape.groupId === group.id)
+      const pocketed =
+        isHollowBin(group) && held.length > 0 && !held.some((shape) => isDivider(shape))
+      this.createGroup(
+        pocketed ? { ...group, metadata: { ...group.metadata, hollow: false } } : group
+      )
     }
     for (const shape of grouped) {
       this.addShape(shape)
@@ -2236,7 +2455,16 @@ export class KonvaEngine implements LayoutEngine {
   // ─── Capabilities ───────────────────────────────────────────────────────────
 
   capabilities(): Set<string> {
-    return new Set(['rect', 'circle', 'polygon', 'svgPath', 'meshImport', 'group', 'selection'])
+    return new Set([
+      'rect',
+      'circle',
+      'polygon',
+      'svgPath',
+      'meshImport',
+      'divider',
+      'group',
+      'selection'
+    ])
   }
 
   // ─── Interaction State ──────────────────────────────────────────────────────

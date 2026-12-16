@@ -1,4 +1,17 @@
-import type { LayoutPatternData, LayoutSnapshotData, ProjectData } from '../types/project'
+import type {
+  LayoutPatternData,
+  LayoutShapeData,
+  LayoutSnapshotData,
+  ProjectData
+} from '../types/project'
+import {
+  MAX_DIVIDER_THICKNESS,
+  MIN_DIVIDER_LENGTH,
+  MIN_DIVIDER_THICKNESS,
+  clipToInside,
+  dividerEnds,
+  dividerFromEnds
+} from '../dividers'
 import {
   livePatterns,
   settledChains,
@@ -228,7 +241,8 @@ const SHAPE_FIELDS: Record<string, { numbers?: string[]; text?: string[] }> = {
   circle: { numbers: ['radiusX', 'radiusY'] },
   polygon: {},
   svgPath: { text: ['pathData'] },
-  meshImport: { text: ['meshRef'] }
+  meshImport: { text: ['meshRef'] },
+  divider: { numbers: ['length', 'thickness'] }
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -510,21 +524,35 @@ function validateAxis(field: string, axis: unknown, add: AddError): void {
  * Put a layout's bins, shapes and patterns back in step. A shape's `groupId` is what the
  * canvas goes by, so drift is put right, not refused:
  * - A shape whose `groupId` names no bin is in no bin.
+ * - A divider goes in a hollow bin. One in no bin, or in a bin with pockets, is removed. One
+ *   that reaches past its bin's edge is cut back to it, and one entirely outside it is
+ *   removed.
  * - Each bin's `childIds` lists the shapes that say they are in it. A bin keeps the order
  *   it had, with shapes it did not list added at the end.
- * - A hollow bin holds no pockets. One with shapes in it is made solid, so the pockets
- *   are kept.
+ * - A hollow bin holds no pockets. One with pockets in it is made solid, so the pockets
+ *   are kept. A solid bin holding only dividers is made hollow, so the dividers are kept.
  * - Patterns are then put right by `repairPatterns`.
  *
  * Returns the same layout when nothing needed repair.
  */
 export function repairLayout(layout: LayoutSnapshotData): LayoutSnapshotData {
-  const groupIds = new Set(layout.groups.map((group) => group.id))
+  const groupsById = new Map(layout.groups.map((group) => [group.id, group]))
   let changed = false
-  const shapes = layout.shapes.map((shape) => {
-    if (shape.groupId === null || groupIds.has(shape.groupId)) return shape
+  const placed = layout.shapes.map((shape) => {
+    if (shape.groupId === null || groupsById.has(shape.groupId)) return shape
     changed = true
     return { ...shape, groupId: null }
+  })
+
+  const withPockets = new Set(
+    placed.flatMap((shape) => (shape.groupId && shape.type !== 'divider' ? [shape.groupId] : []))
+  )
+  const shapes = placed.flatMap((shape): LayoutShapeData[] => {
+    if (shape.type !== 'divider') return [shape]
+    const bin = shape.groupId ? groupsById.get(shape.groupId) : undefined
+    const kept = bin && !withPockets.has(bin.id) ? withinBin(shape, bin) : null
+    if (kept !== shape) changed = true
+    return kept ? [kept] : []
   })
 
   const members = new Map<string, string[]>()
@@ -539,13 +567,16 @@ export function repairLayout(layout: LayoutSnapshotData): LayoutSnapshotData {
     const same =
       childIds.length === group.childIds.length &&
       childIds.every((id, i) => id === group.childIds[i])
-    const solid = group.metadata?.hollow === true && childIds.length > 0
-    if (same && !solid) return group
+    const hollow = group.metadata?.hollow === true
+    const solid = hollow && withPockets.has(group.id)
+    const divided = !hollow && childIds.length > 0 && !withPockets.has(group.id)
+    if (same && !solid && !divided) return group
     changed = true
     return {
       ...group,
       childIds,
-      ...(solid && { metadata: { ...group.metadata, hollow: false } })
+      ...(solid && { metadata: { ...group.metadata, hollow: false } }),
+      ...(divided && { metadata: { ...group.metadata, hollow: true } })
     }
   })
   const repaired = changed ? { ...layout, shapes, groups } : layout
@@ -620,6 +651,39 @@ function repairPatterns(layout: LayoutSnapshotData): LayoutPatternData[] {
     patterns.length === layout.patterns.length &&
     patterns.every((pattern, i) => JSON.stringify(pattern) === JSON.stringify(layout.patterns[i]))
   return same ? layout.patterns : patterns
+}
+
+/**
+ * A divider cut back to the edge of its bin, the same divider when it is inside, or null when
+ * too little of it is. Its position is from the bin's center. A thickness a printer can't
+ * make, or more than a divider can have, is brought to the nearest one it can, and a negative
+ * length is made positive, turning the divider half a turn so it is the same line.
+ */
+function withinBin(
+  given: LayoutShapeData,
+  bin: LayoutSnapshotData['groups'][number]
+): LayoutShapeData | null {
+  const thickness =
+    typeof given.thickness === 'number'
+      ? Math.min(MAX_DIVIDER_THICKNESS, Math.max(MIN_DIVIDER_THICKNESS, given.thickness))
+      : given.thickness
+  const divider = thickness === given.thickness ? given : { ...given, thickness }
+  const length = divider.length
+  if (typeof length !== 'number') return divider
+  const inside = { halfWidth: bin.width / 2, halfDepth: bin.height / 2 }
+  const [a, b] = dividerEnds({ ...divider, length })
+  const clipped = clipToInside(a, b, inside)
+  if (!clipped) return null
+  const line = dividerFromEnds(...clipped)
+  if (line.length < MIN_DIVIDER_LENGTH) return null
+  const near = 1e-9
+  const moved = [a, b].some(
+    (end, i) => Math.abs(end.x - clipped[i].x) > near || Math.abs(end.y - clipped[i].y) > near
+  )
+  // A negative length is the same line the other way round: it is stored the way its ends run.
+  if (length < 0) return { ...divider, ...line }
+  // The part kept runs the same way, so the angle is the one it had.
+  return moved ? { ...divider, x: line.x, y: line.y, length: line.length } : divider
 }
 
 export function validateProject(data: unknown): ValidationResult {

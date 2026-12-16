@@ -22,8 +22,11 @@ function binsPhrase(bins: LayoutGroup[]): string {
   return bins.length === 1 ? binName(bins[0]) : `${bins.length} bins`
 }
 
+/** "Slot" for one, "3 shapes" for several, "3 dividers" when they all are. */
 function shapesPhrase(shapes: LayoutShape[]): string {
-  return shapes.length === 1 ? shapeName(shapes[0]) : `${shapes.length} shapes`
+  if (shapes.length === 1) return shapeName(shapes[0])
+  const dividers = shapes.every((shape) => shape.type === 'divider')
+  return `${shapes.length} ${dividers ? 'dividers' : 'shapes'}`
 }
 
 /** Bins and shapes together, as when a bin is pasted with its pockets. */
@@ -38,7 +41,18 @@ const same = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.str
 /** The fields that say how big a shape is, whatever its kind. */
 function size(shape: LayoutShape): unknown {
   const s = shape as unknown as Record<string, unknown>
-  return [s.width, s.height, s.radiusX, s.radiusY, s.points, s.pathData, s.scaleX, s.scaleY]
+  return [
+    s.width,
+    s.height,
+    s.radiusX,
+    s.radiusY,
+    s.points,
+    s.pathData,
+    s.scaleX,
+    s.scaleY,
+    s.length,
+    s.thickness
+  ]
 }
 
 function metadataWithoutName(metadata: Record<string, unknown> | undefined): unknown {

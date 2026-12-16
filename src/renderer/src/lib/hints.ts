@@ -45,6 +45,14 @@ const DESIGN_HINTS: Record<NonNullable<ActiveTool>, HintEntry> = {
   polygon: {
     text: 'Click to add points. Click the first point to finish.',
     shortcuts: [{ keys: 'Esc', does: 'cancel' }, { keys: 'Enter', does: 'finish' }, SNAP_SHORTCUT]
+  },
+  divider: {
+    text: 'Drag across a hollow bin to draw a divider. Its ends snap to walls and dividers.',
+    shortcuts: [
+      { keys: 'Shift', does: '45° steps' },
+      SNAP_SHORTCUT,
+      { keys: 'Esc', does: 'cancel' }
+    ]
   }
 }
 

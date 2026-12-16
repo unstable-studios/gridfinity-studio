@@ -10,7 +10,7 @@ import { BASE_PROFILE_HEIGHT, FLOOR_THICKNESS } from '../gridfinity-dimensions'
  * the format changes in a way an older app would misread. Raising it needs a step in
  * `validation/migrations.ts`, so files written before the change still open.
  */
-export const CURRENT_SCHEMA_VERSION = '0.7.0'
+export const CURRENT_SCHEMA_VERSION = '0.8.0'
 
 /**
  * Global settings for the project
@@ -112,7 +112,7 @@ export interface PocketConfig {
  */
 export interface LayoutShapeData {
   id: string
-  type: 'rect' | 'circle' | 'polygon' | 'svgPath' | 'meshImport'
+  type: 'rect' | 'circle' | 'polygon' | 'svgPath' | 'meshImport' | 'divider'
   x: number
   y: number
   rotation: number
@@ -135,6 +135,8 @@ export interface LayoutShapeData {
   viewBox?: { width: number; height: number }
   meshRef?: string
   silhouettePath?: string
+  length?: number
+  thickness?: number
 }
 
 export interface LayoutGroupData {

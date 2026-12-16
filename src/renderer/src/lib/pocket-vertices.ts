@@ -94,5 +94,8 @@ function unrotatedVertices(shape: LayoutShape): Float32Array | null {
     case 'meshImport':
       // Out of scope for MVP — would need path tessellation / mesh import.
       return null
+    case 'divider':
+      // Not a pocket: it is added to the bin, not cut out of it.
+      return null
   }
 }
