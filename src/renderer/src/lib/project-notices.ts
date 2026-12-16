@@ -95,3 +95,14 @@ export function notifyShapesMovedForBins(count: number): void {
     }
   )
 }
+
+/**
+ * The selected bins could not be joined: `blocker` is in the box the joined bin would cover.
+ * `blocker` is a bin's name, or "Another bin".
+ */
+export function notifyJoinBlocked(blocker: string): void {
+  toast.error('Couldn’t join the bins', {
+    description: `${blocker} is in the way. Move it or select it too, then join again.`,
+    id: 'join-blocked'
+  })
+}
