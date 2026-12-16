@@ -14,6 +14,7 @@ import type {
 } from './types'
 import { KonvaGroupRenderer, isBinFurniture } from './konva-group-renderer'
 import { checkGroupCollision, wouldOverlapAnotherGroup } from './collision'
+import { quarterTurnShape, quarterTurnSize } from './quarter-turn'
 import type { HitResult } from './input-action-handler'
 import { largestFirst } from './stacking'
 import { boxCenter, findContainingBinGroup, groupContainsPoint } from './containment'
@@ -870,7 +871,8 @@ export class KonvaEngine implements LayoutEngine {
     if (placements.some(({ x, y }) => !Number.isFinite(x) || !Number.isFinite(y))) return false
     for (const { id, x, y, turn = false } of placements) {
       const group = this.groupMap.get(id)
-      if (!group || !this.rendererMap.has(id)) continue
+      // A group that isn't there can't be placed: nothing changes, as with `updateGroup`.
+      if (!group || !this.rendererMap.has(id)) return false
       const width = turn ? group.height : group.width
       const height = turn ? group.width : group.height
       if (!turn && x === group.x && y === group.y) continue
@@ -888,6 +890,9 @@ export class KonvaEngine implements LayoutEngine {
     }
 
     this.batch(() => {
+      // Said first, so whatever records the change knows which groups were rotated.
+      const rotated = [...placed].filter(([, { turn }]) => turn).map(([id]) => id)
+      if (rotated.length > 0) this.emit('groupsRotated', { ids: rotated })
       for (const [id, { bounds, turn }] of placed) {
         const group = this.groupMap.get(id)!
         const renderer = this.rendererMap.get(id)!
@@ -917,42 +922,37 @@ export class KonvaEngine implements LayoutEngine {
       const { widthUnits, depthUnits } = group.metadata
       group.metadata = { ...group.metadata, widthUnits: depthUnits, depthUnits: widthUnits }
     }
-    // Y points down, so (x, y) to (−y, x) is clockwise on screen, as is a rotation of +90°.
-    const turnPlace = (node: Konva.Node): void => {
-      node.position({ x: -node.y(), y: node.x() })
-    }
-    const turnAngle = (node: Konva.Node): void => {
-      node.rotation((node.rotation() + 90) % 360)
-    }
+    // Konva places nodes as stored, Y down: the shown-frame turn with Y turned over.
     for (const child of renderer.konvaGroup.getChildren()) {
       if (!child.hasName('__binArtwork')) continue
-      turnPlace(child)
-      turnAngle(child)
+      const turned = quarterTurnShape(
+        { x: child.x(), y: child.y(), rotation: child.rotation() },
+        false
+      )
+      child.setAttrs({ x: turned.x, y: turned.y, rotation: turned.rotation })
     }
     for (const id of group.childIds) {
       const node = this.konvaMap.get(id)
       const data = this.shapeMap.get(id)
       if (!node || !data) continue
-      turnPlace(node)
+      const isBox = data.type === 'rect' || data.type === 'circle'
+      const turned = quarterTurnShape(
+        { x: node.x(), y: node.y(), rotation: node.rotation() },
+        isBox
+      )
+      node.setAttrs({ x: turned.x, y: turned.y, rotation: turned.rotation })
+      if (turned.swapSides) node.scale({ x: node.scaleY(), y: node.scaleX() })
       if (data.type === 'rect') {
-        node.scale({ x: node.scaleY(), y: node.scaleX() })
         const rect = node as Konva.Rect
-        rect.setAttrs({
-          width: rect.height(),
-          height: rect.width(),
-          offsetX: rect.height() / 2,
-          offsetY: rect.width() / 2
-        })
+        const { width, height } = quarterTurnSize({ width: rect.width(), height: rect.height() })
+        rect.setAttrs({ width, height, offsetX: width / 2, offsetY: height / 2 })
         data.width = rect.width() * rect.scaleX()
         data.height = rect.height() * rect.scaleY()
       } else if (data.type === 'circle') {
-        node.scale({ x: node.scaleY(), y: node.scaleX() })
         const ellipse = node as Konva.Ellipse
         ellipse.setAttrs({ radiusX: ellipse.radiusY(), radiusY: ellipse.radiusX() })
         data.radiusX = ellipse.radiusX() * ellipse.scaleX()
         data.radiusY = ellipse.radiusY() * ellipse.scaleY()
-      } else {
-        turnAngle(node)
       }
       data.x = node.x()
       data.y = node.y()

@@ -68,7 +68,9 @@ export interface LayoutEngine {
    * All are checked in their new places together, so a group may move onto where another
    * moved from. If any would be on top of another group, nothing changes,
    * `collisionRejected` is emitted for it (`resize` for one that turns, as its size changes)
-   * and the result is false. So is it for a position that is not a finite number.
+   * and the result is false. So is it for a position that is not a finite number, and for
+   * an id that names no group. `groupsRotated` names the groups that turned, before the
+   * other events of the change.
    */
   placeGroups(placements: GroupPlacement[]): boolean
   removeGroup(id: string): void

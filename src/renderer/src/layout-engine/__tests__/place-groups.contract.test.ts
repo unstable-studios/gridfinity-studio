@@ -17,6 +17,12 @@ import { describe, it, expect, beforeEach, afterEach } from 'vitest'
 import type { LayoutEngine } from '../interface'
 import type { EngineEventMap, LayoutShape, LayoutGroup } from '../types'
 import { createLayoutEngine } from '../create-engine'
+import type Konva from 'konva'
+
+/** What the test reaches past the interface for: a bin's artwork on the canvas. */
+interface EngineInternals {
+  rendererMap: Map<string, { konvaGroup: Konva.Group }>
+}
 
 function makeContainer(): HTMLDivElement {
   const div = document.createElement('div')
@@ -263,12 +269,77 @@ describe('placeGroups', () => {
   it('records nothing for groups placed where they are', () => {
     engine.createGroup(bin('a', 0))
     const { seen } = recording()
+    expect(engine.placeGroups([{ id: 'a', x: 0, y: 100 }])).toBe(true)
+    expect(seen).toEqual([])
+  })
+
+  it('refuses a placement for a group that is not there, and changes nothing', () => {
+    engine.createGroup(bin('a', 0))
+    const before = JSON.stringify(engine.toSnapshot())
+    const { seen } = recording()
     expect(
       engine.placeGroups([
-        { id: 'a', x: 0, y: 100 },
+        { id: 'a', x: 84, y: 100 },
         { id: 'missing', x: 5, y: 5 }
       ])
-    ).toBe(true)
+    ).toBe(false)
     expect(seen).toEqual([])
+    expect(JSON.stringify(engine.toSnapshot())).toBe(before)
+  })
+
+  it('comes back to where it started after four turns', () => {
+    engine.createGroup(bin('a', 0, 100, 2))
+    engine.addShape({ ...rect('r', 62, 79, 12, 4), rotation: 30 })
+    engine.addShape({
+      ...base,
+      id: 'p',
+      type: 'polygon',
+      x: 30,
+      y: 74,
+      rotation: 300,
+      points: [
+        { x: -6, y: -3 },
+        { x: 6, y: -3 },
+        { x: 0, y: 5 }
+      ]
+    })
+    for (const id of ['r', 'p']) engine.addToGroup(id, 'a')
+    const start = engine.toSnapshot()
+    // The center stays at (42, 79): the corner alternates between 84 × 42 and 42 × 84.
+    const corners = [
+      { x: 21, y: 121 },
+      { x: 0, y: 100 },
+      { x: 21, y: 121 },
+      { x: 0, y: 100 }
+    ]
+    for (const { x, y } of corners) {
+      expect(engine.placeGroups([{ id: 'a', x, y, turn: true }])).toBe(true)
+    }
+    expect(engine.toSnapshot()).toEqual(start)
+  })
+
+  it('rotates a square bin in place, with its pockets and artwork', () => {
+    engine.createGroup(bin('a', 0))
+    engine.addShape(rect('r', 31, 79))
+    engine.addToGroup('r', 'a')
+    engine.setGroupDecorations('a', [
+      { type: 'rect', x: 0, y: -12, width: 30, height: 6, fill: '', stroke: '', strokeWidth: 1 }
+    ])
+    const rotated: string[][] = []
+    engine.on('groupsRotated', ({ ids }) => rotated.push(ids))
+    const { snapshots } = recording()
+
+    expect(engine.placeGroups([{ id: 'a', x: 0, y: 100, turn: true }])).toBe(true)
+
+    expect(corner('a')).toEqual([0, 100, 42, 42])
+    expect(rotated).toEqual([['a']])
+    // The pocket 10 mm right of the center (21, 79) is now 10 mm below it.
+    expect(bounds('r')).toEqual([16, 79, 26, 99])
+    const artwork = (engine as unknown as EngineInternals).rendererMap
+      .get('a')!
+      .konvaGroup.findOne('.__binArtwork')!
+    // 12 mm above the center goes to 12 mm right of it, turned with the bin.
+    expect([artwork.x(), artwork.y(), artwork.rotation()]).toEqual([12, 0, 90])
+    expect(snapshots.size, 'one undo step').toBe(1)
   })
 })

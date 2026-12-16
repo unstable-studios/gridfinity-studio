@@ -33,7 +33,7 @@ The `LayoutEngine` interface is the single contract that both rendering adapters
 |--------|-----------|-------------|
 | createGroup | `(group: LayoutGroup) => void` | Create a group on the canvas with the given children. |
 | updateGroup | `(id: string, patch: Partial<LayoutGroup>) => void` | Update group properties (position, size, style). |
-| placeGroups | `(placements: GroupPlacement[]) => boolean` | Move groups, and turn them a quarter turn clockwise with their shapes, as one change. Checked together in their new places; refused as a whole if any would be on top of another group. |
+| placeGroups | `(placements: GroupPlacement[]) => boolean` | Move groups, and turn them a quarter turn clockwise with their shapes, as one change. Checked together in their new places; refused as a whole if any would be on top of another group or names no group. Emits `groupsRotated` first for those that turned. The turn math is in `quarter-turn.ts`. |
 | removeGroup | `(id: string) => void` | Remove a group. Children become top-level shapes at their world-space positions. |
 | addToGroup | `(shapeId: string, groupId: string) => void` | Move a shape into a group, computing local coordinates. |
 | removeFromGroup | `(shapeId: string) => void` | Remove a shape from its group, converting to world-space coordinates. |

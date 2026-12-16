@@ -81,18 +81,15 @@ function joinedPhrase(bins: LayoutGroup[]): string {
     : binsPhrase(bins)
 }
 
-type Kind = 'Rename' | 'Resize' | 'Rotate' | 'Turn' | 'Move' | 'Change'
+type Kind = 'Rename' | 'Resize' | 'Rotate' | 'Move' | 'Change'
 
-/** The most telling thing that changed about a bin. */
-function binChange(before: LayoutGroup, after: LayoutGroup): Kind | null {
-  // Its width and depth swapped places: turned a quarter turn, as by auto-arrange.
-  if (
-    before.width !== before.height &&
-    before.width === after.height &&
-    before.height === after.width
-  ) {
-    return 'Turn'
-  }
+/**
+ * The most telling thing that changed about a bin. `rotated` says the operation turned it,
+ * since a resize can also swap its width and depth, and a square bin turns with no change
+ * of size.
+ */
+function binChange(before: LayoutGroup, after: LayoutGroup, rotated: boolean): Kind | null {
+  if (rotated) return 'Rotate'
   if (before.width !== after.width || before.height !== after.height) return 'Resize'
   if (before.x !== after.x || before.y !== after.y) return 'Move'
   if (storedName(before.metadata) !== storedName(after.metadata)) return 'Rename'
@@ -119,16 +116,23 @@ function shapeChange(before: LayoutShape, after: LayoutShape): Kind | null {
 
 /**
  * One kind if every change is of that kind, otherwise "Change". Bins some of which were
- * turned and the rest only moved were moved, as by auto-arrange.
+ * rotated and the rest only moved were moved, as by auto-arrange.
  */
 function commonKind(kinds: Kind[]): Kind {
   if (kinds.every((kind) => kind === kinds[0])) return kinds[0]
-  if (kinds.every((kind) => kind === 'Move' || kind === 'Turn')) return 'Move'
+  if (kinds.every((kind) => kind === 'Move' || kind === 'Rotate')) return 'Move'
   return 'Change'
 }
 
-/** What turned the layout `before` into `after`, such as "Move Bin 2" or "Add rectangle". */
-export function describeChange(before: LayoutSnapshot, after: LayoutSnapshot): string {
+/**
+ * What turned the layout `before` into `after`, such as "Move Bin 2" or "Add rectangle".
+ * `rotatedBins` are the bins the operation rotated, from the engine's `groupsRotated`.
+ */
+export function describeChange(
+  before: LayoutSnapshot,
+  after: LayoutSnapshot,
+  rotatedBins: ReadonlySet<string> = new Set()
+): string {
   const binsBefore = new Map(before.groups.map((bin) => [bin.id, bin]))
   const binsAfter = new Map(after.groups.map((bin) => [bin.id, bin]))
   const shapesBefore = new Map(before.shapes.map((shape) => [shape.id, shape]))
@@ -149,7 +153,7 @@ export function describeChange(before: LayoutSnapshot, after: LayoutSnapshot): s
 
   const changedBins: Array<{ bin: LayoutGroup; kind: Kind }> = []
   for (const bin of after.groups) {
-    const kind = binChange(binsBefore.get(bin.id)!, bin)
+    const kind = binChange(binsBefore.get(bin.id)!, bin, rotatedBins.has(bin.id))
     if (kind) changedBins.push({ bin, kind })
   }
   const changedShapes: Array<{ shape: LayoutShape; kind: Kind }> = []

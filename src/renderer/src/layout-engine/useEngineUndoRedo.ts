@@ -47,6 +47,9 @@ export function useEngineUndoRedo(engine: LayoutEngine | null): {
     setHistory(s.history)
   }, [])
 
+  // Bins the change being recorded rotated, from `groupsRotated`, to name the step.
+  const rotatedRef = useRef<ReadonlySet<string>>(new Set())
+
   const pushSnapshot = useCallback(() => {
     if (!engine || isUndoingRef.current) return
     const snapshot = engine.toSnapshot()
@@ -57,7 +60,7 @@ export function useEngineUndoRedo(engine: LayoutEngine | null): {
     if (before === json) return
     // The step is named for what it did, whichever event reported it.
     const label = before
-      ? describeChange(JSON.parse(before) as LayoutSnapshot, snapshot)
+      ? describeChange(JSON.parse(before) as LayoutSnapshot, snapshot, rotatedRef.current)
       : 'Change layout'
     stackRef.current.push(json, label)
     syncState()
@@ -131,6 +134,18 @@ export function useEngineUndoRedo(engine: LayoutEngine | null): {
       'groupChanged'
     ] as const
     const unsubs = events.map((event) => engine.on(event, pushSnapshot))
+    // Raised first in its change, once the engine is in its final state: the step is
+    // recorded here, knowing which bins rotated, and the events after it add nothing.
+    unsubs.push(
+      engine.on('groupsRotated', ({ ids }) => {
+        rotatedRef.current = new Set(ids)
+        try {
+          pushSnapshot()
+        } finally {
+          rotatedRef.current = new Set()
+        }
+      })
+    )
 
     return () => {
       unsubs.forEach((u) => u())
