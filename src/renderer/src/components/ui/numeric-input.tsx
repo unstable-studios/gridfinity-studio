@@ -3,9 +3,12 @@ import type { DisplayUnit } from '../../../../shared/types/units'
 import { formatDimension, parseDimension, unitLabel } from '../../../../shared/types/units'
 import { addPendingCommit } from '@/lib/pending-commits'
 
+/** How a value came in: typed and entered, or stepped by a scrub, the wheel or an arrow key. */
+export type NumericChange = 'typed' | 'stepped'
+
 export interface NumericInputProps {
   value: number
-  onChange: (value: number) => void
+  onChange: (value: number, how: NumericChange) => void
   /**
    * Called when an adjustment is finished: a typed value is entered, a scrub
    * is released, or the wheel and arrow keys have been still for a moment.
@@ -24,6 +27,13 @@ export interface NumericInputProps {
   ariaLabel?: string
   /** When set, value is treated as mm internally and displayed in this unit. */
   displayUnit?: DisplayUnit
+  /**
+   * The field stands for several items whose values differ: it shows "Mixed" instead of
+   * `value`, and a typed value is sent even when it equals `value`.
+   */
+  mixed?: boolean
+  /** Shown, but it can't be typed in, scrubbed or stepped. */
+  disabled?: boolean
 }
 
 /** How long the wheel or arrow keys stay quiet before a burst counts as finished. */
@@ -64,7 +74,9 @@ export function NumericInput({
   precision: precisionProp = 1,
   label,
   ariaLabel,
-  displayUnit
+  displayUnit,
+  mixed = false,
+  disabled = false
 }: NumericInputProps): React.JSX.Element {
   const fineStep = fineStepProp ?? step / 10
   const coarseStep = coarseStepProp ?? step * 10
@@ -120,18 +132,19 @@ export function NumericInput({
   )
 
   const apply = useCallback(
-    (next: number) => {
+    (next: number, how: NumericChange = 'stepped') => {
       const clamped = clamp(roundTo(next, precision), min, max)
-      if (clamped !== value) onChange(clamped)
+      // A typed value for several items sets each of them, even when it is the value shown.
+      if (clamped !== value || (mixed && how === 'typed')) onChange(clamped, how)
     },
-    [onChange, min, max, precision, value]
+    [onChange, min, max, precision, value, mixed]
   )
 
   // ── Drag-to-scrub on the label area ──────────────────────────
 
   const onPointerDown = useCallback(
     (e: React.PointerEvent) => {
-      if (editing) return
+      if (editing || disabled) return
       e.preventDefault()
       ;(e.target as HTMLElement).setPointerCapture(e.pointerId)
       dragRef.current = {
@@ -142,7 +155,7 @@ export function NumericInput({
         metaKey: e.metaKey
       }
     },
-    [value, editing]
+    [value, editing, disabled]
   )
 
   const onPointerMove = useCallback(
@@ -171,14 +184,18 @@ export function NumericInput({
   // ── Click to edit ────────────────────────────────────────────
 
   // A small negative rounds to "-0.0"; show it as zero.
-  const displayValue = (
-    displayUnit ? formatDimension(value, displayUnit) : value.toFixed(precision)
-  ).replace(/^-(0(?:\.0+)?)$/, '$1')
+  const displayValue = mixed
+    ? 'Mixed'
+    : (displayUnit ? formatDimension(value, displayUnit) : value.toFixed(precision)).replace(
+        /^-(0(?:\.0+)?)$/,
+        '$1'
+      )
 
   const startEditing = useCallback(() => {
-    setEditText(displayValue)
+    // Several different values: start empty, for one value that all of them take.
+    setEditText(mixed ? '' : displayValue)
     setEditing(true)
-  }, [displayValue])
+  }, [displayValue, mixed])
 
   useEffect(() => {
     if (editing) {
@@ -190,7 +207,7 @@ export function NumericInput({
   const commitEdit = useCallback(() => {
     setEditing(false)
     const parsed = displayUnit ? parseDimension(editText, displayUnit) : parseFloat(editText)
-    if (Number.isFinite(parsed)) apply(parsed)
+    if (Number.isFinite(parsed)) apply(parsed, 'typed')
     commitNow()
   }, [editText, apply, displayUnit, commitNow])
 
@@ -198,13 +215,15 @@ export function NumericInput({
 
   const onWheel = useCallback(
     (e: WheelEvent) => {
+      // A disabled field leaves the wheel to the panel, which scrolls.
+      if (disabled) return
       e.preventDefault()
       const s = getStep(e, step, fineStep, coarseStep)
       const direction = e.deltaY < 0 ? 1 : -1
       apply(value + direction * s)
       commitSoon()
     },
-    [step, fineStep, coarseStep, value, apply, commitSoon]
+    [step, fineStep, coarseStep, value, apply, commitSoon, disabled]
   )
 
   // React attaches wheel listeners as passive, which cannot preventDefault,
@@ -251,7 +270,7 @@ export function NumericInput({
       {/* Label / drag area */}
       {label && (
         <span
-          className="text-zinc-500 select-none cursor-ew-resize shrink-0"
+          className={`text-zinc-500 select-none shrink-0 ${disabled ? '' : 'cursor-ew-resize'}`}
           onPointerDown={onPointerDown}
           onPointerMove={onPointerMove}
           onPointerUp={onPointerUp}
@@ -284,12 +303,13 @@ export function NumericInput({
           <button
             type="button"
             // The name replaces the button's text, so it carries the value too: "Width, 20.0mm".
-            aria-label={ariaLabel && `${ariaLabel}, ${displayValue}${suffix ?? ''}`}
-            className="w-20 max-w-full bg-zinc-200/60 text-zinc-700 dark:bg-zinc-800/50 dark:text-zinc-300 font-mono text-xs text-right rounded px-1.5 py-0.5 hover:bg-zinc-300/60 dark:hover:bg-zinc-700/60 transition cursor-text"
+            aria-label={ariaLabel && `${ariaLabel}, ${displayValue}${mixed ? '' : (suffix ?? '')}`}
+            disabled={disabled}
+            className="w-20 max-w-full bg-zinc-200/60 text-zinc-700 dark:bg-zinc-800/50 dark:text-zinc-300 font-mono text-xs text-right rounded px-1.5 py-0.5 hover:bg-zinc-300/60 dark:hover:bg-zinc-700/60 transition cursor-text disabled:cursor-default disabled:hover:bg-zinc-200/60 dark:disabled:hover:bg-zinc-800/50"
             onClick={startEditing}
           >
             {displayValue}
-            {suffix && <span className="text-zinc-500 ml-0.5">{suffix}</span>}
+            {suffix && !mixed && <span className="text-zinc-500 ml-0.5">{suffix}</span>}
           </button>
         )}
       </div>
