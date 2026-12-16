@@ -212,6 +212,9 @@ describe('a loose shape lying over a copied bin', () => {
     // Bins end at x = 210, so the copy of a starts at 252: s3 moves by 252, s2 by the offset.
     expect(plan.groups[0]).toMatchObject({ id: 'n1', x: 252 })
     expect(plan.shapes[0]).toMatchObject({ id: 'n2', x: 60 + 252, y: 40, groupId: null })
+    // It keeps its name, as a shape in a pasted bin does; s2, pasted beside itself, doesn't.
+    expect(plan.shapes[0].metadata?.name).toBe('Rectangle s3')
+    expect(plan.shapes[1].metadata?.name).toBe('Rectangle s2 copy')
     expect(plan.shapes[1]).toMatchObject({ x: 300 + PASTE_OFFSET, y: 300 + PASTE_OFFSET })
     expect([...plan.liesOn]).toEqual([['n2', 'n1']])
     expect(plan.shapeGroup.size).toBe(0)

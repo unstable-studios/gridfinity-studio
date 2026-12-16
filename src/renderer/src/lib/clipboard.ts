@@ -173,11 +173,12 @@ function place(
     if (groupId) shapeGroup.set(id, groupId)
     const under = newGroupId.get(content.liesOn[shape.id] ?? '')
     if (under) liesOn.set(id, under)
-    // A shape pasted along with its bin keeps its name. One pasted beside the original gets
-    // a name that tells them apart.
+    // A shape pasted along with its bin, in it or lying loose on it, keeps its name and its
+    // place on the bin. One pasted beside the original gets a name that tells them apart.
+    const withBin = groupId !== undefined || under !== undefined
     const keptName = typeof shape.metadata?.name === 'string' ? shape.metadata.name : undefined
-    const metadata = renamed(shape.metadata, groupId ? keptName : nameFor(keptName))
-    const shift = groupId || under ? binShift : looseShift
+    const metadata = renamed(shape.metadata, withBin ? keptName : nameFor(keptName))
+    const shift = withBin ? binShift : looseShift
     return {
       ...structuredClone(shape),
       id,

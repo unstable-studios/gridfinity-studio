@@ -215,6 +215,15 @@ describe('a hollow bin', () => {
     expect(snapshot()).toBe(before)
   })
 
+  it('refuses to be given pockets while hollow', () => {
+    engine.addShape(makeRect('a', 220))
+    const before = snapshot()
+
+    expect(engine.updateGroup('hollow', { childIds: ['a'] })).toBe(false)
+    expect(snapshot()).toBe(before)
+    expect(engine.getGroup('hollow')!.childIds).toEqual([])
+  })
+
   it('takes pockets once it is solid again', () => {
     engine.addShape(makeRect('a', 20))
     const hollow = engine.getGroup('hollow')!
