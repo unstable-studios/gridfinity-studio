@@ -129,6 +129,28 @@ describe('drop-target highlight', () => {
     expect(binBackground().strokeWidth()).toBe(DROP_TARGET_STYLE.strokeWidth)
   })
 
+  it('tints the bin a turned shape is dropped in, by the center of its box', () => {
+    // A right triangle turned 45°: the center of its box is 15/√2 mm above its position, so
+    // the position is below the bin while the box's center is inside it.
+    engine.removeShape('shape')
+    engine.addShape({
+      ...makeShape(),
+      type: 'polygon',
+      y: 90,
+      rotation: 45,
+      points: [
+        { x: 0, y: 0 },
+        { x: 30, y: 0 },
+        { x: 0, y: 40 }
+      ]
+    } as LayoutShape)
+    dragOverBin()
+    expect(binBackground().fill()).toBe(DROP_TARGET_STYLE.fill)
+
+    internals().konvaMap.get('shape')!.fire('dragend')
+    expect(engine.getShape('shape')!.groupId).toBe('bin')
+  })
+
   it('does not save the highlight with the project', () => {
     dragOverBin()
 
