@@ -529,7 +529,15 @@ test('a bin can be split along cuts placed by hand with no print bed set', async
   // The cut runs from the bin's top to its bottom, so its end moves as the canvas zooms.
   const bottomBefore = Number(await grip.getAttribute('y2'))
   const box = (await grip.boundingBox())!
-  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
+  const onCut = { x: box.x + box.width / 2, y: box.y + box.height / 2 }
+  // The wheel lands on the cut itself, not on the canvas beside it.
+  expect(
+    await page.evaluate(
+      ({ x, y }) => document.elementFromPoint(x, y)?.getAttribute('data-cut'),
+      onCut
+    )
+  ).toBe('x1')
+  await page.mouse.move(onCut.x, onCut.y)
   await page.mouse.wheel(0, -200)
   await expect.poll(async () => Number(await grip.getAttribute('y2'))).not.toBe(bottomBefore)
   const pinchKept = await grip.evaluate(

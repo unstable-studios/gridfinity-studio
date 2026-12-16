@@ -59,7 +59,7 @@ export function SplitControls({
     if (!target) return
     focusNext.current = null
     const root = rootRef.current
-    // The heading when the control meant to take focus is not there, or is disabled.
+    // The heading when no control matches, as when the one meant to take focus is gone.
     const control =
       root?.querySelector<HTMLElement>(target) ??
       root?.querySelector<HTMLElement>('[data-focus="heading"]')
