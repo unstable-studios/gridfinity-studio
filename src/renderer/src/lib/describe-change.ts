@@ -2,7 +2,8 @@
  * What an edit did, in a few words, for the undo history: worked out from the layout before
  * and after it, so every way of making a change is named the same.
  */
-import type { LayoutGroup, LayoutShape, LayoutSnapshot } from '@/layout-engine/types'
+import type { LayoutGroup, LayoutPattern, LayoutShape, LayoutSnapshot } from '@/layout-engine/types'
+import { patternRoot } from '../../../shared/patterns'
 import { storedName } from './item-name'
 import { shapeTypeLabel } from './shape-labels'
 
@@ -114,6 +115,13 @@ function shapeChange(before: LayoutShape, after: LayoutShape): Kind | null {
   return null
 }
 
+/** "pattern", or "3 patterns": counting only the outermost of a nested pattern. */
+function patternsPhrase(patterns: LayoutPattern[]): string {
+  const repeated = new Set(patterns.map((pattern) => pattern.sourceId))
+  const count = patterns.filter((pattern) => !repeated.has(pattern.id)).length
+  return count <= 1 ? 'pattern' : `${count} patterns`
+}
+
 /**
  * One kind if every change is of that kind, otherwise "Change". Bins some of which were
  * rotated and the rest only moved were moved, as by auto-arrange.
@@ -145,6 +153,21 @@ export function describeChange(
 
   const added = addedBins.length + addedShapes.length
   const removed = removedBins.length + removedShapes.length
+
+  // Patterns (spec 015). Deleting one takes its root source with it, and nothing else.
+  const patternsBefore = new Map(before.patterns.map((pattern) => [pattern.id, pattern]))
+  const patternIdsAfter = new Set(after.patterns.map((pattern) => pattern.id))
+  const addedPatterns = after.patterns.filter((pattern) => !patternsBefore.has(pattern.id))
+  const removedPatterns = before.patterns.filter((pattern) => !patternIdsAfter.has(pattern.id))
+  const removedRoots = new Set(removedPatterns.map((pattern) => patternRoot(pattern, before)?.id))
+  if (added === 0 && removedBins.length === 0 && addedPatterns.length === 0) {
+    if (removedPatterns.length > 0 && removedShapes.every((shape) => removedRoots.has(shape.id))) {
+      return `Delete ${patternsPhrase(removedPatterns)}`
+    }
+  }
+  if (added === 0 && removed === 0 && removedPatterns.length === 0 && addedPatterns.length > 0) {
+    return `Add ${patternsPhrase(addedPatterns)}`
+  }
   if (isSplit(removedBins, addedBins)) return `Split ${binName(removedBins[0])}`
   if (isJoin(removedBins, addedBins)) return `Join ${joinedPhrase(removedBins)}`
   if (added > 0 && removed > 0) return 'Replace items'
@@ -181,5 +204,9 @@ export function describeChange(
     const kind = commonKind(changedShapes.map((change) => change.kind))
     return `${kind} ${shapesPhrase(changedShapes.map((change) => change.shape))}`
   }
+  const changedPatterns = after.patterns.filter(
+    (pattern) => !same(patternsBefore.get(pattern.id), pattern)
+  )
+  if (changedPatterns.length > 0) return `Change ${patternsPhrase(changedPatterns)}`
   return 'Change layout'
 }

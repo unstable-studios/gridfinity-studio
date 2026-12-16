@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import { describeChange } from '../describe-change'
-import type { LayoutGroup, LayoutShape, LayoutSnapshot } from '@/layout-engine/types'
+import type { LayoutGroup, LayoutPattern, LayoutShape, LayoutSnapshot } from '@/layout-engine/types'
 
 const style = { fill: '', stroke: '', strokeWidth: 1 }
 
@@ -169,5 +169,71 @@ describe('describeChange', () => {
 
   it('has a name for a step with nothing it can point at', () => {
     expect(describeChange(layout(), layout())).toBe('Change layout')
+  })
+
+  describe('patterns', () => {
+    function row(id: string, sourceId: string, count = 3): LayoutPattern {
+      return {
+        id,
+        sourceId,
+        groupId: null,
+        axes: [
+          {
+            direction: { x: 1, y: 0 },
+            count,
+            spacing: { mode: 'pitch', value: 15, measure: 'center' }
+          }
+        ]
+      }
+    }
+    const withPatterns = (shapes: LayoutShape[], patterns: LayoutPattern[]): LayoutSnapshot => ({
+      ...layout([], shapes),
+      patterns
+    })
+
+    it('names a pattern made of a pocket', () => {
+      expect(
+        describeChange(layout([], [rect('s')]), withPatterns([rect('s')], [row('p', 's')]))
+      ).toBe('Add pattern')
+    })
+
+    it('names a pattern made of a pattern once, not as two', () => {
+      const before = withPatterns([rect('s')], [row('inner', 's')])
+      const after = withPatterns([rect('s')], [row('inner', 's'), row('outer', 'inner')])
+      expect(describeChange(before, after)).toBe('Add pattern')
+    })
+
+    it('names a change to a pattern’s counts or name', () => {
+      const before = withPatterns([rect('s')], [row('p', 's')])
+      expect(describeChange(before, withPatterns([rect('s')], [row('p', 's', 5)]))).toBe(
+        'Change pattern'
+      )
+      expect(
+        describeChange(before, withPatterns([rect('s')], [{ ...row('p', 's'), name: 'Sockets' }]))
+      ).toBe('Change pattern')
+    })
+
+    it('names a pattern deleted with its source, a nested one included', () => {
+      const before = withPatterns(
+        [rect('s'), rect('t')],
+        [row('inner', 's'), row('outer', 'inner')]
+      )
+      expect(describeChange(before, withPatterns([rect('t')], []))).toBe('Delete pattern')
+      // The pattern alone, its source kept.
+      expect(describeChange(before, withPatterns([rect('s'), rect('t')], []))).toBe(
+        'Delete pattern'
+      )
+    })
+
+    it('names the shapes when more than the patterns’ sources are deleted', () => {
+      const before = withPatterns([rect('s'), rect('t')], [row('p', 's')])
+      expect(describeChange(before, withPatterns([], []))).toBe('Delete 2 shapes')
+    })
+
+    it('names a move of a pattern’s source as a move, not a pattern change', () => {
+      const before = withPatterns([rect('s')], [row('p', 's')])
+      const after = withPatterns([rect('s', { x: 40 })], [row('p', 's')])
+      expect(describeChange(before, after)).toBe('Move rectangle')
+    })
   })
 })
