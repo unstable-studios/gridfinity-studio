@@ -16,10 +16,14 @@ import { isBinGroup } from './types'
 const EDGE_TOLERANCE = 1e-6
 
 /**
- * Whether a world-space point is inside a group's AABB, its edges included. Uses the
- * lower-left corner convention, as `findContainingBinGroup` does.
+ * Whether a world-space point is inside a group's AABB, or a box stored the same way, its
+ * edges included. Uses the lower-left corner convention, as `findContainingBinGroup` does.
  */
-export function groupContainsPoint(group: LayoutGroup, worldX: number, worldY: number): boolean {
+export function groupContainsPoint(
+  group: Pick<LayoutGroup, 'x' | 'y' | 'width' | 'height'>,
+  worldX: number,
+  worldY: number
+): boolean {
   return (
     worldX >= group.x - EDGE_TOLERANCE &&
     worldX <= group.x + group.width + EDGE_TOLERANCE &&
@@ -75,6 +79,11 @@ export interface ShapeAABB {
   maxY: number
 }
 
+/** The center of the box around a shape: what decides the bin a shape is in. */
+export function boxCenter(box: ShapeAABB): { x: number; y: number } {
+  return { x: (box.minX + box.maxX) / 2, y: (box.minY + box.maxY) / 2 }
+}
+
 /**
  * Find the best bin for a newly drawn shape, given its AABB.
  *
@@ -94,8 +103,7 @@ export function findBestBinForShape(
   groups: LayoutGroup[],
   shape: ShapeAABB
 ): (LayoutGroup & { metadata: BinMetadata }) | null {
-  const cx = (shape.minX + shape.maxX) / 2
-  const cy = (shape.minY + shape.maxY) / 2
+  const { x: cx, y: cy } = boxCenter(shape)
 
   let bestByOverlap: { bin: LayoutGroup & { metadata: BinMetadata }; area: number } | null = null
   let bestByCentroid: (LayoutGroup & { metadata: BinMetadata }) | null = null

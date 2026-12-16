@@ -1,7 +1,7 @@
 import { useCallback, useEffect } from 'react'
 import { create } from 'zustand'
 import { useLayoutEngine, useEngineState } from '@/layout-engine'
-import { findContainingBinGroup } from '@/layout-engine/containment'
+import { boxCenter, findContainingBinGroup } from '@/layout-engine/containment'
 import { canHoldPockets } from '@/layout-engine/bin-contents'
 import type { LayoutGroup } from '@/layout-engine/types'
 import { storedName } from '@/lib/item-name'
@@ -99,12 +99,8 @@ export function useEditCommands(): EditCommands {
       const landing = new Map<string, LayoutGroup | null>()
       for (const shape of plan.shapes) {
         if (plan.shapeGroup.has(shape.id)) continue
-        const bounds = engine.looseShapeBounds(shape)
-        const bin = findContainingBinGroup(
-          groups,
-          (bounds.minX + bounds.maxX) / 2,
-          (bounds.minY + bounds.maxY) / 2
-        )
+        const center = boxCenter(engine.looseShapeBounds(shape))
+        const bin = findContainingBinGroup(groups, center.x, center.y)
         if (bin && !canHoldPockets(bin)) {
           notifyPocketsRefused(storedName(bin.metadata) ?? 'the bin')
           return
