@@ -1,3 +1,4 @@
+import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { expect, test } from '@playwright/test'
 import type { Locator } from '@playwright/test'
@@ -200,19 +201,43 @@ async function exportedTriangles(format: '3MF' | 'STL'): Promise<number> {
   const path = join(app.dir, `cut-${exportCount}.${format.toLowerCase()}`)
   await app.stubSaveDialog(path)
   await app.exportAs(format)
-  return readWhenComplete(path, async (bytes) => {
-    if (format === 'STL') {
-      // Binary STL: an 80-byte header, the count, then 50 bytes per triangle.
-      const count = bytes.length >= 84 ? bytes.readUInt32LE(80) : -1
-      if (bytes.length !== 84 + count * 50) throw new Error(`STL is ${bytes.length} bytes`)
-      return count
-    }
-    const zip = await JSZip.loadAsync(bytes)
-    const modelFile = Object.keys(zip.files).find((name) => name.endsWith('.model'))
-    if (!modelFile) throw new Error('3MF has no .model part')
-    const model = await zip.file(modelFile)!.async('string')
-    return (model.match(/<triangle /g) ?? []).length
-  })
+  return readWhenComplete(path, (bytes) => countTriangles(format, bytes))
+}
+
+/**
+ * The triangles in an STL export made once the bake has caught up, or -1 when the export
+ * was not written: right after a switch to Preview, Export can go unavailable while the
+ * bin is baked again, and a click then writes nothing.
+ */
+async function triedTriangles(): Promise<number> {
+  exportCount += 1
+  const path = join(app.dir, `cut-${exportCount}.stl`)
+  await app.stubSaveDialog(path)
+  await app.exportAs('STL')
+  try {
+    let count = -1
+    await expect(async () => {
+      count = await countTriangles('STL', await readFile(path))
+    }).toPass({ timeout: 3_000 })
+    return count
+  } catch {
+    return -1
+  }
+}
+
+/** The triangles in an exported file: a binary STL, or the model part of a 3MF. */
+async function countTriangles(format: '3MF' | 'STL', bytes: Buffer): Promise<number> {
+  if (format === 'STL') {
+    // Binary STL: an 80-byte header, the count, then 50 bytes per triangle.
+    const count = bytes.length >= 84 ? bytes.readUInt32LE(80) : -1
+    if (bytes.length !== 84 + count * 50) throw new Error(`STL is ${bytes.length} bytes`)
+    return count
+  }
+  const zip = await JSZip.loadAsync(bytes)
+  const modelFile = Object.keys(zip.files).find((name) => name.endsWith('.model'))
+  if (!modelFile) throw new Error('3MF has no .model part')
+  const model = await zip.file(modelFile)!.async('string')
+  return (model.match(/<triangle /g) ?? []).length
 }
 
 /** Go to Preview and export both formats, once the bin is cut. */
@@ -223,6 +248,8 @@ async function previewAndExport(): Promise<{ stl: number; threeMf: number }> {
 }
 
 test('Preview and both exports cut every copy of a pattern, nested ones included', async () => {
+  // Three bakes, a dozen exports and a reopen.
+  test.slow()
   app = await StudioApp.launch()
   const { page } = app
   const file = join(app.dir, 'cut.gfstudio')
@@ -240,7 +267,8 @@ test('Preview and both exports cut every copy of a pattern, nested ones included
   const toScreen = mappingFromDrawnRect(saved.layoutSnapshot.shapes[0], looseFrom, looseTo)
   const bin = saved.layoutSnapshot.groups[0]
 
-  // A 15 mm pocket at the bin's front left: copies go right and up from it.
+  // A 15 mm pocket at the bin's front left: copies go right and up from it. Copies sent the
+  // wrong way would land outside the bin and cut nothing, so the counts below would not grow.
   await app.selectTool('Rectangle')
   await app.drag(
     toScreen({ x: bin.x + 8, y: bin.y - 23 }),
@@ -258,7 +286,7 @@ test('Preview and both exports cut every copy of a pattern, nested ones included
   await pattern({ x: 3, y: 1 })
   await page.getByRole('radio', { name: 'Preview', exact: true }).click()
   await expect
-    .poll(() => exportedTriangles('STL'), { timeout: 30_000, message: 'the row is cut' })
+    .poll(triedTriangles, { timeout: 45_000, message: 'the row is cut' })
     .toBeGreaterThan(one.stl)
   const row = await previewAndExport()
   expect(row.threeMf, 'the 3MF has the row').toBeGreaterThan(one.threeMf)
@@ -270,7 +298,7 @@ test('Preview and both exports cut every copy of a pattern, nested ones included
   await pattern({ x: 1, y: 2 })
   await page.getByRole('radio', { name: 'Preview', exact: true }).click()
   await expect
-    .poll(() => exportedTriangles('STL'), { timeout: 30_000, message: 'both rows are cut' })
+    .poll(triedTriangles, { timeout: 45_000, message: 'both rows are cut' })
     .toBeGreaterThan(row.stl)
   const grid = await previewAndExport()
   expect(grid.threeMf, 'the 3MF has both rows').toBeGreaterThan(row.threeMf)
@@ -280,6 +308,14 @@ test('Preview and both exports cut every copy of a pattern, nested ones included
   saved = (await app.save(file)) as PatternProject
   expect(saved.layoutSnapshot.patterns).toHaveLength(2)
   expect(saved.layoutSnapshot.shapes.filter((s) => s.groupId === bin.id)).toHaveLength(1)
-
   expect(app.errors, 'no renderer errors').toEqual([])
+
+  // Opened again in a new session, it is cut the same.
+  await app.close()
+  app = await StudioApp.launch()
+  await app.stubOpenDialog(file)
+  await app.page.getByRole('button', { name: 'Open project' }).click()
+  await app.expectBinCount(1)
+  expect(await previewAndExport(), 'the reopened file cuts the same').toEqual(grid)
+  expect(app.errors, 'no renderer errors after reopening').toEqual([])
 })

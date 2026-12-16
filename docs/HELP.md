@@ -71,7 +71,7 @@ Select a pocket and choose **Edit > Pattern…**, or **Pattern…** in the right
 - A pattern whose copies reach outside the bin, or overlap each other, is marked with a warning. It is kept as it is.
 - **Delete** on a pattern removes it together with the pocket it repeats.
 - A pattern holds at most 10,000 copies and nests at most 4 levels deep, and a layout holds at most 50,000 pockets.
-- Preview and the 3MF and STL exports cut every copy as a pocket of its own. A copy that reaches past the bin's wall is cut as a pocket drawn there would be.
+- Preview and the 3MF and STL exports cut every copy, nested patterns included. A copy that reaches past the bin's wall cuts through it, and a copy outside the bin cuts nothing.
 - Bins can't be patterned yet.
 
 ## Preview
