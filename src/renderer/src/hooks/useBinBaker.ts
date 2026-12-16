@@ -1,6 +1,6 @@
 /**
  * Bake loop: watches the LayoutEngine for changes, converts each bin + its
- * child shapes into CSG params, dispatches `bakePockets` to the geometry
+ * child shapes, pattern copies included, into CSG params, dispatches `bakePockets` to the geometry
  * worker, and stores the resulting mesh in `useProject.bakeResults` keyed by
  * bin id. The Preview canvas reads from `bakeResults` and renders.
  *
@@ -26,6 +26,8 @@ import { useGeometryWorker } from './useGeometryWorker'
 import type { BakePocketsResult } from './useGeometryWorker'
 import { BakeQueue } from '@/lib/bake-queue'
 import { buildBinParams } from '@/lib/bin-params'
+import { binPocketShapes } from '@/lib/pattern-pockets'
+import { engineExpandOptions } from '@/lib/pattern-edits'
 import { useProject } from './useProject'
 import { DEFAULT_GRIDFINITY_CONFIG } from '../../../shared/types/project'
 
@@ -52,7 +54,16 @@ export function useBinBaker(enabled: boolean): void {
       bake: (binId) => {
         const bin = engine.getGroup(binId)
         if (!bin || !isBinGroup(bin)) return null
-        const childShapes = engine.getAllShapes().filter((s) => s.groupId === binId)
+        // Every copy of a pocket pattern is cut as a pocket of its own (spec 015).
+        const childShapes = binPocketShapes(
+          binId,
+          {
+            shapes: engine.getAllShapes(),
+            groups: engine.getAllGroups(),
+            patterns: engine.getPatterns()
+          },
+          engineExpandOptions(engine)
+        )
         const config = useProject.getState().project?.gridfinity ?? DEFAULT_GRIDFINITY_CONFIG
         return bakePockets(buildBinParams(bin, childShapes, config))
       },
