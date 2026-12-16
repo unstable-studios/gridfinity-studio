@@ -294,6 +294,17 @@ describe('drawing and dragging patterns', () => {
     expect(engine.getShape('t')).toMatchObject({ x: 0, y: 0, groupId: null })
   })
 
+  it('selects a pattern with a band over a copy, not over the gap between copies', () => {
+    engine.addShape(socket('s', 0))
+    engine.addPattern(pattern('p', 's', 'x'))
+    // The copies are 20 wide and 30 apart: 10 between each.
+    const first = engine.getShapeBounds('s')!
+    const band = (x: number) => ({ x, y: first.minY, width: 6, height: first.maxY - first.minY })
+
+    expect(engine.objectsInRect(band(first.maxX + 2))).toEqual([])
+    expect(engine.objectsInRect(band(first.maxX + 12))).toEqual([{ type: 'pattern', id: 'p' }])
+  })
+
   it('keeps the source loose when the copies start and end over a hollow bin', () => {
     engine.createGroup({ ...bin(), metadata: { ...bin().metadata, hollow: true } })
     // The source is left of the bin; the copies' center, at 320, is over it.

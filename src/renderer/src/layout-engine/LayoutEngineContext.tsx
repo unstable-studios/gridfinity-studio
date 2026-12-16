@@ -109,7 +109,13 @@ export function LayoutEngineProvider({
     })
   }, [engine])
 
-  useEffect(() => engine?.on('pocketLimitRefused', ({ max }) => notifyPocketLimit(max)), [engine])
+  useEffect(
+    () =>
+      engine?.on('pocketLimitRefused', ({ max, moved }) =>
+        notifyPocketLimit(max, moved ? 'moved' : 'added')
+      ),
+    [engine]
+  )
 
   // Push unitHeight changes (rare — only when the user changes Gridfinity
   // preset/config) into the engine so depth-based opacity stays accurate.

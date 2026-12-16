@@ -15,13 +15,16 @@ globalThis.ResizeObserver = class ResizeObserver {
   disconnect(): void {}
 }
 
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { KonvaEngine } from '@/layout-engine/konva-engine'
 import { isBinGroup } from '@/layout-engine/types'
 import { addBin, nextBinName } from '../new-bin'
 import { autoCuts, clipToBox, pieceNames, splitBin } from '../split-bin'
 import { MAX_NAME_LENGTH } from '../item-name'
 import { DEFAULT_NEW_BIN } from '../../../../shared/types/project'
+import { notifyPocketLimit } from '../project-notices'
+
+vi.mock('../project-notices', () => ({ notifyPocketLimit: vi.fn() }))
 
 const U = 42
 const GRID = { baseUnit: U, tolerance: 0.25 }
@@ -234,6 +237,47 @@ describe('splitBin', () => {
       expect(engine.getGroup(id)!.metadata).toMatchObject({ hollow: true, widthUnits: 2 })
       expect(engine.getGroup(id)!.childIds).toEqual([])
     }
+  })
+
+  it('refuses a split that cuts a pocket in two past the pocket limit, and says so', () => {
+    const style = { fill: '#000', stroke: '#000', strokeWidth: 1, rotation: 0, groupId: null }
+    const pocketIn = (id: string, binId: string, width = 10): void => {
+      const bin = engine.getGroup(binId)!
+      engine.addShape({
+        id,
+        type: 'rect',
+        x: bin.x + bin.width / 2,
+        y: bin.y - bin.height / 2,
+        width,
+        height: 10,
+        ...style
+      })
+      engine.addToGroup(id, binId)
+    }
+    /** A pattern of bin `sourceId`, `columns` by `rows` times, far to the right. */
+    const binGrid = (sourceId: string, columns: number, rows: number): void => {
+      const along = (x: number, count: number) => ({
+        direction: { x, y: 1 - x },
+        count,
+        spacing: { mode: 'pitch' as const, value: 3, measure: 'center' as const }
+      })
+      const axes = [along(1, columns), along(0, rows)]
+      expect(engine.addPattern({ id: `p-${sourceId}`, sourceId, groupId: null, axes })).toBe(true)
+    }
+    // 40,000 and 9,999 pockets in two patterned bins, and one across the bin to split: 50,000.
+    const four = addBin(engine, { x: 10, y: 0, widthUnits: 1, depthUnits: 1 }, U, DEFAULT_NEW_BIN)
+    for (const id of ['a', 'b', 'c', 'd']) pocketIn(id, four)
+    binGrid(four, 100, 100)
+    const one = addBin(engine, { x: 12, y: 0, widthUnits: 1, depthUnits: 1 }, U, DEFAULT_NEW_BIN)
+    pocketIn('e', one)
+    binGrid(one, 99, 101)
+    const binId = addBin(engine, { x: 0, y: 0, widthUnits: 4, depthUnits: 2 }, U, DEFAULT_NEW_BIN)
+    pocketIn('across', binId, 40)
+    const before = JSON.stringify(engine.toSnapshot())
+
+    expect(splitBin(engine, binId, { x: [2], y: [] }, U)).toEqual([])
+    expect(JSON.stringify(engine.toSnapshot())).toBe(before)
+    expect(notifyPocketLimit).toHaveBeenCalledWith(50_000, 'split')
   })
 
   it('leaves a bin with no cuts alone', () => {

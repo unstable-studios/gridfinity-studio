@@ -126,9 +126,13 @@ export function notifyJoinDroppedPatterns(count: number): void {
   )
 }
 
-/** Pockets were not added: the layout would hold more than `max`, every copy counted. */
-export function notifyPocketLimit(max: number): void {
-  toast.error('Not added: too many pockets', {
+/**
+ * A change was refused: the layout would hold more than `max` pockets, every copy counted.
+ * `refused` is what was not done: pockets added, pockets moved, or a bin split.
+ */
+export function notifyPocketLimit(max: number, refused: 'added' | 'moved' | 'split'): void {
+  const title = { added: 'Not added', moved: 'Not moved', split: 'Not split' }[refused]
+  toast.error(`${title}: too many pockets`, {
     description: `A layout holds at most ${max.toLocaleString('en-US')} pockets, pattern copies included. Delete pockets or lower a pattern’s counts, then try again.`,
     id: 'pocket-limit'
   })

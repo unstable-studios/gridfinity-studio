@@ -48,7 +48,7 @@ describe('refusesNewPockets', () => {
     )
 
     expect(refusesNewPockets(full, [pocket('new')])).toBe(true)
-    expect(notifyPocketLimit).toHaveBeenCalledWith(50_000)
+    expect(notifyPocketLimit).toHaveBeenCalledWith(50_000, 'added')
   })
 
   it('lets pockets in while the layout has room, saying nothing', () => {

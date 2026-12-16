@@ -59,13 +59,28 @@ export function refusesNewPockets(
 ): boolean {
   if (pockets.length === 0) return false
   const layout = enginePatternLayout(engine)
-  const after = layoutInstanceCount({
+  const after = {
     ...layout,
     shapes: [...layout.shapes, ...pockets],
     groups: [...layout.groups, ...bins]
-  })
-  if (after <= PATTERN_LIMITS.layout) return false
-  notifyPocketLimit(PATTERN_LIMITS.layout)
+  }
+  return refusesPocketCount(engine, after, 'added')
+}
+
+/**
+ * Whether a change that leaves the layout as `after` takes it past its pocket limit, every
+ * pattern copy counted. A change that lowers the count, or leaves it, is never refused. Says
+ * so when it is refused, as `refused`.
+ */
+export function refusesPocketCount(
+  engine: LayoutEngine,
+  after: PatternLayout,
+  refused: 'added' | 'split'
+): boolean {
+  const count = layoutInstanceCount(after)
+  if (count <= PATTERN_LIMITS.layout) return false
+  if (count <= layoutInstanceCount(enginePatternLayout(engine))) return false
+  notifyPocketLimit(PATTERN_LIMITS.layout, refused)
   return true
 }
 
