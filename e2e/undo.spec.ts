@@ -315,10 +315,6 @@ test('canvas keys leave the layout alone while a menu is open', async () => {
     await expect(unsaved, `${key} changed nothing`).toHaveCount(0)
   }
   await page.keyboard.press('ControlOrMeta+a')
-  await expect(row('Rectangle 2'), 'select all left the shapes alone').toHaveAttribute(
-    'aria-pressed',
-    'false'
-  )
   expect(await page.evaluate(() => window.getSelection()?.toString()), 'no page text').toBe('')
 
   // ── The menu keeps its own keys: typeahead, arrows and Escape ───────────────
@@ -328,6 +324,13 @@ test('canvas keys leave the layout alone while a menu is open', async () => {
   await expect(item('Delete')).toBeFocused()
   await page.keyboard.press('Escape')
   await expect(menu).toHaveCount(0)
+  // The sidebar is hidden from the accessibility tree while the menu is open, so the
+  // selection is checked once it closes: select all didn't add the second rectangle.
+  await expect(rectangle).toHaveAttribute('aria-pressed', 'true')
+  await expect(row('Rectangle 2'), 'select all left the shapes alone').toHaveAttribute(
+    'aria-pressed',
+    'false'
+  )
   await expect(unsaved).toHaveCount(0)
   await app.expectShapeCount(2)
   const after = await app.save(join(app.dir, 'menu-keys-after.gfstudio'))
