@@ -247,11 +247,15 @@ export function NumericInput({
   const onKeyDown = useCallback(
     (e: React.KeyboardEvent<HTMLInputElement>) => {
       if (e.key === 'Enter') {
+        // The field's button takes the keyboard at once; without this the same Enter would
+        // press it and start the edit again.
+        e.preventDefault()
         keepFocus.current = true
         commitEdit()
         return
       }
       if (e.key === 'Escape') {
+        e.preventDefault()
         keepFocus.current = true
         setEditing(false)
         return
