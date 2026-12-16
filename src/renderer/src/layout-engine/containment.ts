@@ -75,6 +75,11 @@ export interface ShapeAABB {
   maxY: number
 }
 
+/** The center of the box around a shape: what decides the bin a shape is in. */
+export function boxCenter(box: ShapeAABB): { x: number; y: number } {
+  return { x: (box.minX + box.maxX) / 2, y: (box.minY + box.maxY) / 2 }
+}
+
 /**
  * Find the best bin for a newly drawn shape, given its AABB.
  *
