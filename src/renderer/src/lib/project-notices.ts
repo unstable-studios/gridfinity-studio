@@ -159,3 +159,18 @@ export function notifyArrangeBlocked(): void {
     id: 'arrange-blocked'
   })
 }
+
+/**
+ * Arranging a bin's pockets in rows had no room for some of them, and left them where they
+ * were. `names` are the names shown for them.
+ */
+export function notifyPocketsLeftOut(names: readonly string[], rotationAllowed: boolean): void {
+  const one = names.length === 1
+  const advice = rotationAllowed
+    ? 'Make the bin larger or the pockets smaller.'
+    : 'Allow rotation, or make the bin larger or the pockets smaller.'
+  toast.info(`${namesList(names)} ${one ? 'doesn’t' : 'don’t'} fit in the rows`, {
+    description: `${one ? 'It’s' : 'They’re'} left where ${one ? 'it was' : 'they were'}. ${advice}`,
+    id: 'pockets-left-out'
+  })
+}

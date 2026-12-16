@@ -378,3 +378,76 @@ test('distribute and center the pockets of a selected bin', async () => {
 
   expect(app.errors).toEqual([])
 })
+
+test('arrange a bin’s pockets in rows, leaving one with no room where it is', async () => {
+  app = await StudioApp.launch()
+  const { page } = app
+  const file = join(app.dir, 'pocket-rows.gfstudio')
+  const { bin, looseId, inBin } = await binOnCanvas(file)
+
+  for (const [from, to] of [
+    [inBin(0.1, 0.1), inBin(0.3, 0.25)],
+    [inBin(0.4, 0.5), inBin(0.6, 0.7)],
+    [inBin(0.7, 0.3), inBin(0.85, 0.4)]
+  ]) {
+    await app.selectTool('Rectangle')
+    await app.drag(from, to)
+  }
+  await app.expectShapeCount(4)
+  let saved = await app.save(file)
+  const pocketsOf = (p: SavedProject): SavedShape[] =>
+    p.layoutSnapshot.shapes.filter((s) => s.id !== looseId)
+  const before = pocketsOf(saved)
+
+  await app.selectTool('Select')
+  const binRow = page.getByRole('button', { name: /^Bin 1/ })
+  await binRow.click()
+  const rotation = page.getByRole('checkbox', { name: 'Allow rotation' })
+  await expect(rotation, 'rotation is off until asked for').not.toBeChecked()
+  await page.getByRole('button', { name: 'Arrange in rows', exact: true }).click()
+  saved = await app.save(file)
+  const rows = pocketsOf(saved)
+
+  // One row, in bin-center coordinates: the same middle, and equal gaps between the pockets
+  // and to the margin the stacking lip needs (the tolerance, then 2.85 mm).
+  const margin = saved.gridfinity!.tolerance + 2.85
+  for (const s of rows) {
+    expect(s.y, 'one row').toBeCloseTo(rows[0].y, 3)
+    expect(s.groupId, 'pockets stay in the bin').toBe(bin.id)
+  }
+  const sorted = [...rows].sort((a, b) => a.x - b.x)
+  const edges = [
+    -bin.width / 2 + margin,
+    ...sorted.flatMap((s) => [s.x - s.width! / 2, s.x + s.width! / 2]),
+    bin.width / 2 - margin
+  ]
+  const gaps: number[] = []
+  for (let i = 0; i < edges.length; i += 2) gaps.push(edges[i + 1] - edges[i])
+  for (const gap of gaps) expect(gap, 'equal gaps').toBeCloseTo(gaps[0], 3)
+  expect(Math.abs(rows[0].y), 'the row is in the middle').toBeLessThan(0.001)
+
+  // One undo puts every pocket back.
+  await app.menu('Edit', /^Undo/)
+  saved = await app.save(file)
+  for (const s of pocketsOf(saved)) {
+    const was = before.find((b) => b.id === s.id)!
+    expect([s.x, s.y], 'undo puts it back').toEqual([was.x, was.y])
+  }
+
+  // A pocket nearly as large as the bin has no room once the others need theirs.
+  await app.selectTool('Rectangle')
+  await app.drag(inBin(0.03, 0.03), inBin(0.97, 0.97))
+  await app.expectShapeCount(5)
+  saved = await app.save(file)
+  const big = pocketsOf(saved).find((s) => !before.some((b) => b.id === s.id))!
+  await app.selectTool('Select')
+  await binRow.click()
+  await page.getByRole('button', { name: 'Arrange in rows', exact: true }).click()
+  const bigName = big.metadata?.name ?? 'Rectangle'
+  await expect(page.getByText(`${bigName} doesn’t fit in the rows`)).toBeVisible()
+  saved = await app.save(file)
+  const still = pocketsOf(saved).find((s) => s.id === big.id)!
+  expect([still.x, still.y, still.width], 'left where it was').toEqual([big.x, big.y, big.width])
+
+  expect(app.errors).toEqual([])
+})

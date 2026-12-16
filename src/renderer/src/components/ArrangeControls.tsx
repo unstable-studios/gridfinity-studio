@@ -1,10 +1,13 @@
-import { useId } from 'react'
+import { useId, useState } from 'react'
 import { Button } from '@unstable-studios/ui'
 import type { LayoutEngine } from '@/layout-engine'
 import type { ArrangeTarget } from '@/layout-engine/arrange-target'
 import { arrangeCommands, canRun, runArrangeCommand } from '@/lib/arrange-commands'
 import type { ArrangeCommand } from '@/lib/arrange-commands'
 import { MOD_KEY } from '@/lib/platform'
+import { arrangeBinPockets } from '@/lib/arrange-pockets'
+import { notifyPocketsLeftOut } from '@/lib/project-notices'
+import { Checkbox } from '@/components/ui/checkbox'
 
 /** Align and distribute buttons for the current selection. `target` decides which show. */
 export default function ArrangeControls({
@@ -24,6 +27,12 @@ export default function ArrangeControls({
   const distribute = offered.filter((c) => c.action.type === 'distribute')
   const reasons = [...new Set(offered.flatMap((c) => c.disabledReason ?? []))]
   const reasonId = useId()
+  const [allowRotation, setAllowRotation] = useState(false)
+
+  const packRows = (): void => {
+    const result = arrangeBinPockets(engine, selectedIds[0], allowRotation, tolerance)
+    if (result && result.left.length > 0) notifyPocketsLeftOut(result.left, allowRotation)
+  }
 
   const button = (command: ArrangeCommand): React.JSX.Element => {
     const enabled = canRun(command)
@@ -68,6 +77,20 @@ export default function ArrangeControls({
       )}
       {target.kind === 'binPockets' && !target.canDistribute && (
         <p className="text-[11px] text-zinc-500">Add 2 or more pockets to distribute.</p>
+      )}
+      {target.kind === 'binPockets' && (
+        <div role="group" aria-label="Rows" className="flex items-center gap-2">
+          <Button variant="outline" size="sm" className="flex-1 text-xs" onClick={packRows}>
+            Arrange in rows
+          </Button>
+          <label className="flex select-none items-center gap-1.5 text-[11px] text-zinc-600 dark:text-zinc-300">
+            <Checkbox
+              checked={allowRotation}
+              onCheckedChange={(checked) => setAllowRotation(checked === true)}
+            />
+            Allow rotation
+          </label>
+        </div>
       )}
     </div>
   )
