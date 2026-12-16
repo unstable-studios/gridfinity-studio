@@ -79,6 +79,17 @@ export interface LayoutGroup {
   metadata?: Record<string, unknown>
 }
 
+/**
+ * Where `placeGroups` puts a group: its new lower-left corner, and whether it first turns a
+ * quarter turn clockwise on the canvas.
+ */
+export interface GroupPlacement {
+  id: string
+  x: number
+  y: number
+  turn?: boolean
+}
+
 // ─── Bin Metadata (stored in LayoutGroup.metadata) ──────────────────────────
 
 export interface BinMetadata extends Record<string, unknown> {

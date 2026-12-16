@@ -1,0 +1,204 @@
+/**
+ * @vitest-environment jsdom
+ */
+import 'vitest-canvas-mock'
+
+// jsdom doesn't provide ResizeObserver — stub it
+globalThis.ResizeObserver = class ResizeObserver {
+  // eslint-disable-next-line @typescript-eslint/no-empty-function
+  observe(): void {}
+  // eslint-disable-next-line @typescript-eslint/no-empty-function
+  unobserve(): void {}
+  // eslint-disable-next-line @typescript-eslint/no-empty-function
+  disconnect(): void {}
+}
+
+import { describe, it, expect, beforeEach, afterEach } from 'vitest'
+import type { LayoutEngine } from '../interface'
+import type { EngineEventMap, LayoutShape, LayoutGroup } from '../types'
+import { createLayoutEngine } from '../create-engine'
+
+function makeContainer(): HTMLDivElement {
+  const div = document.createElement('div')
+  Object.defineProperty(div, 'clientWidth', { value: 800, configurable: true })
+  Object.defineProperty(div, 'clientHeight', { value: 600, configurable: true })
+  document.body.appendChild(div)
+  return div
+}
+
+const base = {
+  rotation: 0,
+  fill: '#cccccc',
+  stroke: '#000000',
+  strokeWidth: 1,
+  groupId: null
+}
+
+function rect(id: string, x: number, y: number, width = 20, height = 10): LayoutShape {
+  return { ...base, id, type: 'rect', x, y, width, height }
+}
+
+/** A bin `units` wide and one deep, 42 mm a unit, its lower-left corner at (x, y). */
+function bin(id: string, x: number, y = 100, units = 1): LayoutGroup {
+  return {
+    id,
+    x,
+    y,
+    width: 42 * units,
+    height: 42,
+    rotation: 0,
+    childIds: [],
+    style: { fill: 'transparent', stroke: '#666', strokeWidth: 1 },
+    metadata: { widthUnits: units, depthUnits: 1, heightUnits: 3, hasLip: true }
+  }
+}
+
+const EVENTS: Array<keyof EngineEventMap> = [
+  'groupMoved',
+  'groupResized',
+  'groupChanged',
+  'shapeMoved',
+  'shapeUpdated'
+]
+
+describe('placeGroups', () => {
+  let engine: LayoutEngine
+  let container: HTMLDivElement
+
+  beforeEach(() => {
+    container = makeContainer()
+    engine = createLayoutEngine()
+    engine.mount(container)
+  })
+
+  afterEach(() => {
+    engine.dispose()
+    container.remove()
+  })
+
+  const bounds = (id: string): number[] => {
+    const b = engine.getShapeBounds(id)!
+    return [b.minX, b.minY, b.maxX, b.maxY].map((n) => Math.round(n * 100) / 100)
+  }
+  const corner = (id: string): number[] => {
+    const g = engine.getGroup(id)!
+    return [g.x, g.y, g.width, g.height]
+  }
+
+  /** Every event the call raises, with the snapshot each listener saw. */
+  const recording = (): { seen: string[]; snapshots: Set<string> } => {
+    const seen: string[] = []
+    const snapshots = new Set<string>()
+    for (const event of EVENTS) {
+      engine.on(event, () => {
+        seen.push(event)
+        snapshots.add(JSON.stringify(engine.toSnapshot()))
+      })
+    }
+    return { seen, snapshots }
+  }
+
+  it('swaps two bins, which one move at a time with updateGroup refuses', () => {
+    engine.createGroup(bin('a', 0))
+    engine.createGroup(bin('b', 42))
+    engine.addShape(rect('r', 21, 79))
+    engine.addToGroup('r', 'a')
+    expect(engine.updateGroup('a', { x: 42 }), 'one at a time lands on b').toBe(false)
+
+    const { seen, snapshots } = recording()
+    expect(
+      engine.placeGroups([
+        { id: 'a', x: 42, y: 100 },
+        { id: 'b', x: 0, y: 100 }
+      ])
+    ).toBe(true)
+
+    expect(corner('a')).toEqual([42, 100, 42, 42])
+    expect(corner('b')).toEqual([0, 100, 42, 42])
+    expect(bounds('r'), 'the pocket goes with its bin').toEqual([53, 74, 73, 84])
+    expect(engine.getShape('r')!.groupId).toBe('a')
+    expect(seen.filter((e) => e === 'groupMoved')).toHaveLength(2)
+    // Every listener saw the same, final state: one undo step.
+    expect(snapshots.size).toBe(1)
+    expect([...snapshots][0]).toBe(JSON.stringify(engine.toSnapshot()))
+  })
+
+  it('turns a bin a quarter turn clockwise, with its pockets', () => {
+    // Two units wide: 84 × 42, from (0, 58) to (84, 100). Its center is (42, 79).
+    engine.createGroup(bin('a', 0, 100, 2))
+    // A 20 × 10 pocket to the right of center, 20 mm along.
+    engine.addShape(rect('r', 62, 79))
+    engine.addToGroup('r', 'a')
+
+    const { snapshots } = recording()
+    expect(engine.placeGroups([{ id: 'a', x: 21, y: 121, turn: true }])).toBe(true)
+
+    // 42 × 84 now, about the same center.
+    expect(corner('a')).toEqual([21, 121, 42, 84])
+    const meta = engine.getGroup('a')!.metadata!
+    expect([meta.widthUnits, meta.depthUnits]).toEqual([1, 2])
+    // Clockwise on screen, with Y down: to the right of center goes to below it.
+    expect(bounds('r')).toEqual([37, 89, 47, 109])
+    expect(engine.getShape('r')!.rotation).toBe(90)
+    expect(engine.getShape('r')!.groupId).toBe('a')
+    expect(snapshots.size, 'one undo step').toBe(1)
+  })
+
+  it('keeps a turned bin as it is through a saved snapshot', () => {
+    engine.createGroup(bin('a', 0, 100, 2))
+    engine.addShape(rect('r', 62, 79))
+    engine.addToGroup('r', 'a')
+    engine.placeGroups([{ id: 'a', x: 21, y: 121, turn: true }])
+    const turned = bounds('r')
+
+    engine.loadSnapshot(engine.toSnapshot())
+    expect(bounds('r')).toEqual(turned)
+    expect(corner('a')).toEqual([21, 121, 42, 84])
+  })
+
+  it('moves and turns bins together into places that only fit once all have moved', () => {
+    // a is 2 × 1 at the left, b is 1 × 1 beside it. Turned, a stands where b was.
+    engine.createGroup(bin('a', 0, 100, 2))
+    engine.createGroup(bin('b', 84))
+    expect(
+      engine.placeGroups([
+        { id: 'a', x: 84, y: 142, turn: true },
+        { id: 'b', x: 0, y: 100 }
+      ])
+    ).toBe(true)
+    expect(corner('a')).toEqual([84, 142, 42, 84])
+    expect(corner('b')).toEqual([0, 100, 42, 42])
+  })
+
+  it('changes nothing when any bin would land on another', () => {
+    engine.createGroup(bin('a', 0))
+    engine.createGroup(bin('b', 42))
+    engine.createGroup(bin('c', 200))
+    const before = JSON.stringify(engine.toSnapshot())
+    const rejected: Array<EngineEventMap['collisionRejected']> = []
+    engine.on('collisionRejected', (e) => rejected.push(e))
+    const { seen } = recording()
+
+    expect(
+      engine.placeGroups([
+        { id: 'c', x: 300, y: 100 },
+        { id: 'a', x: 20, y: 100 }
+      ])
+    ).toBe(false)
+    expect(rejected).toEqual([{ id: 'a', reason: 'move' }])
+    expect(seen).toEqual([])
+    expect(JSON.stringify(engine.toSnapshot())).toBe(before)
+  })
+
+  it('records nothing for groups placed where they are', () => {
+    engine.createGroup(bin('a', 0))
+    const { seen } = recording()
+    expect(
+      engine.placeGroups([
+        { id: 'a', x: 0, y: 100 },
+        { id: 'missing', x: 5, y: 5 }
+      ])
+    ).toBe(true)
+    expect(seen).toEqual([])
+  })
+})

@@ -9,7 +9,8 @@ import type {
   ViewportState,
   ViewportInsets,
   EngineEventMap,
-  GroupDecoration
+  GroupDecoration,
+  GroupPlacement
 } from './types'
 import { KonvaGroupRenderer, isBinFurniture } from './konva-group-renderer'
 import { checkGroupCollision, wouldOverlapAnotherGroup } from './collision'
@@ -860,6 +861,75 @@ export class KonvaEngine implements LayoutEngine {
       this.emit('groupChanged', { groupId: id, childIds: [...group.childIds] })
     })
     return true
+  }
+
+  placeGroups(placements: GroupPlacement[]): boolean {
+    if (this.disposed) return false
+    // Each group's bounds once placed, and whether it turns.
+    const placed = new Map<string, { bounds: LayoutGroup; turn: boolean }>()
+    for (const { id, x, y, turn = false } of placements) {
+      const group = this.groupMap.get(id)
+      if (!group || !this.rendererMap.has(id)) continue
+      const width = turn ? group.height : group.width
+      const height = turn ? group.width : group.height
+      if (!turn && x === group.x && y === group.y) continue
+      placed.set(id, { bounds: { ...group, x, y, width, height }, turn })
+    }
+    if (placed.size === 0) return true
+
+    // Every group as it will be, so a group may land where another moved from.
+    const after = this.getAllGroups().map((group) => placed.get(group.id)?.bounds ?? group)
+    for (const [id, { bounds, turn }] of placed) {
+      if (checkGroupCollision(bounds, id, after) === null) continue
+      this.rendererMap.get(id)?.flashCollision()
+      this.emit('collisionRejected', { id, reason: turn ? 'resize' : 'move' })
+      return false
+    }
+
+    this.batch(() => {
+      for (const [id, { bounds, turn }] of placed) {
+        const group = this.groupMap.get(id)!
+        const renderer = this.rendererMap.get(id)!
+        if (turn) this.turnContents(group, renderer)
+        const patch = { x: bounds.x, y: bounds.y, width: bounds.width, height: bounds.height }
+        Object.assign(group, patch)
+        renderer.update(patch, group)
+        this.emit('groupMoved', { id, x: group.x, y: group.y })
+        if (turn) this.emit('groupResized', { id, width: group.width, height: group.height })
+        this.emit('groupChanged', { groupId: id, childIds: [...group.childIds] })
+      }
+      this.transformer?.forceUpdate()
+      this.mainLayer?.batchDraw()
+    })
+    return true
+  }
+
+  /**
+   * Turn a group's shapes a quarter turn clockwise on the canvas about its center, and a
+   * bin's units with them. Shapes are placed relative to the center, which a turn keeps, so
+   * each keeps its place in the group. Callers update the group's size and batch.
+   */
+  private turnContents(group: LayoutGroup, renderer: KonvaGroupRenderer): void {
+    if (isBinGroup(group)) {
+      const { widthUnits, depthUnits } = group.metadata
+      group.metadata = { ...group.metadata, widthUnits: depthUnits, depthUnits: widthUnits }
+    }
+    for (const child of renderer.konvaGroup.getChildren()) {
+      if (isBinFurniture(child)) continue
+      // Y points down, so (x, y) to (−y, x) is clockwise on screen, as is a rotation of +90°.
+      child.position({ x: -child.y(), y: child.x() })
+      child.rotation((child.rotation() + 90) % 360)
+    }
+    for (const id of group.childIds) {
+      const node = this.konvaMap.get(id)
+      const data = this.shapeMap.get(id)
+      if (!node || !data) continue
+      data.x = node.x()
+      data.y = node.y()
+      data.rotation = node.rotation()
+      this.emit('shapeMoved', { id, x: data.x, y: data.y })
+      this.emit('shapeUpdated', { id })
+    }
   }
 
   /**

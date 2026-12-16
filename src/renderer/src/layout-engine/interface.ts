@@ -6,7 +6,8 @@ import type {
   ViewportState,
   ViewportInsets,
   EngineEventMap,
-  GroupDecoration
+  GroupDecoration,
+  GroupPlacement
 } from './types'
 import type { HitResult } from './input-action-handler'
 import type { ShapeAABB } from './containment'
@@ -56,6 +57,15 @@ export interface LayoutEngine {
    * bin their center is in or to none. Any other group only lets go of its own.
    */
   updateGroup(id: string, patch: Partial<LayoutGroup>): boolean
+  /**
+   * Move groups, and turn them a quarter turn, as one change. Each lands with its lower-left
+   * corner at the placement's x and y. A turned group swaps its width and height, a bin its
+   * width and depth units too, and its shapes turn with it about its center, keeping their
+   * place in it. All are checked in their new places together, so a group may move onto
+   * where another moved from. If any would be on top of another group, nothing changes,
+   * `collisionRejected` is emitted for it and the result is false.
+   */
+  placeGroups(placements: GroupPlacement[]): boolean
   removeGroup(id: string): void
   addToGroup(shapeId: string, groupId: string): void
   removeFromGroup(shapeId: string): void
