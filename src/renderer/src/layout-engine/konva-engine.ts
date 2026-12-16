@@ -1695,7 +1695,13 @@ export class KonvaEngine implements LayoutEngine {
 
   private emit<K extends keyof EngineEventMap>(event: K, payload: EngineEventMap[K]): void {
     if (this.batchDepth > 0) {
-      this.batchedEvents.push(() => this.emitter.emit(event, payload))
+      const fire = (): void => {
+        this.emitter.emit(event, payload)
+      }
+      // Ahead of everything else in the change, even in an outer batch: whatever records the
+      // change on its first event knows which groups rotated.
+      if (event === 'groupsRotated') this.batchedEvents.unshift(fire)
+      else this.batchedEvents.push(fire)
     } else {
       this.emitter.emit(event, payload)
     }

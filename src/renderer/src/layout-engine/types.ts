@@ -214,8 +214,8 @@ export type EngineEventMap = {
   groupMoved: { id: string; x: number; y: number }
   groupResized: { id: string; width: number; height: number }
   /**
-   * `placeGroups` rotated these groups a quarter turn. Raised before the events for the
-   * moves and turns themselves, so the undo history can name the step "Rotate".
+   * `placeGroups` rotated these groups a quarter turn. Raised before every other event of
+   * the change, even inside an outer `batch`, so the undo history can name the step "Rotate".
    */
   groupsRotated: { ids: string[] }
   collisionRejected: { id: string; reason: 'move' | 'resize' }

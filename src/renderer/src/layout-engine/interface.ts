@@ -70,7 +70,7 @@ export interface LayoutEngine {
    * `collisionRejected` is emitted for it (`resize` for one that turns, as its size changes)
    * and the result is false. So is it for a position that is not a finite number, and for
    * an id that names no group. `groupsRotated` names the groups that turned, before the
-   * other events of the change.
+   * other events of the change, including those of an outer `batch` it is called in.
    */
   placeGroups(placements: GroupPlacement[]): boolean
   removeGroup(id: string): void

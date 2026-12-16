@@ -60,6 +60,7 @@ function bin(id: string, x: number, y = 100, units = 1): LayoutGroup {
 }
 
 const EVENTS: Array<keyof EngineEventMap> = [
+  'groupsRotated',
   'groupMoved',
   'groupResized',
   'groupChanged',
@@ -136,8 +137,10 @@ describe('placeGroups', () => {
     engine.addShape(rect('r', 62, 79))
     engine.addToGroup('r', 'a')
 
-    const { snapshots } = recording()
+    const { seen, snapshots } = recording()
     expect(engine.placeGroups([{ id: 'a', x: 21, y: 121, turn: true }])).toBe(true)
+    // First, so the history knows the bin rotated before it records the change.
+    expect(seen[0]).toBe('groupsRotated')
 
     // 42 × 84 now, about the same center.
     expect(corner('a')).toEqual([21, 121, 42, 84])
@@ -340,6 +343,21 @@ describe('placeGroups', () => {
       .konvaGroup.findOne('.__binArtwork')!
     // 12 mm above the center goes to 12 mm right of it, turned with the bin.
     expect([artwork.x(), artwork.y(), artwork.rotation()]).toEqual([12, 0, 90])
+    expect(snapshots.size, 'one undo step').toBe(1)
+  })
+
+  it('says which groups rotated first, even inside an outer batch', () => {
+    engine.createGroup(bin('a', 0, 100, 2))
+    engine.createGroup(bin('b', 200))
+    engine.addShape(rect('r', 62, 79))
+    engine.addToGroup('r', 'a')
+    const { seen, snapshots } = recording()
+    engine.batch(() => {
+      engine.updateGroup('b', { x: 300 })
+      engine.placeGroups([{ id: 'a', x: 21, y: 121, turn: true }])
+    })
+    expect(seen[0]).toBe('groupsRotated')
+    expect(seen.filter((e) => e === 'groupsRotated')).toHaveLength(1)
     expect(snapshots.size, 'one undo step').toBe(1)
   })
 })
