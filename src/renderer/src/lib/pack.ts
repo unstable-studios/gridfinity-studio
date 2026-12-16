@@ -203,3 +203,100 @@ export function packSmallest(
   }
   return best ?? pack(items, { ...options, width: Infinity, height: Infinity })
 }
+
+interface Row {
+  items: Array<{ id: string; width: number; height: number; turned: boolean }>
+  /** The items' widths added up. */
+  width: number
+  height: number
+}
+
+/**
+ * Pack `items` into rows with equal gaps, for pockets in a bin. Items go in in the same
+ * order as `pack`, tallest first, each into the first row it fits, or a new row above.
+ * Then the space left is shared out: in each row the gaps between items and at its two ends
+ * are equal, and so are the gaps between rows and at the top and bottom. Each item is
+ * centered in its row's height. `gap` is the least gap between two items or two rows; the
+ * region's edges need none, so when equal gaps would be less than `gap`, the items are `gap`
+ * apart and what is left is shared between the two ends. `obstacles` are not used. Items
+ * that don't fit are listed, in the order given.
+ */
+export function packRows(
+  items: readonly PackItem[],
+  options: Omit<PackOptions, 'obstacles'>
+): PackResult {
+  const gap = options.gap ?? 0
+  const allowRotation = options.allowRotation ?? false
+  const rows: Row[] = []
+  const left = new Set<string>()
+  // A row of these widths, with the least gap between them.
+  const rowFits = (width: number, count: number): boolean =>
+    width + gap * (count - 1) <= options.width + NEAR
+  const rowsFit = (heights: number[]): boolean =>
+    heights.reduce((sum, h) => sum + h, 0) + gap * (heights.length - 1) <= options.height + NEAR
+  /** Where the first of `count` sizes adding up to `used` goes in `size`, and the gap after each. */
+  const spacing = (size: number, used: number, count: number): { start: number; step: number } => {
+    const even = (size - used) / (count + 1)
+    if (even >= gap || count < 2) return { start: even, step: even }
+    return { start: (size - used - gap * (count - 1)) / 2, step: gap }
+  }
+
+  for (const item of packingOrder(items, allowRotation)) {
+    const sizes = [{ width: item.width, height: item.height, turned: false }]
+    if (allowRotation && item.width !== item.height) {
+      sizes.push({ width: item.height, height: item.width, turned: true })
+    }
+    let placed = false
+    for (const size of sizes) {
+      // An existing row, which may grow taller if the rows still fit.
+      const row = rows.find(
+        (r) =>
+          rowFits(r.width + size.width, r.items.length + 1) &&
+          rowsFit(
+            rows.map((other) => (other === r ? Math.max(r.height, size.height) : other.height))
+          )
+      )
+      if (row) {
+        row.items.push({ id: item.id, ...size })
+        row.width += size.width
+        row.height = Math.max(row.height, size.height)
+        placed = true
+        break
+      }
+      if (rowFits(size.width, 1) && rowsFit([...rows.map((r) => r.height), size.height])) {
+        rows.push({ items: [{ id: item.id, ...size }], width: size.width, height: size.height })
+        placed = true
+        break
+      }
+    }
+    if (!placed) left.add(item.id)
+  }
+
+  const placed: Packed[] = []
+  let width = 0
+  let height = 0
+  const ys = spacing(
+    options.height,
+    rows.reduce((sum, r) => sum + r.height, 0),
+    rows.length
+  )
+  let y = ys.start
+  for (const row of rows) {
+    const xs = spacing(options.width, row.width, row.items.length)
+    let x = xs.start
+    for (const it of row.items) {
+      const itemY = y + (row.height - it.height) / 2
+      placed.push({ id: it.id, x, y: itemY, turned: it.turned })
+      width = Math.max(width, x + it.width)
+      height = Math.max(height, itemY + it.height)
+      x += it.width + xs.step
+    }
+    y += row.height + ys.step
+  }
+  return {
+    placed,
+    unplaced: items.filter((item) => left.has(item.id)).map((item) => item.id),
+    width,
+    height
+  }
+}

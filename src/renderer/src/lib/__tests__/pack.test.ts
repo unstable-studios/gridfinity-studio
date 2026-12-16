@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { pack, packSmallest } from '../pack'
+import { pack, packRows, packSmallest } from '../pack'
 import type { PackItem, PackRect, PackResult } from '../pack'
 
 const item = (id: string, width: number, height: number): PackItem => ({ id, width, height })
@@ -111,5 +111,65 @@ describe('packSmallest', () => {
 
   it('packs nothing into nothing', () => {
     expect(packSmallest([], {})).toEqual({ placed: [], unplaced: [], width: 0, height: 0 })
+  })
+})
+
+describe('packRows', () => {
+  it('spaces a row evenly, the ends included', () => {
+    const items = [item('a', 10, 10), item('b', 20, 10)]
+    const result = packRows(items, { width: 60, height: 30, gap: 2 })
+    // 30 mm left over in a row of two: three gaps of 10. The larger goes in first.
+    expect(rects(items, result).get('b')).toEqual({ x: 10, y: 10, width: 20, height: 10 })
+    expect(rects(items, result).get('a')).toEqual({ x: 40, y: 10, width: 10, height: 10 })
+    expect(result.unplaced).toEqual([])
+  })
+
+  it('starts a row above when one is full, with equal gaps between rows', () => {
+    const items = [item('a', 30, 10), item('b', 30, 10), item('c', 30, 10)]
+    const result = packRows(items, { width: 70, height: 40, gap: 2 })
+    const placed = rects(items, result)
+    expect(placed.get('a')!.y).toBe(placed.get('b')!.y)
+    // Two rows of 10 in 40: three gaps of 20/3.
+    expect(placed.get('a')!.y).toBeCloseTo(20 / 3)
+    expect(placed.get('c')!.y).toBeCloseTo(10 + 40 / 3)
+    expect(placed.get('c')!.x).toBe(20)
+  })
+
+  it('needs no gap at the edges: when equal gaps are too small, items keep the least', () => {
+    const items = [item('a', 20, 10), item('b', 20, 10)]
+    // Equal gaps would be 5/3; the two keep 4 between them and share the 1 left at the ends.
+    const result = packRows(items, { width: 45, height: 10, gap: 4 })
+    const xs = result.placed.map((p) => p.x).sort((m, n) => m - n)
+    expect(xs[0]).toBeCloseTo(0.5)
+    expect(xs[1]).toBeCloseTo(24.5)
+    expect(result.placed.map((p) => p.y)).toEqual([0, 0])
+    // One item on its own needs no gap at all.
+    expect(packRows([item('w', 30, 10)], { width: 30, height: 10, gap: 4 }).unplaced).toEqual([])
+  })
+
+  it('centers a short item in its row', () => {
+    const items = [item('tall', 10, 20), item('short', 10, 10)]
+    const result = packRows(items, { width: 40, height: 30, gap: 1 })
+    const placed = rects(items, result)
+    expect(placed.get('tall')!.y).toBe(5)
+    expect(placed.get('short')!.y).toBe(10)
+  })
+
+  it('keeps the least gap between items, and lists what has no room in the order given', () => {
+    const items = [item('a', 20, 10), item('b', 20, 10), item('c', 20, 10)]
+    // Three of 20 and two gaps of 5 take 70, more than 55; a second row needs 25, more than 20.
+    const result = packRows(items, { width: 55, height: 20, gap: 5 })
+    expect(result.placed.map((p) => p.id)).toEqual(['a', 'b'])
+    expect(result.unplaced).toEqual(['c'])
+  })
+
+  it('turns an item only when rotation is allowed and it fits no other way', () => {
+    const items = [item('long', 10, 40)]
+    expect(packRows(items, { width: 50, height: 20, gap: 2 }).unplaced).toEqual(['long'])
+    const turned = packRows(items, { width: 50, height: 20, gap: 2, allowRotation: true })
+    expect(turned.placed).toEqual([{ id: 'long', x: 5, y: 5, turned: true }])
+    expect(
+      packRows([item('a', 10, 5)], { width: 50, height: 20, allowRotation: true }).placed[0].turned
+    ).toBe(false)
   })
 })

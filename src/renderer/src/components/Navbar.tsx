@@ -25,6 +25,7 @@ import { useProject } from '@/hooks/useProject'
 import { useProjectName } from '@/hooks/useProjectName'
 import { useEditShortcuts } from '@/hooks/useEditCommands'
 import { useArrangeShortcuts } from '@/hooks/useArrangeShortcuts'
+import { usePocketRows } from '@/hooks/usePocketRows'
 import { canRun } from '@/lib/arrange-commands'
 import { JOIN_KEY, useJoinCommand, useJoinShortcut } from '@/hooks/useJoinBins'
 import { useCloseGuard } from '@/hooks/useCloseGuard'
@@ -148,6 +149,7 @@ function AppMenubar({
   const { mode } = useAppMode()
   const edit = useEditShortcuts()
   const arrange = useArrangeShortcuts()
+  const pocketRows = usePocketRows()
   const joinCommand = useJoinCommand()
   useJoinShortcut()
   useCloseGuard()
@@ -310,6 +312,10 @@ function AppMenubar({
                 </MenubarItem>
               </Fragment>
             ))}
+            <MenubarSeparator />
+            <MenubarItem disabled={!pocketRows.canArrange} onSelect={pocketRows.arrange}>
+              Arrange pockets in rows
+            </MenubarItem>
             <MenubarSeparator />
             <MenubarItem disabled={!joinCommand.canJoin} onSelect={() => joinCommand.join()}>
               Join bins
