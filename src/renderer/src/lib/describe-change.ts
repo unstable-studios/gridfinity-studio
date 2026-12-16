@@ -59,6 +59,28 @@ function isSplit(removedBins: LayoutGroup[], addedBins: LayoutGroup[]): boolean 
   )
 }
 
+/** Two or more bins gone and one in their place that covers them all: the bins were joined. */
+function isJoin(removedBins: LayoutGroup[], addedBins: LayoutGroup[]): boolean {
+  if (removedBins.length < 2 || addedBins.length !== 1) return false
+  const [joined] = addedBins
+  const near = 1e-6
+  return removedBins.every(
+    (bin) =>
+      bin.x >= joined.x - near &&
+      bin.x + bin.width <= joined.x + joined.width + near &&
+      bin.y <= joined.y + near &&
+      bin.y - bin.height >= joined.y - joined.height - near
+  )
+}
+
+/** "Bin 1 and Bin 2" for two bins, "3 bins" for more. */
+function joinedPhrase(bins: LayoutGroup[]): string {
+  const named = bins.every((bin) => storedName(bin.metadata) !== undefined)
+  return bins.length === 2 && named
+    ? `${binName(bins[0])} and ${binName(bins[1])}`
+    : binsPhrase(bins)
+}
+
 type Kind = 'Rename' | 'Resize' | 'Rotate' | 'Move' | 'Change'
 
 /** The most telling thing that changed about a bin. */
@@ -107,6 +129,7 @@ export function describeChange(before: LayoutSnapshot, after: LayoutSnapshot): s
   const added = addedBins.length + addedShapes.length
   const removed = removedBins.length + removedShapes.length
   if (isSplit(removedBins, addedBins)) return `Split ${binName(removedBins[0])}`
+  if (isJoin(removedBins, addedBins)) return `Join ${joinedPhrase(removedBins)}`
   if (added > 0 && removed > 0) return 'Replace items'
   if (added > 0) return `Add ${itemsPhrase(addedBins, addedShapes)}`
   if (removed > 0) return `Delete ${itemsPhrase(removedBins, removedShapes)}`

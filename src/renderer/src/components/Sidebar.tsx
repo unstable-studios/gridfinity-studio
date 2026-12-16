@@ -187,6 +187,7 @@ function LayoutSidebar(): React.JSX.Element {
                   <button
                     key={group.id}
                     type="button"
+                    data-bin-row={group.id}
                     aria-pressed={isSelected}
                     className={listRowClass(isSelected)}
                     onClick={(e) => handleRowClick(group.id, e)}

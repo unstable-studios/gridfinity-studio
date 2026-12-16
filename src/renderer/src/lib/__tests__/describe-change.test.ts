@@ -80,6 +80,19 @@ describe('describeChange', () => {
     expect(describeChange(whole, elsewhere)).toBe('Replace items')
   })
 
+  it('names bins joined into one that covers them', () => {
+    const apart = layout([bin('a', {}, 'Bin 1'), bin('b', { x: 84 }, 'Bin 2')], [rect('s')])
+    const joined = layout([bin('c', { width: 126 }, 'Bin 1')], [rect('s')])
+    expect(describeChange(apart, joined)).toBe('Join Bin 1 and Bin 2')
+    const three = layout([bin('a'), bin('b', { x: 42 }), bin('d', { x: 84 })])
+    expect(describeChange(three, layout([bin('c', { width: 126 })]))).toBe('Join 3 bins')
+    // Two with no name are counted, not "bin and bin".
+    const unnamed = layout([bin('a'), bin('b', { x: 84 })])
+    expect(describeChange(unnamed, layout([bin('c', { width: 126 })]))).toBe('Join 2 bins')
+    // One bin that doesn't cover the ones removed is a replacement.
+    expect(describeChange(apart, layout([bin('c', { x: 500 })]))).toBe('Replace items')
+  })
+
   it('tells a move, a resize and a rename of a bin apart', () => {
     const before = layout([bin('a', {}, 'Bin 1')])
     expect(describeChange(before, layout([bin('a', { x: 42 }, 'Bin 1')]))).toBe('Move Bin 1')

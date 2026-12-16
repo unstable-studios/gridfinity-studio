@@ -6,7 +6,7 @@ import type { ArrangeCommand } from '@/lib/arrange-commands'
 import { DEFAULT_GRIDFINITY_CONFIG } from '../../../shared/types/project'
 import { useAppMode } from './useAppMode'
 import { useProject } from './useProject'
-import { isTyping } from './useEditCommands'
+import { reachesCanvas } from '@/lib/canvas-keys'
 
 /**
  * The align and distribute commands for the current selection, as the Arrange menu lists
@@ -40,9 +40,7 @@ export function useArrangeShortcuts(): {
   useEffect(() => {
     if (!designing) return
     const onKey = (e: KeyboardEvent): void => {
-      if (isTyping(e.target)) return
-      // With a dialog open, the canvas behind it is out of reach.
-      if (document.querySelector('[role="dialog"]')) return
+      if (!reachesCanvas(e)) return
       const selected = engine.getSelectedIds()
       const command = commandForKey(arrangeCommands(arrangeTarget(engine, selected, tolerance)), e)
       if (!command) return

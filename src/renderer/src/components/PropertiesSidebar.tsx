@@ -35,6 +35,8 @@ import { referenceOffset, shownPositionLimits } from '@/layout-engine/position-f
 import type { PositionFrame } from '@/layout-engine/position-frame'
 import { usePositionFrame } from '@/hooks/usePositionFrame'
 import { usePrintBed } from '@/hooks/usePrintBed'
+import { JOIN_KEY, focusBinRow, useJoinCommand } from '@/hooks/useJoinBins'
+import { MOD_KEY } from '@/lib/platform'
 import { useProject } from '@/hooks/useProject'
 import { useAppMode } from '@/hooks/useAppMode'
 import {
@@ -223,6 +225,7 @@ function Properties({
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [engine, selectedIds, bins, shapes, gridfinity.tolerance]
   )
+  const joinCommand = useJoinCommand()
 
   return (
     <div className="space-y-4">
@@ -247,6 +250,21 @@ function Properties({
           )}
         </div>
       </SidebarSection>
+
+      {joinCommand.canJoin && (
+        <SidebarSection title="Join">
+          <Button
+            size="sm"
+            variant="outline"
+            className="w-full text-xs"
+            title={`Join bins (${MOD_KEY}+${JOIN_KEY.label})`}
+            // The button goes with the selection, so the joined bin's row takes the keyboard.
+            onClick={() => joinCommand.join(focusBinRow)}
+          >
+            Join bins
+          </Button>
+        </SidebarSection>
+      )}
 
       {arrange && (
         <SidebarSection title="Arrange">
