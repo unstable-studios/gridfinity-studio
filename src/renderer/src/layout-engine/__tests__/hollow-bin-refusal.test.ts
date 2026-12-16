@@ -101,7 +101,7 @@ describe('a hollow bin', () => {
 
     expect(snapshot()).toBe(before)
     expect(engine.getShape('a')!.groupId).toBe('solid')
-    expect(refused).toEqual([{ groupId: 'hollow', shapeIds: ['a'] }])
+    expect(refused).toEqual([{ groupId: 'hollow', shapeIds: ['a'], moved: true }])
   })
 
   it('refuses a selection dropped in it, putting the whole selection back', () => {
@@ -115,7 +115,7 @@ describe('a hollow bin', () => {
 
     expect(snapshot()).toBe(before)
     expect(engine.getShape('b')!.groupId).toBeNull()
-    expect(refused).toEqual([{ groupId: 'hollow', shapeIds: ['b'] }])
+    expect(refused).toEqual([{ groupId: 'hollow', shapeIds: ['b'], moved: true }])
   })
 
   it('refuses a move into it, which moves nothing', () => {
@@ -129,7 +129,7 @@ describe('a hollow bin', () => {
     ])
 
     expect(snapshot()).toBe(before)
-    expect(refused).toEqual([{ groupId: 'hollow', shapeIds: ['b'] }])
+    expect(refused).toEqual([{ groupId: 'hollow', shapeIds: ['b'], moved: true }])
   })
 
   it('refuses a pocket added to it', () => {
@@ -138,7 +138,7 @@ describe('a hollow bin', () => {
 
     expect(engine.getShape('a')!.groupId).toBeNull()
     expect(engine.getGroup('hollow')!.childIds).toEqual([])
-    expect(refused).toEqual([{ groupId: 'hollow', shapeIds: ['a'] }])
+    expect(refused).toEqual([{ groupId: 'hollow', shapeIds: ['a'], moved: false }])
   })
 
   it('leaves out a loose shape it is resized over', () => {
@@ -149,7 +149,7 @@ describe('a hollow bin', () => {
 
     expect(engine.getGroup('hollow')!.width).toBe(168)
     expect(engine.getShape('loose')!.groupId).toBeNull()
-    expect(refused).toEqual([{ groupId: 'hollow', shapeIds: ['loose'] }])
+    expect(refused).toEqual([{ groupId: 'hollow', shapeIds: ['loose'], moved: false }])
   })
 
   it('refuses a pocket turned or resized so its center is in it, putting it back', () => {
@@ -166,7 +166,7 @@ describe('a hollow bin', () => {
 
     expect(snapshot()).toBe(before)
     expect(node('a').scaleX()).toBe(1)
-    expect(refused).toEqual([{ groupId: 'hollow', shapeIds: ['a'] }])
+    expect(refused).toEqual([{ groupId: 'hollow', shapeIds: ['a'], moved: true }])
   })
 
   it('lets a loose shape already over it move, which adds nothing to it', () => {
@@ -193,6 +193,35 @@ describe('a hollow bin', () => {
     node('a').x(node('a').x() - 200)
     node('a').fire('dragmove')
     expect(highlighted()).toBe('solid')
+  })
+
+  it('is made solid when created with pockets, keeping them', () => {
+    engine.addShape(makeRect('a', 420))
+    engine.createGroup({ ...makeBin('given', 400, true), childIds: ['a'] })
+
+    expect(engine.getGroup('given')!.metadata).toMatchObject({ hollow: false })
+    expect(engine.getShape('a')!.groupId).toBe('given')
+  })
+
+  it('refuses to be made hollow while it has pockets', () => {
+    engine.addShape(makeRect('a', 20))
+    engine.addToGroup('a', 'solid')
+    const solid = engine.getGroup('solid')!
+    const before = snapshot()
+
+    const changed = engine.updateGroup('solid', { metadata: { ...solid.metadata, hollow: true } })
+
+    expect(changed).toBe(false)
+    expect(snapshot()).toBe(before)
+  })
+
+  it('refuses to be given pockets while hollow', () => {
+    engine.addShape(makeRect('a', 220))
+    const before = snapshot()
+
+    expect(engine.updateGroup('hollow', { childIds: ['a'] })).toBe(false)
+    expect(snapshot()).toBe(before)
+    expect(engine.getGroup('hollow')!.childIds).toEqual([])
   })
 
   it('takes pockets once it is solid again', () => {
