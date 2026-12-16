@@ -118,7 +118,11 @@ test('the properties of the selection open beside the canvas, for one item or se
   await expect(shapeFields).toHaveAccessibleDescription(SHAPES_ONLY)
   await expect(properties.getByText(BINS_ONLY)).toBeVisible()
   await expect(properties.getByText(SHAPES_ONLY)).toBeVisible()
-  await expect(binFields.getByRole('switch'), 'the lip is a bin field').toBeDisabled()
+  await expect(
+    binFields.getByRole('switch', { name: 'Stacking lip' }),
+    'a bin field'
+  ).toBeDisabled()
+  await expect(binFields.getByRole('switch', { name: 'Hollow' }), 'a bin field').toBeDisabled()
   await expect(binH.getByRole('button'), 'height is a bin field').toBeDisabled()
   await expect(field('X').getByRole('button'), 'X is a shape field').toBeDisabled()
   await expect(shapeFields.getByRole('switch', { name: 'Auto' })).toBeDisabled()
