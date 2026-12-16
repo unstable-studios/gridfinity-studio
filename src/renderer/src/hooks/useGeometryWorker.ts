@@ -17,6 +17,7 @@ interface PendingRequest {
 
 export interface UseGeometryWorkerResult {
   ready: boolean
+  /** Bakes a bin. The pockets' vertex arrays move to the worker: `binParams` is spent. */
   bakePockets: (binParams: CSGBinParams) => Promise<BakePocketsResult>
 }
 
@@ -95,7 +96,10 @@ export function useGeometryWorker(): UseGeometryWorkerResult {
         id,
         binParams
       }
-      worker.postMessage(message)
+      // Moved to the worker, not copied: a pattern can add thousands of pockets. The params are
+      // built for this bake alone, and no one reads them after.
+      const buffers = new Set(binParams.pockets.map((pocket) => pocket.vertices.buffer))
+      worker.postMessage(message, { transfer: [...buffers] })
     })
   }, [])
 
