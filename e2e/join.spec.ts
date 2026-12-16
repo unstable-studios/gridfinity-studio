@@ -1,6 +1,7 @@
 import { join } from 'node:path'
 import { expect, test } from '@playwright/test'
-import { StudioApp } from './app'
+import { StudioApp, mappingFromDrawnRect } from './app'
+import type { Point, SavedProject } from './app'
 
 let app: StudioApp
 
@@ -27,10 +28,21 @@ test('join bins that differ, choosing what to keep', async () => {
   app = await StudioApp.launch()
   const { page } = app
   const file = join(app.dir, 'join.gfstudio')
+  // A bin's row is its name, then its size.
   const row = (name: string): ReturnType<typeof page.getByRole> =>
-    page.locator('aside').getByRole('button', { name: new RegExp(`^${name}\\b`) })
-  const bins = async (): Promise<SavedBin[]> =>
-    (await app.save(file)).layoutSnapshot.groups as unknown as SavedBin[]
+    page.locator('aside').getByRole('button', { name: new RegExp(`^${name}\\d+×\\d+`) })
+  let project: SavedProject
+  const bins = async (): Promise<SavedBin[]> => {
+    project = await app.save(file)
+    return project.layoutSnapshot.groups as unknown as SavedBin[]
+  }
+  const center = (bin: SavedBin): Point => ({ x: bin.x + bin.width / 2, y: bin.y - bin.height / 2 })
+  /** Where the only pocket is on the canvas, and its bin. A pocket is saved from its bin's center. */
+  const pocket = (saved: SavedBin[]): Point & { groupId: string | null } => {
+    const shape = project.layoutSnapshot.shapes[0]
+    const bin = saved.find((b) => b.id === shape.groupId)!
+    return { x: center(bin).x + shape.x, y: center(bin).y + shape.y, groupId: shape.groupId }
+  }
   const dialog = page.getByRole('dialog', { name: 'Join 2 bins' })
 
   // Three 1×1 bins in a row, a square apart.
@@ -51,6 +63,32 @@ test('join bins that differ, choosing what to keep', async () => {
   await row('Screws').click({ button: 'right' })
   await page.getByRole('menuitem', { name: 'Size' }).hover()
   await page.getByRole('menuitem', { name: 'Taller' }).click()
+
+  // A pocket in Screws. A rectangle drawn first, and deleted, says where the canvas is.
+  const from = { x: 820, y: 180 }
+  const to = { x: 880, y: 230 }
+  await app.selectTool('Rectangle')
+  await app.drag(from, to)
+  await app.expectShapeCount(1)
+  let saved = await bins()
+  const drawn = project!.layoutSnapshot.shapes[0]
+  const toScreen = mappingFromDrawnRect(
+    drawn.groupId ? { ...drawn, ...pocket(saved), groupId: null } : drawn,
+    from,
+    to
+  )
+  await page.keyboard.press('Delete')
+  await app.expectShapeCount(0)
+  const middle = center(second)
+  await app.selectTool('Rectangle')
+  await app.drag(
+    toScreen({ x: middle.x - 8, y: middle.y - 6 }),
+    toScreen({ x: middle.x + 8, y: middle.y + 6 })
+  )
+  await app.expectShapeCount(1)
+  saved = await bins()
+  const before = pocket(saved)
+  expect(before.groupId, 'the pocket is in Screws').toBe(second.id)
 
   // The outer two have Screws between them: it is in the way, and nothing changes.
   await row('Bin 1').click()
@@ -83,23 +121,29 @@ test('join bins that differ, choosing what to keep', async () => {
   await page.getByRole('menuitem', { name: 'Join bins' }).click()
   await expect(dialog).toBeVisible()
   await name.getByRole('radio', { name: 'Screws', exact: true }).check()
+  await lip.getByRole('radio', { name: /^Off/ }).check()
   await dialog.getByRole('button', { name: 'Join', exact: true }).click()
   await expect(dialog).toHaveCount(0)
   await app.expectBinCount(2)
 
   // The saved file has one bin over both and the gap between them, as tall as Screws was.
-  let saved = await bins()
+  saved = await bins()
   const joined = saved.find((bin) => bin.metadata.name === 'Screws')!
   expect(joined.x).toBeCloseTo(first.x, 3)
   expect(joined.y).toBeCloseTo(first.y, 3)
   expect(joined.width).toBeCloseTo(second.x + second.width - first.x, 3)
   expect(joined.metadata).toMatchObject({
     name: 'Screws',
-    hasLip: true,
+    hasLip: false,
     widthUnits: 3,
     depthUnits: 1,
     heightUnits: first.metadata.heightUnits + 1
   })
+  // The pocket is in the joined bin, where it was on the canvas.
+  const after = pocket(saved)
+  expect(after.groupId).toBe(joined.id)
+  expect(after.x).toBeCloseTo(before.x, 3)
+  expect(after.y).toBeCloseTo(before.y, 3)
   expect(saved.find((bin) => bin.id !== joined.id)!.x).toBeCloseTo(third.x, 3)
 
   // One step, named for the bins, and Undo puts both back as they were.
@@ -124,6 +168,12 @@ test('join bins that differ, choosing what to keep', async () => {
   await app.expectBinCount(2)
   // The button went with the selection: the joined bin's row has the keyboard.
   await expect(row('Screws')).toBeFocused()
+  saved = await bins()
+  const right = saved.find((bin) => bin.metadata.name === 'Screws')!
+  expect(right.x).toBeCloseTo(second.x, 3)
+  expect(right.metadata).toMatchObject({ hasLip: false, widthUnits: 3 })
+  expect(pocket(saved)).toMatchObject({ groupId: right.id })
+  expect(pocket(saved).x).toBeCloseTo(before.x, 3)
 
   expect(app.errors, 'no renderer errors').toEqual([])
 })
