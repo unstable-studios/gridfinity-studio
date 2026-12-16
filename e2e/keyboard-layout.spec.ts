@@ -25,7 +25,8 @@ test('the app can read the keyboard layout from the Keyboard Map API', async () 
       return { api: true, error: String(error) }
     }
   })
-  console.log('Keyboard Map API:', JSON.stringify(read))
   expect(read.api, 'navigator.keyboard.getLayoutMap is there').toBe(true)
+  expect(read.error, 'the layout is read').toBeUndefined()
+  expect(read.keys, 'what each key types').toBeGreaterThan(0)
   expect(app.errors, 'no renderer errors').toEqual([])
 })
