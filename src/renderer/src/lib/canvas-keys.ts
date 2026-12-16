@@ -27,3 +27,18 @@ export function layoutKey(e: Pick<KeyboardEvent, 'key' | 'code'>): string {
   }
   return key
 }
+
+/** A key press, as the shortcut checks read it. */
+export type KeyPress = Pick<
+  KeyboardEvent,
+  'key' | 'code' | 'metaKey' | 'ctrlKey' | 'shiftKey' | 'altKey'
+>
+
+/**
+ * The key pressed with the platform's command key alone, without Shift or Alt, as the layout
+ * names it (see `layoutKey`). Null for any other press.
+ */
+export function commandKey(e: KeyPress): string | null {
+  if (!(e.metaKey || e.ctrlKey) || e.shiftKey || e.altKey) return null
+  return layoutKey(e)
+}

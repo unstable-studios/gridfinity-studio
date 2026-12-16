@@ -193,3 +193,73 @@ test('join bins that differ, choosing what to keep', async () => {
 
   expect(app.errors, 'no renderer errors').toEqual([])
 })
+
+test('hollow bins join into a hollow bin, and a loose shape between them stays loose', async () => {
+  app = await StudioApp.launch()
+  const { page } = app
+  const file = join(app.dir, 'join-hollow.gfstudio')
+  const row = (name: string): ReturnType<typeof page.getByRole> =>
+    page.locator('aside').getByRole('button', { name: new RegExp(`^${name}\\d+×\\d+`) })
+  let project: SavedProject
+  const bins = async (): Promise<SavedBin[]> => {
+    project = await app.save(file)
+    return project.layoutSnapshot.groups as unknown as SavedBin[]
+  }
+  const center = (bin: SavedBin): Point => ({ x: bin.x + bin.width / 2, y: bin.y - bin.height / 2 })
+
+  // Two 1×1 bins, a square apart.
+  await page.getByRole('button', { name: 'New project' }).click()
+  for (let i = 0; i < 2; i++) {
+    await page.getByRole('button', { name: '1×1', exact: true }).first().click()
+  }
+  await app.expectBinCount(2)
+  const [first, second] = [...(await bins())].sort((a, b) => a.x - b.x)
+
+  // A loose shape in the gap. A rectangle drawn first, and deleted, says where the canvas is.
+  const from = { x: 820, y: 180 }
+  const to = { x: 880, y: 230 }
+  await app.selectTool('Rectangle')
+  await app.drag(from, to)
+  await app.expectShapeCount(1)
+  let saved = await bins()
+  const drawn = project!.layoutSnapshot.shapes[0]
+  const owner = saved.find((bin) => bin.id === drawn.groupId)
+  const toScreen = mappingFromDrawnRect(
+    owner
+      ? { ...drawn, x: center(owner).x + drawn.x, y: center(owner).y + drawn.y, groupId: null }
+      : drawn,
+    from,
+    to
+  )
+  await page.keyboard.press('Delete')
+  await app.expectShapeCount(0)
+  const gap = { x: (first.x + first.width + second.x) / 2, y: center(first).y }
+  await app.selectTool('Rectangle')
+  await app.drag(toScreen({ x: gap.x - 8, y: gap.y - 6 }), toScreen({ x: gap.x + 8, y: gap.y + 6 }))
+  await app.expectShapeCount(1)
+  saved = await bins()
+  expect(project!.layoutSnapshot.shapes[0].groupId, 'loose, between the bins').toBeNull()
+
+  // Both are made hollow.
+  const hollow = page.locator('aside').getByRole('switch', { name: 'Hollow' })
+  for (const name of ['Bin 1', 'Bin 2']) {
+    await row(name).click()
+    await hollow.click()
+    await expect(hollow).toBeChecked()
+  }
+
+  // They differ in nothing but place, so they join without a prompt.
+  await row('Bin 1').click()
+  await row('Bin 2').click({ modifiers: ['ControlOrMeta'] })
+  await page.keyboard.press('ControlOrMeta+J')
+  await app.expectBinCount(1)
+  await expect(page.getByText('Not added: the bin is hollow')).toBeVisible()
+
+  saved = await bins()
+  expect(saved).toHaveLength(1)
+  expect(saved[0].metadata.hollow).toBe(true)
+  expect(project!.layoutSnapshot.shapes).toHaveLength(1)
+  expect(project!.layoutSnapshot.shapes[0].groupId).toBeNull()
+
+  expect(app.errors, 'no renderer errors').toEqual([])
+})

@@ -14,7 +14,8 @@ import {
   type PastePlan
 } from '@/lib/clipboard'
 import { removeItems } from '@/lib/remove-items'
-import { reachesCanvas } from '@/lib/canvas-keys'
+import { commandKey, reachesCanvas } from '@/lib/canvas-keys'
+import type { KeyPress } from '@/lib/canvas-keys'
 import { useAppMode } from './useAppMode'
 import { useProject } from './useProject'
 
@@ -229,6 +230,20 @@ export function useEditCommands(): EditCommands {
  * The edit commands, plus their keyboard shortcuts. Mount this once: two would run every
  * shortcut twice.
  */
+type EditCommand = 'copy' | 'cut' | 'paste' | 'selectAll'
+
+/** The edit shortcuts, by the letter the keyboard layout types. */
+const EDIT_KEYS: Record<string, EditCommand> = { c: 'copy', x: 'cut', v: 'paste', a: 'selectAll' }
+
+/**
+ * The edit command a key press asks for: the platform's command key and a letter, matched by
+ * the letter the layout types, as Join and the arrange shortcuts are.
+ */
+export function editCommandForKey(e: KeyPress): EditCommand | undefined {
+  const key = commandKey(e)
+  return key !== null && Object.hasOwn(EDIT_KEYS, key) ? EDIT_KEYS[key] : undefined
+}
+
 export function useEditShortcuts(): EditCommands {
   const commands = useEditCommands()
   const engine = useLayoutEngine()
@@ -249,17 +264,17 @@ export function useEditShortcuts(): EditCommands {
   useEffect(() => {
     if (!designing) return
     const onKey = (e: KeyboardEvent): void => {
-      if (!(e.metaKey || e.ctrlKey) || e.shiftKey || e.altKey) return
-      if (!reachesCanvas(e)) return
+      const name = editCommandForKey(e)
+      if (!name || !reachesCanvas(e)) return
       // Text selected on the page is what the person means to copy.
-      if (e.code === 'KeyC' && !window.getSelection()?.isCollapsed) return
-      const commands: Record<string, [enabled: boolean, run: () => void]> = {
-        KeyC: [engine.getSelectedIds().length > 0, copy],
-        KeyX: [engine.getSelectedIds().length > 0, cut],
-        KeyV: [useClipboard.getState().content !== null, paste],
-        KeyA: [true, selectAll]
+      if (name === 'copy' && !window.getSelection()?.isCollapsed) return
+      const commands: Record<EditCommand, [enabled: boolean, run: () => void]> = {
+        copy: [engine.getSelectedIds().length > 0, copy],
+        cut: [engine.getSelectedIds().length > 0, cut],
+        paste: [useClipboard.getState().content !== null, paste],
+        selectAll: [true, selectAll]
       }
-      const command = commands[e.code]
+      const command = commands[name]
       // With nothing to act on, the key keeps its usual meaning, such as copying selected text.
       if (!command || !command[0]) return
       e.preventDefault()
