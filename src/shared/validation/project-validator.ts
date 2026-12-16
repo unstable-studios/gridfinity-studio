@@ -1,7 +1,7 @@
 import type { LayoutPatternData, LayoutSnapshotData, ProjectData } from '../types/project'
 import {
   livePatterns,
-  patternChains,
+  settledChains,
   patternLimitBreaches,
   type PatternLimitBreach
 } from '../patterns'
@@ -10,6 +10,8 @@ export interface ValidationError {
   field: string
   message: string
   value?: unknown
+  /** Set when the file is sound but holds more than a pattern limit allows. */
+  overLimit?: true
 }
 
 export interface ValidationResult {
@@ -374,13 +376,12 @@ function validateLayout(layout: unknown, all: ValidationError[]): void {
 
   // The limits are counted over the whole layout, so only once every part of it can be read.
   if (errors.length === 0 && shapes && groups && patterns) {
+    const position = new Map((patterns as LayoutPatternData[]).map(({ id }, i) => [id, i]))
     for (const breach of patternLimitBreaches(layout as unknown as LayoutSnapshotData)) {
-      const at =
-        breach.limit === 'layout'
-          ? -1
-          : (patterns as LayoutPatternData[]).findIndex(({ id }) => id === breach.patternId)
+      const at = breach.limit === 'layout' ? -1 : (position.get(breach.patternId) ?? -1)
       const field = at < 0 ? 'patterns' : `patterns[${at}]`
       add(field, LIMIT_MESSAGES[breach.limit](breach.value, breach.max), breach.value)
+      errors[errors.length - 1].overLimit = true
     }
   }
 
@@ -389,11 +390,14 @@ function validateLayout(layout: unknown, all: ValidationError[]): void {
   if (extra > 0) all.push({ field: 'layoutSnapshot', message: `and ${extra} more problems` })
 }
 
+/** A count as people read it: 50,000. */
+const count = (value: number): string => value.toLocaleString('en-US')
+
 const LIMIT_MESSAGES: Record<PatternLimitBreach['limit'], (value: number, max: number) => string> =
   {
-    depth: (value, max) => `A pattern is nested ${value} deep. The most is ${max}.`,
-    instances: (value, max) => `A pattern holds ${value} copies. The most is ${max}.`,
-    layout: (value, max) => `The layout holds ${value} pockets. The most is ${max}.`
+    depth: (value, max) => `A pattern is nested ${count(value)} deep. The most is ${count(max)}.`,
+    instances: (value, max) => `A pattern holds ${count(value)} copies. The most is ${count(max)}.`,
+    layout: (value, max) => `The layout holds ${count(value)} pockets. The most is ${count(max)}.`
   }
 
 type AddError = (field: string, message: string, value?: unknown) => void
@@ -553,7 +557,7 @@ function repairPatterns(layout: LayoutSnapshotData): LayoutPatternData[] {
   const working = { ...layout, patterns }
   const shapeBin = new Map(layout.shapes.map((shape) => [shape.id, shape.groupId]))
   const byId = new Map(patterns.map((pattern) => [pattern.id, pattern]))
-  const chains = patternChains(working)
+  const chains = settledChains(working)
 
   for (const pattern of patterns) {
     const root = chains.get(pattern.id)?.root
@@ -584,7 +588,7 @@ function repairPatterns(layout: LayoutSnapshotData): LayoutPatternData[] {
 
   // Step 4, innermost first: a pattern's own chain is shorter than any pattern around it.
   const innermostFirst = [...patterns].sort(
-    (a, b) => (chains.get(a.id)?.patterns.length ?? 0) - (chains.get(b.id)?.patterns.length ?? 0)
+    (a, b) => (chains.get(a.id)?.depth ?? 0) - (chains.get(b.id)?.depth ?? 0)
   )
   for (const pattern of innermostFirst) {
     const source = byId.get(pattern.sourceId)

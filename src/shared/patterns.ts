@@ -76,10 +76,60 @@ export function sourceChain(pattern: LayoutPatternData, layout: PatternLayout): 
   return chainIn(pattern, indexLayout(layout))
 }
 
-/** The source chain of every pattern in the layout, by pattern id. */
-export function patternChains(layout: PatternLayout): Map<string, Chain> {
-  const index = indexLayout(layout)
-  return new Map(layout.patterns.map((pattern) => [pattern.id, chainIn(pattern, index)]))
+/** Where a pattern's chain ends, and how many patterns it holds, the pattern included. */
+export interface SettledChain {
+  /** Null for a chain that loops or names nothing. */
+  root: PatternRoot | null
+  /** Patterns in the chain. Only meaningful when `root` is set. */
+  depth: number
+}
+
+/**
+ * The root and depth of every pattern's chain, walking each pattern once: a walk stops at a
+ * pattern already settled and takes its answer. Linear in the number of patterns, however
+ * long the chains, so a file with a long chain can't stall the app on open.
+ */
+function settleChains(index: LayoutIndex): Map<string, SettledChain> {
+  const settled = new Map<string, SettledChain>()
+  for (const start of index.patterns.values()) {
+    if (settled.has(start.id)) continue
+    const path: LayoutPatternData[] = []
+    const onPath = new Set<string>()
+    let end: SettledChain = { root: null, depth: 0 }
+    let at: LayoutPatternData | undefined = start
+    while (at) {
+      const known = settled.get(at.id)
+      if (known) {
+        end = known
+        break
+      }
+      // A loop: every pattern on the way to it repeats nothing in the end.
+      if (onPath.has(at.id)) break
+      onPath.add(at.id)
+      path.push(at)
+      const sourceId: string = at.sourceId
+      if (index.shapes.has(sourceId)) {
+        end = { root: { kind: 'shape', id: sourceId }, depth: 0 }
+        break
+      }
+      if (index.bins.has(sourceId)) {
+        end = { root: { kind: 'bin', id: sourceId }, depth: 0 }
+        break
+      }
+      at = index.patterns.get(sourceId)
+    }
+    let depth = end.depth
+    for (let i = path.length - 1; i >= 0; i--) {
+      depth += 1
+      settled.set(path[i].id, { root: end.root, depth })
+    }
+  }
+  return settled
+}
+
+/** The root and depth of every pattern's source chain, by pattern id. */
+export function settledChains(layout: PatternLayout): Map<string, SettledChain> {
+  return settleChains(indexLayout(layout))
 }
 
 /**
@@ -93,8 +143,8 @@ export function livePatterns(layout: PatternLayout): LayoutPatternData[] {
     sources.add(pattern.sourceId)
     return true
   })
-  const index = indexLayout(layout, unique)
-  return unique.filter((pattern) => chainIn(pattern, index).root !== null)
+  const settled = settleChains(indexLayout(layout, unique))
+  return unique.filter((pattern) => settled.get(pattern.id)?.root)
 }
 
 /** Copies along one axis, the source included. An array has one per value. */
@@ -152,12 +202,12 @@ function countPockets(layout: PatternLayout, live: LayoutPatternData[]): number 
     pocketsIn.set(bin, (pocketsIn.get(bin) ?? 0) + count)
   }
 
-  const repeated = new Set(live.map((pattern) => pattern.sourceId))
-  for (const pattern of live) {
+  // Each live pattern is in the chain of exactly one outermost pattern, which shares its root:
+  // walking only the outermost chains visits each pattern once.
+  for (const pattern of outermostPatterns({ ...layout, patterns: live })) {
     const chain = chainIn(pattern, index)
     if (!chain.root) continue
     roots.add(chain.root.id)
-    if (repeated.has(pattern.id)) continue
     const count = chain.patterns.reduce((total, level) => total * levelCopies(level), 1)
     if (chain.root.kind === 'bin') binCopies.set(chain.root.id, count)
     else add(index.shapes.get(chain.root.id)?.groupId ?? null, count)

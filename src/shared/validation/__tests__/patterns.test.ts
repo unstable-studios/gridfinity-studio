@@ -172,12 +172,13 @@ describe('validating patterns', () => {
       {
         field: 'layoutSnapshot.patterns[4]',
         message: 'A pattern is nested 5 deep. The most is 4.',
-        value: 5
+        value: 5,
+        overLimit: true
       }
     ])
     const big = pattern('big', 'socket', 'bin', { axes: [alongX(101), alongX(100)] })
     expect(validateProject(projectWith([big])).errors[0].message).toBe(
-      'A pattern holds 10100 copies. The most is 10000.'
+      'A pattern holds 10,100 copies. The most is 10,000.'
     )
   })
 
@@ -187,10 +188,34 @@ describe('validating patterns', () => {
     expect(validateProject(projectWith([row, bins])).errors).toEqual([
       {
         field: 'layoutSnapshot.patterns',
-        message: 'The layout holds 60000 pockets. The most is 50000.',
-        value: 60_000
+        message: 'The layout holds 60,000 pockets. The most is 50,000.',
+        value: 60_000,
+        overLimit: true
       }
     ])
+  })
+
+  it('marks only the limit problems as over a limit, so a sound file is not called damaged', () => {
+    const big = pattern('big', 'socket', 'bin', { axes: [alongX(101), alongX(100)] })
+    expect(validateProject(projectWith([big])).errors.every((e) => e.overLimit)).toBe(true)
+    const negative = pattern('p', 'socket', 'bin', { axes: [alongX(3, -1)] })
+    expect(validateProject(projectWith([negative])).errors.some((e) => e.overLimit)).toBe(false)
+  })
+
+  it('checks a 20,000-long chain in one walk, whether it ends at nothing or at a pocket', () => {
+    // Each pattern repeats the next one. Walking each chain from the start would take seconds.
+    const chain = (end: string): LayoutPatternData[] =>
+      Array.from({ length: 20_000 }, (_, i) =>
+        pattern(`p${i}`, i === 19_999 ? end : `p${i + 1}`, 'bin', { axes: [alongX(1)] })
+      )
+    const started = performance.now()
+    expect(validateProject(projectWith(chain('missing'))).valid).toBe(true)
+    expect(repairLayout(layoutWith(chain('missing'))).patterns).toEqual([])
+    const deep = validateProject(projectWith(chain('socket')))
+    expect(deep.errors.map((e) => e.message)).toEqual([
+      'A pattern is nested 20,000 deep. The most is 4.'
+    ])
+    expect(performance.now() - started).toBeLessThan(500)
   })
 })
 
