@@ -108,18 +108,6 @@ export function notifyJoinBlocked(blocker: string): void {
 }
 
 /**
- * The selected bins could not be joined: they are all hollow, and some have pockets, as a
- * project saved before Hollow kept pockets out can have.
- */
-export function notifyJoinHollow(): void {
-  toast.error('Couldn’t join the bins', {
-    description:
-      'They are hollow, and some have pockets. Turn off Hollow for one of them, then join again.',
-    id: 'join-blocked'
-  })
-}
-
-/**
  * Pockets were kept out of a hollow bin. `bin` is its name, or "the bin". `moved`: they were
  * dropped, moved, turned or resized there and went back; otherwise drawn, pasted or left out
  * when the bin was resized over them.

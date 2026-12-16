@@ -292,19 +292,6 @@ describe('joining hollow bins', () => {
     expect(engine.getShape('loose')!.groupId).toBeNull()
     expect(refused).toEqual([{ groupId: id, shapeIds: ['loose'], moved: false }])
   })
-
-  it('never meets hollow bins that have pockets: a bin with pockets stays solid', () => {
-    // The engine refuses to make a bin with pockets hollow, and a file that has one is put
-    // right when it is opened, so the join is of a solid bin and a hollow one.
-    engine.createGroup(bin('a', 0, 0, 1, 1, { name: 'Tray' }))
-    engine.createGroup(bin('b', 1, 0, 1, 1, { name: 'Tray', hollow: true }))
-    engine.addShape(rect('in-a', 20, -20))
-    engine.addToGroup('in-a', 'a')
-    const hollowA = { ...engine.getGroup('a')!.metadata!, hollow: true }
-    expect(engine.updateGroup('a', { metadata: hollowA })).toBe(false)
-
-    expect(planJoin(engine, ['a', 'b'], U)).toMatchObject({ kind: 'join' })
-  })
 })
 
 describe('joinChoices', () => {
