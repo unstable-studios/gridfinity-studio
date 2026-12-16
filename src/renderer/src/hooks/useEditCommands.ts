@@ -18,6 +18,7 @@ import { removeItems } from '@/lib/remove-items'
 import { commandKey, menuIsOpen, reachesCanvas } from '@/lib/canvas-keys'
 import type { KeyPress } from '@/lib/canvas-keys'
 import { patternTarget } from '@/lib/pattern-settings'
+import { refusesNewPockets } from '@/lib/pattern-edits'
 import { useAppMode } from './useAppMode'
 import { useProject } from './useProject'
 
@@ -121,6 +122,7 @@ export function useEditCommands(): EditCommands {
       // shape follows. One landing in a bin that can't hold it refuses the whole paste, as a
       // drop of a selection is refused, before anything is added. The exception is a shape
       // copied lying loose on a hollow bin copied with it: it is pasted the same way.
+      if (refusesNewPockets(engine, plan.shapes.length)) return
       const groups = [...engine.getAllGroups(), ...plan.groups]
       const landing = new Map<string, LayoutGroup | null>()
       for (const shape of plan.shapes) {
@@ -215,7 +217,7 @@ export function useEditCommands(): EditCommands {
 
   const rename = useCallback(() => {
     const ids = engine?.getSelectedIds() ?? []
-    if (ids.length === 1) useRenaming.setState({ id: ids[0] })
+    if (ids.length === 1 && !engine?.getPattern(ids[0])) useRenaming.setState({ id: ids[0] })
   }, [engine])
 
   const pattern = useCallback(() => {
@@ -242,7 +244,8 @@ export function useEditCommands(): EditCommands {
     designing && (engine.getAllGroups().length > 0 || engine.getAllShapes().length > 0)
   const canCopy = designing && selectedIds.length > 0
   const canPaste = designing && hasContent
-  const canRename = designing && selectedIds.length === 1
+  // A pattern is named in its properties: its row has no name to type in.
+  const canRename = designing && selectedIds.length === 1 && !engine.getPattern(selectedIds[0])
   const target = designing
     ? patternTarget(
         {

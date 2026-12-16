@@ -126,6 +126,14 @@ export function notifyJoinDroppedPatterns(count: number): void {
   )
 }
 
+/** Pockets were not added: the layout would hold more than `max`, every copy counted. */
+export function notifyPocketLimit(max: number): void {
+  toast.error('Not added: too many pockets', {
+    description: `A layout holds at most ${max.toLocaleString('en-US')} pockets, pattern copies included. Delete pockets or lower a pattern’s counts, then try again.`,
+    id: 'pocket-limit'
+  })
+}
+
 /**
  * Pockets were kept out of a hollow bin. `bin` is its name, or "the bin". `moved`: they were
  * dropped, moved, turned or resized there and went back; otherwise drawn, pasted or left out

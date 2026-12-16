@@ -5,7 +5,14 @@
  */
 import type { LayoutEngine } from '@/layout-engine'
 import type { LayoutPattern } from '@/layout-engine/types'
-import { patternRoot, type ExpandOptions, type PatternLayout } from '../../../shared/patterns'
+import {
+  PATTERN_LIMITS,
+  layoutInstanceCount,
+  patternRoot,
+  type ExpandOptions,
+  type PatternLayout
+} from '../../../shared/patterns'
+import { notifyPocketLimit } from './project-notices'
 import { patternLimitHint } from './pattern-settings'
 import { patternWarnings, type PatternWarning } from './pattern-warnings'
 
@@ -33,6 +40,18 @@ export function engineExpandOptions(engine: LayoutEngine): ExpandOptions {
 }
 
 const ZERO = { width: 0, height: 0 }
+
+/**
+ * Whether adding `count` pockets would take the layout past its pocket limit, every pattern
+ * copy counted. Says so when it would, and nothing is to be added.
+ */
+export function refusesNewPockets(engine: LayoutEngine, count: number): boolean {
+  if (count === 0) return false
+  const total = layoutInstanceCount(enginePatternLayout(engine)) + count
+  if (total <= PATTERN_LIMITS.layout) return false
+  notifyPocketLimit(PATTERN_LIMITS.layout)
+  return true
+}
 
 /**
  * Why a pattern can't be made or kept as it is: no axes, or a limit it would pass. Null when
