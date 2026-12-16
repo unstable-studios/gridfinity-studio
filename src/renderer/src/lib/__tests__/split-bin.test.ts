@@ -18,7 +18,7 @@ globalThis.ResizeObserver = class ResizeObserver {
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { KonvaEngine } from '@/layout-engine/konva-engine'
 import { isBinGroup } from '@/layout-engine/types'
-import { addBin } from '../new-bin'
+import { addBin, nextBinName } from '../new-bin'
 import { autoCuts, clipToBox, pieceNames, splitBin } from '../split-bin'
 import { MAX_NAME_LENGTH } from '../item-name'
 import { DEFAULT_NEW_BIN } from '../../../../shared/types/project'
@@ -214,6 +214,14 @@ describe('splitBin', () => {
     const first = pieceNames(long, 2, new Set(pieceNames(long, 2, new Set())))
     expect(first.every((n) => Array.from(n).length <= MAX_NAME_LENGTH)).toBe(true)
     expect(first[0].endsWith('x 2 (1 of 2)')).toBe(true)
+  })
+
+  it('names a lettered piece split again so the next new bin counts it', () => {
+    // Bin 1's unlettered pieces were deleted; one of its lettered pieces is split again.
+    const sibling = 'Bin 1b (2 of 2)'
+    const names = pieceNames('Bin 1b (1 of 2)', 2, new Set([sibling]))
+    expect(names).not.toContain(sibling)
+    expect(nextBinName([...names, sibling])).toBe('Bin 2')
   })
 
   it('leaves a bin with no cuts alone', () => {
