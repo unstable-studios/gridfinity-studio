@@ -10,7 +10,8 @@ import {
 } from '@/components/ui/dialog'
 import { useLayoutEngine } from '@/layout-engine'
 import { useJoinRequest } from '@/hooks/useJoinBins'
-import { joinBins } from '@/lib/join-bins'
+import { joinBins, planJoin } from '@/lib/join-bins'
+import { notifyJoinBlocked } from '@/lib/project-notices'
 
 /**
  * Which value to keep for each setting the bins being joined differ in. Opens when a join
@@ -34,12 +35,16 @@ export default function JoinBinsDialog(): React.JSX.Element {
   const close = (): void => useJoinRequest.setState({ plan: null, onJoined: undefined })
   const join = (): void => {
     if (!engine || !plan) return
+    close()
+    // The layout can change behind the dialog, by undo for one: plan again from what is there.
+    const now = planJoin(engine, plan.binIds, engine.getGridConfig().size)
+    if (now?.kind === 'blocked') notifyJoinBlocked(now.blocker)
+    if (now?.kind !== 'join') return
     const values = Object.fromEntries(
       plan.choices.map((choice) => [choice.key, choice.options[picked[choice.key] ?? 0].value])
     )
-    const id = joinBins(engine, plan, values)
+    const id = joinBins(engine, now, values)
     joined.current = id ? { id, onJoined } : null
-    close()
   }
 
   return (
@@ -70,7 +75,7 @@ export default function JoinBinsDialog(): React.JSX.Element {
               </legend>
               {choice.options.map((option, i) => {
                 // A name is its own bin's; other values say which bins have them.
-                const own = option.bins.length === 1 && option.bins[0] === option.label
+                const own = choice.key === 'name' && option.bins.length === 1
                 return (
                   <label key={i} className="flex items-start gap-2 text-sm">
                     <input

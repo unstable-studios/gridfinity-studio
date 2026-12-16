@@ -19,13 +19,18 @@ export const useJoinRequest = create<{ plan: ReadyPlan | null; onJoined?: OnJoin
 
 /**
  * Put the keyboard on a bin's row in the sidebar's list, once it is drawn: for a join started
- * from a control that the join takes away.
+ * from a control that the join takes away. With `ifLost`, only when the keyboard is nowhere,
+ * as when it was on the row of a bin that was joined.
  */
-export function focusBinRow(binId: string): void {
+export function focusBinRow(binId: string, { ifLost = false } = {}): void {
   requestAnimationFrame(() => {
+    const active = document.activeElement
+    if (ifLost && active && active !== document.body && active.isConnected) return
     document.querySelector<HTMLElement>(`[data-bin-row="${CSS.escape(binId)}"]`)?.focus()
   })
 }
+
+const focusIfLost: OnJoined = (binId) => focusBinRow(binId, { ifLost: true })
 
 /** The key pressed with the platform's command key to join the selected bins. */
 export const JOIN_KEY = { code: 'KeyJ', label: 'J' }
@@ -43,7 +48,7 @@ export function useJoinCommand(): { canJoin: boolean; join: (onJoined?: OnJoined
   const designing = mode === 'layout' && engine !== null
 
   const join = useCallback(
-    (onJoined?: OnJoined) => {
+    (onJoined: OnJoined = focusIfLost) => {
       if (!engine || mode !== 'layout') return
       const plan = planJoin(engine, engine.getSelectedIds(), engine.getGridConfig().size)
       if (!plan) return
@@ -51,7 +56,7 @@ export function useJoinCommand(): { canJoin: boolean; join: (onJoined?: OnJoined
         notifyJoinBlocked(plan.blocker)
       } else if (plan.choices.length === 0) {
         const id = joinBins(engine, plan)
-        if (id) onJoined?.(id)
+        if (id) onJoined(id)
       } else {
         useJoinRequest.setState({ plan, onJoined })
       }
