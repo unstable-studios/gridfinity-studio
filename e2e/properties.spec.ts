@@ -219,7 +219,7 @@ test('the properties of the selection open beside the canvas, for one item or se
   await app.menu('Edit', /^Undo/)
   saved = await app.save(file)
   expect(nameOf(saved, bin2Id), 'undo gives the bin its name back').toBe('Bin 2')
-  expect(nameOf(saved, pocket.id), 'and the pocket').toBeUndefined()
+  expect(nameOf(saved, pocket.id), 'and the pocket').toBe('Rectangle 2')
   expect(binNamed(saved, 'Bin 1').metadata?.heightUnits, 'the height edit stays').toBe(height + 2)
   await expect(properties, 'undo selects nothing').toHaveCount(0)
 

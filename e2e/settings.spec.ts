@@ -458,6 +458,8 @@ test('a bin larger than the print bed can be split along cuts placed by hand', a
   await expect(
     page.getByRole('region', { name: 'History' }).locator('ol button').first()
   ).toHaveText('Split Bin 1')
+  // The list opens over the properties: close it to get at them again.
+  await page.getByRole('button', { name: 'Close history' }).click()
   await app.menu('Edit', /^Undo/)
   await app.expectBinCount(1)
   saved = await app.save(file)
