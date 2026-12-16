@@ -300,8 +300,8 @@ Bin
   a pattern, and editing a pattern's counts or array. The depth and per-pattern limits are
   refused the same way when Pattern or a count field would pass them.
 
-- **A file over the limits is refused on open (proposal)**, with the `invalid` reason, as for
-  a negative spacing. The app refuses every edit that would pass them, so it never writes such
+- **A file over the limits is refused on open (proposal)**, with the `over-limits` reason: the
+  notice says the patterns hold more than the app allows, not that the file is damaged. The app refuses every edit that would pass them, so it never writes such
   a file, and dropping levels on repair would lose the person's copies without saying so. The
   validator walks each `sourceId` chain (stopping at an id it has already seen, which repair
   handles as a cycle) for the depth and per-pattern limits, and calls `layoutInstanceCount`
@@ -460,9 +460,9 @@ type PatternSpacing =
 ```
 
 - Instances are **not stored**. They are worked out from the source and the axes whenever the
-  layout changes (`expandPattern(pattern, layout) → instances`, recursive for a pattern
-  source), so a file cannot hold instances that disagree with their pattern, and editing the
-  source needs no fan-out.
+  layout changes (`expandPattern(pattern, layout, options) → instances`, recursive for a
+  pattern source; `options` give the base unit and a shape's extent for gaps), so a file cannot
+  hold instances that disagree with their pattern, and editing the source needs no fan-out.
 - `axes` with a direction vector, rather than fixed X/Y fields, lets arbitrary axes come later
   without another schema change.
 - Per-instance parameters (decision 10) have no field yet. One is added, with its own
@@ -479,9 +479,8 @@ type PatternSpacing =
   `itemGroupId` to the pattern and clears it on the source, in the same undo step, so the
   group's member count doesn't change.
 - **One pattern per source.** No two patterns share a `sourceId`.
-- Schema: raise `CURRENT_SCHEMA_VERSION` to the next version (0.6.0, or 0.7.0 if groups, #94,
-  land first) and add a `MIGRATIONS` step from the version before it that adds
-  `patterns: []`. The validator checks types only, as it does today, plus the nesting limits:
+- Schema: raise `CURRENT_SCHEMA_VERSION` to 0.7.0 (0.6.0 is hollow bins, #632) and add a
+  `MIGRATIONS` step from 0.6.0 that adds `patterns: []`. The validator checks types only, as it does today, plus the nesting limits:
   - pattern ids join the one set of ids shared by bins, shapes and item groups, and none is
     used twice;
   - `sourceId` is a string; `groupId` is a string or null; `itemGroupId` is a string or null,
@@ -524,8 +523,9 @@ type PatternSpacing =
 
 ### Engine
 
-Expansion is a pure module (`layout-engine/patterns.ts`) the engine and the bake loop both
-use, so the 2D view and the baked pockets come from the same instances. The `LayoutEngine`
+Expansion is a pure module (`src/shared/patterns.ts`, in `shared` so the validator can count
+copies too) the engine and the bake loop both use, so the 2D view and the baked pockets come
+from the same instances. The `LayoutEngine`
 interface gains pattern methods (`addPattern`, `updatePattern`, `removePattern`,
 `unlockPattern`, `getPatterns`) and selects patterns by id like bins. The Konva adapter draws
 instances as non-interactive copies of the source; a hit on one selects the outermost pattern,

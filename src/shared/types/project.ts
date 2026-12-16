@@ -10,7 +10,7 @@ import { BASE_PROFILE_HEIGHT, FLOOR_THICKNESS } from '../gridfinity-dimensions'
  * the format changes in a way an older app would misread. Raising it needs a step in
  * `validation/migrations.ts`, so files written before the change still open.
  */
-export const CURRENT_SCHEMA_VERSION = '0.6.0'
+export const CURRENT_SCHEMA_VERSION = '0.7.0'
 
 /**
  * Global settings for the project
@@ -154,10 +154,47 @@ export interface LayoutGroupData {
   metadata?: Record<string, unknown>
 }
 
+/**
+ * How far apart a pattern's copies are along one axis. In mm for a pattern of pockets, in
+ * whole grid units for a pattern of bins.
+ * - `pitch`: one value, measured center to center or as the gap between neighbors.
+ * - `array`: one value per copy. `values[0]` is the source and is always 0. The values are
+ *   offsets from the source, or the gap before each copy.
+ */
+export type PatternSpacing =
+  | { mode: 'pitch'; value: number; measure: 'center' | 'gap' }
+  | { mode: 'array'; values: number[]; measure: 'offset' | 'gap' }
+
+export interface PatternAxis {
+  /** Unit direction in the frame shown to the person (Y up): {1,0} is X, {0,1} is Y. */
+  direction: { x: number; y: number }
+  /** Copies along this axis, the source included. For an array, `values.length`. */
+  count: number
+  spacing: PatternSpacing
+}
+
+/**
+ * One item repeated along one or more axes. Its copies are not stored: they are worked out
+ * from the source and the axes (`shared/patterns.ts`).
+ */
+export interface LayoutPatternData {
+  id: string
+  name?: string
+  /** The item repeated: a shape id, a bin (group) id, or another pattern's id. */
+  sourceId: string
+  /** The bin the pattern is in: its root source's. Null for a pattern of bins or on the canvas. */
+  groupId: string | null
+  /** The item group the pattern is in; null or absent when it is in none. */
+  itemGroupId?: string | null
+  /** One entry per direction. Today [x], [y] or [x, y]. */
+  axes: PatternAxis[]
+}
+
 export interface LayoutSnapshotData {
   version: string
   shapes: LayoutShapeData[]
   groups: LayoutGroupData[]
+  patterns: LayoutPatternData[]
   gridConfig: {
     size: number
     enabled: boolean
@@ -236,6 +273,7 @@ export function createEmptyProject(
       version: '1.0.0',
       shapes: [],
       groups: [],
+      patterns: [],
       gridConfig: { size: gridfinity.baseUnit, enabled: true, visible: true }
     }
   }

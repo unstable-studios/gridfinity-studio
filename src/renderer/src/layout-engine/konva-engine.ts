@@ -5,6 +5,7 @@ import type {
   LayoutShape,
   LayoutGroup,
   LayoutSnapshot,
+  LayoutPattern,
   GridConfig,
   ViewportState,
   ViewportInsets,
@@ -129,6 +130,8 @@ export class KonvaEngine implements LayoutEngine {
   private groupMap = new Map<string, LayoutGroup>()
   private rendererMap = new Map<string, KonvaGroupRenderer>()
   private gridConfig: GridConfig = { size: 42, enabled: true, visible: true }
+  // Kept as loaded, so a pattern in a file is saved again. Drawing comes with spec 015 step 2.
+  private patterns: LayoutPattern[] = []
   private themeColors = {
     background: DEFAULT_BG,
     grid: DEFAULT_GRID_COLOR,
@@ -1714,6 +1717,7 @@ export class KonvaEngine implements LayoutEngine {
       version: '1.0.0',
       shapes: this.getAllShapes(),
       groups: this.getAllGroups(),
+      patterns: structuredClone(this.patterns),
       gridConfig: this.getGridConfig()
     }
   }
@@ -1729,6 +1733,7 @@ export class KonvaEngine implements LayoutEngine {
     }
 
     this.setGridConfig(snapshot.gridConfig)
+    this.patterns = structuredClone(snapshot.patterns)
 
     const ungrouped = snapshot.shapes.filter((s) => !s.groupId)
     const grouped = snapshot.shapes.filter((s) => s.groupId)

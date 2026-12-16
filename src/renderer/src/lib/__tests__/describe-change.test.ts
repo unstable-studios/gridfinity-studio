@@ -42,6 +42,7 @@ function layout(groups: LayoutGroup[] = [], shapes: LayoutShape[] = []): LayoutS
     version: '1.0.0',
     groups,
     shapes,
+    patterns: [],
     gridConfig: { size: 42, enabled: true, visible: true }
   }
 }

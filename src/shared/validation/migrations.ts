@@ -31,6 +31,20 @@ export interface Migration {
 /** The first format with a layout snapshot. Nothing earlier is read. */
 export const OLDEST_SUPPORTED_VERSION = '0.5.0'
 
+function isRecord(value: unknown): value is RawProject {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
+/** 0.7.0 adds linear patterns (spec 015): a `patterns` list in the layout, empty in older files. */
+const addPatterns: Migration = {
+  to: '0.7.0',
+  migrate: (project) => {
+    const layout = project.layoutSnapshot
+    if (!isRecord(layout) || 'patterns' in layout) return project
+    return { ...project, layoutSnapshot: { ...layout, patterns: [] } }
+  }
+}
+
 /** Steps by the version they convert from. */
 export const MIGRATIONS: Record<string, Migration> = {
   /**
@@ -38,7 +52,8 @@ export const MIGRATIONS: Record<string, Migration> = {
    * 0.5.0 project reads the same: only the version changes. An app that reads 0.5.0 would
    * show a hollow bin as solid, which is why the version is raised.
    */
-  '0.5.0': { to: '0.6.0', migrate: (project) => project }
+  '0.5.0': { to: '0.6.0', migrate: (project) => project },
+  '0.6.0': addPatterns
 }
 
 export type UpToDate =

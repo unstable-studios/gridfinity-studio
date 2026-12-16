@@ -602,12 +602,36 @@ describe('LayoutEngine contract', () => {
       expect(groups[0].childIds.sort()).toEqual(['c1', 'r1'])
     })
 
+    it('saves the patterns it was loaded with', () => {
+      engine.addShape(makeRect({ id: 'r1' }))
+      const pattern = {
+        id: 'p1',
+        sourceId: 'r1',
+        groupId: null,
+        axes: [
+          {
+            direction: { x: 1, y: 0 },
+            count: 3,
+            spacing: { mode: 'pitch' as const, value: 15, measure: 'center' as const }
+          }
+        ]
+      }
+      engine.loadSnapshot({ ...engine.toSnapshot(), patterns: [pattern] })
+      expect(engine.toSnapshot().patterns).toEqual([pattern])
+    })
+
     it('C16: snapshot contains no engine-specific properties', () => {
       engine.addShape(makeRect({ id: 'r1' }))
       const snapshot = engine.toSnapshot()
 
       // Snapshot should only have known keys
-      expect(Object.keys(snapshot).sort()).toEqual(['gridConfig', 'groups', 'shapes', 'version'])
+      expect(Object.keys(snapshot).sort()).toEqual([
+        'gridConfig',
+        'groups',
+        'patterns',
+        'shapes',
+        'version'
+      ])
 
       // Each shape should only have LayoutShape keys
       for (const shape of snapshot.shapes) {

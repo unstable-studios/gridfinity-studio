@@ -6,8 +6,8 @@ import {
   migrationPath,
   type Migration
 } from '../migrations'
-import { CURRENT_SCHEMA_VERSION, createEmptyProject } from '../../types/project'
-import { validateProject } from '../project-validator'
+import { CURRENT_SCHEMA_VERSION, createEmptyProject, type ProjectData } from '../../types/project'
+import { repairProject, validateProject } from '../project-validator'
 
 describe('bringUpToDate', () => {
   it('leaves a project in the current format exactly as it is', () => {
@@ -160,6 +160,34 @@ describe('migrationPath', () => {
 })
 
 describe('the steps the app ships with', () => {
+  it('0.6.0 to 0.7.0 adds an empty list of patterns to the layout', () => {
+    const layoutSnapshot = { version: '1.0.0', shapes: [{ id: 's' }], groups: [] }
+    const old = { schemaVersion: '0.6.0', layoutSnapshot }
+    expect(MIGRATIONS['0.6.0'].migrate(old)).toEqual({
+      schemaVersion: '0.6.0',
+      layoutSnapshot: { ...layoutSnapshot, patterns: [] }
+    })
+    expect(old.layoutSnapshot).not.toHaveProperty('patterns')
+    // A file with no layout is left for validation to refuse.
+    expect(MIGRATIONS['0.6.0'].migrate({ schemaVersion: '0.6.0' })).toEqual({
+      schemaVersion: '0.6.0'
+    })
+  })
+
+  it('opens a 0.5.0 project as a valid project of the current version', () => {
+    const layoutSnapshot: Partial<ProjectData['layoutSnapshot']> = {
+      ...createEmptyProject().layoutSnapshot
+    }
+    delete layoutSnapshot.patterns
+    const old = { ...createEmptyProject(), schemaVersion: '0.5.0', layoutSnapshot }
+    const result = bringUpToDate(old)
+    expect(result).toMatchObject({ ok: true })
+    const project = result.ok ? (result.project as ProjectData) : null
+    expect(project?.schemaVersion).toBe(CURRENT_SCHEMA_VERSION)
+    expect(project?.layoutSnapshot.patterns).toEqual([])
+    expect(validateProject(project).valid).toBe(true)
+  })
+
   it('lead from the oldest format it reads to the current one, with none left over', () => {
     // Fails when CURRENT_SCHEMA_VERSION is raised without a step being added, or when a
     // step is keyed by the wrong version.
@@ -182,17 +210,49 @@ describe('the steps the app ships with', () => {
       style: { fill: '#fff', stroke: '#000', strokeWidth: 1 },
       metadata: { widthUnits: 1, depthUnits: 1, heightUnits: 3, hasLip: true }
     }
-    const old = {
-      ...project,
-      schemaVersion: '0.5.0',
-      layoutSnapshot: { ...project.layoutSnapshot, groups: [bin] }
+    const layoutSnapshot: Partial<ProjectData['layoutSnapshot']> = {
+      ...project.layoutSnapshot,
+      groups: [bin]
     }
+    delete layoutSnapshot.patterns
+    const old = { ...project, schemaVersion: '0.5.0', layoutSnapshot }
+    // The 0.5.0 step leaves the layout as it was: a bin without the field is solid.
+    const stepped = MIGRATIONS['0.5.0'].migrate(old) as typeof old
+    expect(stepped.layoutSnapshot).toEqual(old.layoutSnapshot)
     const result = bringUpToDate(old)
     if (!result.ok) throw new Error(`not brought up to date: ${result.reason}`)
-    const opened = result.project as typeof old
+    const opened = result.project as ProjectData
     expect(opened.schemaVersion).toBe(CURRENT_SCHEMA_VERSION)
-    expect(opened.layoutSnapshot).toEqual(old.layoutSnapshot)
     expect(opened.layoutSnapshot.groups[0].metadata).not.toHaveProperty('hollow')
     expect(validateProject(opened).valid).toBe(true)
+  })
+
+  it('opens a 0.6.0 project with a hollow bin still hollow, with no patterns', () => {
+    // A hollow, empty bin as 0.6.0 saved it: no `patterns` list in the layout.
+    const project = createEmptyProject()
+    const bin = {
+      id: 'bin',
+      x: 0,
+      y: 0,
+      width: 84,
+      height: 42,
+      rotation: 0,
+      childIds: [],
+      style: { fill: '#fff', stroke: '#000', strokeWidth: 1 },
+      metadata: { widthUnits: 2, depthUnits: 1, heightUnits: 3, hasLip: true, hollow: true }
+    }
+    const layoutSnapshot: Partial<ProjectData['layoutSnapshot']> = {
+      ...project.layoutSnapshot,
+      groups: [bin]
+    }
+    delete layoutSnapshot.patterns
+    const result = bringUpToDate({ ...project, schemaVersion: '0.6.0', layoutSnapshot })
+    if (!result.ok) throw new Error(`not brought up to date: ${result.reason}`)
+    const opened = result.project as ProjectData
+    expect(opened.schemaVersion).toBe(CURRENT_SCHEMA_VERSION)
+    expect(validateProject(opened).valid).toBe(true)
+    const repaired = repairProject(opened)
+    expect(repaired.layoutSnapshot.patterns).toEqual([])
+    expect(repaired.layoutSnapshot.groups[0].metadata.hollow).toBe(true)
   })
 })

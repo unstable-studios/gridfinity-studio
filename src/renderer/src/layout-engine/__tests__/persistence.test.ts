@@ -48,6 +48,20 @@ describe('Layout snapshot persistence', () => {
           style: { fill: 'transparent', stroke: '#666', strokeWidth: 1 }
         }
       ],
+      patterns: [
+        {
+          id: 'p1',
+          sourceId: 'c1',
+          groupId: 'g1',
+          axes: [
+            {
+              direction: { x: 1, y: 0 },
+              count: 3,
+              spacing: { mode: 'pitch', value: 15, measure: 'center' }
+            }
+          ]
+        }
+      ],
       gridConfig: { size: 42, enabled: true, visible: true }
     }
 
@@ -66,6 +80,7 @@ describe('Layout snapshot persistence', () => {
       id: 'g1',
       childIds: ['c1']
     })
+    expect(loaded.layoutSnapshot!.patterns).toEqual(snapshot.patterns)
     expect(loaded.layoutSnapshot!.gridConfig).toEqual({
       size: 42,
       enabled: true,

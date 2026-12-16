@@ -36,7 +36,7 @@ src/renderer/       → React SPA: UI components, Three.js viewport, hooks
 src/shared/         → Shared across all processes: types, validation
 ```
 
-IPC communication flows through `window.api.project.*` methods (save, load, validate). All IPC handlers return `OperationResult<T>` (`src/shared/types/results.ts`). A failure carries the underlying `error` detail and, where it applies, a `reason`: `cancelled` (dialog dismissed, not an error), `invalid` (not a valid project file), or `too-new` / `too-old` (a project file from a version of the format this app does not read). The project store turns failures into notices (`lib/project-notices.ts`), so every save, open and export shows its outcome.
+IPC communication flows through `window.api.project.*` methods (save, load, validate). All IPC handlers return `OperationResult<T>` (`src/shared/types/results.ts`). A failure carries the underlying `error` detail and, where it applies, a `reason`: `cancelled` (dialog dismissed, not an error), `invalid` (not a valid project file), `over-limits` (a sound project file whose patterns pass a limit: nested more than 4 deep, more than 10,000 copies in one pattern, or more than 50,000 pockets in the layout), or `too-new` / `too-old` (a project file from a version of the format this app does not read). The project store turns failures into notices (`lib/project-notices.ts`), so every save, open and export shows its outcome.
 
 Closing a window or quitting with unsaved work asks first (`src/main/close-guard.ts`). The renderer tells the main process whether there is unsaved work (`useCloseGuard`) and saves on request, since only it holds the project. Anything that closes the windows without giving them a say, such as installing an update, calls `settleUnsavedWork()` first and goes ahead only if it resolves to true.
 
@@ -47,7 +47,7 @@ LayoutEngine (source of truth for 2D)
   ├─ LayoutShape[]  — pocket geometry (rect, circle, polygon, svgPath, meshImport)
   ├─ LayoutGroup[]  — bins with Gridfinity metadata (widthUnits, depthUnits, etc.)
   ├─ Selection, viewport, grid, undo/redo (snapshot-based)
-  └─ Persisted as engine-agnostic LayoutSnapshot in .gfstudio files (schema v0.6.0)
+  └─ Persisted as engine-agnostic LayoutSnapshot in .gfstudio files (schema v0.7.0)
 
 Zustand (useProject)
   ├─ GlobalSettings, GridfinityConfig
@@ -61,7 +61,7 @@ CSG Pipeline (3D preview)
   └─ ReviewCanvas renders meshes via R3F
 ```
 
-The project schema (`src/shared/types/project.ts`, v0.6.0) stores a `layoutSnapshot` field containing all shapes, groups, and grid config. The validator (`src/shared/validation/project-validator.ts`) checks `settings`, `gridfinity` and the layout: ids are unique, positions and sizes are numbers, and each shape has its type's fields. Bins and shapes are put back in step on open (`repairLayout`), not refused. `docs/PROJECT_SCHEMA.md` describes the file format.
+The project schema (`src/shared/types/project.ts`, v0.7.0) stores a `layoutSnapshot` field containing all shapes, groups, patterns and grid config. The validator (`src/shared/validation/project-validator.ts`) checks `settings`, `gridfinity` and the layout: ids are unique, positions and sizes are numbers, each shape has its type's fields, pattern spacing is one the app writes, and patterns stay within the nesting limits. Bins, shapes and patterns are put back in step on open (`repairLayout`), not refused. Patterns (spec 015) store only their source and axes; `src/shared/patterns.ts` works out their copies, for the canvas, the bake loop and the validator alike. `docs/PROJECT_SCHEMA.md` describes the file format.
 
 **Changing the file format** needs a migration, so files people have already saved still open: raise `CURRENT_SCHEMA_VERSION`, add a step to `MIGRATIONS` in `src/shared/validation/migrations.ts` keyed by the version it converts from, and test it. Files older than 0.5.0 are not supported.
 
@@ -150,7 +150,7 @@ Help > About lists the open-source packages the app is built with (`AboutDialog.
 - **Build**: electron-vite, Vite 7, TypeScript 5.9
 - **Release**: release-please for automated versioning and CHANGELOG. `feat`, `fix`, `perf`, `docs`, `refactor` and `build` commits appear in the changelog and trigger a release; `chore`, `ci`, `test` and `style` do not. A release PR may change only the version, the changelog and the manifest; CI's "Release changes only the version" check fails otherwise (`.github/scripts/release-guard.sh`), and then the PR must not be merged until Release Please rebuilds it. The check compares the release branch with the commit it was built on. A release is published before its installers exist, so Release Please leaves the Latest mark on the release before it (`mark-latest: false`), `build-release.yml` checks that it did and moves the mark once the new one's installers are attached, and the app shows "A new version is on its way" (and looks again in five minutes) if it meets a release with none
 - **CI gate**: `ci.yml`'s `ci-gate` job is the check the "CI gate" ruleset requires. On a release PR it passes when the release check and "Release changes only the version" passed; on any other PR when commitlint, workflow lint, lint, typecheck, test, end-to-end and build all passed
-- **Project files**: `.gfstudio` (JSON, schema v0.6.0)
+- **Project files**: `.gfstudio` (JSON, schema v0.7.0)
 
 ## Verifying Changes
 

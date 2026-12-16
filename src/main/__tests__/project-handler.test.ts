@@ -1,6 +1,13 @@
 import { describe, it, expect } from 'vitest'
-import { newProject, getRecentProjects, validateProjectData } from '../project-handler'
-import { CURRENT_SCHEMA_VERSION, createEmptyProject } from '../../shared/types/project'
+import { mkdtemp, rm, writeFile } from 'fs/promises'
+import { tmpdir } from 'os'
+import { join } from 'path'
+import { newProject, getRecentProjects, loadProject, validateProjectData } from '../project-handler'
+import {
+  CURRENT_SCHEMA_VERSION,
+  createEmptyProject,
+  type LayoutPatternData
+} from '../../shared/types/project'
 
 describe('project-handler', () => {
   describe('newProject', () => {
@@ -103,6 +110,61 @@ describe('project-handler', () => {
       const result = validateProjectData({ schemaVersion: '0.5.0' })
 
       expect(result.success).toBe(false)
+    })
+  })
+
+  describe('loadProject', () => {
+    /** Open a project whose loose pocket is patterned along X with these counts and pitch. */
+    async function openPatterned(counts: number[], pitch: number) {
+      const project = createEmptyProject()
+      const pattern: LayoutPatternData = {
+        id: 'p',
+        sourceId: 'a',
+        groupId: null,
+        axes: counts.map((count) => ({
+          direction: { x: 1, y: 0 },
+          count,
+          spacing: { mode: 'pitch', value: pitch, measure: 'center' }
+        }))
+      }
+      project.layoutSnapshot = {
+        ...project.layoutSnapshot,
+        shapes: [
+          {
+            id: 'a',
+            type: 'rect',
+            x: 0,
+            y: 0,
+            width: 10,
+            height: 10,
+            rotation: 0,
+            fill: '#000',
+            stroke: '#000',
+            strokeWidth: 1,
+            groupId: null
+          }
+        ],
+        patterns: [pattern]
+      }
+      const dir = await mkdtemp(join(tmpdir(), 'gfs-open-'))
+      try {
+        const path = join(dir, 'patterned.gfstudio')
+        await writeFile(path, JSON.stringify(project))
+        return await loadProject(path)
+      } finally {
+        await rm(dir, { recursive: true })
+      }
+    }
+
+    it('refuses a sound file whose patterns pass a limit as over the limits', async () => {
+      const result = await openPatterned([101, 100], 15)
+
+      expect(result).toMatchObject({ success: false, reason: 'over-limits' })
+      expect(result.error).toContain('A pattern holds 10,100 copies. The most is 10,000.')
+    })
+
+    it('refuses a file with any other problem as invalid', async () => {
+      expect(await openPatterned([3], -1)).toMatchObject({ success: false, reason: 'invalid' })
     })
   })
 })

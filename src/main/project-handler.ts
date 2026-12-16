@@ -214,7 +214,7 @@ export async function loadProject(
     if (!validationResult.valid) {
       return {
         success: false,
-        reason: 'invalid',
+        reason: validationResult.errors.every((e) => e.overLimit) ? 'over-limits' : 'invalid',
         error: formatValidationErrors(validationResult.errors)
       }
     }

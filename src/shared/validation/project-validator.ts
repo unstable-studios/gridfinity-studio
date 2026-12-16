@@ -1,9 +1,17 @@
-import type { LayoutSnapshotData, ProjectData } from '../types/project'
+import type { LayoutPatternData, LayoutSnapshotData, ProjectData } from '../types/project'
+import {
+  livePatterns,
+  settledChains,
+  patternLimitBreaches,
+  type PatternLimitBreach
+} from '../patterns'
 
 export interface ValidationError {
   field: string
   message: string
   value?: unknown
+  /** Set when the file is sound but holds more than a pattern limit allows. */
+  overLimit?: true
 }
 
 export interface ValidationResult {
@@ -278,10 +286,12 @@ function validateLayout(layout: unknown, all: ValidationError[]): void {
 
   const shapes = Array.isArray(layout.shapes) ? layout.shapes : null
   const groups = Array.isArray(layout.groups) ? layout.groups : null
+  const patterns = Array.isArray(layout.patterns) ? layout.patterns : null
   if (!shapes) add('shapes', 'shapes must be a list', layout.shapes)
   if (!groups) add('groups', 'groups must be a list', layout.groups)
+  if (!patterns) add('patterns', 'patterns must be a list', layout.patterns)
 
-  // Bins and shapes share one set of ids: the canvas looks both up by id.
+  // Bins, shapes and patterns share one set of ids: the canvas looks them up by id.
   const seen = new Set<string>()
   const checkId = (field: string, id: unknown): id is string => {
     if (typeof id !== 'string' || id === '') {
@@ -357,19 +367,143 @@ function validateLayout(layout: unknown, all: ValidationError[]): void {
     }
   })
 
+  patterns?.forEach((pattern, i) => {
+    const field = `patterns[${i}]`
+    if (!isRecord(pattern)) return add(field, 'A pattern must be an object', pattern)
+    checkId(field, pattern.id)
+    validatePattern(field, pattern, add)
+  })
+
+  // The limits are counted over the whole layout, so only once every part of it can be read.
+  if (errors.length === 0 && shapes && groups && patterns) {
+    const position = new Map((patterns as LayoutPatternData[]).map(({ id }, i) => [id, i]))
+    for (const breach of patternLimitBreaches(layout as unknown as LayoutSnapshotData)) {
+      const at = breach.limit === 'layout' ? -1 : (position.get(breach.patternId) ?? -1)
+      const field = at < 0 ? 'patterns' : `patterns[${at}]`
+      add(field, LIMIT_MESSAGES[breach.limit](breach.value, breach.max), breach.value)
+      errors[errors.length - 1].overLimit = true
+    }
+  }
+
   const extra = errors.length - MAX_LAYOUT_ERRORS
   all.push(...errors.slice(0, MAX_LAYOUT_ERRORS))
-  if (extra > 0) all.push({ field: 'layoutSnapshot', message: `and ${extra} more problems` })
+  if (extra > 0) {
+    // Problems left unlisted that are all over a limit still leave the file sound.
+    const overLimit = errors.slice(MAX_LAYOUT_ERRORS).every((e) => e.overLimit)
+    all.push({
+      field: 'layoutSnapshot',
+      message: `and ${extra} more problems`,
+      ...(overLimit && { overLimit })
+    })
+  }
+}
+
+/** A count as people read it: 50,000. */
+const count = (value: number): string => value.toLocaleString('en-US')
+
+const LIMIT_MESSAGES: Record<PatternLimitBreach['limit'], (value: number, max: number) => string> =
+  {
+    depth: (value, max) => `A pattern is nested ${count(value)} deep. The most is ${count(max)}.`,
+    instances: (value, max) => `A pattern holds ${count(value)} copies. The most is ${count(max)}.`,
+    layout: (value, max) => `The layout holds ${count(value)} pockets. The most is ${count(max)}.`
+  }
+
+type AddError = (field: string, message: string, value?: unknown) => void
+
+/**
+ * Check one pattern's own fields. Whether its source exists, and its bin, are put right on
+ * open (`repairLayout`). Spacing the app never writes is refused: no value below 0, a center
+ * pitch and every offset after the source above 0. `values[0]` is the source, which repair
+ * sets to 0: it must be a number, but its sign is not checked.
+ */
+function validatePattern(field: string, pattern: Record<string, unknown>, add: AddError): void {
+  if (pattern.name !== undefined && typeof pattern.name !== 'string') {
+    add(`${field}.name`, 'name must be text', pattern.name)
+  }
+  if (typeof pattern.sourceId !== 'string' || pattern.sourceId === '') {
+    add(`${field}.sourceId`, 'sourceId must be an id', pattern.sourceId)
+  }
+  if (pattern.groupId !== null && typeof pattern.groupId !== 'string') {
+    add(`${field}.groupId`, 'groupId must be an id or null', pattern.groupId)
+  }
+  const itemGroupId = pattern.itemGroupId
+  if (itemGroupId !== undefined && itemGroupId !== null && typeof itemGroupId !== 'string') {
+    add(`${field}.itemGroupId`, 'itemGroupId must be an id or null', itemGroupId)
+  }
+  if (!Array.isArray(pattern.axes) || pattern.axes.length === 0) {
+    add(`${field}.axes`, 'axes must be a list with at least one axis', pattern.axes)
+    return
+  }
+  pattern.axes.forEach((axis, j) => validateAxis(`${field}.axes[${j}]`, axis, add))
+}
+
+function validateAxis(field: string, axis: unknown, add: AddError): void {
+  if (!isRecord(axis)) return add(field, 'An axis must be an object', axis)
+  const direction = axis.direction
+  if (
+    !isRecord(direction) ||
+    !isLength(direction.x) ||
+    !isLength(direction.y) ||
+    (direction.x === 0 && direction.y === 0)
+  ) {
+    add(`${field}.direction`, 'direction must be { x, y } numbers, not both 0', direction)
+  }
+  if (typeof axis.count !== 'number' || !Number.isInteger(axis.count) || axis.count < 1) {
+    add(`${field}.count`, 'count must be a whole number of at least 1', axis.count)
+  }
+  const spacing = axis.spacing
+  if (!isRecord(spacing)) return add(`${field}.spacing`, 'spacing must be an object', spacing)
+  if (spacing.mode === 'pitch') {
+    if (spacing.measure !== 'center' && spacing.measure !== 'gap') {
+      add(`${field}.spacing.measure`, 'measure must be "center" or "gap"', spacing.measure)
+    }
+    const value = spacing.value
+    if (!isLength(value)) {
+      add(`${field}.spacing.value`, 'value must be a number', value)
+    } else if (spacing.measure === 'center' ? value <= 0 : value < 0) {
+      add(
+        `${field}.spacing.value`,
+        spacing.measure === 'center'
+          ? 'A center-to-center pitch must be greater than 0'
+          : 'A gap must not be below 0',
+        value
+      )
+    }
+  } else if (spacing.mode === 'array') {
+    if (spacing.measure !== 'offset' && spacing.measure !== 'gap') {
+      add(`${field}.spacing.measure`, 'measure must be "offset" or "gap"', spacing.measure)
+    }
+    const values = spacing.values
+    if (!Array.isArray(values) || values.length === 0 || !values.every(isLength)) {
+      add(`${field}.spacing.values`, 'values must be a list of at least one number', undefined)
+      return
+    }
+    values.forEach((value, k) => {
+      if (k === 0) return
+      if (spacing.measure === 'offset' ? value <= 0 : value < 0) {
+        add(
+          `${field}.spacing.values[${k}]`,
+          spacing.measure === 'offset'
+            ? 'An offset after the source must be greater than 0'
+            : 'A gap must not be below 0',
+          value
+        )
+      }
+    })
+  } else {
+    add(`${field}.spacing.mode`, 'mode must be "pitch" or "array"', spacing.mode)
+  }
 }
 
 /**
- * Put a layout's bins and shapes back in step. A shape's `groupId` is what the canvas goes
- * by, so drift is put right, not refused:
+ * Put a layout's bins, shapes and patterns back in step. A shape's `groupId` is what the
+ * canvas goes by, so drift is put right, not refused:
  * - A shape whose `groupId` names no bin is in no bin.
  * - Each bin's `childIds` lists the shapes that say they are in it. A bin keeps the order
  *   it had, with shapes it did not list added at the end.
  * - A hollow bin holds no pockets. One with shapes in it is made solid, so the pockets
  *   are kept.
+ * - Patterns are then put right by `repairPatterns`.
  *
  * Returns the same layout when nothing needed repair.
  */
@@ -403,7 +537,78 @@ export function repairLayout(layout: LayoutSnapshotData): LayoutSnapshotData {
       ...(solid && { metadata: { ...group.metadata, hollow: false } })
     }
   })
-  return changed ? { ...layout, shapes, groups } : layout
+  const repaired = changed ? { ...layout, shapes, groups } : layout
+  const patterns = repairPatterns(repaired)
+  return patterns === layout.patterns ? repaired : { ...repaired, patterns }
+}
+
+/**
+ * Put a layout's patterns back in step with its shapes and bins (spec 015), in this order:
+ * 1. Of two patterns that repeat the same item, the first is kept.
+ * 2. A pattern whose source chain loops, or ends at an id that names no shape or bin, is
+ *    dropped, along with every pattern that repeats it.
+ * 3. Every pattern is in its root source's bin: the shape's `groupId`, or null for a bin.
+ * 4. Innermost first, an item group a pattern's source is in moves to the pattern, unless the
+ *    pattern is in one already, and the source's is cleared. Today only patterns carry
+ *    `itemGroupId`, so this moves it from an inner pattern to the one around it.
+ * 5. An array axis's `count` is its number of values, and its first value, the source, is 0.
+ * 6. A pattern of bins is spaced in whole grid units: values are rounded, and kept at 1 or
+ *    more where they must be above 0 (a center pitch, an offset after the source).
+ * Each step only removes patterns or sets fields from what the steps before it settled, so a
+ * second pass changes nothing. Expects shapes' `groupId` to be repaired already.
+ *
+ * Returns the same list when nothing needed repair.
+ */
+function repairPatterns(layout: LayoutSnapshotData): LayoutPatternData[] {
+  // Steps 1 and 2.
+  const patterns = livePatterns(layout).map((pattern) => structuredClone(pattern))
+  const working = { ...layout, patterns }
+  const shapeBin = new Map(layout.shapes.map((shape) => [shape.id, shape.groupId]))
+  const byId = new Map(patterns.map((pattern) => [pattern.id, pattern]))
+  const chains = settledChains(working)
+
+  for (const pattern of patterns) {
+    const root = chains.get(pattern.id)?.root
+    // Step 3. Every kept pattern has a root.
+    pattern.groupId = root?.kind === 'shape' ? (shapeBin.get(root.id) ?? null) : null
+
+    for (const axis of pattern.axes) {
+      // Step 5.
+      if (axis.spacing.mode === 'array') {
+        axis.count = axis.spacing.values.length
+        axis.spacing.values[0] = 0
+      }
+      // Step 6.
+      if (root?.kind === 'bin') {
+        const spacing = axis.spacing
+        if (spacing.mode === 'pitch') {
+          const least = spacing.measure === 'center' ? 1 : 0
+          spacing.value = Math.max(least, Math.round(spacing.value))
+        } else {
+          const least = spacing.measure === 'offset' ? 1 : 0
+          spacing.values = spacing.values.map((value, i) =>
+            i === 0 ? 0 : Math.max(least, Math.round(value))
+          )
+        }
+      }
+    }
+  }
+
+  // Step 4, innermost first: a pattern's own chain is shorter than any pattern around it.
+  const innermostFirst = [...patterns].sort(
+    (a, b) => (chains.get(a.id)?.depth ?? 0) - (chains.get(b.id)?.depth ?? 0)
+  )
+  for (const pattern of innermostFirst) {
+    const source = byId.get(pattern.sourceId)
+    if (!source || typeof source.itemGroupId !== 'string') continue
+    if (typeof pattern.itemGroupId !== 'string') pattern.itemGroupId = source.itemGroupId
+    source.itemGroupId = null
+  }
+
+  const same =
+    patterns.length === layout.patterns.length &&
+    patterns.every((pattern, i) => JSON.stringify(pattern) === JSON.stringify(layout.patterns[i]))
+  return same ? layout.patterns : patterns
 }
 
 export function validateProject(data: unknown): ValidationResult {

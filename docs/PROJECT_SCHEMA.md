@@ -1,6 +1,6 @@
 # Project file format
 
-A Gridfinity Studio project is one JSON file with the `.gfstudio` extension. This describes schema version `0.6.0`.
+A Gridfinity Studio project is one JSON file with the `.gfstudio` extension. This describes schema version `0.7.0`.
 
 The types in [`src/shared/types/project.ts`](../src/shared/types/project.ts) are the source of truth. If this document and the types disagree, the types are right.
 
@@ -8,7 +8,7 @@ The types in [`src/shared/types/project.ts`](../src/shared/types/project.ts) are
 
 ```typescript
 interface ProjectData {
-  schemaVersion: string // "0.6.0"
+  schemaVersion: string // "0.7.0"
   settings: GlobalSettings
   gridfinity: GridfinityConfig
   layoutSnapshot: LayoutSnapshotData
@@ -44,13 +44,14 @@ Settings for every bin in the project.
 
 ## `layoutSnapshot`
 
-The 2D layout: bins, the shapes drawn in and around them, and the grid. It holds nothing specific to the canvas library.
+The 2D layout: bins, the shapes drawn in and around them, the patterns that repeat them, and the grid. It holds nothing specific to the canvas library.
 
 ```typescript
 interface LayoutSnapshotData {
   version: string // "1.0.0"
   shapes: LayoutShapeData[]
   groups: LayoutGroupData[]
+  patterns: LayoutPatternData[]
   gridConfig: { size: number; enabled: boolean; visible: boolean }
 }
 ```
@@ -120,13 +121,54 @@ Shape `metadata`:
 | `pocket.depth`     | number | Optional. How deep the pocket is cut from the top of the bin. When absent, the pocket goes down to the bin's floor. |
 | `pocket.clearance` | number | Optional. Extra room around the shape. 0.25 when absent, and what a shape drawn in a bin is given.                  |
 
+### Patterns
+
+A pattern repeats one item, its **source**, along one or more axes. The source is a shape, a bin, or another pattern, which nests them. Only the source and the axes are stored: the copies are worked out from them each time ([`src/shared/patterns.ts`](../src/shared/patterns.ts)), so editing the source changes every copy. The source is stored where it would be without the pattern: a shape in its bin's `childIds`, a bin in `groups`, an inner pattern in `patterns`.
+
+| Field         | Type           | Notes                                                                                                                                   |
+| ------------- | -------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
+| `id`          | string         | Unique across bins, shapes and patterns.                                                                                                |
+| `name`        | string         | Optional. Shown in the sidebar.                                                                                                         |
+| `sourceId`    | string         | The item repeated: a shape, a bin or a pattern. No two patterns repeat the same item.                                                   |
+| `groupId`     | string or null | The bin the pattern is in: its root source's (the shape or bin at the end of the chain). Null for a pattern of bins or of loose shapes. |
+| `itemGroupId` | string or null | Optional. The item group the pattern is in. A pattern's source is never in one: the pattern is the member.                              |
+| `axes`        | object[]       | One per direction, each `direction`, `count` and `spacing`, below. Two axes make a grid.                                                |
+
+Each axis:
+
+| Field       | Type   | Notes                                                                                                                          |
+| ----------- | ------ | ------------------------------------------------------------------------------------------------------------------------------ |
+| `direction` | object | `{ x, y }`, in the frame the app shows: `{ "x": 1, "y": 0 }` is right, `{ "x": 0, "y": 1 }` is **up**.                         |
+| `count`     | number | Copies along the axis, the source included. A whole number, 1 or more. For an array, the number of values.                     |
+| `spacing`   | object | `{ "mode": "pitch", "value", "measure": "center" or "gap" }` or `{ "mode": "array", "values", "measure": "offset" or "gap" }`. |
+
+Spacing is in mm for a pattern of pockets, and in whole grid units for a pattern of bins (multiplied by `gridfinity.baseUnit`). Copy `i` along an axis sits at:
+
+| Mode and measure | Place of copy `i`                                 |
+| ---------------- | ------------------------------------------------- |
+| pitch, center    | `i × value`                                       |
+| pitch, gap       | `i × (extent + value)`                            |
+| array, offset    | `values[i]`                                       |
+| array, gap       | `(extent + values[1]) + … + (extent + values[i])` |
+
+`extent` is the source's size along the axis: its bounding box as shown, rotation included, or for a pattern source the box around all its copies, so a gap of 0 puts copies edge to edge. `values[0]` is the source and is always 0. With two axes the copies are counted row by row, the first axis fastest. A pattern whose source is a pattern repeats all of the inner pattern's copies at each of its places; the offsets add up.
+
+When a file is opened, patterns are put back in step, in this order:
+
+1. Of two patterns that repeat the same item, the first is kept.
+2. A pattern whose chain loops back to itself, or ends at an id that names no shape or bin, is dropped, with every pattern that repeats it.
+3. Every pattern's `groupId` is set to its root source's: the shape's bin, or null for a bin.
+4. Innermost first, a source's `itemGroupId` moves to its pattern, unless the pattern has one, and the source's is cleared.
+5. An array axis's `count` is set to its number of values, and `values[0]` to 0.
+6. A pattern of bins' spacing is rounded to whole units, and to at least 1 where it must be above 0.
+
 ## Example
 
 A 2×1 bin with one rectangular pocket in the middle of its left half.
 
 ```json
 {
-  "schemaVersion": "0.6.0",
+  "schemaVersion": "0.7.0",
   "settings": {
     "name": "Workbench drawer",
     "description": "",
@@ -185,6 +227,7 @@ A 2×1 bin with one rectangular pocket in the middle of its left half.
         }
       }
     ],
+    "patterns": [],
     "gridConfig": { "size": 42, "enabled": true, "visible": true }
   }
 }
@@ -200,14 +243,16 @@ The bin's lower-left corner is at (0, 0), so it covers x from 0 to 84 and y from
 - `schemaVersion` is three numbers, such as `0.5.0`.
 - `settings`: a name, two dates as text, and a known unit.
 - `gridfinity`: the four numbers, with `baseUnit`, `gridSpacing` and `unitHeight` greater than 0, both hole settings, and `newBin` if it is there.
-- `layoutSnapshot`: `version` is text, `gridConfig` has a size greater than 0 and its two switches, and `shapes` and `groups` are lists.
-- Every bin and shape has an id, and no id is used twice.
+- `layoutSnapshot`: `version` is text, `gridConfig` has a size greater than 0 and its two switches, and `shapes`, `groups` and `patterns` are lists.
+- Every bin, shape and pattern has an id, and no id is used twice across them.
 - Positions, sizes and rotations are numbers. A shape has a known `type` and the fields that type needs.
 - A bin's `hollow`, if it is there, is `true` or `false`.
+- A pattern's `sourceId` is an id, `groupId` an id or null, `itemGroupId` an id, null or absent. It has at least one axis, each with a direction, a whole `count` of 1 or more, and spacing the app writes: no value below 0, a center pitch and every offset after the first above 0. The first array value must be a number; its sign is not checked.
+- Patterns stay within the nesting limits: no source chain more than 4 patterns deep, no outermost pattern holding more than 10,000 copies, and no more than 50,000 pockets in the layout, every copy counted.
 
-A file that fails is not opened. The notice gives the first problem found, and the console has the rest.
+A file that fails is not opened. The notice gives the first problem found, and the console has the rest. A file whose only problem is a nesting limit is called over the limits, not damaged.
 
-Bins and shapes are not checked against each other. When a file is opened they are put back in step: a shape whose `groupId` names no bin is in no bin, and each bin's `childIds` is rebuilt from its shapes. A hollow bin with shapes in it is made solid, so its pockets are kept.
+Apart from the nesting limits, bins, shapes and patterns are not checked against each other. When a file is opened they are put back in step: a shape whose `groupId` names no bin is in no bin, each bin's `childIds` is rebuilt from its shapes, patterns are repaired as [Patterns](#patterns) describes, and a hollow bin with shapes in it is made solid, so its pockets are kept.
 
 ## Other versions
 
@@ -220,7 +265,7 @@ A file's `schemaVersion` decides what happens when it is opened.
 | Older than `0.5.0`     | Not opened. The notice says it was made with an early version                                                                      |
 | Newer than the app     | Not opened. The notice says to update the app                                                                                      |
 
-`0.5.0` is the first format with a `layoutSnapshot`. Earlier ones kept bins and entities in their own lists. `0.6.0` added `hollow` to bin `metadata`; a `0.5.0` bin has none and opens solid, as it was.
+`0.5.0` is the first format with a `layoutSnapshot`. Earlier ones kept bins and entities in their own lists. `0.6.0` added `hollow` to bin `metadata`; a `0.5.0` bin has none and opens solid, as it was. `0.7.0` adds `patterns`; an older file opens with none.
 
 ### Changing the format
 
