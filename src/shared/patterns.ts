@@ -41,14 +41,12 @@ export interface PatternIndex {
   bins: Map<string, { id: string; width: number; height: number }>
 }
 
-type LayoutIndex = PatternIndex
-
 /** The layout looked up by id, to hand to `sourceChain`, `patternLevels` or `expandPattern`. */
 export function indexPatterns(layout: PatternLayout): PatternIndex {
   return indexLayout(layout)
 }
 
-function indexLayout(layout: PatternLayout, patterns = layout.patterns): LayoutIndex {
+function indexLayout(layout: PatternLayout, patterns = layout.patterns): PatternIndex {
   return {
     patterns: new Map(patterns.map((pattern) => [pattern.id, pattern])),
     shapes: new Map(layout.shapes.map((shape) => [shape.id, shape])),
@@ -63,7 +61,7 @@ interface Chain {
   root: PatternRoot | null
 }
 
-function chainIn(pattern: LayoutPatternData, index: LayoutIndex): Chain {
+function chainIn(pattern: LayoutPatternData, index: PatternIndex): Chain {
   const patterns: LayoutPatternData[] = []
   const seen = new Set<string>()
   let at: LayoutPatternData | undefined = pattern
@@ -104,7 +102,7 @@ export interface SettledChain {
  * pattern already settled and takes its answer. Linear in the number of patterns, however
  * long the chains, so a file with a long chain can't stall the app on open.
  */
-function settleChains(index: LayoutIndex): Map<string, SettledChain> {
+function settleChains(index: PatternIndex): Map<string, SettledChain> {
   const settled = new Map<string, SettledChain>()
   for (const start of index.patterns.values()) {
     if (settled.has(start.id)) continue
