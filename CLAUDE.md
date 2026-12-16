@@ -85,6 +85,7 @@ The `LayoutEngine` interface abstracts all 2D canvas operations. Konva is the on
 | `types.ts` | LayoutShape, LayoutGroup, LayoutSnapshot, events |
 | `konva-engine.ts` | Konva 10 adapter (imperative) |
 | `konva-group-renderer.ts` | Konva bin rendering (centroid positioning, decorations) |
+| `konva-pattern-renderer.ts` | Konva pattern drawing: copies of the source, one group per level (spec 015) |
 | `collision.ts` | AABB collision detection for drag/resize |
 | `arrange.ts` | Align and distribute math on world-space bounding boxes |
 | `arrange-target.ts` | What the current selection can be aligned to |

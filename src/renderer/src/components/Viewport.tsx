@@ -37,10 +37,18 @@ function LayoutViewport(): React.JSX.Element {
   // Mark bins that do not fit the print bed
   useBedMarks(engine, project?.gridfinity, tick)
 
-  // Delete key for selected shapes
+  const { activeTool } = useAppMode()
+  const selecting = activeTool === 'select' || activeTool === null
+
+  // Delete key for selected shapes, Escape to step out of a pattern
   useEffect(() => {
     const handler = (e: KeyboardEvent): void => {
       if (!engine || !reachesCanvas(e)) return
+      if (e.key === 'Escape') {
+        // A drawing tool's Esc ends the drawing, not a step into a pattern.
+        if (selecting && !e.defaultPrevented && engine.stepOut()) e.preventDefault()
+        return
+      }
       if (e.key === 'Delete' || e.key === 'Backspace') {
         e.preventDefault()
         removeItems(engine, engine.getSelectedIds())
@@ -48,7 +56,7 @@ function LayoutViewport(): React.JSX.Element {
     }
     window.addEventListener('keydown', handler)
     return () => window.removeEventListener('keydown', handler)
-  }, [engine])
+  }, [engine, selecting])
 
   // Status indicator
   const statusClass =
@@ -105,9 +113,15 @@ export default function Viewport(): React.JSX.Element {
       engine.clearSelection()
       return
     }
-    // A shape in a selected bin is part of that selection, though only the bin is listed.
+    // A shape or pattern in a selected bin is part of that selection, though only the bin is
+    // listed.
     const selected = engine.getSelectedIds()
-    const binId = hit.type === 'shape' ? engine.getShape(hit.id)?.groupId : null
+    const binId =
+      hit.type === 'shape'
+        ? engine.getShape(hit.id)?.groupId
+        : hit.type === 'pattern'
+          ? engine.getPattern(hit.id)?.groupId
+          : null
     const isSelected = selected.includes(hit.id) || (binId != null && selected.includes(binId))
     if (!isSelected) engine.select([hit.id])
   }

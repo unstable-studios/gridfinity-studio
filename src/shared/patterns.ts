@@ -31,13 +31,22 @@ export interface PatternLayout {
 /** The shape or bin at the end of a pattern's source chain. */
 export type PatternRoot = { kind: 'shape'; id: string } | { kind: 'bin'; id: string }
 
-interface LayoutIndex {
+/**
+ * A layout looked up by id (`indexPatterns`). Build it once to work out the chains or copies
+ * of many patterns: each call that is given none builds its own.
+ */
+export interface PatternIndex {
   patterns: Map<string, LayoutPatternData>
   shapes: Map<string, { id: string; groupId: string | null }>
   bins: Map<string, { id: string; width: number; height: number }>
 }
 
-function indexLayout(layout: PatternLayout, patterns = layout.patterns): LayoutIndex {
+/** The layout looked up by id, to hand to `sourceChain`, `patternLevels` or `expandPattern`. */
+export function indexPatterns(layout: PatternLayout): PatternIndex {
+  return indexLayout(layout)
+}
+
+function indexLayout(layout: PatternLayout, patterns = layout.patterns): PatternIndex {
   return {
     patterns: new Map(patterns.map((pattern) => [pattern.id, pattern])),
     shapes: new Map(layout.shapes.map((shape) => [shape.id, shape])),
@@ -52,7 +61,7 @@ interface Chain {
   root: PatternRoot | null
 }
 
-function chainIn(pattern: LayoutPatternData, index: LayoutIndex): Chain {
+function chainIn(pattern: LayoutPatternData, index: PatternIndex): Chain {
   const patterns: LayoutPatternData[] = []
   const seen = new Set<string>()
   let at: LayoutPatternData | undefined = pattern
@@ -72,8 +81,12 @@ function chainIn(pattern: LayoutPatternData, index: LayoutIndex): Chain {
  * A pattern's source chain: the pattern, the pattern it repeats, and so on, down to the shape
  * or bin at the end. `root` is null for a chain that loops or names nothing.
  */
-export function sourceChain(pattern: LayoutPatternData, layout: PatternLayout): Chain {
-  return chainIn(pattern, indexLayout(layout))
+export function sourceChain(
+  pattern: LayoutPatternData,
+  layout: PatternLayout,
+  index: PatternIndex = indexLayout(layout)
+): Chain {
+  return chainIn(pattern, index)
 }
 
 /** Where a pattern's chain ends, and how many patterns it holds, the pattern included. */
@@ -89,7 +102,7 @@ export interface SettledChain {
  * pattern already settled and takes its answer. Linear in the number of patterns, however
  * long the chains, so a file with a long chain can't stall the app on open.
  */
-function settleChains(index: LayoutIndex): Map<string, SettledChain> {
+function settleChains(index: PatternIndex): Map<string, SettledChain> {
   const settled = new Map<string, SettledChain>()
   for (const start of index.patterns.values()) {
     if (settled.has(start.id)) continue
@@ -350,6 +363,52 @@ function levelOffsets(
   return result
 }
 
+/** One level of a pattern: where its copies of the level inside it go. */
+export interface PatternLevel {
+  pattern: LayoutPatternData
+  /** Each copy's place number, counted row by row, and its offset in the stored frame. */
+  offsets: { copy: number; dx: number; dy: number }[]
+}
+
+/**
+ * The levels of a pattern, innermost first, each with the offsets of its copies. A level's
+ * gap is measured from the box around everything the levels inside it hold. Empty for a
+ * pattern whose chain is broken.
+ */
+export function patternLevels(
+  pattern: LayoutPatternData,
+  layout: PatternLayout,
+  options: ExpandOptions,
+  index: PatternIndex = indexLayout(layout)
+): PatternLevel[] {
+  const chain = chainIn(pattern, index)
+  const root = chain.root
+  if (!root) return []
+  const bin = root.kind === 'bin' ? index.bins.get(root.id) : undefined
+  const rootExtent = bin ? { width: bin.width, height: bin.height } : options.shapeExtent(root.id)
+  const scale = bin ? options.baseUnit : 1
+
+  // The spread of the copies made so far, around the root source.
+  let minX = 0
+  let maxX = 0
+  let minY = 0
+  let maxY = 0
+  return [...chain.patterns].reverse().map((level) => {
+    const extent = {
+      width: rootExtent.width + (maxX - minX),
+      height: rootExtent.height + (maxY - minY)
+    }
+    const offsets = levelOffsets(level, extent, scale)
+    const dxs = offsets.map(({ dx }) => dx)
+    const dys = offsets.map(({ dy }) => dy)
+    minX += Math.min(...dxs)
+    maxX += Math.max(...dxs)
+    minY += Math.min(...dys)
+    maxY += Math.max(...dys)
+    return { pattern: level, offsets }
+  })
+}
+
 /**
  * Every copy of the pattern's root source, nested levels included: the copies of an inner
  * pattern are repeated as a set at each place of the pattern around it, and offsets add up.
@@ -359,28 +418,15 @@ function levelOffsets(
 export function expandPattern(
   pattern: LayoutPatternData,
   layout: PatternLayout,
-  options: ExpandOptions
+  options: ExpandOptions,
+  index: PatternIndex = indexLayout(layout)
 ): PatternInstance[] {
-  const index = indexLayout(layout)
-  const chain = chainIn(pattern, index)
-  const root = chain.root
-  if (!root) return []
-  const bin = root.kind === 'bin' ? index.bins.get(root.id) : undefined
-  const rootExtent = bin ? { width: bin.width, height: bin.height } : options.shapeExtent(root.id)
-  const scale = bin ? options.baseUnit : 1
-
+  const levels = patternLevels(pattern, layout, options, index)
+  if (levels.length === 0) return []
   let instances: PatternInstance[] = [{ index: [], dx: 0, dy: 0 }]
-  let minX = 0
-  let maxX = 0
-  let minY = 0
-  let maxY = 0
-  for (const level of [...chain.patterns].reverse()) {
-    const extent = {
-      width: rootExtent.width + (maxX - minX),
-      height: rootExtent.height + (maxY - minY)
-    }
+  for (const level of levels) {
     const next: PatternInstance[] = []
-    for (const offset of levelOffsets(level, extent, scale)) {
+    for (const offset of level.offsets) {
       for (const inner of instances) {
         next.push({
           index: [offset.copy, ...inner.index],
@@ -390,12 +436,6 @@ export function expandPattern(
       }
     }
     instances = next
-    for (const instance of instances) {
-      minX = Math.min(minX, instance.dx)
-      maxX = Math.max(maxX, instance.dx)
-      minY = Math.min(minY, instance.dy)
-      maxY = Math.max(maxY, instance.dy)
-    }
   }
   return instances
 }

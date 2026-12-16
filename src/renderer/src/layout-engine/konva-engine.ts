@@ -26,6 +26,14 @@ import { canHoldPockets, isHollowBin } from './bin-contents'
 import { depthToOpacity } from '../../../shared/types/project'
 import { polygonBboxCenter } from './polygon-center'
 import { konvaShapeBounds } from './konva-shape-bounds'
+import { KonvaPatternRenderer, PATTERN_COPY, PATTERN_NODE } from './konva-pattern-renderer'
+import {
+  livePatterns,
+  settledChains,
+  sourceChain,
+  type PatternLayout
+} from '../../../shared/patterns'
+import { patternFieldErrors } from '../../../shared/validation/project-validator'
 
 // ─── Constants ──────────────────────────────────────────────────────────────────
 
@@ -33,6 +41,38 @@ const DEFAULT_BG = '#18181b'
 const DEFAULT_GRID_COLOR = '#27272a'
 const DEFAULT_GRID_ORIGIN = 'rgba(113, 113, 122, 0.35)'
 const GRID_EXTENT = 10000
+
+/** Changes after which the drawn patterns may be out of date. */
+const PATTERN_INPUTS = new Set<keyof EngineEventMap>([
+  'shapeMoved',
+  'shapeResized',
+  'shapeCreated',
+  'shapeDeleted',
+  'shapeUpdated',
+  'shapeAdjusting',
+  'shapeReassigned',
+  'groupChanged',
+  'groupMoved',
+  'groupResized',
+  'patternsChanged'
+])
+
+/** Changes to one shape, named by `id`: they matter to patterns only for a source. */
+const ONE_SHAPE_EVENTS = new Set<keyof EngineEventMap>([
+  'shapeMoved',
+  'shapeResized',
+  'shapeUpdated',
+  'shapeAdjusting'
+])
+
+const ZERO_EXTENT = { width: 0, height: 0 }
+
+/** An array's count is its number of values, as repair makes it on open. */
+function countsMatch(pattern: LayoutPattern): boolean {
+  return pattern.axes.every(
+    (axis) => axis.spacing.mode !== 'array' || axis.spacing.values.length === axis.count
+  )
+}
 
 const CORNER_ANCHORS = ['top-left', 'top-right', 'bottom-left', 'bottom-right']
 const ALL_ANCHORS = [
@@ -119,6 +159,8 @@ export class KonvaEngine implements LayoutEngine {
   private resizeObserver: ResizeObserver | null = null
   private emitter = mitt<EngineEventMap>()
   private batchDepth = 0
+  /** A shape or bin was removed in the batch: drop the patterns left without a source at its end. */
+  private deadPatternsPending = false
   private batchedEvents: Array<() => void> = []
   private interacting = false
   private _dragEnabled = true
@@ -130,8 +172,23 @@ export class KonvaEngine implements LayoutEngine {
   private groupMap = new Map<string, LayoutGroup>()
   private rendererMap = new Map<string, KonvaGroupRenderer>()
   private gridConfig: GridConfig = { size: 42, enabled: true, visible: true }
-  // Kept as loaded, so a pattern in a file is saved again. Drawing comes with spec 015 step 2.
   private patterns: LayoutPattern[] = []
+  private patternRenderer = new KonvaPatternRenderer({
+    layout: () => this.patternLayout(),
+    shapeNode: (id) => this.konvaMap.get(id),
+    expandOptions: () => ({
+      baseUnit: this.gridConfig.size,
+      shapeExtent: (id) => {
+        const box = this.getShapeBounds(id)
+        return box ? { width: box.maxX - box.minX, height: box.maxY - box.minY } : ZERO_EXTENT
+      }
+    }),
+    onCreate: (group, id) => this.wirePatternGroup(group, id)
+  })
+  /** Set while a snapshot loads, so patterns are drawn once, at the end. */
+  private loadingSnapshot = false
+  /** Set when a change inside a batch may need patterns drawn again, at the batch's end. */
+  private patternsStale = false
   private themeColors = {
     background: DEFAULT_BG,
     grid: DEFAULT_GRID_COLOR,
@@ -246,6 +303,7 @@ export class KonvaEngine implements LayoutEngine {
     this.resizeObserver?.disconnect()
     this.resizeObserver = null
 
+    this.patternRenderer.destroyAll()
     if (this.stage) {
       this.stage.destroy()
       this.stage = null
@@ -279,6 +337,8 @@ export class KonvaEngine implements LayoutEngine {
 
     // Highlight target bin during shape drag (drop-target feedback)
     node.on('dragmove', () => {
+      // A pattern's copies go where its source goes.
+      this.patternRenderer.follow(shape.id)
       if ((this.transformer?.nodes().length ?? 0) > 1) return // skip multi-select
       // The center of the box around the shape, as the drop uses (`reassignByCentroid`).
       const bounds = this.getShapeBounds(node.id())
@@ -318,6 +378,8 @@ export class KonvaEngine implements LayoutEngine {
       if (refusing) {
         this.clearDropHighlight()
         node.position(dragStart)
+        // Copies dragged along with a source go back with it.
+        this.patternRenderer.follow(shape.id)
         this.transformer?.forceUpdate()
         this.mainLayer?.batchDraw()
         this.emit('shapesRefused', { groupId: refusing.id, shapeIds: [shape.id], moved: true })
@@ -623,7 +685,11 @@ export class KonvaEngine implements LayoutEngine {
     this.shapeMap.delete(id)
     this.konvaMap.delete(id)
     this.mainLayer?.batchDraw()
-    this.emit('shapeDeleted', { id })
+    // One change: the shape and the patterns of it go together.
+    this.batch(() => {
+      this.emit('shapeDeleted', { id })
+      this.deadPatternsPending = true
+    })
   }
 
   looseShapeBounds(shape: LayoutShape): ShapeAABB {
@@ -1042,7 +1108,11 @@ export class KonvaEngine implements LayoutEngine {
     this.restackShapes(this.mainLayer)
     this.transformer?.moveToTop()
     this.mainLayer.batchDraw()
-    this.emit('groupChanged', { groupId: id, childIds: [] })
+    // One change: the bin and the patterns of it go together.
+    this.batch(() => {
+      this.emit('groupChanged', { groupId: id, childIds: [] })
+      this.deadPatternsPending = true
+    })
   }
 
   addToGroup(shapeId: string, groupId: string): void {
@@ -1186,6 +1256,286 @@ export class KonvaEngine implements LayoutEngine {
     return Array.from(this.groupMap.keys()).map((id) => this.getGroup(id)!)
   }
 
+  // ─── Patterns ───────────────────────────────────────────────────────────────
+
+  addPattern(pattern: LayoutPattern): boolean {
+    if (this.disposed) return false
+    const taken = this.shapeMap.has(pattern.id) || this.groupMap.has(pattern.id)
+    if (taken || this.patterns.some((p) => p.id === pattern.id)) return false
+    return this.setPatterns([...this.patterns, structuredClone(pattern)], [pattern.id])
+  }
+
+  updatePattern(id: string, patch: Partial<Omit<LayoutPattern, 'id'>>): boolean {
+    if (this.disposed) return false
+    const existing = this.patterns.find((p) => p.id === id)
+    if (!existing) return false
+    const updated = { ...structuredClone(existing), ...structuredClone(patch), id }
+    return this.setPatterns(
+      this.patterns.map((p) => (p.id === id ? updated : p)),
+      [id]
+    )
+  }
+
+  removePattern(id: string): void {
+    if (this.disposed) return
+    // A pattern around this one would repeat nothing: it goes too.
+    const doomed = new Set([id])
+    let grew = true
+    while (grew) {
+      grew = false
+      for (const p of this.patterns) {
+        if (!doomed.has(p.id) && doomed.has(p.sourceId)) {
+          doomed.add(p.id)
+          grew = true
+        }
+      }
+    }
+    const kept = this.patterns.filter((p) => !doomed.has(p.id))
+    if (kept.length === this.patterns.length) return
+    this.patterns = kept
+    this.emit('patternsChanged', { ids: [...doomed] })
+  }
+
+  getPattern(id: string): LayoutPattern | undefined {
+    const pattern = this.patterns.find((p) => p.id === id)
+    return pattern && structuredClone(pattern)
+  }
+
+  getPatterns(): LayoutPattern[] {
+    return structuredClone(this.patterns)
+  }
+
+  stepIn(): boolean {
+    const step = this.levelStep(1)
+    if (step) this.select([step])
+    return step !== null
+  }
+
+  stepOut(): boolean {
+    const step = this.levelStep(-1)
+    if (step) this.select([step])
+    return step !== null
+  }
+
+  /** The level one step in or out from the one item selected, in its pattern. */
+  private levelStep(direction: 1 | -1): string | null {
+    const selected = this.getSelectedIds()
+    if (selected.length !== 1) return null
+    const chain = this.chainThrough(selected[0])
+    if (!chain) return null
+    return chain[chain.indexOf(selected[0]) + direction] ?? null
+  }
+
+  /**
+   * Take these patterns if every one of them repeats something and has axes a file may hold,
+   * and report the change.
+   */
+  private setPatterns(next: LayoutPattern[], ids: string[]): boolean {
+    const layout = { ...this.idLayout(), patterns: next }
+    if (livePatterns(layout).length !== next.length) return false
+    const changed = next.filter((p) => ids.includes(p.id))
+    if (changed.some((p) => patternFieldErrors(p).length > 0 || !countsMatch(p))) return false
+    this.patterns = next
+    this.emit('patternsChanged', { ids })
+    return true
+  }
+
+  /** The layout as drawn, for drawing patterns: every shape read from its node. */
+  private patternLayout(): PatternLayout & { shapes: LayoutShape[] } {
+    return { shapes: this.getAllShapes(), groups: this.getAllGroups(), patterns: this.patterns }
+  }
+
+  /** The layout's ids and bin sizes only, for following pattern chains. */
+  private idLayout(): PatternLayout {
+    return {
+      shapes: [...this.shapeMap.values()],
+      groups: [...this.groupMap.values()],
+      patterns: this.patterns
+    }
+  }
+
+  /** Drop the patterns whose chain no longer ends at a shape or a bin. */
+  private dropDeadPatterns(): void {
+    if (this.loadingSnapshot || this.patterns.length === 0) return
+    const live = new Set(livePatterns(this.idLayout()))
+    const dropped = this.patterns.filter((p) => !live.has(p)).map((p) => p.id)
+    if (dropped.length === 0) return
+    this.patterns = this.patterns.filter((p) => live.has(p))
+    this.emit('patternsChanged', { ids: dropped })
+  }
+
+  /** Draw the patterns as they are now, keeping the selection on the new drawing. */
+  private refreshPatterns(): void {
+    if (this.loadingSnapshot || !this.mainLayer || !this.transformer) return
+    if (this.patterns.length === 0 && this.patternRenderer.outermost().length === 0) return
+    // Every level of a pattern is in the bin its root source is in.
+    const chains = settledChains(this.idLayout())
+    for (const pattern of this.patterns) {
+      const root = chains.get(pattern.id)?.root
+      if (root) pattern.groupId = root.kind === 'shape' ? this.shapeMap.get(root.id)!.groupId : null
+    }
+    const selected = this.getSelectedIds()
+    if (!this.patternRenderer.sync(this.patternLayout())) return
+    const nodes = this.nodesFor(selected)
+    this.transformer.nodes(nodes)
+    if (nodes.length !== selected.length) {
+      this.emit('selectionChanged', { ids: nodes.map((node) => node.id()) })
+    }
+    this.mainLayer.batchDraw()
+  }
+
+  private nodesFor(ids: string[]): Konva.Node[] {
+    return ids
+      .map(
+        (id) =>
+          (this.konvaMap.get(id) as Konva.Node | undefined) ??
+          (this.rendererMap.get(id)?.konvaGroup as Konva.Node | undefined) ??
+          this.patternRenderer.node(id)
+      )
+      .filter((n): n is Konva.Node => n !== undefined)
+  }
+
+  /** An outermost pattern's levels, outermost first, ending with its root source. */
+  private levelChain(outerId: string): string[] {
+    const pattern = this.patterns.find((p) => p.id === outerId)
+    if (!pattern) return []
+    const chain = sourceChain(pattern, this.idLayout())
+    return chain.root ? [...chain.patterns.map((p) => p.id), chain.root.id] : []
+  }
+
+  /** The levels of the pattern an item is a level of, if it is one. */
+  private chainThrough(id: string): string[] | null {
+    for (const outer of this.patternRenderer.outermost()) {
+      const chain = this.levelChain(outer.id)
+      if (chain.includes(id)) return chain
+    }
+    return null
+  }
+
+  private outermostFor(rootId: string): string | null {
+    return this.patternRenderer.outermost().find((o) => o.rootId === rootId)?.id ?? null
+  }
+
+  /** What a click on a pattern takes: the level of it selected now, or else the pattern. */
+  private patternHit(outerId: string): HitResult {
+    const chain = this.levelChain(outerId)
+    const selected = this.getSelectedIds()
+    const at = selected.length === 1 ? chain.indexOf(selected[0]) : -1
+    const id = chain[Math.max(at, 0)] ?? outerId
+    return { type: id === chain[chain.length - 1] ? 'shape' : 'pattern', id }
+  }
+
+  /** The center of the box around every copy in a pattern, the source's own place included. */
+  private patternCenter(group: Konva.Group): { x: number; y: number } {
+    const box = group.getClientRect({ relativeTo: this.mainLayer ?? undefined })
+    return { x: box.x + box.width / 2, y: box.y + box.height / 2 }
+  }
+
+  private wirePatternGroup(group: Konva.Group, outerId: string): void {
+    group.on('dragstart', () => {
+      this.capturePreDragPositions()
+      this.patternBinsAtDragStart.set(outerId, this.patternBinUnder(outerId)?.id ?? null)
+      // A source shown for editing would stay behind while its copies move.
+      this.patternRenderer.dragging(outerId, true)
+    })
+    group.on('dragmove', () => {
+      if ((this.transformer?.nodes().length ?? 0) > 1) return
+      // The pattern drops into the bin under its center. A bin that would refuse its pockets
+      // is not lit up as somewhere to drop it.
+      const target = this.patternBinUnder(outerId)
+      const targetId = target && canHoldPockets(target) ? target.id : null
+      if (targetId === this.highlightedGroupId) return
+      if (this.highlightedGroupId) this.rendererMap.get(this.highlightedGroupId)?.unhighlight()
+      if (targetId) this.rendererMap.get(targetId)?.highlight()
+      this.highlightedGroupId = targetId
+    })
+    group.on('dragend', () => {
+      this.patternRenderer.dragging(outerId, false)
+      const selected = this.transformer?.nodes() ?? []
+      if (selected.length > 1 && selected.includes(group)) {
+        this.finalizeMultiSelectDrag()
+        return
+      }
+      if (this.refusePatterns([outerId])) {
+        const rest = this.patternRenderer.restingOffset(outerId)
+        if (rest) group.position(rest)
+        this.clearDropHighlight()
+        this.mainLayer?.batchDraw()
+        return
+      }
+      this.batch(() => this.commitPatternMove(outerId, false))
+    })
+  }
+
+  /** The bin under the center of an outermost pattern's copies, if any. */
+  private patternBinUnder(outerId: string): LayoutGroup | null {
+    const drawn = this.patternRenderer.outermost().find((o) => o.id === outerId)
+    if (!drawn) return null
+    const center = this.patternCenter(drawn.group)
+    return findContainingBinGroup(this.getAllGroups(), center.x, center.y)
+  }
+
+  /**
+   * Whether any of these outermost patterns is over a bin that can't hold its pockets, and
+   * was not over it when the drag started. Says so for each such bin, with `shapesRefused`
+   * naming the patterns' root sources, as `refuseShapes` does for shapes.
+   */
+  private refusePatterns(outerIds: string[]): boolean {
+    const byBin = new Map<string, string[]>()
+    for (const outerId of outerIds) {
+      const rootId = this.patternRenderer.outermost().find((o) => o.id === outerId)?.rootId
+      const data = rootId ? this.shapeMap.get(rootId) : undefined
+      const target = this.patternBinUnder(outerId)
+      if (!rootId || !data || !target || target.id === data.groupId) continue
+      if (canHoldPockets(target) || this.patternBinsAtDragStart.get(outerId) === target.id) continue
+      byBin.set(target.id, [...(byBin.get(target.id) ?? []), rootId])
+    }
+    for (const [groupId, ids] of byBin)
+      this.emit('shapesRefused', { groupId, shapeIds: ids, moved: true })
+    return byBin.size > 0
+  }
+
+  /**
+   * A pattern's group was dragged: move its root source by as much, and put the source in the
+   * bin under the pattern's center unless `keepBin`. The copies follow on the next draw.
+   */
+  private commitPatternMove(outerId: string, keepBin: boolean): void {
+    this.clearDropHighlight()
+    const drawn = this.patternRenderer.outermost().find((o) => o.id === outerId)
+    const rest = this.patternRenderer.restingOffset(outerId)
+    if (!drawn || !rest) return
+    const node = this.konvaMap.get(drawn.rootId)
+    const data = this.shapeMap.get(drawn.rootId)
+    if (!node || !data) return
+    const dx = drawn.group.x() - rest.x
+    const dy = drawn.group.y() - rest.y
+    if (dx === 0 && dy === 0) return
+
+    const center = this.patternCenter(drawn.group)
+    // The group and the root source are in the same parent.
+    node.position({ x: node.x() + dx, y: node.y() + dy })
+    if (!keepBin) {
+      const target = findContainingBinGroup(this.getAllGroups(), center.x, center.y)
+      // As for a shape: a bin that can't hold pockets leaves the source loose.
+      const targetId = target && canHoldPockets(target) ? target.id : null
+      const currentId = data.groupId
+      if (targetId !== currentId) {
+        if (currentId) this.detachFromGroup(drawn.rootId)
+        if (targetId) this.attachToGroup(drawn.rootId, targetId)
+        if (currentId) this.emitGroupChanged(currentId)
+        if (targetId) this.emitGroupChanged(targetId)
+        this.emit('shapeReassigned', {
+          shapeId: drawn.rootId,
+          oldGroupId: currentId,
+          newGroupId: targetId
+        })
+      }
+    }
+    data.x = node.x()
+    data.y = node.y()
+    this.emit('shapeMoved', { id: drawn.rootId, x: node.x(), y: node.y() })
+  }
+
   // ─── Multi-Select Drag Support ──────────────────────────────────────────────
 
   /** Pre-drag positions for all nodes in the selection, keyed by node ID. */
@@ -1193,6 +1543,8 @@ export class KonvaEngine implements LayoutEngine {
 
   /** The bin each selected shape was over when the drag started. */
   private binsAtDragStart = new Map<string, string | null>()
+  /** The bin under each dragged outermost pattern's center when its drag started. */
+  private patternBinsAtDragStart = new Map<string, string | null>()
 
   /** Idempotent guard: ensures only one finalization per drag batch. */
   private multiDragFinalized = false
@@ -1224,6 +1576,11 @@ export class KonvaEngine implements LayoutEngine {
     }
     this.binsAtDragStart = this.binsUnder(
       nodes.filter((node) => node.name() === 'shape').map((node) => node.id())
+    )
+    this.patternBinsAtDragStart = new Map(
+      nodes
+        .filter((node) => node.name() === PATTERN_NODE)
+        .map((node) => [node.id(), this.patternBinUnder(node.id())?.id ?? null])
     )
   }
 
@@ -1311,7 +1668,9 @@ export class KonvaEngine implements LayoutEngine {
     if (hasCollision) {
       for (const node of nodes) {
         const pre = this.preDragPositions.get(node.id())
-        if (pre) node.position(pre)
+        if (!pre) continue
+        node.position(pre)
+        this.patternRenderer.follow(node.id())
       }
       this.transformer?.forceUpdate()
       this.mainLayer?.batchDraw()
@@ -1331,15 +1690,24 @@ export class KonvaEngine implements LayoutEngine {
       const parentId = this.shapeMap.get(node.id())?.groupId
       return !(parentId && selectedIds.has(parentId))
     })
-    if (
-      this.refuseShapes(
-        loose.map((node) => node.id()),
-        this.binsAtDragStart
-      )
-    ) {
+    // A pattern goes into a bin with its source, unless the source's bin is dragged with it.
+    const loosePatterns = nodes.filter((node) => {
+      if (node.name() !== PATTERN_NODE) return false
+      const rootId = this.patternRenderer.outermost().find((o) => o.id === node.id())?.rootId
+      const parentId = rootId ? this.shapeMap.get(rootId)?.groupId : null
+      return !(parentId && selectedIds.has(parentId))
+    })
+    const refusedShapes = this.refuseShapes(
+      loose.filter((node) => node.name() !== PATTERN_NODE).map((node) => node.id()),
+      this.binsAtDragStart
+    )
+    const refusedPatterns = this.refusePatterns(loosePatterns.map((node) => node.id()))
+    if (refusedShapes || refusedPatterns) {
       for (const node of nodes) {
         const pre = this.preDragPositions.get(node.id())
-        if (pre) node.position(pre)
+        if (!pre) continue
+        node.position(pre)
+        this.patternRenderer.follow(node.id())
       }
       this.clearDropHighlight()
       this.transformer?.forceUpdate()
@@ -1354,7 +1722,7 @@ export class KonvaEngine implements LayoutEngine {
       // A shape whose bin is dragged with it keeps that bin. The rest are assigned by
       // their own centers, the same as a single shape dropped on its own.
       for (const node of nodes) {
-        if (node.name() === 'group') continue
+        if (node.name() === 'group' || node.name() === PATTERN_NODE) continue
         const parentId = this.shapeMap.get(node.id())?.groupId
         if (parentId && selectedIds.has(parentId)) continue
         this.reassignByCentroid(node.id())
@@ -1372,6 +1740,10 @@ export class KonvaEngine implements LayoutEngine {
             g.y = pos.y
           }
           this.emit('groupMoved', { id, x: pos.x, y: pos.y })
+        } else if (node.name() === PATTERN_NODE) {
+          const rootId = this.patternRenderer.outermost().find((o) => o.id === id)?.rootId
+          const parentId = rootId ? this.shapeMap.get(rootId)?.groupId : null
+          this.commitPatternMove(id, parentId != null && selectedIds.has(parentId))
         } else {
           const data = this.shapeMap.get(id)
           if (data) {
@@ -1475,16 +1847,14 @@ export class KonvaEngine implements LayoutEngine {
   select(ids: string[]): void {
     if (this.disposed || !this.transformer) return
 
-    const nodes = ids
-      .map(
-        (id) =>
-          (this.konvaMap.get(id) as Konva.Node) ??
-          (this.rendererMap.get(id)?.konvaGroup as Konva.Node)
-      )
-      .filter((n): n is Konva.Node => n !== undefined)
+    const nodes = this.nodesFor(ids)
 
     const groupIds = ids.filter((id) => this.rendererMap.has(id))
     const isSingleBin = groupIds.length === 1 && ids.length === 1
+    // A pattern is moved as a whole. Its size and turn come from its source.
+    const hasPattern = ids.some((id) => this.patternRenderer.node(id))
+    // A pattern's source is drawn as itself only while it is selected.
+    this.patternRenderer.showSources(ids.filter((id) => this.patternRenderer.isRoot(id)))
 
     this.transformer.nodes(nodes)
 
@@ -1493,8 +1863,8 @@ export class KonvaEngine implements LayoutEngine {
       this.transformer.resizeEnabled(true)
       this.transformer.rotateEnabled(false)
       this.transformer.keepRatio(false)
-    } else if (groupIds.length > 0) {
-      // Multi-select with bins: disable resize and rotate
+    } else if (groupIds.length > 0 || hasPattern) {
+      // Multi-select with bins, or a pattern: disable resize and rotate
       this.transformer.resizeEnabled(false)
       this.transformer.rotateEnabled(false)
     } else {
@@ -1564,6 +1934,7 @@ export class KonvaEngine implements LayoutEngine {
 
   clearSelection(): void {
     if (this.disposed || !this.transformer) return
+    this.patternRenderer.showSources([])
     this.transformer.nodes([])
     this.mainLayer?.batchDraw()
     this.emit('selectionChanged', { ids: [] })
@@ -1659,6 +2030,8 @@ export class KonvaEngine implements LayoutEngine {
       const node = this.konvaMap.get(id)
       if (node) this.applyDepthOpacity(shape, node)
     }
+    // A pattern's copies take their source's depth shading.
+    this.refreshPatterns()
     this.mainLayer?.batchDraw()
   }
 
@@ -1687,8 +2060,18 @@ export class KonvaEngine implements LayoutEngine {
     try {
       fn()
     } finally {
+      // A shape or bin removed and added back in one batch, as a join does, keeps its
+      // patterns: they are dropped only if their source is still gone at the end.
+      if (this.batchDepth === 1 && this.deadPatternsPending) {
+        this.deadPatternsPending = false
+        this.dropDeadPatterns()
+      }
       this.batchDepth--
       if (this.batchDepth === 0) {
+        if (this.patternsStale) {
+          this.patternsStale = false
+          this.refreshPatterns()
+        }
         const events = this.batchedEvents
         this.batchedEvents = []
         for (const fire of events) fire()
@@ -1696,7 +2079,30 @@ export class KonvaEngine implements LayoutEngine {
     }
   }
 
+  /**
+   * Whether a change can alter how patterns are drawn. A change to one shape counts only when
+   * a pattern repeats that shape, so a scrub on any other pocket leaves the copies as they
+   * are. Shapes added, removed or moved between bins, bin changes and pattern changes count.
+   */
+  private touchesPatterns<K extends keyof EngineEventMap>(
+    event: K,
+    payload: EngineEventMap[K]
+  ): boolean {
+    if (this.patterns.length === 0 && this.patternRenderer.outermost().length === 0) return false
+    if (!PATTERN_INPUTS.has(event)) return false
+    if (!ONE_SHAPE_EVENTS.has(event)) return true
+    const { id } = payload as { id: string }
+    if (this.patterns.some((pattern) => pattern.sourceId === id)) return true
+    return this.patternRenderer.isRoot(id)
+  }
+
   private emit<K extends keyof EngineEventMap>(event: K, payload: EngineEventMap[K]): void {
+    if (this.touchesPatterns(event, payload)) {
+      // In a batch, once at its end: a drawing made in the middle would put back a pattern
+      // the batch has dragged but not yet moved.
+      if (this.batchDepth > 0) this.patternsStale = true
+      else this.refreshPatterns()
+    }
     if (this.batchDepth > 0) {
       const fire = (): void => {
         this.emitter.emit(event, payload)
@@ -1724,7 +2130,18 @@ export class KonvaEngine implements LayoutEngine {
 
   loadSnapshot(snapshot: LayoutSnapshot): void {
     if (this.disposed) return
+    this.loadingSnapshot = true
+    try {
+      this.loadShapesAndGroups(snapshot)
+    } finally {
+      this.loadingSnapshot = false
+    }
+    // Drawn again from scratch, so the copies stack with the shapes and bins just loaded.
+    this.patternRenderer.destroyAll()
+    this.refreshPatterns()
+  }
 
+  private loadShapesAndGroups(snapshot: LayoutSnapshot): void {
     for (const id of [...this.shapeMap.keys()]) {
       this.removeShape(id)
     }
@@ -1791,6 +2208,7 @@ export class KonvaEngine implements LayoutEngine {
     for (const renderer of this.rendererMap.values()) {
       renderer.konvaGroup.draggable(enabled)
     }
+    this.patternRenderer.setDraggable(enabled)
   }
 
   objectAt(worldX: number, worldY: number): HitResult | null {
@@ -1807,6 +2225,18 @@ export class KonvaEngine implements LayoutEngine {
     let current: Konva.Node | null = node
     while (current) {
       const name = current.name()
+      // Any copy in a pattern stands for the level of it that is selected, or the pattern.
+      if (name === PATTERN_COPY || name === PATTERN_NODE) {
+        let outer: Konva.Node = current
+        for (let up = current.parent; up; up = up.parent) {
+          if (up.name() === PATTERN_NODE) outer = up
+        }
+        return this.patternHit(outer.id())
+      }
+      if (name === 'shape' && this.patternRenderer.isRoot(current.id())) {
+        const outerId = this.outermostFor(current.id())
+        if (outerId) return this.patternHit(outerId)
+      }
       if (name === 'shape' || name === 'group') {
         return {
           type: name === 'shape' ? 'shape' : 'group',
@@ -1825,6 +2255,7 @@ export class KonvaEngine implements LayoutEngine {
         if (nodes.length > 0) {
           const primary = nodes[0]
           const pName = primary.name()
+          if (pName === PATTERN_NODE) return { type: 'pattern', id: primary.id() }
           if (pName === 'shape' || pName === 'group') {
             return { type: pName === 'shape' ? 'shape' : 'group', id: primary.id() }
           }
@@ -1851,9 +2282,23 @@ export class KonvaEngine implements LayoutEngine {
 
     const hits: HitResult[] = []
 
+    // A pattern is one item, the source with its copies.
+    for (const { id, group } of this.patternRenderer.outermost()) {
+      const nodeBox = group.getClientRect()
+      if (
+        nodeBox.x < selBox.x + selBox.width &&
+        nodeBox.x + nodeBox.width > selBox.x &&
+        nodeBox.y < selBox.y + selBox.height &&
+        nodeBox.y + nodeBox.height > selBox.y
+      ) {
+        hits.push({ type: 'pattern', id })
+      }
+    }
+
     // A shape by the box around it as drawn, in world space: the box Konva gives a turned
     // shape reaches past it, so a band over only that empty corner would select it.
     for (const id of this.konvaMap.keys()) {
+      if (this.patternRenderer.isRoot(id)) continue
       const box = this.getShapeBounds(id)
       if (
         box &&

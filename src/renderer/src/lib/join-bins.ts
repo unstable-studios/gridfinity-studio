@@ -11,6 +11,7 @@ import type { LayoutEngine } from '@/layout-engine/interface'
 import { isBinGroup } from '@/layout-engine/types'
 import type { BinMetadata, LayoutGroup, LayoutShape } from '@/layout-engine/types'
 import { storedName } from './item-name'
+import { notifyJoinDroppedPatterns } from './project-notices'
 
 type Bin = LayoutGroup & { metadata: BinMetadata }
 
@@ -239,6 +240,9 @@ export function joinBins(
   const pockets = held.filter((item) => !item.loose).map((item) => item.shape)
   const loose = held.filter((item) => item.loose).map((item) => item.shape)
 
+  // Pockets are put back under their own ids, so patterns of them stay. Patterns of a bin
+  // can't: the joined bin is a new one.
+  const patterns = engine.getPatterns().map((pattern) => pattern.id)
   engine.clearSelection()
   engine.batch(() => {
     for (const shape of pockets) engine.removeShape(shape.id)
@@ -251,6 +255,8 @@ export function joinBins(
     // A hollow bin refuses them, and the engine says so.
     for (const shape of loose) engine.addToGroup(shape.id, joined.id)
   })
+  const dropped = patterns.filter((id) => !engine.getPattern(id)).length
+  if (dropped > 0) notifyJoinDroppedPatterns(dropped)
   engine.select([joined.id])
   return joined.id
 }

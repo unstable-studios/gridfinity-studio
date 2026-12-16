@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from 'react'
+import { Fragment, useMemo, useRef, useState } from 'react'
 import { ChevronDownIcon, ChevronRightIcon } from 'lucide-react'
 import { Checkbox } from '@/components/ui/checkbox'
 import { allCheckedState } from '@/lib/export-plan'
@@ -9,6 +9,7 @@ import NameField from './NameField'
 import EditContextMenu from './EditContextMenu'
 import { useRenaming } from '@/hooks/useEditCommands'
 import { storedName } from '@/lib/item-name'
+import { patternCounts, patternLabel, patternLevelsByRoot } from '@/lib/pattern-tree'
 import { shapeWallIssue, wallIssueText, type WallIssue } from '@/lib/wall-clearance'
 import { usePrintBed } from '@/hooks/usePrintBed'
 import { TOO_BIG_TEXT, binTooBig, tooBigBinIds } from '@/lib/print-bed'
@@ -57,6 +58,11 @@ function sentence(text: string): string {
   return `${text.charAt(0).toUpperCase()}${text.slice(1)}.`
 }
 
+/** A row's indent for its depth in the tree. */
+function treeIndent(depth: number): React.CSSProperties | undefined {
+  return depth === 0 ? undefined : { paddingLeft: `${0.5 + depth * 0.75}rem` }
+}
+
 /** A row in the bin or shape list. `select-none` keeps a Shift-click from selecting text. */
 function listRowClass(isSelected: boolean): string {
   return `w-full select-none rounded px-2 py-1 text-left text-xs transition-colors ${
@@ -78,6 +84,13 @@ function LayoutSidebar(): React.JSX.Element {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const shapes = useMemo(() => engine?.getAllShapes() ?? [], [engine, selectedIds, tick])
   const binGroups = useMemo(() => groups.filter(isBinGroup), [groups])
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const patterns = useMemo(() => engine?.getPatterns() ?? [], [engine, tick])
+  // The levels of each pattern, listed above its source.
+  const patternLevels = useMemo(
+    () => patternLevelsByRoot({ shapes, groups, patterns }),
+    [shapes, groups, patterns]
+  )
 
   // Shapes that come too close to their bin's wall. A warning, never a block.
   const gridfinity = project?.gridfinity ?? DEFAULT_GRIDFINITY_CONFIG
@@ -104,7 +117,10 @@ function LayoutSidebar(): React.JSX.Element {
   const handleRowClick = (id: string, e: React.MouseEvent): void => {
     if (!engine) return
     const next = selectionAfterClick({
-      order: [...binGroups.map((g) => g.id), ...shapes.map((sh) => sh.id)],
+      order: [
+        ...binGroups.map((g) => g.id),
+        ...shapes.flatMap((sh) => [...(patternLevels.get(sh.id) ?? []).map((p) => p.id), sh.id])
+      ],
       selected: selectedIds,
       clicked: id,
       anchor: listAnchorRef.current,
@@ -223,6 +239,7 @@ function LayoutSidebar(): React.JSX.Element {
             <div className="space-y-0.5">
               {shapes.map((shape) => {
                 const isSelected = selectedIds.includes(shape.id)
+                const levels = patternLevels.get(shape.id) ?? []
                 if (renamingId === shape.id) {
                   return (
                     <NameField
@@ -236,12 +253,13 @@ function LayoutSidebar(): React.JSX.Element {
                     />
                   )
                 }
-                return (
+                const row = (
                   <button
                     key={shape.id}
                     type="button"
                     aria-pressed={isSelected}
                     className={listRowClass(isSelected)}
+                    style={treeIndent(levels.length)}
                     onClick={(e) => handleRowClick(shape.id, e)}
                     onDoubleClick={() => setRenamingId(shape.id)}
                     onContextMenu={() => selectForMenu(shape.id)}
@@ -262,6 +280,30 @@ function LayoutSidebar(): React.JSX.Element {
                       </span>
                     )}
                   </button>
+                )
+                if (levels.length === 0) return row
+                // A pattern's levels, outermost first, then its source.
+                return (
+                  <Fragment key={shape.id}>
+                    {levels.map((pattern, depth) => {
+                      const patternSelected = selectedIds.includes(pattern.id)
+                      return (
+                        <button
+                          key={pattern.id}
+                          type="button"
+                          aria-pressed={patternSelected}
+                          className={listRowClass(patternSelected)}
+                          style={treeIndent(depth)}
+                          onClick={(e) => handleRowClick(pattern.id, e)}
+                          onContextMenu={() => selectForMenu(pattern.id)}
+                        >
+                          <span className="font-medium">{patternLabel(pattern)}</span>
+                          <span className="ml-2 opacity-60">{patternCounts(pattern)}</span>
+                        </button>
+                      )
+                    })}
+                    {row}
+                  </Fragment>
                 )
               })}
             </div>

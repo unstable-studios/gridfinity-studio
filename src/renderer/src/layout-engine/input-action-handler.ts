@@ -9,9 +9,9 @@
 // ─── Hit-Test Results ────────────────────────────────────────────────────────
 
 export interface HitResult {
-  /** Whether this is a standalone shape or a bin group */
-  type: 'shape' | 'group'
-  /** The shape or group ID */
+  /** Whether this is a standalone shape, a bin group or a pattern */
+  type: 'shape' | 'group' | 'pattern'
+  /** The shape, group or pattern ID */
   id: string
 }
 
@@ -68,6 +68,12 @@ export interface InputActionHandler {
 
   /** Clear all selection. */
   clearSelection(): void
+
+  /**
+   * When the one item selected is a pattern, select the level one in from it: the pattern it
+   * repeats, or its source. Returns whether the selection changed. A double-click calls this.
+   */
+  stepIn(): boolean
 
   // ─── Rubber-Band Overlay ──────────────────────────────────────────────────
 

@@ -17,6 +17,9 @@ import type { InputActionHandler } from './input-action-handler'
 /** Minimum pointer movement (px) to distinguish drag from click */
 const DRAG_THRESHOLD = 5
 
+/** Longest gap (ms) between two clicks on one item that makes them a double-click */
+const DOUBLE_CLICK_MS = 400
+
 // ─── Gesture Mode ───────────────────────────────────────────────────────────
 
 type GestureMode = 'idle' | 'panning' | 'dragReady' | 'rubberBand'
@@ -41,6 +44,9 @@ export class GestureRecognizer {
 
   /** Whether shift was held at gesture start */
   private startShift = false
+
+  /** The last plain click on an item, to tell a double-click */
+  private lastClick: { id: string; at: number } | null = null
 
   /** Active pointer ID for pointer capture release in cancel(). */
   private activePointerId: number | null = null
@@ -205,6 +211,10 @@ export class GestureRecognizer {
 
   private handlePointerUp(e: PointerEvent): void {
     if (!this.handler) return
+    // Only a plain click on an item can be the first of a double-click: every other way a
+    // press ends forgets the last click.
+    const last = this.lastClick
+    this.lastClick = null
 
     switch (this.mode) {
       case 'panning': {
@@ -233,6 +243,13 @@ export class GestureRecognizer {
             }
           } else {
             this.handler.selectIds([this.startTargetId])
+            // A second click on the same item steps into it, as into a pattern.
+            const now = e.timeStamp
+            if (last && last.id === this.startTargetId && now - last.at <= DOUBLE_CLICK_MS) {
+              this.handler.stepIn()
+            } else {
+              this.lastClick = { id: this.startTargetId, at: now }
+            }
           }
         } else {
           // Click on empty canvas

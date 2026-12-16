@@ -7,7 +7,8 @@ import type {
   ViewportInsets,
   EngineEventMap,
   GroupDecoration,
-  GroupPlacement
+  GroupPlacement,
+  LayoutPattern
 } from './types'
 import type { HitResult } from './input-action-handler'
 import type { ShapeAABB } from './containment'
@@ -78,6 +79,30 @@ export interface LayoutEngine {
   removeFromGroup(shapeId: string): void
   getGroup(id: string): LayoutGroup | undefined
   getAllGroups(): LayoutGroup[]
+
+  // ─── Patterns ───────────────────────────────────────────────────────────────
+  /**
+   * Add a pattern of a shape or of another pattern (spec 015). Refused, with false, when its
+   * id is taken or it would repeat something already repeated or nothing. Its `groupId` is
+   * set to its root source's bin.
+   */
+  addPattern(pattern: LayoutPattern): boolean
+  /** Change a pattern. Refused, with false, on the same grounds as `addPattern`. */
+  updatePattern(id: string, patch: Partial<Omit<LayoutPattern, 'id'>>): boolean
+  /**
+   * Remove a pattern and every pattern around it. Its source stays. Removing a shape removes
+   * the patterns of it the same way.
+   */
+  removePattern(id: string): void
+  getPattern(id: string): LayoutPattern | undefined
+  getPatterns(): LayoutPattern[]
+  /**
+   * When the one item selected is a level of a pattern, select the level one in from it: the
+   * pattern it repeats, or the root source. Returns whether the selection changed.
+   */
+  stepIn(): boolean
+  /** Select the level one out from the one item selected. Returns whether it changed. */
+  stepOut(): boolean
 
   // ─── Group Decorations ─────────────────────────────────────────────────────
   /** Render non-interactive artwork within a group (replaces any existing decorations) */
