@@ -205,9 +205,10 @@ export type EngineEventMap = {
   collisionRejected: { id: string; reason: 'move' | 'resize' }
   shapeReassigned: { shapeId: string; oldGroupId: string | null; newGroupId: string | null }
   /**
-   * Shapes were kept out of a bin that can't hold them (`bin-contents.ts`). A drop or move
-   * that would have put them there was undone; a bin resized over them left them out.
+   * Shapes were kept out of a bin that can't hold them (`bin-contents.ts`). A drop, move or
+   * transform that would have put them there was undone (`moved`); a bin resized over them,
+   * or adding them, left them out.
    */
-  shapesRefused: { groupId: string; shapeIds: string[] }
+  shapesRefused: { groupId: string; shapeIds: string[]; moved: boolean }
   viewportChanged: { panX: number; panY: number; zoom: number }
 }

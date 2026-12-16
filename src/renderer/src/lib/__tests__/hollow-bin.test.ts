@@ -206,7 +206,19 @@ describe('a hollow bin', () => {
   })
 
   it('is solid when hollow is off or left out', () => {
-    const solid = volume(buildBinCSG(binParams(), manifold))
-    expect(volume(buildBinCSG(binParams({ hollow: false }), manifold))).toBeCloseTo(solid, 3)
+    // The 2×1, 3-unit bin with a lip and magnet holes, as built before hollow bins existed.
+    const SOLID_VOLUME = 69616.6
+    for (const overrides of [{}, { hollow: false }]) {
+      const mesh = buildBinCSG(binParams(overrides), manifold)
+      expect(volume(mesh), JSON.stringify(overrides)).toBeCloseTo(SOLID_VOLUME, 0)
+    }
+  })
+
+  it('stays solid when its floor over 6 mm screw holes leaves no room inside', () => {
+    // One unit is 7 mm tall: the floor over the holes reaches the top.
+    const screwHoles = { enabled: true, diameter: 3, depth: 6 }
+    const solid = volume(buildBinCSG(binParams({ heightUnits: 1, screwHoles }), manifold))
+    const hollow = buildBinCSG(binParams({ heightUnits: 1, screwHoles, hollow: true }), manifold)
+    expect(volume(hollow)).toBeCloseTo(solid, 3)
   })
 })

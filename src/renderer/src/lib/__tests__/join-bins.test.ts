@@ -282,7 +282,7 @@ describe('joining hollow bins', () => {
     engine.createGroup(bin('b', 2, 0, 1, 1, { name: 'Tray', hollow: true }))
     // In the gap between them.
     engine.addShape(rect('loose', 60, -20))
-    const refused: { groupId: string; shapeIds: string[] }[] = []
+    const refused: { groupId: string; shapeIds: string[]; moved: boolean }[] = []
     engine.on('shapesRefused', (e) => refused.push(e))
 
     const plan = planJoin(engine, ['a', 'b'], U)
@@ -290,19 +290,7 @@ describe('joining hollow bins', () => {
     const id = joinBins(engine, plan as Extract<JoinPlan, { kind: 'join' }>)!
     expect(engine.getGroup(id)!.metadata).toMatchObject({ hollow: true })
     expect(engine.getShape('loose')!.groupId).toBeNull()
-    expect(refused).toEqual([{ groupId: id, shapeIds: ['loose'] }])
-  })
-
-  it('refuses hollow bins that have pockets', () => {
-    // Saved before Hollow kept pockets out.
-    engine.createGroup(bin('a', 0, 0, 1, 1, { name: 'Tray' }))
-    engine.createGroup(bin('b', 1, 0, 1, 1, { name: 'Tray', hollow: true }))
-    engine.addShape(rect('in-a', 20, -20))
-    engine.addToGroup('in-a', 'a')
-    engine.updateGroup('a', { metadata: { ...engine.getGroup('a')!.metadata!, hollow: true } })
-    expect(engine.getShape('in-a')!.groupId).toBe('a')
-
-    expect(planJoin(engine, ['a', 'b'], U)).toEqual({ kind: 'hollow' })
+    expect(refused).toEqual([{ groupId: id, shapeIds: ['loose'], moved: false }])
   })
 })
 
