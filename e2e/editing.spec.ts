@@ -86,12 +86,13 @@ test('edit bins and pockets', async () => {
   // A depth change is an edit like any other: it marks the project unsaved
   // and can be undone and redone. First a typed depth.
   const fullDepth = shapeById(saved, pocketId).metadata!.pocket!.depth as number
-  const depthField = page
-    .getByRole('region', { name: 'Properties' })
-    .locator('xpath=.//span[normalize-space(.)="mm"]/following-sibling::div[1]')
-  await depthField.getByRole('button').click()
-  await depthField.locator('input').fill('5')
-  await depthField.locator('input').press('Enter')
+  // The depth field, named with its unit: the button shows the value, the box takes typing.
+  const properties = page.getByRole('region', { name: 'Properties' })
+  const depthButton = properties.getByRole('button', { name: /^Depth, [\d.]+mm$/ })
+  const depthInput = properties.getByRole('textbox', { name: 'Depth', exact: true })
+  await depthButton.click()
+  await depthInput.fill('5')
+  await depthInput.press('Enter')
   await expect
     .soft(page.getByText('Unsaved', { exact: true }), 'typed depth is unsaved')
     .toBeVisible()
