@@ -123,17 +123,17 @@ export default function PropertiesSidebar(): React.JSX.Element | null {
       }
     }
     // Focus that leaves for nowhere while its control stays, as on a click on the canvas, was
-    // given up, not taken away.
+    // given up, not taken away. Chromium also reports a focused control being removed as focus
+    // leaving it, before the control is gone, so whether it stayed is asked once it has.
     const onFocusOut = (e: FocusEvent): void => {
       const target = e.target
-      if (
-        e.relatedTarget === null &&
-        target instanceof Node &&
-        target.isConnected &&
-        panelRef.current?.contains(target)
-      ) {
-        focusRef.current.inside = false
-      }
+      if (e.relatedTarget !== null || !(target instanceof Node)) return
+      if (!panelRef.current?.contains(target)) return
+      queueMicrotask(() => {
+        if (target.isConnected && document.activeElement !== target) {
+          focusRef.current.inside = false
+        }
+      })
     }
     document.addEventListener('focusin', onFocusIn)
     document.addEventListener('focusout', onFocusOut)
