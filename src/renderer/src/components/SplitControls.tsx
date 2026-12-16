@@ -58,7 +58,12 @@ export function SplitControls({
     const target = focusNext.current
     if (!target) return
     focusNext.current = null
-    rootRef.current?.querySelector<HTMLElement>(target)?.focus()
+    const root = rootRef.current
+    // The heading when the control meant to take focus is not there, or is disabled.
+    const control =
+      root?.querySelector<HTMLElement>(target) ??
+      root?.querySelector<HTMLElement>('[data-focus="heading"]')
+    control?.focus()
   })
 
   const units = { widthUnits: bin.metadata.widthUnits, depthUnits: bin.metadata.depthUnits }
@@ -111,10 +116,11 @@ export function SplitControls({
   ]
 
   const remove = (axis: CutAxis, index: number, row: number): void => {
-    // The next cut's Remove takes focus, or the one before it, or Add when none are left.
+    // The next cut's Remove takes focus, or the one before it, or the first Add that is
+    // enabled when none are left.
     const left = rows.length - 1
     focusNext.current =
-      left > 0 ? `[data-remove="${Math.min(row, left - 1)}"]` : '[data-focus="add-x"]'
+      left > 0 ? `[data-remove="${Math.min(row, left - 1)}"]` : '[data-focus^="add-"]:enabled'
     setCuts(removeCut(cuts, axis, index))
   }
   const add = (axis: CutAxis, next: { x: number[]; y: number[] }): void => {
@@ -177,6 +183,7 @@ export function SplitControls({
           size="sm"
           variant="outline"
           className="w-full text-xs"
+          data-focus="add-y"
           disabled={!withHorizontal}
           onClick={() => withHorizontal && add('y', withHorizontal)}
         >
