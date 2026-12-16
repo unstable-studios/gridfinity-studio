@@ -14,6 +14,7 @@ function isValidSnapshot(data: unknown): data is LayoutSnapshot {
   const obj = data as Record<string, unknown>
   if (typeof obj.version !== 'string') return false
   if (!Array.isArray(obj.shapes) || !Array.isArray(obj.groups)) return false
+  if (!Array.isArray(obj.patterns)) return false
   if (obj.gridConfig === null || typeof obj.gridConfig !== 'object') return false
   const gc = obj.gridConfig as Record<string, unknown>
   if (

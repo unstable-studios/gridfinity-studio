@@ -1,3 +1,5 @@
+import type { LayoutPatternData } from '../../../shared/types/project'
+
 // ─── Shape Types (discriminated union) ──────────────────────────────────────
 
 export interface BaseShape {
@@ -177,12 +179,18 @@ export interface ViewportState {
   zoom: number
 }
 
+// ─── Pattern ────────────────────────────────────────────────────────────────
+
+/** A linear pattern (spec 015). The file format defines it; the engine holds it as it is. */
+export type LayoutPattern = LayoutPatternData
+
 // ─── Snapshot (serialization) ───────────────────────────────────────────────
 
 export interface LayoutSnapshot {
   version: string
   shapes: LayoutShape[]
   groups: LayoutGroup[]
+  patterns: LayoutPattern[]
   gridConfig: GridConfig
 }
 
