@@ -17,6 +17,8 @@ import { ShapeSizeFields } from './ShapeSizeFields'
 import { ReferencePointPicker } from './ReferencePointPicker'
 import EditContextMenu from './EditContextMenu'
 import { useRenaming } from '@/hooks/useEditCommands'
+import { JOIN_KEY, focusBinRow, useJoinCommand } from '@/hooks/useJoinBins'
+import { MOD_KEY } from '@/lib/platform'
 import { storedName } from '@/lib/item-name'
 import { shapeWallIssue, wallIssueText, type WallIssue } from '@/lib/wall-clearance'
 import { usePrintBed } from '@/hooks/usePrintBed'
@@ -259,6 +261,7 @@ function LayoutSidebar(): React.JSX.Element {
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [engine, selectedIds, shapes, groups, gridfinity.tolerance]
   )
+  const joinCommand = useJoinCommand()
 
   const [addBinState, setAddBinSection] = useState(addBinSection)
 
@@ -316,6 +319,7 @@ function LayoutSidebar(): React.JSX.Element {
                   <button
                     key={group.id}
                     type="button"
+                    data-bin-row={group.id}
                     aria-pressed={isSelected}
                     className={listRowClass(isSelected)}
                     onClick={(e) => handleRowClick(group.id, e)}
@@ -569,6 +573,21 @@ function LayoutSidebar(): React.JSX.Element {
               </div>
             )}
           </div>
+        </SidebarSection>
+      )}
+
+      {joinCommand.canJoin && (
+        <SidebarSection title="Join">
+          <Button
+            size="sm"
+            variant="outline"
+            className="w-full text-xs"
+            title={`Join bins (${MOD_KEY}+${JOIN_KEY.label})`}
+            // The button goes with the selection, so the joined bin's row takes the keyboard.
+            onClick={() => joinCommand.join(focusBinRow)}
+          >
+            Join bins
+          </Button>
         </SidebarSection>
       )}
 

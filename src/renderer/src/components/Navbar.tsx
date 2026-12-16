@@ -26,6 +26,7 @@ import { useProjectName } from '@/hooks/useProjectName'
 import { useEditShortcuts } from '@/hooks/useEditCommands'
 import { useArrangeShortcuts } from '@/hooks/useArrangeShortcuts'
 import { canRun } from '@/lib/arrange-commands'
+import { JOIN_KEY, useJoinCommand, useJoinShortcut } from '@/hooks/useJoinBins'
 import { useCloseGuard } from '@/hooks/useCloseGuard'
 import { useUndoRedo } from '@/hooks/useUndoRedo'
 import { useAppMode } from '@/hooks/useAppMode'
@@ -38,6 +39,7 @@ import { useExport, useExportChoiceReset } from '@/hooks/useExport'
 import ExportMenu from './ExportMenu'
 import HelpDialog from './HelpDialog'
 import AboutDialog from './AboutDialog'
+import JoinBinsDialog from './JoinBinsDialog'
 import {
   SquareDashedIcon,
   BoxIcon,
@@ -143,6 +145,8 @@ function AppMenubar({
   const { mode } = useAppMode()
   const edit = useEditShortcuts()
   const arrange = useArrangeShortcuts()
+  const joinCommand = useJoinCommand()
+  useJoinShortcut()
   useCloseGuard()
   const { state: updateState, installNow, check: checkForUpdates } = useAppUpdate()
   const [helpOpen, setHelpOpen] = useState(false)
@@ -304,6 +308,13 @@ function AppMenubar({
                 </MenubarItem>
               </Fragment>
             ))}
+            <MenubarSeparator />
+            <MenubarItem disabled={!joinCommand.canJoin} onSelect={() => joinCommand.join()}>
+              Join bins
+              <MenubarShortcut>
+                {MOD_KEY}+{JOIN_KEY.label}
+              </MenubarShortcut>
+            </MenubarItem>
           </MenubarContent>
         </MenubarMenu>
 
@@ -331,6 +342,7 @@ function AppMenubar({
         </MenubarMenu>
       </Menubar>
       <HelpDialog open={helpOpen} onOpenChange={setHelpOpen} />
+      <JoinBinsDialog />
       <AboutDialog
         open={aboutOpen}
         onOpenChange={setAboutOpen}

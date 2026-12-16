@@ -11,6 +11,7 @@ import {
   ContextMenuTrigger
 } from '@/components/ui/context-menu'
 import { useEditCommands } from '@/hooks/useEditCommands'
+import { useJoinCommand } from '@/hooks/useJoinBins'
 import { useProject } from '@/hooks/useProject'
 import { useEngineState, useLayoutEngine } from '@/layout-engine'
 import { arrangeTarget } from '@/layout-engine/arrange-target'
@@ -108,6 +109,7 @@ function MenuItems({
   afterClose: (run: () => void) => void
 }): React.JSX.Element {
   const edit = useEditCommands()
+  const joinCommand = useJoinCommand()
   const engine = useLayoutEngine()
   const { selectedIds } = useEngineState()
   const gridfinity = useProject((s) => s.project?.gridfinity) ?? DEFAULT_GRIDFINITY_CONFIG
@@ -317,6 +319,12 @@ function MenuItems({
           }}
         >
           {wrapCount === 1 ? 'Put in a bin' : `Put in ${wrapCount} bins`}
+        </ContextMenuItem>
+      )}
+
+      {joinCommand.canJoin && (
+        <ContextMenuItem onSelect={() => afterClose(() => joinCommand.join())}>
+          Join bins
         </ContextMenuItem>
       )}
 

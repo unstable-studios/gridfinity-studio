@@ -15,6 +15,7 @@ import {
   type PastePlan
 } from '@/lib/clipboard'
 import { removeItems } from '@/lib/remove-items'
+import { reachesCanvas } from '@/lib/canvas-keys'
 import { useAppMode } from './useAppMode'
 import { useProject } from './useProject'
 
@@ -59,12 +60,6 @@ export interface EditCommands {
 
 /** The row in the sidebar lists whose name is being typed, if any. */
 export const useRenaming = create<{ id: string | null }>(() => ({ id: null }))
-
-/** Whether a key press belongs to a text field and must be left to it. */
-export function isTyping(target: EventTarget | null): boolean {
-  if (!(target instanceof HTMLElement)) return false
-  return target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable
-}
 
 /**
  * Cut, copy, paste and the other edit commands for bins and shapes. They work in Design
@@ -268,9 +263,7 @@ export function useEditShortcuts(): EditCommands {
     if (!designing) return
     const onKey = (e: KeyboardEvent): void => {
       if (!(e.metaKey || e.ctrlKey) || e.shiftKey || e.altKey) return
-      if (isTyping(e.target)) return
-      // With a dialog open, the canvas behind it is out of reach.
-      if (document.querySelector('[role="dialog"]')) return
+      if (!reachesCanvas(e)) return
       // Text selected on the page is what the person means to copy.
       if (e.code === 'KeyC' && !window.getSelection()?.isCollapsed) return
       const commands: Record<string, [enabled: boolean, run: () => void]> = {
