@@ -83,9 +83,10 @@ menu and the toolbar.
   group with the pattern selected, and each double-click after that steps one pattern level in,
   down to the root source, as in spec 015 ([Nesting](../015-linear-patterns/spec.md#nesting)).
 - **Dragging** the group moves every member by the same amount.
-- **Rotating** a group of pockets turns every member about the group's center. (proposal) The
-  group's center is the center of its members' bounding box. (proposal) Bins are never
-  rotated today, so a group of bins can't be rotated either.
+- **Rotating** a group turns every member about the group's center. (proposal) The group's
+  center is the center of its members' bounding box. (proposal) A group of bins rotates in
+  quarter turns only, as `placeGroups` rotates a bin with its pockets (#664): each bin swaps
+  its width and depth, and the group as a whole is checked against other bins.
 - A member moved on its own while the group is entered, and dropped off every bin, **stays in
   the group**: it becomes a loose pocket and is flagged. (proposal) Dropped over another bin,
   it takes that bin, stays in the group and is flagged as outside the group's bin. This is the
@@ -103,7 +104,10 @@ menu and the toolbar.
 3. **Given** a group of pockets and a member whose center is at (+10, 0) mm from the group's
    center, in the shown frame (`position-frame.ts`: X right, Y up), **When** the person
    rotates the group by +90°, **Then** that member's center is at (0, −10) mm from the group's
-   center and its own `rotation` has grown by 90. Rotation is clockwise as seen on screen
+   center and it is turned 90° with it. A rectangle or ellipse swaps its width and height
+   and keeps its `rotation`, so a square-cornered pocket gets no angle; any other shape's
+   `rotation` grows by 90 (`quarterTurnShape` in `quarter-turn.ts`). A turn by any other
+   angle adds that angle to every member's `rotation`. Rotation is clockwise as seen on screen
    (`docs/PROJECT_SCHEMA.md`, `lib/pocket-vertices.ts`), so a point right of the center ends
    below it. In stored coordinates (Y down) the same turn takes (+10, 0) to (0, +10).
 4. (proposal) **Given** a group of two pockets in bin A, **When** the person enters it and drags
@@ -265,7 +269,7 @@ Every other open choice. Each is used unless Mike objects.
   double-click enters the group with the pattern selected and each one after that steps one
   pattern level in.
 - (proposal) A group's center is the center of its members' bounding box.
-- (proposal) Bins are never rotated, so a group of bins can't be rotated.
+- (proposal) A group of bins rotates in quarter turns only, through `quarter-turn.ts`.
 - (proposal) Collision against other bins applies to a group of bins as a whole.
 - (proposal) A member that lands in another bin, not only one left outside every bin, stays in
   the group and is flagged.
@@ -506,6 +510,9 @@ bounds, with the clockwise-on-screen sign the rest of the app uses. The drop rul
 `findContainingBinGroup` with the group's center for the group's bin, and with each member's
 center for that member's. Which members are outside their group's bin is worked out from the
 layout, for the sidebar and properties warning. Nothing Konva-specific is saved.
+
+A quarter turn reuses `layout-engine/quarter-turn.ts`, which `placeGroups` already uses for
+bins: the point, rotation and size mapping, and the swap form for rectangles and ellipses.
 
 ### Undo
 
