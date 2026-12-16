@@ -46,18 +46,82 @@ const US_PUNCTUATION: Record<string, string> = {
 }
 
 /**
+ * What the layout in use types with each key and no modifier, as the Keyboard Map API gives it:
+ * the characters only. Null until it is known, or where the API isn't there.
+ */
+let unmodified: ReadonlySet<string> | null = null
+
+/**
+ * Set the keyboard layout `layoutKey` reads: each key's code and what it types with no
+ * modifier. Null when it isn't known. `watchKeyboardLayout` keeps it current; tests set it.
+ */
+export function setKeyboardLayout(layout: ReadonlyMap<string, string> | null): void {
+  unmodified = layout ? new Set(layout.values()) : null
+}
+
+/** The part of the Keyboard Map API this reads, which TypeScript's DOM types don't have. */
+export interface KeyboardLayoutSource {
+  getLayoutMap(): Promise<ReadonlyMap<string, string>>
+  addEventListener?(type: 'layoutchange', listener: () => void): void
+  removeEventListener?(type: 'layoutchange', listener: () => void): void
+}
+
+/**
+ * Keep the keyboard layout current from the Keyboard Map API: now, each time the window gets
+ * the keyboard back, and when the layout changes, where the browser says so. Key handlers read
+ * the last layout read and never wait for one. Without the API, or until it answers, the
+ * layout stays unknown. Returns a function that stops watching.
+ */
+export function watchKeyboardLayout(
+  source: KeyboardLayoutSource | undefined = (
+    navigator as Navigator & { keyboard?: KeyboardLayoutSource }
+  ).keyboard
+): () => void {
+  if (typeof source?.getLayoutMap !== 'function') return () => {}
+  let watching = true
+  const read = (): void => {
+    source.getLayoutMap().then(
+      (layout) => {
+        if (watching) setKeyboardLayout(layout)
+      },
+      // Refused, as when the window isn't in front: the last layout read still stands.
+      () => {}
+    )
+  }
+  read()
+  window.addEventListener('focus', read)
+  source.addEventListener?.('layoutchange', read)
+  return () => {
+    watching = false
+    window.removeEventListener('focus', read)
+    source.removeEventListener?.('layoutchange', read)
+  }
+}
+
+/** The US key in a key's place, for a letter key or a punctuation key. */
+function usKeyAt(code: string): string | undefined {
+  if (/^Key[A-Z]$/.test(code)) return code.slice(3).toLowerCase()
+  return Object.hasOwn(US_PUNCTUATION, code) ? US_PUNCTUATION[code] : undefined
+}
+
+/**
  * The key a press names, lowercased. Letters are the character the layout types, so a shortcut
- * follows the keyboard layout. Where a key types a letter outside the Latin script, the key in
- * that place on a US layout is used: on Russian, the Comma key types б, so Comma is used. A Latin
- * letter outside a–z, such as ö on Turkish, is kept, so it matches no shortcut.
+ * follows the keyboard layout. Where a key types a letter or mark outside the Latin script, the
+ * key in that place on a US layout is used: on Russian, the Comma key types б, so Comma is used.
+ *
+ * A Latin letter outside a–z, such as ö, is kept, so it matches no shortcut, when the layout
+ * types the US key's character on a key of its own: on Turkish F, ö is where US has X, and x is
+ * on another key. When the layout types it on no key without a modifier, the US key is used, so
+ * the shortcut can still be pressed: on Turkmen, ü is where US has X, and x needs AltGr. With the
+ * layout unknown (see `watchKeyboardLayout`), the Latin letter is kept.
  */
 export function layoutKey(e: Pick<KeyboardEvent, 'key' | 'code'>): string {
   const key = e.key.length === 1 ? e.key.toLowerCase() : e.key
-  if (/^\p{L}$/u.test(key) && !/^\p{Script=Latin}$/u.test(key)) {
-    if (/^Key[A-Z]$/.test(e.code)) return e.code.slice(3).toLowerCase()
-    if (Object.hasOwn(US_PUNCTUATION, e.code)) return US_PUNCTUATION[e.code]
-  }
-  return key
+  if (!/^[\p{L}\p{M}]$/u.test(key) || /^[a-z]$/.test(key)) return key
+  const us = usKeyAt(e.code)
+  if (us === undefined) return key
+  if (!/^\p{Script=Latin}$/u.test(key)) return us
+  return unmodified !== null && !unmodified.has(us) ? us : key
 }
 
 /** A key press, as the shortcut checks read it. */

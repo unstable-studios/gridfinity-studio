@@ -1,12 +1,13 @@
 /**
  * @vitest-environment jsdom
  */
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it } from 'vitest'
 import { editCommandForKey } from '@/hooks/useEditCommands'
 import { isJoinKey } from '@/hooks/useJoinBins'
 import { historyCommandForKey } from '@/layout-engine/useEngineUndoRedo'
 import { arrangeCommands, commandForKey } from '../arrange-commands'
 import { fileCommandForKey } from '../file-keys'
+import { setKeyboardLayout } from '../canvas-keys'
 import type { KeyPress } from '../canvas-keys'
 
 const press = (key: string, code: string, mods: Partial<KeyPress> = {}): KeyPress => ({
@@ -112,7 +113,12 @@ describe('the shortcuts on layouts with Latin letters outside a–z', () => {
       commandForKey(arrangeCommands(null), e)?.id
     ].filter((command) => command !== undefined)
 
-  it('leave a Latin letter that isn’t a–z alone, wherever its key is', () => {
+  afterEach(() => setKeyboardLayout(null))
+  /** A keyboard layout: what some of its keys type with no modifier. */
+  const layout = (keys: Record<string, string>): void =>
+    setKeyboardLayout(new Map(Object.entries(keys)))
+
+  it('leave a Latin letter that isn’t a–z alone, with the layout unknown', () => {
     // Turkish F types ö where QWERTY has X: Ctrl+ö doesn't cut.
     expect(matched(press('ö', 'KeyX', ctrl))).toEqual([])
     // Turkish Q types ö where QWERTY has the comma: Ctrl+ö doesn't open Preferences.
@@ -131,10 +137,63 @@ describe('the shortcuts on layouts with Latin letters outside a–z', () => {
     expect(fileCommandForKey(press('ת', 'Comma', ctrl))).toBe('preferences')
   })
 
+  it('leave it alone where the layout types the US letter on a key of its own: Turkish', () => {
+    // Turkish F: ö where US has X, x where US has the backslash, ğ where US has E, e on D.
+    layout({ KeyX: 'ö', Backslash: 'x', KeyE: 'ğ', KeyD: 'e', Slash: ',' })
+    expect(matched(press('ö', 'KeyX', ctrl))).toEqual([])
+    expect(matched(press('Ğ', 'KeyE', { ...ctrl, shiftKey: true }))).toEqual([])
+    expect(editCommandForKey(press('x', 'Backslash', ctrl))).toBe('cut')
+    // Turkish Q: ö where US has the comma, and the comma where US has the backslash.
+    layout({ Comma: 'ö', Backslash: ',', KeyX: 'x' })
+    expect(matched(press('ö', 'Comma', ctrl))).toEqual([])
+  })
+
+  it('use the key’s place where the layout types the US letter on no key without AltGr', () => {
+    // Turkmen: ü, ç and ý where US has X, C and V; x, c and v need AltGr.
+    layout({ KeyX: 'ü', KeyC: 'ç', KeyV: 'ý', KeyZ: 'z' })
+    expect(editCommandForKey(press('ü', 'KeyX', ctrl))).toBe('cut')
+    expect(editCommandForKey(press('ç', 'KeyC', ctrl))).toBe('copy')
+    expect(editCommandForKey(press('ý', 'KeyV', ctrl))).toBe('paste')
+    expect(
+      commandForKey(arrangeCommands(null), press('Ý', 'KeyV', { ...ctrl, shiftKey: true }))?.id
+    ).toBe('align-centerY')
+    // Northern Sámi: č where US has X, ŧ where it has Y; x and y need AltGr.
+    layout({ KeyX: 'č', KeyY: 'ŧ', KeyZ: 'z' })
+    expect(editCommandForKey(press('č', 'KeyX', ctrl))).toBe('cut')
+    expect(historyCommandForKey(press('ŧ', 'KeyY', ctrl))).toBe('redo')
+    // Azerbaijani: ç where US has the comma, which takes Shift there.
+    layout({ Comma: 'ç', Slash: '.' })
+    expect(fileCommandForKey(press('ç', 'Comma', ctrl))).toBe('preferences')
+  })
+
+  it('use the key’s place for non-Latin letters whatever the layout types', () => {
+    layout({ KeyX: 'x', Comma: ',' })
+    expect(editCommandForKey(press('ч', 'KeyX', ctrl))).toBe('cut')
+    expect(fileCommandForKey(press('ת', 'Comma', ctrl))).toBe('preferences')
+  })
+
   it('follow French AZERTY, where A, Q, Z, W and the comma move', () => {
     expect(editCommandForKey(press('a', 'KeyQ', ctrl))).toBe('selectAll')
     expect(matched(press('q', 'KeyA', ctrl))).toEqual([])
     expect(historyCommandForKey(press('z', 'KeyW', ctrl))).toBe('undo')
     expect(fileCommandForKey(press(',', 'KeyM', ctrl))).toBe('preferences')
+  })
+})
+
+describe('the shortcuts on layouts that type marks', () => {
+  const ctrl = { metaKey: false, ctrlKey: true }
+
+  it('use the key’s place on Thai Kedmanee', () => {
+    // Mai han-akat where US has Y, and mai ek where it has J.
+    expect(historyCommandForKey(press('\u0e31', 'KeyY', ctrl))).toBe('redo')
+    expect(isJoinKey(press('\u0e48', 'KeyJ', ctrl))).toBe(true)
+  })
+
+  it('use the key’s place on Hindi InScript', () => {
+    // Vowel signs and anusvara where US has Z, X, S and A.
+    expect(historyCommandForKey(press('\u0946', 'KeyZ', ctrl))).toBe('undo')
+    expect(editCommandForKey(press('\u0902', 'KeyX', ctrl))).toBe('cut')
+    expect(fileCommandForKey(press('\u0947', 'KeyS', ctrl))).toBe('save')
+    expect(editCommandForKey(press('\u094b', 'KeyA', ctrl))).toBe('selectAll')
   })
 })

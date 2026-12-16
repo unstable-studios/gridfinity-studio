@@ -1,8 +1,15 @@
 /**
  * @vitest-environment jsdom
  */
-import { afterEach, describe, expect, it } from 'vitest'
-import { layoutKey, menuIsOpen, reachesCanvas } from '../canvas-keys'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import {
+  layoutKey,
+  menuIsOpen,
+  reachesCanvas,
+  setKeyboardLayout,
+  watchKeyboardLayout
+} from '../canvas-keys'
+import type { KeyboardLayoutSource } from '../canvas-keys'
 
 const press = (target: HTMLElement): KeyboardEvent => {
   const event = new KeyboardEvent('keydown', { key: 'Delete' })
@@ -125,7 +132,7 @@ describe('layoutKey', () => {
     expect(layoutKey({ key: 'ת', code: 'Comma' })).toBe(',')
   })
 
-  it('keeps a Latin letter outside a–z as it is, wherever the key is', () => {
+  it('keeps a Latin letter outside a–z as it is, with the layout unknown', () => {
     // Turkish F types ö where QWERTY has X; Turkish Q types it where QWERTY has the comma.
     expect(layoutKey({ key: 'ö', code: 'KeyX' })).toBe('ö')
     expect(layoutKey({ key: 'ö', code: 'Comma' })).toBe('ö')
@@ -146,5 +153,58 @@ describe('layoutKey', () => {
   it('leaves keys that are not letters alone', () => {
     expect(layoutKey({ key: 'ArrowLeft', code: 'ArrowLeft' })).toBe('ArrowLeft')
     expect(layoutKey({ key: '1', code: 'Digit1' })).toBe('1')
+  })
+})
+
+describe('watchKeyboardLayout', () => {
+  afterEach(() => setKeyboardLayout(null))
+  /** Turkmen: x needs AltGr, so ü on the X key cuts once the layout is known. */
+  const turkmen = new Map([['KeyX', 'ü']])
+  const turkmenX = { key: 'ü', code: 'KeyX' }
+
+  it('reads the layout, and again each time the window gets the keyboard back', async () => {
+    const source: KeyboardLayoutSource = { getLayoutMap: vi.fn(async () => turkmen) }
+    const stop = watchKeyboardLayout(source)
+    expect(layoutKey(turkmenX), 'unknown until it answers').toBe('ü')
+    await vi.waitFor(() => expect(layoutKey(turkmenX)).toBe('x'))
+    window.dispatchEvent(new Event('focus'))
+    expect(source.getLayoutMap).toHaveBeenCalledTimes(2)
+    stop()
+    window.dispatchEvent(new Event('focus'))
+    expect(source.getLayoutMap).toHaveBeenCalledTimes(2)
+  })
+
+  it('reads it again when the layout changes, where the browser says so', () => {
+    let changed: (() => void) | undefined
+    const source: KeyboardLayoutSource = {
+      getLayoutMap: vi.fn(async () => turkmen),
+      addEventListener: (_type, listener) => (changed = listener),
+      removeEventListener: () => (changed = undefined)
+    }
+    const stop = watchKeyboardLayout(source)
+    changed?.()
+    expect(source.getLayoutMap).toHaveBeenCalledTimes(2)
+    stop()
+    expect(changed).toBeUndefined()
+  })
+
+  it('keeps the last layout when a read is refused, and does nothing without the API', async () => {
+    setKeyboardLayout(turkmen)
+    const stop = watchKeyboardLayout({ getLayoutMap: () => Promise.reject(new Error('refused')) })
+    await Promise.resolve()
+    expect(layoutKey(turkmenX)).toBe('x')
+    stop()
+    setKeyboardLayout(null)
+    watchKeyboardLayout(undefined)()
+    expect(layoutKey(turkmenX)).toBe('ü')
+  })
+
+  it('stops a read that answers after the watch has ended from setting the layout', async () => {
+    let answer: (layout: ReadonlyMap<string, string>) => void = () => {}
+    const stop = watchKeyboardLayout({ getLayoutMap: () => new Promise((r) => (answer = r)) })
+    stop()
+    answer(turkmen)
+    await Promise.resolve()
+    expect(layoutKey(turkmenX)).toBe('ü')
   })
 })
