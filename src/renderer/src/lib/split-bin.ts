@@ -5,6 +5,7 @@
  * inside one piece goes to that piece; a pocket that crosses a cut is cut in two (or more),
  * each part going to the piece it lies in. It is one change, so one step to undo.
  */
+import { boxCenter } from '@/layout-engine/containment'
 import type { LayoutEngine } from '@/layout-engine/interface'
 import { isBinGroup } from '@/layout-engine/types'
 import type { BaseShape, BinMetadata, LayoutGroup, LayoutShape } from '@/layout-engine/types'
@@ -278,6 +279,11 @@ export function splitBin(
     const outline = canvasOutline(shape, binCenter)
     const whole = outline ? bounds(outline) : null
     const center = { x: binCenter.x + shape.x, y: binCenter.y + shape.y }
+    // A whole shape with no outline to test (an SVG path or imported mesh) goes to the piece
+    // the center of the box around it is in, as a drop decides. A path's stored position is
+    // its origin, which can lie outside what it draws.
+    const drawn = engine.getShapeBounds(shape.id)
+    const middle = drawn ? boxCenter(drawn) : center
     const holder =
       pieces.find(
         (p) =>
@@ -286,12 +292,12 @@ export function splitBin(
           whole.right <= p.box.right + EPSILON &&
           whole.top >= p.box.top - EPSILON &&
           whole.bottom <= p.box.bottom + EPSILON
-      ) ?? (outline ? undefined : pieces.find((p) => inside(center, p.box)))
+      ) ?? (outline ? undefined : pieces.find((p) => inside(middle, p.box)))
 
     if (holder || !outline) {
       // Entirely in one piece, or nothing to cut (an imported mesh): it goes whole to the
       // piece its center is in.
-      const piece = holder ?? pieces.find((p) => inside(center, p.box)) ?? pieces[0]
+      const piece = holder ?? pieces.find((p) => inside(middle, p.box)) ?? pieces[0]
       placed.push({ shape: { ...shape, ...center, groupId: null }, pieceId: piece.group.id })
       continue
     }
