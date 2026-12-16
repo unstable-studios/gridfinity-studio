@@ -13,10 +13,12 @@ globalThis.ResizeObserver = class ResizeObserver {
   disconnect(): void {}
 }
 
+import Konva from 'konva'
 import { describe, it, expect, beforeEach, afterEach } from 'vitest'
 import type { LayoutEngine } from '../interface'
 import type { LayoutShape } from '../types'
 import { createLayoutEngine } from '../create-engine'
+import { konvaShapeBounds } from '../konva-shape-bounds'
 import { arrangeTarget } from '../arrange-target'
 import { alignMoves, distributeMoves } from '../arrange'
 import type { AlignMode } from '../arrange'
@@ -224,5 +226,110 @@ describe('arranging a turned circle', () => {
       expect(turned.x).toBeCloseTo(plain.x, 6)
       expect(turned.y).toBeCloseTo(plain.y, 6)
     }
+  })
+})
+
+describe('getShapeBounds on a zoomed and panned canvas', () => {
+  let engine: LayoutEngine
+  let container: HTMLDivElement
+
+  beforeEach(() => {
+    container = makeContainer()
+    engine = createLayoutEngine()
+    engine.mount(container)
+  })
+
+  afterEach(() => {
+    engine.dispose()
+    container.remove()
+  })
+
+  it('gives the canvas box of a turned pocket in a bin, whatever the view', () => {
+    engine.createGroup({
+      id: 'bin',
+      x: 0,
+      y: 84,
+      width: 84,
+      height: 84,
+      rotation: 0,
+      childIds: [],
+      style: { fill: 'transparent', stroke: '#666', strokeWidth: 1 },
+      metadata: { widthUnits: 2, depthUnits: 2, heightUnits: 3, hasLip: true }
+    })
+    engine.addShape(rect('r', 40, 40, 40, 20, 45, 5))
+    engine.addToGroup('r', 'bin')
+    const expected = {
+      minX: 40 - (20 * S + 5),
+      maxX: 40 + (20 * S + 5),
+      minY: 40 - (20 * S + 5),
+      maxY: 40 + (20 * S + 5)
+    }
+    const check = (): void => {
+      const b = engine.getShapeBounds('r')!
+      for (const key of ['minX', 'maxX', 'minY', 'maxY'] as const) {
+        expect(b[key], key).toBeCloseTo(expected[key], 6)
+      }
+    }
+
+    check()
+    engine.zoomTo(2.5, { x: 300, y: 200 })
+    engine.panTo(-120, 75)
+    check()
+  })
+})
+
+describe('konvaShapeBounds of a rectangle with odd corner radii', () => {
+  const box = (cornerRadius: number | number[]): ReturnType<typeof konvaShapeBounds> => {
+    const layer = new Konva.Layer()
+    const node = new Konva.Rect({ x: 0, y: 0, width: 40, height: 20, rotation: 45, cornerRadius })
+    layer.add(node)
+    return konvaShapeBounds(node, layer)
+  }
+
+  it('draws a radius that is not a number as a sharp corner, as Konva does', () => {
+    const sharp = box(0)
+    const odd = box(Number.NaN)
+    for (const key of ['minX', 'maxX', 'minY', 'maxY'] as const) {
+      expect(odd[key], key).toBeCloseTo(sharp[key], 6)
+    }
+  })
+
+  it('rounds each corner by its own radius from a list', () => {
+    // With all four the same, a list is the same as one number.
+    const one = box(5)
+    const list = box([5, 5, 5, 5])
+    for (const key of ['minX', 'maxX', 'minY', 'maxY'] as const) {
+      expect(list[key], key).toBeCloseTo(one[key], 6)
+    }
+    // Turned 45°, the bottom-left corner is the one furthest left. Rounding only it pulls in
+    // the left edge and leaves the right edge where it was.
+    expect(box([0, 0, 0, 8]).minX).toBeGreaterThan(box(0).minX)
+    expect(box([0, 0, 0, 8]).maxX).toBeCloseTo(box(0).maxX, 6)
+  })
+})
+
+describe('rubber-band selection of a turned shape', () => {
+  let engine: LayoutEngine
+  let container: HTMLDivElement
+
+  beforeEach(() => {
+    container = makeContainer()
+    engine = createLayoutEngine()
+    engine.mount(container)
+  })
+
+  afterEach(() => {
+    engine.dispose()
+    container.remove()
+  })
+
+  it('selects a turned circle by the circle, not the corners of its turned box', () => {
+    // Radius 20 at x 100: the circle reaches x 120, its unturned box turned 45° reaches 128.
+    engine.addShape(circle('c', 100, 100, 45))
+    engine.zoomTo(2, { x: 200, y: 150 })
+    const hits = (x: number): string[] =>
+      engine.objectsInRect({ x, y: 95, width: 4, height: 10 }).map((hit) => hit.id)
+    expect(hits(122)).toEqual([])
+    expect(hits(117)).toEqual(['c'])
   })
 })

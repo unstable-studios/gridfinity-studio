@@ -1583,13 +1583,16 @@ export class KonvaEngine implements LayoutEngine {
 
     const hits: HitResult[] = []
 
-    for (const [id, node] of this.konvaMap) {
-      const nodeBox = node.getClientRect()
+    // A shape by the box around it as drawn, in world space: the box Konva gives a turned
+    // shape reaches past it, so a band over only that empty corner would select it.
+    for (const id of this.konvaMap.keys()) {
+      const box = this.getShapeBounds(id)
       if (
-        nodeBox.x < selBox.x + selBox.width &&
-        nodeBox.x + nodeBox.width > selBox.x &&
-        nodeBox.y < selBox.y + selBox.height &&
-        nodeBox.y + nodeBox.height > selBox.y
+        box &&
+        box.minX < rect.x + rect.width &&
+        box.maxX > rect.x &&
+        box.minY < rect.y + rect.height &&
+        box.maxY > rect.y
       ) {
         hits.push({ type: 'shape', id })
       }
