@@ -31,10 +31,21 @@ export interface PatternLayout {
 /** The shape or bin at the end of a pattern's source chain. */
 export type PatternRoot = { kind: 'shape'; id: string } | { kind: 'bin'; id: string }
 
-interface LayoutIndex {
+/**
+ * A layout looked up by id (`indexPatterns`). Build it once to work out the chains or copies
+ * of many patterns: each call that is given none builds its own.
+ */
+export interface PatternIndex {
   patterns: Map<string, LayoutPatternData>
   shapes: Map<string, { id: string; groupId: string | null }>
   bins: Map<string, { id: string; width: number; height: number }>
+}
+
+type LayoutIndex = PatternIndex
+
+/** The layout looked up by id, to hand to `sourceChain`, `patternLevels` or `expandPattern`. */
+export function indexPatterns(layout: PatternLayout): PatternIndex {
+  return indexLayout(layout)
 }
 
 function indexLayout(layout: PatternLayout, patterns = layout.patterns): LayoutIndex {
@@ -72,8 +83,12 @@ function chainIn(pattern: LayoutPatternData, index: LayoutIndex): Chain {
  * A pattern's source chain: the pattern, the pattern it repeats, and so on, down to the shape
  * or bin at the end. `root` is null for a chain that loops or names nothing.
  */
-export function sourceChain(pattern: LayoutPatternData, layout: PatternLayout): Chain {
-  return chainIn(pattern, indexLayout(layout))
+export function sourceChain(
+  pattern: LayoutPatternData,
+  layout: PatternLayout,
+  index: PatternIndex = indexLayout(layout)
+): Chain {
+  return chainIn(pattern, index)
 }
 
 /** Where a pattern's chain ends, and how many patterns it holds, the pattern included. */
@@ -365,9 +380,9 @@ export interface PatternLevel {
 export function patternLevels(
   pattern: LayoutPatternData,
   layout: PatternLayout,
-  options: ExpandOptions
+  options: ExpandOptions,
+  index: PatternIndex = indexLayout(layout)
 ): PatternLevel[] {
-  const index = indexLayout(layout)
   const chain = chainIn(pattern, index)
   const root = chain.root
   if (!root) return []
@@ -405,9 +420,10 @@ export function patternLevels(
 export function expandPattern(
   pattern: LayoutPatternData,
   layout: PatternLayout,
-  options: ExpandOptions
+  options: ExpandOptions,
+  index: PatternIndex = indexLayout(layout)
 ): PatternInstance[] {
-  const levels = patternLevels(pattern, layout, options)
+  const levels = patternLevels(pattern, layout, options, index)
   if (levels.length === 0) return []
   let instances: PatternInstance[] = [{ index: [], dx: 0, dy: 0 }]
   for (const level of levels) {

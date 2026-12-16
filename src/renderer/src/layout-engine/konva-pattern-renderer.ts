@@ -1,5 +1,6 @@
 import Konva from 'konva'
 import {
+  indexPatterns,
   outermostPatterns,
   patternLevels,
   sourceChain,
@@ -89,9 +90,11 @@ export class KonvaPatternRenderer {
     const shapes = new Map(layout.shapes.map((shape) => [shape.id, shape]))
     const wanted = new Set<string>()
     let remade = false
+    // Looked up once: thousands of patterns would each look the layout up again.
+    const index = indexPatterns(layout)
 
     for (const outer of outermostPatterns(layout)) {
-      const chain = sourceChain(outer, layout)
+      const chain = sourceChain(outer, layout, index)
       const root = chain.root?.kind === 'shape' ? shapes.get(chain.root.id) : undefined
       const node = root && this.host.shapeNode(root.id)
       const parent = node?.getParent()
@@ -115,7 +118,7 @@ export class KonvaPatternRenderer {
         // A pattern given a new source lets its old one be seen again.
         if (existing.rootId !== root.id) this.host.shapeNode(existing.rootId)?.visible(true)
       }
-      const levels = patternLevels(outer, layout, options)
+      const levels = patternLevels(outer, layout, options, index)
       const drawn = this.draw(levels, root.id, node, parent, made)
       this.drawn.set(outer.id, drawn)
       this.host.onCreate(drawn.group, outer.id)
