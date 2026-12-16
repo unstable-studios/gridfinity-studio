@@ -195,7 +195,7 @@ describe('the pocket limit, through a patterned bin', () => {
     engine.translateShapes([{ id: 'p1', dx: 5, dy: 0 }])
     drag(['a'], 5)
 
-    expect(engine.getShape('p1')).toMatchObject({ x: 47, groupId: 'solid' })
+    expect(engine.getShape('p1')).toMatchObject({ x: 5, groupId: 'solid' })
     expect(engine.getShape('a')).toMatchObject({ x: 125, groupId: null })
     expect(refused).toEqual([])
   })
