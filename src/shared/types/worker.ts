@@ -40,6 +40,8 @@ export interface CSGBinParams {
   unitHeight: number
   tolerance: number
   hasLip: boolean
+  /** Walls and floor only: the inside is empty. Absent means solid. */
+  hollow?: boolean
   magnetHoles: { enabled: boolean; diameter: number; depth: number }
   screwHoles: { enabled: boolean; diameter: number; depth: number }
   pockets: PocketSpec[]

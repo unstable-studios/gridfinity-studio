@@ -62,6 +62,7 @@ export function buildBinParams(
     unitHeight: config.unitHeight,
     tolerance: config.tolerance,
     hasLip: bin.metadata.hasLip,
+    hollow: bin.metadata.hollow === true,
     magnetHoles: config.magnetHoles,
     screwHoles: config.screwHoles,
     pockets

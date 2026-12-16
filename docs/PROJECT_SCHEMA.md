@@ -1,6 +1,6 @@
 # Project file format
 
-A Gridfinity Studio project is one JSON file with the `.gfstudio` extension. This describes schema version `0.5.0`.
+A Gridfinity Studio project is one JSON file with the `.gfstudio` extension. This describes schema version `0.6.0`.
 
 The types in [`src/shared/types/project.ts`](../src/shared/types/project.ts) are the source of truth. If this document and the types disagree, the types are right.
 
@@ -8,7 +8,7 @@ The types in [`src/shared/types/project.ts`](../src/shared/types/project.ts) are
 
 ```typescript
 interface ProjectData {
-  schemaVersion: string // "0.5.0"
+  schemaVersion: string // "0.6.0"
   settings: GlobalSettings
   gridfinity: GridfinityConfig
   layoutSnapshot: LayoutSnapshotData
@@ -82,6 +82,7 @@ Bin `metadata`:
 | `widthUnits`, `depthUnits` | number  | Size in grid squares.                                          |
 | `heightUnits`              | number  | Height in height units. New bins get 3.                        |
 | `hasLip`                   | boolean | Whether the bin has a stacking lip.                            |
+| `hollow`                   | boolean | Optional. Walls and floor only, no pockets. Absent: solid.     |
 | `name`                     | string  | Optional. Shown in the sidebar and used for export file names. |
 
 ### Shapes
@@ -125,7 +126,7 @@ A 2×1 bin with one rectangular pocket in the middle of its left half.
 
 ```json
 {
-  "schemaVersion": "0.5.0",
+  "schemaVersion": "0.6.0",
   "settings": {
     "name": "Workbench drawer",
     "description": "",
@@ -202,10 +203,11 @@ The bin's lower-left corner is at (0, 0), so it covers x from 0 to 84 and y from
 - `layoutSnapshot`: `version` is text, `gridConfig` has a size greater than 0 and its two switches, and `shapes` and `groups` are lists.
 - Every bin and shape has an id, and no id is used twice.
 - Positions, sizes and rotations are numbers. A shape has a known `type` and the fields that type needs.
+- A bin's `hollow`, if it is there, is `true` or `false`.
 
 A file that fails is not opened. The notice gives the first problem found, and the console has the rest.
 
-Bins and shapes are not checked against each other. When a file is opened they are put back in step: a shape whose `groupId` names no bin is in no bin, and each bin's `childIds` is rebuilt from its shapes.
+Bins and shapes are not checked against each other. When a file is opened they are put back in step: a shape whose `groupId` names no bin is in no bin, and each bin's `childIds` is rebuilt from its shapes. A hollow bin with shapes in it is made solid, so its pockets are kept.
 
 ## Other versions
 
@@ -218,7 +220,7 @@ A file's `schemaVersion` decides what happens when it is opened.
 | Older than `0.5.0`     | Not opened. The notice says it was made with an early version                                                                      |
 | Newer than the app     | Not opened. The notice says to update the app                                                                                      |
 
-`0.5.0` is the first format with a `layoutSnapshot`. Earlier ones kept bins and entities in their own lists.
+`0.5.0` is the first format with a `layoutSnapshot`. Earlier ones kept bins and entities in their own lists. `0.6.0` added `hollow` to bin `metadata`; a `0.5.0` bin has none and opens solid, as it was.
 
 ### Changing the format
 

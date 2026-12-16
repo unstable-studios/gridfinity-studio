@@ -2,6 +2,10 @@ import { useCallback, useEffect } from 'react'
 import { create } from 'zustand'
 import { useLayoutEngine, useEngineState } from '@/layout-engine'
 import { findContainingBinGroup } from '@/layout-engine/containment'
+import { canHoldPockets } from '@/layout-engine/bin-contents'
+import type { LayoutGroup } from '@/layout-engine/types'
+import { storedName } from '@/lib/item-name'
+import { notifyPocketsRefused } from '@/lib/project-notices'
 import {
   copySelection,
   planPaste,
@@ -92,6 +96,25 @@ export function useEditCommands(): EditCommands {
   const applyPaste = useCallback(
     (plan: PastePlan): void => {
       if (!engine) return
+      // A shape pasted on its own joins the bin its center lands in, the same rule a dragged
+      // shape follows. One landing in a bin that can't hold it refuses the whole paste, as a
+      // drop of a selection is refused, before anything is added.
+      const groups = [...engine.getAllGroups(), ...plan.groups]
+      const landing = new Map<string, LayoutGroup | null>()
+      for (const shape of plan.shapes) {
+        if (plan.shapeGroup.has(shape.id)) continue
+        const bounds = engine.looseShapeBounds(shape)
+        const bin = findContainingBinGroup(
+          groups,
+          (bounds.minX + bounds.maxX) / 2,
+          (bounds.minY + bounds.maxY) / 2
+        )
+        if (bin && !canHoldPockets(bin)) {
+          notifyPocketsRefused(storedName(bin.metadata) ?? 'the bin')
+          return
+        }
+        landing.set(shape.id, bin)
+      }
       const pasted: string[] = plan.groups.map((g) => g.id)
       engine.batch(() => {
         for (const group of plan.groups) engine.createGroup(group)
@@ -99,17 +122,8 @@ export function useEditCommands(): EditCommands {
           engine.addShape(shape)
           let groupId = plan.shapeGroup.get(shape.id)
           if (!groupId) {
-            // A shape pasted on its own joins the bin its center lands in, the same rule a
-            // dragged shape follows.
             pasted.push(shape.id)
-            const bounds = engine.getShapeBounds(shape.id)
-            groupId = bounds
-              ? findContainingBinGroup(
-                  engine.getAllGroups(),
-                  (bounds.minX + bounds.maxX) / 2,
-                  (bounds.minY + bounds.maxY) / 2
-                )?.id
-              : undefined
+            groupId = landing.get(shape.id)?.id
           }
           if (groupId) engine.addToGroup(shape.id, groupId)
         }

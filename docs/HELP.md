@@ -14,6 +14,8 @@ Open **Add bin** in the sidebar and pick a size, or choose the **Bin** tool and 
 
 Select a bin to change its width, depth and height, or to turn the stacking lip off. A bin grows to the right and upward. If another bin is in the way, it grows the other way or moves to the nearest place its new size fits, and says so. With no room nearby it stays as it is, and the notice names the bin in the way.
 
+Turn on **Hollow** for a bin that is only walls and a floor, empty inside: the standard 0.95 mm wall and 1 mm floor, with its stacking lip and base as they are. Magnet or screw holes deeper than the base keep the 1 mm floor over them, so with 6 mm screw holes the floor is higher. A hollow bin has no pockets. Hollow can't be turned on while the bin has pockets, and a shape drawn, dropped, pasted, moved, turned or resized so its center is in a hollow bin is refused with a notice. A shape drawn only partly over one goes in the bin under it, or in none. Turn Hollow off to add pockets to it.
+
 ## Draw pockets
 
 Choose **Rectangle**, **Ellipse** or **Polygon** and draw inside a bin. Each pocket is cut into the bin to its own depth.
@@ -44,7 +46,7 @@ Select a pocket to set its depth, size and position. A pocket drawn too close to
 - Right-click a bin or pocket for cut, copy, paste, rename and delete. The menu has more, depending on what is under the pointer:
   - A bin: arrange its pockets, turn its stacking lip on or off, add an empty bin beside it, add or remove a column or a row, make it taller or shorter, or go to Preview to export it on its own.
   - Two or more bins: join them into one.
-  - Pockets: align and distribute them, set how deep they are cut, move them to another bin, or take them out of their bin.
+  - Pockets: align and distribute them, set how deep they are cut, move them to another bin that isn't hollow, or take them out of their bin.
   - Shapes in no bin: put them in bins. Shapes share a bin when the boxes around them are less than a grid unit apart, measured across or down, whichever is further. Each bin is the fewest grid units that keeps its shapes clear of the wall, and shapes whose bins would overlap share one bin. A bin that has room where its shapes are stays there and also takes in other loose shapes inside it. A bin that would land on another bin moves, with its shapes, to the nearest place clear of other bins and loose shapes.
   - Empty canvas: add a bin there, paste what was copied there, or reset the view.
 - Scroll to zoom, and drag with the middle button to pan.

@@ -350,6 +350,15 @@ describe('ProjectValidator', () => {
       expect(errors.at(-1)!.message).toBe('and 80 more problems')
     })
 
+    it('accepts a hollow bin and a solid one, and refuses hollow that is not true or false', () => {
+      const hollow = (value: unknown): unknown =>
+        withLayout([], [bin({ childIds: [], metadata: { ...bin().metadata, hollow: value } })])
+      expect(validateProject(hollow(true)).valid).toBe(true)
+      expect(validateProject(hollow(false)).valid).toBe(true)
+      expect(fields(hollow('yes'))).toEqual(['layoutSnapshot.groups[0].metadata.hollow'])
+      expect(fields(hollow(1))).toEqual(['layoutSnapshot.groups[0].metadata.hollow'])
+    })
+
     it('accepts a bin whose list of shapes has drifted from the shapes', () => {
       const drifted = withLayout([rect()], [bin({ childIds: ['other', 'rect', 'rect'] })])
       expect(validateProject(drifted).valid).toBe(true)
@@ -409,6 +418,40 @@ describe('ProjectValidator', () => {
         ]
       )
       expect(repairLayout(two).groups.map((group) => group.childIds)).toEqual([['a'], ['b']])
+    })
+
+    it('makes a hollow bin with pockets solid, keeping the pockets', () => {
+      const hollowWithPocket = {
+        ...layout([{ id: 's', groupId: 'bin' }], [{ id: 'bin', childIds: ['s'] }]),
+        groups: [{ id: 'bin', childIds: ['s'], metadata: { hasLip: true, hollow: true } }]
+      } as ProjectData['layoutSnapshot']
+      const repaired = repairLayout(hollowWithPocket)
+      expect(repaired.groups[0].metadata).toEqual({ hasLip: true, hollow: false })
+      expect(repaired.groups[0].childIds).toEqual(['s'])
+      expect(repaired.shapes).toEqual(hollowWithPocket.shapes)
+      expect(hollowWithPocket.groups[0].metadata?.hollow).toBe(true)
+      // An empty hollow bin is as it should be.
+      const empty = {
+        ...layout([], []),
+        groups: [{ id: 'bin', childIds: [], metadata: { hollow: true } }]
+      } as ProjectData['layoutSnapshot']
+      expect(repairLayout(empty)).toBe(empty)
+    })
+
+    it('gives the same layout when run on its own result', () => {
+      const broken = {
+        ...layout(
+          [
+            { id: 'a', groupId: 'bin' },
+            { id: 'b', groupId: 'gone' }
+          ],
+          []
+        ),
+        groups: [{ id: 'bin', childIds: ['b'], metadata: { hollow: true } }]
+      } as ProjectData['layoutSnapshot']
+      const once = repairLayout(broken)
+      expect(once).not.toBe(broken)
+      expect(repairLayout(once)).toBe(once)
     })
 
     it('runs when a project is opened', () => {

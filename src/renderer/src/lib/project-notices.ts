@@ -106,3 +106,23 @@ export function notifyJoinBlocked(blocker: string): void {
     id: 'join-blocked'
   })
 }
+
+/** The selected bins could not be joined: they are all hollow, and shapes are inside them. */
+export function notifyJoinHollow(): void {
+  toast.error('Couldn’t join the bins', {
+    description:
+      'They are hollow, and the joined bin would have shapes in it. Turn off Hollow for one of them or move the shapes out, then join again.',
+    id: 'join-blocked'
+  })
+}
+
+/**
+ * Pockets were kept out of a hollow bin: drawn, dropped, pasted or moved there. `bin` is its
+ * name, or "the bin".
+ */
+export function notifyPocketsRefused(bin: string): void {
+  toast.error(`Not added: ${bin} is hollow`, {
+    description: `Turn off Hollow for ${bin} to add pockets to it.`,
+    id: 'pockets-refused'
+  })
+}
