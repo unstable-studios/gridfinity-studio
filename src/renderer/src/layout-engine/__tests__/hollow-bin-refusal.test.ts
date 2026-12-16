@@ -1,0 +1,178 @@
+/**
+ * @vitest-environment jsdom
+ *
+ * A hollow bin holds no pockets. Every way the engine puts a shape in a bin refuses one:
+ * a drop, a drop of a selection, a move, adding it, and a resize over it. Konva's drag is not
+ * driven here: nodes are moved as a drag would move them, then their dragend is fired.
+ */
+import 'vitest-canvas-mock'
+
+globalThis.ResizeObserver = class ResizeObserver {
+  // eslint-disable-next-line @typescript-eslint/no-empty-function
+  observe(): void {}
+  // eslint-disable-next-line @typescript-eslint/no-empty-function
+  unobserve(): void {}
+  // eslint-disable-next-line @typescript-eslint/no-empty-function
+  disconnect(): void {}
+}
+
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import type Konva from 'konva'
+import { KonvaEngine } from '../konva-engine'
+import type { EngineEventMap, LayoutGroup, LayoutShape } from '../types'
+
+/** A 2×2 bin whose lower-left corner is at (x, 84): it covers y 0..84. */
+function makeBin(id: string, x: number, hollow: boolean): LayoutGroup {
+  return {
+    id,
+    x,
+    y: 84,
+    width: 84,
+    height: 84,
+    rotation: 0,
+    childIds: [],
+    style: { fill: 'rgba(96, 165, 250, 0.05)', stroke: '#60a5fa', strokeWidth: 1 },
+    metadata: { widthUnits: 2, depthUnits: 2, heightUnits: 3, hasLip: true, hollow, name: id }
+  }
+}
+
+/** A 10 by 10 rectangle at world (x, 40). */
+function makeRect(id: string, x: number): LayoutShape {
+  return {
+    id,
+    type: 'rect',
+    x,
+    y: 40,
+    width: 10,
+    height: 10,
+    rotation: 0,
+    fill: '#bbbbbb',
+    stroke: '#000000',
+    strokeWidth: 1,
+    groupId: null
+  } as LayoutShape
+}
+
+interface EngineInternals {
+  konvaMap: Map<string, Konva.Shape>
+  transformer: Konva.Transformer
+}
+
+describe('a hollow bin', () => {
+  let engine: KonvaEngine
+  let container: HTMLDivElement
+  let refused: Array<EngineEventMap['shapesRefused']>
+
+  const internals = (): EngineInternals => engine as unknown as EngineInternals
+  const node = (id: string): Konva.Shape => internals().konvaMap.get(id)!
+  const snapshot = (): string => JSON.stringify(engine.toSnapshot())
+  /** Drag shapes by the same offset and let go, as Konva does. */
+  const drag = (ids: string[], dx: number): void => {
+    node(ids[0]).fire('dragstart')
+    for (const id of ids) node(id).x(node(id).x() + dx)
+    for (const id of ids) node(id).fire('dragend')
+  }
+
+  beforeEach(() => {
+    container = document.createElement('div')
+    Object.defineProperty(container, 'clientWidth', { value: 800, configurable: true })
+    Object.defineProperty(container, 'clientHeight', { value: 600, configurable: true })
+    document.body.appendChild(container)
+    engine = new KonvaEngine()
+    engine.mount(container)
+    // Solid from x 0 to 84, hollow from x 200 to 284.
+    engine.createGroup(makeBin('solid', 0, false))
+    engine.createGroup(makeBin('hollow', 200, true))
+    refused = []
+    engine.on('shapesRefused', (payload) => refused.push(payload))
+  })
+
+  afterEach(() => {
+    engine.dispose()
+    container.remove()
+  })
+
+  it('refuses a pocket dropped in it, which goes back where it was', () => {
+    engine.addShape(makeRect('a', 20))
+    engine.addToGroup('a', 'solid')
+    const before = snapshot()
+
+    drag(['a'], 220)
+
+    expect(snapshot()).toBe(before)
+    expect(engine.getShape('a')!.groupId).toBe('solid')
+    expect(refused).toEqual([{ groupId: 'hollow', shapeIds: ['a'] }])
+  })
+
+  it('refuses a selection dropped in it, putting the whole selection back', () => {
+    engine.addShape(makeRect('a', 20))
+    engine.addShape(makeRect('b', 120))
+    engine.select(['a', 'b'])
+    const before = snapshot()
+
+    // a lands between the bins, b in the hollow bin.
+    drag(['a', 'b'], 100)
+
+    expect(snapshot()).toBe(before)
+    expect(engine.getShape('b')!.groupId).toBeNull()
+    expect(refused).toEqual([{ groupId: 'hollow', shapeIds: ['b'] }])
+  })
+
+  it('refuses a move into it, which moves nothing', () => {
+    engine.addShape(makeRect('a', 20))
+    engine.addShape(makeRect('b', 120))
+    const before = snapshot()
+
+    engine.translateShapes([
+      { id: 'a', dx: 10, dy: 0 },
+      { id: 'b', dx: 100, dy: 0 }
+    ])
+
+    expect(snapshot()).toBe(before)
+    expect(refused).toEqual([{ groupId: 'hollow', shapeIds: ['b'] }])
+  })
+
+  it('refuses a pocket added to it', () => {
+    engine.addShape(makeRect('a', 220))
+    engine.addToGroup('a', 'hollow')
+
+    expect(engine.getShape('a')!.groupId).toBeNull()
+    expect(engine.getGroup('hollow')!.childIds).toEqual([])
+    expect(refused).toEqual([{ groupId: 'hollow', shapeIds: ['a'] }])
+  })
+
+  it('leaves out a loose shape it is resized over', () => {
+    // Centered at x 305: outside the hollow bin, inside it at twice the width.
+    engine.addShape(makeRect('loose', 300))
+
+    engine.updateGroup('hollow', { width: 168 })
+
+    expect(engine.getGroup('hollow')!.width).toBe(168)
+    expect(engine.getShape('loose')!.groupId).toBeNull()
+    expect(refused).toEqual([{ groupId: 'hollow', shapeIds: ['loose'] }])
+  })
+
+  it('is not lit up as somewhere to drop a pocket', () => {
+    engine.addShape(makeRect('a', 20))
+    const highlighted = (): string | null =>
+      (engine as unknown as { highlightedGroupId: string | null }).highlightedGroupId
+    node('a').fire('dragstart')
+    node('a').x(node('a').x() + 220)
+    node('a').fire('dragmove')
+    expect(highlighted()).toBeNull()
+    node('a').x(node('a').x() - 200)
+    node('a').fire('dragmove')
+    expect(highlighted()).toBe('solid')
+  })
+
+  it('takes pockets once it is solid again', () => {
+    engine.addShape(makeRect('a', 20))
+    const hollow = engine.getGroup('hollow')!
+    engine.updateGroup('hollow', { metadata: { ...hollow.metadata, hollow: false } })
+
+    drag(['a'], 200)
+
+    expect(engine.getShape('a')!.groupId).toBe('hollow')
+    expect(refused).toEqual([])
+  })
+})

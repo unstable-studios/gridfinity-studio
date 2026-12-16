@@ -2,6 +2,10 @@ import { useCallback, useEffect } from 'react'
 import { create } from 'zustand'
 import { useLayoutEngine, useEngineState } from '@/layout-engine'
 import { findContainingBinGroup } from '@/layout-engine/containment'
+import { canHoldPockets } from '@/layout-engine/bin-contents'
+import type { LayoutGroup } from '@/layout-engine/types'
+import { storedName } from '@/lib/item-name'
+import { notifyPocketsRefused } from '@/lib/project-notices'
 import {
   copySelection,
   planPaste,
@@ -93,6 +97,7 @@ export function useEditCommands(): EditCommands {
     (plan: PastePlan): void => {
       if (!engine) return
       const pasted: string[] = plan.groups.map((g) => g.id)
+      const refusedBy: LayoutGroup[] = []
       engine.batch(() => {
         for (const group of plan.groups) engine.createGroup(group)
         for (const shape of plan.shapes) {
@@ -101,19 +106,27 @@ export function useEditCommands(): EditCommands {
           if (!groupId) {
             // A shape pasted on its own joins the bin its center lands in, the same rule a
             // dragged shape follows.
-            pasted.push(shape.id)
             const bounds = engine.getShapeBounds(shape.id)
-            groupId = bounds
+            const bin = bounds
               ? findContainingBinGroup(
                   engine.getAllGroups(),
                   (bounds.minX + bounds.maxX) / 2,
                   (bounds.minY + bounds.maxY) / 2
-                )?.id
-              : undefined
+                )
+              : null
+            // A bin that can't hold it refuses it, so it is not pasted at all.
+            if (bin && !canHoldPockets(bin)) {
+              engine.removeShape(shape.id)
+              refusedBy.push(bin)
+              continue
+            }
+            pasted.push(shape.id)
+            groupId = bin?.id
           }
           if (groupId) engine.addToGroup(shape.id, groupId)
         }
       })
+      if (refusedBy[0]) notifyPocketsRefused(storedName(refusedBy[0].metadata) ?? 'the bin')
       engine.select(pasted)
     },
     [engine]

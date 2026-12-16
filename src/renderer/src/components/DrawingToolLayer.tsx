@@ -12,6 +12,9 @@ import { useLayoutEngineContext, useEngineState } from '@/layout-engine'
 import type { LayoutEngine } from '@/layout-engine'
 import type { LayoutShape, BinMetadata, LayoutGroup } from '@/layout-engine/types'
 import { findBestBinForShape, type ShapeAABB } from '@/layout-engine/containment'
+import { canHoldPockets } from '@/layout-engine/bin-contents'
+import { notifyPocketsRefused } from '@/lib/project-notices'
+import { storedName } from '@/lib/item-name'
 import { shapeTypeLabel } from '@/lib/shape-labels'
 import { boxFromDrag, type DrawOptions, type Point } from '@/lib/draw-box'
 import { binFromDrag, binOverlaps, type DrawnBin } from '@/lib/draw-bin'
@@ -123,6 +126,16 @@ function findBinForDrawnShape(
   aabb: ShapeAABB
 ): (LayoutGroup & { metadata: BinMetadata }) | null {
   return findBestBinForShape(engine.getAllGroups(), aabb)
+}
+
+/**
+ * Whether a shape drawn over `bin` is refused: the bin can't hold pockets. Says so when it
+ * is, and the shape is not drawn.
+ */
+function refusesDrawnShape(bin: LayoutGroup | null): boolean {
+  if (!bin || canHoldPockets(bin)) return false
+  notifyPocketsRefused(storedName(bin.metadata) ?? 'the bin')
+  return true
 }
 
 function pocketMetadata(
@@ -266,6 +279,13 @@ export default function DrawingToolLayer(): React.JSX.Element | null {
       const cy = (minY + maxY) / 2
       const relativePoints = pts.map((p) => ({ x: p.x - cx, y: p.y - cy }))
       const bin = findBinForDrawnShape(engine, { minX, minY, maxX, maxY })
+      if (refusesDrawnShape(bin)) {
+        setState(INITIAL_STATE)
+        queueMicrotask(() => {
+          finishingRef.current = false
+        })
+        return
+      }
       const id = crypto.randomUUID()
       const name = nextShapeName(engine, 'polygon')
 
@@ -439,6 +459,11 @@ export default function DrawingToolLayer(): React.JSX.Element | null {
         const type = activeTool === 'rectangle' ? 'rect' : 'circle'
         const center = { x: box.minX + w / 2, y: box.minY + h / 2 }
         const bin = findBinForDrawnShape(engine, box)
+        if (refusesDrawnShape(bin)) {
+          dragStartRef.current = null
+          dragCurrentRef.current = null
+          return
+        }
         const id = crypto.randomUUID()
         const common = {
           id,

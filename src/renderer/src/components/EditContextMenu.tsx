@@ -28,6 +28,7 @@ import { storedName } from '@/lib/item-name'
 import { useAppMode } from '@/hooks/useAppMode'
 import { exportOnly } from '@/hooks/useExport'
 import { isBinGroup } from '@/layout-engine/types'
+import { canHoldPockets } from '@/layout-engine/bin-contents'
 import type { ShapeAABB } from '@/layout-engine/containment'
 import {
   DEFAULT_GRIDFINITY_CONFIG,
@@ -169,7 +170,9 @@ function MenuItems({
     pockets.every((pocket) => pocket.bin.id === pockets[0].bin.id)
       ? pockets[0].bin.id
       : null
-  const otherBins = target.kind === 'shapes' ? bins.filter((bin) => bin.id !== home) : []
+  // A hollow bin holds no pockets, so it is not offered.
+  const otherBins =
+    target.kind === 'shapes' ? bins.filter((bin) => bin.id !== home && canHoldPockets(bin)) : []
   // Loose shapes among the selection go in new bins: one per cluster of shapes near each other.
   const wrapPlan =
     engine && target.kind === 'shapes' ? planWrapSelection(engine, selectedIds, gridfinity) : null
