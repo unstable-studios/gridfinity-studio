@@ -1,11 +1,14 @@
 import { useState, useRef, useCallback, useEffect } from 'react'
 import type { DisplayUnit } from '../../../../shared/types/units'
 import { formatDimension, parseDimension, unitLabel } from '../../../../shared/types/units'
-import { addPendingCommit } from '@/lib/pending-commits'
+import { addPendingCommit, flushPendingCommits } from '@/lib/pending-commits'
+
+/** How a value came in: typed and entered, or stepped by a scrub, the wheel or an arrow key. */
+export type NumericChange = 'typed' | 'stepped'
 
 export interface NumericInputProps {
   value: number
-  onChange: (value: number) => void
+  onChange: (value: number, how: NumericChange) => void
   /**
    * Called when an adjustment is finished: a typed value is entered, a scrub
    * is released, or the wheel and arrow keys have been still for a moment.
@@ -22,8 +25,17 @@ export interface NumericInputProps {
   label?: string
   /** The field's name for assistive tech, when `label` alone does not say what it is. */
   ariaLabel?: string
+  /** The id of a note that says why the field can't be used, or what it does. */
+  describedBy?: string
   /** When set, value is treated as mm internally and displayed in this unit. */
   displayUnit?: DisplayUnit
+  /**
+   * The field stands for several items whose values differ: it shows "Mixed" instead of
+   * `value`, and a typed value is sent even when it equals `value`.
+   */
+  mixed?: boolean
+  /** Shown, but it can't be typed in, scrubbed or stepped. */
+  disabled?: boolean
 }
 
 /** How long the wheel or arrow keys stay quiet before a burst counts as finished. */
@@ -64,7 +76,10 @@ export function NumericInput({
   precision: precisionProp = 1,
   label,
   ariaLabel,
-  displayUnit
+  describedBy,
+  displayUnit,
+  mixed = false,
+  disabled = false
 }: NumericInputProps): React.JSX.Element {
   const fineStep = fineStepProp ?? step / 10
   const coarseStep = coarseStepProp ?? step * 10
@@ -76,6 +91,9 @@ export function NumericInput({
   const [editing, setEditing] = useState(false)
   const [editText, setEditText] = useState('')
   const inputRef = useRef<HTMLInputElement>(null)
+  const buttonRef = useRef<HTMLButtonElement>(null)
+  // Enter or Escape ends the edit from the keyboard: the field keeps the keyboard.
+  const keepFocus = useRef(false)
   const dragRef = useRef<{
     startX: number
     startValue: number
@@ -92,7 +110,11 @@ export function NumericInput({
   })
   const commitTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const withdrawPendingRef = useRef<(() => void) | null>(null)
+  // Where a burst of wheel steps on mixed values has got to. The value shown is the first
+  // item's, which may be held at a limit while the others still move.
+  const mixedStepRef = useRef<number | null>(null)
   const commitNow = useCallback(() => {
+    mixedStepRef.current = null
     if (commitTimerRef.current) {
       clearTimeout(commitTimerRef.current)
       commitTimerRef.current = null
@@ -100,6 +122,11 @@ export function NumericInput({
     withdrawPendingRef.current?.()
     withdrawPendingRef.current = null
     onCommitRef.current?.()
+  }, [])
+  // A burst in another field that is still open is finished before this field's first step,
+  // so the two are two undo steps, each named for what it did.
+  const finishOthers = useCallback(() => {
+    if (!withdrawPendingRef.current) flushPendingCommits()
   }, [])
   const commitSoon = useCallback(() => {
     if (commitTimerRef.current) clearTimeout(commitTimerRef.current)
@@ -120,19 +147,27 @@ export function NumericInput({
   )
 
   const apply = useCallback(
-    (next: number) => {
-      const clamped = clamp(roundTo(next, precision), min, max)
-      if (clamped !== value) onChange(clamped)
+    (next: number, how: NumericChange = 'stepped') => {
+      // A step for several items that differ moves each from its own value, so each is kept
+      // within the limits by the caller: one at the minimum doesn't stop the others.
+      const clamped =
+        mixed && how === 'stepped'
+          ? roundTo(next, precision)
+          : clamp(roundTo(next, precision), min, max)
+      // A typed value for several items sets each of them, even when it is the value shown.
+      if (clamped !== value || (mixed && how === 'typed')) onChange(clamped, how)
     },
-    [onChange, min, max, precision, value]
+    [onChange, min, max, precision, value, mixed]
   )
 
   // ── Drag-to-scrub on the label area ──────────────────────────
 
   const onPointerDown = useCallback(
     (e: React.PointerEvent) => {
-      if (editing) return
+      if (editing || disabled) return
       e.preventDefault()
+      // As for a burst of steps: another field's open adjustment ends here.
+      flushPendingCommits()
       ;(e.target as HTMLElement).setPointerCapture(e.pointerId)
       dragRef.current = {
         startX: e.clientX,
@@ -142,7 +177,7 @@ export function NumericInput({
         metaKey: e.metaKey
       }
     },
-    [value, editing]
+    [value, editing, disabled]
   )
 
   const onPointerMove = useCallback(
@@ -171,40 +206,56 @@ export function NumericInput({
   // ── Click to edit ────────────────────────────────────────────
 
   // A small negative rounds to "-0.0"; show it as zero.
-  const displayValue = (
-    displayUnit ? formatDimension(value, displayUnit) : value.toFixed(precision)
-  ).replace(/^-(0(?:\.0+)?)$/, '$1')
+  const displayValue = mixed
+    ? 'Mixed'
+    : (displayUnit ? formatDimension(value, displayUnit) : value.toFixed(precision)).replace(
+        /^-(0(?:\.0+)?)$/,
+        '$1'
+      )
 
   const startEditing = useCallback(() => {
-    setEditText(displayValue)
+    // Several different values: start empty, for one value that all of them take.
+    setEditText(mixed ? '' : displayValue)
     setEditing(true)
-  }, [displayValue])
+  }, [displayValue, mixed])
 
   useEffect(() => {
     if (editing) {
       inputRef.current?.focus()
       inputRef.current?.select()
+    } else if (keepFocus.current) {
+      keepFocus.current = false
+      buttonRef.current?.focus()
     }
   }, [editing])
 
   const commitEdit = useCallback(() => {
     setEditing(false)
     const parsed = displayUnit ? parseDimension(editText, displayUnit) : parseFloat(editText)
-    if (Number.isFinite(parsed)) apply(parsed)
+    if (Number.isFinite(parsed)) {
+      finishOthers()
+      apply(parsed, 'typed')
+    }
     commitNow()
-  }, [editText, apply, displayUnit, commitNow])
+  }, [editText, apply, displayUnit, commitNow, finishOthers])
 
   // ── Wheel ────────────────────────────────────────────────────
 
   const onWheel = useCallback(
     (e: WheelEvent) => {
+      // A disabled field leaves the wheel to the panel, which scrolls.
+      if (disabled) return
       e.preventDefault()
       const s = getStep(e, step, fineStep, coarseStep)
       const direction = e.deltaY < 0 ? 1 : -1
-      apply(value + direction * s)
+      finishOthers()
+      const from = mixed ? (mixedStepRef.current ?? value) : value
+      // Not mixed any more: the next step starts from the shared value again.
+      mixedStepRef.current = mixed ? from + direction * s : null
+      apply(from + direction * s)
       commitSoon()
     },
-    [step, fineStep, coarseStep, value, apply, commitSoon]
+    [step, fineStep, coarseStep, value, mixed, apply, commitSoon, finishOthers, disabled]
   )
 
   // React attaches wheel listeners as passive, which cannot preventDefault,
@@ -222,10 +273,16 @@ export function NumericInput({
   const onKeyDown = useCallback(
     (e: React.KeyboardEvent<HTMLInputElement>) => {
       if (e.key === 'Enter') {
+        // The field's button takes the keyboard at once; without this the same Enter would
+        // press it and start the edit again.
+        e.preventDefault()
+        keepFocus.current = true
         commitEdit()
         return
       }
       if (e.key === 'Escape') {
+        e.preventDefault()
+        keepFocus.current = true
         setEditing(false)
         return
       }
@@ -238,12 +295,25 @@ export function NumericInput({
         if (Number.isFinite(parsed)) {
           const next = roundTo(parsed + dir * s, precision)
           setEditText(next.toFixed(precision))
-          apply(next)
+          // A step from typed text is a value typed: every item takes it.
+          finishOthers()
+          apply(next, 'typed')
           commitSoon()
         }
       }
     },
-    [editing, editText, step, fineStep, coarseStep, precision, apply, commitEdit, commitSoon]
+    [
+      editing,
+      editText,
+      step,
+      fineStep,
+      coarseStep,
+      precision,
+      apply,
+      commitEdit,
+      commitSoon,
+      finishOthers
+    ]
   )
 
   return (
@@ -251,7 +321,7 @@ export function NumericInput({
       {/* Label / drag area */}
       {label && (
         <span
-          className="text-zinc-500 select-none cursor-ew-resize shrink-0"
+          className={`text-zinc-500 select-none shrink-0 ${disabled ? '' : 'cursor-ew-resize'}`}
           onPointerDown={onPointerDown}
           onPointerMove={onPointerMove}
           onPointerUp={onPointerUp}
@@ -274,6 +344,7 @@ export function NumericInput({
             // Lets a dialog tell a number being typed from its other fields: see Preferences.
             data-numeric-edit
             aria-label={ariaLabel}
+            aria-describedby={describedBy}
             className="w-20 max-w-full bg-zinc-100 text-zinc-800 dark:bg-zinc-800 dark:text-zinc-200 font-mono text-xs text-right rounded px-1.5 py-0.5 outline-none ring-1 ring-blue-500"
             value={editText}
             onChange={(e) => setEditText(e.target.value)}
@@ -282,14 +353,17 @@ export function NumericInput({
           />
         ) : (
           <button
+            ref={buttonRef}
             type="button"
             // The name replaces the button's text, so it carries the value too: "Width, 20.0mm".
-            aria-label={ariaLabel && `${ariaLabel}, ${displayValue}${suffix ?? ''}`}
-            className="w-20 max-w-full bg-zinc-200/60 text-zinc-700 dark:bg-zinc-800/50 dark:text-zinc-300 font-mono text-xs text-right rounded px-1.5 py-0.5 hover:bg-zinc-300/60 dark:hover:bg-zinc-700/60 transition cursor-text"
+            aria-label={ariaLabel && `${ariaLabel}, ${displayValue}${mixed ? '' : (suffix ?? '')}`}
+            aria-describedby={describedBy}
+            disabled={disabled}
+            className="w-20 max-w-full bg-zinc-200/60 text-zinc-700 dark:bg-zinc-800/50 dark:text-zinc-300 font-mono text-xs text-right rounded px-1.5 py-0.5 hover:bg-zinc-300/60 dark:hover:bg-zinc-700/60 transition cursor-text disabled:cursor-default disabled:hover:bg-zinc-200/60 dark:disabled:hover:bg-zinc-800/50"
             onClick={startEditing}
           >
             {displayValue}
-            {suffix && <span className="text-zinc-500 ml-0.5">{suffix}</span>}
+            {suffix && !mixed && <span className="text-zinc-500 ml-0.5">{suffix}</span>}
           </button>
         )}
       </div>

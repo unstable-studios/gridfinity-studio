@@ -1,66 +1,129 @@
-import { useState } from 'react'
+import { useId, useState } from 'react'
 import { NumericInput } from '@/components/ui/numeric-input'
 import type { LayoutEngine, LayoutShape } from '@/layout-engine'
 import { MIN_SHAPE_SIZE, maxCornerRadius, shapeSize } from '@/lib/shape-size'
-import { sizeAdjuster, staysEllipse } from '@/lib/size-adjuster'
+import { sizeAdjuster, sizeValue, staysEllipse } from '@/lib/size-adjuster'
 import type { SizeKey } from '@/lib/size-adjuster'
+import { CORNER_RADIUS_NOTE, SIZE_NOTE, shared } from '@/lib/selection-fields'
+import { FieldNote } from './FieldNote'
 
 /**
- * A pocket's size: W and H and a corner radius for a rectangle, a diameter for a circle, W
- * and H for an ellipse. The size is the shape's own, before it is turned. A resize keeps the
- * shape's center, so its X and Y stay as they are.
+ * The size of one pocket or several: W and H and a corner radius for a rectangle, a diameter
+ * for a circle, W and H for an ellipse. The size is the shape's own, before it is turned. A
+ * resize keeps each shape's center, so its X and Y stay as they are.
+ *
+ * Several shapes share W and H, and a circle among them shows its diameter as both. Only
+ * circles share a diameter, and only rectangles a corner radius: with other shapes selected
+ * too, R is shown disabled, as W and H are when polygons or paths are selected, which have no
+ * size fields. The fields are keyed by the selection.
  */
 export function ShapeSizeFields({
-  shape,
-  engine
+  shapes,
+  engine,
+  disabled = false
 }: {
-  shape: LayoutShape
+  shapes: LayoutShape[]
   engine: LayoutEngine
+  disabled?: boolean
 }): React.JSX.Element | null {
   const [adjuster] = useState(() => sizeAdjuster(engine))
-  // Whether this is an ellipse is decided for the selection (the fields are keyed by shape):
-  // once it has been one, typing W equal to H does not swap W and H for a diameter mid-edit.
-  const [asEllipse, setAsEllipse] = useState(() => staysEllipse(false, shape))
-  if (!asEllipse && staysEllipse(false, shape)) setAsEllipse(true)
-  const size = shapeSize(shape, asEllipse)
-  if (!size) return null
+  const sizeNoteId = useId()
+  const radiusNoteId = useId()
+  // Which shapes are ellipses is decided for the selection: once one has been, typing W equal
+  // to H does not swap W and H for a diameter mid-edit.
+  const [ellipses, setEllipses] = useState<ReadonlySet<string>>(() => new Set())
+  const newEllipses = shapes.filter(
+    (shape) => !ellipses.has(shape.id) && staysEllipse(false, shape)
+  )
+  if (newEllipses.length > 0) {
+    setEllipses(new Set([...ellipses, ...newEllipses.map((shape) => shape.id)]))
+  }
+
+  const sizes = shapes.map((shape) => shapeSize(shape, ellipses.has(shape.id)))
+  const sized = shapes.filter((_, i) => sizes[i] !== null)
+  if (sized.length === 0) return null
+  const kinds = new Set(sizes.filter((size) => size !== null).map((size) => size.kind))
+  // Polygons and paths in the selection: the fields are theirs too, so they can't be used.
+  const sizeDisabled = disabled || sized.length < shapes.length
+  const showSizeNote = !disabled && sized.length < shapes.length
 
   const field = (
     label: string,
     name: string,
     key: SizeKey,
-    value: number,
-    range: { min: number; max?: number } = { min: MIN_SHAPE_SIZE }
-  ): React.JSX.Element => (
-    <NumericInput
-      label={label}
-      ariaLabel={name}
-      value={value}
-      suffix="mm"
-      step={1}
-      fineStep={0.1}
-      precision={1}
-      min={range.min}
-      max={range.max}
-      onChange={(v) => adjuster.adjust(shape.id, key, v)}
-      onCommit={() => adjuster.commit(key)}
-    />
-  )
-
-  if (size.kind === 'circle') {
-    return field('Ø', 'Diameter', 'diameter', size.diameter)
+    options: {
+      min?: number
+      max?: number
+      disabled?: boolean
+      of?: LayoutShape[]
+      describedBy?: string
+    } = {}
+  ): React.JSX.Element => {
+    const of = options.of ?? sized
+    const value = shared(of.map((shape) => sizeValue(shape, key)))
+    return (
+      <NumericInput
+        label={label}
+        ariaLabel={name}
+        describedBy={options.describedBy ?? (showSizeNote ? sizeNoteId : undefined)}
+        value={value.value}
+        mixed={value.mixed}
+        disabled={options.disabled ?? sizeDisabled}
+        suffix="mm"
+        step={1}
+        fineStep={0.1}
+        precision={1}
+        min={options.min ?? MIN_SHAPE_SIZE}
+        max={options.max}
+        onChange={(v, how) =>
+          adjuster.adjust(
+            of.map((shape) => shape.id),
+            key,
+            v,
+            how
+          )
+        }
+        onCommit={() => adjuster.commit(key)}
+      />
+    )
   }
+
+  const sizeNote = showSizeNote && <FieldNote id={sizeNoteId}>{SIZE_NOTE}</FieldNote>
+  if (kinds.size === 1 && kinds.has('circle')) {
+    return (
+      <div className="space-y-1">
+        {sizeNote}
+        {field('Ø', 'Diameter', 'diameter')}
+      </div>
+    )
+  }
+
+  const rects = sized.filter((shape) => shape.type === 'rect')
+  const onlyRects = rects.length === sized.length
+  const showRadiusNote = !sizeDisabled && !onlyRects
+  // One rectangle's R goes up to half its shorter side. For several, each is kept within its
+  // own limit as it changes.
+  const radiusMax =
+    rects.length === 1 && rects[0].type === 'rect' ? maxCornerRadius(rects[0]) : undefined
   return (
     <div className="space-y-1">
+      {sizeNote}
       <div className="grid grid-cols-2 gap-1">
-        {field('W', 'Width', 'width', size.width)}
-        {field('H', 'Height', 'height', size.height)}
+        {field('W', 'Width', 'width')}
+        {field('H', 'Height', 'height')}
       </div>
-      {size.kind === 'rect' &&
-        field('R', 'Corner radius', 'cornerRadius', size.cornerRadius, {
-          min: 0,
-          max: maxCornerRadius(size)
-        })}
+      {rects.length > 0 && (
+        <>
+          {showRadiusNote && <FieldNote id={radiusNoteId}>{CORNER_RADIUS_NOTE}</FieldNote>}
+          {field('R', 'Corner radius', 'cornerRadius', {
+            describedBy: showRadiusNote ? radiusNoteId : undefined,
+            min: 0,
+            max: radiusMax,
+            disabled: sizeDisabled || !onlyRects,
+            of: rects
+          })}
+        </>
+      )}
     </div>
   )
 }

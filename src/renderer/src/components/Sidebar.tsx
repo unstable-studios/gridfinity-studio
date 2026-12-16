@@ -1,47 +1,24 @@
 import { useMemo, useRef, useState } from 'react'
 import { ChevronDownIcon, ChevronRightIcon } from 'lucide-react'
-import { Button } from '@unstable-studios/ui'
-import { Switch } from '@/components/ui/switch'
 import { Checkbox } from '@/components/ui/checkbox'
 import { allCheckedState } from '@/lib/export-plan'
 import { GridPicker } from '@/components/ui/grid-picker'
 import { shapeTypeLabel } from '@/lib/shape-labels'
 import { selectionAfterClick } from '@/lib/list-selection'
-import { NumericInput } from '@/components/ui/numeric-input'
-import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
-import ArrangeControls from './ArrangeControls'
 import NameField from './NameField'
-import { SplitControls } from './SplitControls'
-import { canPlaceCuts } from '@/lib/split-cuts'
-import { ShapeSizeFields } from './ShapeSizeFields'
-import { ReferencePointPicker } from './ReferencePointPicker'
 import EditContextMenu from './EditContextMenu'
 import { useRenaming } from '@/hooks/useEditCommands'
-import { JOIN_KEY, focusBinRow, useJoinCommand } from '@/hooks/useJoinBins'
-import { MOD_KEY } from '@/lib/platform'
 import { storedName } from '@/lib/item-name'
 import { shapeWallIssue, wallIssueText, type WallIssue } from '@/lib/wall-clearance'
 import { usePrintBed } from '@/hooks/usePrintBed'
-import { TOO_BIG_TEXT, bedSizeText, binTooBig, tooBigBinIds } from '@/lib/print-bed'
-import { removeItems } from '@/lib/remove-items'
+import { TOO_BIG_TEXT, binTooBig, tooBigBinIds } from '@/lib/print-bed'
 import { addBin, placeForNewBin } from '@/lib/new-bin'
-import { updateBin } from '@/lib/bin-update'
-import { withPocketDepth } from '@/lib/pocket-depth'
 import {
   addBinSection,
   addBinSectionOpen,
   chooseAddBinOpen,
   noteAddBinUsed
 } from '@/lib/add-bin-section'
-import { arrangeTarget } from '@/layout-engine/arrange-target'
-import {
-  referenceOffset,
-  shownPositionLimits,
-  toShownPosition,
-  toStoredPosition
-} from '@/layout-engine/position-frame'
-import type { PositionFrame } from '@/layout-engine/position-frame'
-import { usePositionFrame } from '@/hooks/usePositionFrame'
 import { useProject } from '@/hooks/useProject'
 import { useProjectName } from '@/hooks/useProjectName'
 import { useAppMode } from '@/hooks/useAppMode'
@@ -51,16 +28,9 @@ import {
   useEngineState,
   isBinGroup
 } from '@/layout-engine'
-import type { BinMetadata, LayoutShape, LayoutEngine } from '@/layout-engine'
+import type { BinMetadata } from '@/layout-engine'
 import { useExport } from '@/hooks/useExport'
-import {
-  computeDefaultPocketDepth,
-  DEFAULT_GRIDFINITY_CONFIG,
-  newBinDefaults
-} from '../../../shared/types/project'
-
-/** Depth threshold (mm) below the bin's max safe depth at which we warn. */
-const DEPTH_WARN_MARGIN = 2
+import { DEFAULT_GRIDFINITY_CONFIG, newBinDefaults } from '../../../shared/types/project'
 
 export default function Sidebar(): React.JSX.Element {
   const { mode } = useAppMode()
@@ -169,100 +139,6 @@ function LayoutSidebar(): React.JSX.Element {
     if (shape) engine?.updateShape(id, { metadata: { ...shape.metadata, name } })
   }
 
-  // Determine what's selected
-  const selectedGroup = useMemo(() => {
-    if (selectedIds.length !== 1) return null
-    return groups.find((g) => g.id === selectedIds[0]) ?? null
-  }, [selectedIds, groups])
-
-  // A hollow bin has no pockets, so a bin with pockets can't be made hollow.
-  const hollowUnavailable =
-    selectedGroup !== null &&
-    isBinGroup(selectedGroup) &&
-    selectedGroup.metadata.hollow !== true &&
-    selectedGroup.childIds.length > 0
-
-  const selectedShape = useMemo(() => {
-    if (selectedIds.length !== 1) return null
-    return shapes.find((s) => s.id === selectedIds[0]) ?? null
-  }, [selectedIds, shapes])
-
-  // X and Y are shown on the canvas unless the person asks for them relative
-  // to the bin. On the canvas the numbers keep their meaning when a shape
-  // moves into or out of a bin.
-  const positionFrame = usePositionFrame((s) => s.frame)
-  const setPositionFrame = usePositionFrame((s) => s.setFrame)
-  const selectedShapeBin = selectedShape
-    ? groups.find((g) => g.id === selectedShape.groupId)
-    : undefined
-  // Shown with the origin at the lower left and Y increasing upward.
-  // X and Y are of the chosen point of the shape's bounding box, as it is turned.
-  const referencePoint = usePositionFrame((s) => s.point)
-  const setReferencePoint = usePositionFrame((s) => s.setPoint)
-  const pointOffset = selectedShape
-    ? referenceOffset(
-        selectedShape,
-        selectedShapeBin,
-        engine?.getShapeBounds(selectedShape.id),
-        referencePoint
-      )
-    : undefined
-  const shownPosition = selectedShape
-    ? toShownPosition(selectedShape, selectedShapeBin, positionFrame, pointOffset)
-    : { x: 0, y: 0 }
-  const positionLimits = selectedShape
-    ? shownPositionLimits(selectedShape, selectedShapeBin, positionFrame, pointOffset)
-    : null
-  const editShownPosition = (shown: { x?: number; y?: number }): void => {
-    if (!selectedShape) return
-    editSelectedShapePosition(
-      toStoredPosition(shown, selectedShape, selectedShapeBin, positionFrame, pointOffset)
-    )
-  }
-
-  // Editing a shape's X or Y. Each step moves the shape for live feedback.
-  // When the adjustment is finished the whole move is replayed as one change,
-  // so it is a single undo step and the shape changes bin at most once, at
-  // the end. A shape's position is relative to its bin, so changing bin
-  // part-way through would change what the numbers mean.
-  const positionEditRef = useRef<{ id: string; x: number; y: number } | null>(null)
-
-  const commitPositionEdit = (): void => {
-    const start = positionEditRef.current
-    positionEditRef.current = null
-    const current = start && engine?.getShape(start.id)
-    if (!engine || !start || !current) return
-    const dx = current.x - start.x
-    const dy = current.y - start.y
-    if (dx === 0 && dy === 0) return
-    engine.batch(() => {
-      engine.updateShape(start.id, { x: start.x, y: start.y }, { transient: true })
-      engine.translateShapes([{ id: start.id, dx, dy }])
-    })
-  }
-
-  const editSelectedShapePosition = (to: { x?: number; y?: number }): void => {
-    if (!engine || !selectedShape) return
-    if (positionEditRef.current && positionEditRef.current.id !== selectedShape.id) {
-      commitPositionEdit()
-    }
-    if (!positionEditRef.current) {
-      const current = engine.getShape(selectedShape.id)
-      if (!current) return
-      positionEditRef.current = { id: current.id, x: current.x, y: current.y }
-    }
-    engine.updateShape(selectedShape.id, to, { transient: true })
-  }
-
-  // Which arrange buttons to offer. Follows shapes and groups so it is not
-  // measured again on every pan and zoom.
-  const arrange = useMemo(
-    () => (engine ? arrangeTarget(engine, selectedIds, gridfinity.tolerance) : null),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [engine, selectedIds, shapes, groups, gridfinity.tolerance]
-  )
-  const joinCommand = useJoinCommand()
-
   const [addBinState, setAddBinSection] = useState(addBinSection)
 
   const handleAddBin = (widthUnits: number, depthUnits: number): void => {
@@ -271,14 +147,6 @@ function LayoutSidebar(): React.JSX.Element {
     addBin(engine, { ...place, widthUnits, depthUnits }, baseUnit, newBinDefaults(gridfinity))
     // Someone adding bins from the grid wants it to stay there for the next one.
     setAddBinSection(noteAddBinUsed())
-  }
-
-  const handleUpdateBinMetadata = (groupId: string, patch: Partial<BinMetadata>): void => {
-    if (engine) updateBin(engine, groupId, patch, baseUnit)
-  }
-
-  const handleDeleteSelected = (): void => {
-    if (engine) removeItems(engine, selectedIds)
   }
 
   return (
@@ -400,218 +268,6 @@ function LayoutSidebar(): React.JSX.Element {
           </EditContextMenu>
         </SidebarSection>
       )}
-
-      {/* Selected bin properties */}
-      {selectedGroup && isBinGroup(selectedGroup) && (
-        <SidebarSection title="Bin properties">
-          <div className="space-y-2 text-xs">
-            <label className="flex items-center gap-2">
-              <span className="text-zinc-500">Name</span>
-              <NameField
-                // A field per bin: text typed for one bin can never be applied to another.
-                key={selectedGroup.id}
-                aria-label="Bin name"
-                className="px-2 py-1 text-xs"
-                value={storedName(selectedGroup.metadata) ?? 'Bin'}
-                onRename={(name) => renameGroup(selectedGroup.id, name)}
-              />
-            </label>
-            <GridPicker
-              width={selectedGroup.metadata.widthUnits}
-              depth={selectedGroup.metadata.depthUnits}
-              onChange={(w, d) =>
-                handleUpdateBinMetadata(selectedGroup.id, { widthUnits: w, depthUnits: d })
-              }
-            />
-            <div className="grid grid-cols-3 gap-1">
-              <NumericInput
-                label="W"
-                value={selectedGroup.metadata.widthUnits}
-                suffix="u"
-                step={1}
-                min={1}
-                precision={0}
-                onChange={(v) => handleUpdateBinMetadata(selectedGroup.id, { widthUnits: v })}
-              />
-              <NumericInput
-                label="D"
-                value={selectedGroup.metadata.depthUnits}
-                suffix="u"
-                step={1}
-                min={1}
-                precision={0}
-                onChange={(v) => handleUpdateBinMetadata(selectedGroup.id, { depthUnits: v })}
-              />
-              <NumericInput
-                label="H"
-                value={selectedGroup.metadata.heightUnits}
-                suffix="u"
-                step={1}
-                min={1}
-                precision={0}
-                onChange={(v) => handleUpdateBinMetadata(selectedGroup.id, { heightUnits: v })}
-              />
-            </div>
-            <label className="flex items-center justify-between">
-              <span className="text-zinc-400">Stacking lip</span>
-              <Switch
-                checked={selectedGroup.metadata.hasLip}
-                onCheckedChange={(v) =>
-                  handleUpdateBinMetadata(selectedGroup.id, { hasLip: v === true })
-                }
-              />
-            </label>
-            <label className="flex items-center justify-between">
-              <span className="text-zinc-400">Hollow</span>
-              <Switch
-                checked={selectedGroup.metadata.hollow === true}
-                disabled={hollowUnavailable}
-                aria-describedby={hollowUnavailable ? 'hollow-unavailable' : undefined}
-                onCheckedChange={(v) =>
-                  handleUpdateBinMetadata(selectedGroup.id, { hollow: v === true })
-                }
-              />
-            </label>
-            {hollowUnavailable && (
-              <p id="hollow-unavailable" className="text-zinc-500 text-[10px] leading-tight">
-                Remove the bin’s pockets to make it hollow.
-              </p>
-            )}
-            {tooBig.has(selectedGroup.id) && printBed && (
-              <div className="flex items-start gap-1 text-amber-700 dark:text-amber-400 text-[10px] leading-tight">
-                <span aria-hidden="true">⚠</span>
-                <span>
-                  {sentence(TOO_BIG_TEXT)} The bed is {bedSizeText(printBed)}.
-                </span>
-              </div>
-            )}
-            {engine && canPlaceCuts(selectedGroup.metadata) && (
-              <SplitControls
-                engine={engine}
-                bin={selectedGroup}
-                gridfinity={gridfinity}
-                bed={printBed}
-              />
-            )}
-          </div>
-        </SidebarSection>
-      )}
-
-      {/* Selected shape properties */}
-      {selectedShape && (
-        <SidebarSection title="Shape properties">
-          <div className="space-y-2 text-xs">
-            <label className="flex items-center gap-2">
-              <span className="text-zinc-500">Name</span>
-              <NameField
-                key={selectedShape.id}
-                aria-label="Shape name"
-                className="px-2 py-1 text-xs"
-                value={storedName(selectedShape.metadata) ?? shapeTypeLabel(selectedShape.type)}
-                onRename={(name) => renameShape(selectedShape.id, name)}
-              />
-            </label>
-            <div className="flex items-center justify-between">
-              <span className="text-zinc-500">Type</span>
-              <span className="text-zinc-700 dark:text-zinc-300">
-                {shapeTypeLabel(selectedShape.type)}
-              </span>
-            </div>
-            {selectedShape.groupId && (
-              <div className="flex items-center justify-between">
-                <span className="text-zinc-500">Relative to</span>
-                <ToggleGroup
-                  type="single"
-                  aria-label="Relative to"
-                  value={positionFrame}
-                  onValueChange={(value) => {
-                    if (value) setPositionFrame(value as PositionFrame)
-                  }}
-                >
-                  <ToggleGroupItem value="canvas" className="px-2 py-0.5">
-                    Canvas
-                  </ToggleGroupItem>
-                  <ToggleGroupItem value="bin" className="px-2 py-0.5">
-                    Bin
-                  </ToggleGroupItem>
-                </ToggleGroup>
-              </div>
-            )}
-            <div className="flex items-center gap-2">
-              <ReferencePointPicker value={referencePoint} onChange={setReferencePoint} />
-              <div className="min-w-0 flex-1 space-y-1">
-                <NumericInput
-                  label="X"
-                  value={shownPosition.x}
-                  step={1}
-                  precision={1}
-                  min={positionLimits?.min.x}
-                  max={positionLimits?.max.x}
-                  onChange={(v) => editShownPosition({ x: v })}
-                  onCommit={commitPositionEdit}
-                />
-                <NumericInput
-                  label="Y"
-                  value={shownPosition.y}
-                  step={1}
-                  precision={1}
-                  min={positionLimits?.min.y}
-                  max={positionLimits?.max.y}
-                  onChange={(v) => editShownPosition({ y: v })}
-                  onCommit={commitPositionEdit}
-                />
-              </div>
-            </div>
-            {engine && (
-              <ShapeSizeFields key={selectedShape.id} shape={selectedShape} engine={engine} />
-            )}
-            {engine && <ShapeDepthField shape={selectedShape} engine={engine} />}
-            {wallIssues.has(selectedShape.id) && (
-              <div className="flex items-start gap-1 text-amber-700 dark:text-amber-400 text-[10px] leading-tight">
-                <span aria-hidden="true">⚠</span>
-                <span>{sentence(wallIssueText(wallIssues.get(selectedShape.id)!))}</span>
-              </div>
-            )}
-          </div>
-        </SidebarSection>
-      )}
-
-      {joinCommand.canJoin && (
-        <SidebarSection title="Join">
-          <Button
-            size="sm"
-            variant="outline"
-            className="w-full text-xs"
-            title={`Join bins (${MOD_KEY}+${JOIN_KEY.label})`}
-            // The button goes with the selection, so the joined bin's row takes the keyboard.
-            onClick={() => joinCommand.join(focusBinRow)}
-          >
-            Join bins
-          </Button>
-        </SidebarSection>
-      )}
-
-      {engine && arrange && (
-        <SidebarSection title="Arrange">
-          <ArrangeControls
-            engine={engine}
-            selectedIds={selectedIds}
-            target={arrange}
-            tolerance={gridfinity.tolerance}
-          />
-        </SidebarSection>
-      )}
-
-      {/* Delete button */}
-      {selectedIds.length > 0 && (
-        <Button
-          variant="outline"
-          className="w-full text-red-500 border-red-500/30 hover:bg-red-500/10"
-          onClick={handleDeleteSelected}
-        >
-          Delete selected
-        </Button>
-      )}
     </div>
   )
 }
@@ -727,7 +383,7 @@ function ProjectNameHeader(): React.JSX.Element {
  * A titled part of the sidebar. With `open` and `onOpenChange` its title is a button that
  * shows and hides what is in it.
  */
-function SidebarSection({
+export function SidebarSection({
   title,
   open,
   onOpenChange,
@@ -762,93 +418,6 @@ function SidebarSection({
         <Chevron className="size-3.5" aria-hidden />
       </button>
       {open && children}
-    </div>
-  )
-}
-
-// ─── Shape depth field ──────────────────────────────────────
-
-/**
- * Per-shape pocket depth control. Auto-toggle defaults to the bin's
- * computed default (interior cavity height); switching off lets the user
- * override with a specific value, capped at the safe maximum and warning
- * when within DEPTH_WARN_MARGIN of that maximum.
- *
- * Hidden when the shape isn't grouped to a bin — depth has no meaning for
- * top-level shapes that don't get baked.
- */
-function ShapeDepthField({
-  shape,
-  engine
-}: {
-  shape: LayoutShape
-  engine: LayoutEngine
-}): React.JSX.Element | null {
-  const project = useProject((s) => s.project)
-  const config = project?.gridfinity ?? DEFAULT_GRIDFINITY_CONFIG
-  const adjustingRef = useRef<{ id: string; before: string } | null>(null)
-
-  if (!shape.groupId) return null
-  const bin = engine.getGroup(shape.groupId)
-  if (!bin || !isBinGroup(bin)) return null
-
-  const maxSafe = computeDefaultPocketDepth(bin.metadata.heightUnits, config.unitHeight)
-  const meta = (shape.metadata ?? {}) as Record<string, unknown>
-  const pocket = (meta.pocket as { depth?: number | null; clearance?: number } | undefined) ?? {}
-  const isAuto = pocket.depth === undefined || pocket.depth === null
-  const effectiveDepth = isAuto ? maxSafe : pocket.depth!
-  const nearMax = !isAuto && effectiveDepth >= maxSafe - DEPTH_WARN_MARGIN
-
-  const writeDepth = (next: number | null, options?: { transient?: boolean }): void => {
-    engine.updateShape(shape.id, { metadata: withPocketDepth(shape.metadata, next) }, options)
-  }
-
-  // Each step of a depth adjustment is shown live. The adjustment is
-  // recorded once, when it ends, so it is a single undo step.
-  const adjustDepth = (next: number): void => {
-    adjustingRef.current ??= { id: shape.id, before: JSON.stringify(shape.metadata) }
-    writeDepth(next, { transient: true })
-  }
-  const commitDepth = (): void => {
-    const start = adjustingRef.current
-    adjustingRef.current = null
-    const current = start && engine.getShape(start.id)
-    // Ending where it began is not a change.
-    if (!start || !current || JSON.stringify(current.metadata) === start.before) return
-    engine.updateShape(current.id, { metadata: current.metadata })
-  }
-
-  return (
-    <div className="space-y-1">
-      <div className="flex items-center justify-between">
-        <span className="text-zinc-500">Depth</span>
-        <label className="flex items-center gap-1 text-zinc-500 cursor-pointer">
-          <span>Auto</span>
-          <Switch
-            checked={isAuto}
-            onCheckedChange={(checked) => writeDepth(checked ? null : maxSafe)}
-          />
-        </label>
-      </div>
-      {!isAuto && (
-        <NumericInput
-          label="mm"
-          value={effectiveDepth}
-          step={0.5}
-          fineStep={0.1}
-          precision={1}
-          min={0.1}
-          max={maxSafe}
-          onChange={adjustDepth}
-          onCommit={commitDepth}
-        />
-      )}
-      {nearMax && (
-        <div className="flex items-start gap-1 text-amber-700 dark:text-amber-400 text-[10px] leading-tight">
-          <span aria-hidden="true">⚠</span>
-          <span>Leaves a thin floor. Max {maxSafe.toFixed(1)} mm.</span>
-        </div>
-      )}
     </div>
   )
 }

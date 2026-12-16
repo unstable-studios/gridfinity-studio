@@ -206,16 +206,21 @@ test('a bin larger than the print bed is marked, and can still be made', async (
   await page.getByRole('button', { name: '2×2', exact: true }).first().click()
   await app.expectBinCount(2)
 
-  // What is drawn on the canvas, beside the sidebar and under the top bar. Nothing reads the
-  // canvas, so a mark drawn on a bin is told by the picture changing.
+  // What is drawn on the canvas, between the sidebar and the properties and under the top
+  // bar. Nothing reads the canvas, so a mark drawn on a bin is told by the picture changing.
   const canvasPicture = async (): Promise<Buffer> => {
     const sidebar = await page.getByRole('complementary').boundingBox()
     const topBar = await page.getByRole('menubar').boundingBox()
     if (!sidebar || !topBar) throw new Error('Design is not showing')
+    const properties = page.getByRole('region', { name: 'Properties' })
     const window = await page.evaluate(() => ({ width: innerWidth, height: innerHeight }))
+    const right =
+      (await properties.count()) > 0
+        ? Math.floor((await properties.boundingBox())!.x) - 8
+        : window.width
     const x = Math.ceil(sidebar.x + sidebar.width) + 8
     const y = Math.ceil(topBar.y + topBar.height) + 24
-    return page.screenshot({ clip: { x, y, width: window.width - x, height: window.height - y } })
+    return page.screenshot({ clip: { x, y, width: right - x, height: window.height - y } })
   }
   const canvasMatches = async (picture: Buffer): Promise<boolean> =>
     (await canvasPicture()).equals(picture)
@@ -453,6 +458,8 @@ test('a bin larger than the print bed can be split along cuts placed by hand', a
   await expect(
     page.getByRole('region', { name: 'History' }).locator('ol button').first()
   ).toHaveText('Split Bin 1')
+  // The list opens over the properties: close it to get at them again.
+  await page.getByRole('button', { name: 'Close history' }).click()
   await app.menu('Edit', /^Undo/)
   await app.expectBinCount(1)
   saved = await app.save(file)

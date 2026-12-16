@@ -13,6 +13,8 @@ interface NameFieldProps {
   autoFocus?: boolean
   'aria-label': string
   className?: string
+  /** Shown while the field is empty, as for several items with different names. */
+  placeholder?: string
 }
 
 /**

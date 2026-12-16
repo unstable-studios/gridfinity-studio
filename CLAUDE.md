@@ -67,7 +67,8 @@ The project schema (`src/shared/types/project.ts`, v0.6.0) stores a `layoutSnaps
 
 ### Renderer Architecture
 
-- **App.tsx** — Root layout: Navbar (top) + Sidebar (left) + Viewport (main)
+- **App.tsx** — Root layout: Navbar (top) + Sidebar (left: lists and tools) + Viewport (main) + PropertiesSidebar (right: the selection's properties, arrange and delete)
+- **PropertiesSidebar.tsx** — Opens when something is selected, floating over the canvas so the canvas never moves. For several items it edits the fields they all have at once (`lib/selection-fields.ts`; the size, position and depth adjusters record each edit as one undo step) and shows the rest disabled with a note
 - **Viewport.tsx** — 2D canvas powered by the LayoutEngine (Konva)
 - **LayoutEngineContext** — Provides the engine instance to the component tree
 - **useEngineState()** — Reactive engine state via `useSyncExternalStore` with tick-based mutation tracking
