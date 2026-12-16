@@ -1,8 +1,8 @@
 import type { LayoutPatternData, LayoutSnapshotData, ProjectData } from '../types/project'
 import {
   livePatterns,
+  patternChains,
   patternLimitBreaches,
-  sourceChain,
   type PatternLimitBreach
 } from '../patterns'
 
@@ -402,7 +402,7 @@ type AddError = (field: string, message: string, value?: unknown) => void
  * Check one pattern's own fields. Whether its source exists, and its bin, are put right on
  * open (`repairLayout`). Spacing the app never writes is refused: no value below 0, a center
  * pitch and every offset after the source above 0. `values[0]` is the source, which repair
- * sets to 0, so it is not checked.
+ * sets to 0: it must be a number, but its sign is not checked.
  */
 function validatePattern(field: string, pattern: Record<string, unknown>, add: AddError): void {
   if (pattern.name !== undefined && typeof pattern.name !== 'string') {
@@ -553,7 +553,7 @@ function repairPatterns(layout: LayoutSnapshotData): LayoutPatternData[] {
   const working = { ...layout, patterns }
   const shapeBin = new Map(layout.shapes.map((shape) => [shape.id, shape.groupId]))
   const byId = new Map(patterns.map((pattern) => [pattern.id, pattern]))
-  const chains = new Map(patterns.map((pattern) => [pattern.id, sourceChain(pattern, working)]))
+  const chains = patternChains(working)
 
   for (const pattern of patterns) {
     const root = chains.get(pattern.id)?.root

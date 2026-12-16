@@ -226,9 +226,9 @@ describe('repairing patterns', () => {
       layoutWith([
         pattern('outer', 'lost', 'bin'),
         pattern('lost', 'gone', 'bin'),
-        // Repeats a pattern dropped in step 1.
         pattern('row', 'socket', 'bin'),
         pattern('twin', 'socket', 'bin'),
+        // Repeats a pattern dropped in step 1.
         pattern('onTwin', 'twin', 'bin')
       ])
     )
@@ -237,11 +237,7 @@ describe('repairing patterns', () => {
 
   it('3. puts every level in its root source’s bin, null for a pattern of bins', () => {
     const repaired = repairLayout({
-      ...layoutWith([
-        pattern('inner', 'socket', null),
-        pattern('outer', 'inner', 'elsewhere'),
-        pattern('bins', 'bin', 'bin')
-      ]),
+      ...layoutWith([]),
       // The shape's own bin is put right first: it names a bin that is not in the file.
       shapes: [rect('socket', 'bin'), rect('stray', 'gone')],
       patterns: [

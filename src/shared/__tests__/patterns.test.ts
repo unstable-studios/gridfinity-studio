@@ -142,14 +142,29 @@ describe('expandPattern', () => {
   })
 
   it('spaces a pattern of bins in grid units, gaps from the bin’s own size', () => {
-    const bins = pattern('bins', 'bin', [axis(X, 3, pitch(0, 'gap'))])
-    expect(offsetsOf(bins, layoutOf([bins])).map(([dx]) => dx)).toEqual([0, 84, 168])
+    const centers = pattern('centers', 'bin', [axis(X, 3, pitch(3))])
+    expect(offsetsOf(centers, layoutOf([centers])).map(([dx]) => dx)).toEqual([0, 126, 252])
+    // The 84 mm bin plus a 1-unit gap.
+    const gaps = pattern('gaps', 'bin', [axis(X, 3, pitch(1, 'gap'))])
+    expect(offsetsOf(gaps, layoutOf([gaps])).map(([dx]) => dx)).toEqual([0, 126, 252])
   })
 
-  it('turns a rotated shape’s extent into the gap it leaves', () => {
-    const row = pattern('row', 'socket', [axis(X, 2, pitch(0, 'gap'))])
+  it('measures a gap along X by the source’s width and along Y by its height', () => {
     const wide = { baseUnit: 42, shapeExtent: () => ({ width: 30, height: 10 }) }
-    expect(expandPattern(row, layoutOf([row]), wide)[1].dx).toBe(30)
+    const row = pattern('row', 'socket', [axis(X, 2, pitch(0, 'gap'))])
+    expect(expandPattern(row, layoutOf([row]), wide)[1]).toMatchObject({ dx: 30, dy: 0 })
+    const column = pattern('column', 'socket', [axis(Y, 2, pitch(0, 'gap'))])
+    expect(expandPattern(column, layoutOf([column]), wide)[1]).toMatchObject({ dx: 0, dy: -10 })
+  })
+
+  it('takes a direction of any length as the unit direction it points along', () => {
+    const long = pattern('long', 'socket', [axis({ x: 0, y: 5 }, 2, pitch(20))])
+    expect(offsetsOf(long, layoutOf([long]))[1]).toEqual([0, -20])
+    // Diagonal: the gap is from the box measured along the axis, 10 + 10 for a 10 mm square.
+    const diagonal = pattern('diagonal', 'socket', [axis({ x: 1, y: 1 }, 2, pitch(0, 'gap'))])
+    const [dx, dy] = offsetsOf(diagonal, layoutOf([diagonal]))[1]
+    expect(dx).toBeCloseTo(20 / Math.SQRT2)
+    expect(dy).toBeCloseTo(-20 / Math.SQRT2)
   })
 
   it('has no copies when the chain is broken', () => {

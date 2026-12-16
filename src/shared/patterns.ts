@@ -76,6 +76,12 @@ export function sourceChain(pattern: LayoutPatternData, layout: PatternLayout): 
   return chainIn(pattern, indexLayout(layout))
 }
 
+/** The source chain of every pattern in the layout, by pattern id. */
+export function patternChains(layout: PatternLayout): Map<string, Chain> {
+  const index = indexLayout(layout)
+  return new Map(layout.patterns.map((pattern) => [pattern.id, chainIn(pattern, index)]))
+}
+
 /**
  * The patterns a layout keeps when it is opened (`repairLayout` steps 1 and 2): the first
  * pattern for each source, and only those whose chain ends at a shape or a bin.
@@ -101,7 +107,10 @@ export function levelCopies(pattern: LayoutPatternData): number {
   return pattern.axes.reduce((copies, axis) => copies * axisCount(axis), 1)
 }
 
-/** The patterns no other pattern repeats: the ones a click on the canvas selects. */
+/**
+ * The patterns no other pattern repeats: the ones a click on the canvas selects. Counts every
+ * pattern in the layout, so it is only right on a repaired layout (see `livePatterns`).
+ */
 export function outermostPatterns(layout: PatternLayout): LayoutPatternData[] {
   const repeated = new Set(layout.patterns.map((pattern) => pattern.sourceId))
   return layout.patterns.filter((pattern) => !repeated.has(pattern.id))
@@ -131,7 +140,10 @@ export function patternInstanceCount(pattern: LayoutPatternData, layout: Pattern
  * after repair. An array axis counts its values, not its `count`.
  */
 export function layoutInstanceCount(layout: PatternLayout): number {
-  const live = livePatterns(layout)
+  return countPockets(layout, livePatterns(layout))
+}
+
+function countPockets(layout: PatternLayout, live: LayoutPatternData[]): number {
   const index = indexLayout(layout, live)
   const roots = new Set<string>()
   const pocketsIn = new Map<string | null, number>()
@@ -199,7 +211,7 @@ export function patternLimitBreaches(layout: PatternLayout): PatternLimitBreach[
       })
     }
   }
-  const total = layoutInstanceCount(layout)
+  const total = countPockets(layout, live)
   if (total > PATTERN_LIMITS.layout) {
     breaches.push({ limit: 'layout', value: total, max: PATTERN_LIMITS.layout })
   }
