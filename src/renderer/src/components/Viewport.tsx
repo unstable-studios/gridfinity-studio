@@ -37,12 +37,16 @@ function LayoutViewport(): React.JSX.Element {
   // Mark bins that do not fit the print bed
   useBedMarks(engine, project?.gridfinity, tick)
 
+  const { activeTool } = useAppMode()
+  const selecting = activeTool === 'select' || activeTool === null
+
   // Delete key for selected shapes, Escape to step out of a pattern
   useEffect(() => {
     const handler = (e: KeyboardEvent): void => {
       if (!engine || !reachesCanvas(e)) return
-      if (e.key === 'Escape' && !e.defaultPrevented) {
-        if (engine.stepOut()) e.preventDefault()
+      if (e.key === 'Escape') {
+        // A drawing tool's Esc ends the drawing, not a step into a pattern.
+        if (selecting && !e.defaultPrevented && engine.stepOut()) e.preventDefault()
         return
       }
       if (e.key === 'Delete' || e.key === 'Backspace') {
@@ -52,7 +56,7 @@ function LayoutViewport(): React.JSX.Element {
     }
     window.addEventListener('keydown', handler)
     return () => window.removeEventListener('keydown', handler)
-  }, [engine])
+  }, [engine, selecting])
 
   // Status indicator
   const statusClass =
