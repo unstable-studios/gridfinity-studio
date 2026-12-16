@@ -160,11 +160,12 @@ describe('expandPattern', () => {
   it('takes a direction of any length as the unit direction it points along', () => {
     const long = pattern('long', 'socket', [axis({ x: 0, y: 5 }, 2, pitch(20))])
     expect(offsetsOf(long, layoutOf([long]))[1]).toEqual([0, -20])
-    // Diagonal: the gap is from the box measured along the axis, 10 + 10 for a 10 mm square.
+    // Diagonal: a 10 mm square's box is 10√2 long along the axis, so the next copy is edge
+    // to edge at 10 mm right and 10 mm up.
     const diagonal = pattern('diagonal', 'socket', [axis({ x: 1, y: 1 }, 2, pitch(0, 'gap'))])
     const [dx, dy] = offsetsOf(diagonal, layoutOf([diagonal]))[1]
-    expect(dx).toBeCloseTo(20 / Math.SQRT2)
-    expect(dy).toBeCloseTo(-20 / Math.SQRT2)
+    expect(dx).toBeCloseTo(10)
+    expect(dy).toBeCloseTo(-10)
   })
 
   it('has no copies when the chain is broken', () => {
