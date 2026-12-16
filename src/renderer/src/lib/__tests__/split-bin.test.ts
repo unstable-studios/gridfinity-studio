@@ -242,3 +242,71 @@ describe('splitBin', () => {
     expect(engine.getGroup(binId)).toBeDefined()
   })
 })
+
+describe('the bin a shape is in, by the center of the box around it', () => {
+  let engine: KonvaEngine
+  let container: HTMLDivElement
+  const style = { fill: '#000', stroke: '#000', strokeWidth: 1, groupId: null }
+
+  beforeEach(() => {
+    container = document.createElement('div')
+    Object.defineProperty(container, 'clientWidth', { value: 800, configurable: true })
+    Object.defineProperty(container, 'clientHeight', { value: 600, configurable: true })
+    document.body.appendChild(container)
+    engine = new KonvaEngine()
+    engine.mount(container)
+  })
+
+  afterEach(() => {
+    engine.dispose()
+    container.remove()
+  })
+
+  it('takes a turned triangle into a bin drawn over it, as a drop would', () => {
+    // A right triangle 30 × 40 turned 45°: its box reaches from y 90 - 35/√2 to 90 + 5/√2,
+    // so its box center is above y 84, inside the bin. Its position, y 90, is below it.
+    engine.addShape({
+      ...style,
+      id: 't',
+      type: 'polygon',
+      x: 40,
+      y: 90,
+      rotation: 45,
+      points: [
+        { x: 0, y: 0 },
+        { x: 30, y: 0 },
+        { x: 0, y: 40 }
+      ]
+    })
+    const binId = addBin(
+      engine,
+      { x: 0, y: 2 * U, widthUnits: 2, depthUnits: 2 },
+      U,
+      DEFAULT_NEW_BIN,
+      {
+        adoptShapes: true
+      }
+    )
+    expect(engine.getShape('t')?.groupId).toBe(binId)
+  })
+
+  it('gives a split path to the piece it is drawn in, not the one its origin is in', () => {
+    const binId = addBin(engine, { x: 0, y: 0, widthUnits: 4, depthUnits: 1 }, U, DEFAULT_NEW_BIN)
+    // The bin's center is x 84. The path's origin is 20 left of it, in the left piece, and
+    // its drawing is 40 to 60 right of the origin, in the right piece.
+    engine.addShape({
+      ...style,
+      id: 'p',
+      type: 'svgPath',
+      x: 64,
+      y: -U / 2,
+      rotation: 0,
+      pathData: 'M 40 -5 L 60 -5 L 60 5 L 40 5 Z'
+    })
+    engine.addToGroup('p', binId)
+
+    const ids = splitBin(engine, binId, { x: [2], y: [] }, U)
+
+    expect(engine.getShape('p')?.groupId).toBe(ids[1])
+  })
+})

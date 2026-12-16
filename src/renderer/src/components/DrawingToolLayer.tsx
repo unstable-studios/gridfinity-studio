@@ -12,6 +12,7 @@ import { useLayoutEngineContext, useEngineState } from '@/layout-engine'
 import type { LayoutEngine } from '@/layout-engine'
 import type { LayoutShape, BinMetadata, LayoutGroup } from '@/layout-engine/types'
 import {
+  boxCenter,
   findBestBinForShape,
   findContainingBinGroup,
   type ShapeAABB
@@ -139,11 +140,8 @@ function findBinForDrawnShape(
  * Says so when it is, and the shape is not drawn. Drawn partly over such a bin, it is not.
  */
 function refusesDrawnShape(engine: LayoutEngine, aabb: ShapeAABB): boolean {
-  const bin = findContainingBinGroup(
-    engine.getAllGroups(),
-    (aabb.minX + aabb.maxX) / 2,
-    (aabb.minY + aabb.maxY) / 2
-  )
+  const center = boxCenter(aabb)
+  const bin = findContainingBinGroup(engine.getAllGroups(), center.x, center.y)
   if (!bin || canHoldPockets(bin)) return false
   notifyPocketsRefused(storedName(bin.metadata) ?? 'the bin', false)
   return true
@@ -286,17 +284,17 @@ export default function DrawingToolLayer(): React.JSX.Element | null {
       }
       // A polygon's position is the center of the box around it, and its points are measured
       // from there. Anything else and it would jump as it is added.
-      const cx = (minX + maxX) / 2
-      const cy = (minY + maxY) / 2
+      const box = { minX, minY, maxX, maxY }
+      const { x: cx, y: cy } = boxCenter(box)
       const relativePoints = pts.map((p) => ({ x: p.x - cx, y: p.y - cy }))
-      if (refusesDrawnShape(engine, { minX, minY, maxX, maxY })) {
+      if (refusesDrawnShape(engine, box)) {
         setState(INITIAL_STATE)
         queueMicrotask(() => {
           finishingRef.current = false
         })
         return
       }
-      const bin = findBinForDrawnShape(engine, { minX, minY, maxX, maxY })
+      const bin = findBinForDrawnShape(engine, box)
       const id = crypto.randomUUID()
       const name = nextShapeName(engine, 'polygon')
 

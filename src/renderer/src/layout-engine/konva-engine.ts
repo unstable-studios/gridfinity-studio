@@ -15,7 +15,7 @@ import { KonvaGroupRenderer, isBinFurniture } from './konva-group-renderer'
 import { checkGroupCollision, wouldOverlapAnotherGroup } from './collision'
 import type { HitResult } from './input-action-handler'
 import { largestFirst } from './stacking'
-import { findContainingBinGroup, groupContainsPoint } from './containment'
+import { boxCenter, findContainingBinGroup, groupContainsPoint } from './containment'
 import type { ShapeAABB } from './containment'
 import type { ShapeMove } from './arrange'
 import { isBinGroup } from './types'
@@ -278,9 +278,8 @@ export class KonvaEngine implements LayoutEngine {
       // The center of the box around the shape, as the drop uses (`reassignByCentroid`).
       const bounds = this.getShapeBounds(node.id())
       if (!bounds) return
-      const worldX = (bounds.minX + bounds.maxX) / 2
-      const worldY = (bounds.minY + bounds.maxY) / 2
-      const targetBin = findContainingBinGroup(this.getAllGroups(), worldX, worldY)
+      const center = boxCenter(bounds)
+      const targetBin = findContainingBinGroup(this.getAllGroups(), center.x, center.y)
       // A bin that would refuse the shape is not lit up as somewhere to drop it.
       const targetId = targetBin && canHoldPockets(targetBin) ? targetBin.id : null
       if (targetId !== this.highlightedGroupId) {
@@ -891,15 +890,14 @@ export class KonvaEngine implements LayoutEngine {
       if (!own && !(isBin && shape.groupId === null)) continue
       const bounds = this.getShapeBounds(id)
       if (!bounds) continue
-      const centerX = (bounds.minX + bounds.maxX) / 2
-      const centerY = (bounds.minY + bounds.maxY) / 2
-      const inside = groupContainsPoint(group, centerX, centerY)
+      const center = boxCenter(bounds)
+      const inside = groupContainsPoint(group, center.x, center.y)
       if (own && !inside) {
         if (isBin) this.reassignByCentroid(id)
         else this.detachFromGroup(id)
       } else if (!own && inside && !canHoldPockets(group)) {
         // Left out, and said so, unless it was over the bin before and is only left as it was.
-        if (!before || !groupContainsPoint(before, centerX, centerY)) refused.push(id)
+        if (!before || !groupContainsPoint(before, center.x, center.y)) refused.push(id)
       } else if (!own && inside && this.attachToGroup(id, groupId)) {
         this.emit('shapeReassigned', { shapeId: id, oldGroupId: null, newGroupId: groupId })
       }
@@ -1307,11 +1305,8 @@ export class KonvaEngine implements LayoutEngine {
   private binUnder(shapeId: string): LayoutGroup | null {
     const bounds = this.getShapeBounds(shapeId)
     if (!bounds) return null
-    return findContainingBinGroup(
-      this.getAllGroups(),
-      (bounds.minX + bounds.maxX) / 2,
-      (bounds.minY + bounds.maxY) / 2
-    )
+    const center = boxCenter(bounds)
+    return findContainingBinGroup(this.getAllGroups(), center.x, center.y)
   }
 
   /** The bin each of these shapes is over before a move, to tell what the move takes it to. */
@@ -1345,11 +1340,10 @@ export class KonvaEngine implements LayoutEngine {
     // which can sit outside the shape.
     const bounds = this.getShapeBounds(shapeId)
     if (!data || !bounds) return
-    const worldX = (bounds.minX + bounds.maxX) / 2
-    const worldY = (bounds.minY + bounds.maxY) / 2
+    const center = boxCenter(bounds)
 
     // Find which bin contains the shape's centroid
-    const targetBin = findContainingBinGroup(this.getAllGroups(), worldX, worldY)
+    const targetBin = findContainingBinGroup(this.getAllGroups(), center.x, center.y)
     const targetGroupId = targetBin && canHoldPockets(targetBin) ? targetBin.id : null
     const currentGroupId = data.groupId
 
@@ -1741,13 +1735,16 @@ export class KonvaEngine implements LayoutEngine {
 
     const hits: HitResult[] = []
 
-    for (const [id, node] of this.konvaMap) {
-      const nodeBox = node.getClientRect()
+    // A shape by the box around it as drawn, in world space: the box Konva gives a turned
+    // shape reaches past it, so a band over only that empty corner would select it.
+    for (const id of this.konvaMap.keys()) {
+      const box = this.getShapeBounds(id)
       if (
-        nodeBox.x < selBox.x + selBox.width &&
-        nodeBox.x + nodeBox.width > selBox.x &&
-        nodeBox.y < selBox.y + selBox.height &&
-        nodeBox.y + nodeBox.height > selBox.y
+        box &&
+        box.minX < rect.x + rect.width &&
+        box.maxX > rect.x &&
+        box.minY < rect.y + rect.height &&
+        box.maxY > rect.y
       ) {
         hits.push({ type: 'shape', id })
       }
