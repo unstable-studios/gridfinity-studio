@@ -242,4 +242,9 @@ export type EngineEventMap = {
   patternsChanged: { ids: string[] }
   /** A transient pattern change: drawn, but not recorded for undo or saved. */
   patternAdjusting: { ids: string[] }
+  /**
+   * A drop, move or transform was undone: it put pockets in a patterned bin, and the layout
+   * would have held more than `max` pockets, every copy counted.
+   */
+  pocketLimitRefused: { max: number }
 }

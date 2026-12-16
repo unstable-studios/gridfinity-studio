@@ -122,7 +122,6 @@ export function useEditCommands(): EditCommands {
       // shape follows. One landing in a bin that can't hold it refuses the whole paste, as a
       // drop of a selection is refused, before anything is added. The exception is a shape
       // copied lying loose on a hollow bin copied with it: it is pasted the same way.
-      if (refusesNewPockets(engine, plan.shapes.length)) return
       const groups = [...engine.getAllGroups(), ...plan.groups]
       const landing = new Map<string, LayoutGroup | null>()
       for (const shape of plan.shapes) {
@@ -136,6 +135,13 @@ export function useEditCommands(): EditCommands {
         }
         landing.set(shape.id, bin)
       }
+      // Counted where each pocket lands, with the pasted bins: a pocket in a patterned bin
+      // counts once for each copy of the bin.
+      const added = plan.shapes.map((shape) => ({
+        id: shape.id,
+        groupId: plan.shapeGroup.get(shape.id) ?? landing.get(shape.id)?.id ?? null
+      }))
+      if (refusesNewPockets(engine, added, plan.groups)) return
       const pasted: string[] = plan.groups.map((g) => g.id)
       engine.batch(() => {
         for (const group of plan.groups) engine.createGroup(group)

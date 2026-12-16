@@ -263,6 +263,37 @@ describe('drawing and dragging patterns', () => {
     expect(copies()).toEqual(['0,0', '30,0', '60,0'])
   })
 
+  it('puts back a pocket dragged into a patterned bin that would pass the pocket limit', () => {
+    engine.createGroup(bin())
+    // Five pockets in a bin patterned 10,000 times: 50,000, the most a layout holds.
+    for (const id of ['a', 'b', 'c', 'd', 'e']) {
+      engine.addShape(socket(id, 342, 42))
+      engine.addToGroup(id, 'bin')
+    }
+    const binPattern: LayoutPattern = {
+      id: 'bins',
+      sourceId: 'bin',
+      groupId: null,
+      axes: [0, 1].map((y) => ({
+        direction: { x: 1 - y, y },
+        count: 100,
+        spacing: { mode: 'pitch' as const, value: 3, measure: 'center' as const }
+      }))
+    }
+    expect(engine.addPattern(binPattern)).toBe(true)
+    engine.addShape(socket('t', 0))
+    const refused: number[] = []
+    engine.on('pocketLimitRefused', ({ max }) => refused.push(max))
+
+    const node = internals().konvaMap.get('t')!
+    node.fire('dragstart')
+    node.position({ x: 330, y: 30 })
+    node.fire('dragend')
+
+    expect(refused).toEqual([50_000])
+    expect(engine.getShape('t')).toMatchObject({ x: 0, y: 0, groupId: null })
+  })
+
   it('keeps the source loose when the copies start and end over a hollow bin', () => {
     engine.createGroup({ ...bin(), metadata: { ...bin().metadata, hollow: true } })
     // The source is left of the bin; the copies' center, at 320, is over it.

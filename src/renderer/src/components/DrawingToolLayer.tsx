@@ -148,8 +148,10 @@ function refusesDrawnShape(engine: LayoutEngine, aabb: ShapeAABB): boolean {
     notifyPocketsRefused(storedName(bin.metadata) ?? 'the bin', false)
     return true
   }
-  // One more pocket can take a layout full of pattern copies past its limit.
-  return refusesNewPockets(engine, 1)
+  // One more pocket can take a layout full of pattern copies past its limit, and one in a
+  // patterned bin counts once for each copy of the bin.
+  const into = findBinForDrawnShape(engine, aabb)?.id ?? null
+  return refusesNewPockets(engine, [{ id: 'drawn', groupId: into }])
 }
 
 function pocketMetadata(

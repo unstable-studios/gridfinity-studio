@@ -4,7 +4,7 @@
  * not recorded, so Cancel leaves the history as it was and a scrub records once.
  */
 import type { LayoutEngine } from '@/layout-engine'
-import type { LayoutPattern } from '@/layout-engine/types'
+import type { LayoutGroup, LayoutPattern } from '@/layout-engine/types'
 import {
   PATTERN_LIMITS,
   layoutInstanceCount,
@@ -41,14 +41,30 @@ export function engineExpandOptions(engine: LayoutEngine): ExpandOptions {
 
 const ZERO = { width: 0, height: 0 }
 
+/** A pocket a change adds, and the bin it goes in: none for a loose one. */
+export interface AddedPocket {
+  id: string
+  groupId: string | null
+}
+
 /**
- * Whether adding `count` pockets would take the layout past its pocket limit, every pattern
- * copy counted. Says so when it would, and nothing is to be added.
+ * Whether adding these pockets, and these new bins, would take the layout past its pocket
+ * limit, every pattern copy counted: a pocket in a bin that is patterned itself counts once
+ * for each copy of the bin. Says so when it would, and nothing is to be added.
  */
-export function refusesNewPockets(engine: LayoutEngine, count: number): boolean {
-  if (count === 0) return false
-  const total = layoutInstanceCount(enginePatternLayout(engine)) + count
-  if (total <= PATTERN_LIMITS.layout) return false
+export function refusesNewPockets(
+  engine: LayoutEngine,
+  pockets: readonly AddedPocket[],
+  bins: readonly LayoutGroup[] = []
+): boolean {
+  if (pockets.length === 0) return false
+  const layout = enginePatternLayout(engine)
+  const after = layoutInstanceCount({
+    ...layout,
+    shapes: [...layout.shapes, ...pockets],
+    groups: [...layout.groups, ...bins]
+  })
+  if (after <= PATTERN_LIMITS.layout) return false
   notifyPocketLimit(PATTERN_LIMITS.layout)
   return true
 }

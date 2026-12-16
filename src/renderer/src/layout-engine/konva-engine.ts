@@ -28,6 +28,8 @@ import { polygonBboxCenter } from './polygon-center'
 import { konvaShapeBounds } from './konva-shape-bounds'
 import { KonvaPatternRenderer, PATTERN_COPY, PATTERN_NODE } from './konva-pattern-renderer'
 import {
+  PATTERN_LIMITS,
+  layoutInstanceCount,
   livePatterns,
   settledChains,
   sourceChain,
@@ -378,14 +380,16 @@ export class KonvaEngine implements LayoutEngine {
         return
       }
       const refusing = this.refusingBin(shape.id, dragStartBin)
-      if (refusing) {
+      if (refusing || this.refusesPocketLimit([shape.id])) {
         this.clearDropHighlight()
         node.position(dragStart)
         // Copies dragged along with a source go back with it.
         this.patternRenderer.follow(shape.id)
         this.transformer?.forceUpdate()
         this.mainLayer?.batchDraw()
-        this.emit('shapesRefused', { groupId: refusing.id, shapeIds: [shape.id], moved: true })
+        if (refusing) {
+          this.emit('shapesRefused', { groupId: refusing.id, shapeIds: [shape.id], moved: true })
+        }
         return
       }
       // One change: listeners see the shape at its new position and in its
@@ -521,7 +525,10 @@ export class KonvaEngine implements LayoutEngine {
     // Turned or resized so its center is in a bin that can't hold it, every shape goes back.
     const startNodes = this.nodesAtTransformStart
     this.nodesAtTransformStart = new Map()
-    if (before !== null && this.refuseShapes(ids, this.binsAtTransformStart)) {
+    const refused =
+      before !== null &&
+      (this.refuseShapes(ids, this.binsAtTransformStart) || this.refusesPocketLimit(ids))
+    if (refused) {
       for (const shape of JSON.parse(before) as Array<LayoutShape | undefined>) {
         if (shape) this.shapeMap.set(shape.id, shape)
       }
@@ -725,7 +732,8 @@ export class KonvaEngine implements LayoutEngine {
         node.position({ x: node.x() + dx, y: node.y() + dy })
       }
       // A move that would put a shape in a bin that can't hold it moves nothing.
-      if (this.refuseShapes([...moved.keys()], startBins)) {
+      const ids = [...moved.keys()]
+      if (this.refuseShapes(ids, startBins) || this.refusesPocketLimit(ids)) {
         for (const [id, start] of moved) this.konvaMap.get(id)?.position(start)
         this.mainLayer?.batchDraw()
         return
@@ -1471,7 +1479,7 @@ export class KonvaEngine implements LayoutEngine {
         this.finalizeMultiSelectDrag()
         return
       }
-      if (this.refusePatterns([outerId])) {
+      if (this.refusePatterns([outerId]) || this.refusesPocketLimit([], [outerId])) {
         const rest = this.patternRenderer.restingOffset(outerId)
         if (rest) group.position(rest)
         this.clearDropHighlight()
@@ -1712,12 +1720,15 @@ export class KonvaEngine implements LayoutEngine {
       const parentId = rootId ? this.shapeMap.get(rootId)?.groupId : null
       return !(parentId && selectedIds.has(parentId))
     })
-    const refusedShapes = this.refuseShapes(
-      loose.filter((node) => node.name() !== PATTERN_NODE).map((node) => node.id()),
-      this.binsAtDragStart
-    )
-    const refusedPatterns = this.refusePatterns(loosePatterns.map((node) => node.id()))
-    if (refusedShapes || refusedPatterns) {
+    const looseShapeIds = loose.filter((node) => node.name() !== PATTERN_NODE).map((n) => n.id())
+    const loosePatternIds = loosePatterns.map((node) => node.id())
+    const refusedShapes = this.refuseShapes(looseShapeIds, this.binsAtDragStart)
+    const refusedPatterns = this.refusePatterns(loosePatternIds)
+    if (
+      refusedShapes ||
+      refusedPatterns ||
+      this.refusesPocketLimit(looseShapeIds, loosePatternIds)
+    ) {
       for (const node of nodes) {
         const pre = this.preDragPositions.get(node.id())
         if (!pre) continue
@@ -1794,6 +1805,34 @@ export class KonvaEngine implements LayoutEngine {
     // A loose shape that was already over the bin is only moved: nothing is added to it.
     if (startBins.get(shapeId) === target.id) return null
     return target
+  }
+
+  /**
+   * Whether putting these shapes, and the root sources of these outermost patterns, in the
+   * bins now under them takes the layout past its pocket limit, every copy counted. Only a
+   * bin that is patterned itself can raise the count. Says so with `pocketLimitRefused`.
+   */
+  private refusesPocketLimit(shapeIds: string[], outerIds: string[] = []): boolean {
+    if (this.patterns.length === 0) return false
+    const binFor = new Map<string, string | null>()
+    const holding = (bin: LayoutGroup | null): string | null =>
+      bin && canHoldPockets(bin) ? bin.id : null
+    for (const id of shapeIds) binFor.set(id, holding(this.binUnder(id)))
+    for (const outerId of outerIds) {
+      const rootId = this.patternRenderer.outermost().find((o) => o.id === outerId)?.rootId
+      if (rootId) binFor.set(rootId, holding(this.patternBinUnder(outerId)))
+    }
+    const layout = this.idLayout()
+    const moved = {
+      ...layout,
+      shapes: layout.shapes.map((shape) =>
+        binFor.has(shape.id) ? { id: shape.id, groupId: binFor.get(shape.id)! } : shape
+      )
+    }
+    const after = layoutInstanceCount(moved)
+    if (after <= PATTERN_LIMITS.layout || after <= layoutInstanceCount(layout)) return false
+    this.emit('pocketLimitRefused', { max: PATTERN_LIMITS.layout })
+    return true
   }
 
   /** The bin a shape's center is in, if any. */
