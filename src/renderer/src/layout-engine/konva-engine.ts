@@ -29,7 +29,7 @@ import { konvaShapeBounds } from './konva-shape-bounds'
 import { KonvaPatternRenderer, PATTERN_COPY, PATTERN_NODE } from './konva-pattern-renderer'
 import {
   livePatterns,
-  patternRoot,
+  settledChains,
   sourceChain,
   type PatternLayout
 } from '../../../shared/patterns'
@@ -159,6 +159,8 @@ export class KonvaEngine implements LayoutEngine {
   private resizeObserver: ResizeObserver | null = null
   private emitter = mitt<EngineEventMap>()
   private batchDepth = 0
+  /** A shape or bin was removed in the batch: drop the patterns left without a source at its end. */
+  private deadPatternsPending = false
   private batchedEvents: Array<() => void> = []
   private interacting = false
   private _dragEnabled = true
@@ -684,7 +686,7 @@ export class KonvaEngine implements LayoutEngine {
     // One change: the shape and the patterns of it go together.
     this.batch(() => {
       this.emit('shapeDeleted', { id })
-      this.dropDeadPatterns()
+      this.deadPatternsPending = true
     })
   }
 
@@ -1107,7 +1109,7 @@ export class KonvaEngine implements LayoutEngine {
     // One change: the bin and the patterns of it go together.
     this.batch(() => {
       this.emit('groupChanged', { groupId: id, childIds: [] })
-      this.dropDeadPatterns()
+      this.deadPatternsPending = true
     })
   }
 
@@ -1365,9 +1367,9 @@ export class KonvaEngine implements LayoutEngine {
     if (this.loadingSnapshot || !this.mainLayer || !this.transformer) return
     if (this.patterns.length === 0 && this.patternRenderer.outermost().length === 0) return
     // Every level of a pattern is in the bin its root source is in.
-    const ids = this.idLayout()
+    const chains = settledChains(this.idLayout())
     for (const pattern of this.patterns) {
-      const root = patternRoot(pattern, ids)
+      const root = chains.get(pattern.id)?.root
       if (root) pattern.groupId = root.kind === 'shape' ? this.shapeMap.get(root.id)!.groupId : null
     }
     const selected = this.getSelectedIds()
@@ -1486,7 +1488,8 @@ export class KonvaEngine implements LayoutEngine {
       if (canHoldPockets(target) || this.patternBinsAtDragStart.get(outerId) === target.id) continue
       byBin.set(target.id, [...(byBin.get(target.id) ?? []), rootId])
     }
-    for (const [groupId, ids] of byBin) this.emit('shapesRefused', { groupId, shapeIds: ids })
+    for (const [groupId, ids] of byBin)
+      this.emit('shapesRefused', { groupId, shapeIds: ids, moved: true })
     return byBin.size > 0
   }
 
@@ -1510,7 +1513,9 @@ export class KonvaEngine implements LayoutEngine {
     // The group and the root source are in the same parent.
     node.position({ x: node.x() + dx, y: node.y() + dy })
     if (!keepBin) {
-      const targetId = findContainingBinGroup(this.getAllGroups(), center.x, center.y)?.id ?? null
+      const target = findContainingBinGroup(this.getAllGroups(), center.x, center.y)
+      // As for a shape: a bin that can't hold pockets leaves the source loose.
+      const targetId = target && canHoldPockets(target) ? target.id : null
       const currentId = data.groupId
       if (targetId !== currentId) {
         if (currentId) this.detachFromGroup(drawn.rootId)
@@ -2049,6 +2054,12 @@ export class KonvaEngine implements LayoutEngine {
     try {
       fn()
     } finally {
+      // A shape or bin removed and added back in one batch, as a join does, keeps its
+      // patterns: they are dropped only if their source is still gone at the end.
+      if (this.batchDepth === 1 && this.deadPatternsPending) {
+        this.deadPatternsPending = false
+        this.dropDeadPatterns()
+      }
       this.batchDepth--
       if (this.batchDepth === 0) {
         if (this.patternsStale) {

@@ -204,6 +204,24 @@ describe('drawing and dragging patterns', () => {
     expect(copies()).toEqual(['0,0', '30,0', '60,0'])
   })
 
+  it('keeps the source loose when the copies start and end over a hollow bin', () => {
+    engine.createGroup({ ...bin(), metadata: { ...bin().metadata, hollow: true } })
+    // The source is left of the bin; the copies' center, at 320, is over it.
+    engine.addShape(socket('s', 290, 42))
+    engine.addPattern(pattern('p', 's', 'x'))
+    const changed: string[] = []
+    const reassigned: string[] = []
+    engine.on('groupChanged', ({ groupId }) => changed.push(groupId))
+    engine.on('shapeReassigned', ({ shapeId }) => reassigned.push(shapeId))
+
+    drag(['p'], 5, 0)
+
+    expect(engine.getShape('s')).toMatchObject({ x: 295, y: 42, groupId: null })
+    expect(engine.getGroup('bin')!.childIds).toEqual([])
+    expect(changed).toEqual([])
+    expect(reassigned).toEqual([])
+  })
+
   it('refuses a selection dragged with a pattern onto a hollow bin, all of it', () => {
     engine.createGroup({ ...bin(), metadata: { ...bin().metadata, hollow: true } })
     engine.addShape(socket('s', 0))

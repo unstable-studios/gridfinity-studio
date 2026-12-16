@@ -110,6 +110,23 @@ export function notifyJoinBlocked(blocker: string): void {
 }
 
 /**
+ * Joining bins deleted `count` patterns: patterns of a joined bin, and any pattern of those.
+ * The joined bin is a new bin, so they have nothing left to repeat.
+ */
+export function notifyJoinDroppedPatterns(count: number): void {
+  toast.info(
+    count === 1
+      ? 'Deleted a pattern of a joined bin'
+      : `Deleted ${count} patterns of the joined bins`,
+    {
+      description:
+        'The joined bin is a new bin and isn’t patterned. Undo to get the bins and their patterns back.',
+      id: 'join-patterns'
+    }
+  )
+}
+
+/**
  * Pockets were kept out of a hollow bin. `bin` is its name, or "the bin". `moved`: they were
  * dropped, moved, turned or resized there and went back; otherwise drawn, pasted or left out
  * when the bin was resized over them.

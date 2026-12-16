@@ -12,14 +12,33 @@ globalThis.ResizeObserver = class ResizeObserver {
   disconnect(): void {}
 }
 
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createLayoutEngine } from '@/layout-engine/create-engine'
 import type { LayoutEngine } from '@/layout-engine'
 import { isBinGroup } from '@/layout-engine/types'
-import type { BinMetadata, LayoutGroup, LayoutShape } from '@/layout-engine/types'
+import type { BinMetadata, LayoutGroup, LayoutPattern, LayoutShape } from '@/layout-engine/types'
 import { describeChange } from '../describe-change'
 import { joinBins, joinChoices, planJoin } from '../join-bins'
 import type { JoinPlan } from '../join-bins'
+import { notifyJoinDroppedPatterns } from '../project-notices'
+
+vi.mock('../project-notices', () => ({ notifyJoinDroppedPatterns: vi.fn() }))
+
+/** Two copies of `sourceId`, 12 apart along X. */
+function pairOf(id: string, sourceId: string, groupId: string | null): LayoutPattern {
+  return {
+    id,
+    sourceId,
+    groupId,
+    axes: [
+      {
+        direction: { x: 1, y: 0 },
+        count: 2,
+        spacing: { mode: 'pitch', value: 12, measure: 'center' }
+      }
+    ]
+  }
+}
 
 const U = 42
 
@@ -165,6 +184,39 @@ describe('joining bins', () => {
     expect(groupOf('loose')).toBe(id)
     expect(groupOf('away')).toBeNull()
     expect(engine.getShape('in-b')!.rotation).toBe(30)
+  })
+
+  it('keeps the patterns of its pockets, in the joined bin, saying nothing', () => {
+    vi.mocked(notifyJoinDroppedPatterns).mockClear()
+    engine.createGroup(bin('a', 0, 0))
+    engine.createGroup(bin('b', 1, 0))
+    engine.addShape(rect('in-a', 10, -12))
+    engine.addToGroup('in-a', 'a')
+    expect(engine.addPattern(pairOf('p', 'in-a', 'a'))).toBe(true)
+    expect(engine.addPattern(pairOf('outer', 'p', 'a'))).toBe(true)
+
+    const id = joinBins(engine, ready(['a', 'b']))!
+
+    expect(engine.getPatterns().map((p) => [p.id, p.groupId])).toEqual([
+      ['p', id],
+      ['outer', id]
+    ])
+    expect(notifyJoinDroppedPatterns).not.toHaveBeenCalled()
+  })
+
+  it('deletes the patterns of a joined bin, and says so', () => {
+    vi.mocked(notifyJoinDroppedPatterns).mockClear()
+    engine.createGroup(bin('a', 0, 0))
+    engine.createGroup(bin('b', 1, 0))
+    engine.createGroup(bin('far', 6, 0))
+    expect(engine.addPattern(pairOf('bins', 'a', null))).toBe(true)
+    expect(engine.addPattern(pairOf('bins-twice', 'bins', null))).toBe(true)
+    expect(engine.addPattern(pairOf('kept', 'far', null))).toBe(true)
+
+    joinBins(engine, ready(['a', 'b']))
+
+    expect(engine.getPatterns().map((p) => p.id)).toEqual(['kept'])
+    expect(notifyJoinDroppedPatterns).toHaveBeenCalledWith(2)
   })
 
   it('keeps the values picked for the settings the bins differ in', () => {
