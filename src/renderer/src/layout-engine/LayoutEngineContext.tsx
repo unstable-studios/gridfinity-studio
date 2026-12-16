@@ -1,7 +1,7 @@
 import { useContext, useEffect, useRef, useState } from 'react'
 import { useTheme } from '@unstable-studios/ui'
 import { resolveColors } from '@/lib/theme-config'
-import { notifyPocketsRefused } from '@/lib/project-notices'
+import { notifyPocketLimit, notifyPocketsRefused } from '@/lib/project-notices'
 import { storedName } from '@/lib/item-name'
 import { useProject } from '@/hooks/useProject'
 import { createLayoutEngine } from './create-engine'
@@ -108,6 +108,14 @@ export function LayoutEngineProvider({
       notifyPocketsRefused(storedName(engine.getGroup(groupId)?.metadata) ?? 'the bin', moved)
     })
   }, [engine])
+
+  useEffect(
+    () =>
+      engine?.on('pocketLimitRefused', ({ max, moved }) =>
+        notifyPocketLimit(max, moved ? 'moved' : 'added')
+      ),
+    [engine]
+  )
 
   // Push unitHeight changes (rare — only when the user changes Gridfinity
   // preset/config) into the engine so depth-based opacity stays accurate.

@@ -12,6 +12,7 @@ import {
 } from '@/components/ui/context-menu'
 import { useEditCommands } from '@/hooks/useEditCommands'
 import { useJoinCommand } from '@/hooks/useJoinBins'
+import PatternItemLabel from './PatternItemLabel'
 import { useProject } from '@/hooks/useProject'
 import { useEngineState, useLayoutEngine } from '@/layout-engine'
 import { arrangeTarget } from '@/layout-engine/arrange-target'
@@ -210,6 +211,15 @@ function MenuItems({
       {hasSelection && (
         <ContextMenuItem disabled={!edit.canRename} onSelect={() => afterClose(edit.rename)}>
           Rename
+        </ContextMenuItem>
+      )}
+      {selectedIds.length === 1 && (
+        <ContextMenuItem
+          disabled={!edit.canPattern}
+          // The dialog takes the keyboard, so it opens once the menu has closed.
+          onSelect={() => afterClose(edit.pattern)}
+        >
+          <PatternItemLabel reason={edit.patternReason} />
         </ContextMenuItem>
       )}
 

@@ -85,15 +85,25 @@ export interface LayoutEngine {
    * Add a pattern of a shape or of another pattern (spec 015). Refused, with false, when its
    * id is taken or it would repeat something already repeated or nothing. Its `groupId` is
    * set to its root source's bin.
+   *
+   * With `transient`, here and in `updatePattern` and `removePattern`, the change is drawn and
+   * reported as `patternAdjusting`, but not recorded for undo or saved: a preview, or one step
+   * of an adjustment still in progress. Finish with a call that is not transient. A pattern
+   * added with `transient` is a preview: `toSnapshot` leaves it out, so it is never saved,
+   * until it is removed and added again without `transient`.
    */
-  addPattern(pattern: LayoutPattern): boolean
+  addPattern(pattern: LayoutPattern, options?: { transient?: boolean }): boolean
   /** Change a pattern. Refused, with false, on the same grounds as `addPattern`. */
-  updatePattern(id: string, patch: Partial<Omit<LayoutPattern, 'id'>>): boolean
+  updatePattern(
+    id: string,
+    patch: Partial<Omit<LayoutPattern, 'id'>>,
+    options?: { transient?: boolean }
+  ): boolean
   /**
    * Remove a pattern and every pattern around it. Its source stays. Removing a shape removes
    * the patterns of it the same way.
    */
-  removePattern(id: string): void
+  removePattern(id: string, options?: { transient?: boolean }): void
   getPattern(id: string): LayoutPattern | undefined
   getPatterns(): LayoutPattern[]
   /**

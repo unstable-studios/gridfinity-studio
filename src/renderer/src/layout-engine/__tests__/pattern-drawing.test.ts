@@ -263,6 +263,48 @@ describe('drawing and dragging patterns', () => {
     expect(copies()).toEqual(['0,0', '30,0', '60,0'])
   })
 
+  it('puts back a pocket dragged into a patterned bin that would pass the pocket limit', () => {
+    engine.createGroup(bin())
+    // Five pockets in a bin patterned 10,000 times: 50,000, the most a layout holds.
+    for (const id of ['a', 'b', 'c', 'd', 'e']) {
+      engine.addShape(socket(id, 342, 42))
+      engine.addToGroup(id, 'bin')
+    }
+    const binPattern: LayoutPattern = {
+      id: 'bins',
+      sourceId: 'bin',
+      groupId: null,
+      axes: [0, 1].map((y) => ({
+        direction: { x: 1 - y, y },
+        count: 100,
+        spacing: { mode: 'pitch' as const, value: 3, measure: 'center' as const }
+      }))
+    }
+    expect(engine.addPattern(binPattern)).toBe(true)
+    engine.addShape(socket('t', 0))
+    const refused: number[] = []
+    engine.on('pocketLimitRefused', ({ max }) => refused.push(max))
+
+    const node = internals().konvaMap.get('t')!
+    node.fire('dragstart')
+    node.position({ x: 330, y: 30 })
+    node.fire('dragend')
+
+    expect(refused).toEqual([50_000])
+    expect(engine.getShape('t')).toMatchObject({ x: 0, y: 0, groupId: null })
+  })
+
+  it('selects a pattern with a band over a copy, not over the gap between copies', () => {
+    engine.addShape(socket('s', 0))
+    engine.addPattern(pattern('p', 's', 'x'))
+    // The copies are 20 wide and 30 apart: 10 between each.
+    const first = engine.getShapeBounds('s')!
+    const band = (x: number) => ({ x, y: first.minY, width: 6, height: first.maxY - first.minY })
+
+    expect(engine.objectsInRect(band(first.maxX + 2))).toEqual([])
+    expect(engine.objectsInRect(band(first.maxX + 12))).toEqual([{ type: 'pattern', id: 'p' }])
+  })
+
   it('keeps the source loose when the copies start and end over a hollow bin', () => {
     engine.createGroup({ ...bin(), metadata: { ...bin().metadata, hollow: true } })
     // The source is left of the bin; the copies' center, at 320, is over it.

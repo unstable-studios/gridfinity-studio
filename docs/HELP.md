@@ -58,6 +58,21 @@ Select a pocket to set its depth, size and position in its properties. A pocket 
 
 **Edit > Undo** and **Redo** step through every change. **History**, in the corner of the canvas, lists the steps by what they did. Click one to go straight to it; the steps after it stay until you make a new change.
 
+## Pattern pockets
+
+Select a pocket and choose **Edit > Pattern…**, or **Pattern…** in the right-click menu, to repeat it along X, Y or both. The canvas shows the copies as you set them.
+
+- **Count** is how many copies there are along that axis, the pocket included. A count of 1 makes no copies along it.
+- **Spacing** is in mm, to the right along X and up along Y. With **Center to center** it is the distance between the centers of neighboring copies. With **Gap** it is the space between their edges, so 0 puts them edge to edge.
+- **Create** adds the pattern, and one **Undo** takes it away. **Cancel** leaves everything as it was.
+- Click any copy to select the whole pattern. Its name, counts and spacing are under **Pattern properties**, and each change there is one step to undo.
+- Double-click to step in: to the pattern it repeats, if it repeats one, and then to the pocket. Change that pocket's size, depth or name and every copy follows. **Esc** steps back out one level.
+- Pattern a pocket that is already in a pattern, or a pattern itself, and the whole pattern is repeated: a row of 4 patterned 3 times up makes 12 pockets.
+- A pattern whose copies reach outside the bin, or overlap each other, is marked with a warning. It is kept as it is.
+- **Delete** on a pattern removes it together with the pocket it repeats.
+- A pattern holds at most 10,000 copies and nests at most 4 levels deep, and a layout holds at most 50,000 pockets.
+- Bins can't be patterned yet, and Preview and exported files cut only the pocket itself, not its copies.
+
 ## Preview
 
 Switch to **Preview** to see the bins in 3D, with the stacking lip, feet, and magnet and screw holes. Drag to orbit, scroll to zoom, and drag with the right button to pan.

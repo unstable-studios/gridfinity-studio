@@ -28,6 +28,8 @@ import { polygonBboxCenter } from './polygon-center'
 import { konvaShapeBounds } from './konva-shape-bounds'
 import { KonvaPatternRenderer, PATTERN_COPY, PATTERN_NODE } from './konva-pattern-renderer'
 import {
+  PATTERN_LIMITS,
+  layoutInstanceCount,
   livePatterns,
   settledChains,
   sourceChain,
@@ -54,7 +56,8 @@ const PATTERN_INPUTS = new Set<keyof EngineEventMap>([
   'groupChanged',
   'groupMoved',
   'groupResized',
-  'patternsChanged'
+  'patternsChanged',
+  'patternAdjusting'
 ])
 
 /** Changes to one shape, named by `id`: they matter to patterns only for a source. */
@@ -185,6 +188,8 @@ export class KonvaEngine implements LayoutEngine {
     }),
     onCreate: (group, id) => this.wirePatternGroup(group, id)
   })
+  /** Patterns added with `transient`: previews, left out of every snapshot. */
+  private previewPatternIds = new Set<string>()
   /** Set while a snapshot loads, so patterns are drawn once, at the end. */
   private loadingSnapshot = false
   /** Set when a change inside a batch may need patterns drawn again, at the batch's end. */
@@ -375,14 +380,16 @@ export class KonvaEngine implements LayoutEngine {
         return
       }
       const refusing = this.refusingBin(shape.id, dragStartBin)
-      if (refusing) {
+      if (refusing || this.refusesPocketLimit([shape.id])) {
         this.clearDropHighlight()
         node.position(dragStart)
         // Copies dragged along with a source go back with it.
         this.patternRenderer.follow(shape.id)
         this.transformer?.forceUpdate()
         this.mainLayer?.batchDraw()
-        this.emit('shapesRefused', { groupId: refusing.id, shapeIds: [shape.id], moved: true })
+        if (refusing) {
+          this.emit('shapesRefused', { groupId: refusing.id, shapeIds: [shape.id], moved: true })
+        }
         return
       }
       // One change: listeners see the shape at its new position and in its
@@ -518,7 +525,10 @@ export class KonvaEngine implements LayoutEngine {
     // Turned or resized so its center is in a bin that can't hold it, every shape goes back.
     const startNodes = this.nodesAtTransformStart
     this.nodesAtTransformStart = new Map()
-    if (before !== null && this.refuseShapes(ids, this.binsAtTransformStart)) {
+    const refused =
+      before !== null &&
+      (this.refuseShapes(ids, this.binsAtTransformStart) || this.refusesPocketLimit(ids))
+    if (refused) {
       for (const shape of JSON.parse(before) as Array<LayoutShape | undefined>) {
         if (shape) this.shapeMap.set(shape.id, shape)
       }
@@ -722,7 +732,8 @@ export class KonvaEngine implements LayoutEngine {
         node.position({ x: node.x() + dx, y: node.y() + dy })
       }
       // A move that would put a shape in a bin that can't hold it moves nothing.
-      if (this.refuseShapes([...moved.keys()], startBins)) {
+      const ids = [...moved.keys()]
+      if (this.refuseShapes(ids, startBins) || this.refusesPocketLimit(ids)) {
         for (const [id, start] of moved) this.konvaMap.get(id)?.position(start)
         this.mainLayer?.batchDraw()
         return
@@ -1059,6 +1070,7 @@ export class KonvaEngine implements LayoutEngine {
     if (!group) return
     const isBin = isBinGroup(group)
     const refused: string[] = []
+    const taking: string[] = []
     for (const [id, shape] of [...this.shapeMap]) {
       const own = shape.groupId === groupId
       if (!own && !(isBin && shape.groupId === null)) continue
@@ -1072,8 +1084,17 @@ export class KonvaEngine implements LayoutEngine {
       } else if (!own && inside && !canHoldPockets(group)) {
         // Left out, and said so, unless it was over the bin before and is only left as it was.
         if (!before || !groupContainsPoint(before, center.x, center.y)) refused.push(id)
-      } else if (!own && inside && this.attachToGroup(id, groupId)) {
-        this.emit('shapeReassigned', { shapeId: id, oldGroupId: null, newGroupId: groupId })
+      } else if (!own && inside) {
+        taking.push(id)
+      }
+    }
+    // A patterned bin resized over loose pockets can take the layout past its pocket limit:
+    // they are all left out, and said so.
+    if (!this.refusesPocketLimit(taking, [], false)) {
+      for (const id of taking) {
+        if (this.attachToGroup(id, groupId)) {
+          this.emit('shapeReassigned', { shapeId: id, oldGroupId: null, newGroupId: groupId })
+        }
       }
     }
     if (refused.length > 0) this.emit('shapesRefused', { groupId, shapeIds: refused, moved: false })
@@ -1258,25 +1279,36 @@ export class KonvaEngine implements LayoutEngine {
 
   // ─── Patterns ───────────────────────────────────────────────────────────────
 
-  addPattern(pattern: LayoutPattern): boolean {
+  addPattern(pattern: LayoutPattern, options?: { transient?: boolean }): boolean {
     if (this.disposed) return false
     const taken = this.shapeMap.has(pattern.id) || this.groupMap.has(pattern.id)
     if (taken || this.patterns.some((p) => p.id === pattern.id)) return false
-    return this.setPatterns([...this.patterns, structuredClone(pattern)], [pattern.id])
+    const added = this.setPatterns(
+      [...this.patterns, structuredClone(pattern)],
+      [pattern.id],
+      options?.transient
+    )
+    if (added && options?.transient) this.previewPatternIds.add(pattern.id)
+    return added
   }
 
-  updatePattern(id: string, patch: Partial<Omit<LayoutPattern, 'id'>>): boolean {
+  updatePattern(
+    id: string,
+    patch: Partial<Omit<LayoutPattern, 'id'>>,
+    options?: { transient?: boolean }
+  ): boolean {
     if (this.disposed) return false
     const existing = this.patterns.find((p) => p.id === id)
     if (!existing) return false
     const updated = { ...structuredClone(existing), ...structuredClone(patch), id }
     return this.setPatterns(
       this.patterns.map((p) => (p.id === id ? updated : p)),
-      [id]
+      [id],
+      options?.transient
     )
   }
 
-  removePattern(id: string): void {
+  removePattern(id: string, options?: { transient?: boolean }): void {
     if (this.disposed) return
     // A pattern around this one would repeat nothing: it goes too.
     const doomed = new Set([id])
@@ -1293,7 +1325,8 @@ export class KonvaEngine implements LayoutEngine {
     const kept = this.patterns.filter((p) => !doomed.has(p.id))
     if (kept.length === this.patterns.length) return
     this.patterns = kept
-    this.emit('patternsChanged', { ids: [...doomed] })
+    for (const gone of doomed) this.previewPatternIds.delete(gone)
+    this.emit(options?.transient ? 'patternAdjusting' : 'patternsChanged', { ids: [...doomed] })
   }
 
   getPattern(id: string): LayoutPattern | undefined {
@@ -1328,15 +1361,15 @@ export class KonvaEngine implements LayoutEngine {
 
   /**
    * Take these patterns if every one of them repeats something and has axes a file may hold,
-   * and report the change.
+   * and report the change: as `patternAdjusting` when it is `transient`.
    */
-  private setPatterns(next: LayoutPattern[], ids: string[]): boolean {
+  private setPatterns(next: LayoutPattern[], ids: string[], transient = false): boolean {
     const layout = { ...this.idLayout(), patterns: next }
     if (livePatterns(layout).length !== next.length) return false
     const changed = next.filter((p) => ids.includes(p.id))
     if (changed.some((p) => patternFieldErrors(p).length > 0 || !countsMatch(p))) return false
     this.patterns = next
-    this.emit('patternsChanged', { ids })
+    this.emit(transient ? 'patternAdjusting' : 'patternsChanged', { ids })
     return true
   }
 
@@ -1456,7 +1489,7 @@ export class KonvaEngine implements LayoutEngine {
         this.finalizeMultiSelectDrag()
         return
       }
-      if (this.refusePatterns([outerId])) {
+      if (this.refusePatterns([outerId]) || this.refusesPocketLimit([], [outerId])) {
         const rest = this.patternRenderer.restingOffset(outerId)
         if (rest) group.position(rest)
         this.clearDropHighlight()
@@ -1697,12 +1730,15 @@ export class KonvaEngine implements LayoutEngine {
       const parentId = rootId ? this.shapeMap.get(rootId)?.groupId : null
       return !(parentId && selectedIds.has(parentId))
     })
-    const refusedShapes = this.refuseShapes(
-      loose.filter((node) => node.name() !== PATTERN_NODE).map((node) => node.id()),
-      this.binsAtDragStart
-    )
-    const refusedPatterns = this.refusePatterns(loosePatterns.map((node) => node.id()))
-    if (refusedShapes || refusedPatterns) {
+    const looseShapeIds = loose.filter((node) => node.name() !== PATTERN_NODE).map((n) => n.id())
+    const loosePatternIds = loosePatterns.map((node) => node.id())
+    const refusedShapes = this.refuseShapes(looseShapeIds, this.binsAtDragStart)
+    const refusedPatterns = this.refusePatterns(loosePatternIds)
+    if (
+      refusedShapes ||
+      refusedPatterns ||
+      this.refusesPocketLimit(looseShapeIds, loosePatternIds)
+    ) {
       for (const node of nodes) {
         const pre = this.preDragPositions.get(node.id())
         if (!pre) continue
@@ -1779,6 +1815,35 @@ export class KonvaEngine implements LayoutEngine {
     // A loose shape that was already over the bin is only moved: nothing is added to it.
     if (startBins.get(shapeId) === target.id) return null
     return target
+  }
+
+  /**
+   * Whether putting these shapes, and the root sources of these outermost patterns, in the
+   * bins now under them takes the layout past its pocket limit, every copy counted. Only a
+   * bin that is patterned itself can raise the count. Says so with `pocketLimitRefused`;
+   * `moved` is false for pockets left out, not put back.
+   */
+  private refusesPocketLimit(shapeIds: string[], outerIds: string[] = [], moved = true): boolean {
+    if (this.patterns.length === 0 || shapeIds.length + outerIds.length === 0) return false
+    const binFor = new Map<string, string | null>()
+    const holding = (bin: LayoutGroup | null): string | null =>
+      bin && canHoldPockets(bin) ? bin.id : null
+    for (const id of shapeIds) binFor.set(id, holding(this.binUnder(id)))
+    for (const outerId of outerIds) {
+      const rootId = this.patternRenderer.outermost().find((o) => o.id === outerId)?.rootId
+      if (rootId) binFor.set(rootId, holding(this.patternBinUnder(outerId)))
+    }
+    const layout = this.idLayout()
+    const regrouped = {
+      ...layout,
+      shapes: layout.shapes.map((shape) =>
+        binFor.has(shape.id) ? { id: shape.id, groupId: binFor.get(shape.id)! } : shape
+      )
+    }
+    const after = layoutInstanceCount(regrouped)
+    if (after <= PATTERN_LIMITS.layout || after <= layoutInstanceCount(layout)) return false
+    this.emit('pocketLimitRefused', { max: PATTERN_LIMITS.layout, moved })
+    return true
   }
 
   /** The bin a shape's center is in, if any. */
@@ -2123,7 +2188,8 @@ export class KonvaEngine implements LayoutEngine {
       version: '1.0.0',
       shapes: this.getAllShapes(),
       groups: this.getAllGroups(),
-      patterns: structuredClone(this.patterns),
+      // A preview is drawn, never saved or recorded.
+      patterns: structuredClone(this.patterns.filter((p) => !this.previewPatternIds.has(p.id))),
       gridConfig: this.getGridConfig()
     }
   }
@@ -2151,6 +2217,7 @@ export class KonvaEngine implements LayoutEngine {
 
     this.setGridConfig(snapshot.gridConfig)
     this.patterns = structuredClone(snapshot.patterns)
+    this.previewPatternIds.clear()
 
     const ungrouped = snapshot.shapes.filter((s) => !s.groupId)
     const grouped = snapshot.shapes.filter((s) => s.groupId)
@@ -2282,15 +2349,28 @@ export class KonvaEngine implements LayoutEngine {
 
     const hits: HitResult[] = []
 
-    // A pattern is one item, the source with its copies.
-    for (const { id, group } of this.patternRenderer.outermost()) {
-      const nodeBox = group.getClientRect()
+    const inBand = (box: ShapeAABB): boolean =>
+      box.minX < rect.x + rect.width &&
+      box.maxX > rect.x &&
+      box.minY < rect.y + rect.height &&
+      box.maxY > rect.y
+
+    // A pattern is one item, the source with its copies, hit by any copy's box as drawn in
+    // world space: the box around them all reaches into the gaps between them.
+    const layer = this.mainLayer
+    for (const { id, group } of layer ? this.patternRenderer.outermost() : []) {
+      // Most patterns are nowhere near the band: the box around them all, on screen, says so.
+      const all = group.getClientRect()
       if (
-        nodeBox.x < selBox.x + selBox.width &&
-        nodeBox.x + nodeBox.width > selBox.x &&
-        nodeBox.y < selBox.y + selBox.height &&
-        nodeBox.y + nodeBox.height > selBox.y
+        all.x >= selBox.x + selBox.width ||
+        all.x + all.width <= selBox.x ||
+        all.y >= selBox.y + selBox.height ||
+        all.y + all.height <= selBox.y
       ) {
+        continue
+      }
+      const copies = group.find<Konva.Shape>(`.${PATTERN_COPY}`)
+      if (copies.some((copy) => inBand(konvaShapeBounds(copy, layer!)))) {
         hits.push({ type: 'pattern', id })
       }
     }
@@ -2300,13 +2380,7 @@ export class KonvaEngine implements LayoutEngine {
     for (const id of this.konvaMap.keys()) {
       if (this.patternRenderer.isRoot(id)) continue
       const box = this.getShapeBounds(id)
-      if (
-        box &&
-        box.minX < rect.x + rect.width &&
-        box.maxX > rect.x &&
-        box.minY < rect.y + rect.height &&
-        box.maxY > rect.y
-      ) {
+      if (box && inBand(box)) {
         hits.push({ type: 'shape', id })
       }
     }

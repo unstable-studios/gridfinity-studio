@@ -12,6 +12,7 @@ import type { BaseShape, BinMetadata, LayoutGroup, LayoutShape } from '@/layout-
 import type { GridfinityConfig } from '../../../shared/types/project'
 import { MAX_NAME_LENGTH, storedName } from './item-name'
 import { shapeToPocketVertices } from './pocket-vertices'
+import { refusesPocketCount } from './pattern-edits'
 import type { PrintBed } from './print-bed'
 
 /**
@@ -333,6 +334,18 @@ export function splitBin(
       }
     }
   }
+
+  // A pocket crossing a cut becomes a pocket in each piece it reaches, so a split can raise
+  // the count past the limit. Pieces are new bins, so no pattern of bins repeats them.
+  const after = {
+    shapes: [
+      ...engine.getAllShapes().filter((s) => s.groupId !== binId),
+      ...placed.map(({ shape, pieceId }) => ({ id: shape.id, groupId: pieceId }))
+    ],
+    groups: [...others, ...pieces.map((p) => p.group)],
+    patterns: engine.getPatterns()
+  }
+  if (refusesPocketCount(engine, after, 'split')) return []
 
   engine.clearSelection()
   engine.batch(() => {

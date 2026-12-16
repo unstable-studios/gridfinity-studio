@@ -1,13 +1,21 @@
 import type { LayoutEngine } from '@/layout-engine'
+import { patternRoot } from '../../../shared/patterns'
 
 /**
- * Remove bins and shapes as one undo step. A bin goes with everything in it: removing only
- * the bin would leave its shapes lying on the canvas.
+ * Remove bins, shapes and patterns as one undo step. A bin goes with everything in it:
+ * removing only the bin would leave its shapes lying on the canvas. A pattern, at any level,
+ * goes with its root source and so with every pattern around it (spec 015).
  */
 export function removeItems(engine: LayoutEngine, ids: string[]): void {
   const doomed = new Set(ids)
   if (doomed.size === 0) return
   const shapes = engine.getAllShapes()
+  const layout = { shapes, groups: engine.getAllGroups(), patterns: engine.getPatterns() }
+  for (const pattern of layout.patterns) {
+    if (!doomed.has(pattern.id)) continue
+    const root = patternRoot(pattern, layout)
+    if (root) doomed.add(root.id)
+  }
   engine.clearSelection()
   engine.batch(() => {
     for (const shape of shapes) {

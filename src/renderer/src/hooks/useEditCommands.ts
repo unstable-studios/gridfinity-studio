@@ -17,6 +17,8 @@ import {
 import { removeItems } from '@/lib/remove-items'
 import { commandKey, menuIsOpen, reachesCanvas } from '@/lib/canvas-keys'
 import type { KeyPress } from '@/lib/canvas-keys'
+import { patternTarget } from '@/lib/pattern-settings'
+import { refusesNewPockets } from '@/lib/pattern-edits'
 import { useAppMode } from './useAppMode'
 import { useProject } from './useProject'
 
@@ -44,6 +46,12 @@ export interface EditCommands {
   canSelectAll: boolean
   /** Exactly one bin or shape is selected. */
   canRename: boolean
+  /** One pocket or one pattern is selected, so it can be patterned (spec 015). */
+  canPattern: boolean
+  /** Why Pattern can't run, when it can't. */
+  patternReason: string | null
+  /** Open the Pattern dialog for the selection. */
+  pattern: () => void
   copy: () => void
   cut: () => void
   paste: () => void
@@ -58,6 +66,9 @@ export interface EditCommands {
   rename: () => void
   selectAll: () => void
 }
+
+/** The item the Pattern dialog is open for, if it is open. */
+export const usePatternDialog = create<{ sourceId: string | null }>(() => ({ sourceId: null }))
 
 /** The row in the sidebar lists whose name is being typed, if any. */
 export const useRenaming = create<{ id: string | null }>(() => ({ id: null }))
@@ -95,7 +106,12 @@ export function useEditCommands(): EditCommands {
   const cut = useCallback(() => {
     if (!engine) return
     const selected = engine.getSelectedIds()
-    if (copyToClipboard(0)) removeItems(engine, selected)
+    // Patterns are not copied yet, so a cut leaves them, and the pockets they repeat, in place.
+    if (copyToClipboard(0))
+      removeItems(
+        engine,
+        selected.filter((id) => !engine.getPattern(id))
+      )
   }, [engine, copyToClipboard])
 
   /** Add what a paste planned to the layout, as one change, and select it. */
@@ -119,6 +135,13 @@ export function useEditCommands(): EditCommands {
         }
         landing.set(shape.id, bin)
       }
+      // Counted where each pocket lands, with the pasted bins: a pocket in a patterned bin
+      // counts once for each copy of the bin.
+      const added = plan.shapes.map((shape) => ({
+        id: shape.id,
+        groupId: plan.shapeGroup.get(shape.id) ?? landing.get(shape.id)?.id ?? null
+      }))
+      if (refusesNewPockets(engine, added, plan.groups)) return
       const pasted: string[] = plan.groups.map((g) => g.id)
       engine.batch(() => {
         for (const group of plan.groups) engine.createGroup(group)
@@ -200,7 +223,18 @@ export function useEditCommands(): EditCommands {
 
   const rename = useCallback(() => {
     const ids = engine?.getSelectedIds() ?? []
-    if (ids.length === 1) useRenaming.setState({ id: ids[0] })
+    if (ids.length === 1 && !engine?.getPattern(ids[0])) useRenaming.setState({ id: ids[0] })
+  }, [engine])
+
+  const pattern = useCallback(() => {
+    if (!engine) return
+    const layout = {
+      shapes: engine.getAllShapes(),
+      groups: engine.getAllGroups(),
+      patterns: engine.getPatterns()
+    }
+    const target = patternTarget(layout, engine.getSelectedIds())
+    if (target.ok) usePatternDialog.setState({ sourceId: target.sourceId })
   }, [engine])
 
   const selectAll = useCallback(() => {
@@ -216,13 +250,29 @@ export function useEditCommands(): EditCommands {
     designing && (engine.getAllGroups().length > 0 || engine.getAllShapes().length > 0)
   const canCopy = designing && selectedIds.length > 0
   const canPaste = designing && hasContent
-  const canRename = designing && selectedIds.length === 1
+  // A pattern is named in its properties: its row has no name to type in.
+  const canRename = designing && selectedIds.length === 1 && !engine.getPattern(selectedIds[0])
+  const target = designing
+    ? patternTarget(
+        {
+          shapes: engine.getAllShapes(),
+          groups: engine.getAllGroups(),
+          patterns: engine.getPatterns()
+        },
+        selectedIds
+      )
+    : null
+  const canPattern = target?.ok === true
+  const patternReason = target && !target.ok ? target.reason : null
 
   return {
     canCopy,
     canPaste,
     canSelectAll,
     canRename,
+    canPattern,
+    patternReason,
+    pattern,
     copy,
     cut,
     paste,

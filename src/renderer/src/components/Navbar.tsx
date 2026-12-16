@@ -44,6 +44,8 @@ import HelpDialog from './HelpDialog'
 import { AutoArrangeDialog } from './AutoArrangeDialog'
 import AboutDialog from './AboutDialog'
 import JoinBinsDialog from './JoinBinsDialog'
+import PatternDialog from './PatternDialog'
+import PatternItemLabel from './PatternItemLabel'
 import {
   SquareDashedIcon,
   BoxIcon,
@@ -288,6 +290,10 @@ function AppMenubar({
               <MenubarShortcut>{MOD_KEY}+A</MenubarShortcut>
             </MenubarItem>
             <MenubarSeparator />
+            <MenubarItem disabled={!edit.canPattern} onSelect={edit.pattern}>
+              <PatternItemLabel reason={edit.patternReason} />
+            </MenubarItem>
+            <MenubarSeparator />
             <MenubarItem onSelect={onOpenPreferences}>
               Preferences…
               <MenubarShortcut>{MOD_KEY}+,</MenubarShortcut>
@@ -358,6 +364,7 @@ function AppMenubar({
       <HelpDialog open={helpOpen} onOpenChange={setHelpOpen} />
       <JoinBinsDialog />
       <AutoArrangeDialog open={autoArrangeOpen} onOpenChange={setAutoArrangeOpen} />
+      <PatternDialog />
       <AboutDialog
         open={aboutOpen}
         onOpenChange={setAboutOpen}

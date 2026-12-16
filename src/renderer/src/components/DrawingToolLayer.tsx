@@ -25,6 +25,7 @@ import { boxFromDrag, type DrawOptions, type Point } from '@/lib/draw-box'
 import { binFromDrag, binOverlaps, type DrawnBin } from '@/lib/draw-bin'
 import { addBin } from '@/lib/new-bin'
 import { reachesCanvas } from '@/lib/canvas-keys'
+import { refusesNewPockets } from '@/lib/pattern-edits'
 import { useProject } from '@/hooks/useProject'
 import { DEFAULT_GRIDFINITY_CONFIG, newBinDefaults } from '../../../shared/types/project'
 
@@ -136,15 +137,21 @@ function findBinForDrawnShape(
 }
 
 /**
- * Whether a shape drawn here is refused: its center is in a bin that can't hold pockets.
- * Says so when it is, and the shape is not drawn. Drawn partly over such a bin, it is not.
+ * Whether a shape drawn here is refused: its center is in a bin that can't hold pockets, or
+ * the layout holds as many pockets as it can. Says so when it is, and the shape is not
+ * drawn. Drawn partly over such a bin, it is not.
  */
 function refusesDrawnShape(engine: LayoutEngine, aabb: ShapeAABB): boolean {
   const center = boxCenter(aabb)
   const bin = findContainingBinGroup(engine.getAllGroups(), center.x, center.y)
-  if (!bin || canHoldPockets(bin)) return false
-  notifyPocketsRefused(storedName(bin.metadata) ?? 'the bin', false)
-  return true
+  if (bin && !canHoldPockets(bin)) {
+    notifyPocketsRefused(storedName(bin.metadata) ?? 'the bin', false)
+    return true
+  }
+  // One more pocket can take a layout full of pattern copies past its limit, and one in a
+  // patterned bin counts once for each copy of the bin.
+  const into = findBinForDrawnShape(engine, aabb)?.id ?? null
+  return refusesNewPockets(engine, [{ id: 'drawn', groupId: into }])
 }
 
 function pocketMetadata(

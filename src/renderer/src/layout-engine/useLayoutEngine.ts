@@ -51,7 +51,8 @@ export function useEngineState(): EngineState {
         'groupChanged',
         'groupMoved',
         'groupResized',
-        'patternsChanged'
+        'patternsChanged',
+        'patternAdjusting'
       ]
 
       for (const event of stateEvents) {
