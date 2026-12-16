@@ -7,6 +7,7 @@ import {
   type Migration
 } from '../migrations'
 import { CURRENT_SCHEMA_VERSION, createEmptyProject } from '../../types/project'
+import { validateProject } from '../project-validator'
 
 describe('bringUpToDate', () => {
   it('leaves a project in the current format exactly as it is', () => {
@@ -166,5 +167,32 @@ describe('the steps the app ships with', () => {
       complete: true,
       unused: []
     })
+  })
+
+  it('open a 0.5.0 project with its bins solid, as they were', () => {
+    const project = createEmptyProject()
+    const bin = {
+      id: 'bin',
+      x: 0,
+      y: 0,
+      width: 42,
+      height: 42,
+      rotation: 0,
+      childIds: [],
+      style: { fill: '#fff', stroke: '#000', strokeWidth: 1 },
+      metadata: { widthUnits: 1, depthUnits: 1, heightUnits: 3, hasLip: true }
+    }
+    const old = {
+      ...project,
+      schemaVersion: '0.5.0',
+      layoutSnapshot: { ...project.layoutSnapshot, groups: [bin] }
+    }
+    const result = bringUpToDate(old)
+    if (!result.ok) throw new Error(`not brought up to date: ${result.reason}`)
+    const opened = result.project as typeof old
+    expect(opened.schemaVersion).toBe(CURRENT_SCHEMA_VERSION)
+    expect(opened.layoutSnapshot).toEqual(old.layoutSnapshot)
+    expect(opened.layoutSnapshot.groups[0].metadata).not.toHaveProperty('hollow')
+    expect(validateProject(opened).valid).toBe(true)
   })
 })

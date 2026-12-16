@@ -2,7 +2,8 @@
  * CSG-first Gridfinity bin builder using Manifold primitives.
  *
  * Builds a proper manifold-valid solid via boolean operations:
- *   union(feet, trunk) - difference(lip groove) - difference(holes) - difference(pockets)
+ *   union(feet, trunk) - difference(lip groove) - difference(hollow inside) - difference(holes)
+ *   - difference(pockets)
  *
  * Tapers (the feet and the lip groove) are hulls of the outlines at their two ends.
  *
@@ -14,11 +15,14 @@ import {
   BASE_HEIGHT,
   BASE_PROFILE,
   BASE_PROFILE_HEIGHT,
+  FLOOR_THICKNESS,
   LIP_HEIGHT,
+  LIP_INSET,
   LIP_OFFSET,
   LIP_PROFILE,
   MAGNET_HOLE_OFFSET,
-  OUTER_CORNER_RADIUS
+  OUTER_CORNER_RADIUS,
+  WALL_THICKNESS
 } from '../../../shared/gridfinity-dimensions'
 
 /** Points closer to the outline than this are dropped after an offset, in mm. */
@@ -36,6 +40,8 @@ export interface CSGBinParams {
   unitHeight: number
   tolerance: number
   hasLip: boolean
+  /** Walls and floor only: the inside is empty. Absent means solid. */
+  hollow?: boolean
   magnetHoles: { enabled: boolean; diameter: number; depth: number }
   screwHoles: { enabled: boolean; diameter: number; depth: number }
   pockets: PocketSpec[]
@@ -322,6 +328,52 @@ function buildLipGroove(params: CSGBinParams, M: ManifoldModule): Manifold | nul
   }
 
   return keep(Manifold.union(grooveParts))
+}
+
+/**
+ * The inside of a hollow bin, to cut out of the trunk: everything inside the standard wall,
+ * from the top of the standard floor up.
+ *
+ * With a stacking lip, the lip reaches further in than the wall. Its underside is cut at 45°
+ * from the wall out to the lip's widest reach, so it prints without support, and the cut runs
+ * a little way into the lip's groove so the two meet without a seam.
+ */
+function buildCavity(params: CSGBinParams, M: ManifoldModule): Manifold | null {
+  const { Manifold } = M
+  const { widthUnits, depthUnits, baseUnit, tolerance, heightUnits, unitHeight, hasLip } = params
+
+  const hw = (widthUnits * baseUnit - tolerance * 2) / 2
+  const hd = (depthUnits * baseUnit - tolerance * 2) / 2
+  const totalH = heightUnits * unitHeight
+  const floorZ = BASE_PROFILE_HEIGHT + FLOOR_THICKNESS
+  /** The inside's outline at `inset` from the outer wall, at height z. */
+  const ring = (inset: number, z: number): Array<[number, number, number]> =>
+    ringAt(hw - inset, hd - inset, Math.max(0.01, OUTER_CORNER_RADIUS - inset), 0, 0, z)
+
+  if (!hasLip) {
+    // Up through the top, so no skin is left there.
+    const topZ = Math.max(totalH, BASE_HEIGHT) + 1
+    return keep(Manifold.hull([...ring(WALL_THICKNESS, floorZ), ...ring(WALL_THICKNESS, topZ)]))
+  }
+
+  // The support starts this far below the lip: at 45°, as far down as it reaches in. In a bin
+  // too low for that it starts at the floor.
+  const support = LIP_INSET - WALL_THICKNESS
+  const supportZ = Math.max(floorZ, totalH - support)
+  // Into the groove, which is wider than the cut there, so the two overlap.
+  const topZ = totalH + LIP_HEIGHT / 10
+  // A bin whose lip starts below its floor has no room inside.
+  if (topZ <= supportZ) return null
+  const insetAt = (z: number): number => WALL_THICKNESS + z - (totalH - support)
+  const parts: Manifold[] = [
+    keep(Manifold.hull([...ring(insetAt(supportZ), supportZ), ...ring(insetAt(topZ), topZ)]))
+  ]
+  if (supportZ > floorZ) {
+    parts.push(
+      keep(Manifold.hull([...ring(WALL_THICKNESS, floorZ), ...ring(WALL_THICKNESS, supportZ)]))
+    )
+  }
+  return keep(Manifold.union(parts))
 }
 
 function subtractHoles(bin: Manifold, params: CSGBinParams, M: ManifoldModule): Manifold {
@@ -734,10 +786,14 @@ function buildSolid(
   const lipGroove = buildLipGroove(params, M)
   if (lipGroove) bin = keep(Manifold.difference(bin, lipGroove))
 
-  // Step 4: Subtract magnet/screw holes
+  // Step 4: Empty a hollow bin, leaving the walls and the floor
+  const cavity = params.hollow ? buildCavity(params, M) : null
+  if (cavity) bin = keep(Manifold.difference(bin, cavity))
+
+  // Step 5: Subtract magnet/screw holes
   bin = subtractHoles(bin, params, M)
 
-  // Step 5: Subtract pockets (cut down from top surface)
+  // Step 6: Subtract pockets (cut down from top surface)
   const cut = subtractPockets(bin, params, M)
 
   // A bin with nothing left, or one Manifold could not build, must not pass for a good one:
