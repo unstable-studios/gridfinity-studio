@@ -135,18 +135,29 @@ describe('binPocketShapes', () => {
     )
     expect(new Set(shapes.map((s) => s.id)).size).toBe(4)
     expect(shapes[0]).toBe(source)
+    const named = binPocketShapes(
+      'bin',
+      layout([pocket('s', 'bin')], [pattern('p', 's', [along(1, 0, 2, 12)])]),
+      options
+    )
+    // A warning about a copy names it as one.
+    expect(buildBinParams(bin('bin'), named, config).pockets.map((p) => p.name)).toEqual([
+      'Pocket s',
+      'Pocket s copy'
+    ])
     const pockets = buildBinParams(bin('bin'), shapes, config).pockets
     expect(pockets.map((p) => [p.depth, p.clearance])).toEqual(Array(4).fill([6, 0.5]))
   })
 
-  it('keeps copies that reach past the wall, for the cut to take what is bin, as for a shape', () => {
-    // The bin is 126 mm wide: the fourth copy, 120 mm along, is mostly outside.
+  it('cuts a copy that reaches past the wall, and leaves out one wholly outside the bin', () => {
+    // From the center the bin reaches 63 mm: the copy at 60 crosses the wall, the one at 90
+    // is past it.
     const shapes = binPocketShapes(
       'bin',
-      layout([pocket('s', 'bin')], [pattern('p', 's', [along(1, 0, 4, 40)])]),
+      layout([pocket('s', 'bin')], [pattern('p', 's', [along(1, 0, 4, 30)])]),
       options
     )
-    expect(pocketPlaces(shapes).map(([x]) => x)).toEqual([0, 40, 80, 120])
+    expect(pocketPlaces(shapes).map(([x]) => x)).toEqual([0, 30, 60])
   })
 
   it('leaves out patterns of pockets in other bins, and leaves a bin without patterns as is', () => {

@@ -110,9 +110,11 @@ export function wallIssueText(issue: WallIssue, count = 1): string {
 export function wallWarnings(params: CSGBinParams, skipped: number[] = []): string[] {
   const where = params.name ? `${params.name}: ` : ''
   const warnings: string[] = []
+  // A pattern can make thousands of pockets.
+  const notCut = new Set(skipped)
   for (const issue of ['thin-wall', 'cuts-lip'] as const) {
     const found = params.pockets.filter(
-      (pocket, index) => !skipped.includes(index) && pocketWallIssue(params, pocket) === issue
+      (pocket, index) => !notCut.has(index) && pocketWallIssue(params, pocket) === issue
     )
     if (found.length === 0) continue
     const subject = found.length === 1 ? (found[0].name ?? 'A shape') : `${found.length} shapes`

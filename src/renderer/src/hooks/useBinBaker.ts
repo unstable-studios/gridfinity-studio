@@ -54,16 +54,9 @@ export function useBinBaker(enabled: boolean): void {
       bake: (binId) => {
         const bin = engine.getGroup(binId)
         if (!bin || !isBinGroup(bin)) return null
-        // Every copy of a pocket pattern is cut as a pocket of its own (spec 015).
-        const childShapes = binPocketShapes(
-          binId,
-          {
-            shapes: engine.getAllShapes(),
-            groups: engine.getAllGroups(),
-            patterns: engine.getPatterns()
-          },
-          engineExpandOptions(engine)
-        )
+        // Every copy of a pocket pattern is cut as a pocket of its own (spec 015), from the
+        // layout as it is saved: a preview in the Pattern dialog is not cut.
+        const childShapes = binPocketShapes(binId, engine.toSnapshot(), engineExpandOptions(engine))
         const config = useProject.getState().project?.gridfinity ?? DEFAULT_GRIDFINITY_CONFIG
         return bakePockets(buildBinParams(bin, childShapes, config))
       },
