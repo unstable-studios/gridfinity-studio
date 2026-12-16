@@ -115,6 +115,15 @@ describe('layoutKey', () => {
 
   it('uses the key’s place on a layout without Latin letters', () => {
     expect(layoutKey({ key: 'о', code: 'KeyJ' })).toBe('j')
+    expect(layoutKey({ key: 'б', code: 'Comma' })).toBe(',')
+    expect(layoutKey({ key: 'ю', code: 'Period' })).toBe('.')
+    expect(layoutKey({ key: 'ж', code: 'Semicolon' })).toBe(';')
+  })
+
+  it('leaves punctuation a layout types as it is', () => {
+    // On Dvorak, the comma is where QWERTY has W, and the key where QWERTY has the comma types W.
+    expect(layoutKey({ key: ',', code: 'KeyW' })).toBe(',')
+    expect(layoutKey({ key: 'w', code: 'Comma' })).toBe('w')
   })
 
   it('leaves keys that are not letters alone', () => {

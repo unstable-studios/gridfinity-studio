@@ -30,15 +30,32 @@ export function reachesCanvas(e: KeyboardEvent): boolean {
   return !isTyping(e.target) && document.querySelector(OPEN_LAYER) === null
 }
 
+/** What the punctuation keys type on a US layout, by their place. */
+const US_PUNCTUATION: Record<string, string> = {
+  Backquote: '`',
+  Minus: '-',
+  Equal: '=',
+  BracketLeft: '[',
+  BracketRight: ']',
+  Backslash: '\\',
+  Semicolon: ';',
+  Quote: "'",
+  Comma: ',',
+  Period: '.',
+  Slash: '/'
+}
+
 /**
  * The key a press names, lowercased. Letters are the character the layout types, so a shortcut
- * follows the keyboard layout. On a layout without Latin letters, the key in that place on a US
- * layout is used.
+ * follows the keyboard layout. On a layout without Latin letters, where a key types a letter of
+ * its own, the key in that place on a US layout is used: on Russian, the Comma key types б, so
+ * Comma is used.
  */
 export function layoutKey(e: Pick<KeyboardEvent, 'key' | 'code'>): string {
   const key = e.key.length === 1 ? e.key.toLowerCase() : e.key
-  if (/^\p{L}$/u.test(key) && !/^[a-z]$/.test(key) && /^Key[A-Z]$/.test(e.code)) {
-    return e.code.slice(3).toLowerCase()
+  if (/^\p{L}$/u.test(key) && !/^[a-z]$/.test(key)) {
+    if (/^Key[A-Z]$/.test(e.code)) return e.code.slice(3).toLowerCase()
+    if (Object.hasOwn(US_PUNCTUATION, e.code)) return US_PUNCTUATION[e.code]
   }
   return key
 }
@@ -50,10 +67,11 @@ export type KeyPress = Pick<
 >
 
 /**
- * The key pressed with the platform's command key alone, without Shift or Alt, as the layout
- * names it (see `layoutKey`). Null for any other press.
+ * The key pressed with the platform's command key, without Alt, as the layout names it (see
+ * `layoutKey`). With `shift`, Shift must be held too; without it, Shift must not be. Null for
+ * any other press.
  */
-export function commandKey(e: KeyPress): string | null {
-  if (!(e.metaKey || e.ctrlKey) || e.shiftKey || e.altKey) return null
+export function commandKey(e: KeyPress, { shift = false } = {}): string | null {
+  if (!(e.metaKey || e.ctrlKey) || e.shiftKey !== shift || e.altKey) return null
   return layoutKey(e)
 }

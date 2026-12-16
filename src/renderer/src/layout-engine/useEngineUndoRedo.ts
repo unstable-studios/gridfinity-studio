@@ -2,11 +2,24 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { useUndoRedo } from '@/hooks/useUndoRedo'
 import { flushPendingCommits } from '@/lib/pending-commits'
 import { describeChange } from '@/lib/describe-change'
-import { reachesCanvas } from '@/lib/canvas-keys'
+import { commandKey, reachesCanvas } from '@/lib/canvas-keys'
+import type { KeyPress } from '@/lib/canvas-keys'
 import { UndoRedoStack } from './undo-redo-stack'
 import type { UndoHistory } from './undo-redo-stack'
 import type { LayoutEngine } from './interface'
 import type { LayoutSnapshot } from './types'
+
+/**
+ * The history command a key press asks for: undo with the command key and Z, redo with Shift
+ * added or with Y. Letters are matched by what the layout types, so on QWERTZ the key labeled
+ * Z undoes (see `commandKey`).
+ */
+export function historyCommandForKey(e: KeyPress): 'undo' | 'redo' | undefined {
+  const key = commandKey(e)
+  if (key === 'z') return 'undo'
+  if (key === 'y' || commandKey(e, { shift: true }) === 'z') return 'redo'
+  return undefined
+}
 
 /**
  * Engine-snapshot-based undo/redo.
@@ -127,19 +140,11 @@ export function useEngineUndoRedo(engine: LayoutEngine | null): {
   // Keyboard shortcuts: Ctrl+Z undo, Ctrl+Shift+Z / Ctrl+Y redo
   useEffect(() => {
     const handler = (e: KeyboardEvent): void => {
-      if (!engine || !reachesCanvas(e)) return
-
-      const mod = e.metaKey || e.ctrlKey
-
-      if (mod && e.code === 'KeyZ' && !e.shiftKey) {
-        e.preventDefault()
-        undo()
-        return
-      }
-      if (mod && ((e.code === 'KeyZ' && e.shiftKey) || e.code === 'KeyY')) {
-        e.preventDefault()
-        redo()
-      }
+      const command = historyCommandForKey(e)
+      if (!command || !engine || !reachesCanvas(e)) return
+      e.preventDefault()
+      if (command === 'undo') undo()
+      else redo()
     }
     window.addEventListener('keydown', handler)
     return () => window.removeEventListener('keydown', handler)
