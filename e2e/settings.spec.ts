@@ -522,5 +522,36 @@ test('a bin can be split along cuts placed by hand with no print bed set', async
   saved = await app.save(file)
   expect(saved.layoutSnapshot.groups.map((g) => g.id)).toEqual([bin.id])
 
+  // The wheel over a cut zooms the canvas, and a pinch there is kept from zooming the window.
+  await page.getByRole('button', { name: /^Bin 1/ }).click()
+  await page.getByRole('button', { name: 'Place cuts', exact: true }).click()
+  const grip = page.locator('line[data-cut="x1"]')
+  // The cut runs from the bin's top to its bottom, so its end moves as the canvas zooms.
+  const bottomBefore = Number(await grip.getAttribute('y2'))
+  const box = (await grip.boundingBox())!
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
+  await page.mouse.wheel(0, -200)
+  await expect.poll(async () => Number(await grip.getAttribute('y2'))).not.toBe(bottomBefore)
+  const pinchKept = await grip.evaluate(
+    (line) =>
+      !line.dispatchEvent(
+        new WheelEvent('wheel', { bubbles: true, cancelable: true, ctrlKey: true, deltaY: -10 })
+      )
+  )
+  expect(pinchKept, 'a pinch over a cut is not left to zoom the window').toBe(true)
+  await page.keyboard.press('Escape')
+  await expect(cutsPanel).toHaveCount(0)
+
+  // In a bin one unit wide, taking away its only cut leaves the Add that still works focused.
+  await page.getByRole('button', { name: /^Bin 1/ }).click()
+  await page.getByRole('button', { name: '1×3', exact: true }).last().click()
+  saved = await app.save(file)
+  expect(saved.layoutSnapshot.groups[0].metadata).toMatchObject({ widthUnits: 1, depthUnits: 3 })
+  await page.getByRole('button', { name: 'Place cuts', exact: true }).click()
+  await cutsPanel.getByRole('button', { name: /^Remove / }).click()
+  await expect(cutsPanel.getByRole('button', { name: /^Remove / })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Add vertical cut', exact: true })).toBeDisabled()
+  await expect(page.getByRole('button', { name: 'Add horizontal cut', exact: true })).toBeFocused()
+
   expect(app.errors, 'no renderer errors').toEqual([])
 })
