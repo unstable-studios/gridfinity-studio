@@ -88,6 +88,9 @@ export function NumericInput({
   const [editing, setEditing] = useState(false)
   const [editText, setEditText] = useState('')
   const inputRef = useRef<HTMLInputElement>(null)
+  const buttonRef = useRef<HTMLButtonElement>(null)
+  // Enter or Escape ends the edit from the keyboard: the field keeps the keyboard.
+  const keepFocus = useRef(false)
   const dragRef = useRef<{
     startX: number
     startValue: number
@@ -201,6 +204,9 @@ export function NumericInput({
     if (editing) {
       inputRef.current?.focus()
       inputRef.current?.select()
+    } else if (keepFocus.current) {
+      keepFocus.current = false
+      buttonRef.current?.focus()
     }
   }, [editing])
 
@@ -241,10 +247,12 @@ export function NumericInput({
   const onKeyDown = useCallback(
     (e: React.KeyboardEvent<HTMLInputElement>) => {
       if (e.key === 'Enter') {
+        keepFocus.current = true
         commitEdit()
         return
       }
       if (e.key === 'Escape') {
+        keepFocus.current = true
         setEditing(false)
         return
       }
@@ -302,6 +310,7 @@ export function NumericInput({
           />
         ) : (
           <button
+            ref={buttonRef}
             type="button"
             // The name replaces the button's text, so it carries the value too: "Width, 20.0mm".
             aria-label={ariaLabel && `${ariaLabel}, ${displayValue}${mixed ? '' : (suffix ?? '')}`}
