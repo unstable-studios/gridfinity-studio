@@ -188,7 +188,8 @@ describe('drawing and dragging patterns', () => {
 
   it('takes the copies out of a bin that is removed, where they were', () => {
     engine.createGroup(bin())
-    engine.addShape({ ...socket('s', -30), groupId: 'bin' })
+    engine.addShape(socket('s', 312, 42))
+    engine.addToGroup('s', 'bin')
     engine.addPattern(pattern('p', 's', 'x'))
     const before = copies()
 
