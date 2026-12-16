@@ -21,6 +21,7 @@ import type { ShapeMove } from './arrange'
 import { isBinGroup } from './types'
 import { depthToOpacity } from '../../../shared/types/project'
 import { polygonBboxCenter } from './polygon-center'
+import { konvaShapeBounds } from './konva-shape-bounds'
 
 // ─── Constants ──────────────────────────────────────────────────────────────────
 
@@ -584,12 +585,7 @@ export class KonvaEngine implements LayoutEngine {
   getShapeBounds(id: string): ShapeAABB | undefined {
     const node = this.konvaMap.get(id)
     if (!node || !this.mainLayer) return undefined
-    const rect = node.getClientRect({
-      skipStroke: true,
-      skipShadow: true,
-      relativeTo: this.mainLayer
-    })
-    return { minX: rect.x, minY: rect.y, maxX: rect.x + rect.width, maxY: rect.y + rect.height }
+    return konvaShapeBounds(node, this.mainLayer)
   }
 
   translateShapes(moves: ShapeMove[]): void {
