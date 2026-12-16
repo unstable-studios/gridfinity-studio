@@ -38,7 +38,7 @@ Select a pocket to set its depth, size and position in its properties. A pocket 
 - Click to select, and drag to move. Where shapes overlap, a click selects the smallest one under the pointer.
 - **Shift+click** adds to the selection.
 - The properties of what is selected open at the right of the canvas, and close when nothing is selected. They float over the canvas, which stays where it is.
-- With several items selected, a field they all have shows their value, or **Mixed** when they differ. Type a value and every one of them takes it; scrub or scroll a field and each moves by the same step. **Edit > Undo** takes back a change to all of them in one step.
+- With several items selected, a field they all have shows their value, or **Mixed** when they differ. Type a value and every one of them takes it; scrub or scroll a field and each moves by the same step, as far as its own limit. **Edit > Undo** takes back a typed value in one step for all of them, and a scrub or scroll of a shape's field once you let go. A bin's width, depth and height change a step at a time, so each step is its own undo.
 - Fields only some of the selected items have are shown grayed out, with a note saying which items have them: a bin and a pocket share only their name, and only pockets in a bin have a depth. Select only those items to change them.
 - When you drop pockets, each one goes to the bin its center is in.
 - When you resize a bin, pockets whose center is inside it join it, and its pockets whose center is now outside it leave it, for the bin their center is in if there is one. If a size set in the properties or the right-click menu doesn't fit where the bin is, the bin moves with its pockets and takes in the pockets at its new spot.

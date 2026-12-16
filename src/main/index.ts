@@ -81,6 +81,9 @@ function createWindow(): void {
 
   const mainWindow = new BrowserWindow({
     ...bounds,
+    // The bin list and the properties are 256px each and float over the canvas at either
+    // side: below this the two would overlap.
+    minWidth: 800,
     show: false,
     autoHideMenuBar: true,
     ...(process.platform === 'linux' ? { icon } : {}),

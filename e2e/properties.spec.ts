@@ -47,10 +47,13 @@ test('the properties of the selection open beside the canvas, for one item or se
   const binH = field('H').first()
   let saved = await app.save(file)
   const height = saved.layoutSnapshot.groups[0].metadata!.heightUnits!
-  await binH.getByRole('button').click()
-  await binH.locator('input').fill(String(height + 2))
-  await binH.locator('input').press('Enter')
-  await expect(binH.getByRole('button'), 'Enter leaves the keyboard on the field').toBeFocused()
+  // A few typed on the way, so History has more steps than fit beside the properties.
+  for (const units of [height + 1, height + 4, height + 3, height + 2]) {
+    await binH.getByRole('button').click()
+    await binH.locator('input').fill(String(units))
+    await binH.locator('input').press('Enter')
+    await expect(binH.getByRole('button'), 'Enter leaves the keyboard on the field').toBeFocused()
+  }
   saved = await app.save(file)
   expect(saved.layoutSnapshot.groups[0].metadata?.heightUnits, 'typed height').toBe(height + 2)
 
@@ -78,6 +81,27 @@ test('the properties of the selection open beside the canvas, for one item or se
   saved = await app.save(file)
   expect(binNamed(saved, 'Bin 1').metadata?.heightUnits, 'undo, Bin 1').toBe(height + 2)
   expect(binNamed(saved, 'Bin 2').metadata?.heightUnits, 'undo, Bin 2').toBe(height)
+
+  // ── A bin at the lowest height doesn't hold the others back: each stops at its own. ──
+  await row('Bin 2').click()
+  await binH.getByRole('button').click()
+  await binH.locator('input').fill('1')
+  await binH.locator('input').press('Enter')
+  await row('Bin 1').click({ modifiers: [toggle] })
+  await expect(properties.getByText('2 bins selected')).toBeVisible()
+  await binH.getByRole('button').hover()
+  await page.mouse.wheel(0, 100)
+  await page.mouse.wheel(0, 100)
+  await expect
+    .poll(async () => binNamed(await app.save(file), 'Bin 1').metadata?.heightUnits)
+    .toBe(height)
+  saved = await app.save(file)
+  expect(binNamed(saved, 'Bin 2').metadata?.heightUnits, 'Bin 2 stays at 1').toBe(1)
+  // A step at a time for bins: two steps and the typed height.
+  for (let i = 0; i < 3; i++) await app.menu('Edit', /^Undo/)
+  saved = await app.save(file)
+  expect(binNamed(saved, 'Bin 1').metadata?.heightUnits, 'undone, Bin 1').toBe(height + 2)
+  expect(binNamed(saved, 'Bin 2').metadata?.heightUnits, 'undone, Bin 2').toBe(height)
 
   // ── A loose rectangle to find the canvas by, and a pocket in Bin 1. ──
   const looseFrom = { x: 820, y: 180 }
@@ -138,11 +162,16 @@ test('the properties of the selection open beside the canvas, for one item or se
   expect(nameOf(saved, bin2Id), 'the bin takes the name').toBe('Tools')
   expect(nameOf(saved, pocket.id), 'the pocket takes the name').toBe('Tools')
   expect(nameOf(saved, bin1.id), 'Bin 1 was not selected').toBe('Bin 1')
+  // The History list opens over the properties, which are tall with a bin selected: its
+  // newest step and Close can be clicked.
   await page.getByRole('button', { name: 'History', exact: true }).click()
-  await expect(
-    page.getByRole('region', { name: 'History' }).locator('ol button').first()
-  ).toHaveText('Rename 2 items')
-  await page.getByRole('button', { name: 'History', exact: true }).click()
+  const history = page.getByRole('region', { name: 'History' })
+  expect(await history.locator('ol button').count(), 'more steps than fit').toBeGreaterThan(8)
+  const newest = history.locator('ol button').first()
+  await expect(newest).toHaveText('Rename 2 items')
+  await newest.click()
+  await history.getByRole('button', { name: 'Close history' }).click()
+  await expect(history).toHaveCount(0)
 
   // ── Two shapes, one in no bin: they share X and Y, and only the pocket has a depth. ──
   await row('Rectangle 1').click()
@@ -153,6 +182,31 @@ test('the properties of the selection open beside the canvas, for one item or se
   await expect(field('X').getByRole('button')).toBeEnabled()
   await expect(properties.getByText(DEPTH_ONLY)).toBeVisible()
   await expect(properties.getByRole('switch', { name: 'Auto' })).toBeDisabled()
+  await expect(properties.getByRole('switch', { name: 'Auto' })).toHaveAccessibleDescription(
+    DEPTH_ONLY
+  )
+
+  // Escape gives up a number being typed: nothing changes, and the keyboard stays on the field.
+  const width = (): ReturnType<typeof page.getByRole> =>
+    properties.getByRole('button', { name: /^Width, / })
+  await width().click()
+  await properties.getByRole('textbox', { name: 'Width' }).fill('11')
+  await properties.getByRole('textbox', { name: 'Width' }).press('Escape')
+  await expect(properties, 'Escape in the field leaves the properties open').toBeVisible()
+  await expect(width()).toBeFocused()
+  const beforeWidth = await app.save(file)
+  expect(beforeWidth.layoutSnapshot.shapes.map((shape) => shape.width)).not.toContain(11)
+
+  // A width typed for both: each takes it, in one undo step.
+  await width().click()
+  await properties.getByRole('textbox', { name: 'Width' }).fill('11')
+  await properties.getByRole('textbox', { name: 'Width' }).press('Enter')
+  await expect(width()).toHaveAccessibleName('Width, 11.0mm')
+  saved = await app.save(file)
+  expect(saved.layoutSnapshot.shapes.map((shape) => shape.width)).toEqual([11, 11])
+  await app.menu('Edit', /^Undo/)
+  saved = await app.save(file)
+  expect(saved.layoutSnapshot.shapes).toEqual(beforeWidth.layoutSnapshot.shapes)
 
   // ── Nothing selected: the properties close. ──
   await page.mouse.click(900, 300)
@@ -165,7 +219,7 @@ test('the properties of the selection open beside the canvas, for one item or se
   await app.menu('Edit', /^Undo/)
   saved = await app.save(file)
   expect(nameOf(saved, bin2Id), 'undo gives the bin its name back').toBe('Bin 2')
-  expect(nameOf(saved, pocket.id), 'and the pocket').not.toBe('Tools')
+  expect(nameOf(saved, pocket.id), 'and the pocket').toBeUndefined()
   expect(binNamed(saved, 'Bin 1').metadata?.heightUnits, 'the height edit stays').toBe(height + 2)
   await expect(properties, 'undo selects nothing').toHaveCount(0)
 

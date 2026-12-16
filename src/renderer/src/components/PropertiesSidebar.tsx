@@ -401,11 +401,12 @@ function BinFields({
     })
     if (how === 'typed') unitsStart.current = null
   }
-  const unitsField = (label: string, key: UnitsKey): React.JSX.Element => {
+  const unitsField = (label: string, name: string, key: UnitsKey): React.JSX.Element => {
     const units = shared(bins.map((bin) => bin.metadata[key]))
     return (
       <NumericInput
         label={label}
+        ariaLabel={name}
         value={units.value}
         mixed={units.mixed}
         disabled={disabled}
@@ -438,9 +439,9 @@ function BinFields({
         />
       )}
       <div className="grid grid-cols-3 gap-1">
-        {unitsField('W', 'widthUnits')}
-        {unitsField('D', 'depthUnits')}
-        {unitsField('H', 'heightUnits')}
+        {unitsField('W', 'Width', 'widthUnits')}
+        {unitsField('D', 'Depth', 'depthUnits')}
+        {unitsField('H', 'Height', 'heightUnits')}
       </div>
       <label className="flex items-center justify-between">
         <span className="text-zinc-400">Stacking lip</span>
@@ -582,6 +583,7 @@ function ShapeFields({
         <div className="min-w-0 flex-1 space-y-1">
           <NumericInput
             label="X"
+            ariaLabel="X"
             value={x.value}
             mixed={x.mixed}
             disabled={disabled}
@@ -594,6 +596,7 @@ function ShapeFields({
           />
           <NumericInput
             label="Y"
+            ariaLabel="Y"
             value={y.value}
             mixed={y.mixed}
             disabled={disabled}
@@ -646,6 +649,7 @@ function DepthFields({
   const [depths] = useState(() => depthAdjuster(engine, maxDepth))
   // Subscribed, so the fields follow a change of unit height.
   useProject((s) => s.project?.gridfinity.unitHeight)
+  const depthNoteId = useId()
 
   const pockets = shapes.filter((shape) => {
     const bin = shape.groupId ? engine.getGroup(shape.groupId) : undefined
@@ -654,6 +658,7 @@ function DepthFields({
   const reach = fieldReach(pockets.length, shapes.length)
   if (reach === 'none') return null
   const off = disabled || reach === 'some'
+  const depthNote = !disabled && reach === 'some'
 
   const auto = shared(pockets.map((shape) => storedPocketDepth(shape.metadata) === null))
   const depth = shared(pockets.map((shape) => storedPocketDepth(shape.metadata) ?? maxDepth(shape)))
@@ -667,13 +672,16 @@ function DepthFields({
 
   return (
     <div className="space-y-1">
-      {!disabled && reach === 'some' && <FieldNote>{DEPTH_NOTE}</FieldNote>}
+      {depthNote && <FieldNote id={depthNoteId}>{DEPTH_NOTE}</FieldNote>}
       <div className="flex items-center justify-between">
         <span className="text-zinc-500">Depth</span>
         <label className="flex items-center gap-1 text-zinc-500 cursor-pointer">
-          <span>{auto.mixed ? 'Auto (mixed)' : 'Auto'}</span>
+          <span>Auto</span>
+          {/* Some on Auto and some not: "Mixed", as a field whose items differ shows. */}
+          {auto.mixed && <span className="text-zinc-400">Mixed</span>}
           <Switch
             disabled={off}
+            aria-describedby={depthNote ? depthNoteId : undefined}
             // Some on Auto: switching it on puts every one on Auto.
             checked={auto.value && !auto.mixed}
             onCheckedChange={(checked) => depths.setAuto(ids, checked === true)}
@@ -683,6 +691,8 @@ function DepthFields({
       {!auto.value && !auto.mixed && (
         <NumericInput
           label="mm"
+          ariaLabel="Depth"
+          describedBy={depthNote ? depthNoteId : undefined}
           value={depth.value}
           mixed={depth.mixed}
           disabled={off}

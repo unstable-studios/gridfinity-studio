@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useId, useState } from 'react'
 import { NumericInput } from '@/components/ui/numeric-input'
 import type { LayoutEngine, LayoutShape } from '@/layout-engine'
 import { MIN_SHAPE_SIZE, maxCornerRadius, shapeSize } from '@/lib/shape-size'
@@ -27,6 +27,8 @@ export function ShapeSizeFields({
   disabled?: boolean
 }): React.JSX.Element | null {
   const [adjuster] = useState(() => sizeAdjuster(engine))
+  const sizeNoteId = useId()
+  const radiusNoteId = useId()
   // Which shapes are ellipses is decided for the selection: once one has been, typing W equal
   // to H does not swap W and H for a diameter mid-edit.
   const [ellipses, setEllipses] = useState<ReadonlySet<string>>(() => new Set())
@@ -43,12 +45,19 @@ export function ShapeSizeFields({
   const kinds = new Set(sizes.filter((size) => size !== null).map((size) => size.kind))
   // Polygons and paths in the selection: the fields are theirs too, so they can't be used.
   const sizeDisabled = disabled || sized.length < shapes.length
+  const showSizeNote = !disabled && sized.length < shapes.length
 
   const field = (
     label: string,
     name: string,
     key: SizeKey,
-    options: { min?: number; max?: number; disabled?: boolean; of?: LayoutShape[] } = {}
+    options: {
+      min?: number
+      max?: number
+      disabled?: boolean
+      of?: LayoutShape[]
+      describedBy?: string
+    } = {}
   ): React.JSX.Element => {
     const of = options.of ?? sized
     const value = shared(of.map((shape) => sizeValue(shape, key)))
@@ -56,6 +65,7 @@ export function ShapeSizeFields({
       <NumericInput
         label={label}
         ariaLabel={name}
+        describedBy={options.describedBy ?? (showSizeNote ? sizeNoteId : undefined)}
         value={value.value}
         mixed={value.mixed}
         disabled={options.disabled ?? sizeDisabled}
@@ -78,7 +88,7 @@ export function ShapeSizeFields({
     )
   }
 
-  const sizeNote = !disabled && sized.length < shapes.length && <FieldNote>{SIZE_NOTE}</FieldNote>
+  const sizeNote = showSizeNote && <FieldNote id={sizeNoteId}>{SIZE_NOTE}</FieldNote>
   if (kinds.size === 1 && kinds.has('circle')) {
     return (
       <div className="space-y-1">
@@ -90,6 +100,7 @@ export function ShapeSizeFields({
 
   const rects = sized.filter((shape) => shape.type === 'rect')
   const onlyRects = rects.length === sized.length
+  const showRadiusNote = !sizeDisabled && !onlyRects
   // One rectangle's R goes up to half its shorter side. For several, each is kept within its
   // own limit as it changes.
   const radiusMax =
@@ -103,8 +114,9 @@ export function ShapeSizeFields({
       </div>
       {rects.length > 0 && (
         <>
-          {!sizeDisabled && !onlyRects && <FieldNote>{CORNER_RADIUS_NOTE}</FieldNote>}
+          {showRadiusNote && <FieldNote id={radiusNoteId}>{CORNER_RADIUS_NOTE}</FieldNote>}
           {field('R', 'Corner radius', 'cornerRadius', {
+            describedBy: showRadiusNote ? radiusNoteId : undefined,
             min: 0,
             max: radiusMax,
             disabled: sizeDisabled || !onlyRects,
