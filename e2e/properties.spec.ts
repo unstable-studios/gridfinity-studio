@@ -167,6 +167,15 @@ test('the properties of the selection open beside the canvas, for one item or se
   await page.getByRole('button', { name: 'History', exact: true }).click()
   const history = page.getByRole('region', { name: 'History' })
   expect(await history.locator('ol button').count(), 'more steps than fit').toBeGreaterThan(8)
+  const listBox = (await history.locator('ol').boundingBox())!
+  const propsBox = (await page.getByRole('region', { name: 'Properties' }).boundingBox())!
+  expect(
+    listBox.x < propsBox.x + propsBox.width &&
+      propsBox.x < listBox.x + listBox.width &&
+      listBox.y < propsBox.y + propsBox.height &&
+      propsBox.y < listBox.y + listBox.height,
+    'the list reaches over the properties'
+  ).toBe(true)
   const newest = history.locator('ol button').first()
   await expect(newest).toHaveText('Rename 2 items')
   await newest.click()

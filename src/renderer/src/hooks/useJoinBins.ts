@@ -45,8 +45,8 @@ const focusIfLost: OnJoined = (binId) => focusBinRow(binId, { ifLost: true })
 export const JOIN_KEY = { key: 'j', label: 'J' }
 
 /**
- * Joining the selected bins, as the Arrange menu, the right-click menu, the sidebar and the
- * keyboard offer it. When the bins differ in a setting other than their size and height, it
+ * Joining the selected bins, as the Arrange menu, the right-click menu, the properties and
+ * the keyboard offer it. When the bins differ in a setting other than their size and height, it
  * asks first which to keep (`JoinBinsDialog`); when a bin that isn't selected is in the way,
  * it says so instead.
  */

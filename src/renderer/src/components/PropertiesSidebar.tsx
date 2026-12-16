@@ -690,7 +690,7 @@ function DepthFields({
       </div>
       {!auto.value && !auto.mixed && (
         <NumericInput
-          label="mm"
+          suffix="mm"
           ariaLabel="Depth"
           describedBy={depthNote ? depthNoteId : undefined}
           value={depth.value}

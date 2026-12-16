@@ -250,7 +250,8 @@ export function NumericInput({
       const direction = e.deltaY < 0 ? 1 : -1
       finishOthers()
       const from = mixed ? (mixedStepRef.current ?? value) : value
-      if (mixed) mixedStepRef.current = from + direction * s
+      // Not mixed any more: the next step starts from the shared value again.
+      mixedStepRef.current = mixed ? from + direction * s : null
       apply(from + direction * s)
       commitSoon()
     },
