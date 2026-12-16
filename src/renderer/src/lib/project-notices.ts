@@ -118,3 +118,44 @@ export function notifyPocketsRefused(bin: string, moved: boolean): void {
     id: 'pockets-refused'
   })
 }
+
+/** "Bin 3", "Bin 3 and Tray", "Bin 3, Tray and Bin 5". */
+function namesList(names: readonly string[]): string {
+  return new Intl.ListFormat('en', { style: 'long', type: 'conjunction' }).format(names)
+}
+
+/**
+ * Auto-arrange had no room for some bins on the print bed or in the drawer, and left them
+ * where they were. `names` are their names, undefined for a bin with none.
+ */
+export function notifyBinsLeftOut(
+  names: ReadonlyArray<string | undefined>,
+  into: 'bed' | 'drawer',
+  rotationAllowed: boolean
+): void {
+  const one = names.length === 1
+  const named = names.every((name) => name !== undefined)
+  const who = named ? namesList(names as string[]) : one ? 'A bin' : `${names.length} bins`
+  const place = into === 'bed' ? 'on the print bed' : 'in the drawer'
+  const them = one ? 'it' : 'them'
+  const advice =
+    into === 'drawer'
+      ? rotationAllowed
+        ? 'Make the drawer larger.'
+        : 'Make the drawer larger, or allow rotation.'
+      : rotationAllowed
+        ? `Select ${them} and arrange again to fill another bed.`
+        : `Allow rotation, or select ${them} and arrange again to fill another bed.`
+  toast.info(`${who} ${one ? 'doesn’t' : 'don’t'} fit ${place}`, {
+    description: `${one ? 'It’s' : 'They’re'} left where ${one ? 'it was' : 'they were'}. ${advice}`,
+    id: 'bins-left-out'
+  })
+}
+
+/** Auto-arrange found places, but the engine refused them: a bin was in the way. */
+export function notifyArrangeBlocked(): void {
+  toast.error('Couldn’t arrange the bins', {
+    description: 'Something is in the way. Move it, then try again.',
+    id: 'arrange-blocked'
+  })
+}
