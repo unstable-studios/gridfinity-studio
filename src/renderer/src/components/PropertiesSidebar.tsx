@@ -12,6 +12,8 @@ import { SidebarSection } from './Sidebar'
 import { SplitControls } from './SplitControls'
 import { ShapeSizeFields } from './ShapeSizeFields'
 import { ReferencePointPicker } from './ReferencePointPicker'
+import { PatternProperties } from './PatternFields'
+import { enginePatternWarnings } from '@/lib/pattern-edits'
 import { canPlaceCuts } from '@/lib/split-cuts'
 import { shapeTypeLabel } from '@/lib/shape-labels'
 import { storedName } from '@/lib/item-name'
@@ -46,6 +48,7 @@ import {
   isBinGroup
 } from '@/layout-engine'
 import type { BinMetadata, LayoutEngine, LayoutGroup, LayoutShape } from '@/layout-engine'
+import type { LayoutPattern } from '@/layout-engine/types'
 import { computeDefaultPocketDepth, DEFAULT_GRIDFINITY_CONFIG } from '../../../shared/types/project'
 
 type Bin = LayoutGroup & { metadata: BinMetadata }
@@ -102,7 +105,10 @@ export default function PropertiesSidebar(): React.JSX.Element | null {
     // Re-read the items on any change to them (tick).
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [engine, selectedIds, tick])
-  const open = mode === 'layout' && engine !== null && bins.length + shapes.length > 0
+  // A selected pattern is the selection's only item: it can't be selected with others.
+  const pattern = selectedIds.length === 1 ? engine?.getPattern(selectedIds[0]) : undefined
+  const open =
+    mode === 'layout' && engine !== null && (bins.length + shapes.length > 0 || !!pattern)
 
   const panelRef = useRef<HTMLElement>(null)
   const focusRef = useRef<{ inside: boolean; index: number; before: HTMLElement | null }>({
@@ -185,15 +191,47 @@ export default function PropertiesSidebar(): React.JSX.Element | null {
       // The right padding is 8px less than the left: `panel-scroll` keeps 8px for the scrollbar.
       className="absolute top-3 right-3 z-30 max-h-[calc(100%-5.5rem)] w-64 rounded-xl border border-zinc-300/60 bg-white/90 py-4 pl-4 pr-2 shadow-lg backdrop-blur-xl dark:border-zinc-700/60 dark:bg-zinc-900/90 panel-scroll"
     >
-      <Properties
-        // Fields keep what is being typed for the items it was typed for, never others.
-        key={selectedIds.join(' ')}
-        engine={engine}
-        selectedIds={selectedIds}
-        bins={bins}
-        shapes={shapes}
-      />
+      {pattern ? (
+        <PatternPanel key={pattern.id} engine={engine} pattern={pattern} />
+      ) : (
+        <Properties
+          // Fields keep what is being typed for the items it was typed for, never others.
+          key={selectedIds.join(' ')}
+          engine={engine}
+          selectedIds={selectedIds}
+          bins={bins}
+          shapes={shapes}
+        />
+      )}
     </section>
+  )
+}
+
+/** A selected pattern's settings, with the warnings about its copies. */
+function PatternPanel({
+  engine,
+  pattern
+}: {
+  engine: LayoutEngine
+  pattern: LayoutPattern
+}): React.JSX.Element {
+  return (
+    <div className="space-y-4">
+      <SidebarSection title="Pattern properties">
+        <PatternProperties
+          pattern={pattern}
+          engine={engine}
+          warnings={enginePatternWarnings(engine).get(pattern.id) ?? []}
+        />
+      </SidebarSection>
+      <Button
+        variant="outline"
+        className="w-full text-red-500 border-red-500/30 hover:bg-red-500/10"
+        onClick={() => removeItems(engine, [pattern.id])}
+      >
+        Delete selected
+      </Button>
+    </div>
   )
 }
 

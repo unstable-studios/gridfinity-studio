@@ -10,6 +10,8 @@ import EditContextMenu from './EditContextMenu'
 import { useRenaming } from '@/hooks/useEditCommands'
 import { storedName } from '@/lib/item-name'
 import { patternCounts, patternLabel, patternLevelsByRoot } from '@/lib/pattern-tree'
+import { enginePatternWarnings } from '@/lib/pattern-edits'
+import { patternWarningText } from '@/lib/pattern-warnings'
 import { shapeWallIssue, wallIssueText, type WallIssue } from '@/lib/wall-clearance'
 import { usePrintBed } from '@/hooks/usePrintBed'
 import { TOO_BIG_TEXT, binTooBig, tooBigBinIds } from '@/lib/print-bed'
@@ -90,6 +92,12 @@ function LayoutSidebar(): React.JSX.Element {
   const patternLevels = useMemo(
     () => patternLevelsByRoot({ shapes, groups, patterns }),
     [shapes, groups, patterns]
+  )
+  // Patterns whose copies reach outside their bin or overlap. A warning, never a block.
+  const patternIssues = useMemo(
+    () => (engine ? enginePatternWarnings(engine) : new Map<string, never>()),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [engine, shapes, groups, patterns]
   )
 
   // Shapes that come too close to their bin's wall. A warning, never a block.
@@ -287,6 +295,8 @@ function LayoutSidebar(): React.JSX.Element {
                   <Fragment key={shape.id}>
                     {levels.map((pattern, depth) => {
                       const patternSelected = selectedIds.includes(pattern.id)
+                      const issues = patternIssues.get(pattern.id)
+                      const issueText = issues?.map(patternWarningText).join(' ')
                       return (
                         <button
                           key={pattern.id}
@@ -299,6 +309,15 @@ function LayoutSidebar(): React.JSX.Element {
                         >
                           <span className="font-medium">{patternLabel(pattern)}</span>
                           <span className="ml-2 opacity-60">{patternCounts(pattern)}</span>
+                          {issueText && (
+                            <span
+                              className={`float-right pl-2 ${patternSelected ? 'text-white' : 'text-amber-700 dark:text-amber-400'}`}
+                              title={issueText}
+                            >
+                              <span aria-hidden="true">⚠</span>
+                              <span className="sr-only">, {issueText}</span>
+                            </span>
+                          )}
                         </button>
                       )
                     })}

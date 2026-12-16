@@ -17,6 +17,7 @@ import {
 import { removeItems } from '@/lib/remove-items'
 import { commandKey, menuIsOpen, reachesCanvas } from '@/lib/canvas-keys'
 import type { KeyPress } from '@/lib/canvas-keys'
+import { patternTarget } from '@/lib/pattern-settings'
 import { useAppMode } from './useAppMode'
 import { useProject } from './useProject'
 
@@ -44,6 +45,12 @@ export interface EditCommands {
   canSelectAll: boolean
   /** Exactly one bin or shape is selected. */
   canRename: boolean
+  /** One pocket or one pattern is selected, so it can be patterned (spec 015). */
+  canPattern: boolean
+  /** Why Pattern can't run, when it can't. */
+  patternReason: string | null
+  /** Open the Pattern dialog for the selection. */
+  pattern: () => void
   copy: () => void
   cut: () => void
   paste: () => void
@@ -58,6 +65,9 @@ export interface EditCommands {
   rename: () => void
   selectAll: () => void
 }
+
+/** The item the Pattern dialog is open for, if it is open. */
+export const usePatternDialog = create<{ sourceId: string | null }>(() => ({ sourceId: null }))
 
 /** The row in the sidebar lists whose name is being typed, if any. */
 export const useRenaming = create<{ id: string | null }>(() => ({ id: null }))
@@ -203,6 +213,17 @@ export function useEditCommands(): EditCommands {
     if (ids.length === 1) useRenaming.setState({ id: ids[0] })
   }, [engine])
 
+  const pattern = useCallback(() => {
+    if (!engine) return
+    const layout = {
+      shapes: engine.getAllShapes(),
+      groups: engine.getAllGroups(),
+      patterns: engine.getPatterns()
+    }
+    const target = patternTarget(layout, engine.getSelectedIds())
+    if (target.ok) usePatternDialog.setState({ sourceId: target.sourceId })
+  }, [engine])
+
   const selectAll = useCallback(() => {
     if (!engine) return
     // Shapes in a bin come along with it, so they are not selected a second time.
@@ -217,12 +238,27 @@ export function useEditCommands(): EditCommands {
   const canCopy = designing && selectedIds.length > 0
   const canPaste = designing && hasContent
   const canRename = designing && selectedIds.length === 1
+  const target = designing
+    ? patternTarget(
+        {
+          shapes: engine.getAllShapes(),
+          groups: engine.getAllGroups(),
+          patterns: engine.getPatterns()
+        },
+        selectedIds
+      )
+    : null
+  const canPattern = target?.ok === true
+  const patternReason = target && !target.ok ? target.reason : null
 
   return {
     canCopy,
     canPaste,
     canSelectAll,
     canRename,
+    canPattern,
+    patternReason,
+    pattern,
     copy,
     cut,
     paste,

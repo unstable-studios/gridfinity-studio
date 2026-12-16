@@ -1,0 +1,184 @@
+import { useState } from 'react'
+import { NumericInput } from '@/components/ui/numeric-input'
+import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
+import NameField from './NameField'
+import type { LayoutEngine } from '@/layout-engine'
+import type { LayoutPattern } from '@/layout-engine/types'
+import { patternLabel } from '@/lib/pattern-tree'
+import {
+  axesFromSettings,
+  minSpacing,
+  settingsFromAxes,
+  sourceExtent,
+  switchMeasure,
+  type AxisName,
+  type AxisSettings,
+  type PatternMeasure,
+  type PatternSettings
+} from '@/lib/pattern-settings'
+import { engineExpandOptions, enginePatternLayout, patternAdjuster } from '@/lib/pattern-edits'
+import { patternWarningText, type PatternWarning } from '@/lib/pattern-warnings'
+import type { Extent } from '../../../shared/patterns'
+
+const AXIS_LABEL: Record<AxisName, string> = { x: 'X', y: 'Y' }
+
+/** Count, spacing and measure for one axis of a pattern. */
+export function PatternAxisFields({
+  name,
+  axis,
+  length,
+  onChange,
+  onCommit
+}: {
+  name: AxisName
+  axis: AxisSettings
+  /** The source's length along the axis, so a switch of measure keeps the copies in place. */
+  length: number
+  onChange: (axis: AxisSettings) => void
+  /** An adjustment is finished: a value typed, or a scrub let go. */
+  onCommit?: () => void
+}): React.JSX.Element {
+  const label = AXIS_LABEL[name]
+  return (
+    <div role="group" aria-label={label} className="space-y-1">
+      <p className="text-zinc-500 font-medium">{label}</p>
+      <NumericInput
+        label="Count"
+        ariaLabel={`Count ${label}`}
+        value={axis.count}
+        step={1}
+        fineStep={1}
+        coarseStep={10}
+        precision={0}
+        min={1}
+        onChange={(count) => onChange({ ...axis, count })}
+        onCommit={onCommit}
+      />
+      <NumericInput
+        label="Spacing"
+        ariaLabel={`Spacing ${label}`}
+        value={axis.spacing}
+        suffix="mm"
+        step={1}
+        fineStep={0.1}
+        precision={1}
+        min={minSpacing(axis.measure)}
+        onChange={(spacing) => onChange({ ...axis, spacing })}
+        onCommit={onCommit}
+      />
+      <ToggleGroup
+        type="single"
+        aria-label={`Measure ${label}`}
+        value={axis.measure}
+        onValueChange={(value) => {
+          if (!value) return
+          onChange(switchMeasure(axis, value as PatternMeasure, length))
+          onCommit?.()
+        }}
+      >
+        <ToggleGroupItem value="center" className="px-2 py-0.5">
+          Center to center
+        </ToggleGroupItem>
+        <ToggleGroupItem value="gap" className="px-2 py-0.5">
+          Gap
+        </ToggleGroupItem>
+      </ToggleGroup>
+    </div>
+  )
+}
+
+/** Both axes of a pattern, X then Y. */
+export function PatternSettingsFields({
+  settings,
+  extent,
+  onChange,
+  onCommit
+}: {
+  settings: PatternSettings
+  /** The size of the source, the box around all its copies for a pattern. */
+  extent: Extent
+  onChange: (settings: PatternSettings) => void
+  onCommit?: () => void
+}): React.JSX.Element {
+  return (
+    <div className="space-y-3">
+      {(['x', 'y'] as const).map((name) => (
+        <PatternAxisFields
+          key={name}
+          name={name}
+          axis={settings[name]}
+          length={name === 'x' ? extent.width : extent.height}
+          onChange={(axis) => onChange({ ...settings, [name]: axis })}
+          onCommit={onCommit}
+        />
+      ))}
+    </div>
+  )
+}
+
+/** A hint or warning line, in the style of the other sidebar warnings. */
+export function PatternNote({ id, text }: { id?: string; text: string }): React.JSX.Element {
+  return (
+    <div
+      id={id}
+      className="flex items-start gap-1 text-amber-700 dark:text-amber-400 text-[10px] leading-tight"
+    >
+      <span aria-hidden="true">⚠</span>
+      <span>{text}</span>
+    </div>
+  )
+}
+
+/**
+ * The selected pattern's settings in the sidebar. Each change is one undo step, recorded when
+ * the adjustment ends. A change that would pass a limit is refused, with the limit shown.
+ * Key it by the pattern's id, so a refusal shown for one pattern is not shown for the next.
+ */
+export function PatternProperties({
+  pattern,
+  engine,
+  warnings
+}: {
+  pattern: LayoutPattern
+  engine: LayoutEngine
+  warnings: PatternWarning[]
+}): React.JSX.Element {
+  const [adjuster] = useState(() => patternAdjuster(engine))
+  const [problem, setProblem] = useState<string | null>(null)
+  const extent = sourceExtent(
+    pattern.sourceId,
+    enginePatternLayout(engine),
+    engineExpandOptions(engine)
+  )
+  const settings = settingsFromAxes(pattern.axes, extent)
+
+  return (
+    <div className="space-y-2 text-xs">
+      <label className="flex items-center gap-2">
+        <span className="text-zinc-500">Name</span>
+        <NameField
+          aria-label="Pattern name"
+          className="px-2 py-1 text-xs"
+          value={patternLabel(pattern)}
+          onRename={(name) => setProblem(adjuster.change(pattern.id, { name }))}
+        />
+      </label>
+      {settings ? (
+        <PatternSettingsFields
+          settings={settings}
+          extent={extent}
+          onChange={(next) =>
+            setProblem(adjuster.adjust(pattern.id, { axes: axesFromSettings(next) }))
+          }
+          onCommit={adjuster.commit}
+        />
+      ) : (
+        <p className="text-zinc-500">List spacing can’t be edited here yet.</p>
+      )}
+      <div role="status">{problem && <PatternNote text={problem} />}</div>
+      {warnings.map((warning) => (
+        <PatternNote key={warning} text={patternWarningText(warning)} />
+      ))}
+    </div>
+  )
+}
