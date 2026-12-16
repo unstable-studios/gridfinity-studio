@@ -3,6 +3,7 @@ import { Button } from '@unstable-studios/ui'
 import { Switch } from '@/components/ui/switch'
 import { GridPicker } from '@/components/ui/grid-picker'
 import { NumericInput } from '@/components/ui/numeric-input'
+import type { NumericChange } from '@/components/ui/numeric-input'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import ArrangeControls from './ArrangeControls'
 import NameField from './NameField'
@@ -46,6 +47,7 @@ import type { BinMetadata, LayoutEngine, LayoutGroup, LayoutShape } from '@/layo
 import { computeDefaultPocketDepth, DEFAULT_GRIDFINITY_CONFIG } from '../../../shared/types/project'
 
 type Bin = LayoutGroup & { metadata: BinMetadata }
+type UnitsKey = 'widthUnits' | 'depthUnits' | 'heightUnits'
 
 /** Depth threshold (mm) below the bin's max safe depth at which we warn. */
 const DEPTH_WARN_MARGIN = 2
@@ -359,22 +361,29 @@ function BinFields({
   const printBed = usePrintBed()
   const single = bins.length === 1 && !disabled ? bins[0] : null
 
-  // A typed number of units goes to every bin; a step adds to or takes from each the same.
-  // Each step is its own change, as a bin has no step-by-step resize.
-  const editUnits = (
-    key: 'widthUnits' | 'depthUnits' | 'heightUnits',
-    value: number,
-    how: 'typed' | 'stepped'
-  ): void => {
-    const first = bins[0].metadata[key]
+  // A typed number of units goes to every bin; a step adds to or takes from each the same,
+  // counted from where each was when the scrub or burst began, so a bin that can't grow
+  // doesn't make the others grow again on every step. Each step is its own change, as a bin
+  // has no step-by-step resize.
+  const unitsStart = useRef<{ key: UnitsKey; units: Map<string, number> } | null>(null)
+  const editUnits = (key: UnitsKey, value: number, how: NumericChange): void => {
+    if (unitsStart.current?.key !== key) {
+      unitsStart.current = { key, units: new Map(bins.map((bin) => [bin.id, bin.metadata[key]])) }
+    }
+    const starts = unitsStart.current.units
+    const first = starts.get(bins[0].id) ?? bins[0].metadata[key]
     engine.batch(() => {
       for (const bin of bins) {
-        const units = Math.max(1, Math.round(editedValue(how, value, bin.metadata[key], first)))
-        if (units !== bin.metadata[key]) updateBin(engine, bin.id, { [key]: units }, baseUnit)
+        const current = engine.getGroup(bin.id)
+        if (!current || !isBinGroup(current)) continue
+        const own = starts.get(bin.id) ?? current.metadata[key]
+        const units = Math.max(1, Math.round(editedValue(how, value, own, first)))
+        if (units !== current.metadata[key]) updateBin(engine, bin.id, { [key]: units }, baseUnit)
       }
     })
+    if (how === 'typed') unitsStart.current = null
   }
-  const unitsField = (label: string, key: 'widthUnits' | 'depthUnits' | 'heightUnits') => {
+  const unitsField = (label: string, key: UnitsKey): React.JSX.Element => {
     const units = shared(bins.map((bin) => bin.metadata[key]))
     return (
       <NumericInput
@@ -387,6 +396,9 @@ function BinFields({
         min={1}
         precision={0}
         onChange={(v, how) => editUnits(key, v, how)}
+        onCommit={() => {
+          unitsStart.current = null
+        }}
       />
     )
   }
@@ -560,7 +572,7 @@ function ShapeFields({
             min={limits?.min.x}
             max={limits?.max.x}
             onChange={(v, how) => positions.adjust(ids, 'x', v, how)}
-            onCommit={positions.commit}
+            onCommit={() => positions.commit('x')}
           />
           <NumericInput
             label="Y"
@@ -572,7 +584,7 @@ function ShapeFields({
             min={limits?.min.y}
             max={limits?.max.y}
             onChange={(v, how) => positions.adjust(ids, 'y', v, how)}
-            onCommit={positions.commit}
+            onCommit={() => positions.commit('y')}
           />
         </div>
       </div>

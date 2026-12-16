@@ -257,7 +257,8 @@ export function NumericInput({
         if (Number.isFinite(parsed)) {
           const next = roundTo(parsed + dir * s, precision)
           setEditText(next.toFixed(precision))
-          apply(next)
+          // A step from typed text is a value typed: every item takes it.
+          apply(next, 'typed')
           commitSoon()
         }
       }

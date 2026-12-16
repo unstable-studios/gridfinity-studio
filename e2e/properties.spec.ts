@@ -43,20 +43,42 @@ test('the properties of the selection open beside the canvas, for one item or se
     canvasBefore
   )
 
-  // Edit its height there.
+  // Edit its height there. Its H is the first H: a pocket's size has one too.
+  const binH = field('H').first()
   let saved = await app.save(file)
   const height = saved.layoutSnapshot.groups[0].metadata!.heightUnits!
-  await field('H').getByRole('button').click()
-  await field('H')
-    .locator('input')
-    .fill(String(height + 2))
-  await field('H').locator('input').press('Enter')
+  await binH.getByRole('button').click()
+  await binH.locator('input').fill(String(height + 2))
+  await binH.locator('input').press('Enter')
+  await expect(binH.getByRole('button'), 'Enter leaves the keyboard on the field').toBeFocused()
   saved = await app.save(file)
   expect(saved.layoutSnapshot.groups[0].metadata?.heightUnits, 'typed height').toBe(height + 2)
 
-  // ── A second bin, a loose rectangle to find the canvas by, and a pocket in Bin 1. ──
+  // ── Two bins of different heights: a step moves each by one, as one undo step. ──
   await page.getByRole('button', { name: '1×1', exact: true }).first().click()
   await app.expectBinCount(2)
+  await row('Bin 1').click()
+  await row('Bin 2').click({ modifiers: [toggle] })
+  await expect(properties.getByText('2 bins selected')).toBeVisible()
+  await expect(binH.getByRole('button')).toHaveText('Mixed')
+  await binH.getByRole('button').hover()
+  await page.mouse.wheel(0, -100)
+  await expect(binH.getByRole('button')).toHaveText('Mixed')
+  saved = await app.save(file)
+  expect(binNamed(saved, 'Bin 1').metadata?.heightUnits, 'Bin 1 one higher').toBe(height + 3)
+  expect(binNamed(saved, 'Bin 2').metadata?.heightUnits, 'Bin 2 one higher').toBe(height + 1)
+
+  // Undo from the keyboard, in the properties: both go back, the properties close, and the
+  // keyboard goes back to the row it was on before.
+  await binH.getByRole('button').focus()
+  await page.keyboard.press(`${toggle}+z`)
+  await expect(properties).toHaveCount(0)
+  saved = await app.save(file)
+  expect(binNamed(saved, 'Bin 1').metadata?.heightUnits, 'undo, Bin 1').toBe(height + 2)
+  expect(binNamed(saved, 'Bin 2').metadata?.heightUnits, 'undo, Bin 2').toBe(height)
+  await expect(row('Bin 2'), 'focus goes back to the row').toBeFocused()
+
+  // ── A loose rectangle to find the canvas by, and a pocket in Bin 1. ──
   const looseFrom = { x: 820, y: 180 }
   const looseTo = { x: 880, y: 230 }
   await app.selectTool('Rectangle')
@@ -96,7 +118,7 @@ test('the properties of the selection open beside the canvas, for one item or se
   await expect(properties.getByText(BINS_ONLY)).toBeVisible()
   await expect(properties.getByText(SHAPES_ONLY)).toBeVisible()
   await expect(binFields.getByRole('switch'), 'the lip is a bin field').toBeDisabled()
-  await expect(field('H').getByRole('button'), 'height is a bin field').toBeDisabled()
+  await expect(binH.getByRole('button'), 'height is a bin field').toBeDisabled()
   await expect(field('X').getByRole('button'), 'X is a shape field').toBeDisabled()
   await expect(shapeFields.getByRole('switch', { name: 'Auto' })).toBeDisabled()
 

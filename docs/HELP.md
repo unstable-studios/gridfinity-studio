@@ -27,7 +27,7 @@ Choose **Rectangle**, **Ellipse** or **Polygon** and draw inside a bin. Each poc
 
 Select a pocket to set its depth, size and position in its properties. A pocket drawn too close to the wall or the stacking lip is marked with a warning.
 
-- **W** and **H** are a rectangle's or an ellipse's width and height in mm, and **Ø** a circle's diameter. They are the pocket's own size, before it is turned: a pocket turned 90° keeps its W and H. A resize keeps the pocket's center in place, so with a corner or side picked as the reference point, its X and Y change with the size.
+- **W** and **H** are a rectangle's or an ellipse's width and height in mm, and **Ø** a circle's diameter. With a circle selected together with other shapes, its W and H are its diameter, and changing one makes it an ellipse. They are the pocket's own size, before it is turned: a pocket turned 90° keeps its W and H. A resize keeps the pocket's center in place, so with a corner or side picked as the reference point, its X and Y change with the size.
 - **R** rounds a rectangle's corners, from 0 to half its shorter side. Preview and the exported file are rounded the same way.
 - Polygons and paths have no size fields; resize them with the handles on the canvas.
 - **X** and **Y** are in mm from the lower left, Y up: from the canvas origin, or with **Relative to** set to **Bin**, from the bin's lower-left corner.
@@ -38,7 +38,7 @@ Select a pocket to set its depth, size and position in its properties. A pocket 
 - Click to select, and drag to move. Where shapes overlap, a click selects the smallest one under the pointer.
 - **Shift+click** adds to the selection.
 - The properties of what is selected open at the right of the canvas, and close when nothing is selected. They float over the canvas, which stays where it is.
-- With several items selected, a field they all have shows their value, or **Mixed** when they differ. Type a value and every one of them takes it; scrub or scroll a field and each moves by the same step. One **Edit > Undo** takes back the change to all of them.
+- With several items selected, a field they all have shows their value, or **Mixed** when they differ. Type a value and every one of them takes it; scrub or scroll a field and each moves by the same step. **Edit > Undo** takes back a change to all of them in one step.
 - Fields only some of the selected items have are shown grayed out, with a note saying which items have them: a bin and a pocket share only their name, and only pockets in a bin have a depth. Select only those items to change them.
 - When you drop pockets, each one goes to the bin its center is in.
 - When you resize a bin, pockets whose center is inside it join it, and its pockets whose center is now outside it leave it, for the bin their center is in if there is one. If a size set in the properties or the right-click menu doesn't fit where the bin is, the bin moves with its pockets and takes in the pockets at its new spot.

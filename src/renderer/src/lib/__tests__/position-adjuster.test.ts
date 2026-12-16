@@ -60,7 +60,7 @@ describe('positionAdjuster', () => {
     const { engine, steps } = fakeEngine([loose('a', 10, 0), loose('b', 50, 30)])
     const adjuster = positionAdjuster(engine, view)
     adjuster.adjust(['a', 'b'], 'x', 25, 'typed')
-    adjuster.commit()
+    adjuster.commit('x')
     expect(shownPosition(engine, engine.getShape('a')!, view()).x).toBe(25)
     expect(shownPosition(engine, engine.getShape('b')!, view()).x).toBe(25)
     expect(shownPosition(engine, engine.getShape('b')!, view()).y, 'Y untouched').toBe(-30)
@@ -72,7 +72,7 @@ describe('positionAdjuster', () => {
     const adjuster = positionAdjuster(engine, view)
     // Y is shown upward: a step from the first shape's 0 to 3 moves both 3 mm up.
     for (const y of [1, 2, 3]) adjuster.adjust(['a', 'b'], 'y', y, 'stepped')
-    adjuster.commit()
+    adjuster.commit('y')
     expect(engine.getShape('a')).toMatchObject({ x: 10, y: -3 })
     expect(engine.getShape('b')).toMatchObject({ x: 50, y: 27 })
   })
@@ -89,8 +89,21 @@ describe('positionAdjuster', () => {
     adjuster.adjust(['a'], 'x', 12)
     adjuster.adjust(['a'], 'x', 14)
     expect(moves, 'nothing is recorded mid-adjustment').toEqual([])
-    adjuster.commit()
+    adjuster.commit('x')
     expect(moves).toEqual([{ id: 'a', dx: 4, dy: 0 }])
+  })
+
+  it('keeps Y open when X ends late, so Y is one undo step', () => {
+    const { engine, steps } = fakeEngine([loose('a', 10, 0)])
+    const adjuster = positionAdjuster(engine, view)
+    adjuster.adjust(['a'], 'x', 12)
+    // Y starts before X's end comes: X is recorded then.
+    adjuster.adjust(['a'], 'y', 1)
+    adjuster.commit('x')
+    adjuster.adjust(['a'], 'y', 2)
+    adjuster.commit('y')
+    expect(steps, 'one step for X, one for the whole of Y').toEqual([['a'], ['a']])
+    expect(engine.getShape('a')).toMatchObject({ x: 12, y: -2 })
   })
 
   it('records nothing for an adjustment that ends where it began', () => {
@@ -98,7 +111,7 @@ describe('positionAdjuster', () => {
     const adjuster = positionAdjuster(engine, view)
     adjuster.adjust(['a'], 'x', 12)
     adjuster.adjust(['a'], 'x', 10)
-    adjuster.commit()
+    adjuster.commit('x')
     expect(steps).toEqual([])
   })
 })
