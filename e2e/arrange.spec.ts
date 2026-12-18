@@ -448,7 +448,7 @@ test('arrange a bin’s pockets in rows, putting one with no room beside the bin
   await page.getByRole('button', { name: 'History', exact: true }).click()
   await expect(
     page.getByRole('region', { name: 'History' }).locator('ol button').first()
-  ).toHaveText('Arrange 3 pockets')
+  ).toHaveText('Arrange 4 pockets')
   await page.getByRole('button', { name: 'Close history' }).click()
   saved = await app.save(file)
   // It is taken out of the bin and put loose beside it, clear of the bin.

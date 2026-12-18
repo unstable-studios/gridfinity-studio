@@ -190,6 +190,32 @@ describe('arrangeBinPockets', () => {
     expect(minX).toBeGreaterThanOrEqual(42)
   })
 
+  it('puts a pocket with no room past the copies of a pattern in its path', () => {
+    engine.createGroup(bin('b', 1, 1))
+    add(rect('a', 21, 165, 30, 15), 'b')
+    add(rect('b2', 21, 180, 30, 15), 'b')
+    add(rect('c', 21, 190, 30, 15), 'b')
+    // A loose shape at 50..70 with copies at 80..100 and 110..130: too close for c between.
+    engine.addShape(rect('loose', 60, 168, 20, 20))
+    expect(
+      engine.addPattern({
+        id: 'p',
+        sourceId: 'loose',
+        groupId: null,
+        axes: [
+          {
+            direction: { x: 1, y: 0 },
+            count: 3,
+            spacing: { mode: 'pitch', value: 30, measure: 'center' }
+          }
+        ]
+      })
+    ).toBe(true)
+    arrangeBinPockets(engine, 'b', false, 0.25)
+    expect(engine.getShape('c')!.groupId).toBeNull()
+    expect(box('c')[0], 'past the last copy').toBeGreaterThan(130)
+  })
+
   it('turns a long pocket to fit only when rotation is allowed', () => {
     engine.createGroup(bin('b', 1, 2))
     add(rect('long', 21, 160, 60, 10), 'b')

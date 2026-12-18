@@ -8,7 +8,10 @@ import type { LayoutEngine } from '@/layout-engine/interface'
 import type { ShapeAABB } from '@/layout-engine/containment'
 import { arrangeTarget, largestClearance } from '@/layout-engine/arrange-target'
 import { quarterTurnRotation } from '@/layout-engine/quarter-turn'
-import type { LayoutShape } from '@/layout-engine/types'
+import type { LayoutGroup, LayoutShape } from '@/layout-engine/types'
+import { boundsOf } from '@/layout-engine/arrange'
+import { expandPattern, outermostPatterns, patternRoot } from '../../../shared/patterns'
+import { engineExpandOptions, enginePatternLayout } from './pattern-edits'
 import { storedName } from './item-name'
 import { withStepName } from './step-name'
 import { packRows } from './pack'
@@ -103,6 +106,59 @@ export function movesBeside(
   return moves
 }
 
+function groupBox(group: LayoutGroup): ShapeAABB {
+  return { minX: group.x, maxX: group.x + group.width, minY: group.y - group.height, maxY: group.y }
+}
+
+/**
+ * What the pockets with no room must stay clear of beside the bin `bin`, and how much room
+ * each takes: other bins, loose shapes and every pattern copy are in the way, except the
+ * bin's own pockets and their patterns. A left-out pocket with a pattern takes the box
+ * around all its copies, which move with it.
+ */
+function besideBinLayout(
+  engine: LayoutEngine,
+  bin: LayoutGroup,
+  left: readonly string[]
+): { footprints: Array<{ id: string } & ShapeAABB>; obstacles: ShapeAABB[] } {
+  const ownPockets = new Set(bin.childIds)
+  const obstacles: ShapeAABB[] = [
+    ...engine
+      .getAllGroups()
+      .filter((g) => g.id !== bin.id)
+      .map(groupBox),
+    ...engine.getAllShapes().flatMap((shape) => {
+      const bounds = shape.groupId === null ? engine.getShapeBounds(shape.id) : undefined
+      return bounds ? [bounds] : []
+    })
+  ]
+  const copiesOf = new Map<string, ShapeAABB[]>()
+  const layout = enginePatternLayout(engine)
+  const options = engineExpandOptions(engine)
+  for (const pattern of outermostPatterns(layout)) {
+    const root = patternRoot(pattern, layout)
+    if (!root) continue
+    const rootGroup = root.kind === 'bin' ? engine.getGroup(root.id) : undefined
+    const box = rootGroup ? groupBox(rootGroup) : engine.getShapeBounds(root.id)
+    if (!box) continue
+    const copies = expandPattern(pattern, layout, options).map(({ dx, dy }) => ({
+      minX: box.minX + dx,
+      maxX: box.maxX + dx,
+      minY: box.minY + dy,
+      maxY: box.maxY + dy
+    }))
+    if (root.kind === 'shape' && ownPockets.has(root.id)) copiesOf.set(root.id, copies)
+    else obstacles.push(...copies)
+  }
+  const footprints = left.flatMap((id) => {
+    const bounds = engine.getShapeBounds(id)
+    if (!bounds) return []
+    const copies = copiesOf.get(id)
+    return [{ id, ...(copies && copies.length > 0 ? boundsOf([bounds, ...copies]) : bounds) }]
+  })
+  return { footprints, obstacles }
+}
+
 /**
  * A pocket turned a quarter turn: a rectangle or an ellipse swaps its sides, as pockets do
  * when their bin turns (`quarterTurnShape`), and any other shape takes 90° more.
@@ -134,7 +190,8 @@ export function arrangeBinPockets(
     !allowRotation &&
     plan.left.length > 0 &&
     planPocketRows(target.boxes, target.frame, gap, true).left.length < plan.left.length
-  const count = plan.placements.length
+  // Pockets put beside the bin count too: they move as much as the others.
+  const count = plan.placements.length + plan.left.length
   withStepName(`Arrange ${count === 1 ? '1 pocket' : `${count} pockets`}`, () =>
     engine.batch(() => {
       for (const { id, turned } of plan.placements) {
@@ -148,23 +205,10 @@ export function arrangeBinPockets(
       })
       // Pockets with no room go beside the bin, loose: moved out of it, they leave it.
       const bin = engine.getGroup(binId)
-      const leftBoxes = plan.left.flatMap((id) => {
-        const bounds = engine.getShapeBounds(id)
-        return bounds ? [{ id, ...bounds }] : []
-      })
-      if (bin && leftBoxes.length > 0) {
-        const obstacles = [
-          ...engine
-            .getAllGroups()
-            .filter((g) => g.id !== binId)
-            .map((g) => ({ minX: g.x, maxX: g.x + g.width, minY: g.y - g.height, maxY: g.y })),
-          ...engine.getAllShapes().flatMap((shape) => {
-            const bounds = shape.groupId === null ? engine.getShapeBounds(shape.id) : undefined
-            return bounds ? [bounds] : []
-          })
-        ]
-        const box = { minX: bin.x, maxX: bin.x + bin.width, minY: bin.y - bin.height, maxY: bin.y }
-        moves.push(...movesBeside(box, leftBoxes, obstacles, gap))
+      if (bin && plan.left.length > 0) {
+        const { footprints, obstacles } = besideBinLayout(engine, bin, plan.left)
+        const binBox = groupBox(bin)
+        moves.push(...movesBeside(binBox, footprints, obstacles, gap))
       }
       if (moves.length > 0) engine.translateShapes(moves)
     })
