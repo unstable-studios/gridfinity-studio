@@ -216,7 +216,7 @@ export function notifyPocketsLeftOut(
     ? 'Allow rotation, or make the bin larger or the pockets smaller.'
     : 'Make the bin larger or the pockets smaller.'
   toast.info(`${who} ${one ? 'doesn’t' : 'don’t'} fit in the rows`, {
-    description: `${one ? 'It’s' : 'They’re'} left where ${one ? 'it was' : 'they were'} and may overlap the others. ${advice}`,
+    description: `${one ? 'It’s' : 'They’re'} out of the bin, beside it. ${advice}`,
     id: 'pockets-left-out'
   })
 }

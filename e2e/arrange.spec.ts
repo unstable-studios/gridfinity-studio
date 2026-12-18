@@ -379,7 +379,7 @@ test('distribute and center the pockets of a selected bin', async () => {
   expect(app.errors).toEqual([])
 })
 
-test('arrange a bin’s pockets in rows, leaving one with no room where it is', async () => {
+test('arrange a bin’s pockets in rows, putting one with no room beside the bin', async () => {
   app = await StudioApp.launch()
   const { page } = app
   const file = join(app.dir, 'pocket-rows.gfstudio')
@@ -451,8 +451,12 @@ test('arrange a bin’s pockets in rows, leaving one with no room where it is', 
   ).toHaveText('Arrange 3 pockets')
   await page.getByRole('button', { name: 'Close history' }).click()
   saved = await app.save(file)
-  const still = pocketsOf(saved).find((s) => s.id === big.id)!
-  expect([still.x, still.y, still.width], 'left where it was').toEqual([big.x, big.y, big.width])
+  // It is taken out of the bin and put loose beside it, clear of the bin.
+  const outside = saved.layoutSnapshot.shapes.find((s) => s.id === big.id)!
+  expect(outside.groupId, 'out of the bin').toBeNull()
+  expect(outside.width, 'the same size').toBe(big.width)
+  expect(outside.x, 'right of the bin').toBeGreaterThan(bin.x + bin.width)
+  expect(saved.layoutSnapshot.groups[0].childIds).not.toContain(big.id)
 
   expect(app.errors).toEqual([])
 })

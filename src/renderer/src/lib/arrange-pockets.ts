@@ -1,8 +1,8 @@
 /**
  * Arranging a bin's pockets (#600): into rows with equal gaps, inside the margin that keeps
  * the bin's wall and stacking lip whole (#620, `arrangeTarget`'s frame). With rotation
- * allowed, a pocket may turn a quarter turn to fit. Pockets that don't fit are left where
- * they are. One undo step.
+ * allowed, a pocket may turn a quarter turn to fit. Pockets that don't fit are taken out of
+ * the bin and put loose beside it, clear of everything else (#678). One undo step.
  */
 import type { LayoutEngine } from '@/layout-engine/interface'
 import type { ShapeAABB } from '@/layout-engine/containment'
@@ -24,7 +24,7 @@ export interface PocketPlacement {
 
 export interface PocketPlan {
   placements: PocketPlacement[]
-  /** Pockets with no room, left where they are. */
+  /** Pockets with no room, to be put beside the bin. */
   left: string[]
 }
 
@@ -64,6 +64,45 @@ export function planPocketRows(
   }
 }
 
+function overlaps(a: ShapeAABB, b: ShapeAABB): boolean {
+  return a.minX < b.maxX && b.minX < a.maxX && a.minY < b.maxY && b.minY < a.maxY
+}
+
+/**
+ * Where the pockets with no room go, as moves: in a line to the right of the bin, level with
+ * its top, each `gap` clear of the bin, of `obstacles` (other bins and loose shapes) and of
+ * the one before it. A box that would overlap something moves right past it. All boxes y down.
+ */
+export function movesBeside(
+  bin: ShapeAABB,
+  boxes: ReadonlyArray<{ id: string } & ShapeAABB>,
+  obstacles: readonly ShapeAABB[],
+  gap: number
+): Array<{ id: string; dx: number; dy: number }> {
+  const taken: ShapeAABB[] = [bin, ...obstacles]
+  const moves: Array<{ id: string; dx: number; dy: number }> = []
+  let x = bin.maxX + gap
+  for (const box of boxes) {
+    const width = box.maxX - box.minX
+    const height = box.maxY - box.minY
+    const at = (left: number): ShapeAABB => ({
+      minX: left - gap,
+      maxX: left + width + gap,
+      minY: bin.minY - gap,
+      maxY: bin.minY + height + gap
+    })
+    // Ends: x only grows, and past every obstacle nothing is in the way.
+    for (let hit = taken.filter((t) => overlaps(at(x), t)); hit.length > 0; ) {
+      x = Math.max(...hit.map((t) => t.maxX)) + gap
+      hit = taken.filter((t) => overlaps(at(x), t))
+    }
+    moves.push({ id: box.id, dx: x - box.minX, dy: bin.minY - box.minY })
+    taken.push({ minX: x, maxX: x + width, minY: bin.minY, maxY: bin.minY + height })
+    x += width + gap
+  }
+  return moves
+}
+
 /**
  * A pocket turned a quarter turn: a rectangle or an ellipse swaps its sides, as pockets do
  * when their bin turns (`quarterTurnShape`), and any other shape takes 90° more.
@@ -76,9 +115,9 @@ function turnedPatch(shape: LayoutShape): Partial<LayoutShape> {
 
 /**
  * Arrange the pockets of the bin `binId` into rows, as one change named for it ("Arrange 3 pockets").
- * Returns the stored names of the pockets with no room, which are left where they were
- * (undefined for one with no name), and whether allowing rotation would leave out fewer; or
- * null when the bin has no pockets. `tolerance` is the project's.
+ * Returns the stored names of the pockets with no room, which are taken out of the bin and
+ * put loose beside it (undefined for one with no name), and whether allowing rotation would
+ * leave out fewer; or null when the bin has no pockets. `tolerance` is the project's.
  */
 export function arrangeBinPockets(
   engine: LayoutEngine,
@@ -107,6 +146,26 @@ export function arrangeBinPockets(
         const bounds = engine.getShapeBounds(id)
         return bounds ? [{ id, dx: minX - bounds.minX, dy: maxY - bounds.maxY }] : []
       })
+      // Pockets with no room go beside the bin, loose: moved out of it, they leave it.
+      const bin = engine.getGroup(binId)
+      const leftBoxes = plan.left.flatMap((id) => {
+        const bounds = engine.getShapeBounds(id)
+        return bounds ? [{ id, ...bounds }] : []
+      })
+      if (bin && leftBoxes.length > 0) {
+        const obstacles = [
+          ...engine
+            .getAllGroups()
+            .filter((g) => g.id !== binId)
+            .map((g) => ({ minX: g.x, maxX: g.x + g.width, minY: g.y - g.height, maxY: g.y })),
+          ...engine.getAllShapes().flatMap((shape) => {
+            const bounds = shape.groupId === null ? engine.getShapeBounds(shape.id) : undefined
+            return bounds ? [bounds] : []
+          })
+        ]
+        const box = { minX: bin.x, maxX: bin.x + bin.width, minY: bin.y - bin.height, maxY: bin.y }
+        moves.push(...movesBeside(box, leftBoxes, obstacles, gap))
+      }
       if (moves.length > 0) engine.translateShapes(moves)
     })
   )
