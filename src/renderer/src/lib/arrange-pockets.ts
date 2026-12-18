@@ -1,14 +1,17 @@
 /**
  * Arranging a bin's pockets (#600): into rows with equal gaps, inside the margin that keeps
  * the bin's wall and stacking lip whole (#620, `arrangeTarget`'s frame). With rotation
- * allowed, a pocket may turn a quarter turn to fit. Pockets that don't fit are left where
- * they are. One undo step.
+ * allowed, a pocket may turn a quarter turn to fit. Pockets that don't fit are taken out of
+ * the bin and put loose beside it, clear of everything else (#678). One undo step.
  */
 import type { LayoutEngine } from '@/layout-engine/interface'
 import type { ShapeAABB } from '@/layout-engine/containment'
 import { arrangeTarget, largestClearance } from '@/layout-engine/arrange-target'
 import { quarterTurnRotation } from '@/layout-engine/quarter-turn'
-import type { LayoutShape } from '@/layout-engine/types'
+import type { LayoutGroup, LayoutShape } from '@/layout-engine/types'
+import { boundsOf } from '@/layout-engine/arrange'
+import { expandPattern, outermostPatterns, patternRoot } from '../../../shared/patterns'
+import { engineExpandOptions, enginePatternLayout } from './pattern-edits'
 import { storedName } from './item-name'
 import { withStepName } from './step-name'
 import { packRows } from './pack'
@@ -24,7 +27,7 @@ export interface PocketPlacement {
 
 export interface PocketPlan {
   placements: PocketPlacement[]
-  /** Pockets with no room, left where they are. */
+  /** Pockets with no room, to be put beside the bin. */
   left: string[]
 }
 
@@ -64,6 +67,98 @@ export function planPocketRows(
   }
 }
 
+function overlaps(a: ShapeAABB, b: ShapeAABB): boolean {
+  return a.minX < b.maxX && b.minX < a.maxX && a.minY < b.maxY && b.minY < a.maxY
+}
+
+/**
+ * Where the pockets with no room go, as moves: in a line to the right of the bin, level with
+ * its top, each `gap` clear of the bin, of `obstacles` (other bins and loose shapes) and of
+ * the one before it. A box that would overlap something moves right past it. All boxes y down.
+ */
+export function movesBeside(
+  bin: ShapeAABB,
+  boxes: ReadonlyArray<{ id: string } & ShapeAABB>,
+  obstacles: readonly ShapeAABB[],
+  gap: number
+): Array<{ id: string; dx: number; dy: number }> {
+  const taken: ShapeAABB[] = [bin, ...obstacles]
+  const moves: Array<{ id: string; dx: number; dy: number }> = []
+  let x = bin.maxX + gap
+  for (const box of boxes) {
+    const width = box.maxX - box.minX
+    const height = box.maxY - box.minY
+    const at = (left: number): ShapeAABB => ({
+      minX: left - gap,
+      maxX: left + width + gap,
+      minY: bin.minY - gap,
+      maxY: bin.minY + height + gap
+    })
+    // Ends: x only grows, and past every obstacle nothing is in the way.
+    for (let hit = taken.filter((t) => overlaps(at(x), t)); hit.length > 0; ) {
+      x = Math.max(...hit.map((t) => t.maxX)) + gap
+      hit = taken.filter((t) => overlaps(at(x), t))
+    }
+    moves.push({ id: box.id, dx: x - box.minX, dy: bin.minY - box.minY })
+    taken.push({ minX: x, maxX: x + width, minY: bin.minY, maxY: bin.minY + height })
+    x += width + gap
+  }
+  return moves
+}
+
+function groupBox(group: LayoutGroup): ShapeAABB {
+  return { minX: group.x, maxX: group.x + group.width, minY: group.y - group.height, maxY: group.y }
+}
+
+/**
+ * What the pockets with no room must stay clear of beside the bin `bin`, and how much room
+ * each takes: other bins, loose shapes and every pattern copy are in the way, except the
+ * bin's own pockets and their patterns. A left-out pocket with a pattern takes the box
+ * around all its copies, which move with it.
+ */
+function besideBinLayout(
+  engine: LayoutEngine,
+  bin: LayoutGroup,
+  left: readonly string[]
+): { footprints: Array<{ id: string } & ShapeAABB>; obstacles: ShapeAABB[] } {
+  const ownPockets = new Set(bin.childIds)
+  const obstacles: ShapeAABB[] = [
+    ...engine
+      .getAllGroups()
+      .filter((g) => g.id !== bin.id)
+      .map(groupBox),
+    ...engine.getAllShapes().flatMap((shape) => {
+      const bounds = shape.groupId === null ? engine.getShapeBounds(shape.id) : undefined
+      return bounds ? [bounds] : []
+    })
+  ]
+  const copiesOf = new Map<string, ShapeAABB[]>()
+  const layout = enginePatternLayout(engine)
+  const options = engineExpandOptions(engine)
+  for (const pattern of outermostPatterns(layout)) {
+    const root = patternRoot(pattern, layout)
+    if (!root) continue
+    const rootGroup = root.kind === 'bin' ? engine.getGroup(root.id) : undefined
+    const box = rootGroup ? groupBox(rootGroup) : engine.getShapeBounds(root.id)
+    if (!box) continue
+    const copies = expandPattern(pattern, layout, options).map(({ dx, dy }) => ({
+      minX: box.minX + dx,
+      maxX: box.maxX + dx,
+      minY: box.minY + dy,
+      maxY: box.maxY + dy
+    }))
+    if (root.kind === 'shape' && ownPockets.has(root.id)) copiesOf.set(root.id, copies)
+    else obstacles.push(...copies)
+  }
+  const footprints = left.flatMap((id) => {
+    const bounds = engine.getShapeBounds(id)
+    if (!bounds) return []
+    const copies = copiesOf.get(id)
+    return [{ id, ...(copies && copies.length > 0 ? boundsOf([bounds, ...copies]) : bounds) }]
+  })
+  return { footprints, obstacles }
+}
+
 /**
  * A pocket turned a quarter turn: a rectangle or an ellipse swaps its sides, as pockets do
  * when their bin turns (`quarterTurnShape`), and any other shape takes 90° more.
@@ -76,9 +171,9 @@ function turnedPatch(shape: LayoutShape): Partial<LayoutShape> {
 
 /**
  * Arrange the pockets of the bin `binId` into rows, as one change named for it ("Arrange 3 pockets").
- * Returns the stored names of the pockets with no room, which are left where they were
- * (undefined for one with no name), and whether allowing rotation would leave out fewer; or
- * null when the bin has no pockets. `tolerance` is the project's.
+ * Returns the stored names of the pockets with no room, which are taken out of the bin and
+ * put loose beside it (undefined for one with no name), and whether allowing rotation would
+ * leave out fewer; or null when the bin has no pockets. `tolerance` is the project's.
  */
 export function arrangeBinPockets(
   engine: LayoutEngine,
@@ -95,7 +190,8 @@ export function arrangeBinPockets(
     !allowRotation &&
     plan.left.length > 0 &&
     planPocketRows(target.boxes, target.frame, gap, true).left.length < plan.left.length
-  const count = plan.placements.length
+  // Pockets put beside the bin count too: they move as much as the others.
+  const count = plan.placements.length + plan.left.length
   withStepName(`Arrange ${count === 1 ? '1 pocket' : `${count} pockets`}`, () =>
     engine.batch(() => {
       for (const { id, turned } of plan.placements) {
@@ -107,6 +203,13 @@ export function arrangeBinPockets(
         const bounds = engine.getShapeBounds(id)
         return bounds ? [{ id, dx: minX - bounds.minX, dy: maxY - bounds.maxY }] : []
       })
+      // Pockets with no room go beside the bin, loose: moved out of it, they leave it.
+      const bin = engine.getGroup(binId)
+      if (bin && plan.left.length > 0) {
+        const { footprints, obstacles } = besideBinLayout(engine, bin, plan.left)
+        const binBox = groupBox(bin)
+        moves.push(...movesBeside(binBox, footprints, obstacles, gap))
+      }
       if (moves.length > 0) engine.translateShapes(moves)
     })
   )
