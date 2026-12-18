@@ -224,8 +224,15 @@ describe('splitBin', () => {
     // Bin 1's unlettered pieces were deleted; one of its lettered pieces is split again.
     const sibling = 'Bin 1b (2 of 2)'
     const names = pieceNames('Bin 1b (1 of 2)', 2, new Set([sibling]))
-    expect(names).not.toContain(sibling)
+    expect(names).toEqual(['Bin 1c (1 of 2)', 'Bin 1c (2 of 2)'])
     expect(nextBinName(names)).toBe('Bin 2')
+    // The next free letter after its own, even with no other pieces of Bin 1 left.
+    expect(pieceNames('Bin 1b (1 of 2)', 2, new Set())[0]).toBe('Bin 1c (1 of 2)')
+    expect(pieceNames('Bin 1b (1 of 2)', 2, new Set(['Bin 1c (2 of 2)']))[0]).toBe(
+      'Bin 1d (1 of 2)'
+    )
+    // A bin named by hand keeps its letter.
+    expect(pieceNames('Drawer 2b (1 of 2)', 2, new Set())[0]).toBe('Drawer 2b (1 of 2)')
   })
 
   it('splits a hollow bin into hollow pieces', () => {
