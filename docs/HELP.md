@@ -33,6 +33,22 @@ Select a pocket to set its depth, size and position in its properties. A pocket 
 - **X** and **Y** are in mm from the lower left, Y up: from the canvas origin, or with **Relative to** set to **Bin**, from the bin's lower-left corner.
 - The grid of nine points beside X and Y picks which point of the pocket they are: a corner, the middle of a side, or the center. For a turned pocket it is a point of the box around it. Type an X or Y and that point moves there. The choice applies to every pocket until you change it.
 
+## Pocket library
+
+**Pocket library**, in the sidebar, has pockets for common items: AAA, AA, C, D, 18650 and CR2032 batteries, 1/4 in hex bits, SD and microSD cards and USB-A plugs. Select a bin, or a pocket in it, then choose an item. Right-click a bin and choose **Add pocket from library…** to go straight there.
+
+- **One** adds one pocket: in the middle of the bin, or in the first free place if the middle is taken.
+- **Grid** adds the columns and rows you set. **Spacing** is the wall left between the cut pockets, 0.95 mm at least.
+- **Fill bin** adds as many as fit with **Min. spacing** or more between them, spaced evenly. The bin must have no pockets yet.
+- An item is turned a quarter turn when more fit that way, or when it only fits that way.
+- The button shows how many pockets it adds. One **Undo** takes them all away.
+- Several pockets are a [pattern](#pattern-pockets): change its counts and spacing, or the pocket it repeats, as with any other.
+- Pockets stay clear of the walls and the stacking lip, as far as **Arrange** keeps them, and of the pockets already in the bin.
+- Every item stands upright: batteries on their flat end, bits and plugs point down, and cards and coin cells on edge.
+- **Largest size** is the largest the item's standard or datasheet allows, so any item made to it fits. **Source** links to it. The 18650 size is for bare cells: ones with a protection circuit can be larger.
+- **Clearance** is how much larger than that the pocket is cut, on each side: the same 0.25 mm a drawn pocket gets. The tolerance in the project settings is separate: it makes the outside of the bin smaller, not the pockets larger, so nothing is counted twice.
+- In a bin too shallow for the full depth, the pocket is cut as deep as leaves a 1 mm floor, also over magnet and screw holes, and a note gives both depths. A bin with room for less than half the depth is refused, and so is a hollow one.
+
 ## Import an SVG
 
 Draw an outline in another app, save it as an SVG file, and choose **File > Import SVG…** in Design. Each closed shape in the drawing comes in as a pocket you can move, turn, resize, pattern and set the depth of like any other. They keep their arrangement and are selected, so they move together. With one bin selected the drawing goes in the middle of it, otherwise in the middle of the view. Each shape goes in the bin its center is in. **Edit > Undo** takes the whole import back in one step.
@@ -90,7 +106,7 @@ Preview and the exported file have the dividers joined to the floor and the wall
 - **Arrange > Auto-arrange bins…** packs bins side by side on the grid, from the lower left of where they are. It packs the selected bins, or every bin when none is selected; other bins stay where they are, and the packed ones go around them. Pack into the smallest area, the print bed chosen in Preferences, or a drawer whose width and depth you type in mm. The bed and drawer allow for the project's tolerance. With **Allow rotation**, a bin may rotate a quarter turn to fit, and its pockets and their patterns rotate with it. Packed bins are kept clear of loose shapes and every copy of one. Bins with no room are left where they are, and a notice names them. **Edit > Undo** puts every bin back in one step.
 - A pasted shape goes in the bin its center lands in; a hollow bin refuses it. A loose shape copied with the bin it lies on stays loose on the bin's copy, as it was.
 - Right-click a bin or pocket for cut, copy, paste, rename and delete. The menu has more, depending on what is under the pointer:
-  - A bin: arrange its pockets, turn its stacking lip on or off, add an empty bin beside it, add or remove a column or a row, make it taller or shorter, or go to Preview to export it on its own.
+  - A bin: arrange its pockets, turn its stacking lip on or off, add an empty bin beside it, add a pocket from the library, add or remove a column or a row, make it taller or shorter, or go to Preview to export it on its own.
   - Two or more bins: join them into one.
   - Pockets: align and distribute them, set how deep they are cut, move them to another bin that isn't hollow, or take them out of their bin.
   - Dividers: move them to another hollow bin.

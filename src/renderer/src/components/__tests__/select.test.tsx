@@ -50,4 +50,36 @@ describe('SelectContent', () => {
     expect(picked, 'and still picked the option').toBe('b')
     await act(async () => root.unmount())
   })
+
+  it('moves through the options with the arrow keys and by typing', async () => {
+    const container = document.body.appendChild(document.createElement('div'))
+    const root = createRoot(container)
+    await act(async () => {
+      root.render(
+        <Select open value="a">
+          <SelectTrigger>
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="a">Apple</SelectItem>
+            <SelectItem value="b">Banana</SelectItem>
+            <SelectItem value="c">Cherry</SelectItem>
+          </SelectContent>
+        </Select>
+      )
+    })
+    const press = (key: string): Promise<void> =>
+      act(async () => {
+        const down = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true })
+        document.activeElement!.dispatchEvent(down)
+        // The list moves the focus in a timeout of its own.
+        await new Promise((resolve) => setTimeout(resolve))
+      })
+    await act(async () => document.querySelector<HTMLElement>('[role="option"]')!.focus())
+    await press('ArrowDown')
+    expect(document.activeElement?.textContent).toBe('Banana')
+    await press('c')
+    expect(document.activeElement?.textContent).toBe('Cherry')
+    await act(async () => root.unmount())
+  })
 })

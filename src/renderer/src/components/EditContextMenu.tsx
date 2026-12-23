@@ -12,6 +12,7 @@ import {
 } from '@/components/ui/context-menu'
 import { useEditCommands } from '@/hooks/useEditCommands'
 import { useJoinCommand } from '@/hooks/useJoinBins'
+import { openPocketLibrary } from '@/hooks/usePocketLibrary'
 import ReasonedItemLabel from './ReasonedItemLabel'
 import { useProject } from '@/hooks/useProject'
 import { useEngineState, useLayoutEngine } from '@/layout-engine'
@@ -30,7 +31,7 @@ import { storedName } from '@/lib/item-name'
 import { useAppMode } from '@/hooks/useAppMode'
 import { exportOnly } from '@/hooks/useExport'
 import { isBinGroup, isDivider } from '@/layout-engine/types'
-import { canHold } from '@/layout-engine/bin-contents'
+import { canHold, canHoldPockets } from '@/layout-engine/bin-contents'
 import type { ShapeAABB } from '@/layout-engine/containment'
 import {
   DEFAULT_GRIDFINITY_CONFIG,
@@ -311,6 +312,11 @@ function MenuItems({ canvasPoint, afterClose }: MenuItemsProps): React.JSX.Eleme
           >
             Add bin beside
           </ContextMenuItem>
+          {canHoldPockets(target.bin) && (
+            <ContextMenuItem onSelect={() => afterClose(openPocketLibrary)}>
+              Add pocket from library…
+            </ContextMenuItem>
+          )}
           <ContextMenuSub>
             <ContextMenuSubTrigger>Size</ContextMenuSubTrigger>
             <ContextMenuSubContent>

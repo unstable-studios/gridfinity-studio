@@ -85,10 +85,15 @@ export function wholeShapeBounds(
 
 /** The box around every shape in no bin, and around every copy of one. */
 export function looseBoxes(engine: LayoutEngine): ShapeAABB[] {
+  return copyBoxes(engine, null)
+}
+
+/** The box around every shape in the bin `binId`, or in none for null, and every copy of one. */
+export function copyBoxes(engine: LayoutEngine, binId: string | null): ShapeAABB[] {
   const rooted = engine.getPatterns().length > 0 ? rootedPatterns(engine) : null
   const options = rooted && engineExpandOptions(engine)
   return engine.getAllShapes().flatMap((shape) => {
-    const box = shape.groupId === null ? engine.getShapeBounds(shape.id) : undefined
+    const box = shape.groupId === binId ? engine.getShapeBounds(shape.id) : undefined
     if (!box) return []
     const pattern = rooted?.byRoot.get(shape.id)?.pattern
     if (!rooted || !options || !pattern) return [box]
