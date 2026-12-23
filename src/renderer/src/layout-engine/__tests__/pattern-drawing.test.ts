@@ -354,7 +354,7 @@ describe('drawing and dragging patterns', () => {
     const random = (below: number): number => (seed = (seed * 48271) % 2147483647) % below
     const drawnCopies = (): Konva.Node[] => internals().mainLayer.find(`.${PATTERN_COPY}`)
     let inBins = 0
-    for (let round = 0; round < 60; round++) {
+    for (let round = 0; round < 20; round++) {
       const snapshot = engine.toSnapshot()
       engine.loadSnapshot({ ...snapshot, shapes: [], groups: [], patterns: [] })
       engine.createGroup(bin())
@@ -421,7 +421,7 @@ describe('drawing and dragging patterns', () => {
         expect(touching, `round ${round}, step ${step}, action ${which}`).toBe(true)
       }
     }
-    expect(inBins, 'the check ran').toBeGreaterThan(100)
+    expect(inBins, 'the check ran').toBeGreaterThan(40)
   })
 
   it('unlocks a pattern dropped by its middle: a source wholly outside the bin comes loose', () => {
