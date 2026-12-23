@@ -67,8 +67,8 @@ export interface SvgDrawing {
   notApplied: Partial<Record<NotAppliedKind, number>>
   /** How far apart the closest ends are of the lines left out, in mm. Null when not known. */
   closestEnds: number | null
-  /** False when the file has no size of its own, so a unit was read as a CSS pixel. */
-  hasSize: boolean
+  /** What a unit was taken to be when the file has no size of its own. Null when it has one. */
+  assumedUnit: 'px' | 'pt' | null
 }
 
 /**
@@ -103,6 +103,15 @@ const MAX_DEPTH = 200
 
 /** A CSS pixel in mm: 96 to the inch. */
 const PX = 25.4 / 96
+/** A point in mm: 72 to the inch. */
+const PT = 25.4 / 72
+
+/**
+ * The comment Illustrator writes ahead of the drawing. It works in points and writes them as
+ * plain units, so its 10 cm is 283.46 of them:
+ * https://community.adobe.com/questions-652/incorrect-size-when-exporting-svg-file-772724
+ */
+const ILLUSTRATOR = /^\s*Generator: Adobe Illustrator/
 
 /** An outline enclosing less than this is a line, in mm². */
 const MIN_AREA = 0.01
@@ -152,7 +161,10 @@ export function readSvg(text: string, budget = new StepBudget()): SvgReading {
     if (root?.localName !== 'svg' || doc.getElementsByTagName('parsererror').length > 0) {
       return { ok: false, problem: 'not-svg' }
     }
-    return { ok: true, drawing: readDrawing(root, budget) }
+    const inPoints = [...doc.childNodes].some(
+      (node) => node instanceof Comment && ILLUSTRATOR.test(node.data)
+    )
+    return { ok: true, drawing: readDrawing(root, inPoints ? 'pt' : 'px', budget) }
   } catch (error) {
     if (error instanceof TooComplex) return { ok: false, problem: 'too-complex' }
     throw error
@@ -612,7 +624,7 @@ interface Context {
   depth: number
 }
 
-function readDrawing(root: Element, budget: StepBudget): SvgDrawing {
+function readDrawing(root: Element, unsizedUnit: 'px' | 'pt', budget: StepBudget): SvgDrawing {
   const all = root.getElementsByTagName('*')
   if (all.length > MAX_ELEMENTS) throw new TooComplex()
   const byId = new Map<string, Element>()
@@ -759,10 +771,12 @@ function readDrawing(root: Element, budget: StepBudget): SvgDrawing {
   }
   const [width, height] = [size('width'), size('height')]
   const { matrix, view } = fitViewBox(root, width, height, budget)
+  const assumedUnit = width === null && height === null ? unsizedUnit : null
+  const unit = assumedUnit === 'pt' ? PT : PX
   const own = declarationsOf(root, rules, budget)
   if ((own.transform ?? budget.read(root, 'transform') ?? 'none') !== 'none') ignore('transform')
   visitChildren(root, {
-    matrix: multiply([PX, 0, 0, PX, 0, 0], matrix),
+    matrix: multiply([unit, 0, 0, unit, 0, 0], matrix),
     view,
     fill: own.fill ?? 'black',
     stroke: own.stroke ?? 'none',
@@ -808,6 +822,6 @@ function readDrawing(root: Element, budget: StepBudget): SvgDrawing {
     leftOut,
     notApplied,
     closestEnds: joined.closestEnds,
-    hasSize: width !== null || height !== null
+    assumedUnit
   }
 }

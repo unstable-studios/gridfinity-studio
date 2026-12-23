@@ -45,8 +45,7 @@ describe('files from drawing and CAD programs', () => {
     ['LibreCAD', cad.LIBRECAD, 1, { hidden: 1 }],
     ['Fusion, by SketchToCut', cad.FUSION_SKETCH, 1, { text: 1 }],
     ['Inkscape', cad.INKSCAPE, 1, {}],
-    // Points read as pixels, since the file doesn't say.
-    ['Illustrator', cad.ILLUSTRATOR, 72 / 96, {}]
+    ['Illustrator', cad.ILLUSTRATOR, 1, {}]
   ])('reads a plate with a hole from %s', (_, text, scale, leftOut) => {
     const drawing = read(text)
     expect(drawing.leftOut).toEqual(leftOut)
