@@ -136,15 +136,22 @@ function besideBinLayout(
     const root = patternRoot(pattern, layout)
     if (!root) continue
     const rootGroup = root.kind === 'bin' ? engine.getGroup(root.id) : undefined
-    const box = rootGroup ? groupBox(rootGroup) : engine.getShapeBounds(root.id)
-    if (!box) continue
+    const own = rootGroup ? groupBox(rootGroup) : engine.getShapeBounds(root.id)
+    if (!own) continue
+    const boxes = [own]
+    // A copy of another bin has its pockets, hanging over the edge as they do there.
+    if (rootGroup && rootGroup.id !== bin.id) {
+      boxes.push(...wholeShapeBounds(engine, rootGroup.childIds).values())
+    }
     const row = rows.find((move) => move.id === root.id) ?? { dx: 0, dy: 0 }
-    const copies = expandPattern(pattern, layout, options).map(({ dx, dy }) => ({
-      minX: box.minX + row.dx + dx,
-      maxX: box.maxX + row.dx + dx,
-      minY: box.minY + row.dy + dy,
-      maxY: box.maxY + row.dy + dy
-    }))
+    const copies = expandPattern(pattern, layout, options).flatMap(({ dx, dy }) =>
+      boxes.map((box) => ({
+        minX: box.minX + row.dx + dx,
+        maxX: box.maxX + row.dx + dx,
+        minY: box.minY + row.dy + dy,
+        maxY: box.maxY + row.dy + dy
+      }))
+    )
     if (left.includes(root.id)) copiesOf.set(root.id, copies)
     else obstacles.push(...copies)
   }

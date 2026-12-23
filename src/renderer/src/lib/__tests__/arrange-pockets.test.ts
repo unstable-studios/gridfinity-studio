@@ -335,6 +335,18 @@ describe('arrangeBinPockets', () => {
     expect(engine.getShape('over')!.groupId).toBe('low')
   })
 
+  it('puts a pocket with no room past the pockets of a patterned bin’s copies', () => {
+    engine.createGroup(bin('b', 1, 1))
+    add(rect('big', 21, 179, 60, 60), 'b')
+    // Far to the left, with a pocket over its right edge. Its copy is 7 grid units, 294 mm, further right.
+    engine.createGroup({ ...bin('far', 1, 1), x: -200 })
+    add(rect('over', -160, 179, 20, 20), 'far')
+    expect(engine.addPattern({ ...row('p', 'far', 2, 7), groupId: null })).toBe(true)
+    arrangeBinPockets(engine, 'b', false, 0.25)
+    expect(box('over')[2]).toBeCloseTo(-150)
+    expect(box('big')[0], 'past the copy’s pocket').toBeCloseTo(-150 + 294 + pocketGap(0.5))
+  })
+
   it('finds room past a full layout of bins with pockets over their edges', () => {
     engine.createGroup(bin('b', 1, 1))
     for (const id of ['p0', 'p1', 'p2']) add(rect(id, 21, 179, 60, 60), 'b')
