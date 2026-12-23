@@ -298,6 +298,38 @@ describe('a hollow bin with dividers', () => {
     expect(frontNearMiddle(mesh)).toBeLessThan(-0.99)
   })
 
+  it('reaches the wall with an end left just short of it by a smaller tolerance', () => {
+    // Snapped to the walls at a tolerance of 1 mm, then baked at 0.5 mm: 0.5 mm short.
+    const params = binParams({ hollow: true })
+    const inner = 42 - params.tolerance - WALL_THICKNESS
+    const bake = (dividers: CSGBinParams['dividers']): CSGMesh =>
+      buildBinCSG({ ...params, dividers }, manifold)
+    const short = bake(across(inner - 0.5))
+    expect(volume(short)).toBeCloseTo(volume(bake(across(inner))), 2)
+    expect(openEdges(short)).toBe(0)
+
+    // At an angle: the end is on the same line, and meets the wall along its whole thickness.
+    const slanted = (reach: number): CSGBinParams['dividers'] => [
+      { ax: 0, ay: 0, bx: reach, by: reach / 4, thickness }
+    ]
+    expect(volume(bake(slanted(inner - 0.5)))).toBeCloseTo(volume(bake(slanted(inner))), 1)
+  })
+
+  it('leaves an end alone that is further from the wall, or only runs beside it', () => {
+    // No lip: its support reaches in from the walls and would take part of the dividers.
+    const params = binParams({ hollow: true, hasLip: false })
+    const inner = 42 - params.tolerance - WALL_THICKNESS
+    const innerY = 21 - params.tolerance - WALL_THICKNESS
+    const height = params.heightUnits * params.unitHeight - FLOOR_Z
+    const empty = volume(buildBinCSG(params, manifold))
+    const beside = [{ ax: -10, ay: innerY - 0.8, bx: 10, by: innerY - 0.8, thickness }]
+    for (const dividers of [across(inner - 1.5)!, beside]) {
+      const added = volume(buildBinCSG({ ...params, dividers }, manifold)) - empty
+      const [{ ax, bx }] = dividers
+      expect(added / (topArea(bx - ax) * height)).toBeCloseTo(1, 2)
+    }
+  })
+
   it('adds nothing to a solid bin', () => {
     const params = binParams()
     const plain = buildBinCSG(params, manifold)

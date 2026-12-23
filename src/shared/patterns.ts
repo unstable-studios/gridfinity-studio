@@ -23,7 +23,7 @@ export const PATTERN_LIMITS = {
 
 /** The parts of a layout patterns are worked out from. Both snapshot types fit it. */
 export interface PatternLayout {
-  shapes: readonly { id: string; groupId: string | null }[]
+  shapes: readonly { id: string; type: string; groupId: string | null }[]
   groups: readonly { id: string; width: number; height: number }[]
   patterns: readonly LayoutPatternData[]
 }
@@ -37,6 +37,7 @@ export type PatternRoot = { kind: 'shape'; id: string } | { kind: 'bin'; id: str
  */
 export interface PatternIndex {
   patterns: Map<string, LayoutPatternData>
+  /** The pockets. A divider is not among them, so a pattern of one has no root. */
   shapes: Map<string, { id: string; groupId: string | null }>
   bins: Map<string, { id: string; width: number; height: number }>
 }
@@ -46,10 +47,15 @@ export function indexPatterns(layout: PatternLayout): PatternIndex {
   return indexLayout(layout)
 }
 
+/** Everything drawn in a bin is a pocket but a divider, which can't be patterned. */
+function isPocket(shape: { type: string }): boolean {
+  return shape.type !== 'divider'
+}
+
 function indexLayout(layout: PatternLayout, patterns = layout.patterns): PatternIndex {
   return {
     patterns: new Map(patterns.map((pattern) => [pattern.id, pattern])),
-    shapes: new Map(layout.shapes.map((shape) => [shape.id, shape])),
+    shapes: new Map(layout.shapes.filter(isPocket).map((shape) => [shape.id, shape])),
     bins: new Map(layout.groups.map((bin) => [bin.id, bin]))
   }
 }
@@ -147,7 +153,7 @@ export function settledChains(layout: PatternLayout): Map<string, SettledChain> 
 
 /**
  * The patterns a layout keeps when it is opened (`repairLayout` steps 1 and 2): the first
- * pattern for each source, and only those whose chain ends at a shape or a bin.
+ * pattern for each source, and only those whose chain ends at a pocket or a bin.
  */
 export function livePatterns(layout: PatternLayout): LayoutPatternData[] {
   const sources = new Set<string>()
@@ -198,7 +204,8 @@ export function patternInstanceCount(pattern: LayoutPatternData, layout: Pattern
  * How many pockets the layout cuts, counting every copy (spec 015, Nesting):
  * - an outermost pattern of pockets counts its full expansion, its source once among them;
  * - every other pocket counts once, in a bin or loose on the canvas;
- * - a bin's pockets count once for each copy of the bin in a pattern of bins.
+ * - a bin's pockets count once for each copy of the bin in a pattern of bins;
+ * - a divider is not a pocket, so it doesn't count.
  * Only the patterns kept on open count (`livePatterns`), so the count is the same before and
  * after repair. An array axis counts its values, not its `count`.
  */
@@ -226,7 +233,7 @@ function countPockets(layout: PatternLayout, live: LayoutPatternData[]): number 
     else add(index.shapes.get(chain.root.id)?.groupId ?? null, count)
   }
   for (const shape of layout.shapes) {
-    if (!roots.has(shape.id)) add(shape.groupId, 1)
+    if (isPocket(shape) && !roots.has(shape.id)) add(shape.groupId, 1)
   }
 
   let total = 0

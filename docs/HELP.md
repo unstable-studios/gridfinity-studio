@@ -39,7 +39,7 @@ A divider is a straight wall across a hollow bin, from the floor to the top of t
 
 Choose **Divider** and drag across a hollow bin, from one end of the divider to the other. It goes in the hollow bin you start in, or in the selected hollow bin if you start outside one.
 
-- Each end snaps to the inside of the walls, and to the ends and middle line of other dividers in the bin, when it is near them. Ends stay inside the walls. A divider that ends on a thinner one stops at its far side.
+- Each end snaps to the inside of the walls, and to the ends and middle line of other dividers in the bin, when it is near them. Ends stay inside the walls. An end that stops within 1 mm of the wall it points at is joined to that wall in Preview and the exported file. A divider that ends on a thinner one stops at its far side.
 - **Shift** keeps the divider at a multiple of 45°.
 - **Ctrl** (Command on a Mac) snaps the ends to 1 mm.
 - **Esc** cancels the divider being drawn.
@@ -130,7 +130,7 @@ Tolerance, unit height, and magnet and screw holes are set per project in **Edit
 
 Choose your printer in **Edit > Preferences…**, under **Printer**, or choose **Custom** and enter the bed's width and depth. A bin too large for the bed at any angle is outlined in amber on the canvas and marked with ⚠ in the bin list. Preview names it when it is checked for export. It can still be made and exported.
 
-To print one anyway, select it and click **Split into … pieces that fit** under its settings. The bin is cut along grid lines into the fewest pieces that each fit on the bed, as even in size as can be. The pieces sit where the bin was and keep its settings and pockets. A pocket that crosses a cut is cut with it, each part going to its piece, and is open where the pieces meet. Those parts are marked as leaving a thin wall. Put the pieces side by side and the pocket is whole again. A divider that crosses a cut is cut there too, into one divider in each piece. **Edit > Undo** puts the bin back in one step.
+To print one anyway, select it and click **Split into … pieces that fit** under its settings. The bin is cut along grid lines into the fewest pieces that each fit on the bed, as even in size as can be. The pieces sit where the bin was and keep its settings and pockets. A pocket that crosses a cut is cut with it, each part going to its piece, and is open where the pieces meet. Those parts are marked as leaving a thin wall. Put the pieces side by side and the pocket is whole again. A divider that crosses a cut is cut there too, into one divider in each piece. A divider along a cut, or so close to it that the pieces' walls take its place, is removed, and a notice says which. **Edit > Undo** puts the bin back in one step.
 
 The bed is kept on this computer, for every project.
 

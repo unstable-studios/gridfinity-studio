@@ -100,7 +100,7 @@ test('dividers drawn in a hollow bin are saved and exported as walls', async () 
   // ── With no hollow bin, the tool is offered but can't be chosen ────────────
   const tool = app.tool('Divider')
   await expect(tool).toHaveAttribute('aria-disabled', 'true')
-  await expect(tool).toHaveAttribute('title', 'Make a bin hollow to add dividers to it.')
+  await expect(tool).toHaveAttribute('title', 'Divider. Make a bin hollow to add dividers to it.')
   // Clicked anyway, past Playwright's wait for it to be enabled.
   await tool.click({ force: true })
   await expect(tool).not.toBeChecked()

@@ -416,7 +416,8 @@ function buildCavity(params: CSGBinParams, M: ManifoldModule): Manifold | null {
  * from inside the floor up to the top of the bin's walls, which is where a stacking lip
  * starts. They are cut off halfway into the outer wall, so an end that reaches a wall is
  * joined to it and nothing shows outside the bin, and at the far face of a thinner divider
- * they end on. Null when there are none to add.
+ * they end on. An end a little short of a wall is taken on to it. Null when there are none to
+ * add.
  */
 function buildDividers(params: CSGBinParams, M: ManifoldModule): Manifold | null {
   const { Manifold } = M
@@ -436,6 +437,7 @@ function buildDividers(params: CSGBinParams, M: ManifoldModule): Manifold | null
   const height = topZ - bottomZ
 
   const walls = dividers.map((d) => {
+    const [a, b] = endsAtWalls(d, hw, hd)
     const radius = d.thickness / 2
     const end = (x: number, y: number): Manifold =>
       keep(
@@ -445,7 +447,7 @@ function buildDividers(params: CSGBinParams, M: ManifoldModule): Manifold | null
           bottomZ
         ])
       )
-    let wall = keep(Manifold.hull([end(d.ax, d.ay), end(d.bx, d.by)]))
+    let wall = keep(Manifold.hull([end(a.x, a.y), end(b.x, b.y)]))
     for (const face of farFaces(d, dividers)) {
       wall = keep(wall.trimByPlane([face.normal[0], face.normal[1], 0], face.offset))
     }
@@ -456,6 +458,37 @@ function buildDividers(params: CSGBinParams, M: ManifoldModule): Manifold | null
     ringAt(hw - inset, hd - inset, OUTER_CORNER_RADIUS - inset, 0, 0, z)
   const within = keep(Manifold.hull([...ring(bottomZ), ...ring(topZ)]))
   return keep(Manifold.intersection(keep(Manifold.union(walls)), within))
+}
+
+/** An end no further than this from the inside of a wall is meant to meet it, in mm. */
+const WALL_REACH = 1
+
+/**
+ * A divider's two ends, one that stops just short of a wall moved on along the divider to the
+ * middle of that wall. An end is stored where the inside of the wall was when it was drawn, and
+ * a smaller tolerance since then has moved the wall out. `hw` and `hd` are half the bin's
+ * outside width and depth.
+ */
+function endsAtWalls(
+  { ax, ay, bx, by }: DividerSpec,
+  hw: number,
+  hd: number
+): [{ x: number; y: number }, { x: number; y: number }] {
+  // A divider of no length heads for no wall.
+  const length = Math.hypot(bx - ax, by - ay) || 1
+  const reaching = (x: number, y: number, dirX: number, dirY: number): { x: number; y: number } => {
+    const steps = [
+      { short: hw - WALL_THICKNESS - Math.abs(x), toward: dirX * Math.sign(x) },
+      { short: hd - WALL_THICKNESS - Math.abs(y), toward: dirY * Math.sign(y) }
+    ]
+      // One running along a wall does not head for it.
+      .filter(({ short, toward }) => short > 1e-6 && short <= WALL_REACH && toward > 0.1)
+      .map(({ short, toward }) => (short + WALL_THICKNESS / 2) / toward)
+    const step = steps.length > 0 ? Math.min(...steps) : 0
+    return { x: x + dirX * step, y: y + dirY * step }
+  }
+  const [ux, uy] = [(bx - ax) / length, (by - ay) / length]
+  return [reaching(ax, ay, -ux, -uy), reaching(bx, by, ux, uy)]
 }
 
 /**
