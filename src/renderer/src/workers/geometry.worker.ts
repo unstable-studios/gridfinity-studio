@@ -2,7 +2,10 @@ import { edgeWarnings } from '../lib/fit-edges'
 import { binPocketWarnings, unevenWarning } from '../lib/pocket-floor'
 import { wallWarnings } from '../lib/wall-clearance'
 import type { WorkerRequest, WorkerResponse } from '../../../shared/types/worker'
+import { buildBaseplateCSG } from '../lib/baseplate-csg-builder'
+import { baseplateWarnings } from '../lib/baseplate-params'
 import { buildBinCSG } from '../lib/bin-csg-builder'
+import type { CSGMesh } from '../lib/bin-csg-builder'
 // Imported as a URL so Vite emits a hashed asset (manifold-XXXX.wasm) and
 // returns its URL — works in both dev (HTTP) and Electron production
 // (file:// protocol). A bare `/manifold.wasm` fails in production because
@@ -34,6 +37,16 @@ async function initManifold(): Promise<boolean> {
     console.error('[geometry.worker] Failed to initialize manifold WASM:', err)
     return false
   }
+}
+
+/** Send a finished mesh. Its arrays move to the app. */
+function sendMesh(id: string, mesh: CSGMesh, warnings: string[]): void {
+  const { positions, indices, normals, solidVertices } = mesh
+  const colors = new Float32Array(0)
+  ctx.postMessage(
+    { type: 'baked', id, warnings, positions, indices, normals, solidVertices, colors },
+    { transfer: [positions.buffer, indices.buffer, normals.buffer, solidVertices.buffer] }
+  )
 }
 
 // ─── Message handler ─────────────────────────────────────────────
@@ -98,25 +111,7 @@ addEventListener('message', (event: MessageEvent<WorkerRequest>): void => {
           warnings.push(unevenWarning(msg.binParams))
         }
 
-        const colors = new Float32Array(0)
-        const response: WorkerResponse = {
-          type: 'bake-pockets',
-          id: msg.id,
-          warnings,
-          positions: csgResult.positions,
-          indices: csgResult.indices,
-          normals: csgResult.normals,
-          solidVertices: csgResult.solidVertices,
-          colors
-        }
-        ctx.postMessage(response, {
-          transfer: [
-            csgResult.positions.buffer,
-            csgResult.indices.buffer,
-            csgResult.normals.buffer,
-            csgResult.solidVertices.buffer
-          ]
-        })
+        sendMesh(msg.id, csgResult, warnings)
       } catch (err) {
         console.error('[worker] Bake-pockets failed:', err)
         ctx.postMessage({
@@ -124,6 +119,21 @@ addEventListener('message', (event: MessageEvent<WorkerRequest>): void => {
           id: msg.id,
           error: `Bake-pockets failed: ${err instanceof Error ? err.message : String(err)}`
         } satisfies WorkerResponse)
+      }
+      break
+    }
+
+    case 'bake-baseplate': {
+      try {
+        if (!manifoldModule) throw new Error('Manifold WASM not initialized')
+        sendMesh(msg.id, buildBaseplateCSG(msg.plate, manifoldModule), baseplateWarnings(msg.plate))
+      } catch (err) {
+        console.error('[worker] Bake-baseplate failed:', err)
+        ctx.postMessage({
+          type: 'error',
+          id: msg.id,
+          error: `Bake-baseplate failed: ${err instanceof Error ? err.message : String(err)}`
+        })
       }
       break
     }

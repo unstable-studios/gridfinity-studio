@@ -317,6 +317,7 @@ const COLOR_LABELS: Record<keyof CanvasThemeColors, string> = {
   reviewFloor: 'Preview floor',
   reviewFog: 'Preview fog',
   meshColor: 'Model color',
+  baseplateColor: 'Baseplate color',
   emptyState: 'Empty preview'
 }
 

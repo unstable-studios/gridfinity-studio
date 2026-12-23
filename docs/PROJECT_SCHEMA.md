@@ -206,7 +206,7 @@ A baseplate is the grid bins stand on: a plate of whole cells, `gridfinity.baseU
 
 `drawer` is the drawer the baseplates go in, absent when none is set: `{ x, y, width, depth, clearance }` in mm, with `x`, `y` its lower-left corner and `clearance` what is left free on every side. `x`, `y`, `width` and `depth` go as far as a baseplate's position, and `clearance` as far as its padding. The diameters and depths of `features` go up to 1,000 mm.
 
-The app adds baseplates and changes their name, place and size. It has no controls yet for `padding`, `features`, `cuts` and `drawer`: it writes a new baseplate with no padding and no features, and keeps what a file has. It doesn't preview or export baseplates yet. The versions that start to use `cuts`, `drawer` and `gridConfig.origin` raise the schema version, so an app that would ignore them refuses the file.
+The app adds baseplates, changes their name, place, size and `features`, and builds them with their `padding` and `features`. It has no controls yet for `padding`, `cuts` and `drawer`: it writes a new baseplate with no padding, and keeps what a file has. A base unit under 6 mm leaves no room for the sockets: such a file opens, and its baseplates can't be built. The versions that start to use `cuts`, `drawer` and `gridConfig.origin` raise the schema version, so an app that would ignore them refuses the file.
 
 ## Example
 
