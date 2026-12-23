@@ -1,5 +1,52 @@
 # Changelog
 
+## [1.33.0](https://github.com/unstable-studios/gridfinity-studio/compare/v1.32.0...v1.33.0) (2026-12-23)
+
+
+### Features
+
+* **core:** copy patterns with cut, copy, paste and duplicate ([#711](https://github.com/unstable-studios/gridfinity-studio/issues/711)) ([cd14553](https://github.com/unstable-studios/gridfinity-studio/commit/cd14553e272468256d3dcd3a200a85b5a5c1c5a7))
+* **core:** cut a chamfer or fillet around the top of a pocket ([#729](https://github.com/unstable-studios/gridfinity-studio/issues/729)) ([a202576](https://github.com/unstable-studios/gridfinity-studio/commit/a2025766f9de1b5f77695c7d0b28c32a02c0609f))
+* **core:** cut path pockets, holes included ([#702](https://github.com/unstable-studios/gridfinity-studio/issues/702)) ([dd64fa0](https://github.com/unstable-studios/gridfinity-studio/commit/dd64fa0b3586e56233f75c22bc696669fafb9368))
+* **core:** put pockets with no room in the rows beside the bin ([#688](https://github.com/unstable-studios/gridfinity-studio/issues/688)) ([a78fcbb](https://github.com/unstable-studios/gridfinity-studio/commit/a78fcbb5492af1b7edb63e1007da3709790950e3))
+* **core:** unlock a pattern into separate pockets ([#699](https://github.com/unstable-studios/gridfinity-studio/issues/699)) ([b66ab10](https://github.com/unstable-studios/gridfinity-studio/commit/b66ab10283b9451f8e858e6503a67de21b8d0b3a))
+* **ui:** add a pocket library with ready-made sizes and fill bin ([#725](https://github.com/unstable-studios/gridfinity-studio/issues/725)) ([89a16ef](https://github.com/unstable-studios/gridfinity-studio/commit/89a16ef257a009504e3ea963ccf1725024bb87db))
+* **ui:** import outlines from an svg file ([#703](https://github.com/unstable-studios/gridfinity-studio/issues/703)) ([d1f1b7a](https://github.com/unstable-studios/gridfinity-studio/commit/d1f1b7a43b4961ae2b820bce3475ac97a235ddd7))
+* **ui:** join loose lines and find holes in svg imports ([#710](https://github.com/unstable-studios/gridfinity-studio/issues/710)) ([f213065](https://github.com/unstable-studios/gridfinity-studio/commit/f21306527ddf1fbfe03933077a27930c8f321241))
+* **ui:** place pattern copies by a list ([#700](https://github.com/unstable-studios/gridfinity-studio/issues/700)) ([74ec04a](https://github.com/unstable-studios/gridfinity-studio/commit/74ec04a80316717504a5088e7bae7d6b14413e10))
+* **ui:** show and export print plates ([#728](https://github.com/unstable-studios/gridfinity-studio/issues/728)) ([e5a1e1f](https://github.com/unstable-studios/gridfinity-studio/commit/e5a1e1f50814032e0da6204656ac7e64b41fbdf5))
+* **ui:** width and height fields for polygons and paths ([#713](https://github.com/unstable-studios/gridfinity-studio/issues/713)) ([f994370](https://github.com/unstable-studios/gridfinity-studio/commit/f994370c275e8cf74b215b8297ad935c91db744a))
+
+
+### Bug Fixes
+
+* **core:** arrange and turn patterned pockets with their copies ([#694](https://github.com/unstable-studios/gridfinity-studio/issues/694)) ([ac5be23](https://github.com/unstable-studios/gridfinity-studio/commit/ac5be231d8c54893e84763679222da2e07ec8228))
+* **core:** check a pattern's bin again when it is changed or pasted ([#718](https://github.com/unstable-studios/gridfinity-studio/issues/718)) ([0171059](https://github.com/unstable-studios/gridfinity-studio/commit/0171059e77d7c6089b459fb58aabf18ab74f3cb0))
+* **core:** give a lettered bin piece the next letter when split again ([#686](https://github.com/unstable-studios/gridfinity-studio/issues/686)) ([fae950c](https://github.com/unstable-studios/gridfinity-studio/commit/fae950ce02f1a258053fd83c2fb194f267266fbf))
+* **core:** join dividers to walls and say when a split drops one ([#708](https://github.com/unstable-studios/gridfinity-studio/issues/708)) ([502a0b3](https://github.com/unstable-studios/gridfinity-studio/commit/502a0b39fd186447caa2dcb2ea2f0952779b2d02))
+* **core:** keep a pattern wider than its bin in the bin ([#709](https://github.com/unstable-studios/gridfinity-studio/issues/709)) ([fc72e8c](https://github.com/unstable-studios/gridfinity-studio/commit/fc72e8cb657952f793268ebe5bd44a69ea5df7bc))
+* **core:** keep a shape copied loose on a bin loose when pasted ([#687](https://github.com/unstable-studios/gridfinity-studio/issues/687)) ([b6a6547](https://github.com/unstable-studios/gridfinity-studio/commit/b6a65476723a274633197fef5781426d8ec368ef))
+* **core:** limit how large a bin can be ([#739](https://github.com/unstable-studios/gridfinity-studio/issues/739)) ([a757f6c](https://github.com/unstable-studios/gridfinity-studio/commit/a757f6c5eb34951be6e34564b00b2649071fa974))
+* **core:** recheck smaller pocket edges and warn about pockets too deep for their bin ([#740](https://github.com/unstable-studios/gridfinity-studio/issues/740)) ([736958b](https://github.com/unstable-studios/gridfinity-studio/commit/736958bb323dbd785a5c0e68247cce242a128585))
+* limit divider joins and other review finds ([#717](https://github.com/unstable-studios/gridfinity-studio/issues/717)) ([d49eacd](https://github.com/unstable-studios/gridfinity-studio/commit/d49eacdaa7041d8bce76b8ec6d5bad2368642938))
+* **ui:** draw the 3d preview only while it shows ([#692](https://github.com/unstable-studios/gridfinity-studio/issues/692)) ([b9ab136](https://github.com/unstable-studios/gridfinity-studio/commit/b9ab1366b7b0ba384fbd56dac5494d1a4e936427))
+* **ui:** fit the top bar in windows down to 800px wide ([#705](https://github.com/unstable-studios/gridfinity-studio/issues/705)) ([0d568b0](https://github.com/unstable-studios/gridfinity-studio/commit/0d568b05b55d9c1a17e1595c9a3ed465e200a7fa))
+* **ui:** keep delete on a closed list from removing the selection ([#734](https://github.com/unstable-studios/gridfinity-studio/issues/734)) ([01c48bc](https://github.com/unstable-studios/gridfinity-studio/commit/01c48bc8d8df3d23da801cd76156c1e804dbe916))
+* **ui:** keep unedited list spacing exact and its warnings quick ([#715](https://github.com/unstable-studios/gridfinity-studio/issues/715)) ([7035537](https://github.com/unstable-studios/gridfinity-studio/commit/7035537984285064ff9d4da2b82fc1791b1e72e5))
+* **ui:** offer a smaller plate margin when a bin fits the bed ([#736](https://github.com/unstable-studios/gridfinity-studio/issues/736)) ([1448297](https://github.com/unstable-studios/gridfinity-studio/commit/1448297bfbe01808540c08fb2be6867977227d73))
+* **ui:** read svg holes, points and backgrounds as they are meant ([#723](https://github.com/unstable-studios/gridfinity-studio/issues/723)) ([52e3bde](https://github.com/unstable-studios/gridfinity-studio/commit/52e3bdea0a3eff5d5ed01f49f2f9be405a129e85))
+* **ui:** show the tools' names wherever the top bar has room ([#712](https://github.com/unstable-studios/gridfinity-studio/issues/712)) ([8496841](https://github.com/unstable-studios/gridfinity-studio/commit/8496841bb56e1337e18265328ff770e23fdb2037))
+
+
+### Performance
+
+* **core:** cut thousands of pattern copies in seconds ([#707](https://github.com/unstable-studios/gridfinity-studio/issues/707)) ([3528309](https://github.com/unstable-studios/gridfinity-studio/commit/35283090ce4dd141ce7d15bdadce7438251bca30))
+
+
+### Documentation
+
+* design a split bin that stays one bin until released ([#693](https://github.com/unstable-studios/gridfinity-studio/issues/693)) ([21088ef](https://github.com/unstable-studios/gridfinity-studio/commit/21088efe2631bf36da625177b8d8d0e116c5b468))
+
 ## [1.32.0](https://github.com/unstable-studios/gridfinity-studio/compare/v1.31.0...v1.32.0) (2026-12-16)
 
 
