@@ -72,6 +72,12 @@ const DEFAULT_GRID_COLOR = '#27272a'
 const DEFAULT_GRID_ORIGIN = 'rgba(113, 113, 122, 0.35)'
 const GRID_EXTENT = 10000
 
+/**
+ * A grid finer than this, in mm, is drawn with a line every few cells: each line is a shape of
+ * its own on the canvas, and a cell of 1 mm would take 160,000 of them.
+ */
+const FINEST_GRID = 4
+
 /** Changes after which the drawn patterns may be out of date. */
 const PATTERN_INPUTS = new Set<keyof EngineEventMap>([
   'shapeMoved',
@@ -3075,7 +3081,9 @@ export class KonvaEngine implements LayoutEngine {
   private drawGrid(): void {
     if (!this.gridLayer || !this.stage || !this.gridConfig.visible) return
 
-    const size = this.gridConfig.size
+    const cell = this.gridConfig.size
+    // By fours, so the lines between are on cells too.
+    const size = cell < FINEST_GRID ? cell * 4 * Math.ceil(FINEST_GRID / cell) : cell
     const sub = size / 4
     const { grid, gridOrigin } = this.themeColors
     const startMajor = Math.ceil(-GRID_EXTENT / size) * size

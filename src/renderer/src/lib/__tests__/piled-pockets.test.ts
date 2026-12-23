@@ -1,0 +1,180 @@
+// @vitest-environment node
+import { beforeAll, describe, expect, it, vi } from 'vitest'
+import Module from 'manifold-3d'
+import { buildBinCSG } from '../bin-csg-builder'
+import type { CSGBinParams, CSGMesh, PocketSpec } from '../bin-csg-builder'
+import { EDGE_PAIR_LIMIT, edgeWarnings, fitEdges } from '../fit-edges'
+import type { PocketCuts } from '../fit-edges'
+
+/**
+ * Pockets, or holes, that lie on each other. Manifold's time to join solids goes up with every
+ * pair that overlaps, so the solids are counted: a pile makes a few, however high it is.
+ */
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+let manifold: any
+
+beforeAll(async () => {
+  manifold = await Module()
+  manifold.setup()
+})
+
+function binParams(overrides: Partial<CSGBinParams> = {}): CSGBinParams {
+  return {
+    widthUnits: 2,
+    depthUnits: 2,
+    heightUnits: 3,
+    baseUnit: 42,
+    unitHeight: 7,
+    tolerance: 0.5,
+    hasLip: true,
+    magnetHoles: { enabled: false, diameter: 6.5, depth: 2.4 },
+    screwHoles: { enabled: false, diameter: 3, depth: 6 },
+    pockets: [],
+    ...overrides
+  }
+}
+
+const square = (posX: number, more: Partial<PocketSpec> = {}): PocketSpec => ({
+  vertices: new Float32Array([-5, -5, 5, -5, 5, 5, -5, 5]),
+  depth: 8,
+  clearance: 0,
+  zTop: 21,
+  posX,
+  posY: 0,
+  ...more
+})
+
+/** `count` copies `apart` mm from each other, the first at -10. */
+const row = (count: number, apart: number, more?: Partial<PocketSpec>): PocketSpec[] =>
+  Array.from({ length: count }, (_, i) => square(-10 + i * apart, more))
+
+function volumeOf({ positions: p, indices }: CSGMesh): number {
+  let volume = 0
+  for (let t = 0; t < indices.length; t += 3) {
+    const [a, b, c] = [indices[t] * 3, indices[t + 1] * 3, indices[t + 2] * 3]
+    volume +=
+      (p[a] * (p[b + 1] * p[c + 2] - p[b + 2] * p[c + 1]) +
+        p[a + 1] * (p[b + 2] * p[c] - p[b] * p[c + 2]) +
+        p[a + 2] * (p[b] * p[c + 1] - p[b + 1] * p[c])) /
+      6
+  }
+  return volume
+}
+
+/** Build a bin, and count the solids made for it from flat outlines and as cylinders. */
+function build(params: CSGBinParams): { mesh: ReturnType<typeof buildBinCSG>; solids: number } {
+  const spies = [vi.spyOn(manifold, '_Extrude'), vi.spyOn(manifold.Manifold, 'cylinder')]
+  try {
+    const mesh = buildBinCSG(params, manifold)
+    return { mesh, solids: spies.reduce((sum, spy) => sum + spy.mock.calls.length, 0) }
+  } finally {
+    for (const spy of spies) spy.mockRestore()
+  }
+}
+
+/** What the bin loses, by volume, to its pockets and holes. */
+function lost(params: CSGBinParams): number {
+  const { magnetHoles, screwHoles } = binParams()
+  const whole = build({ ...params, pockets: [], magnetHoles, screwHoles })
+  return volumeOf(whole.mesh) - volumeOf(build(params).mesh)
+}
+
+describe('pockets on almost the same spot', () => {
+  it.each([
+    [200, 0.05],
+    [2000, 0.01],
+    [2000, 1e-9]
+  ])('%d copies %d mm apart are cut as one', (count, apart) => {
+    const params = binParams({ pockets: row(count, apart) })
+    const { mesh, solids } = build(params)
+    // The bin's own trunk, and the pile.
+    expect(solids).toBe(2)
+    expect(mesh.skippedPockets).toEqual([])
+    const length = 10 + (count - 1) * apart
+    expect(lost(params)).toBeCloseTo(length * 10 * 8, 1)
+  })
+
+  it('cuts each depth as deep as it is, and a pocket beside the pile on its own', () => {
+    const beside = { ...square(0), posY: 25 }
+    const pockets = [...row(100, 0.05), ...row(100, 0.05, { depth: 4 }), beside]
+    const params = binParams({ pockets })
+    expect(build(params).solids).toBe(4)
+    expect(lost(params)).toBeCloseTo(14.95 * 10 * 8 + 10 * 10 * 8, 1)
+  })
+
+  it('says which pocket in a pile cuts nothing', () => {
+    const pockets = row(100, 0.05)
+    pockets[40] = square(0, { vertices: new Float32Array([-5, 0, 0, 0, 5, 0]) })
+    expect(build(binParams({ pockets })).mesh.skippedPockets).toEqual([40])
+  })
+
+  it('cuts a pile with top edges sharp, as one', () => {
+    const edge = { style: 'chamfer', size: 1 } as const
+    const pockets = row(400, 0.02, { edge })
+    const { mesh, solids } = build(binParams({ pockets }))
+    expect(solids).toBe(2)
+    expect(mesh.edgeLimits).toHaveLength(400)
+    expect(edgeWarnings(binParams({ pockets }), mesh.edgeLimits)).toEqual([
+      '400 shapes overlap too many pockets for their top edges. The top edges are left sharp.'
+    ])
+  })
+})
+
+describe('fitting edges in a pile', () => {
+  /** Fit the edges, and count how often the solid's maker is asked something. */
+  function fit(pockets: PocketSpec[]): { issues: Array<string | null>; asked: number } {
+    let asked = 0
+    const ask = <T>(answer: T): T => {
+      asked++
+      return answer
+    }
+    const outline = ({ vertices: v }: PocketSpec): Array<[number, number]> =>
+      Array.from({ length: v.length / 2 }, (_, i) => [v[i * 2], v[i * 2 + 1]])
+    const cuts: PocketCuts = {
+      outlinesOf: (pocket) => ask([outline(pocket)]),
+      losesTop: () => ask(false),
+      canFollow: () => ask(true),
+      clearsHoles: () => ask(null),
+      stopOf: () => ask(null)
+    }
+    const { limits } = fitEdges(binParams({ pockets }), cuts)
+    const issues = pockets.map((_, i) => limits.find(({ pocket }) => pocket === i)?.issue ?? null)
+    return { issues, asked }
+  }
+  const edge = { style: 'fillet', size: 1 } as const
+
+  it('keeps them on overlapping copies up to the limit', () => {
+    expect(fit(row(300, 0.001, { edge })).issues.every((issue) => issue === null)).toBe(true)
+  })
+
+  it('leaves them off past the limit, but not on a pocket that stands clear', () => {
+    const count = 1000
+    expect((count * (count - 1)) / 2).toBeGreaterThan(EDGE_PAIR_LIMIT)
+    const clear = { ...square(0, { edge }), posY: 25 }
+    const { issues, asked } = fit([...row(count, 0.001, { edge }), clear])
+    expect(new Set(issues.slice(0, count))).toEqual(new Set(['crowded']))
+    expect(issues[count]).toBeNull()
+    expect(asked).toBeLessThan(20)
+  })
+})
+
+describe('holes that run into each other', () => {
+  it('are cut as one on a small grid', () => {
+    const magnetHoles = { enabled: true, diameter: 6.5, depth: 2.4 }
+    // Nine cells of 10 mm: the four holes of each are 6 mm apart.
+    const small = binParams({ baseUnit: 10, widthUnits: 3, depthUnits: 3, magnetHoles })
+    expect(build(small).solids).toBe(2)
+    // The same holes on the standard grid stay apart.
+    expect(build(binParams({ magnetHoles })).solids).toBe(1 + 16)
+  })
+
+  it('leave what cutting them one by one leaves', () => {
+    const magnetHoles = { enabled: true, diameter: 6.5, depth: 2.4 }
+    // Up to 7 cells the holes are too few to join. Each cell more loses the same.
+    const of = (widthUnits: number): number =>
+      lost(binParams({ baseUnit: 10, widthUnits, depthUnits: 1, magnetHoles }))
+    const perCell = of(5) - of(4)
+    expect(of(12) - of(5)).toBeCloseTo(7 * perCell, 1)
+  })
+})

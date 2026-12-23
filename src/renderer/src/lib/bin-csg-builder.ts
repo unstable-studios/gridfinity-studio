@@ -18,8 +18,8 @@ import { MIN_LAND, fitEdges } from './fit-edges'
 import type { EdgeLimit, PocketCuts } from './fit-edges'
 import { hasRoomInside, hollowFloorZ } from './hollow-room'
 import { edgeClearsHoles } from './pocket-holes'
-import { planStamps, stampCells, stampFrom } from './stamped-pockets'
-import type { IndexedMesh, Stamp, StampPlan } from './stamped-pockets'
+import { MIN_STAMPED_COPIES, planStamps, stampCells, stampFrom, standingClear } from './stamped-pockets' // prettier-ignore
+import type { Box, IndexedMesh, Stamp, StampPlan } from './stamped-pockets'
 import {
   BASE_HEIGHT,
   BASE_PROFILE,
@@ -596,6 +596,15 @@ export function farFaces(
   return faces
 }
 
+/** A circle's points around 0, 0, as Manifold makes a cylinder's. */
+function circlePoints(radius: number): Outline {
+  const segments = circleSegments(radius)
+  return Array.from({ length: segments }, (_, i): Point2 => {
+    const angle = (i / segments) * Math.PI * 2
+    return [radius * Math.cos(angle), radius * Math.sin(angle)]
+  })
+}
+
 function subtractHoles(bin: Manifold, params: CSGBinParams, M: ManifoldModule): Manifold {
   const { Manifold } = M
   const { widthUnits, depthUnits, baseUnit, magnetHoles, screwHoles } = params
@@ -611,6 +620,7 @@ function subtractHoles(bin: Manifold, params: CSGBinParams, M: ManifoldModule): 
 
   const cornerOffset = baseUnit / 2 - MAGNET_HOLE_OFFSET
   const holes: Manifold[] = []
+  const centers: Point2[] = []
 
   for (let gx = 0; gx < widthUnits; gx++) {
     for (let gy = 0; gy < depthUnits; gy++) {
@@ -624,15 +634,27 @@ function subtractHoles(bin: Manifold, params: CSGBinParams, M: ManifoldModule): 
         [ccx - cornerOffset, ccy + cornerOffset]
       ]
 
-      for (const [hx, hy] of positions) {
-        for (const { diameter, depth } of holeConfigs) {
-          const cylinder = keep(
-            Manifold.cylinder(depth, diameter / 2, diameter / 2, circleSegments(diameter / 2))
-          )
-          holes.push(keep(cylinder.translate([hx, hy, 0])))
-        }
-      }
+      for (const [hx, hy] of positions) centers.push([hx, hy])
     }
+  }
+
+  for (const { diameter, depth } of holeConfigs) {
+    const radius = diameter / 2
+    const boxes = centers.map(([x, y]): Box => ({ minX: x - radius, minY: y - radius, maxX: x + radius, maxY: y + radius })) // prettier-ignore
+    const clear = standingClear(boxes)
+    // Holes that run into each other, on a small grid, are joined flat, as pockets are.
+    const piled = clear.filter((isClear) => !isClear).length >= MIN_STAMPED_COPIES
+    const outlines: CrossSection[] = []
+    centers.forEach(([hx, hy], i) => {
+      if (piled && !clear[i]) {
+        const points = circlePoints(radius).map(([x, y]): Point2 => [hx + x, hy + y])
+        outlines.push(outlineOf([points], M))
+        return
+      }
+      const cylinder = keep(Manifold.cylinder(depth, radius, radius, circleSegments(radius)))
+      holes.push(keep(cylinder.translate([hx, hy, 0])))
+    })
+    if (outlines.length > 0) holes.push(extrudeOutline(joined(outlines), depth, M))
   }
 
   return keep(Manifold.difference(bin, keep(Manifold.union(holes))))
@@ -1107,6 +1129,60 @@ function buildStamp(plan: StampPlan, params: CSGBinParams, M: ManifoldModule): S
   return stampFrom(trianglesOf(keep(M.Manifold.difference(block, cutter))), cell, pocket.zTop)
 }
 
+/** Pockets that are cut as one, and the outlines they are cut to. */
+interface PocketPile {
+  pockets: PocketSpec[]
+  outlines: CrossSection[]
+}
+
+/**
+ * Sharp pockets that lie on each other and are as deep, so they make one opening. Manifold's
+ * time to join solids goes up with every two that overlap: 2,000 copies 0.01 mm apart would
+ * take it hours. Joined as flat outlines first (`joined`), they take about a second.
+ */
+function pocketPiles(pockets: readonly PocketSpec[]): PocketPile[] {
+  const byDepth = new Map<string, PocketSpec[]>()
+  for (const pocket of pockets) {
+    if (pocket.edge) continue
+    const key = [pocket.depth, pocket.zTop].join()
+    const same = byDepth.get(key)
+    if (same) same.push(pocket)
+    else byDepth.set(key, [pocket])
+  }
+  return [...byDepth.values()].flatMap((same) => {
+    if (same.length < MIN_STAMPED_COPIES) return []
+    const clear = standingClear(same.map(reachOf).map(boxOf))
+    const piled = same.filter((_, i) => !clear[i])
+    return piled.length < MIN_STAMPED_COPIES ? [] : [{ pockets: piled, outlines: [] }]
+  })
+}
+
+const boxOf = ({ min, max }: { min: Point2; max: Point2 }): Box => ({
+  minX: min[0],
+  minY: min[1],
+  maxX: max[0],
+  maxY: max[1]
+})
+
+/**
+ * Outlines joined into one, two at a time and from left to right: those side by side lose what
+ * they share early, so none of the steps has many points.
+ */
+function joined(outlines: readonly CrossSection[]): CrossSection {
+  let left = outlines
+    .map((outline) => ({ outline, at: outline.bounds().min[0] }))
+    .sort((a, b) => a.at - b.at)
+    .map(({ outline }) => outline)
+  while (left.length > 1) {
+    const next: CrossSection[] = []
+    for (let i = 0; i < left.length; i += 2) {
+      next.push(i + 1 < left.length ? keep(left[i].add(left[i + 1])) : left[i])
+    }
+    left = next
+  }
+  return keep(left[0].simplify(OFFSET_CLEANUP))
+}
+
 /**
  * Cut the pockets out of the bin. A pocket that would cut nothing is left out and reported:
  * no outline, an outline enclosing no area (three points in a line), or no depth. Manifold
@@ -1123,8 +1199,17 @@ function subtractPockets(
   const cutters: Manifold[] = []
   const skipped: number[] = []
   const planOf = new Map(stamps.flatMap(({ plan }) => plan.copies.map((index) => [index, plan])))
+  const piles = pocketPiles(params.pockets.filter((_, index) => !planOf.has(index)))
+  const pileOf = new Map(piles.flatMap((pile) => pile.pockets.map((pocket) => [pocket, pile])))
 
   params.pockets.forEach((pocket, index) => {
+    const pile = pileOf.get(pocket)
+    if (pile) {
+      const outline = cutOutline(pocket, M)
+      if (outline) pile.outlines.push(outline)
+      else skipped.push(index)
+      return
+    }
     const plan = planOf.get(index)
     if (plan) {
       const { posX, posY, zTop, depth } = pocket
@@ -1139,6 +1224,12 @@ function subtractPockets(
     if (cutter) cutters.push(cutter)
     else skipped.push(index)
   })
+  for (const { pockets, outlines } of piles) {
+    if (outlines.length === 0) continue
+    const { zTop, depth } = pockets[0]
+    const prism = extrudeOutline(joined(outlines), depth + lipExtension(params), M)
+    cutters.push(keep(prism.translate([0, 0, zTop - depth])))
+  }
 
   if (cutters.length === 0) return { bin, skipped }
   return { bin: keep(Manifold.difference(bin, keep(Manifold.union(cutters)))), skipped }

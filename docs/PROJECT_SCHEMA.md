@@ -136,12 +136,12 @@ A divider is stored as its line. `x`, `y` is the middle of the line, from the ce
 
 Shape `metadata`:
 
-| Field              | Type   | Notes                                                                                                                                                                                                                                                                                    |
-| ------------------ | ------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `name`             | string | Optional. Shown in the sidebar.                                                                                                                                                                                                                                                          |
-| `pocket.depth`     | number | Optional. How deep the pocket is cut from the top of the bin. When absent, the pocket goes down to the bin's floor, or to 1 mm above a deeper magnet or screw hole it is over.                                                                                                           |
-| `pocket.clearance` | number | Optional. Extra room around the shape. 0.25 when absent, and what a shape drawn in a bin is given.                                                                                                                                                                                       |
-| `pocket.edge`      | object | Optional. The edge around the pocket's top: `style`, `"chamfer"` or `"fillet"`, and `size`, in mm, how far it reaches out from the pocket and down its walls, at most 1,000. When absent, the edge is sharp. It is stored as it was set; when a pocket has less room, it is cut smaller. |
+| Field              | Type   | Notes                                                                                                                                                                                                                                                                     |
+| ------------------ | ------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `name`             | string | Optional. Shown in the sidebar.                                                                                                                                                                                                                                           |
+| `pocket.depth`     | number | Optional. How deep the pocket is cut from the top of the bin. When absent, the pocket goes down to the bin's floor, or to 1 mm above a deeper magnet or screw hole it is over.                                                                                            |
+| `pocket.clearance` | number | Optional. Extra room around the shape. 0.25 when absent, and what a shape drawn in a bin is given.                                                                                                                                                                        |
+| `pocket.edge`      | object | Optional. The edge around the pocket's top: `style`, `"chamfer"` or `"fillet"`, and `size`, in mm, how far it reaches out from the pocket and down its walls. When absent, the edge is sharp. It is stored as it was set; when a pocket has less room, it is cut smaller. |
 
 ### Patterns
 
@@ -204,7 +204,7 @@ A baseplate is the grid bins stand on: a plate of whole cells, `gridfinity.baseU
 | `drawerScrewHoles` | `diameter`, `headDiameter`, `cells` | Countersunk holes that screw the plate to a drawer, in `"all"` cells or `"alternate"` ones. |
 | `binScrewHoles`    | `diameter`                          | Holes under the screws of the bins on the plate.                                            |
 
-`drawer` is the drawer the baseplates go in, absent when none is set: `{ x, y, width, depth, clearance }` in mm, with `x`, `y` its lower-left corner and `clearance` what is left free on every side.
+`drawer` is the drawer the baseplates go in, absent when none is set: `{ x, y, width, depth, clearance }` in mm, with `x`, `y` its lower-left corner and `clearance` what is left free on every side. `x`, `y`, `width` and `depth` go as far as a baseplate's position, and `clearance` as far as its padding. The diameters and depths of `features` go up to 1,000 mm.
 
 The app adds baseplates and changes their name, place and size. It has no controls yet for `padding`, `features`, `cuts` and `drawer`: it writes a new baseplate with no padding and no features, and keeps what a file has. It doesn't preview or export baseplates yet. The versions that start to use `cuts`, `drawer` and `gridConfig.origin` raise the schema version, so an app that would ignore them refuses the file.
 
@@ -290,13 +290,13 @@ The bin's lower-left corner is at (0, 0), so it covers x from 0 to 84 and y from
 - The five top-level fields exist.
 - `schemaVersion` is three numbers, such as `0.5.0`.
 - `settings`: a name, two dates as text, and a known unit.
-- `gridfinity`: the four numbers, with `baseUnit`, `gridSpacing` and `unitHeight` greater than 0, both hole settings, and `newBin` if it is there.
+- `gridfinity`: the four numbers, both hole settings, and `newBin` if it is there.
 - `baseplates`: `moveContents` is `true` or `false`.
 - `layoutSnapshot`: `version` is text, `gridConfig` has a size greater than 0, its two switches and its origin, and `shapes`, `groups`, `patterns` and `baseplates` are lists.
 - Every bin, shape, pattern and baseplate has an id, and no id is used twice across them.
 - Positions, sizes and rotations are numbers. A shape has a known `type` and the fields that type needs.
 - A bin's `hollow`, if it is there, is `true` or `false`.
-- A bin's `widthUnits` and `depthUnits` are at most 1,000,000, and its `x`, `y`, `width` and `height` are within 1,000,000,000,000 mm of 0. These are far past the largest bin the app makes, 100 × 100 units and 1,000 units high. A bin between the two, from before the app had that limit, opens as it is and a notice says so. The two sides need not be whole numbers: a part of a unit counts as a whole one. Both sets are in [`bin-limits.ts`](../src/shared/bin-limits.ts).
+- Every number is within the limits [below](#how-far-numbers-can-go).
 - A pattern's `sourceId` is an id, `groupId` an id or null, `itemGroupId` an id, null or absent. It has at least one axis, each with a direction, a whole `count` of 1 or more, and spacing the app writes: no value below 0, a center pitch and every offset after the first above 0. The first array value must be a number; its sign is not checked.
 - Patterns stay within the nesting limits: no source chain more than 4 patterns deep, no outermost pattern holding more than 10,000 copies, and no more than 50,000 pockets in the layout, every copy counted. Dividers don't count.
 - A divider's `length` and `thickness` are numbers.
@@ -304,6 +304,27 @@ The bin's lower-left corner is at (0, 0), so it covers x from 0 to 84 and y from
 - A path's `pathData` can be read, its `fillRule`, if it is there, is one of the two, and `scaleX` and `scaleY`, if they are there, are numbers.
 
 A file that fails is not opened. The notice gives the first problem found, and the console has the rest. A file whose only problem is a nesting limit is called over the limits, not damaged.
+
+### How far numbers can go
+
+A number past these limits makes the file invalid. They are in [`file-limits.ts`](../src/shared/file-limits.ts), far past what the app's fields allow in any version, so a file someone made still opens. A limit can be raised, but never lowered.
+
+| Number                                                    | Limit                       |
+| --------------------------------------------------------- | --------------------------- |
+| `gridfinity.baseUnit`, `gridSpacing`, and the grid's size | 1 to 100,000 mm             |
+| `gridfinity.unitHeight`                                   | 0.01 to 100,000 mm          |
+| `gridfinity.tolerance`                                    | -100 to 100 mm              |
+| `diameter` and `depth` of magnet and screw holes          | 0 to 1,000 mm               |
+| A bin's `widthUnits` and `depthUnits`                     | at most 1,000,000           |
+| `pocket.edge.size`                                        | above 0, at most 1,000 mm   |
+| Every other length and position                           | 1,000,000,000,000 mm from 0 |
+| Every other number, such as a rotation or a bin's height  | 1,000,000,000,000 from 0    |
+
+A baseplate's and a drawer's own limits are tighter: see [Baseplates](#baseplates-1). The app makes bins up to 100 × 100 units and 1,000 units high. A larger one, from before the app had that limit, opens as it is and a notice says so. A bin's two sides need not be whole numbers: a part of a unit counts as a whole one.
+
+Copies of a pattern can lie on each other. In Preview, a bin with more than 50,000 pairs of pockets that do gets those pockets without their top edges, and a warning says so.
+
+### What is put right
 
 Apart from the nesting limits, bins, shapes and patterns are not checked against each other. When a file is opened they are put back in step:
 

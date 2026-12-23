@@ -3,6 +3,8 @@
  * rules about them that hold on the canvas and in a file alike.
  */
 
+import { FILE_LIMITS } from './file-limits'
+
 /** Solid frame outside the cells on each side, in mm. */
 export interface BaseplatePadding {
   left: number
@@ -84,9 +86,9 @@ export const NO_PADDING: BaseplatePadding = { left: 0, right: 0, front: 0, back:
 export const BASEPLATE_LIMITS = {
   /** Cells along each side. */
   cells: 100,
-  /** How far `x` and `y` can be from 0, in mm. */
+  /** How far `x` and `y` can be from 0, in mm. Also the most a drawer can be. */
   position: 100_000,
-  /** Padding on each side, in mm. */
+  /** Padding on each side, and a drawer's clearance, in mm. */
   padding: 1_000
 } as const
 
@@ -345,8 +347,9 @@ function validateFeature(
   const { lengths, choices = {} } = FEATURE_FIELDS[type as BaseplateFeature['type']]
   for (const name of lengths) {
     const length = feature[name]
-    if (!isNumber(length) || length <= 0) {
-      add(`${field}.${name}`, `${name} must be a number greater than 0`, length)
+    const { most } = FILE_LIMITS.hole
+    if (!isNumber(length) || length <= 0 || length > most) {
+      add(`${field}.${name}`, `${name} must be a number greater than 0, at most ${most}`, length)
     }
   }
   for (const [name, allowed] of Object.entries(choices)) {
@@ -359,16 +362,25 @@ function validateFeature(
 /** Check the drawer. */
 export function validateDrawer(field: string, drawer: unknown, add: AddError): void {
   if (!isRecord(drawer)) return add(field, 'drawer must be an object', drawer)
+  const { position, padding } = BASEPLATE_LIMITS
   for (const name of ['x', 'y']) {
-    if (!isNumber(drawer[name])) add(`${field}.${name}`, `${name} must be a number`, drawer[name])
+    const at = drawer[name]
+    if (!isNumber(at) || Math.abs(at) > position) {
+      add(`${field}.${name}`, `${name} must be a number from -${position} to ${position}`, at)
+    }
   }
   for (const name of ['width', 'depth']) {
     const length = drawer[name]
-    if (!isNumber(length) || length <= 0) {
-      add(`${field}.${name}`, `${name} must be a number greater than 0`, length)
+    if (!isNumber(length) || length <= 0 || length > position) {
+      add(
+        `${field}.${name}`,
+        `${name} must be a number greater than 0, at most ${position}`,
+        length
+      )
     }
   }
-  if (!isNumber(drawer.clearance) || drawer.clearance < 0) {
-    add(`${field}.clearance`, 'clearance must be a number of at least 0', drawer.clearance)
+  const { clearance } = drawer
+  if (!isNumber(clearance) || clearance < 0 || clearance > padding) {
+    add(`${field}.clearance`, `clearance must be a number from 0 to ${padding}`, clearance)
   }
 }

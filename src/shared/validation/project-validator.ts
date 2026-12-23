@@ -4,7 +4,7 @@ import type {
   LayoutSnapshotData,
   ProjectData
 } from '../types/project'
-import { BIN_FILE_LIMITS, EDGE_FILE_LIMIT } from '../bin-limits'
+import { FILE_LIMITS, inRange, rangeText, type NumberRange } from '../file-limits'
 import {
   MAX_DIVIDER_THICKNESS,
   MIN_DIVIDER_LENGTH,
@@ -139,21 +139,14 @@ export class ProjectValidator {
 
     const c = config as Record<string, unknown>
 
-    const numericFields = ['baseUnit', 'gridSpacing', 'unitHeight', 'tolerance']
-    for (const field of numericFields) {
-      if (typeof c[field] !== 'number') {
-        errors.push({
-          field: `gridfinity.${field}`,
-          message: `${field} must be a number`,
-          value: c[field]
-        })
-      } else if ((c[field] as number) <= 0 && field !== 'tolerance') {
-        errors.push({
-          field: `gridfinity.${field}`,
-          message: `${field} must be greater than 0`,
-          value: c[field]
-        })
-      }
+    const numericFields = [
+      ['baseUnit', 'Base unit', FILE_LIMITS.baseUnit],
+      ['gridSpacing', 'Grid spacing', FILE_LIMITS.baseUnit],
+      ['unitHeight', 'Unit height', FILE_LIMITS.unitHeight],
+      ['tolerance', 'Tolerance', FILE_LIMITS.tolerance]
+    ] as const
+    for (const [field, label, range] of numericFields) {
+      checkRange(`gridfinity.${field}`, label, c[field], range, errors)
     }
 
     this.validateHolesConfig(c.magnetHoles, 'magnetHoles', errors)
@@ -198,6 +191,9 @@ export class ProjectValidator {
         message: 'heightUnits must be a whole number of at least 1',
         value: b.heightUnits
       })
+    } else {
+      const field = 'gridfinity.newBin.heightUnits'
+      checkRange(field, 'heightUnits', b.heightUnits, FILE_LIMITS.number, errors)
     }
     if (typeof b.hasLip !== 'boolean') {
       errors.push({
@@ -232,21 +228,26 @@ export class ProjectValidator {
       })
     }
 
-    if (typeof c.diameter !== 'number' || c.diameter < 0) {
-      errors.push({
-        field: `gridfinity.${fieldName}.diameter`,
-        message: 'diameter must be a non-negative number',
-        value: c.diameter
-      })
+    const hole = fieldName === 'magnetHoles' ? 'Magnet hole' : 'Screw hole'
+    for (const name of ['diameter', 'depth']) {
+      const field = `gridfinity.${fieldName}.${name}`
+      checkRange(field, `${hole} ${name}`, c[name], FILE_LIMITS.hole, errors)
     }
+  }
+}
 
-    if (typeof c.depth !== 'number' || c.depth < 0) {
-      errors.push({
-        field: `gridfinity.${fieldName}.depth`,
-        message: 'depth must be a non-negative number',
-        value: c.depth
-      })
-    }
+/** Check that a value is a number, and within how far a file's numbers can go. */
+function checkRange(
+  field: string,
+  label: string,
+  value: unknown,
+  range: NumberRange,
+  errors: ValidationError[]
+): void {
+  if (typeof value !== 'number') {
+    errors.push({ field, message: `${label} must be a number`, value })
+  } else if (!inRange(value, range)) {
+    errors.push({ field, message: `${label} must be ${rangeText(range)}`, value })
   }
 }
 
@@ -308,8 +309,9 @@ function validateLayout(layout: unknown, all: ValidationError[]): void {
   if (!isRecord(grid)) {
     add('gridConfig', 'gridConfig must be an object', grid)
   } else {
-    if (!isLength(grid.size) || grid.size <= 0) {
-      add('gridConfig.size', 'size must be a number greater than 0', grid.size)
+    if (!isLength(grid.size) || !inRange(grid.size, FILE_LIMITS.baseUnit)) {
+      const range = rangeText(FILE_LIMITS.baseUnit)
+      add('gridConfig.size', `size must be a number ${range}`, grid.size)
     }
     for (const flag of ['enabled', 'visible']) {
       if (typeof grid[flag] !== 'boolean') {
@@ -319,6 +321,8 @@ function validateLayout(layout: unknown, all: ValidationError[]): void {
     const origin = grid.origin
     if (!isRecord(origin) || !isLength(origin.x) || !isLength(origin.y)) {
       add('gridConfig.origin', 'origin must be { x, y } numbers', origin)
+    } else {
+      checkFar('gridConfig.origin', origin, ['x', 'y'], FILE_LIMITS.length, add)
     }
   }
 
@@ -343,9 +347,15 @@ function validateLayout(layout: unknown, all: ValidationError[]): void {
     seen.add(id)
     return true
   }
-  const checkNumbers = (field: string, item: Record<string, unknown>, names: string[]): void => {
+  const checkNumbers = (
+    field: string,
+    item: Record<string, unknown>,
+    names: string[],
+    range: NumberRange = FILE_LIMITS.length
+  ): void => {
     for (const name of names) {
       if (!isLength(item[name])) add(`${field}.${name}`, `${name} must be a number`, item[name])
+      else checkFar(field, item, [name], range, add)
     }
   }
 
@@ -353,32 +363,21 @@ function validateLayout(layout: unknown, all: ValidationError[]): void {
     const field = `groups[${i}]`
     if (!isRecord(group)) return add(field, 'A group must be an object', group)
     checkId(field, group.id)
-    checkNumbers(field, group, ['x', 'y', 'width', 'height', 'rotation'])
+    // A size that is no number makes this no bin, as before. One that is must not run away.
+    const size = isRecord(group.metadata) ? group.metadata : {}
+    checkFar(`${field}.metadata`, size, ['widthUnits', 'depthUnits'], FILE_LIMITS.binSide, add)
+    if (typeof size.heightUnits === 'number') {
+      checkNumbers(`${field}.metadata`, size, ['heightUnits'], FILE_LIMITS.number)
+    }
+    checkNumbers(field, group, ['x', 'y', 'width', 'height'])
+    checkNumbers(field, group, ['rotation'], FILE_LIMITS.number)
     if (!Array.isArray(group.childIds) || group.childIds.some((id) => typeof id !== 'string')) {
       add(`${field}.childIds`, 'childIds must be a list of ids', group.childIds)
     }
     if (!isRecord(group.style)) add(`${field}.style`, 'style must be an object', group.style)
+    else checkFar(`${field}.style`, group.style, ['strokeWidth', 'cornerRadius'], FILE_LIMITS.length, add) // prettier-ignore
     if (group.metadata !== undefined && !isRecord(group.metadata)) {
       add(`${field}.metadata`, 'metadata must be an object', group.metadata)
-    }
-    // A size that is no number makes this no bin, as before. One that is must not run away.
-    const size = isRecord(group.metadata) ? group.metadata : {}
-    for (const name of ['widthUnits', 'depthUnits']) {
-      const value = size[name]
-      if (typeof value === 'number' && !(value <= BIN_FILE_LIMITS.sideUnits)) {
-        const most = count(BIN_FILE_LIMITS.sideUnits)
-        add(`${field}.metadata.${name}`, `${name} must be at most ${most}`, value)
-      }
-    }
-    if (typeof size.heightUnits === 'number' && !isLength(size.heightUnits)) {
-      add(`${field}.metadata.heightUnits`, 'heightUnits must be a number', size.heightUnits)
-    }
-    for (const name of ['x', 'y', 'width', 'height']) {
-      const value = group[name]
-      if (isLength(value) && Math.abs(value) > BIN_FILE_LIMITS.mm) {
-        const most = count(BIN_FILE_LIMITS.mm)
-        add(`${field}.${name}`, `${name} must be from -${most} to ${most} mm`, value)
-      }
     }
     const hollow = isRecord(group.metadata) ? group.metadata.hollow : undefined
     if (hollow !== undefined && typeof hollow !== 'boolean') {
@@ -390,7 +389,9 @@ function validateLayout(layout: unknown, all: ValidationError[]): void {
     const field = `shapes[${i}]`
     if (!isRecord(shape)) return add(field, 'A shape must be an object', shape)
     checkId(field, shape.id)
-    checkNumbers(field, shape, ['x', 'y', 'rotation', 'strokeWidth'])
+    checkNumbers(field, shape, ['x', 'y', 'strokeWidth'])
+    checkNumbers(field, shape, ['rotation'], FILE_LIMITS.number)
+    checkFar(field, shape, ['cornerRadius'], FILE_LIMITS.length, add)
     for (const name of ['fill', 'stroke']) {
       if (typeof shape[name] !== 'string')
         add(`${field}.${name}`, `${name} must be text`, shape[name])
@@ -399,14 +400,16 @@ function validateLayout(layout: unknown, all: ValidationError[]): void {
       add(`${field}.metadata`, 'metadata must be an object', shape.metadata)
     }
     const pocket = isRecord(shape.metadata) ? shape.metadata.pocket : undefined
+    if (isRecord(pocket)) {
+      checkFar(`${field}.metadata.pocket`, pocket, ['depth', 'clearance'], FILE_LIMITS.length, add)
+    }
     const edge = isRecord(pocket) ? pocket.edge : undefined
     if (edge !== undefined) {
       const known = isRecord(edge) && (edge.style === 'chamfer' || edge.style === 'fillet')
       if (!known || !isLength(edge.size) || edge.size <= 0) {
         add(`${field}.metadata.pocket.edge`, 'edge must be a chamfer or fillet with a size', edge)
-      } else if (edge.size > EDGE_FILE_LIMIT) {
-        const message = `size must be at most ${count(EDGE_FILE_LIMIT)} mm`
-        add(`${field}.metadata.pocket.edge.size`, message, edge.size)
+      } else {
+        checkFar(`${field}.metadata.pocket.edge`, edge, ['size'], FILE_LIMITS.edge, add)
       }
     }
 
@@ -429,6 +432,7 @@ function validateLayout(layout: unknown, all: ValidationError[]): void {
           Array.isArray(points) &&
           points.every((point) => isRecord(point) && isLength(point.x) && isLength(point.y))
         if (!valid) add(`${field}.points`, 'points must be a list of { x, y } numbers', points)
+        else points.forEach((point, j) => checkFar(`${field}.points[${j}]`, point, ['x', 'y'], FILE_LIMITS.length, add)) // prettier-ignore
       }
       if (shape.type === 'svgPath') {
         const { pathData, fillRule } = shape
@@ -439,7 +443,7 @@ function validateLayout(layout: unknown, all: ValidationError[]): void {
           add(`${field}.fillRule`, 'fillRule must be nonzero or evenodd', fillRule)
         }
         for (const name of ['scaleX', 'scaleY']) {
-          if (shape[name] !== undefined) checkNumbers(field, shape, [name])
+          if (shape[name] !== undefined) checkNumbers(field, shape, [name], FILE_LIMITS.number)
         }
       }
     }
@@ -503,6 +507,22 @@ const LIMIT_MESSAGES: Record<PatternLimitBreach['limit'], (value: number, max: n
 
 type AddError = (field: string, message: string, value?: unknown) => void
 
+/** Report those of an item's numbers that go too far. One that isn't a number is left alone. */
+function checkFar(
+  field: string,
+  item: Record<string, unknown>,
+  names: readonly string[],
+  range: NumberRange,
+  add: AddError
+): void {
+  for (const name of names) {
+    const value = item[name]
+    if (typeof value === 'number' && !inRange(value, range)) {
+      add(`${field}.${name}`, `${name} must be ${rangeText(range)}`, value)
+    }
+  }
+}
+
 /**
  * What is wrong with one pattern's own fields, as `validateProject` reports it: one message
  * per problem, empty when there is none. Its source and bin are not checked.
@@ -551,6 +571,8 @@ function validateAxis(field: string, axis: unknown, add: AddError): void {
     (direction.x === 0 && direction.y === 0)
   ) {
     add(`${field}.direction`, 'direction must be { x, y } numbers, not both 0', direction)
+  } else {
+    checkFar(`${field}.direction`, direction, ['x', 'y'], FILE_LIMITS.number, add)
   }
   if (typeof axis.count !== 'number' || !Number.isInteger(axis.count) || axis.count < 1) {
     add(`${field}.count`, 'count must be a whole number of at least 1', axis.count)
@@ -572,6 +594,8 @@ function validateAxis(field: string, axis: unknown, add: AddError): void {
           : 'A gap must not be below 0',
         value
       )
+    } else {
+      checkFar(`${field}.spacing`, spacing, ['value'], FILE_LIMITS.number, add)
     }
   } else if (spacing.mode === 'array') {
     if (spacing.measure !== 'offset' && spacing.measure !== 'gap') {
@@ -590,6 +614,12 @@ function validateAxis(field: string, axis: unknown, add: AddError): void {
           spacing.measure === 'offset'
             ? 'An offset after the source must be greater than 0'
             : 'A gap must not be below 0',
+          value
+        )
+      } else if (!inRange(value, FILE_LIMITS.number)) {
+        add(
+          `${field}.spacing.values[${k}]`,
+          `A value must be ${rangeText(FILE_LIMITS.number)}`,
           value
         )
       }

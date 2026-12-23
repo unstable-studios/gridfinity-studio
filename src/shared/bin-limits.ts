@@ -1,6 +1,7 @@
 /**
- * How large a bin can be. Both sets of limits are far past anything a person could print or
- * use: they keep a slip, such as six zeros too many, from freezing the app.
+ * How large a bin can be made, far past anything a person could print or use: it keeps a slip,
+ * such as six zeros too many, from freezing the app. A file can hold a larger bin, from before
+ * these limits (`file-limits.ts`).
  */
 
 /** The sizes of a bin, as its `metadata` names them. */
@@ -16,23 +17,6 @@ export const BIN_LIMITS: Readonly<Record<BinSizeKey, number>> = {
   depthUnits: 100,
   heightUnits: 1000
 }
-
-/**
- * Past these a project file is refused. They are much further out than `BIN_LIMITS`, which
- * came later: a file saved before them can hold a larger bin, and still opens.
- */
-export const BIN_FILE_LIMITS = {
-  /** Grid units on a side. */
-  sideUnits: 1_000_000,
-  /** A bin's position and size on the canvas, in mm, either way from 0. */
-  mm: 1_000_000_000_000
-} as const
-
-/**
- * The largest edge around a pocket's top that a project file can hold, in mm. The properties
- * go to 10 mm. Working out where an edge fits takes longer the larger it is.
- */
-export const EDGE_FILE_LIMIT = 1000
 
 /**
  * `units` kept within the limit for that size. A bin that is past the limit already, from an

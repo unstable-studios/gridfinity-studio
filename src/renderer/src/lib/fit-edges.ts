@@ -18,6 +18,14 @@ export const MIN_WALL_BELOW = 0.1
 export const MIN_EDGE_SIZE = 0.1
 
 /**
+ * The most pairs of pockets that lie on each other in a bin whose pockets keep their edges.
+ * Every pair takes time to fit and to cut: this many copies of a circle take about half a
+ * minute, and thousands of copies on one spot would take hours.
+ */
+export const EDGE_PAIR_LIMIT = 50_000
+
+/**
+ * - `crowded`: too many pockets in the bin lie on each other (`EDGE_PAIR_LIMIT`).
  * - `shallow`: the pocket is not deep enough.
  * - `pocket`: another pocket is too close.
  * - `thin`: material beside the pocket, or between it and pockets it touches, is too thin.
@@ -27,7 +35,7 @@ export const MIN_EDGE_SIZE = 0.1
  * - `lip`, `wall`: the edge is cut at its size, but ends at the stacking lip or the wall.
  */
 export type EdgeIssue =
-  'shallow' | 'opening' | 'pocket' | 'hole' | 'thin' | 'tight' | 'lip' | 'wall'
+  'crowded' | 'shallow' | 'opening' | 'pocket' | 'hole' | 'thin' | 'tight' | 'lip' | 'wall'
 
 /** A pocket whose edge is not cut as it is set. */
 export interface EdgeLimit {
@@ -84,6 +92,9 @@ export function fitEdges(
   /** The most each pocket can use, whatever its neighbors leave it. */
   const most = pockets.map((_, index): Room => ({ size: 0, issue: null, ...shapeAt(index)?.own }))
 
+  const crowded = crowdedPockets(pockets, (index) => shapeAt(index)?.box ?? null)
+  for (const index of crowded) lower(most[index], 0, 'crowded')
+
   // Not the same for all of a kind: only some copies are beside a hole.
   for (const [index, room] of most.entries()) {
     const clears = room.size > 0 ? cuts.clearsHoles(pockets[index]) : null
@@ -105,12 +116,12 @@ export function fitEdges(
     return index
   }
   const joined = new Set<number>()
-  const boxAt = (index: number, reach: number): (Box & { reach: number }) | null => {
-    const shape = shapeAt(index)
-    return shape && { ...shape.box, reach }
-  }
+  const boxAt = (index: number, reach: number): (Box & { reach: number }) | null =>
+    withReach(shapeAt(index)?.box ?? null, reach)
   const pairs: Array<Between & { a: number; b: number }> = []
   for (const [a, b] of closePockets(pockets, (i) => boxAt(i, most[i].size))) {
+    // Both are cut sharp, and nothing with an edge touches them.
+    if (crowded.has(a) && crowded.has(b)) continue
     const [shapeA, shapeB] = [shapeAt(a)!, shapeAt(b)!]
     const by = offset(a, b)
     const key = [kindOf[a], placeKey(b, by)].join()
@@ -417,6 +428,28 @@ function encloses(outlines: Outline[], [x, y]: Point): boolean {
   return inside
 }
 
+/**
+ * The pockets that lie on another, when a bin has more than `EDGE_PAIR_LIMIT` pairs of them.
+ * None when it has fewer.
+ */
+function crowdedPockets(
+  pockets: readonly PocketSpec[],
+  boxAt: (index: number) => Box | null
+): Set<number> {
+  const found = new Set<number>()
+  let pairs = 0
+  // Only the pockets themselves, without the land between them.
+  const reach = -MIN_LAND / 2
+  for (const pair of closePockets(pockets, (i) => withReach(boxAt(i), reach))) {
+    pairs++
+    for (const index of pair) found.add(index)
+  }
+  return pairs > EDGE_PAIR_LIMIT ? found : new Set()
+}
+
+const withReach = (box: Box | null, reach: number): (Box & { reach: number }) | null =>
+  box && { ...box, reach }
+
 /** Pairs of pockets whose edges could meet: boxes less than both edges and a land apart. */
 function* closePockets(
   pockets: readonly PocketSpec[],
@@ -450,6 +483,7 @@ function* closePockets(
 // ─── Notices ─────────────────────────────────────────────────────
 
 const ISSUE_TEXT: Record<Exclude<EdgeIssue, 'lip' | 'wall'>, [one: string, several: string]> = {
+  crowded: ['overlaps too many pockets', 'overlap too many pockets'],
   shallow: ['is too shallow', 'are too shallow'],
   opening: ['opens into a pocket too shallow', 'open into pockets too shallow'],
   pocket: ['is too close to another pocket', 'are too close to other pockets'],

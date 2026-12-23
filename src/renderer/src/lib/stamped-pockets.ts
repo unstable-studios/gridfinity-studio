@@ -170,7 +170,7 @@ function opensIntoAHole(
 }
 
 /** Which of the boxes touch no other. */
-function standingClear(boxes: ReadonlyArray<Box | null>): boolean[] {
+export function standingClear(boxes: ReadonlyArray<Box | null>): boolean[] {
   const clear = boxes.map((box) => box !== null)
   const order = boxes.flatMap((box, index) => (box ? [{ box, index }] : []))
   order.sort((a, b) => a.box.minX - b.box.minX)
