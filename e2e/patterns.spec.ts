@@ -230,7 +230,8 @@ test('Preview and both exports cut every copy of a pattern, nested ones included
   test.slow()
   app = await StudioApp.launch()
   const { page } = app
-  const file = join(app.dir, 'cut.gfstudio')
+  // Not in app.dir: closing the app removes that, and the file is reopened afterwards.
+  const file = test.info().outputPath('cut.gfstudio')
 
   // A 2×2 bin, found on screen through a loose rectangle (loose shapes are not exported).
   await page.getByRole('button', { name: 'New project' }).click()
