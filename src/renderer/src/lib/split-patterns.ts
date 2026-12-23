@@ -4,10 +4,12 @@
  * unlocked, as **Unlock pattern** does. Of a pattern of patterns, only the levels that run
  * across pieces are.
  */
+import { movedBox } from '@/layout-engine/containment'
 import type { ShapeAABB } from '@/layout-engine/containment'
 import type { LayoutGroup, LayoutPattern, LayoutShape } from '@/layout-engine/types'
 import { patternLevels, type ExpandOptions, type PatternLevel } from '../../../shared/patterns'
 import type { PatternAxis } from '../../../shared/types/project'
+import { grownBox } from './pocket-reach'
 import { isOutside, unlockedItems } from './unlock-pattern'
 
 /** A pocket of the bin being split, with the patterns that still repeat it, innermost first. */
@@ -31,6 +33,8 @@ interface PatternedPocket {
   patterns: LayoutPattern[]
   /** The box around it on the canvas. */
   box: ShapeAABB
+  /** How far around that it cuts (`pocketReach`). */
+  reach: number
   bin: LayoutGroup
   baseUnit: number
   /** The piece the source lies wholly in when it is moved this far, or null for none. */
@@ -52,6 +56,7 @@ export function splitPattern({
   source,
   patterns,
   box,
+  reach,
   bin,
   baseUnit,
   pieceAt,
@@ -59,6 +64,7 @@ export function splitPattern({
 }: PatternedPocket): SplitPattern {
   const extent = { width: box.maxX - box.minX, height: box.maxY - box.minY }
   const options: ExpandOptions = { baseUnit, shapeExtent: () => extent }
+  const cuts = grownBox(box, reach)
   const pockets: SplitPocket[] = []
   const unlocked = new Set<LayoutPattern>()
 
@@ -79,7 +85,7 @@ export function splitPattern({
     const expanded = outer ? patternLevels(outer, layout, options) : []
     const owners = copyOffsets(expanded).map(({ dx, dy }): Owner => {
       const at = { dx: from.dx + dx, dy: from.dy + dy }
-      return isOutside(box, at.dx, at.dy, bin) ? undefined : pieceAt(at.dx, at.dy)
+      return isOutside(cuts, at.dx, at.dy, bin) ? undefined : pieceAt(at.dx, at.dy)
     })
     if (levels.length === 0 || !runsAcross(owners)) {
       const piece = owners.find((owner) => owner !== undefined) ?? null
@@ -94,12 +100,7 @@ export function splitPattern({
     unlocked.add(originals[gone])
     const ordered = gone === levels.length - 1 ? levels : withLevelOutermost(expanded, gone)
     const kept = originals.filter((_, level) => level !== gone)
-    const moved = {
-      minX: box.minX + from.dx,
-      maxX: box.maxX + from.dx,
-      minY: box.minY + from.dy,
-      maxY: box.maxY + from.dy
-    }
+    const moved = movedBox(cuts, from.dx, from.dy)
     const inPlace = { shapes: [shape], groups: [bin], patterns: ordered }
     const items = unlockedItems(ordered[levels.length - 1], inPlace, options, () => moved, newId)
     if (!items) return

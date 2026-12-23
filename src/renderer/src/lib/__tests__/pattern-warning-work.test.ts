@@ -34,6 +34,7 @@ function engineWithRows(rows: number): { engine: LayoutEngine; idReads: () => nu
     getAllGroups: () => [],
     getPatterns: () => patterns,
     getGridConfig: () => ({ size: 42 }),
+    getTolerance: () => 0.25,
     getShapeBounds: () => ({ minX: 0, minY: 0, maxX: 10, maxY: 10 })
   } as unknown as LayoutEngine
   return { engine, idReads: () => reads }

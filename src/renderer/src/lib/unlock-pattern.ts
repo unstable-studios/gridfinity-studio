@@ -56,10 +56,10 @@ export function isOutside(box: ShapeAABB, dx: number, dy: number, bin: LayoutGro
  * every other copy is a new item named after the source with its place in the pattern, counted
  * row by row from 2. Where the source is a pattern, each place gets a pattern of its own.
  *
- * They stay in the source's bin, which is where their copies were cut, except one wholly
- * outside it, the source included: that cut nothing, so it becomes a loose pocket.
- * `sourceBox` is the box around the source as drawn on the canvas. Null for a pattern that is
- * not of pockets.
+ * They stay in the source's bin, which is where their copies were cut, except one that can't
+ * cut it, wholly outside it, the source included: that becomes a loose pocket.
+ * `sourceBox` is the box on the canvas around what the source can cut (`pocketReach`). Null for
+ * a pattern that is not of pockets.
  */
 export function unlockedItems(
   pattern: LayoutPattern,

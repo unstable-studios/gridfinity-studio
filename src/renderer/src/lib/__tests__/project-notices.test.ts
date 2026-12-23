@@ -97,9 +97,14 @@ describe('notifyPatternsUnlocked', () => {
     ['one by name', [{ name: 'Row', pocket: 'Socket' }], 'Row was unlocked'],
     ['one by its pocket', [{ pocket: 'Socket' }], 'The pattern of Socket was unlocked'],
     [
-      'two levels of one pocket once',
+      'two patterns of one pocket name',
       [{ pocket: 'Socket' }, { pocket: 'Socket' }],
-      'The pattern of Socket was unlocked'
+      '2 patterns of Socket were unlocked'
+    ],
+    [
+      'several with one name',
+      [{ name: 'Row', pocket: 'A' }, { name: 'Row', pocket: 'B' }, { pocket: 'Socket' }],
+      '2 patterns named Row and the pattern of Socket were unlocked'
     ],
     [
       'several',

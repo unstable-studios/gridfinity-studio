@@ -472,18 +472,25 @@ export function notifyPatternsUnlocked(
   patterns: ReadonlyArray<{ name?: string; pocket?: string }>,
   onlyPockets: boolean
 ): void {
-  // Two levels of one pattern can both go by the name of its pocket.
-  const names = new Set(
-    patterns.map(({ name, pocket }) => name?.trim() || (pocket && `the pattern of ${pocket}`))
+  const one = patterns.length === 1
+  // How many go by each name: several can have the same one.
+  const counts = new Map<string, number>()
+  for (const { name, pocket } of patterns) {
+    const label = name?.trim() ? `named ${name.trim()}` : pocket ? `of ${pocket}` : ''
+    counts.set(label, (counts.get(label) ?? 0) + 1)
+  }
+  const names = [...counts].map(([label, count]) =>
+    count > 1
+      ? `${count} patterns ${label}`
+      : label.startsWith('named ')
+        ? label.slice('named '.length)
+        : `the pattern ${label}`
   )
-  const named = [...names].filter((name) => name !== undefined)
-  const one = names.size === 1 && (named.length === 1 || patterns.length === 1)
-  const who =
-    named.length === names.size
-      ? namesList(named).replace(/^the pattern of /, 'The pattern of ')
-      : one
-        ? 'A pattern'
-        : `${patterns.length} patterns`
+  const who = !counts.has('')
+    ? namesList(names).replace(/^the pattern of /, 'The pattern of ')
+    : one
+      ? 'A pattern'
+      : `${patterns.length} patterns`
   const pockets = onlyPockets ? 'separate pockets' : 'separate pockets and smaller patterns'
   toast.info(`${who} ${one ? 'was' : 'were'} unlocked`, {
     description: `The cuts run through ${one ? 'it' : 'them'}, so the copies are now ${pockets}. To get ${one ? 'it' : 'them'} back, choose Edit > Undo.`,

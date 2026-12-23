@@ -22,11 +22,12 @@ import type {
 } from '@/layout-engine/types'
 import type { GridfinityConfig } from '../../../shared/types/project'
 import { MAX_NAME_LENGTH, storedName } from './item-name'
+import { pocketReach } from './pocket-reach'
 import { shapeToPocketOutline } from './pocket-vertices'
 import { enginePatternLayout, refusesPocketCount } from './pattern-edits'
 import type { PrintBed } from './print-bed'
 import { patternLevelsByRoot } from './pattern-tree'
-import { notifyDividersRemoved, notifyPatternsUnlocked } from './project-notices'
+import { notifyDividersRemoved, notifyPatternsUnlocked, notifyPocketLimit } from './project-notices'
 import { splitPattern, withoutGaps } from './split-patterns'
 import type { SplitPocket } from './split-patterns'
 import {
@@ -39,7 +40,13 @@ import {
 } from '../../../shared/dividers'
 import type { Inside } from '../../../shared/dividers'
 import { WALL_THICKNESS } from '../../../shared/gridfinity-dimensions'
-import { outermostPatterns, patternLevels, patternRoot } from '../../../shared/patterns'
+import {
+  PATTERN_LIMITS,
+  layoutInstanceCount,
+  outermostPatterns,
+  patternLevels,
+  patternRoot
+} from '../../../shared/patterns'
 import type { PatternLayout } from '../../../shared/patterns'
 import { filledArea, formatPath } from '../../../shared/svg-path'
 import type { PathCommand } from '../../../shared/svg-path'
@@ -406,6 +413,21 @@ export function splitBin(
     }
   }
 
+  // The cuts make a grid, so the pieces a box reaches are found by column and by row.
+  const columns = pieces.slice(0, xs.length - 1).map(({ box }) => box)
+  const rows = pieces.filter((_, i) => i % columns.length === 0).map(({ box }) => box)
+  /** The pieces a box reaches or touches, in the order of `pieces`. */
+  const piecesAt = (box: Box): number[] => {
+    const across = columns.flatMap(({ left, right }, i) =>
+      box.left <= right + TOUCHING && box.right >= left - TOUCHING ? [i] : []
+    )
+    return rows.flatMap(({ top, bottom }, j) =>
+      box.top <= bottom + TOUCHING && box.bottom >= top - TOUCHING
+        ? across.map((i) => j * columns.length + i)
+        : []
+    )
+  }
+
   const shapes = engine.getAllShapes().filter((s) => s.groupId === binId)
   // Placed on the canvas (not relative to a bin), then put in their piece: none for a loose one.
   const placed: Array<{ shape: LayoutShape; pieceId: string | null }> = []
@@ -420,6 +442,18 @@ export function splitBin(
   const shortened: Array<string | undefined> = []
   const layout = enginePatternLayout(engine)
   const levelsByRoot = patternLevelsByRoot(layout)
+  // A pattern of the bin repeats each piece at the same places, so its copies are split too.
+  const binLevels = patternLevelsOf(binId, layout, baseUnit)
+  const replaced = new Set([
+    ...shapes.flatMap((shape) => (levelsByRoot.get(shape.id) ?? []).map(({ id }) => id)),
+    ...binLevels.map(({ id }) => id)
+  ])
+  const unchanged = {
+    shapes: layout.shapes.filter((s) => s.groupId !== binId),
+    groups: others,
+    patterns: layout.patterns.filter(({ id }) => !replaced.has(id))
+  }
+  const tolerance = engine.getTolerance()
   const pockets = shapes.flatMap((shape): Array<SplitPocket & { box?: ShapeAABB }> => {
     const box = engine.getShapeBounds(shape.id)
     const levels = levelsByRoot.get(shape.id)
@@ -428,17 +462,18 @@ export function splitBin(
     const whole = outlines && bounds(outlines.flat())
     const pieceAt = (dx: number, dy: number): number | null => {
       const middle = boxCenter(box)
-      const piece = pieces.findIndex((p) =>
-        whole
-          ? isWithin(movedBy(whole, dx, dy), p.box, TOUCHING)
-          : inside({ x: middle.x + dx, y: middle.y + dy }, p.box)
+      const at = { x: middle.x + dx, y: middle.y + dy }
+      const moved = whole ? movedBy(whole, dx, dy) : bounds([at])
+      const piece = piecesAt(moved).find((i) =>
+        whole ? isWithin(moved, pieces[i].box, TOUCHING) : inside(at, pieces[i].box)
       )
-      return piece < 0 ? null : piece
+      return piece ?? null
     }
     const result = splitPattern({
       source: shape,
       patterns: [...levels].reverse(),
       box,
+      reach: pocketReach(shape, tolerance),
       bin,
       baseUnit,
       pieceAt,
@@ -458,7 +493,26 @@ export function splitBin(
   // How far in from a bin's edge the inside of its walls is, where a divider is cut.
   const walls = engine.dividerTargets(binId)?.inside
   const wallInset = walls ? bin.width / 2 - walls.halfWidth : 0
+  // A pocket crossing a cut becomes a pocket in each piece it reaches, so a split can raise the
+  // count past the limit. It stops as soon as the pockets placed so far do, each counted once
+  // for every copy of the bin: cutting up the rest can take minutes.
+  const most = Math.max(PATTERN_LIMITS.layout, layoutInstanceCount(layout))
+  const binCopies = layoutInstanceCount({
+    shapes: [{ id: 'pocket', type: 'rect', groupId: binId }],
+    groups: [bin],
+    patterns: binLevels
+  })
+  let count = layoutInstanceCount(unchanged)
+  let counted = 0
   for (const { shape, patterns: repeating, piece: inPiece, box: drawn } of pockets) {
+    for (; counted < placed.length; counted++) {
+      const { shape: pocket, pieceId } = placed[counted]
+      if (!isDivider(pocket)) count += pieceId === null ? 1 : binCopies
+    }
+    if (count > most) {
+      notifyPocketLimit(PATTERN_LIMITS.layout, 'split')
+      return []
+    }
     patterns.push(...repeating)
     if (shape.groupId === null) {
       // A pattern's copy that was wholly outside the bin.
@@ -493,6 +547,7 @@ export function splitBin(
     }
     const outlines = canvasOutlines(shape, binCenter)
     const whole = outlines ? bounds(outlines.flat()) : null
+    const reached = whole ? piecesAt(whole).map((i) => pieces[i]) : []
     const center = { x: binCenter.x + shape.x, y: binCenter.y + shape.y }
     // A whole shape with no outline to test (an imported mesh, or a path that can't be read)
     // goes to the piece the center of the box around it is in, as a drop decides. A path's
@@ -501,7 +556,7 @@ export function splitBin(
     const holder =
       inPiece !== null
         ? pieces[inPiece]
-        : (pieces.find((p) => whole && isWithin(whole, p.box, EPSILON)) ??
+        : (reached.find((p) => whole && isWithin(whole, p.box, EPSILON)) ??
           (outlines ? undefined : pieces.find((p) => inside(middle, p.box))))
 
     if (holder || !outlines || repeating.length > 0) {
@@ -513,7 +568,7 @@ export function splitBin(
     }
 
     // It crosses a cut: one part in each piece it reaches.
-    for (const piece of pieces) {
+    for (const piece of reached) {
       const parts = outlines
         .map((outline) => clipToBox(outline, piece.box))
         .filter((outline) => outline.length >= 3)
@@ -558,8 +613,6 @@ export function splitBin(
     }
   }
 
-  // A pattern of the bin repeats each piece at the same places, so its copies are split too.
-  const binLevels = patternLevelsOf(binId, layout, baseUnit)
   pieces.forEach(({ group }, i) => {
     let sourceId = group.id
     for (const pattern of binLevels) {
@@ -569,19 +622,13 @@ export function splitBin(
     }
   })
 
-  // A pocket crossing a cut becomes a pocket in each piece it reaches, so a split can raise
-  // the count past the limit.
-  const replaced = new Set([
-    ...shapes.flatMap((shape) => (levelsByRoot.get(shape.id) ?? []).map(({ id }) => id)),
-    ...binLevels.map(({ id }) => id)
-  ])
   const after = {
     shapes: [
-      ...engine.getAllShapes().filter((s) => s.groupId !== binId),
+      ...unchanged.shapes,
       ...placed.map(({ shape, pieceId }) => ({ id: shape.id, type: shape.type, groupId: pieceId }))
     ],
     groups: [...others, ...pieces.map((p) => p.group)],
-    patterns: [...engine.getPatterns().filter(({ id }) => !replaced.has(id)), ...patterns]
+    patterns: [...unchanged.patterns, ...patterns]
   }
   if (refusesPocketCount(engine, after, 'split')) return []
 
@@ -590,20 +637,23 @@ export function splitBin(
   for (const { shape, pieceId } of placed) if (pieceId) childIds.get(pieceId)?.push(shape.id)
 
   engine.clearSelection()
-  engine.batch(() => {
-    for (const id of replaced) engine.removePattern(id)
-    for (const shape of shapes) engine.removeShape(shape.id)
-    engine.removeGroup(binId)
-    // Each piece takes its pockets in one go: unlocked patterns can leave thousands.
-    for (const { group } of pieces) {
-      engine.createGroup({ ...group, childIds: childIds.get(group.id) ?? [] })
-    }
-    for (const { shape, pieceId } of placed) {
-      const { x, y } = (pieceId && centers.get(pieceId)) || { x: 0, y: 0 }
-      engine.addShape({ ...shape, x: shape.x - x, y: shape.y - y, groupId: pieceId })
-    }
-    for (const pattern of patterns) engine.addPattern(pattern)
-  })
+  engine.batch(
+    () => {
+      for (const id of replaced) engine.removePattern(id)
+      for (const shape of shapes) engine.removeShape(shape.id)
+      engine.removeGroup(binId)
+      // Each piece takes its pockets in one go: unlocked patterns can leave thousands.
+      for (const { group } of pieces) {
+        engine.createGroup({ ...group, childIds: childIds.get(group.id) ?? [] })
+      }
+      for (const { shape, pieceId } of placed) {
+        const { x, y } = (pieceId && centers.get(pieceId)) || { x: 0, y: 0 }
+        engine.addShape({ ...shape, x: shape.x - x, y: shape.y - y, groupId: pieceId })
+      }
+      engine.addPatterns(patterns)
+    },
+    { binsSettled: true }
+  )
   if (removed.length + shortened.length > 0) notifyDividersRemoved(removed, shortened)
   if (unlocked.length > 0) notifyPatternsUnlocked(unlocked, onlyPockets)
   return pieces.map((p) => p.group.id)

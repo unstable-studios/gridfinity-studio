@@ -33,7 +33,11 @@ import { buildBinParams } from '../bin-params'
 import { describeChange } from '../describe-change'
 import { engineExpandOptions } from '../pattern-edits'
 import { binPocketShapes } from '../pattern-pockets'
-import { notifyDividersRemoved, notifyPatternsUnlocked } from '../project-notices'
+import {
+  notifyDividersRemoved,
+  notifyPatternsUnlocked,
+  notifyPocketLimit
+} from '../project-notices'
 import { splitBin } from '../split-bin'
 import type { SplitCuts } from '../split-bin'
 import { solidFrom } from './edge-reference'
@@ -364,6 +368,30 @@ describe('splitting a bin with patterns', () => {
     expect(performance.now() - start).toBeLessThan(20_000)
     expect(engine.getAllShapes().length).toBeGreaterThanOrEqual(10_000)
   }, 60_000)
+
+  it('refuses a split that leaves too many pockets without cutting them all first', () => {
+    addBin(32, 31)
+    addSocket(-630, 600, { type: 'circle', radiusX: 5, radiusY: 4 })
+    addPattern('grid', 'socket', [along(1, 0, 250, 5), along(0, 1, 200, 6)])
+    const before = engine.toSnapshot()
+    const every = (units: number): number[] => Array.from({ length: units - 1 }, (_, i) => i + 1)
+    const start = performance.now()
+    expect(split({ x: every(32), y: every(31) })).toEqual([])
+    expect(performance.now() - start).toBeLessThan(8000)
+    expect(notifyPocketLimit).toHaveBeenCalledTimes(1)
+    expect(engine.toSnapshot()).toEqual(before)
+  }, 120_000)
+
+  it('gives the pieces 5,000 patterns in a few seconds', () => {
+    addBin(10, 10)
+    addSocket(-200, 200, { width: 1, height: 1 })
+    addPattern('pair', 'socket', [along(1, 0, 2, 1.5)])
+    addPattern('grid', 'pair', [along(1, 0, 100, 4), along(0, 1, 50, 8)])
+    const start = performance.now()
+    split({ x: [5], y: [] })
+    expect(performance.now() - start).toBeLessThan(5000)
+    expect(engine.getPatterns().length).toBeGreaterThan(4900)
+  }, 60_000)
 })
 
 // ─── The solids ─────────────────────────────────────────────────────────────
@@ -455,6 +483,38 @@ function addRandomBin(random: () => number, clearance: number, edges: boolean): 
 }
 
 describe('the solids of a split bin', () => {
+  /** What is cut out of a bin, in mm³. */
+  const cutOutOf = (id: string): number => solidOf(id, []).volume() - solidOf(id).volume()
+  const chamfered = (size: number): Record<string, unknown> => ({
+    metadata: {
+      name: 'Socket',
+      pocket: { depth: 12, clearance: 0, edge: { style: 'chamfer', size } }
+    }
+  })
+
+  it.each([
+    ['in one piece', [along(1, 0, 2, 30)], 1],
+    ['in both pieces', [along(0, -1, 2, 40)], 0]
+  ])('keep the cut of an edge that reaches in from outside the bin: %s', (_, axes, kept) => {
+    addBin(2, 2)
+    // Flush with the right edge.
+    addSocket(47, -20, chamfered(10))
+    addPattern('row', 'socket', axes)
+    // A bin beside it that the pocket is wholly over, and that is not to take it.
+    engine.createGroup({ ...engine.getGroup('bin')!, id: 'beside', x: 84, childIds: [] })
+    const cut = cutOutOf('bin')
+    expect(cut).toBeGreaterThan(300)
+    const start = engine.toSnapshot()
+    const pieces = split({ x: [], y: [1] })
+    expect(pieces.reduce((sum, id) => sum + cutOutOf(id), 0)).toBeCloseTo(cut, 2)
+    expect(engine.getPatterns()).toHaveLength(kept)
+    expect(engine.getAllShapes().filter((shape) => shape.groupId === 'beside')).toEqual([])
+
+    engine.loadSnapshot(start)
+    engine.unlockPattern('row', newId)
+    expect(cutOutOf('bin')).toBeCloseTo(cut, 2)
+  })
+
   it(
     'are cut with exactly what the bin was cut with, in random bins',
     async () => {

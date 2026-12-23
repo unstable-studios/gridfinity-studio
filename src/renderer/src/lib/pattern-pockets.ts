@@ -11,10 +11,11 @@ import {
   livePatterns,
   outermostPatterns,
   sourceChain,
-  type ExpandOptions,
   type PatternLayout
 } from '../../../shared/patterns'
 import { storedName } from './item-name'
+import { grownBox, pocketReach } from './pocket-reach'
+import type { PocketOptions } from './pocket-reach'
 import { shapeToPocketOutline } from './pocket-vertices'
 
 /** A layout with the shapes in full, as the bake loop reads it from the engine. */
@@ -27,13 +28,14 @@ export interface PocketLayout extends PatternLayout {
  * The shapes in a bin, then a copy of each patterned one for every other place its outermost
  * pattern puts it. A copy is its source moved by the copy's offset, under an id of its own,
  * and named as a copy so a warning about it doesn't seem to be about the source. A copy that
- * reaches past the bin's wall cuts through it; one wholly outside the bin cuts nothing and is
- * left out, the source of a pattern too: it would only take room from the edges near it.
+ * reaches past the bin's wall cuts through it. One outside the bin that can't cut it, not even
+ * with its clearance or its edge, is left out, the source of a pattern too: it would only take
+ * room from the edges near it.
  */
 export function binPocketShapes(
   binId: string,
   layout: PocketLayout,
-  options: ExpandOptions
+  options: PocketOptions
 ): LayoutShape[] {
   const inBin = layout.shapes.filter((shape) => shape.groupId === binId)
   // Every level of a pattern is in its root source's bin.
@@ -50,7 +52,7 @@ export function binPocketShapes(
     const source = root?.kind === 'shape' ? byId.get(root.id) : undefined
     if (!source) continue
     // A shape in a bin is stored from the bin's center.
-    const box = boxFromPosition(source)
+    const box = grownBox(boxFromPosition(source), pocketReach(source, options.tolerance))
     const name = storedName(source.metadata)
     const metadata = name ? { ...source.metadata, name: `${name} copy` } : source.metadata
     for (const instance of expandPattern(pattern, live, options, index)) {
