@@ -1,0 +1,278 @@
+/**
+ * @vitest-environment jsdom
+ *
+ * Cut, copy, paste and duplicate on a real engine, with the undo history recording: a pattern
+ * goes with its source, alone or in its bin, and each command is one step (spec 015).
+ */
+import 'vitest-canvas-mock'
+
+globalThis.ResizeObserver = class ResizeObserver {
+  // eslint-disable-next-line @typescript-eslint/no-empty-function
+  observe(): void {}
+  // eslint-disable-next-line @typescript-eslint/no-empty-function
+  unobserve(): void {}
+  // eslint-disable-next-line @typescript-eslint/no-empty-function
+  disconnect(): void {}
+}
+
+import { act } from 'react'
+import { createRoot } from 'react-dom/client'
+import type { Root } from 'react-dom/client'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { createLayoutEngine } from '@/layout-engine/create-engine'
+import { LayoutEngineCtx } from '@/layout-engine/engine-context'
+import type { LayoutEngine } from '@/layout-engine/interface'
+import type { LayoutGroup, LayoutPattern, LayoutShape } from '@/layout-engine/types'
+import { useEngineUndoRedo } from '@/layout-engine/useEngineUndoRedo'
+import { repairLayout } from '../../../../shared/validation/project-validator'
+import { useEditShortcuts, type EditCommands } from '../useEditCommands'
+import { useProject } from '../useProject'
+import { useUndoRedo } from '../useUndoRedo'
+;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
+
+/** A 10 mm square, centered at x, y. */
+function rect(id: string, x: number, y: number): LayoutShape {
+  return {
+    id,
+    type: 'rect',
+    x,
+    y,
+    width: 10,
+    height: 10,
+    rotation: 0,
+    fill: '#cccccc',
+    stroke: '#000000',
+    strokeWidth: 1,
+    groupId: null,
+    metadata: { name: `Rectangle ${id}` }
+  }
+}
+
+/** An 84 mm square bin, its left edge at `x`, from y 0 to 84. */
+function bin(id: string, x: number): LayoutGroup {
+  return {
+    id,
+    x,
+    y: 84,
+    width: 84,
+    height: 84,
+    rotation: 0,
+    childIds: [],
+    style: { fill: '#eeeeee', stroke: '#000000', strokeWidth: 1 },
+    metadata: {
+      type: 'bin',
+      widthUnits: 2,
+      depthUnits: 2,
+      heightUnits: 3,
+      hasLip: true,
+      name: `Bin ${id}`
+    }
+  }
+}
+
+/** `count` copies along +X, 20 mm apart from center to center. */
+function row(id: string, sourceId: string, count = 3): LayoutPattern {
+  return {
+    id,
+    sourceId,
+    groupId: null,
+    axes: [
+      { direction: { x: 1, y: 0 }, count, spacing: { mode: 'pitch', value: 20, measure: 'center' } }
+    ]
+  }
+}
+
+type Command = 'copy' | 'cut' | 'paste' | 'duplicate'
+
+describe('edit commands with patterns', () => {
+  let engine: LayoutEngine
+  let root: Root
+  let commands: EditCommands
+
+  function Editor(): null {
+    commands = useEditShortcuts()
+    useEngineUndoRedo(engine)
+    return null
+  }
+
+  beforeEach(async () => {
+    const container = document.body.appendChild(document.createElement('div'))
+    Object.defineProperty(container, 'clientWidth', { value: 800, configurable: true })
+    Object.defineProperty(container, 'clientHeight', { value: 600, configurable: true })
+    engine = createLayoutEngine()
+    engine.mount(container)
+    root = createRoot(document.createElement('div'))
+  })
+
+  afterEach(async () => {
+    await act(async () => root.unmount())
+    engine.dispose()
+    document.body.replaceChildren()
+    useProject.setState({ project: null })
+  })
+
+  /** Mount the commands over the layout as it is now, which becomes the start of the history. */
+  async function start(): Promise<void> {
+    await act(async () =>
+      root.render(
+        <LayoutEngineCtx.Provider value={{ engine } as never}>
+          <Editor />
+        </LayoutEngineCtx.Provider>
+      )
+    )
+  }
+
+  async function run(ids: string[], ...names: Command[]): Promise<void> {
+    if (ids.length > 0) engine.select(ids)
+    for (const name of names) await act(async () => commands[name]())
+  }
+
+  const steps = (): string[] => useUndoRedo.getState().history.labels
+  const undo = async (): Promise<void> => act(async () => useUndoRedo.getState().undo())
+  /** What is there that was not: the layout's shapes and patterns with other ids than these. */
+  const added = (...ids: string[]): { shapes: LayoutShape[]; patterns: LayoutPattern[] } => ({
+    shapes: engine.getAllShapes().filter((s) => !ids.includes(s.id)),
+    patterns: engine.getPatterns().filter((p) => !ids.includes(p.id))
+  })
+
+  it('duplicates a pattern beside itself, as one step', async () => {
+    engine.createGroup(bin('a', 0))
+    engine.addShape(rect('s', 20, 40))
+    engine.addToGroup('s', 'a')
+    engine.addPattern(row('p', 's'))
+    await start()
+    const before = JSON.stringify(engine.toSnapshot())
+
+    await run(['p'], 'duplicate')
+
+    const { shapes, patterns } = added('s', 'p')
+    expect(shapes).toHaveLength(1)
+    expect(shapes[0]).toMatchObject({ groupId: 'a', metadata: { name: 'Rectangle s copy' } })
+    expect(patterns).toHaveLength(1)
+    expect(patterns[0]).toMatchObject({ sourceId: shapes[0].id, groupId: 'a' })
+    expect(patterns[0].axes).toEqual(row('p', 's').axes)
+    expect(engine.getSelectedIds()).toEqual([patterns[0].id])
+    const saved = engine.toSnapshot()
+    expect(repairLayout(saved), 'nothing to put right on open').toBe(saved)
+
+    expect(steps().slice(1)).toEqual(['Add pattern'])
+    await undo()
+    expect(JSON.stringify(engine.toSnapshot())).toBe(before)
+  })
+
+  it('pastes a bin with a pattern of its own', async () => {
+    engine.createGroup(bin('a', 0))
+    engine.addShape(rect('s', 20, 40))
+    engine.addToGroup('s', 'a')
+    engine.addPattern(row('inner', 's'))
+    engine.addPattern(row('outer', 'inner', 2))
+    await start()
+
+    await run(['a'], 'copy', 'paste')
+
+    const { shapes, patterns } = added('s', 'inner', 'outer')
+    const copy = engine.getAllGroups().find((g) => g.id !== 'a')!
+    expect(engine.getSelectedIds()).toEqual([copy.id])
+    expect(shapes).toHaveLength(1)
+    const inner = patterns.find((p) => p.sourceId === shapes[0].id)!
+    const outer = patterns.find((p) => p.sourceId === inner.id)!
+    expect([shapes[0], inner, outer].map((item) => item.groupId)).toEqual(Array(3).fill(copy.id))
+    // A change to the new source leaves the first alone.
+    engine.updateShape(shapes[0].id, { width: 12 } as Partial<LayoutShape>)
+    expect(engine.getShape('s')).toMatchObject({ width: 10 })
+
+    await undo()
+    await undo()
+    expect(engine.getPatterns().map((p) => p.id)).toEqual(['inner', 'outer'])
+    expect(engine.getAllGroups()).toHaveLength(1)
+  })
+
+  it('puts a cut pattern back where it was, under its own name', async () => {
+    engine.createGroup(bin('a', 0))
+    engine.addShape(rect('s', 20, 40))
+    engine.addToGroup('s', 'a')
+    engine.addPattern({ ...row('p', 's'), name: 'Sockets' })
+    const { x, y } = engine.getShape('s')!
+    await start()
+
+    await run(['p'], 'cut')
+    expect(engine.getAllShapes()).toEqual([])
+    expect(engine.getPatterns()).toEqual([])
+    await run([], 'paste')
+
+    const [shape] = engine.getAllShapes()
+    expect(shape).toMatchObject({ groupId: 'a', metadata: { name: 'Rectangle s' } })
+    expect(shape.x).toBeCloseTo(x)
+    expect(shape.y).toBeCloseTo(y)
+    expect(engine.getPatterns()).toMatchObject([{ name: 'Sockets', sourceId: shape.id }])
+    expect(steps().slice(1)).toEqual(['Delete pattern', 'Add pattern'])
+  })
+
+  it('puts a pattern in the bin under the middle of its copies', async () => {
+    // The source is over bin a. The middle of its five copies is over bin b.
+    engine.createGroup(bin('a', 0))
+    engine.createGroup(bin('b', 84))
+    engine.addShape(rect('s', 60, 200))
+    engine.addPattern(row('p', 's', 5))
+    await start()
+
+    await run(['p'], 'copy')
+    await act(async () => commands.pasteAt({ x: 100, y: 40 }))
+
+    const { shapes, patterns } = added('s', 'p')
+    expect(engine.getShapeBounds(shapes[0].id)).toMatchObject({ minX: 55, maxX: 65 })
+    expect(patterns[0].groupId).toBe('b')
+  })
+
+  it('keeps a loose pattern loose on the copy of the bin it lies on', async () => {
+    engine.createGroup(bin('a', 0))
+    engine.addShape(rect('s', 20, 40))
+    engine.addPattern(row('p', 's'))
+    await start()
+
+    await act(async () => commands.selectAll())
+    expect(engine.getSelectedIds()).toEqual(['a', 'p'])
+    await run([], 'copy', 'paste')
+
+    const { shapes, patterns } = added('s', 'p')
+    expect(shapes[0]).toMatchObject({ groupId: null, metadata: { name: 'Rectangle s' } })
+    expect(shapes[0].x - 20).toBe(126)
+    expect(patterns).toMatchObject([{ sourceId: shapes[0].id, groupId: null }])
+  })
+
+  it('refuses a paste past the layout’s pocket limit, every copy counted', async () => {
+    // A bin of 5 pockets, patterned 9,994 times, is 49,970. Patterned bins aren't drawn yet.
+    engine.createGroup(bin('a', 0))
+    for (let i = 0; i < 5; i++) {
+      engine.addShape(rect(`s${i}`, 12 + i * 15, 40))
+      engine.addToGroup(`s${i}`, 'a')
+    }
+    engine.addPattern(row('bins', 'a', 9_994))
+    engine.addShape(rect('s', 0, 300))
+    engine.addPattern(row('p', 's', 10))
+    await start()
+
+    // 49,980 with the pattern of ten: two more fit, and a third does not.
+    await run(['p'], 'copy', 'paste', 'paste')
+    expect(engine.getPatterns()).toHaveLength(4)
+    await run([], 'paste')
+    expect(engine.getPatterns()).toHaveLength(4)
+    expect(engine.getAllShapes()).toHaveLength(8)
+  })
+
+  it('has nothing to paste in another project, as with a pocket', async () => {
+    const open = (createdAt: string): void =>
+      useProject.setState({
+        project: { settings: { createdAt }, gridfinity: { baseUnit: 42 } } as never
+      })
+    open('2030-01-01T00:00:00.000Z')
+    engine.addShape(rect('s', 0, 0))
+    engine.addPattern(row('p', 's'))
+    await start()
+
+    await run(['p'], 'copy')
+    expect(commands.canPaste).toBe(true)
+    await act(async () => open('2030-01-02T00:00:00.000Z'))
+    expect(commands.canPaste).toBe(false)
+  })
+})
