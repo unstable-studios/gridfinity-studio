@@ -377,6 +377,8 @@ export function NumericInput({
           <button
             ref={buttonRef}
             type="button"
+            // Keeps Delete and Backspace from the canvas: see `onValueField`.
+            data-numeric-field
             // The name replaces the button's text, so it carries the value too: "Width, 20.0mm".
             aria-label={ariaLabel && `${ariaLabel}, ${displayValue}${mixed ? '' : (suffix ?? '')}`}
             aria-describedby={describedBy}
