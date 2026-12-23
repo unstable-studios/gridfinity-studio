@@ -686,6 +686,17 @@ export class KonvaEngine implements LayoutEngine {
       }
     }
 
+    if (updated.type === 'polygon' && 'points' in patch) {
+      // Its handles leave a scale on the node, which the new points already have in them.
+      attrs.points = updated.points.flatMap(({ x, y }) => [x, y])
+      attrs.scaleX = 1
+      attrs.scaleY = 1
+    }
+    if (updated.type === 'svgPath' || updated.type === 'meshImport') {
+      if (patch.scaleX !== undefined) attrs.scaleX = patch.scaleX
+      if (patch.scaleY !== undefined) attrs.scaleY = patch.scaleY
+    }
+
     // Update rect offset when dimensions change (centroid convention)
     if (updated.type === 'rect') {
       if ('width' in patch || 'height' in patch) {
@@ -863,8 +874,8 @@ export class KonvaEngine implements LayoutEngine {
       }
     } else if (result.type === 'divider') {
       result.length = (node as Konva.Rect).width() * sx - result.thickness
-    } else if (sx !== 1 || sy !== 1) {
-      // svgPath/meshImport: persist scale for faithful roundtrip
+    } else if (sx !== 1 || sy !== 1 || data.scaleX !== undefined || data.scaleY !== undefined) {
+      // A path or mesh is stored with its scale. One that never had any is left without.
       result.scaleX = sx
       result.scaleY = sy
     }
