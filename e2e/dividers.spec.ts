@@ -134,29 +134,6 @@ test('dividers drawn in a hollow bin are saved and exported as walls', async () 
   await app.expectShapeCount(3)
   expect(await topStep()).toBe('Add Divider 2')
 
-  // ── Exported, each is a wall from the floor to the top ────────────────────
-  await page.getByRole('radio', { name: 'Preview', exact: true }).click()
-  await expect(page.getByText(/\bReady$/)).toHaveCount(1, { timeout: 30_000 })
-  const stlPath = join(app.dir, 'divided.stl')
-  await app.stubSaveDialog(stlPath)
-  await app.exportAs('STL')
-  const stl = volume(await stlTriangles(stlPath))
-  const threeMfPath = join(app.dir, 'divided.3mf')
-  await app.stubSaveDialog(threeMfPath)
-  await app.exportAs('3MF')
-  const threeMf = volume(await threeMfTriangles(threeMfPath))
-
-  // From the 5.95 mm floor to the 21 mm top, both 0.95 mm thick: the first across the
-  // 81.1 mm inside, the second from the back wall to the first divider.
-  const wallHeight = 21 - 5.95
-  const expected = (81.1 + 19.55 - 0.95 / 2) * 0.95 * wallHeight
-  expect((stl - empty) / expected).toBeGreaterThan(0.95)
-  expect((stl - empty) / expected).toBeLessThan(1.05)
-  expect(threeMf / stl, '3MF volume').toBeCloseTo(1, 3)
-
-  await page.getByRole('radio', { name: 'Design', exact: true }).click()
-  await page.getByRole('button', { name: /^Divider 2/ }).click()
-
   // ── A typed thickness is one named step ───────────────────────────────────
   await expect(properties.getByText('Divider properties')).toBeVisible()
   const thickness = (): ReturnType<typeof page.getByRole> =>
@@ -193,6 +170,26 @@ test('dividers drawn in a hollow bin are saved and exported as walls', async () 
   expect(across.thickness).toBe(0.95)
   expect(Math.abs(back.length! - 19.55)).toBeLessThan(0.01)
   expect(back.thickness).toBe(2)
+
+  // ── Exported, each is a wall from the floor to the top ────────────────────
+  await page.getByRole('radio', { name: 'Preview', exact: true }).click()
+  await expect(page.getByText(/\bReady$/)).toHaveCount(1, { timeout: 30_000 })
+  const stlPath = join(app.dir, 'divided.stl')
+  await app.stubSaveDialog(stlPath)
+  await app.exportAs('STL')
+  const stl = volume(await stlTriangles(stlPath))
+  const threeMfPath = join(app.dir, 'divided.3mf')
+  await app.stubSaveDialog(threeMfPath)
+  await app.exportAs('3MF')
+  const threeMf = volume(await threeMfTriangles(threeMfPath))
+
+  // From the 5.95 mm floor to the 21 mm top: the first across the 81.1 mm inside, the
+  // second from the back wall to the first divider.
+  const wallHeight = 21 - 5.95
+  const expected = (81.1 * 0.95 + (19.55 - 0.95 / 2) * 2) * wallHeight
+  expect((stl - empty) / expected).toBeGreaterThan(0.95)
+  expect((stl - empty) / expected).toBeLessThan(1.05)
+  expect(threeMf / stl, '3MF volume').toBeCloseTo(1, 3)
 
   expect(app.errors, 'no renderer errors').toEqual([])
 })
