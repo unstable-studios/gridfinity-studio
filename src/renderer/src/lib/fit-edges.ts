@@ -12,7 +12,7 @@ import type { CSGBinParams, PocketSpec } from '../../../shared/types/worker'
 export const MIN_LAND = 0.4
 
 /** The wall left under an edge, in mm, so it never cuts into the pocket's floor. */
-const MIN_WALL_BELOW = 0.1
+export const MIN_WALL_BELOW = 0.1
 
 /** An edge smaller than this is left off, in mm. */
 export const MIN_EDGE_SIZE = 0.1
@@ -272,9 +272,11 @@ function settle(
 /** The largest size up to `wanted` that fits, to a hundredth. 0 when none does. */
 export function roomFor(wanted: number, fits: (size: number) => boolean): number {
   if (wanted <= 0 || fits(wanted)) return wanted
-  let [most, tooLarge] = [0, Math.ceil(wanted * 100)]
+  // Whole hundredths: past the largest exact one, a step could leave the search where it was.
+  let [most, tooLarge] = [0, Math.min(Math.ceil(wanted * 100), Number.MAX_SAFE_INTEGER)]
   while (tooLarge - most > 1) {
-    const middle = (most + tooLarge) >> 1
+    // Not `>> 1`, which takes only 32 bits.
+    const middle = most + Math.floor((tooLarge - most) / 2)
     if (fits(middle / 100)) most = middle
     else tooLarge = middle
   }

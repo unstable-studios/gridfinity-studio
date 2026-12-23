@@ -6,8 +6,9 @@
 import type { BinMetadata, LayoutGroup, LayoutShape } from '@/layout-engine/types'
 import { tooLargeToBuild } from '../../../shared/bin-limits'
 import type { GridfinityConfig, PocketConfig } from '../../../shared/types/project'
+import type { CSGBinParams, PocketSpec } from '../../../shared/types/worker'
 import { buildBinParams } from './bin-params'
-import { MIN_EDGE_SIZE, roomFor } from './fit-edges'
+import { MIN_EDGE_SIZE, MIN_WALL_BELOW, roomFor } from './fit-edges'
 import { hollowFloorZ } from './hollow-room'
 import { withPocketDepth } from './pocket-depth'
 import { STANDARD_FLOOR_Z, edgeClearsHoles } from './pocket-holes'
@@ -20,14 +21,24 @@ export interface PocketInBin {
   bin: Bin
 }
 
-/** How deep a pocket is cut, and how large the holes beside it let its edge be. */
-function limitsOf({ shape, bin }: PocketInBin, config: GridfinityConfig) {
+/** A pocket as it is cut in its bin: none for a shape that cuts nothing. */
+function cutIn({ shape, bin }: PocketInBin, config: GridfinityConfig): Cut[] {
   const params = buildBinParams(bin, [shape], config)
-  const [pocket] = params.pockets
-  if (!pocket) return null
-  const size = pocket.edge?.size ?? 0
-  const clears = edgeClearsHoles(pocket, params)
-  return { depth: pocket.depth, edge: clears ? roomFor(size, clears) : size }
+  return params.pockets.map((pocket) => ({ pocket, params }))
+}
+
+interface Cut {
+  pocket: PocketSpec
+  params: CSGBinParams
+}
+
+/** How large the holes beside a pocket cut `depth` mm deep let its edge be. */
+function edgeRoom({ pocket, params }: Cut, depth: number): number {
+  if (!pocket.edge) return 0
+  // No larger than the pocket has room for, as `fitEdges` has it.
+  const size = Math.max(0, Math.min(pocket.edge.size, depth - MIN_WALL_BELOW))
+  const clears = edgeClearsHoles({ ...pocket, depth, edge: { ...pocket.edge, size } }, params)
+  return clears ? roomFor(size, clears) : size
 }
 
 /**
@@ -43,16 +54,17 @@ export function partsMetadata(
   const { heightUnits } = whole.bin.metadata
   // Most bins have no hole that matters.
   if (hollowFloorZ({ ...config, heightUnits }) <= STANDARD_FLOOR_Z) return metadata
-  const own = parts.flatMap((part) => limitsOf(part, config) ?? [])
+  const own = parts.flatMap((part) => cutIn(part, config))
   // In a bin too large to build, what is under the pocket is not worked out.
-  const before = tooLargeToBuild(whole.bin.metadata) ? null : limitsOf(whole, config)
-  const all = before ? [...own, before] : own
-  const depth = Math.min(...all.map((limits) => limits.depth))
-  const edge = Math.min(...all.map((limits) => limits.edge))
+  const before = tooLargeToBuild(whole.bin.metadata) ? [] : cutIn(whole, config)
+  const all = [...own, ...before]
+  const depth = Math.min(...all.map(({ pocket }) => pocket.depth))
+  const edges = all.map((cut) => edgeRoom(cut, depth))
+  const edge = Math.min(...edges)
 
   let kept = metadata
-  if (own.some((limits) => limits.depth !== depth)) kept = withPocketDepth(kept, depth)
-  if (own.some((limits) => limits.edge !== edge)) {
+  if (own.some(({ pocket }) => pocket.depth !== depth)) kept = withPocketDepth(kept, depth)
+  if (edges.slice(0, own.length).some((size) => size !== edge)) {
     const pocket = { ...(kept?.pocket as PocketConfig) }
     if (pocket.edge && edge >= MIN_EDGE_SIZE) pocket.edge = { ...pocket.edge, size: edge }
     else delete pocket.edge

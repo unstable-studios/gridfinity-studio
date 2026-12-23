@@ -659,6 +659,17 @@ describe('splitting a bin with screw holes', () => {
     expect(pocketsLeft()).toEqual([{ clearance: 0.25 }, { clearance: 0.25 }])
   })
 
+  it('keeps the size set for an edge far too large, which every piece cuts alike', () => {
+    addBin(2, 2)
+    const edge = { style: 'chamfer', size: 1e6 }
+    addSocket(6, 17, { width: 14, ...onAuto({ depth: 9, edge }) })
+    split({ x: [1], y: [] }, holes)
+    expect(pocketsLeft()).toEqual([
+      { clearance: 0.25, depth: 9, edge },
+      { clearance: 0.25, depth: 9, edge }
+    ])
+  })
+
   it('keeps an edge as small in every piece as a hole beside the pocket made it', () => {
     holes = withHoles(10)
     addBin(2, 2)

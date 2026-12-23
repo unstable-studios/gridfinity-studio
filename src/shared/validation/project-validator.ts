@@ -4,7 +4,7 @@ import type {
   LayoutSnapshotData,
   ProjectData
 } from '../types/project'
-import { BIN_FILE_LIMITS } from '../bin-limits'
+import { BIN_FILE_LIMITS, EDGE_FILE_LIMIT } from '../bin-limits'
 import {
   MAX_DIVIDER_THICKNESS,
   MIN_DIVIDER_LENGTH,
@@ -404,6 +404,9 @@ function validateLayout(layout: unknown, all: ValidationError[]): void {
       const known = isRecord(edge) && (edge.style === 'chamfer' || edge.style === 'fillet')
       if (!known || !isLength(edge.size) || edge.size <= 0) {
         add(`${field}.metadata.pocket.edge`, 'edge must be a chamfer or fillet with a size', edge)
+      } else if (edge.size > EDGE_FILE_LIMIT) {
+        const message = `size must be at most ${count(EDGE_FILE_LIMIT)} mm`
+        add(`${field}.metadata.pocket.edge.size`, message, edge.size)
       }
     }
 
