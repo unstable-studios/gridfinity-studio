@@ -335,19 +335,23 @@ export function notifyBinsLeftOut(
 
 /**
  * Bins too large for a print plate were left out of an export by plate. `names` are their
- * names, undefined for a bin with none.
+ * names, undefined for a bin with none. `fitSmallerMargin` is how many of them fit with one.
  */
 export function notifyNotOnPlates(
   names: ReadonlyArray<string | undefined>,
-  smallerMarginHelps: boolean
+  fitSmallerMargin: number
 ): void {
   const one = names.length === 1
   const named = names.every((name) => name !== undefined)
   const who = named ? namesList(names as string[]) : one ? 'A bin' : `${names.length} bins`
+  const advice =
+    fitSmallerMargin === 0
+      ? `Split ${one ? 'it' : 'them'} in Design.`
+      : fitSmallerMargin === names.length
+        ? 'Set a smaller margin.'
+        : 'Set a smaller margin for some, and split the rest in Design.'
   toast.warning(`${who} ${one ? 'wasn’t' : 'weren’t'} exported`, {
-    description:
-      `Too large for a plate. Split ${one ? 'it' : 'them'} in Design` +
-      (smallerMarginHelps ? ', or set a smaller margin.' : '.'),
+    description: `Too large for a plate. ${advice}`,
     ...untilDismissed('not-on-plates')
   })
 }

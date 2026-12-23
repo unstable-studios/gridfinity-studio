@@ -245,3 +245,38 @@ test('the plates change no other export, and one bin has a plate too', async () 
 
   expect(app.errors, 'no renderer errors').toEqual([])
 })
+
+test('a bin that fits the bed but not its margin is offered a smaller margin', async () => {
+  app = await StudioApp.launch()
+  const { page } = app
+  await page.evaluate(() =>
+    localStorage.setItem('gfstudio:printBed', JSON.stringify({ width: 250, depth: 210 }))
+  )
+  await page.reload()
+  await page.getByRole('button', { name: 'New project' }).click()
+  for (const [i, size] of ['5×5', '5×5', '5×6'].entries()) {
+    await page.getByRole('button', { name: size, exact: true }).first().click()
+    await app.expectBinCount(i + 1)
+  }
+  await page.getByRole('radio', { name: 'Preview', exact: true }).click()
+  await page.getByRole('radio', { name: 'Plates', exact: true }).click()
+  await expect(page.getByText(/\bReady$/)).toHaveCount(3, { timeout: 30_000 })
+
+  // Bins 1 and 2 are 209 mm of 210, so they fit no plate at 2 mm.
+  const leftOut = page.getByRole('list', { name: 'Not on a plate' })
+  await expect(page.getByText('Plates (0)', { exact: true })).toBeVisible()
+  const setMargin = leftOut.getByRole('button', { name: 'Set margin to 0.5 mm' })
+  await expect(setMargin).toHaveCount(2)
+  // Bin 3 is 251 mm long, so no margin helps it.
+  await expect(leftOut.getByRole('button', { name: /^Split/ })).toHaveText(['Split in Design'])
+  await expect(leftOut.getByRole('button', { name: 'Split Bin 3 in Design' })).toBeVisible()
+
+  await setMargin.first().focus()
+  await page.keyboard.press('Enter')
+  await expect(page.getByText('Plates (2)', { exact: true })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Plate margin' })).toHaveText(/0\.5/)
+  await expect(setMargin).toHaveCount(0)
+  await expect(leftOut.getByRole('listitem')).toHaveCount(1)
+
+  expect(app.errors, 'no renderer errors').toEqual([])
+})

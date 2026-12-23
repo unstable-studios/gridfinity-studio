@@ -95,6 +95,41 @@ describe('planPlates', () => {
     expect(again.unplaced).toEqual([])
   })
 
+  it('offers the widest margin a bin fits with, at every tolerance, or none when none works', () => {
+    const next = randomNumbers(735)
+    let offered = 0
+    for (let run = 0; run < 20_000; run++) {
+      const tolerance = next(51) / 100
+      const units = { widthUnits: 1 + next(8), depthUnits: 1 + next(8) }
+      const baseUnit = next(2) === 0 ? 42 : 20 + next(400) / 10
+      const footprint = binFootprint(units, { baseUnit, tolerance })
+      // Beds near the bin's own size, some of them exactly as it is typed in, "41.6", and some
+      // with sizes of many decimals.
+      const near = (side: number): number =>
+        next(5) === 0 ? Number(side.toFixed(2)) : side + (next(6001) - 600) / 997
+      const bed = { width: near(footprint.width), depth: near(footprint.depth) }
+      const plan = (margin: number): PlatePlan =>
+        planPlates([{ id: 'bin', ...footprint }], bed, { margin, gap: 2 })
+      const [left] = plan(20).unplaced
+      const where = JSON.stringify({ units, baseUnit, tolerance, bed, left })
+      if (left.fitsMargin === null) {
+        expect(plan(0).unplaced, where).toHaveLength(1)
+        continue
+      }
+      offered++
+      expect(plan(left.fitsMargin).plates, where).toHaveLength(1)
+      expect(plan(left.fitsMargin + 0.1).unplaced, where).toHaveLength(1)
+      // Clear of the edge by the margin offered, not only by the planner's word.
+      const [{ x, y, turned }] = plan(left.fitsMargin).plates[0]
+      const across = turned ? footprint.depth : footprint.width
+      const along = turned ? footprint.width : footprint.depth
+      const clear = Math.min(x, bed.width - x) - across / 2
+      const clearAlong = Math.min(y, bed.depth - y) - along / 2
+      expect(Math.min(clear, clearAlong), where).toBeGreaterThan(left.fitsMargin - 1e-6)
+    }
+    expect(offered).toBeGreaterThan(5000)
+  })
+
   it('has no plates for no parts, or when every part is too large', () => {
     const bed = { width: 100, depth: 100 }
     expect(planPlates([], bed, none)).toEqual({ bed, plates: [], unplaced: [] })

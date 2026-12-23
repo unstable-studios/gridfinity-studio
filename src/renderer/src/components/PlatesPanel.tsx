@@ -13,6 +13,9 @@ import type { PlatePlan, PlateSpacing } from '@/lib/print-plates'
 import { DEFAULT_GRIDFINITY_CONFIG } from '../../../shared/types/project'
 import { SidebarSection } from './Sidebar'
 
+const LINK_STYLE =
+  'rounded underline outline-none hover:no-underline focus-visible:ring-2 focus-visible:ring-blue-500'
+
 /** In Preview's sidebar: the switch between the layout and the plates, and what is on each. */
 export default function PlatesPanel(): React.JSX.Element {
   const { bins, chosen, view, setView, plates } = useExport()
@@ -97,7 +100,7 @@ export default function PlatesPanel(): React.JSX.Element {
   )
 }
 
-/** The checked bins that are on no plate: why, and the way to split them. */
+/** The checked bins that are on no plate: why, and a margin they fit with or the way to split them. */
 export function NotOnPlates({ plan }: { plan: PlatePlan }): React.JSX.Element | null {
   const engine = useLayoutEngine()
   const { setMode } = useAppMode()
@@ -125,17 +128,27 @@ export function NotOnPlates({ plan }: { plan: PlatePlan }): React.JSX.Element | 
         return (
           <li key={id}>
             {name} {why}.{' '}
-            <button
-              type="button"
-              aria-label={`Split ${name} in Design`}
-              className="rounded underline outline-none hover:no-underline focus-visible:ring-2 focus-visible:ring-blue-500"
-              onClick={() => {
-                engine?.select([id])
-                setMode('layout')
-              }}
-            >
-              Split in Design
-            </button>
+            {fitsMargin === null ? (
+              <button
+                type="button"
+                aria-label={`Split ${name} in Design`}
+                className={LINK_STYLE}
+                onClick={() => {
+                  engine?.select([id])
+                  setMode('layout')
+                }}
+              >
+                Split in Design
+              </button>
+            ) : (
+              <button
+                type="button"
+                className={LINK_STYLE}
+                onClick={() => setPlateSpacing({ margin: fitsMargin })}
+              >
+                Set margin to {fitsMargin} mm
+              </button>
+            )}
           </li>
         )
       })}
