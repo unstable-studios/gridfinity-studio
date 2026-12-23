@@ -18,6 +18,7 @@ pnpm test             # Vitest unit and contract tests
 pnpm test:e2e         # Build, then drive the real app with Playwright (e2e/)
 pnpm verify           # typecheck + lint + test + test:e2e — run before calling work done
 pnpm format           # Prettier formatting
+pnpm bench:pattern-cut # Time cutting 100 to 10,000 pattern copies, and measure the solids (not in CI)
 pnpm build:mac        # macOS build
 pnpm build:linux      # Linux build
 pnpm build:win        # Windows build
@@ -61,7 +62,7 @@ CSG Pipeline (3D preview)
   └─ ReviewCanvas renders meshes via R3F
 ```
 
-The project schema (`src/shared/types/project.ts`, v0.8.0) stores a `layoutSnapshot` field containing all shapes, groups, patterns and grid config. The validator (`src/shared/validation/project-validator.ts`) checks `settings`, `gridfinity` and the layout: ids are unique, positions and sizes are numbers, each shape has its type's fields, pattern spacing is one the app writes, and patterns stay within the nesting limits. Bins, shapes and patterns are put back in step on open (`repairLayout`), not refused. Patterns (spec 015) store only their source and axes; `src/shared/patterns.ts` works out their copies, for the canvas, the bake loop and the validator alike; the bake loop hands each copy to the geometry worker as a pocket of its own (`lib/pattern-pockets.ts`). `docs/PROJECT_SCHEMA.md` describes the file format.
+The project schema (`src/shared/types/project.ts`, v0.8.0) stores a `layoutSnapshot` field containing all shapes, groups, patterns and grid config. The validator (`src/shared/validation/project-validator.ts`) checks `settings`, `gridfinity` and the layout: ids are unique, positions and sizes are numbers, each shape has its type's fields, pattern spacing is one the app writes, and patterns stay within the nesting limits. Bins, shapes and patterns are put back in step on open (`repairLayout`), not refused. Patterns (spec 015) store only their source and axes; `src/shared/patterns.ts` works out their copies, for the canvas, the bake loop and the validator alike; the bake loop hands each copy to the geometry worker as a pocket of its own (`lib/pattern-pockets.ts`). The worker cuts 32 or more identical pockets that stand clear of everything else with one shared mesh (`lib/stamped-pockets.ts`), and the rest one by one. `docs/PROJECT_SCHEMA.md` describes the file format.
 
 **Changing the file format** needs a migration, so files people have already saved still open: raise `CURRENT_SCHEMA_VERSION`, add a step to `MIGRATIONS` in `src/shared/validation/migrations.ts` keyed by the version it converts from, and test it. Files older than 0.5.0 are not supported.
 
