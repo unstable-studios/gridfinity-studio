@@ -6,6 +6,7 @@
 import { toast } from '@unstable-studios/ui'
 import type { FailureReason } from '../../../shared/types/results'
 import { describeFileError } from './file-errors'
+import type { LeftOutKind, NotAppliedKind, SvgDrawing, SvgProblem } from './svg-drawing'
 
 /**
  * Failures stay until dismissed; they may need reading twice. Each kind has
@@ -68,6 +69,118 @@ export function notifyExportFailed(detail: string | undefined, written?: string)
 /** `what` is a file name, or a count and folder such as "3 files to Parts". */
 export function notifyExported(what: string): void {
   toast.success(`Exported ${what}`)
+}
+
+/** How each kind is listed: one of it, and several. */
+type KindNames<Kind extends string> = Record<Kind, [one: string, several: string]>
+
+/** What was left out of an import, by how it is listed: one of it, and several. */
+const LEFT_OUT: KindNames<LeftOutKind> = {
+  text: ['text', 'text'],
+  image: ['1 image', 'images'],
+  object: ['1 embedded object', 'embedded objects'],
+  line: ['1 open line', 'open lines'],
+  hidden: ['1 hidden shape', 'hidden shapes'],
+  link: ['1 linked shape', 'linked shapes'],
+  damaged: ['1 unreadable shape', 'unreadable shapes'],
+  group: ['1 unreadable group', 'unreadable groups']
+}
+
+/** What an import ignored, though what it was on came in. */
+const NOT_APPLIED: KindNames<NotAppliedKind> = {
+  clip: ['clipping', 'clipping'],
+  style: ['1 style rule', 'style rules'],
+  transform: ['a transform of the whole drawing', 'a transform of the whole drawing']
+}
+
+/** " Left out: text and 2 images." Empty when nothing was. */
+function leftOutText(leftOut: SvgDrawing['leftOut']): string {
+  return listText('Left out', LEFT_OUT, leftOut)
+}
+
+function listText<Kind extends string>(
+  heading: string,
+  names: KindNames<Kind>,
+  counts: Partial<Record<Kind, number>>
+): string {
+  const parts = (Object.keys(names) as Kind[]).flatMap((kind) => {
+    const count = counts[kind] ?? 0
+    if (count === 0) return []
+    const [one, several] = names[kind]
+    if (count === 1 || one === several) return [one]
+    return [`${count.toLocaleString('en-US')} ${several}`]
+  })
+  return parts.length === 0 ? '' : ` ${heading}: ${namesList(parts)}.`
+}
+
+/** What a file with no size of its own was read at. */
+const ASSUMED = {
+  px: ' The file has no size, so 1 unit was read as 1 px (0.26 mm).',
+  pt: ' The file is from Illustrator and has no size, so 1 unit was read as 1 pt (0.35 mm).'
+}
+
+/**
+ * An SVG file's outlines were added. Its size is given, since the units in a file are easily
+ * not the ones meant.
+ */
+export function notifyImported(file: string, drawing: SvgDrawing): void {
+  const { outlines, width, height, leftOut, notApplied, assumedUnit } = drawing
+  const mm = (value: number): string => value.toLocaleString('en-US', { maximumFractionDigits: 1 })
+  const count = outlines.length === 1 ? '1 outline' : `${outlines.length} outlines`
+  const unsized = assumedUnit ? ASSUMED[assumedUnit] : ''
+  const left = leftOutText(leftOut) + listText('Not applied', NOT_APPLIED, notApplied)
+  const description = `${count}, ${mm(width)} × ${mm(height)} mm.${unsized}${left}`
+  // Something to act on stays until it has been read.
+  if (unsized || left) {
+    toast.info(`Imported ${file}`, { description, ...untilDismissed('imported') })
+  } else {
+    toast.success(`Imported ${file}`, { description, id: 'imported', duration: 5000 })
+  }
+}
+
+/** An SVG file is still being read. Shown until `dismissImporting`, or until it is canceled. */
+export function notifyImporting(file: string, cancel: () => void): void {
+  toast.loading(`Importing ${file}…`, {
+    id: 'importing',
+    action: { label: 'Cancel', onClick: cancel }
+  })
+}
+
+export function dismissImporting(): void {
+  toast.dismiss('importing')
+}
+
+/** Nothing in an SVG file could be added. */
+export function notifySvgNotImported(
+  file: string,
+  problem: SvgProblem | 'no-outlines' | 'unexpected',
+  leftOut: SvgDrawing['leftOut'] = {}
+): void {
+  const description = {
+    unexpected:
+      'Something went wrong while importing it. Save it as a plain SVG, then import it again.',
+    'not-svg': 'It isn’t an SVG file, or it is damaged.',
+    entities:
+      'It defines XML entities, which Gridfinity Studio doesn’t read. Save it as a plain SVG, then import it again.',
+    'too-complex':
+      'It has too many shapes or points. Simplify it or split it into several files, then import it again.',
+    'no-outlines': `It has no closed outlines.${leftOutText(leftOut)} Convert text to paths and close open lines, then import it again.`
+  }[problem]
+  toast.error(`Couldn’t import ${file}`, { description, ...untilDismissed('import-failed') })
+}
+
+/** The SVG file to import could not be read. */
+export function notifySvgNotRead(
+  reason: FailureReason | undefined,
+  detail: string | undefined
+): void {
+  toast.error('Couldn’t import that file', {
+    description:
+      reason === 'too-large'
+        ? 'It is larger than 10 MB. Take out images or simplify it, then import it again.'
+        : describeFileError(detail),
+    ...untilDismissed('import-failed')
+  })
 }
 
 /**

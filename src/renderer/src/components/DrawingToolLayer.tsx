@@ -28,6 +28,7 @@ import { addBin } from '@/lib/new-bin'
 import DividerToolLayer from './DividerToolLayer'
 import { reachesCanvas } from '@/lib/canvas-keys'
 import { refusesNewPockets } from '@/lib/pattern-edits'
+import { SHAPE_STYLE } from '@/lib/shape-style'
 import { useProject } from '@/hooks/useProject'
 import { DEFAULT_GRIDFINITY_CONFIG, newBinDefaults } from '../../../shared/types/project'
 
@@ -85,10 +86,6 @@ function drawOptions(keys: ModifierKeys): DrawOptions {
 
 // ─── Shape defaults ─────────────────────────────────────────────────────────
 
-const SHAPE_FILL = 'rgba(168, 85, 247, 0.12)'
-const SHAPE_STROKE = '#a855f7'
-const SHAPE_STROKE_WIDTH = 1
-
 const PREVIEW_FILL = 'rgba(168, 85, 247, 0.06)'
 const PREVIEW_STROKE = 'rgba(168, 85, 247, 0.5)'
 const PREVIEW_STROKE_WIDTH = 1
@@ -97,13 +94,7 @@ function baseShapeProps(): Pick<
   LayoutShape,
   'rotation' | 'fill' | 'stroke' | 'strokeWidth' | 'groupId'
 > {
-  return {
-    rotation: 0,
-    fill: SHAPE_FILL,
-    stroke: SHAPE_STROKE,
-    strokeWidth: SHAPE_STROKE_WIDTH,
-    groupId: null
-  }
+  return { ...SHAPE_STYLE, groupId: null }
 }
 
 // ─── Bin hit testing ────────────────────────────────────────────────────────
@@ -658,8 +649,8 @@ function PolygonPreviewSvg({
           cx={p.sx}
           cy={p.sy}
           r={i === 0 && isNearClose ? 6 : 3}
-          fill={i === 0 && isNearClose ? 'rgba(168, 85, 247, 0.3)' : SHAPE_STROKE}
-          stroke={i === 0 && isNearClose ? SHAPE_STROKE : 'none'}
+          fill={i === 0 && isNearClose ? 'rgba(168, 85, 247, 0.3)' : SHAPE_STYLE.stroke}
+          stroke={i === 0 && isNearClose ? SHAPE_STYLE.stroke : 'none'}
           strokeWidth={1.5}
         />
       ))}

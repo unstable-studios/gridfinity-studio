@@ -33,6 +33,21 @@ Select a pocket to set its depth, size and position in its properties. A pocket 
 - **X** and **Y** are in mm from the lower left, Y up: from the canvas origin, or with **Relative to** set to **Bin**, from the bin's lower-left corner.
 - The grid of nine points beside X and Y picks which point of the pocket they are: a corner, the middle of a side, or the center. For a turned pocket it is a point of the box around it. Type an X or Y and that point moves there. The choice applies to every pocket until you change it.
 
+## Import an SVG
+
+Draw an outline in another app, save it as an SVG file, and choose **File > Import SVG…** in Design. Each closed shape in the drawing comes in as a pocket you can move, turn, resize, pattern and set the depth of like any other. They keep their arrangement and are selected, so they move together. With one bin selected the drawing goes in the middle of it, otherwise in the middle of the view. Each shape goes in the bin its center is in. **Edit > Undo** takes the whole import back in one step.
+
+A drawing that takes a moment to read shows a notice with **Cancel**, and you can keep working meanwhile. One that takes longer than 5 seconds is stopped. A damaged file is refused whole, not read in part.
+
+- The notice gives the drawing's size in mm. If it is not the size you meant, set the units and page size in the drawing app and import it again, or resize it with the handles. A file with no size of its own is read at 96 units to the inch, or 72 if it says it is from Illustrator. The notice says which.
+- A hole is kept, and left standing in the pocket, when it is part of the same path as the outline around it. Two separate shapes are two pockets, so one inside the other is cut with it: combine them into one path first.
+- An outline follows the middle of its line, however thick the line is drawn. A pocket's clearance is added around it.
+- A filled shape left open is closed with a straight line. An open line with no fill is left out.
+- Text, images, hidden shapes and links to other files are left out, and the notice lists them. Convert text to paths to bring it in.
+- Clips and masks, a transform of the whole drawing, and style rules for anything but one class, id or element are not applied, and the notice lists those too. What a clip or mask covers comes in whole.
+- Curves are cut to within 0.005 mm of the drawing.
+- A file can be up to 10 MB, with up to 500 shapes and 10,000 points once curves are cut into segments.
+
 ## Add dividers
 
 A divider is a straight wall across a hollow bin, from the floor to the top of the bin's walls, below the stacking lip. Make a bin hollow first: the **Divider** tool is grayed out until there is a hollow bin.

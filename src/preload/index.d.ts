@@ -2,6 +2,7 @@ import { ElectronAPI } from '@electron-toolkit/preload'
 import type { ProjectData } from '../shared/types/project'
 import type { UpdateState } from '../shared/types/updates'
 import type { OperationResult } from '../shared/types/results'
+import type { SvgFile } from '../shared/types/import'
 import type { BatchExport, BatchExportFile, ExportFormat } from '../shared/types/export'
 
 interface UpdatesAPI {
@@ -28,6 +29,11 @@ interface ProjectAPI {
   getRecent: () => Promise<OperationResult<string[]>>
 }
 
+interface ImportAPI {
+  /** Ask for an SVG file and read it. */
+  svg: () => Promise<OperationResult<SvgFile>>
+}
+
 interface ExportAPI {
   stl: (stlData: ArrayBuffer, suggestedName?: string) => Promise<OperationResult<string>>
   threemf: (data: ArrayBuffer, suggestedName?: string) => Promise<OperationResult<string>>
@@ -39,6 +45,7 @@ declare global {
     electron: ElectronAPI
     api: {
       project: ProjectAPI
+      import: ImportAPI
       export: ExportAPI
       updates: UpdatesAPI
       closeGuard: CloseGuardAPI
