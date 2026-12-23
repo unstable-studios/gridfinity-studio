@@ -1,0 +1,110 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { CSGBinParams, WorkerRequest, WorkerResponse } from '../../../../shared/types/worker'
+import { GeometryBuilds } from '../geometry-builds'
+
+/** Stands in for the geometry worker: keeps what it was sent, and answers when told to. */
+class FakeWorker {
+  onmessage: ((event: { data: WorkerResponse }) => void) | null = null
+  onerror: ((event: { message: string }) => void) | null = null
+  sent: WorkerRequest[] = []
+  ended = false
+  postMessage(message: WorkerRequest): void {
+    this.sent.push(message)
+  }
+  terminate(): void {
+    this.ended = true
+  }
+  say(data: WorkerResponse): void {
+    this.onmessage?.({ data })
+  }
+  load(success = true): void {
+    this.say({ type: 'init', success })
+  }
+  /** The names of the bins it was asked to build. */
+  names(): Array<string | undefined> {
+    return this.sent.flatMap((m) => (m.type === 'bake-pockets' ? [m.binParams.name] : []))
+  }
+  private lastId(): string {
+    const last = this.sent.at(-1)
+    return last?.type === 'bake-pockets' ? last.id : ''
+  }
+  finish(): void {
+    const none = new Float32Array(0)
+    const indices = new Uint32Array(0)
+    const mesh = { positions: none, normals: none, colors: none, indices, solidVertices: indices }
+    this.say({ type: 'bake-pockets', id: this.lastId(), warnings: [], ...mesh })
+  }
+  failBuild(): void {
+    this.say({ type: 'error', id: this.lastId(), error: 'memory access out of bounds' })
+  }
+}
+
+const bin = (name: string): CSGBinParams => ({ name, pockets: [] }) as unknown as CSGBinParams
+
+describe('GeometryBuilds', () => {
+  let workers: FakeWorker[]
+  let builds: GeometryBuilds
+  const ready = vi.fn()
+  const results: string[] = []
+  const build = (name: string): void => {
+    void builds.build(bin(name)).then(
+      () => results.push(`${name} built`),
+      () => results.push(`${name} failed`)
+    )
+  }
+  const settle = (): Promise<void> => new Promise((resolve) => setTimeout(resolve))
+
+  beforeEach(() => {
+    workers = []
+    results.length = 0
+    ready.mockClear()
+    builds = new GeometryBuilds(() => {
+      const worker = new FakeWorker()
+      workers.push(worker)
+      return worker as unknown as Worker
+    }, ready)
+  })
+  afterEach(() => builds.dispose())
+
+  it('sends one bin at a time, in order', () => {
+    build('a')
+    build('b')
+    expect(workers[0].names()).toEqual([])
+    workers[0].load()
+    expect(workers[0].names()).toEqual(['a'])
+    workers[0].finish()
+    expect(workers[0].names()).toEqual(['a', 'b'])
+    expect(workers).toHaveLength(1)
+  })
+
+  it.each([
+    ['a build that fails', (worker: FakeWorker) => worker.failBuild()],
+    ['a worker that stops', (worker: FakeWorker) => worker.onerror?.({ message: '' })]
+  ])('goes on with the next bin in a new worker after %s', async (_, breakIt) => {
+    workers[0].load()
+    for (const name of ['a', 'b', 'c']) build(name)
+    breakIt(workers[0])
+    expect(workers[0].ended).toBe(true)
+    expect(workers).toHaveLength(2)
+
+    workers[1].load()
+    workers[1].finish()
+    workers[1].finish()
+    await settle()
+    expect(results).toEqual(['a failed', 'b built', 'c built'])
+    expect(workers[1].names(), 'the bin that failed is not tried again').toEqual(['b', 'c'])
+    expect(workers).toHaveLength(2)
+    // Bins are asked for again whenever this changes, the one that failed too.
+    expect(ready.mock.calls.every(([isReady]) => isReady === true)).toBe(true)
+  })
+
+  it('stops when the module does not load, instead of starting workers for ever', async () => {
+    build('a')
+    workers[0].load(false)
+    build('b')
+    await settle()
+    expect(results).toEqual(['a failed', 'b failed'])
+    expect(workers).toHaveLength(1)
+    expect(ready).toHaveBeenLastCalledWith(false)
+  })
+})

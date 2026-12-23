@@ -11,6 +11,7 @@ import PlatesPanel from './PlatesPanel'
 import PocketLibraryFields from './PocketLibraryFields'
 import { useRenaming } from '@/hooks/useEditCommands'
 import { storedName } from '@/lib/item-name'
+import { tooLargeText } from '@/lib/build-limit'
 import { patternCounts, patternLabel, patternLevelsByRoot } from '@/lib/pattern-tree'
 import { enginePatternWarnings } from '@/lib/pattern-edits'
 import { patternWarningText } from '@/lib/pattern-warnings'
@@ -356,7 +357,7 @@ function PreviewSidebar(): React.JSX.Element {
   const checkedIds = new Set(chosen.map((bin) => bin.id))
 
   const totalBins = bins.length
-  const tooLarge = chosen.filter((b) => tooLargeToBuild(b.metadata))
+  const tooLarge = tooLargeText(chosen)
   const anyError = chosen.some(
     (b) => bakeStatus.get(b.id) === 'error' && !tooLargeToBuild(b.metadata)
   )
@@ -437,13 +438,7 @@ function PreviewSidebar(): React.JSX.Element {
         )}
       </SidebarSection>
 
-      {tooLarge.length > 0 && (
-        <p className="text-[10px] text-red-700 dark:text-red-400">
-          {tooLarge.length === 1
-            ? `${storedName(tooLarge[0].metadata) ?? 'Bin'} is too large to build. Split it in Design, or make it smaller.`
-            : `${tooLarge.length} bins are too large to build. Split them in Design, or make them smaller.`}
-        </p>
-      )}
+      {tooLarge && <p className="text-[10px] text-red-700 dark:text-red-400">{tooLarge}</p>}
 
       {anyError && (
         <p className="text-[10px] text-red-700 dark:text-red-400">

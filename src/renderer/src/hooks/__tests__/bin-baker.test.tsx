@@ -59,7 +59,7 @@ it('builds no bin with too many cells, and builds it once it is smaller', async 
       style: { fill: '#eeeeee', stroke: '#000000', strokeWidth: 1 },
       metadata: { type: 'bin', widthUnits, depthUnits, heightUnits: 3, hasLip: true, name: id }
     })
-  add('tray', 41, 40, 0)
+  add('tray', 33, 32, 0)
   add('strip', 0.001, 1_000_000, 5000)
   add('small', 2, 2, 9000)
   const root = createRoot(document.createElement('div'))
@@ -86,7 +86,7 @@ it('builds no bin with too many cells, and builds it once it is smaller', async 
 
   const tray = engine.getGroup('tray')!
   await act(async () =>
-    engine.updateGroup('tray', { metadata: { ...tray.metadata, widthUnits: 40 } })
+    engine.updateGroup('tray', { metadata: { ...tray.metadata, widthUnits: 32 } })
   )
   await act(async () => vi.advanceTimersByTimeAsync(1000))
   expect(built()).toContain('tray')

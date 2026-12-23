@@ -37,12 +37,12 @@ export function limitBinUnits(key: BinSizeKey, units: number, now = 0): number {
 }
 
 /**
- * The largest bin that is built, in grid cells: 40 × 40 units. Each cell has a foot of its own,
- * so the time and the memory a build takes go up with the cells. With magnet and screw holes,
- * 40 × 40 builds in about a minute and 50 × 50 runs out of memory, and then every bin after it
- * fails too. A larger bin can be drawn and split.
+ * The largest bin that is built, in grid cells: 32 × 32 units. Each cell has a foot of its own,
+ * so the time and the memory a build takes go up with the cells, and with the pockets. With
+ * magnet and screw holes, 32 × 32 builds in under a minute with 300 different pockets, where
+ * 40 × 40 runs out of memory. A larger bin can be drawn and split.
  */
-export const BUILD_CELL_LIMIT = 1600
+export const BUILD_CELL_LIMIT = 1024
 
 /**
  * How many grid cells a bin takes. A side in a file need not be a whole number: a part of a

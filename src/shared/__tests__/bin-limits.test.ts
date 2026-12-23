@@ -17,9 +17,9 @@ describe('binCells', () => {
 
 describe('tooLargeToBuild', () => {
   it('goes by the cells, not the sides', () => {
-    expect(tooLargeToBuild(size(40, 40))).toBe(false)
-    expect(tooLargeToBuild(size(100, 16))).toBe(false)
-    expect(tooLargeToBuild(size(41, 40))).toBe(true)
+    expect(tooLargeToBuild(size(32, 32))).toBe(false)
+    expect(tooLargeToBuild(size(100, 10))).toBe(false)
+    expect(tooLargeToBuild(size(33, 32))).toBe(true)
     expect(tooLargeToBuild(size(0.001, 1_000_000))).toBe(true)
   })
 })

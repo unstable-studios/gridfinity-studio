@@ -159,6 +159,32 @@ describe('edit commands with patterns', () => {
     expect(ids()).toHaveLength(1)
   })
 
+  it('pastes a bin past the size limit only while it is not in the layout', async () => {
+    const large = bin('a', 0)
+    Object.assign(large, { width: 150 * 42 })
+    Object.assign(large.metadata!, { widthUnits: 150 })
+    engine.createGroup(large)
+    await start()
+    const count = (): number => engine.getAllGroups().length
+
+    // The cut is undone, so the bin is back: a paste would make a second one.
+    await run(['a'], 'cut')
+    await undo()
+    await run([], 'paste')
+    expect(count()).toBe(1)
+
+    // The paste is undone, so the bin is gone: it can be pasted again, once.
+    await run(['a'], 'cut', 'paste')
+    expect(count()).toBe(1)
+    await undo()
+    expect(count()).toBe(0)
+    await run([], 'paste', 'paste')
+    expect(count()).toBe(1)
+    await undo()
+    await act(async () => commands.pasteAt({ x: 5000, y: 5000 }))
+    expect(count()).toBe(1)
+  })
+
   it('duplicates a pattern beside itself, as one step', async () => {
     engine.createGroup(bin('a', 0))
     engine.addShape(rect('s', 20, 40))

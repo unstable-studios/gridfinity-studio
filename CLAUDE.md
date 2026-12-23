@@ -58,6 +58,7 @@ Zustand (useProject)
 CSG Pipeline (3D preview)
   ├─ LayoutShape[] → PocketSpec[] (converter)
   ├─ LayoutGroup metadata → CSGBinParams
+  ├─ GeometryBuilds (lib/geometry-builds.ts): one bin at a time, a new worker after a failed build
   ├─ geometry.worker.ts → bin-csg-builder.ts → mesh arrays
   └─ ReviewCanvas renders meshes via R3F
 ```

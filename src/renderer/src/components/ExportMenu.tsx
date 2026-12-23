@@ -4,6 +4,7 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { useExport, useExporting, useExportMenuOpen } from '@/hooks/useExport'
 import { useProject } from '@/hooks/useProject'
+import { tooLargeText } from '@/lib/build-limit'
 import { NO_BED_TEXT, platesCount } from '@/lib/print-plates'
 import { cn } from '@/lib/utils'
 import { NotOnPlates } from './PlatesPanel'
@@ -90,7 +91,7 @@ export default function ExportMenu({ className }: { className?: string }): React
               : files === 'perPlate' && !plates
                 ? NO_BED_TEXT
                 : anyError
-                  ? 'Couldn’t build one or more bins.'
+                  ? (tooLargeText(chosen) ?? 'Couldn’t build one or more bins.')
                   : plates?.plates.length === 0
                     ? 'No checked bin fits on a plate.'
                     : exporting
