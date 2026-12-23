@@ -27,10 +27,13 @@ export class GeometryBuilds {
   private worker: Worker | null = null
   /** Whether `worker` has loaded the geometry module and can be sent a build. */
   private loaded = false
+  /** Whether any worker has loaded it. Then a later one that doesn't is no reason to stop. */
+  private hasLoaded = false
+  private disposed = false
   private current: Build | null = null
   private waiting: Build[] = []
   private readonly createWorker: () => Worker
-  /** Told once whether the module loads, and again only if a later worker can't load it. */
+  /** Told whether the module loads. Never told `false` once it has. */
   private readonly onReady: (ready: boolean) => void
 
   constructor(createWorker: () => Worker, onReady: (ready: boolean) => void) {
@@ -42,13 +45,17 @@ export class GeometryBuilds {
   /** Build a bin. The pockets' vertex arrays move to the worker: `binParams` is spent. */
   build(binParams: CSGBinParams): Promise<BakePocketsResult> {
     return new Promise((resolve, reject) => {
-      if (!this.worker) return reject(new Error('No geometry worker'))
+      if (this.disposed || (!this.worker && !this.hasLoaded)) {
+        return reject(new Error('No geometry worker'))
+      }
+      if (!this.worker) this.start()
       this.waiting.push({ id: crypto.randomUUID(), binParams, resolve, reject })
       this.next()
     })
   }
 
   dispose(): void {
+    this.disposed = true
     this.stop('Worker terminated')
   }
 
@@ -56,9 +63,12 @@ export class GeometryBuilds {
     const worker = this.createWorker()
     this.worker = worker
     this.loaded = false
-    worker.onmessage = (event: MessageEvent<WorkerResponse>) => this.receive(event.data)
+    worker.onmessage = (event: MessageEvent<WorkerResponse>) => {
+      if (worker === this.worker) this.receive(event.data)
+    }
     // The worker itself ended, with nothing said about the build it was on.
     worker.onerror = (event) => {
+      if (worker !== this.worker) return
       const reason = event.message || 'The geometry worker stopped'
       if (this.loaded) this.fail(reason)
       else this.giveUp(reason)
@@ -70,6 +80,7 @@ export class GeometryBuilds {
     if (msg.type === 'init') {
       if (!msg.success) return this.giveUp(msg.error ?? 'Failed to load the geometry module')
       this.loaded = true
+      this.hasLoaded = true
       this.onReady(true)
       this.next()
       return
@@ -106,10 +117,13 @@ export class GeometryBuilds {
     failed?.reject(new Error(reason))
   }
 
-  /** The module doesn't load, so another worker would do no better. */
+  /**
+   * The module doesn't load, so another worker would do no better now. If one has loaded it
+   * before, as when memory is short only for the moment, the next build tries again.
+   */
   private giveUp(reason: string): void {
     this.stop(reason)
-    this.onReady(false)
+    if (!this.hasLoaded) this.onReady(false)
   }
 
   private stop(reason: string): void {

@@ -98,6 +98,46 @@ describe('GeometryBuilds', () => {
     expect(ready.mock.calls.every(([isReady]) => isReady === true)).toBe(true)
   })
 
+  it('tries a new worker at the next build when a replacement does not load', async () => {
+    workers[0].load()
+    for (const name of ['a', 'b']) build(name)
+    workers[0].failBuild()
+    workers[1].load(false)
+    await settle()
+    expect(results).toEqual(['a failed', 'b failed'])
+    expect(workers, 'not before').toHaveLength(2)
+    expect(ready).not.toHaveBeenCalledWith(false)
+
+    build('b')
+    workers[2].load()
+    workers[2].finish()
+    await settle()
+    expect(results.at(-1)).toBe('b built')
+  })
+
+  it('takes nothing from a worker that was replaced', async () => {
+    workers[0].load()
+    for (const name of ['a', 'b']) build(name)
+    workers[0].failBuild()
+    workers[0].onerror?.({ message: 'late' })
+    workers[0].load(false)
+    expect(workers).toHaveLength(2)
+    workers[1].load()
+    workers[1].finish()
+    await settle()
+    expect(results).toEqual(['a failed', 'b built'])
+  })
+
+  it('fails what is left when the app is done with it', async () => {
+    workers[0].load()
+    for (const name of ['a', 'b']) build(name)
+    builds.dispose()
+    build('c')
+    await settle()
+    expect(results).toEqual(['a failed', 'b failed', 'c failed'])
+    expect(workers).toHaveLength(1)
+  })
+
   it('stops when the module does not load, instead of starting workers for ever', async () => {
     build('a')
     workers[0].load(false)

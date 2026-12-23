@@ -161,7 +161,13 @@ export function useEditCommands(): EditCommands {
       if (!engine) return null
       const content = selectedContent(engine)
       if (content) {
-        useClipboard.setState({ content, nextOffset, largeBins: largeBinIds(content.groups) })
+        const ids = largeBinIds(content.groups)
+        // A copy of a pasted bin still goes back to the bin that one came from.
+        useClipboard.setState(({ largeBins }) => ({
+          content,
+          nextOffset,
+          largeBins: ids.some((id) => largeBins.includes(id)) ? [...largeBins, ...ids] : ids
+        }))
       }
       return content
     },

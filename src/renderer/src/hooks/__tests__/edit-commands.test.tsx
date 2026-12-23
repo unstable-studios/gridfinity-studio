@@ -183,6 +183,14 @@ describe('edit commands with patterns', () => {
     await undo()
     await act(async () => commands.pasteAt({ x: 5000, y: 5000 }))
     expect(count()).toBe(1)
+
+    // Copying the pasted bin doesn't make it another bin: the undone cut brings the first back.
+    await run([engine.getAllGroups()[0].id], 'copy')
+    await undo()
+    await undo()
+    expect(engine.getAllGroups().map((group) => group.id)).toEqual(['a'])
+    await run([], 'paste')
+    expect(count()).toBe(1)
   })
 
   it('duplicates a pattern beside itself, as one step', async () => {
