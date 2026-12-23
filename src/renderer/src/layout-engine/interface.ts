@@ -169,9 +169,16 @@ export interface LayoutEngine {
    * final state. Each payload still describes its own mutation as it was made.
    */
   batch(fn: () => void): void
+  /**
+   * A number that goes up with every change reported. All the events of one change, a batch
+   * included, are delivered at one revision, so a listener that reads the whole layout can do
+   * it for the first and skip the rest.
+   */
+  getRevision(): number
 
   // ─── Serialization ─────────────────────────────────────────────────────────
   toSnapshot(): LayoutSnapshot
+  /** Replace the layout, as one change that ends with `snapshotLoaded`. */
   loadSnapshot(snapshot: LayoutSnapshot): void
 
   // ─── Theme ────────────────────────────────────────────────────────────────

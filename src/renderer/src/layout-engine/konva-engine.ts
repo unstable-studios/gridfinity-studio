@@ -195,6 +195,10 @@ export class KonvaEngine implements LayoutEngine {
   /** A shape or bin was removed in the batch: drop the patterns left without a source at its end. */
   private deadPatternsPending = false
   private batchedEvents: Array<() => void> = []
+  /** Counts the changes reported, a batch as one: see `getRevision`. */
+  private revision = 0
+  /** Bins and the layer whose shapes are to be stacked again when the change is done. */
+  private unstacked = new Set<Konva.Container>()
   private interacting = false
   private _dragEnabled = true
   private transformer: Konva.Transformer | null = null
@@ -473,9 +477,23 @@ export class KonvaEngine implements LayoutEngine {
    * Shapes only trade places with each other: the places that held shapes still hold shapes,
    * and everything else (bins, a bin's background and its artwork) is left exactly where it
    * was. In the layer that can put one loose shape above a bin that another was above.
+   *
+   * In a batch, and while a snapshot loads, it is done once at the end: sorting thousands of
+   * shapes again for each one added takes minutes.
    */
   private restackShapes(parent: Konva.Node | null | undefined): void {
     if (!(parent instanceof Konva.Container)) return
+    if (this.batchDepth > 0 || this.loadingSnapshot) this.unstacked.add(parent)
+    else this.stackShapes(parent)
+  }
+
+  private stackPending(): void {
+    const parents = [...this.unstacked]
+    this.unstacked.clear()
+    for (const parent of parents) this.stackShapes(parent)
+  }
+
+  private stackShapes(parent: Konva.Container): void {
     const nodes = parent
       .getChildren((child) => child.name() === 'shape')
       .sort((a, b) => a.zIndex() - b.zIndex())
@@ -2345,12 +2363,14 @@ export class KonvaEngine implements LayoutEngine {
       }
       this.batchDepth--
       if (this.batchDepth === 0) {
+        this.stackPending()
         if (this.patternsStale) {
           this.patternsStale = false
           this.refreshPatterns()
         }
         const events = this.batchedEvents
         this.batchedEvents = []
+        this.revision++
         for (const fire of events) fire()
       }
     }
@@ -2389,8 +2409,13 @@ export class KonvaEngine implements LayoutEngine {
       if (event === 'groupsRotated') this.batchedEvents.unshift(fire)
       else this.batchedEvents.push(fire)
     } else {
+      this.revision++
       this.emitter.emit(event, payload)
     }
+  }
+
+  getRevision(): number {
+    return this.revision
   }
 
   // ─── Serialization ──────────────────────────────────────────────────────────
@@ -2408,15 +2433,22 @@ export class KonvaEngine implements LayoutEngine {
 
   loadSnapshot(snapshot: LayoutSnapshot): void {
     if (this.disposed) return
-    this.loadingSnapshot = true
-    try {
-      this.loadShapesAndGroups(snapshot)
-    } finally {
-      this.loadingSnapshot = false
-    }
-    // Drawn again from scratch, so the copies stack with the shapes and bins just loaded.
-    this.patternRenderer.destroyAll()
-    this.refreshPatterns()
+    this.batch(() => {
+      this.loadingSnapshot = true
+      try {
+        this.loadShapesAndGroups(snapshot)
+      } finally {
+        this.loadingSnapshot = false
+      }
+      // The patterns are the snapshot's own, and are drawn here.
+      this.deadPatternsPending = false
+      this.patternsStale = false
+      this.stackPending()
+      // Drawn again from scratch, so the copies stack with the shapes and bins just loaded.
+      this.patternRenderer.destroyAll()
+      this.refreshPatterns()
+      this.emit('snapshotLoaded', {})
+    })
   }
 
   private loadShapesAndGroups(snapshot: LayoutSnapshot): void {

@@ -103,7 +103,11 @@ export function useProjectEngineSync(): void {
   useEffect(() => {
     if (!engine) return
 
+    // One change can raise thousands of events, all about the layout as it is now.
+    let captured = -1
     const onMutation = (): void => {
+      if (engine.getRevision() === captured) return
+      captured = engine.getRevision()
       if (!isRestoringRef.current) {
         useProject.setState({ isModified: true })
       }
