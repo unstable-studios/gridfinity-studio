@@ -11,7 +11,7 @@ import { useProject } from './useProject'
  */
 export function useImportSvg(): { canImport: boolean; importFile: () => Promise<void> } {
   const { engine, containerRef, sidebarRef } = useLayoutEngineContext()
-  const { mode, activeTool, setActiveTool } = useAppMode()
+  const { mode, setActiveTool } = useAppMode()
   const loadId = useProject((s) => s.loadId)
   const asking = useRef(false)
   const controller = useRef<AbortController>(null)
@@ -39,18 +39,13 @@ export function useImportSvg(): { canImport: boolean; importFile: () => Promise<
         (sidebarRef.current?.getBoundingClientRect().right ?? left) - left
       )
       const center = engine.screenToWorld((covered + right - left) / 2, height / 2)
-      // Outlines are selected once they are in, which they can't be in baseplate mode.
-      if (activeTool === 'baseplate') {
-        engine.setBaseplateMode(false)
-        setActiveTool('select')
-      }
       if (await importSvg(engine, result.data, center, current)) setActiveTool('select')
     } catch (error) {
       notifySvgNotRead(undefined, String(error))
     } finally {
       asking.current = false
     }
-  }, [engine, containerRef, sidebarRef, activeTool, setActiveTool])
+  }, [engine, containerRef, sidebarRef, setActiveTool])
 
   return { canImport: mode === 'layout' && engine !== null, importFile }
 }

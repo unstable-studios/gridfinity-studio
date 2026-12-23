@@ -24,8 +24,10 @@ import { LayoutEngineCtx } from '@/layout-engine/engine-context'
 import type { LayoutEngine } from '@/layout-engine/interface'
 import type { LayoutBaseplate, LayoutGroup } from '@/layout-engine/types'
 import { useEngineUndoRedo } from '@/layout-engine/useEngineUndoRedo'
+import { createEmptyProject } from '../../../../shared/types/project'
 import { AppModeCtx, type ActiveTool } from '../useAppMode'
 import { useEditShortcuts, type EditCommands } from '../useEditCommands'
+import { useProject } from '../useProject'
 import { useUndoRedo } from '../useUndoRedo'
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
@@ -135,6 +137,23 @@ describe('edit commands in baseplate mode', () => {
     const pasted = engine.getAllBaseplates()[2]
     expect(engine.getSelectedIds()).toEqual([pasted.id])
     expect(steps()).toEqual(['Add Baseplate 1 copy'])
+  })
+
+  it('forgets a cut baseplate when the base unit changes, which would put it off the grid', async () => {
+    const project = createEmptyProject('Drawer')
+    const setUnit = async (baseUnit: number): Promise<void> =>
+      act(async () =>
+        useProject.setState({
+          project: { ...project, gridfinity: { ...project.gridfinity, baseUnit } }
+        })
+      )
+    await setUnit(42)
+    await select('1')
+    await run('cut')
+    expect(commands.canPaste).toBe(true)
+    await setUnit(50)
+    expect(commands.canPaste).toBe(false)
+    await act(async () => useProject.setState({ project: null }))
   })
 
   it('puts a cut baseplate back where it was, under its own name, then pastes copies', async () => {

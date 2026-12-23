@@ -346,9 +346,13 @@ export function useEditShortcuts(): EditCommands {
   const projectKey = useProject((s) => s.project?.settings.createdAt)
   useEffect(() => {
     useClipboard.setState({ content: null, nextOffset: 0 })
-    clearBaseplateClipboard()
     useRenaming.setState({ id: null })
   }, [projectKey])
+
+  // Cutting the last baseplate lets the base unit change, and one cut before would then be
+  // pasted off the grid.
+  const baseUnit = useProject((s) => s.project?.gridfinity.baseUnit)
+  useEffect(clearBaseplateClipboard, [projectKey, baseUnit])
 
   useEffect(() => {
     if (!designing) return

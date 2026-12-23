@@ -135,6 +135,8 @@ function placeDrawing(
   const added = placed.map(({ shape, bin }) => ({ id: shape.id, groupId: bin?.id ?? null }))
   if (refusesNewPockets(engine, added)) return false
 
+  // The outlines are selected once they are in, which they can't be in baseplate mode.
+  engine.setBaseplateMode(false)
   engine.batch(() => {
     for (const { shape, bin } of placed) {
       // Added loose at its place on the canvas: `addToGroup` measures it from its bin.

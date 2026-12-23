@@ -58,6 +58,14 @@ test('baseplates are drawn, moved, resized, copied and deleted in their own mode
   await page.mouse.click(binAt.x, binAt.y)
   await expect(properties).toHaveCount(0)
 
+  // Nor moved from the menu.
+  const autoArrange = page.getByRole('menuitem', { name: 'Auto-arrange bins…' })
+  await page.getByRole('menuitem', { name: 'Arrange', exact: true }).click()
+  await expect(autoArrange).toBeDisabled()
+  await page.keyboard.press('Escape')
+  await expect(autoArrange).toHaveCount(0)
+  await expect(app.tool('Baseplate')).toBeChecked()
+
   // ── Drawn over the bin, three cells by two ─────────────────────────────────
   await app.drag(cell(0, 0), cell(2, 1))
   await expect(page.getByText('Baseplates (1)', { exact: true })).toBeVisible()

@@ -84,7 +84,7 @@ export class KonvaBaseplates {
   /** Put these plates in place of the ones there are. Nothing is selected after. */
   setAll(plates: LayoutBaseplateData[]): void {
     this.drag = null
-    this.removePreview()
+    this.callOffResize()
     this.transformer.nodes([])
     this.plates = structuredClone(plates)
     this.redraw()
@@ -123,6 +123,7 @@ export class KonvaBaseplates {
 
   setActive(active: boolean): void {
     this.drag = null
+    this.callOffResize()
     this.layer.listening(active)
     this.transformer.nodes([])
     // The handles have to be reachable, so in baseplate mode the plates are on top. Their
@@ -132,6 +133,7 @@ export class KonvaBaseplates {
   }
 
   select(ids: string[]): void {
+    this.callOffResize()
     const nodes = ids.flatMap((id) => this.nodes.get(id) ?? [])
     this.transformer.nodes(nodes)
     this.transformer.resizeEnabled(nodes.length === 1)
@@ -175,6 +177,7 @@ export class KonvaBaseplates {
   redraw(): void {
     const { size } = this.deps.getGridConfig()
     const selected = this.selectedIds()
+    this.callOffResize()
     const present = new Set(this.plates.map((p) => p.id))
     for (const [id, node] of this.nodes) {
       if (present.has(id)) continue
@@ -400,6 +403,21 @@ export class KonvaBaseplates {
       height
     })
     this.layer.batchDraw()
+  }
+
+  /**
+   * End a resize that is still going without changing the plate, as when it is deleted or
+   * another is selected meanwhile. Otherwise the handles would go on with what they are on next.
+   */
+  private callOffResize(): void {
+    if (!this.transformer.isTransforming()) return
+    const [node] = this.transformer.nodes()
+    // Let go of the node first, or stopping would resize it.
+    this.transformer.nodes([])
+    this.transformer.stopTransform()
+    this.removePreview()
+    node?.setAttrs({ scaleX: 1, scaleY: 1, opacity: 1 })
+    if (node instanceof Konva.Group) this.putBack(node)
   }
 
   private removePreview(): void {

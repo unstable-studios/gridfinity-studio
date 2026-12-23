@@ -119,6 +119,14 @@ describe('a drag from empty canvas', () => {
     expect(draw.end).not.toHaveBeenCalled()
   })
 
+  it('keeps its first corner in place when the view zooms meanwhile', () => {
+    fire('pointerdown', 10, 10)
+    fire('pointermove', 60, 40)
+    handler.screenToWorld = (x, y) => ({ x, y })
+    fire('pointerup', 100, 110)
+    expect(draw.end).toHaveBeenCalledWith({ x: 5, y: 5 }, { x: 100, y: 110 })
+  })
+
   it('is the rubber band when nothing draws', () => {
     recognizer.setDrawHandler(null)
     fire('pointerdown', 10, 10)

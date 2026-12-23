@@ -300,6 +300,67 @@ describe('baseplates in the engine', () => {
       expect(changes).toEqual([])
     })
 
+    describe('while a handle is held', () => {
+      /** Press the right handle of a baseplate and drag it `dx` pixels, without letting go. */
+      const holdRightHandle = (id: string, dx: number): ((dx: number) => void) => {
+        engine.select([id])
+        const transformer = node(id).getLayer()!.findOne<Konva.Transformer>('Transformer')!
+        const { x, y } = transformer.findOne('.middle-right')!.getAbsolutePosition()
+        const mouse = (type: string, by: number): MouseEvent =>
+          new MouseEvent(type, { clientX: x + by, clientY: y })
+        transformer.getStage()!.setPointersPositions(mouse('mousedown', 0))
+        transformer.findOne('.middle-right')!.fire('mousedown', { evt: mouse('mousedown', 0) })
+        window.dispatchEvent(mouse('mousemove', dx))
+        expect(transformer.isTransforming()).toBe(true)
+        return (by) => {
+          window.dispatchEvent(mouse('mousemove', by))
+          window.dispatchEvent(mouse('mouseup', by))
+        }
+      }
+
+      it('resizes when it is let go of', () => {
+        holdRightHandle('a', 30)(42)
+        expect(engine.getBaseplate('a')).toEqual(plate('a', { widthUnits: 4 }))
+        expect(changes).toEqual([['a']])
+      })
+
+      it('is let go of when the baseplate is deleted, and leaves nothing behind', () => {
+        const layer = node('a').getLayer()!
+        const drawn = layer.getChildren().length
+        const release = holdRightHandle('a', 30)
+        engine.removeBaseplate('a')
+        release(42)
+        expect(layer.getChildren()).toHaveLength(drawn - 1)
+      })
+
+      it('does not go on with a baseplate selected meanwhile', () => {
+        const release = holdRightHandle('a', 30)
+        engine.addBaseplate(plate('c', { x: 420 }))
+        engine.select(['c'])
+        changes = []
+        release(42)
+        expect(engine.getBaseplate('c')).toEqual(plate('c', { x: 420 }))
+        expect(engine.getBaseplate('a')).toEqual(plate('a'))
+        expect(changes).toEqual([])
+      })
+
+      it('draws the baseplate as it was when the mode is left', () => {
+        const at = node('a').position()
+        const release = holdRightHandle('a', 30)
+        engine.setBaseplateMode(false)
+        release(42)
+        expect(node('a').getAttrs()).toMatchObject({ ...at, scaleX: 1, opacity: 1 })
+        expect(engine.getBaseplate('a')).toEqual(plate('a'))
+      })
+    })
+
+    it('counts a drag as over when it is let go of outside the canvas', () => {
+      node('a').fire('mousedown', { evt: new MouseEvent('mousedown', { button: 0 }) }, true)
+      expect(engine.isInteracting()).toBe(true)
+      window.dispatchEvent(new MouseEvent('mouseup'))
+      expect(engine.isInteracting()).toBe(false)
+    })
+
     it('measures its handles around the cells, not the padding', () => {
       engine.updateBaseplate('a', { padding: { left: 50, right: 0, front: 0, back: 0 } })
       expect(node('a').getClientRect({ skipTransform: true })).toEqual({

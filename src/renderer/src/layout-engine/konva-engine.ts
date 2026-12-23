@@ -367,6 +367,7 @@ export class KonvaEngine implements LayoutEngine {
     if (this.disposed) return
     this.disposed = true
     this.emitter.all.clear()
+    window.removeEventListener('mouseup', this.endInteraction, true)
     this.resizeObserver?.disconnect()
     this.resizeObserver = null
 
@@ -2999,9 +3000,12 @@ export class KonvaEngine implements LayoutEngine {
     this.stage.on('contextmenu', () => {
       this.interacting = false
     })
-    this.stage.on('mouseup', () => {
-      this.interacting = false
-    })
+    // On the window: a drag can be let go of over a panel or outside the window.
+    window.addEventListener('mouseup', this.endInteraction, true)
+  }
+
+  private readonly endInteraction = (): void => {
+    this.interacting = false
   }
 
   // ─── Private: Pan & Zoom ────────────────────────────────────────────────────

@@ -50,6 +50,9 @@ export class GestureRecognizer {
   /** ID of the target object at gesture start (for dragReady → clickSelect) */
   private startTargetId: string | null = null
 
+  /** Where the drawing began, in world units: it stays there when the view zooms meanwhile. */
+  private drawStart = { x: 0, y: 0 }
+
   /** Whether shift was held at gesture start */
   private startShift = false
 
@@ -214,7 +217,9 @@ export class GestureRecognizer {
             this.container?.setPointerCapture(e.pointerId)
             if (this.drawHandler && !this.startShift) {
               this.mode = 'drawing'
-              this.drawHandler.move(...this.dragPoints(e))
+              const [start, current] = this.dragPoints(e)
+              this.drawStart = start
+              this.drawHandler.move(start, current)
             } else {
               this.mode = 'rubberBand'
               this.updateRubberBand(e)
@@ -232,7 +237,7 @@ export class GestureRecognizer {
       }
 
       case 'drawing': {
-        this.drawHandler?.move(...this.dragPoints(e))
+        this.drawHandler?.move(this.drawStart, this.dragPoints(e)[1])
         e.preventDefault()
         e.stopPropagation()
         break
@@ -307,7 +312,7 @@ export class GestureRecognizer {
           this.activePointerId = null
         }
         this.mode = 'idle'
-        this.drawHandler?.end(...this.dragPoints(e))
+        this.drawHandler?.end(this.drawStart, this.dragPoints(e)[1])
         e.preventDefault()
         e.stopPropagation()
         break
