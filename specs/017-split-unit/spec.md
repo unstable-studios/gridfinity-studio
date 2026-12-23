@@ -70,7 +70,7 @@ version has to rise. Every file saved after that is 0.10.0, whether or not it ha
 | ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | **Patterns**                   | Stay whole. Copies are worked out for the whole bin (`lib/pattern-pockets.ts:31`), then cut                                                                  | None on the canvas. Patterns of bins don't exist yet (`lib/pattern-settings.ts:166`); each copy would be split the same way                                                                                                                  |
 | **Imported paths with holes**  | A path across a cut stays one pocket, and its holes stay standing. A piece that lies wholly inside a hole gets no pocket                                     | The cut must handle several outlines and both fill rules. #702 taught Split this, and pieces should use the same code                                                                                                                        |
-| **Dividers, hollow**           | A divider across a cut stays one. Each piece has four walls, as today                                                                                        | None: the builder trims dividers to the walls (`lib/bin-csg-builder.ts:438`). See question 6                                                                                                                                                 |
+| **Dividers, hollow**           | A divider across a cut stays one on the canvas. Each piece has four walls, as today, so one on or near a cut is partly hidden in them                        | A rule for what each piece keeps, shared by build and Release: see [Dividers near a cut](#dividers-near-a-cut) and question 6                                                                                                                |
 | **Labels**                     | Bins have no text labels, only names. Pieces are "Bin 1 (1 of 3)", and can't be renamed until released                                                       | Reuse `pieceNames` (`lib/split-bin.ts:194`)                                                                                                                                                                                                  |
 | **Undo**                       | Each cut change is a step, and so is a release. Undoing a release brings back the one bin                                                                    | Only step names: a cut change would now read "Change Bin 1"                                                                                                                                                                                  |
 | **Copy, paste**                | The copy is split too                                                                                                                                        | None (`lib/clipboard.ts:85`). Patterns still aren't copied (`hooks/useEditCommands.ts:110`), a separate gap                                                                                                                                  |
@@ -86,13 +86,31 @@ version has to rise. Every file saved after that is 0.10.0, whether or not it ha
 ## Release split
 
 Release runs the code Split runs now, in one undo step, and makes the same bins and pocket parts. A
-release that would pass the pocket limit is refused, as now (`lib/split-bin.ts:388`). Two things
-are new:
+release that would pass the pocket limit is refused, as now (`lib/split-bin.ts:388`). Three
+things are new:
 
 - **Patterns are kept or unlocked, never lost.** A pattern whose copies all lie in one piece moves
   there whole. Any other is unlocked into separate pockets, which are then split, and a notice says
   so. For a pattern of patterns, only the levels that span pieces are unlocked.
+- **Dividers near a cut** keep the part that shows in each piece, by the rule below.
 - The pieces drop `cuts`, which they would otherwise copy from the bin (`lib/split-bin.ts:263`).
+
+### Dividers near a cut
+
+Split goes by a divider's center line, so a thick one on or near a cut loses the part that shows in
+the next piece, or disappears. The rule goes by its thickness instead. One function works out each
+piece's dividers, for Preview, export and Release, so all three agree:
+
+- A piece that the center line runs through for 2 mm or more keeps that stretch at full thickness.
+- Any other piece that the divider's straight sides reach into gets a thicker wall there, as deep as
+  the divider reaches past the wall's inner face (the average, for one at an angle). Under 0.4 mm is
+  left out, since the thinnest divider is 0.8 mm and half of it is hidden in the wall.
+- Rounded ends don't count, so a divider that stops at a cut adds nothing to the next piece.
+
+The thicker wall is stored as a divider whose line lies on the wall's inner face, twice as thick as
+the depth that shows. The engine moves a line inside the walls (`fitDivider`,
+`layout-engine/konva-engine.ts:2254`), and leaves one there alone. If a divider keeps no part in any
+piece, a notice names it (#708).
 
 ## What #676 becomes
 
@@ -106,16 +124,18 @@ The riskiest claim is that pieces cut at build time match the ones Split makes. 
 bin prints differently before and after Release. A throwaway branch, run on `main` and on the SVG
 import branch (#702), built both versions and measured where they differ.
 
-| Case                                                                                 | Difference per piece                                            |
-| ------------------------------------------------------------------------------------ | --------------------------------------------------------------- |
-| Rectangle, turned rectangle, U shape, ellipse, and a triangle near two crossing cuts | 0.0001 mm³ or less                                              |
-| Pocket ending 0.1 mm short of a cut, or right on it, with 1 mm clearance             | None                                                            |
-| Path with a hole across a cut, both fill rules                                       | 0.03 mm³ or less                                                |
-| Path with a whole piece inside its hole                                              | None                                                            |
-| Pattern of 5 pockets over a cut                                                      | Today's split loses 23,612 mm³ of pockets from the second piece |
-| The same pattern, unlocked and then split, as Release would                          | None                                                            |
-| 1.2 mm dividers across a cut                                                         | 0.04 mm³                                                        |
-| 5 mm divider lying along a cut                                                       | 1,127 mm³: today's split removes the divider (question 6)       |
+| Case, before and after Release                                                       | Difference per piece                                                |
+| ------------------------------------------------------------------------------------ | ------------------------------------------------------------------- |
+| Rectangle, turned rectangle, U shape, ellipse, and a triangle near two crossing cuts | 0.0001 mm³ or less                                                  |
+| Pocket ending 0.1 mm short of a cut, or right on it, with 1 mm clearance             | None                                                                |
+| Path with a hole across a cut, both fill rules                                       | 0.03 mm³ or less                                                    |
+| Path with a whole piece inside its hole                                              | None                                                                |
+| Pattern of 5 pockets over a cut                                                      | Today's split loses 23,612 mm³ of pockets from the second piece     |
+| The same pattern, unlocked and then split, as Release would                          | None                                                                |
+| 5 mm or 10 mm divider on a cut                                                       | None with the rule above. Today's split removes 1,127 or 4,131 mm³  |
+| 10 mm divider 3 mm from a cut                                                        | None with the rule. Today's split takes 574 mm³ from the next piece |
+| 5 mm divider 1 mm from a cut                                                         | None with the rule. Today's split takes 2,306 and 50 mm³            |
+| 15 other divider cases: thin, short, angled, crossing cuts, and joined to another    | None with the rule                                                  |
 
 - **Each pocket's outline must be cut at the cut before its clearance is added**, as Split does
   (`lib/split-bin.ts:348`), so both should share that code. Two shortcuts failed. Giving every piece
@@ -123,6 +143,10 @@ import branch (#702), built both versions and measured where they differ.
   out pieces the outline doesn't reach fixed that, but still cut 139 mm³ too much where a hole or a
   notch has an edge 0.1 mm short of the cut. Both need a clearance larger than the tolerance: at the
   default clearance the solids matched.
+- **Dividers match, to under 0.01 mm³, because both sides use the same rule.** The released ones were
+  read back from the engine, after it had fitted them to the walls.
+  The rule can still differ from the drawing: the 50 mm³ above is a 0.05 mm sliver it leaves out,
+  and a 10 mm divider crossing a cut at 5° loses a 1,779 mm³ wedge from each piece, as it does today.
 - **Turn, join and release mishandle the field today**, as listed above. Paste and widening to the
   right already work.
 
@@ -130,37 +154,42 @@ Not tried: the canvas, Preview, export files, and resizing by the left or bottom
 
 ## Build steps
 
-One issue each, in this order. Nothing is lost along the way: Split makes separate bins until step
-4 replaces it. Step 1 can be released on its own, and steps 2 to 4 together, so the file format
-doesn't change before there is a reason to.
+One issue each, in this order. Every step can be released on its own: Split makes separate bins until
+step 4 replaces it, and no file can hold a cut before then.
 
 1. **Split keeps patterns and dividers.** The pattern rule, using the unlock from
-   `feat/pattern-break`, and a divider along a cut kept as question 6 decides. Closes #676.
-2. **Store cuts on a bin.** The field, format 0.10.0, checks and repair; resize, turn and join.
-   Nothing visible. Updates `docs/PROJECT_SCHEMA.md`.
-3. **Build and export pieces.** Outlines cut with Split's own code, results per piece, Preview rows,
-   checkboxes and picking (also with one split bin), names, files, **Export this bin…**, and the wall
-   check for pieces.
-4. **Split keeps one bin, and Release split makes separate bins.** Both in one change. Cut lines,
-   dragging, the cut list, lip guides, the bed mark, wall warnings in Design and undo names.
-   Removes the split mode. Updates `docs/HELP.md`.
+   `feat/pattern-break`, and the divider rule. It can start once questions 2 and 6 are answered.
+   Closes #676.
+2. **Handle cuts on a bin.** The field, with checks and repair on open; resize, turn and join.
+   Nothing visible, and the format stays 0.9.0, so this build refuses a later file with cuts instead
+   of exporting one uncut bin.
+3. **Build and export pieces.** Outlines and dividers cut with the code Split uses, results per
+   piece, Preview rows, checkboxes and picking (also with one split bin), names, files, **Export this
+   bin…**, and the wall check for pieces.
+4. **Split keeps one bin, and Release split makes separate bins.** Both in one change, with format
+   0.10.0 and its migration. Cut lines, dragging, the cut list, lip guides, the bed mark, wall
+   warnings in Design and undo names. Removes the split mode. Updates `docs/HELP.md` and
+   `docs/PROJECT_SCHEMA.md`.
 
 Steps 1, 3 and 4 extend the end-to-end tests. Baseplates (#601) can share the cut code.
 
 ## Questions for Mike
 
-1. **Does Split always keep one bin?** Recommended: yes, with Release as a separate click. Asking
-   at split time adds a question to every split.
-2. **What happens on release to a pattern that spans pieces?** Recommended: it is unlocked into
-   separate pockets, and a notice says so. The alternative is to refuse until it is unlocked by hand.
-3. **Does a cut move when the bin is resized?** Recommended: no. It stays on its grid line, and
-   goes if that is now outside the bin. The baseplate spec drops it too
-   (`specs/014-baseplates/spec.md:152`).
-4. **How does auto-arrange fit a split bin into the print bed?** Recommended: as one block, so one
-   larger than the bed is left where it is. Release first to pack the pieces separately.
-5. **What happens to cuts when bins are joined?** Recommended: they go, and a notice says so. The
-   joined bin is a new size, so its cuts most likely need placing again.
-6. **What about a thick divider lying along a cut?** Recommended: keep it, as thicker walls on both
-   sides: about 1 mm more on each piece for a 5 mm divider. Today it is removed without a notice
-   (#685). Split and Release must then keep it too (step 1), or a bin would print differently after
-   Release.
+Worded as on #683. "Yes" is the recommended answer to all six.
+
+1. **Should Split always keep the bin as one, with a separate Release split button for separate
+   bins?** If no, every split asks which you want.
+2. **When you release a split, a pattern that runs across pieces can't stay a pattern. Turn it into
+   separate pockets and tell you?** If no, you have to unlock the pattern yourself before you can
+   release.
+3. **When you resize a split bin, should the cuts stay where they are, like the pockets do?** Any
+   that end up outside are dropped, as in the baseplate spec (`specs/014-baseplates/spec.md:152`). If
+   no, the cuts move with the bin and may run through different pockets.
+4. **Should auto-arrange treat a split bin as one block?** One bigger than the bed stays put until
+   you release it. If no, one bin has to be drawn in several places.
+5. **When you join a split bin to another bin, should its cuts go?** A notice says so. If no, the old
+   cuts carry over to a bin of a different size.
+6. **When a thick divider lies on or close to a cut, should each piece keep the part that shows
+   inside it, as a thicker wall?** That is about 1 mm more on each piece for a 5 mm divider right on
+   the cut. Parts under 0.4 mm are left out. If no, that part disappears from the print, as it does
+   today, and needs a notice.
