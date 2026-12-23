@@ -19,6 +19,9 @@ import { quarterTurnAxes, quarterTurnShape, quarterTurnSize } from './quarter-tu
 import type { HitResult } from './input-action-handler'
 import { largestFirst } from './stacking'
 import {
+  binForCopies,
+  binsUnderCopies,
+  binUnderMiddle,
   boxCenter,
   findContainingBinGroup,
   groupContainsPoint,
@@ -26,7 +29,6 @@ import {
   movedBox
 } from './containment'
 import type { ShapeAABB } from './containment'
-import { boundsOf } from './arrange'
 import type { ShapeMove } from './arrange'
 import { isBinGroup, isDivider } from './types'
 import { canHold, canHoldPockets, isHollowBin } from './bin-contents'
@@ -50,6 +52,7 @@ import {
   expandPattern,
   layoutInstanceCount,
   livePatterns,
+  patternRoot,
   settledChains,
   sourceChain,
   type ExpandOptions,
@@ -233,6 +236,10 @@ export class KonvaEngine implements LayoutEngine {
   private loadingSnapshot = false
   /** Set when a change inside a batch may need patterns drawn again, at the batch's end. */
   private patternsStale = false
+  /** Sources that may have changed, or their patterns: checked at the end of the change. */
+  private sourcesToCheck = new Set<string>()
+  /** For a source being changed, what decided its bin before the change (`binKey`). */
+  private binKeysBefore = new Map<string, string>()
   private themeColors = {
     background: DEFAULT_BG,
     grid: DEFAULT_GRID_COLOR,
@@ -593,12 +600,17 @@ export class KonvaEngine implements LayoutEngine {
     this.shapesAtTransformStart = null
     if (before !== null && before === this.transformedShapesState()) return
 
+    // The pocket of a pattern in a bin goes by its copies, as in any change to a pattern: that
+    // is settled at the end of the change (`checkSourceBins`).
+    const byCenter = ids.filter(
+      (id) => !this.isPatternSource(id) || !this.shapeMap.get(id)?.groupId
+    )
     // Turned or resized so its center is in a bin that can't hold it, every shape goes back.
     const startNodes = this.nodesAtTransformStart
     this.nodesAtTransformStart = new Map()
     const refused =
       before !== null &&
-      (this.refuseShapes(ids, this.binsAtTransformStart) || this.refusesPocketLimit(ids))
+      (this.refuseShapes(byCenter, this.binsAtTransformStart) || this.refusesPocketLimit(byCenter))
     if (refused) {
       for (const shape of JSON.parse(before) as Array<LayoutShape | undefined>) {
         if (shape) this.shapeMap.set(shape.id, shape)
@@ -613,7 +625,7 @@ export class KonvaEngine implements LayoutEngine {
 
     this.batch(() => {
       for (const id of ids) this.foldScaleIntoSize(id)
-      for (const id of ids) this.reassignByCentroid(id)
+      for (const id of byCenter) this.reassignByCentroid(id)
       for (const id of ids) {
         const data = this.shapeMap.get(id)
         const node = this.konvaMap.get(id)
@@ -660,6 +672,7 @@ export class KonvaEngine implements LayoutEngine {
     if (this.disposed) return
     const existing = this.shapeMap.get(id)
     if (!existing) return
+    if (this.isPatternSource(id)) this.beforeSourceChange(id)
 
     const updated = { ...existing, ...patch, id } as LayoutShape
     this.shapeMap.set(id, updated)
@@ -1109,6 +1122,7 @@ export class KonvaEngine implements LayoutEngine {
    * update the group's size and batch.
    */
   private turnContents(group: LayoutGroup, renderer: KonvaGroupRenderer): void {
+    const toCheck = new Set(this.sourcesToCheck)
     if (isBinGroup(group)) {
       const { widthUnits, depthUnits } = group.metadata
       group.metadata = { ...group.metadata, widthUnits: depthUnits, depthUnits: widthUnits }
@@ -1157,6 +1171,12 @@ export class KonvaEngine implements LayoutEngine {
       this.emit('shapeUpdated', { id })
     }
     this.turnPatterns(new Set(group.childIds))
+    // Turned together with the bin, a pocket is where it was in it: no reason to change bins.
+    for (const id of group.childIds) {
+      if (toCheck.has(id)) continue
+      this.sourcesToCheck.delete(id)
+      this.binKeysBefore.delete(id)
+    }
   }
 
   /** Turn the axes of every pattern that repeats one of these shapes a quarter turn clockwise. */
@@ -1456,6 +1476,7 @@ export class KonvaEngine implements LayoutEngine {
     }
     const kept = this.patterns.filter((p) => !doomed.has(p.id))
     if (kept.length === this.patterns.length) return
+    this.beforePatternChange(this.patterns, [id], options?.transient)
     this.patterns = kept
     for (const gone of doomed) this.previewPatternIds.delete(gone)
     this.emit(options?.transient ? 'patternAdjusting' : 'patternsChanged', { ids: [...doomed] })
@@ -1533,9 +1554,42 @@ export class KonvaEngine implements LayoutEngine {
     const named = new Set(ids)
     const changed = next.filter((p) => named.has(p.id))
     if (changed.some((p) => patternFieldErrors(p).length > 0 || !countsMatch(p))) return false
+    this.beforePatternChange(next, ids, transient)
     this.patterns = next
     this.emit(transient ? 'patternAdjusting' : 'patternsChanged', { ids })
     return true
+  }
+
+  private isPatternSource(shapeId: string): boolean {
+    return this.patterns.some((p) => p.sourceId === shapeId)
+  }
+
+  /**
+   * What decides the bin a pattern's source is in: its box in the bin, and the axes of every
+   * pattern around it. Not its name or depth, say.
+   */
+  private binKey(rootId: string): string {
+    const node = this.konvaMap.get(rootId)
+    const parent = node?.getParent()
+    const box = node && parent ? konvaShapeBounds(node, parent) : null
+    return JSON.stringify([box, this.patternsAround(rootId).map((p) => p.axes)])
+  }
+
+  /** Call before a source or its patterns change, for each step of a scrub too. */
+  private beforeSourceChange(rootId: string): void {
+    if (!this.binKeysBefore.has(rootId)) this.binKeysBefore.set(rootId, this.binKey(rootId))
+  }
+
+  /** Call before the patterns `ids`, as they are in `patterns`, are added, changed or removed. */
+  private beforePatternChange(patterns: LayoutPattern[], ids: string[], transient = false): void {
+    const layout = { ...this.idLayout(), patterns }
+    for (const id of ids) {
+      const pattern = patterns.find((p) => p.id === id)
+      const root = pattern && patternRoot(pattern, layout)
+      if (root?.kind !== 'shape') continue
+      this.beforeSourceChange(root.id)
+      if (!transient) this.sourcesToCheck.add(root.id)
+    }
   }
 
   /** How patterns are expanded: by the grid, and by each shape's box as drawn. */
@@ -1635,25 +1689,29 @@ export class KonvaEngine implements LayoutEngine {
   }
 
   /**
+   * The patterns that repeat a shape, innermost first. From the patterns themselves: the ones
+   * drawn are behind in the middle of a change.
+   */
+  private patternsAround(rootId: string): LayoutPattern[] {
+    const levels: LayoutPattern[] = []
+    const around = (id: string): LayoutPattern | undefined =>
+      this.patterns.find((p) => p.sourceId === id)
+    for (let next = around(rootId); next; next = around(next.id)) levels.push(next)
+    return levels
+  }
+
+  /**
    * The box around each copy of the pattern on this root source, the source's own first, worked
    * out from where and how big the source is now: while it is changed the copies drawn are
    * behind. Null for a shape in no pattern.
    */
   private copyBoxes(rootId: string): ShapeAABB[] | null {
-    const outerId = this.outermostFor(rootId)
-    const pattern = outerId && this.patterns.find((p) => p.id === outerId)
+    const pattern = this.patternsAround(rootId).at(-1)
     const box = this.getShapeBounds(rootId)
     if (!pattern || !box) return null
     return expandPattern(pattern, this.idLayout(), this.expandOptions()).map(({ dx, dy }) =>
       movedBox(box, dx, dy)
     )
-  }
-
-  /** The bin under the middle of these copies, if one of them is over it and so cuts it. */
-  private binUnderMiddle(copies: ShapeAABB[]): LayoutGroup | null {
-    const middle = boxCenter(boundsOf(copies))
-    const bin = findContainingBinGroup(this.getAllGroups(), middle.x, middle.y)
-    return bin && copies.some((copy) => isOverGroup(copy, bin)) ? bin : null
   }
 
   private wirePatternGroup(group: Konva.Group, outerId: string): void {
@@ -1693,10 +1751,11 @@ export class KonvaEngine implements LayoutEngine {
   }
 
   /**
-   * The bin an outermost pattern goes in where its group is now, if any: the one under the
-   * middle of its copies, or the one its source's center is in when no copy is over that.
+   * The bin of `groups` an outermost pattern goes in where its group is now, if any
+   * (`binForCopies`): of all of them to tell what a drop is refused for, and of those that can
+   * hold pockets for a drop that isn't.
    */
-  private patternBinUnder(outerId: string): LayoutGroup | null {
+  private patternBinUnder(outerId: string, groups = this.getAllGroups()): LayoutGroup | null {
     const drawn = this.patternRenderer.outermost().find((o) => o.id === outerId)
     const rest = this.patternRenderer.restingOffset(outerId)
     const boxes = drawn && this.copyBoxes(drawn.rootId)
@@ -1705,10 +1764,7 @@ export class KonvaEngine implements LayoutEngine {
     const copies = boxes.map((box) =>
       movedBox(box, drawn.group.x() - rest.x, drawn.group.y() - rest.y)
     )
-    const source = boxCenter(copies[0])
-    return (
-      this.binUnderMiddle(copies) ?? findContainingBinGroup(this.getAllGroups(), source.x, source.y)
-    )
+    return binForCopies(groups, copies)
   }
 
   /**
@@ -1748,12 +1804,12 @@ export class KonvaEngine implements LayoutEngine {
     const dy = drawn.group.y() - rest.y
     if (dx === 0 && dy === 0) return
 
-    const target = this.patternBinUnder(outerId)
+    const solid = this.getAllGroups().filter(canHoldPockets)
+    const target = this.patternBinUnder(outerId, solid)
     // The group and the root source are in the same parent.
     node.position({ x: node.x() + dx, y: node.y() + dy })
     if (!keepBin) {
-      // As for a shape: a bin that can't hold pockets leaves the source loose.
-      const targetId = target && canHoldPockets(target) ? target.id : null
+      const targetId = target?.id ?? null
       const currentId = data.groupId
       if (targetId !== currentId) {
         if (currentId) this.detachFromGroup(drawn.rootId)
@@ -2039,10 +2095,18 @@ export class KonvaEngine implements LayoutEngine {
     const holding = (bin: LayoutGroup | null): string | null =>
       bin && canHoldPockets(bin) ? bin.id : null
     for (const id of shapeIds) binFor.set(id, holding(this.binUnder(id)))
+    const solid = this.getAllGroups().filter(canHoldPockets)
     for (const outerId of outerIds) {
       const rootId = this.patternRenderer.outermost().find((o) => o.id === outerId)?.rootId
-      if (rootId) binFor.set(rootId, holding(this.patternBinUnder(outerId)))
+      if (rootId) binFor.set(rootId, this.patternBinUnder(outerId, solid)?.id ?? null)
     }
+    if (!this.exceedsPocketLimit(binFor)) return false
+    this.emit('pocketLimitRefused', { max: PATTERN_LIMITS.layout, moved })
+    return true
+  }
+
+  /** Whether putting shapes in the bins `binFor` gives them passes the layout's pocket limit. */
+  private exceedsPocketLimit(binFor: Map<string, string | null>): boolean {
     const layout = this.idLayout()
     const regrouped = {
       ...layout,
@@ -2051,27 +2115,28 @@ export class KonvaEngine implements LayoutEngine {
       )
     }
     const after = layoutInstanceCount(regrouped)
-    if (after <= PATTERN_LIMITS.layout || after <= layoutInstanceCount(layout)) return false
-    this.emit('pocketLimitRefused', { max: PATTERN_LIMITS.layout, moved })
-    return true
+    return after > PATTERN_LIMITS.layout && after > layoutInstanceCount(layout)
   }
 
   /**
-   * The bin a shape's center is in, if any. The source of a pattern also stays in its own bin
-   * while that is the one under the middle of its copies: a pattern wider than its bin is
-   * dropped by its middle, and its source can be outside the bin.
+   * The bin a shape's center is in, if any. The source of a pattern can be outside every bin
+   * its copies cut, so it also goes by the middle of its copies, as a whole pattern dropped
+   * there does: it stays in its own bin while that is the one there, and goes to the one there
+   * when its center is in none that can hold it. A hollow bin there is passed over: it is no
+   * reason to refuse a move of the source, whose center is not in it.
    */
   private binUnder(shapeId: string): LayoutGroup | null {
+    const data = this.shapeMap.get(shapeId)
     const bounds = this.getShapeBounds(shapeId)
-    if (!bounds) return null
+    if (!data || !bounds) return null
     // The shape as drawn. A path's own position is its origin, which can sit outside it.
     const center = boxCenter(bounds)
     const under = findContainingBinGroup(this.getAllGroups(), center.x, center.y)
-    const ownId = this.shapeMap.get(shapeId)?.groupId
-    const own = ownId ? this.getGroup(ownId) : undefined
-    if (!own || !isBinGroup(own) || under?.id === ownId) return under
+    if (under && under.id === data.groupId) return under
     const copies = this.copyBoxes(shapeId)
-    return copies && this.binUnderMiddle(copies)?.id === ownId ? own : under
+    const middle = copies && binUnderMiddle(this.getAllGroups(), copies)
+    if (!middle || middle.id === data.groupId) return middle ?? under
+    return canHold(middle, data) && !(under && canHold(under, data)) ? middle : under
   }
 
   /** The bin each of these shapes is over before a move, to tell what the move takes it to. */
@@ -2103,10 +2168,12 @@ export class KonvaEngine implements LayoutEngine {
     const data = this.shapeMap.get(shapeId)
     if (!data || !this.konvaMap.has(shapeId)) return
     const targetBin = this.binUnder(shapeId)
-    const targetGroupId = targetBin && canHold(targetBin, data) ? targetBin.id : null
-    const currentGroupId = data.groupId
+    this.moveToBin(shapeId, targetBin && canHold(targetBin, data) ? targetBin.id : null)
+  }
 
-    // No change needed
+  /** Put a shape in a bin, or in none, where it is on the canvas, and report it. */
+  private moveToBin(shapeId: string, targetGroupId: string | null): void {
+    const currentGroupId = this.shapeMap.get(shapeId)?.groupId ?? null
     if (targetGroupId === currentGroupId) return
 
     if (currentGroupId) this.detachFromGroup(shapeId)
@@ -2119,6 +2186,43 @@ export class KonvaEngine implements LayoutEngine {
       oldGroupId: currentGroupId,
       newGroupId: targetGroupId
     })
+  }
+
+  /**
+   * Settle the bins of the sources in `sourcesToCheck` when what decides them has changed. A
+   * pocket keeps its bin while a copy is over it. Otherwise it goes to the best other bin with
+   * a copy over it that can take it (`binsUnderCopies`), or stays when there is none: marked
+   * as reaching outside its bin, which a loose pocket is not. Only one whose pattern is gone
+   * can be left in no bin. `batch` runs this last, so every change to a pattern or its source,
+   * however it is made, is checked as part of its own undo step.
+   */
+  private checkSourceBins(): void {
+    const ids = [...this.sourcesToCheck]
+    this.sourcesToCheck.clear()
+    for (const id of ids) {
+      const before = this.binKeysBefore.get(id)
+      this.binKeysBefore.delete(id)
+      if (before !== undefined && before === this.binKey(id)) continue
+      const data = this.shapeMap.get(id)
+      const own = data?.groupId ? this.getGroup(data.groupId) : undefined
+      const box = this.getShapeBounds(id)
+      if (!data || !own || !box || !isBinGroup(own)) continue
+
+      const canTake = (bin: LayoutGroup): boolean =>
+        canHold(bin, data) && !this.exceedsPocketLimit(new Map([[id, bin.id]]))
+      if (!this.isPatternSource(id)) {
+        if (isOverGroup(box, own)) continue
+        const under = binForCopies(this.getAllGroups(), [box])
+        this.moveToBin(id, under && canTake(under) ? under.id : null)
+        continue
+      }
+
+      if (isOverGroup(box, own)) continue
+      const copies = this.copyBoxes(id) ?? [box]
+      if (copies.some((copy) => isOverGroup(copy, own))) continue
+      const other = binsUnderCopies(this.getAllGroups(), copies).find(canTake)
+      if (other) this.moveToBin(id, other.id)
+    }
   }
 
   // ─── Selection ──────────────────────────────────────────────────────────────
@@ -2470,6 +2574,7 @@ export class KonvaEngine implements LayoutEngine {
         this.deadPatternsPending = false
         this.dropDeadPatterns()
       }
+      if (this.batchDepth === 1 && this.sourcesToCheck.size > 0) this.checkSourceBins()
       this.batchDepth--
       if (this.batchDepth === 0) {
         this.stackPending()
@@ -2503,7 +2608,17 @@ export class KonvaEngine implements LayoutEngine {
   }
 
   private emit<K extends keyof EngineEventMap>(event: K, payload: EngineEventMap[K]): void {
-    if (this.touchesPatterns(event, payload)) {
+    const touchesPatterns = this.touchesPatterns(event, payload)
+    // Not while a value is being scrubbed: the bin settles when the change does. One that did
+    // not change what decides the bin is passed over then.
+    if (touchesPatterns && ONE_SHAPE_EVENTS.has(event) && event !== 'shapeAdjusting') {
+      this.sourcesToCheck.add((payload as { id: string }).id)
+    }
+    if (this.batchDepth === 0 && this.sourcesToCheck.size > 0) {
+      this.batch(() => this.emit(event, payload))
+      return
+    }
+    if (touchesPatterns) {
       // In a batch, once at its end: a drawing made in the middle would put back a pattern
       // the batch has dragged but not yet moved.
       if (this.batchDepth > 0) this.patternsStale = true
@@ -2552,6 +2667,8 @@ export class KonvaEngine implements LayoutEngine {
       // The patterns are the snapshot's own, and are drawn here.
       this.deadPatternsPending = false
       this.patternsStale = false
+      this.sourcesToCheck.clear()
+      this.binKeysBefore.clear()
       this.stackPending()
       // Drawn again from scratch, so the copies stack with the shapes and bins just loaded.
       this.patternRenderer.destroyAll()
