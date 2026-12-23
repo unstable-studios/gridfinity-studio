@@ -75,6 +75,46 @@ describe('movesBeside', () => {
       { id: 'b', dx: 74 - 5, dy: 100 - 110 }
     ])
   })
+
+  it('moves on past an edge whose gap rounds down, without looping', () => {
+    // 62.6 + 1.45 − 1.45 is a hair less than 62.6, so a test that takes the gap off again
+    // finds the shape still in the way.
+    const right = 52.6 + 10
+    expect(right + 1.45 - 1.45, 'rounds down').toBeLessThan(right)
+    const box = { id: 'a', minX: 0, minY: 100, maxX: 60, maxY: 160 }
+    const obstacle = { minX: 42.6, minY: 100, maxX: right, maxY: 120 }
+    const [move] = movesBeside(bin, [box], [obstacle], 1.45)
+    expect(move.dx).toBeCloseTo(right + 1.45)
+  })
+
+  it('ends for any right edge, and clears every box in the way', () => {
+    for (let i = 0; i < 2000; i++) {
+      const gap = [0, 0.95, 1.45, 1.95][i % 4]
+      const obstacles = [0, 1, 2].map((k) => {
+        const minX = 43 + k * 25 + i * 0.0137
+        return { minX, minY: 100, maxX: minX + 20 + i / 300, maxY: 120 }
+      })
+      const boxes = [30, 7].map((size, k) => ({
+        id: `p${k}`,
+        minX: i / 7,
+        minY: 0,
+        maxX: i / 7 + size,
+        maxY: size
+      }))
+      const placed = movesBeside(bin, boxes, obstacles, gap).map(({ dx, dy }, k) => ({
+        minX: boxes[k].minX + dx,
+        maxX: boxes[k].maxX + dx,
+        minY: boxes[k].minY + dy
+      }))
+      for (const p of placed) {
+        expect(p.minX - bin.maxX).toBeGreaterThan(gap - 1e-9)
+        for (const o of obstacles) {
+          expect(Math.max(p.minX - o.maxX, o.minX - p.maxX)).toBeGreaterThan(gap - 1e-9)
+        }
+      }
+      expect(placed[1].minX - placed[0].maxX).toBeGreaterThan(gap - 1e-9)
+    }
+  })
 })
 
 describe('planPocketRows', () => {
@@ -188,6 +228,39 @@ describe('arrangeBinPockets', () => {
       expect(x0 >= ox1 || ox0 >= x1 || y0 >= oy1 || oy0 >= y1, `clear of ${other}`).toBe(true)
     }
     expect(minX).toBeGreaterThanOrEqual(42)
+  })
+
+  it('puts a pocket beside a shape whose right edge rounds down, without looping', () => {
+    engine.createGroup(bin('b', 1, 1))
+    add({ ...rect('big', 21, 179, 60, 60), metadata: { pocket: { clearance: 0.25 } } }, 'b')
+    engine.addShape(rect('loose', 52.6, 168, 20, 20))
+    expect(arrangeBinPockets(engine, 'b', false, 0.25)!.left).toHaveLength(1)
+    expect(box('big')[0]).toBeCloseTo(62.6 + pocketGap(0.25))
+  })
+
+  it('puts a pocket with no room past the copies of a pocket in the rows', () => {
+    engine.createGroup(bin('b', 1, 1))
+    add(rect('row', 10, 190, 20, 10), 'b')
+    add(rect('big', 21, 179, 60, 60), 'b')
+    // Its copy is 45 mm to its right, outside the bin.
+    expect(
+      engine.addPattern({
+        id: 'p',
+        sourceId: 'row',
+        groupId: 'b',
+        axes: [
+          {
+            direction: { x: 1, y: 0 },
+            count: 2,
+            spacing: { mode: 'pitch', value: 45, measure: 'center' }
+          }
+        ]
+      })
+    ).toBe(true)
+    arrangeBinPockets(engine, 'b', false, 0.25)
+    expect(engine.getShape('row')!.groupId).toBe('b')
+    expect(engine.getShape('big')!.groupId).toBeNull()
+    expect(box('big')[0], 'past the copy').toBeCloseTo(box('row')[2] + 45 + pocketGap(0.5))
   })
 
   it('puts a pocket with no room past the copies of a pattern in its path', () => {

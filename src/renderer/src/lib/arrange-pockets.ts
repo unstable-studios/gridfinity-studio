@@ -67,10 +67,6 @@ export function planPocketRows(
   }
 }
 
-function overlaps(a: ShapeAABB, b: ShapeAABB): boolean {
-  return a.minX < b.maxX && b.minX < a.maxX && a.minY < b.maxY && b.minY < a.maxY
-}
-
 /**
  * Where the pockets with no room go, as moves: in a line to the right of the bin, level with
  * its top, each `gap` clear of the bin, of `obstacles` (other bins and loose shapes) and of
@@ -82,28 +78,25 @@ export function movesBeside(
   obstacles: readonly ShapeAABB[],
   gap: number
 ): Array<{ id: string; dx: number; dy: number }> {
-  const taken: ShapeAABB[] = [bin, ...obstacles]
-  const moves: Array<{ id: string; dx: number; dy: number }> = []
-  let x = bin.maxX + gap
-  for (const box of boxes) {
+  // The right edge of what is behind: the next box goes `gap` past it.
+  let edge = bin.maxX
+  return boxes.map((box) => {
     const width = box.maxX - box.minX
     const height = box.maxY - box.minY
-    const at = (left: number): ShapeAABB => ({
-      minX: left - gap,
-      maxX: left + width + gap,
-      minY: bin.minY - gap,
-      maxY: bin.minY + height + gap
-    })
-    // Ends: x only grows, and past every obstacle nothing is in the way.
-    for (let hit = taken.filter((t) => overlaps(at(x), t)); hit.length > 0;) {
-      x = Math.max(...hit.map((t) => t.maxX)) + gap
-      hit = taken.filter((t) => overlaps(at(x), t))
+    const level = obstacles.filter(
+      (o) => o.minY < bin.minY + height + gap && bin.minY - gap < o.maxY
+    )
+    // Only what reaches past the edge can be in the way, and the edge then moves to its far
+    // side. So the edge moves on every turn and each obstacle is passed once: it always ends.
+    const inTheWay = (): ShapeAABB[] =>
+      level.filter((o) => o.maxX > edge && o.minX < edge + gap + width + gap)
+    for (let hit = inTheWay(); hit.length > 0; hit = inTheWay()) {
+      edge = Math.max(...hit.map((o) => o.maxX))
     }
-    moves.push({ id: box.id, dx: x - box.minX, dy: bin.minY - box.minY })
-    taken.push({ minX: x, maxX: x + width, minY: bin.minY, maxY: bin.minY + height })
-    x += width + gap
-  }
-  return moves
+    const left = edge + gap
+    edge = left + width
+    return { id: box.id, dx: left - box.minX, dy: bin.minY - box.minY }
+  })
 }
 
 function groupBox(group: LayoutGroup): ShapeAABB {
@@ -112,16 +105,16 @@ function groupBox(group: LayoutGroup): ShapeAABB {
 
 /**
  * What the pockets with no room must stay clear of beside the bin `bin`, and how much room
- * each takes: other bins, loose shapes and every pattern copy are in the way, except the
- * bin's own pockets and their patterns. A left-out pocket with a pattern takes the box
- * around all its copies, which move with it.
+ * each takes: other bins, loose shapes and every pattern copy are in the way. The pockets
+ * that stay in the bin go to their rows with `rows`, and their copies with them. A left-out
+ * pocket with a pattern takes the box around all its copies, which move with it.
  */
 function besideBinLayout(
   engine: LayoutEngine,
   bin: LayoutGroup,
-  left: readonly string[]
+  left: readonly string[],
+  rows: ReadonlyArray<{ id: string; dx: number; dy: number }>
 ): { footprints: Array<{ id: string } & ShapeAABB>; obstacles: ShapeAABB[] } {
-  const ownPockets = new Set(bin.childIds)
   const obstacles: ShapeAABB[] = [
     ...engine
       .getAllGroups()
@@ -141,13 +134,14 @@ function besideBinLayout(
     const rootGroup = root.kind === 'bin' ? engine.getGroup(root.id) : undefined
     const box = rootGroup ? groupBox(rootGroup) : engine.getShapeBounds(root.id)
     if (!box) continue
+    const row = rows.find((move) => move.id === root.id) ?? { dx: 0, dy: 0 }
     const copies = expandPattern(pattern, layout, options).map(({ dx, dy }) => ({
-      minX: box.minX + dx,
-      maxX: box.maxX + dx,
-      minY: box.minY + dy,
-      maxY: box.maxY + dy
+      minX: box.minX + row.dx + dx,
+      maxX: box.maxX + row.dx + dx,
+      minY: box.minY + row.dy + dy,
+      maxY: box.maxY + row.dy + dy
     }))
-    if (root.kind === 'shape' && ownPockets.has(root.id)) copiesOf.set(root.id, copies)
+    if (left.includes(root.id)) copiesOf.set(root.id, copies)
     else obstacles.push(...copies)
   }
   const footprints = left.flatMap((id) => {
@@ -206,7 +200,7 @@ export function arrangeBinPockets(
       // Pockets with no room go beside the bin, loose: moved out of it, they leave it.
       const bin = engine.getGroup(binId)
       if (bin && plan.left.length > 0) {
-        const { footprints, obstacles } = besideBinLayout(engine, bin, plan.left)
+        const { footprints, obstacles } = besideBinLayout(engine, bin, plan.left, moves)
         const binBox = groupBox(bin)
         moves.push(...movesBeside(binBox, footprints, obstacles, gap))
       }
