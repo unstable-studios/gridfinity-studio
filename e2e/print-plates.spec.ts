@@ -112,7 +112,8 @@ test('the plates shown are the plates exported, and the project stays as it was'
   await expect(page.getByText('8 of 8 bins, 2 plates')).toBeVisible()
   await page.screenshot({ path: test.info().outputPath('export.png') })
   await app.exportAs('3MF')
-  await expect(page.getByText('Exported 2 files to plates')).toBeVisible()
+  // CI is slow to write this many bins.
+  await expect(page.getByText('Exported 2 files to plates')).toBeVisible({ timeout: 30_000 })
   await expect(page.getByText('Bin 1 wasn’t exported')).toBeVisible()
   expect((await readdir(folder)).sort()).toEqual(['kit - plate 1.3mf', 'kit - plate 2.3mf'])
 
