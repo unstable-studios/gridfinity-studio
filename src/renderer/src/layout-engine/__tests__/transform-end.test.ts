@@ -430,8 +430,8 @@ describe('the end of a transform', () => {
     grab()
     node('path').scale({ x: 1, y: 1 })
     letGo()
-    expect(engine.getShape('path')).toMatchObject({ scaleX: 1, scaleY: 1 })
-    expect(engine.toSnapshot().shapes[0]).toMatchObject({ scaleX: 1, scaleY: 1 })
+    expect(engine.getShape('path')).toEqual(makePath())
+    expect(engine.toSnapshot().shapes).toEqual([makePath()])
   })
 
   it('leaves the scale off a path that never had one', () => {

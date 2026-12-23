@@ -329,6 +329,49 @@ export function flattenPath(
   return outlines
 }
 
+/** The box around a path, its curves exactly as far as they reach. Null for an empty path. */
+export function pathBox(
+  commands: readonly PathCommand[]
+): { minX: number; minY: number; maxX: number; maxY: number } | null {
+  let [minX, minY, maxX, maxY] = [Infinity, Infinity, -Infinity, -Infinity]
+  const add = (x: number, y: number): void => {
+    minX = Math.min(minX, x)
+    minY = Math.min(minY, y)
+    maxX = Math.max(maxX, x)
+    maxY = Math.max(maxY, y)
+  }
+  let from = { x: 0, y: 0 }
+  for (const command of commands) {
+    if (command.type === 'Z') continue
+    if (command.type === 'C') {
+      const { x1, y1, x2, y2, x, y } = command
+      for (const t of [...turns(from.x, x1, x2, x), ...turns(from.y, y1, y2, y)]) {
+        const s = 1 - t
+        const [k0, k1, k2, k3] = [s * s * s, 3 * s * s * t, 3 * s * t * t, t * t * t]
+        add(k0 * from.x + k1 * x1 + k2 * x2 + k3 * x, k0 * from.y + k1 * y1 + k2 * y2 + k3 * y)
+      }
+    }
+    add(command.x, command.y)
+    from = command
+  }
+  return minX <= maxX ? { minX, minY, maxX, maxY } : null
+}
+
+/** Where along a cubic one of its coordinates stops growing or shrinking, between its ends. */
+function turns(p0: number, p1: number, p2: number, p3: number): number[] {
+  // Inside the box of its ends, neither handle can take it out.
+  const [low, high] = [Math.min(p0, p3), Math.max(p0, p3)]
+  if (p1 >= low && p1 <= high && p2 >= low && p2 <= high) return []
+  // Its slope over 3: a t² + 2 b t + c.
+  const a = p3 - p0 + 3 * (p1 - p2)
+  const b = p0 - 2 * p1 + p2
+  const c = p1 - p0
+  const root = Math.sqrt(b * b - a * c)
+  // The two roots, in the form that holds when `a` is close to 0.
+  const q = b > 0 ? -b - root : -b + root
+  return [q / a, c / q].filter((t) => t > 0 && t < 1)
+}
+
 /** At most this many strips are measured by `filledArea`. */
 const MAX_STRIPS = 256
 

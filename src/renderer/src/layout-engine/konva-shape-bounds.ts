@@ -1,5 +1,6 @@
 import Konva from 'konva'
-import { pathCorners } from '@/lib/path-corners'
+import { readPath } from '@/lib/read-path'
+import { pathBox, transformPath } from '../../../shared/svg-path'
 import type { ShapeAABB } from './containment'
 
 /**
@@ -42,10 +43,6 @@ function outlineOf(node: Konva.Shape): Outline | null {
       { x: left + bl, y: bottom - bl, rx: bl, ry: bl }
     ]
   }
-  if (node instanceof Konva.Path) {
-    const corners = pathCorners(node.data()).map(({ x, y }) => ({ x, y, rx: 0, ry: 0 }))
-    return corners.length > 0 ? corners : null
-  }
   if (node instanceof Konva.Line && node.tension() === 0) {
     const points = node.points()
     if (points.length < 2) return null
@@ -64,6 +61,11 @@ function outlineOf(node: Konva.Shape): Outline | null {
  * larger than a turned ellipse, polygon or rounded rectangle.
  */
 export function konvaShapeBounds(node: Konva.Shape, top: Konva.Container): ShapeAABB {
+  if (node instanceof Konva.Path) {
+    const [a, b, c, d, e, f] = node.getAbsoluteTransform(top).getMatrix()
+    const box = pathBox(transformPath(readPath(node.data()), [a, b, c, d, e, f]))
+    if (box) return box
+  }
   const outline = outlineOf(node)
   if (!outline) {
     const rect = node.getClientRect({ skipStroke: true, skipShadow: true, relativeTo: top })

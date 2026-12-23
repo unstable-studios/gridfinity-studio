@@ -688,7 +688,10 @@ export class KonvaEngine implements LayoutEngine {
 
     if (updated.type === 'polygon' && 'points' in patch) {
       // Its handles leave a scale on the node, which the new points already have in them.
+      const center = polygonBboxCenter(updated.points)
       attrs.points = updated.points.flatMap(({ x, y }) => [x, y])
+      attrs.offsetX = center.x
+      attrs.offsetY = center.y
       attrs.scaleX = 1
       attrs.scaleY = 1
     }
@@ -874,10 +877,13 @@ export class KonvaEngine implements LayoutEngine {
       }
     } else if (result.type === 'divider') {
       result.length = (node as Konva.Rect).width() * sx - result.thickness
-    } else if (sx !== 1 || sy !== 1 || data.scaleX !== undefined || data.scaleY !== undefined) {
-      // A path or mesh is stored with its scale. One that never had any is left without.
+    } else if (sx !== 1 || sy !== 1) {
       result.scaleX = sx
       result.scaleY = sy
+    } else {
+      // A path or mesh at its own size has no scale, whether or not it had one before.
+      delete result.scaleX
+      delete result.scaleY
     }
 
     return result

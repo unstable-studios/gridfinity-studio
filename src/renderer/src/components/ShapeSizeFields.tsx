@@ -1,7 +1,7 @@
 import { useId, useState } from 'react'
 import { NumericInput } from '@/components/ui/numeric-input'
 import type { LayoutEngine, LayoutShape } from '@/layout-engine'
-import { MIN_SHAPE_SIZE, maxCornerRadius, shapeSize } from '@/lib/shape-size'
+import { MAX_OUTLINE_SIZE, MIN_SHAPE_SIZE, maxCornerRadius, shapeSize } from '@/lib/shape-size'
 import { sizeAdjuster, sizeValue, staysEllipse } from '@/lib/size-adjuster'
 import type { SizeKey } from '@/lib/size-adjuster'
 import { CORNER_RADIUS_NOTE, SIZE_NOTE, shared } from '@/lib/selection-fields'
@@ -9,8 +9,8 @@ import { FieldNote } from './FieldNote'
 
 /**
  * The size of one pocket or several: W and H and a corner radius for a rectangle, a diameter
- * for a circle, W and H for an ellipse, polygon or path. The size is the shape's own, before it is turned. A
- * resize keeps each shape's center, so its X and Y stay as they are.
+ * for a circle, W and H for an ellipse, polygon or path. The size is the shape's own, before it
+ * is turned. A resize keeps each shape's center, so its X and Y stay as they are.
  *
  * Several shapes share W and H, and a circle among them shows its diameter as both. Only
  * circles share a diameter, and only rectangles a corner radius: with other shapes selected
@@ -74,7 +74,7 @@ export function ShapeSizeFields({
         fineStep={0.1}
         precision={1}
         min={options.min ?? MIN_SHAPE_SIZE}
-        max={options.max}
+        max={options.max ?? (kinds.has('outline') ? MAX_OUTLINE_SIZE : undefined)}
         onChange={(v, how) =>
           adjuster.adjust(
             of.map((shape) => shape.id),

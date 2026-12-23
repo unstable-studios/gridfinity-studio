@@ -2,14 +2,22 @@
  * The size fields the sidebar shows for a shape, and the changes they make.
  *
  * Sizes are the shape's own, before it is rotated: a rectangle's width and height, an
- * ellipse's two diameters, the box around a polygon or path. A shape keeps its center when it is resized, so the position
- * shown for it stays where it was.
+ * ellipse's two diameters, the box around a polygon or path. A shape keeps its center when it
+ * is resized, so the position shown for it stays where it was.
  */
 import type { LayoutShape, PolygonShape, RectShape, SvgPathShape } from '@/layout-engine/types'
-import { pathCorners } from './path-corners'
+import { pathBox } from '../../../shared/svg-path'
+import { boxAround } from './box-tree'
+import { readPath } from './read-path'
 
 /** The smallest size a field takes, in mm. A shape always has some area. */
 export const MIN_SHAPE_SIZE = 0.1
+
+/**
+ * The largest W or H of a polygon or path, in mm: as large as the largest drawer. A curve is cut
+ * into more points the larger it is, up to a limit past which it can't be cut.
+ */
+export const MAX_OUTLINE_SIZE = 5000
 
 /** What can be typed in for a shape's size. */
 export type ShapeSize =
@@ -30,33 +38,38 @@ type OutlineShape = PolygonShape | SvgPathShape
 const isOutline = (shape: LayoutShape): shape is OutlineShape =>
   shape.type === 'polygon' || shape.type === 'svgPath'
 
-/** How a path is scaled on the canvas. A polygon's points have any scale in them already. */
-function scaleOf(shape: OutlineShape): { x: number; y: number } {
-  return shape.type === 'svgPath' ? { x: shape.scaleX ?? 1, y: shape.scaleY ?? 1 } : { x: 1, y: 1 }
+/** A side this close to a path's own is its own: path data is rounded to 0.0001 mm. */
+const SAME_SIZE = 0.001
+
+/** One side of an outline, as it is drawn before it is stretched, and how it is stretched. */
+interface Side {
+  size: number
+  /** Its middle, from the outline's origin. */
+  middle: number
+  scale: number
 }
 
 /**
- * The box around a polygon or path, before it is turned, and its center from the shape's x and
- * y. Null for one that is only a point or a straight line, which has no side to stretch.
+ * The sides of the box around a polygon or path, before it is turned. Null for one that is only
+ * a point or a straight line, which has no side to stretch. A polygon has no scale: its points
+ * have it in them already.
  */
-function outlineBox(
-  shape: OutlineShape
-): { width: number; height: number; center: { x: number; y: number } } | null {
-  const corners = shape.type === 'polygon' ? shape.points : pathCorners(shape.pathData)
-  let [minX, minY, maxX, maxY] = [Infinity, Infinity, -Infinity, -Infinity]
-  for (const { x, y } of corners) {
-    minX = Math.min(minX, x)
-    minY = Math.min(minY, y)
-    maxX = Math.max(maxX, x)
-    maxY = Math.max(maxY, y)
+function outlineSides(shape: OutlineShape): { x: Side; y: Side } | null {
+  const box = shape.type === 'polygon' ? boxAround(shape.points) : pathBox(readPath(shape.pathData))
+  if (!box || !(box.maxX > box.minX && box.maxY > box.minY)) return null
+  const { scaleX, scaleY } = shape.type === 'svgPath' ? shape : {}
+  const side = (min: number, max: number, scale = 1): Side => ({
+    size: max - min,
+    middle: (min + max) / 2,
+    scale
+  })
+  return {
+    x: side(box.minX, box.maxX, scaleX),
+    y: side(box.minY, box.maxY, scaleY)
   }
-  const scale = scaleOf(shape)
-  const width = (maxX - minX) * Math.abs(scale.x)
-  const height = (maxY - minY) * Math.abs(scale.y)
-  if (!(width > 0 && height > 0)) return null
-  const center = { x: ((minX + maxX) / 2) * scale.x, y: ((minY + maxY) / 2) * scale.y }
-  return { width, height, center }
 }
+
+const sizeOf = ({ size, scale }: Side): number => size * Math.abs(scale)
 
 /**
  * The fields for a shape, or null when it has none: a mesh, or an outline with no area.
@@ -80,8 +93,8 @@ export function shapeSize(shape: LayoutShape, asEllipse = false): ShapeSize | nu
     }
     return { kind: 'ellipse', width: shape.radiusX * 2, height: shape.radiusY * 2 }
   }
-  const box = isOutline(shape) ? outlineBox(shape) : null
-  return box && { kind: 'outline', width: box.width, height: box.height }
+  const sides = isOutline(shape) ? outlineSides(shape) : null
+  return sides && { kind: 'outline', width: sizeOf(sides.x), height: sizeOf(sides.y) }
 }
 
 /** The fields that hold a shape's size, as they are now: what a finished resize records. */
@@ -91,11 +104,11 @@ export function sizeFields(shape: LayoutShape): Partial<LayoutShape> {
     return cornerRadius === undefined ? { width, height } : { width, height, cornerRadius }
   }
   if (shape.type === 'circle') return { radiusX: shape.radiusX, radiusY: shape.radiusY }
-  // With its place, which a resize moves when the shape is not drawn around its own center.
-  const { x, y } = shape
-  if (shape.type === 'polygon') return { x, y, points: shape.points }
+  if (shape.type === 'polygon') return { points: shape.points }
   if (shape.type === 'svgPath') {
-    return { x, y, scaleX: shape.scaleX ?? 1, scaleY: shape.scaleY ?? 1 }
+    // With its place, which a resize moves when the path is not drawn around its own center.
+    const { x, y, scaleX = 1, scaleY = 1 } = shape
+    return { x, y, scaleX, scaleY }
   }
   return {}
 }
@@ -106,28 +119,49 @@ export function sizeFields(shape: LayoutShape): Partial<LayoutShape> {
  */
 export const sizesFromStart = isOutline
 
+/** The scale that makes a side `size` long, on the side it is on now if it is mirrored. */
+function scaleTo(side: Side, size: number | undefined): number {
+  if (size === undefined) return side.scale
+  const length = Math.min(MAX_OUTLINE_SIZE, Math.max(MIN_SHAPE_SIZE, size))
+  if (length === sizeOf(side)) return side.scale
+  const scale = Math.abs(length - side.size) < SAME_SIZE ? 1 : length / side.size
+  return side.scale < 0 ? -scale : scale
+}
+
+/** Without what is lost in the last digits, so a size and then the first again changes nothing. */
+function tidy(value: number): number {
+  const rounded = Math.round(value * 1e6) / 1e6
+  return Math.abs(value - rounded) < 1e-9 ? rounded : value
+}
+
 /** A polygon or path stretched along its own axes, its center left where it is. */
 function outlinePatch(
   shape: OutlineShape,
-  edit: { width: number } | { height: number }
+  edit: { width?: number; height?: number }
 ): Partial<LayoutShape> | null {
-  const box = outlineBox(shape)
-  if (!box) return null
-  const kx = 'width' in edit ? Math.max(MIN_SHAPE_SIZE, edit.width) / box.width : 1
-  const ky = 'height' in edit ? Math.max(MIN_SHAPE_SIZE, edit.height) / box.height : 1
-  // How far stretching moves its center from its x and y, turned as the shape is.
-  const dx = box.center.x * (1 - kx)
-  const dy = box.center.y * (1 - ky)
-  const turn = (shape.rotation * Math.PI) / 180
-  const place = {
-    x: shape.x + dx * Math.cos(turn) - dy * Math.sin(turn),
-    y: shape.y + dx * Math.sin(turn) + dy * Math.cos(turn)
-  }
+  const sides = outlineSides(shape)
+  if (!sides) return null
+  const scaleX = scaleTo(sides.x, edit.width)
+  const scaleY = scaleTo(sides.y, edit.height)
   if (shape.type === 'polygon') {
-    return { ...place, points: shape.points.map(({ x, y }) => ({ x: x * kx, y: y * ky })) }
+    // Its x and y are its center, wherever its points are around that.
+    return {
+      points: shape.points.map(({ x, y }) => ({ x: tidy(x * scaleX), y: tidy(y * scaleY) }))
+    }
   }
-  const scale = scaleOf(shape)
-  return { ...place, scaleX: scale.x * kx, scaleY: scale.y * ky }
+  // How far stretching moves its center from its x and y, turned as the shape is. One drawn
+  // around its center is off it by no more than the rounding of its data.
+  const moved = ({ middle, scale }: Side, to: number): number =>
+    Math.abs(middle) < SAME_SIZE / 10 ? 0 : middle * (scale - to)
+  const [dx, dy] = [moved(sides.x, scaleX), moved(sides.y, scaleY)]
+  if (dx === 0 && dy === 0) return { x: shape.x, y: shape.y, scaleX, scaleY }
+  const turn = (shape.rotation * Math.PI) / 180
+  return {
+    x: tidy(shape.x + dx * Math.cos(turn) - dy * Math.sin(turn)),
+    y: tidy(shape.y + dx * Math.sin(turn) + dy * Math.cos(turn)),
+    scaleX,
+    scaleY
+  }
 }
 
 /** The largest corner radius a rectangle of this size can have: half its smaller side. */

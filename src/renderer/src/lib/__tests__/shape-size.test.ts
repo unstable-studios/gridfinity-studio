@@ -64,8 +64,8 @@ describe('shapeSize', () => {
       pathData: 'M-10 0A10 10 0 0 1 10 0Z'
     }
     const size = shapeSize(half) as { width: number; height: number }
-    expect(size.width).toBeCloseTo(20)
-    expect(size.height).toBeCloseTo(10, 2)
+    expect(size.width).toBeCloseTo(20, 4)
+    expect(size.height).toBeCloseTo(10, 4)
     // Scaled, and turned over, as its handles can leave it.
     expect(shapeSize(path)).toEqual({ kind: 'outline', width: 20, height: 20 })
   })
@@ -116,8 +116,6 @@ describe('sizePatch', () => {
 
   it('stretches a polygon along the side changed', () => {
     expect(sizePatch(triangle, { width: 30 })).toEqual({
-      x: 5,
-      y: 7,
       points: [
         { x: -15, y: -10 },
         { x: 15, y: -10 },

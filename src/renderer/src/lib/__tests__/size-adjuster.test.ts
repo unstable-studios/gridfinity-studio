@@ -17,7 +17,9 @@ globalThis.ResizeObserver = class ResizeObserver {
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { KonvaEngine } from '@/layout-engine/konva-engine'
 import type { LayoutShape } from '@/layout-engine/types'
-import { shapeSize } from '../shape-size'
+import { CURVE_TOLERANCE } from '../curve-segments'
+import { shapeToPocketOutline } from '../pocket-vertices'
+import { MAX_OUTLINE_SIZE, shapeSize } from '../shape-size'
 import { sizeAdjuster, sizeValue, staysEllipse } from '../size-adjuster'
 
 const base = {
@@ -115,6 +117,69 @@ describe('sizeAdjuster', () => {
     expect(engine.getShape('path')).toMatchObject({ scaleX: 1.7, scaleY: 1.1 })
   })
 
+  it('goes back to what was saved when the first size is typed again', () => {
+    const points = [
+      { x: 4.1, y: -10.3 },
+      { x: 24.1, y: -10.3 },
+      { x: 11.7, y: 10.7 }
+    ]
+    engine.addShape({ ...base, id: 'polygon', type: 'polygon', x: 12.345, rotation: 30, points })
+    // As an import leaves one: around its center, to a ten-thousandth of a mm.
+    const pathData = 'M-10 -5C-10 5.0001 10 5.0001 10 -5Z'
+    const [x, y] = [Math.PI * 9, Math.SQRT2]
+    engine.addShape({ ...base, id: 'path', type: 'svgPath', x, y, rotation: 30, pathData })
+    const saved = JSON.stringify(engine.toSnapshot())
+    const adjuster = sizeAdjuster(engine)
+    const type = (id: string, width: number): void => {
+      adjuster.adjust([id], 'width', width, 'typed')
+      adjuster.commit('width')
+    }
+    for (const id of ['polygon', 'path']) {
+      type(id, 33.3)
+      expect(JSON.stringify(engine.toSnapshot())).not.toBe(saved)
+      type(id, 0.1)
+      type(id, 20)
+      expect(JSON.stringify(engine.toSnapshot())).toBe(saved)
+    }
+  })
+
+  it('keeps the center of a polygon where it is, wherever its points are', () => {
+    const points = [
+      { x: 0, y: 0 },
+      { x: 20, y: 0 },
+      { x: 20, y: 10 }
+    ]
+    engine.addShape({ ...base, id: 's', type: 'polygon', x: 50, y: 60, points })
+    const adjuster = sizeAdjuster(engine)
+    adjuster.adjust(['s'], 'width', 40, 'typed')
+    const expected = { minX: 30, minY: 55, maxX: 70, maxY: 65 }
+    expect(engine.getShapeBounds('s')).toEqual(expected)
+    adjuster.commit('width')
+    const snapshot = engine.toSnapshot()
+    engine.loadSnapshot(snapshot)
+    expect(engine.getShapeBounds('s')).toEqual(expected)
+  })
+
+  it.each([
+    ['a small curve', 'M-0.5 0C-0.5 0.6667 0.5 0.6667 0.5 0Z', 100],
+    ['one made as large as it can be', 'M-0.5 0C-0.5 0.6667 0.5 0.6667 0.5 0Z', 1e9]
+  ])('cuts %s to the size typed', (_, pathData, typed) => {
+    engine.addShape({ ...base, id: 's', type: 'svgPath', pathData })
+    const adjuster = sizeAdjuster(engine)
+    for (const key of ['height', 'width'] as const) {
+      adjuster.adjust(['s'], key, typed, 'typed')
+      adjuster.commit(key)
+    }
+    const size = Math.min(typed, MAX_OUTLINE_SIZE)
+    const shape = engine.getShape('s')!
+    expect(sizeValue(shape, 'height')).toBeCloseTo(size, 6)
+    const { vertices } = shapeToPocketOutline(shape)!
+    const ys = [...vertices].filter((_, i) => i % 2 === 1)
+    expect(Math.max(...ys) - Math.min(...ys)).toBeGreaterThan(size - 2 * CURVE_TOLERANCE)
+    const bounds = engine.getShapeBounds('s')!
+    expect(bounds.maxY - bounds.minY).toBeCloseTo(size, 6)
+  })
+
   it('shows a path at the scale it is given', () => {
     engine.addShape({
       ...base,
@@ -124,7 +189,7 @@ describe('sizeAdjuster', () => {
       scaleX: 3
     })
     engine.updateShape('s', { scaleX: 1 })
-    expect(engine.getShape('s')).toMatchObject({ scaleX: 1 })
+    expect(engine.getShape('s')).not.toHaveProperty('scaleX')
     expect(engine.getShapeBounds('s')).toEqual({ minX: -5, minY: -5, maxX: 5, maxY: 5 })
   })
 
