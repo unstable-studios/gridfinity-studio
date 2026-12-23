@@ -39,7 +39,8 @@ Select a pocket to set its depth, size and position in its properties. A pocket 
 
 - **One** adds one pocket: in the middle of the bin, or in the first free place if the middle is taken.
 - **Grid** adds the columns and rows you set. **Spacing** is the wall left between the cut pockets, 0.95 mm at least.
-- **Fill bin** adds as many as fit with **Min. spacing** or more between them, spaced evenly. An item is turned a quarter turn when more fit that way. The bin must have no pockets yet.
+- **Fill bin** adds as many as fit with **Min. spacing** or more between them, spaced evenly. The bin must have no pockets yet.
+- An item is turned a quarter turn when more fit that way, or when it only fits that way.
 - The button shows how many pockets it adds. One **Undo** takes them all away.
 - Several pockets are a [pattern](#pattern-pockets): change its counts and spacing, or the pocket it repeats, as with any other.
 - Pockets stay clear of the walls and the stacking lip, as far as **Arrange** keeps them, and of the pockets already in the bin.

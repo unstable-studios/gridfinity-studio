@@ -143,6 +143,15 @@ describe('PocketLibraryFields', () => {
     expect(useUndoRedo.getState().history.labels.slice(1)).toEqual(['Add AAA 1', 'Add AAA 2'])
   })
 
+  it('names its number fields', async () => {
+    const names = (): Array<string | null> =>
+      [...fields.querySelectorAll('button[aria-label]')].map((el) => el.getAttribute('aria-label'))
+    await click(/^Grid$/)
+    expect(names()).toEqual(['Columns, 2', 'Rows, 2', 'Spacing, 0.95mm'])
+    await click(/^Fill bin$/)
+    expect(names()).toEqual(['Minimum spacing, 0.95mm'])
+  })
+
   it('takes the keyboard when it is opened from a menu', async () => {
     await act(async () => openPocketLibrary())
     expect(document.activeElement?.getAttribute('role')).toBe('combobox')

@@ -226,6 +226,48 @@ describe('planLibraryPockets', () => {
     expect(problem(bin, 'aaa', { kind: 'one' })).toBe('No room for AAA in this bin.')
   })
 
+  it('uses the room between the copies of a spread-out pattern', () => {
+    const bin = addBin(4, 4)
+    addLibraryPockets(engine, plan(bin, 'aa', { kind: 'grid', columns: 2, rows: 2, spacing: 100 }))
+    const made = plan(bin, 'aa', { kind: 'one' })
+    expect(made.shape).toMatchObject({ x: bin.x + 84, y: bin.y - 84 })
+  })
+
+  it('leaves room for the grip of a plug already there', () => {
+    const bin = addBin(2, 1)
+    addLibraryPockets(engine, plan(bin, 'usb-a', { kind: 'one' }))
+    const plug = engine.getShapeBounds(engine.getAllShapes()[0].id)!
+    const turned = plug.maxX - plug.minX < plug.maxY - plug.minY
+    const grip = outlineBox({ type: 'rect', ...item('usb-a').above! }, turned)
+    const x = (plug.minX + plug.maxX) / 2
+    const y = (plug.minY + plug.maxY) / 2
+    while (!problem(bin, 'aa', { kind: 'one' })) {
+      const { shape } = plan(bin, 'aa', { kind: 'one' })
+      const apart = Math.max(
+        Math.abs(shape.x - x) - grip.width / 2 - 7.25,
+        Math.abs(shape.y - y) - grip.height / 2 - 7.25
+      )
+      expect(apart).toBeGreaterThan(0)
+      addLibraryPockets(engine, plan(bin, 'aa', { kind: 'one' }))
+    }
+    expect(engine.getAllShapes().length).toBeGreaterThan(1)
+  })
+
+  it('finds the one place left among many pockets, or says there is none', () => {
+    const bin = addBin(8, 8)
+    addLibraryPockets(engine, plan(bin, 'aa', FILL))
+    const [{ id }] = engine.getPatterns()
+    expect(problem(bin, 'aa', { kind: 'one' })).toBe('No room for AA in this bin.')
+    engine.select([id])
+    engine.unlockPattern(id)
+    const gone = engine.getAllShapes()[100]
+    const at = engine.getShapeBounds(gone.id)!
+    engine.removeShape(gone.id)
+    const { shape } = plan(bin, 'aa', { kind: 'one' })
+    expect(Math.abs(shape.x - (at.minX + at.maxX) / 2)).toBeLessThan(5)
+    expect(Math.abs(shape.y - (at.minY + at.maxY) / 2)).toBeLessThan(5)
+  })
+
   it('says when an item or a grid does not fit, and when a bin to fill has pockets', () => {
     const bin = addBin(1, 1)
     expect(problem(bin, 'aa', { kind: 'grid', columns: 3, rows: 3, spacing: 0.95 })).toBe(

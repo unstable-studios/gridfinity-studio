@@ -47,9 +47,11 @@ export default function PocketLibraryFields(): React.JSX.Element {
     usePocketLibrary.setState({ focus: false })
   }, [focus])
 
+  // By its id: the list of what is selected is a new one after every pan and zoom.
+  const binId = engine && libraryBin(engine, selectedIds)?.id
   const result = useMemo((): LibraryResult => {
-    const bin = engine && libraryBin(engine, selectedIds)
-    if (!bin) return { ok: false, problem: 'Select a bin.' }
+    const bin = engine && binId ? libraryBin(engine, [binId]) : null
+    if (!engine || !bin) return { ok: false, problem: 'Select a bin.' }
     const layout: LibraryLayout =
       kind === 'one'
         ? { kind }
@@ -59,7 +61,7 @@ export default function PocketLibraryFields(): React.JSX.Element {
     return planLibraryPockets(engine, bin, item, layout, gridfinity)
     // The tick stands for the layout: a new one means it changed.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [engine, selectedIds, tick, item, kind, columns, rows, spacing, gridfinity])
+  }, [engine, binId, tick, item, kind, columns, rows, spacing, gridfinity])
   const note = result.ok ? result.plan.note : result.problem
   const count = result.ok ? result.plan.count : 1
 
@@ -130,6 +132,7 @@ export default function PocketLibraryFields(): React.JSX.Element {
         <div className="grid grid-cols-2 gap-2">
           <NumericInput
             label="Columns"
+            ariaLabel="Columns"
             value={columns}
             step={1}
             precision={0}
@@ -139,6 +142,7 @@ export default function PocketLibraryFields(): React.JSX.Element {
           />
           <NumericInput
             label="Rows"
+            ariaLabel="Rows"
             value={rows}
             step={1}
             precision={0}
@@ -151,6 +155,7 @@ export default function PocketLibraryFields(): React.JSX.Element {
       {kind !== 'one' && (
         <NumericInput
           label={kind === 'fill' ? 'Min. spacing' : 'Spacing'}
+          ariaLabel={kind === 'fill' ? 'Minimum spacing' : 'Spacing'}
           value={spacing}
           suffix="mm"
           step={0.5}

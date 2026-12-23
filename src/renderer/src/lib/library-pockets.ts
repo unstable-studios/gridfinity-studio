@@ -14,10 +14,10 @@ import { WALL_THICKNESS } from '../../../shared/gridfinity-dimensions'
 import { PATTERN_LIMITS } from '../../../shared/patterns'
 import type { GridfinityConfig, PatternAxis } from '../../../shared/types/project'
 import { hollowFloorZ } from './hollow-room'
-import { wholeShapeBounds } from './pattern-bounds'
+import { copyBoxes } from './pattern-bounds'
 import { refusesNewPockets } from './pattern-edits'
 import { limitText } from './pattern-settings'
-import { outlineBox, outlineShape, type LibraryItem } from './pocket-library'
+import { POCKET_LIBRARY, outlineBox, outlineShape, type LibraryItem } from './pocket-library'
 import { nextNumberedName } from './shape-labels'
 import { SHAPE_STYLE } from './shape-style'
 import { withStepName } from './step-name'
@@ -93,6 +93,26 @@ function footprints(item: LibraryItem, spacing: number): Footprint[] {
   })
 }
 
+/**
+ * The room a pocket in the bin takes. One the size of a library item with something on top,
+ * such as a plug's grip, takes the room of that as well.
+ */
+function withAbove(box: ShapeAABB): ShapeAABB {
+  const width = box.maxX - box.minX
+  const height = box.maxY - box.minY
+  for (const { outline, above } of POCKET_LIBRARY) {
+    if (!above) continue
+    for (const turned of [false, true]) {
+      const cut = outlineBox(outline, turned)
+      if (Math.abs(cut.width - width) > NEAR || Math.abs(cut.height - height) > NEAR) continue
+      const top = outlineBox({ type: 'rect', ...above }, turned)
+      const [x, y] = [(top.width - width) / 2, (top.height - height) / 2]
+      return { minX: box.minX - x, maxX: box.maxX + x, minY: box.minY - y, maxY: box.maxY + y }
+    }
+  }
+  return box
+}
+
 /** Rounding errors, in mm, that are not a lack of room. */
 const NEAR = 1e-6
 
@@ -132,8 +152,7 @@ export function planLibraryPockets(
       ? `Cut ${depth} mm deep, not ${item.depth} mm. A bin ${tallEnough} fits the full depth.`
       : null
 
-  const taken = [...wholeShapeBounds(engine, bin.childIds).values()]
-  if (layout.kind === 'fill' && taken.length > 0) {
+  if (layout.kind === 'fill' && bin.childIds.length > 0) {
     return no('This bin has pockets. Use One or Grid.')
   }
   const [columns, rows] = layout.kind === 'grid' ? [layout.columns, layout.rows] : [1, 1]
@@ -157,13 +176,9 @@ export function planLibraryPockets(
   if (layout.kind === 'fill') {
     for (const way of ways) best = fullestBlock(frame, way, best, wallOk)
   } else {
-    // The clearances of both pockets, and the wall between. Something on top of this item, such
-    // as a grip, can be on top of the one beside it too.
-    const gap =
-      item.clearance +
-      largestClearance(engine, bin.childIds) +
-      spacing +
-      Math.max(0, ways[0].width - outlineBox(item.outline, false).width) / 2
+    // The clearances of both pockets, and the wall between.
+    const gap = item.clearance + largestClearance(engine, bin.childIds) + spacing
+    const taken = copyBoxes(engine, bin.id).map(withAbove)
     for (const way of ways) best ??= freeBlock(frame, way, columns, rows, taken, gap, wallOk)
   }
   if (!best) {
@@ -301,16 +316,12 @@ function freeBlock(
     maxY: box.maxY + gap + halfHeight
   })
   const noGo = taken.map(blocks)
-  const free = (x: number, y: number): Block | null => {
-    const hit = noGo.some(
-      (b) => x > b.minX + NEAR && x < b.maxX - NEAR && y > b.minY + NEAR && y < b.maxY - NEAR
-    )
-    if (hit) return null
-    const block = at(x, y)
-    return wallOk(way, block) ? block : null
-  }
-  const inMiddle = free(middle.x, middle.y)
-  if (inMiddle) return inMiddle
+  const { x, y } = middle
+  const middleTaken = noGo.some(
+    (b) => x > b.minX + NEAR && x < b.maxX - NEAR && y > b.minY + NEAR && y < b.maxY - NEAR
+  )
+  const inMiddle = at(x, y)
+  if (!middleTaken && wallOk(way, inMiddle)) return inMiddle
 
   // The lowest, leftmost place is against the frame, just clear of a rounded corner of the
   // bin, or against something in it.
@@ -325,18 +336,26 @@ function freeBlock(
   ).sort((a, b) => b - a)
   for (const y of ys) {
     // Only what is level with the block can be in its way.
-    const level = noGo.filter((b) => y > b.minY + NEAR && y < b.maxY - NEAR)
+    const level = noGo
+      .filter((b) => y > b.minY + NEAR && y < b.maxY - NEAR)
+      .sort((a, b) => a.minX - b.minX)
     const xs = within(
       [left, left + CORNER_REACH, right - CORNER_REACH, right, middle.x].concat(
-        level.flatMap((b) => [b.minX, b.maxX])
+        level.map((b) => b.maxX)
       ),
       left,
       right
     ).sort((a, b) => a - b)
+    // How far right the boxes that start left of x reach: x is taken when that is past it.
+    let next = 0
+    let reach = -Infinity
     for (const x of xs) {
-      if (level.some((b) => x > b.minX + NEAR && x < b.maxX - NEAR)) continue
-      const block = free(x, y)
-      if (block) return block
+      while (next < level.length && level[next].minX < x - NEAR) {
+        reach = Math.max(reach, level[next++].maxX)
+      }
+      if (reach > x + NEAR) continue
+      const block = at(x, y)
+      if (wallOk(way, block)) return block
     }
   }
   return null
