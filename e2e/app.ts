@@ -76,17 +76,25 @@ export class StudioApp {
     readonly dir: string
   ) {}
 
-  /** Launch the built app with an isolated user-data directory. */
-  static async launch(): Promise<StudioApp> {
+  /**
+   * Launch the built app with an isolated user-data directory, or with the one of an app that
+   * has quit (`restart`).
+   */
+  static async launch(earlier?: string): Promise<StudioApp> {
     // Beside the test's trace and screenshots, so a failed test keeps them all together until
     // the next run clears them.
     const { outputDir } = test.info()
     await mkdir(outputDir, { recursive: true })
-    const dir = await mkdtemp(join(outputDir, 'app-'))
+    const dir = earlier ?? (await mkdtemp(join(outputDir, 'app-')))
     const electronApp = await electron.launch({
       args: ['.', `--user-data-dir=${join(dir, 'user-data')}`]
     })
     const page = await electronApp.firstWindow()
+    // The tests' own mouse still gets through. The real one, moved over the window meanwhile,
+    // would take the pointer from a drag, and the app then drops it.
+    await electronApp.evaluate(({ BrowserWindow }) => {
+      for (const window of BrowserWindow.getAllWindows()) window.setIgnoreMouseEvents(true)
+    })
     const app = new StudioApp(electronApp, page, dir)
     page.on('pageerror', (err) => app.errors.push(`pageerror: ${err.message}`))
     page.on('console', (msg) => {
@@ -94,6 +102,13 @@ export class StudioApp {
     })
     await page.waitForLoadState('domcontentloaded')
     return app
+  }
+
+  /** Quit, dropping any unsaved work, and start again with the same user data, as an update does. */
+  async restart(): Promise<StudioApp> {
+    await this.answerUnsavedPrompt('discard')
+    await this.electronApp.close()
+    return StudioApp.launch(this.dir)
   }
 
   /**
