@@ -140,7 +140,8 @@ function layoutShapeToKonva(shape: LayoutShape): Konva.Shape {
     }
     case 'svgPath':
       node = new Konva.Path({
-        data: shape.pathData
+        data: shape.pathData,
+        fillRule: shape.fillRule
       })
       break
     case 'meshImport':

@@ -47,7 +47,7 @@ LayoutEngine (source of truth for 2D)
   ├─ LayoutShape[]  — pocket geometry (rect, circle, polygon, svgPath, meshImport)
   ├─ LayoutGroup[]  — bins with Gridfinity metadata (widthUnits, depthUnits, etc.)
   ├─ Selection, viewport, grid, undo/redo (snapshot-based)
-  └─ Persisted as engine-agnostic LayoutSnapshot in .gfstudio files (schema v0.8.0)
+  └─ Persisted as engine-agnostic LayoutSnapshot in .gfstudio files (schema v0.9.0)
 
 Zustand (useProject)
   ├─ GlobalSettings, GridfinityConfig
@@ -61,7 +61,7 @@ CSG Pipeline (3D preview)
   └─ ReviewCanvas renders meshes via R3F
 ```
 
-The project schema (`src/shared/types/project.ts`, v0.8.0) stores a `layoutSnapshot` field containing all shapes, groups, patterns and grid config. The validator (`src/shared/validation/project-validator.ts`) checks `settings`, `gridfinity` and the layout: ids are unique, positions and sizes are numbers, each shape has its type's fields, pattern spacing is one the app writes, and patterns stay within the nesting limits. Bins, shapes and patterns are put back in step on open (`repairLayout`), not refused. Patterns (spec 015) store only their source and axes; `src/shared/patterns.ts` works out their copies, for the canvas, the bake loop and the validator alike; the bake loop hands each copy to the geometry worker as a pocket of its own (`lib/pattern-pockets.ts`). `docs/PROJECT_SCHEMA.md` describes the file format.
+The project schema (`src/shared/types/project.ts`, v0.9.0) stores a `layoutSnapshot` field containing all shapes, groups, patterns and grid config. The validator (`src/shared/validation/project-validator.ts`) checks `settings`, `gridfinity` and the layout: ids are unique, positions and sizes are numbers, each shape has its type's fields, pattern spacing is one the app writes, and patterns stay within the nesting limits. Bins, shapes and patterns are put back in step on open (`repairLayout`), not refused. Patterns (spec 015) store only their source and axes; `src/shared/patterns.ts` works out their copies, for the canvas, the bake loop and the validator alike; the bake loop hands each copy to the geometry worker as a pocket of its own (`lib/pattern-pockets.ts`). `docs/PROJECT_SCHEMA.md` describes the file format.
 
 **Changing the file format** needs a migration, so files people have already saved still open: raise `CURRENT_SCHEMA_VERSION`, add a step to `MIGRATIONS` in `src/shared/validation/migrations.ts` keyed by the version it converts from, and test it. Files older than 0.5.0 are not supported.
 
@@ -151,7 +151,7 @@ Help > About lists the open-source packages the app is built with (`AboutDialog.
 - **Build**: electron-vite, Vite 7, TypeScript 5.9
 - **Release**: release-please for automated versioning and CHANGELOG. `feat`, `fix`, `perf`, `docs`, `refactor` and `build` commits appear in the changelog and trigger a release; `chore`, `ci`, `test` and `style` do not. A release PR may change only the version, the changelog and the manifest; CI's "Release changes only the version" check fails otherwise (`.github/scripts/release-guard.sh`), and then the PR must not be merged until Release Please rebuilds it. The check compares the release branch with the commit it was built on. A release is published before its installers exist, so Release Please leaves the Latest mark on the release before it (`mark-latest: false`), `build-release.yml` checks that it did and moves the mark once the new one's installers are attached, and the app shows "A new version is on its way" (and looks again in five minutes) if it meets a release with none
 - **CI gate**: `ci.yml`'s `ci-gate` job is the check the "CI gate" ruleset requires. On a release PR it passes when the release check and "Release changes only the version" passed; on any other PR when commitlint, workflow lint, lint, typecheck, test, end-to-end and build all passed
-- **Project files**: `.gfstudio` (JSON, schema v0.8.0)
+- **Project files**: `.gfstudio` (JSON, schema v0.9.0)
 
 ## Verifying Changes
 
@@ -159,7 +159,7 @@ Help > About lists the open-source packages the app is built with (`AboutDialog.
 
 - `e2e/app.ts` holds the helpers: launching with an isolated user-data directory, stubbing native file dialogs, tools, menus, and saving.
 - Tests find things on the canvas without test hooks: draw a shape, save, and derive the world→screen mapping from the saved geometry (`mappingFromDrawnRect`).
-- A failed run leaves a trace and screenshots in `e2e/.results/`; a passing run leaves `preview.png` of the 3D view. Look at it after visual changes.
+- A failed test leaves a trace, screenshots and the app's scratch directory (user data, saved projects, exports) in `e2e/.results/`, until the next run. A passing run leaves `preview.png` of the 3D view: look at it after visual changes.
 - When a change adds or alters a user flow, extend the smoke suite in the same change.
 
 ## Development Principles

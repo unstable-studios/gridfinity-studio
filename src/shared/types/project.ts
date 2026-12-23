@@ -4,13 +4,14 @@
  */
 
 import { BASE_PROFILE_HEIGHT, FLOOR_THICKNESS } from '../gridfinity-dimensions'
+import type { FillRule } from '../svg-path'
 
 /**
  * Schema version for project file format. It is not the app's version: raise it only when
  * the format changes in a way an older app would misread. Raising it needs a step in
  * `validation/migrations.ts`, so files written before the change still open.
  */
-export const CURRENT_SCHEMA_VERSION = '0.8.0'
+export const CURRENT_SCHEMA_VERSION = '0.9.0'
 
 /**
  * Global settings for the project
@@ -132,7 +133,7 @@ export interface LayoutShapeData {
   radiusY?: number
   points?: { x: number; y: number }[]
   pathData?: string
-  viewBox?: { width: number; height: number }
+  fillRule?: FillRule
   meshRef?: string
   silhouettePath?: string
   length?: number
