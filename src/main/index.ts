@@ -15,6 +15,7 @@ import {
   getRecentProjects
 } from './project-handler'
 import { exportSTL, export3MF, exportBatch } from './export-handler'
+import { openSvg } from './import-handler'
 import { guardUnsavedWork, settleUnsavedWork } from './close-guard'
 import type { BatchExportFile, ExportFormat } from '../shared/types/export'
 import type { ProjectData } from '../shared/types/project'
@@ -169,6 +170,12 @@ app.whenReady().then(() => {
 
   ipcMain.handle('project:get-recent', async () => {
     return getRecentProjects()
+  })
+
+  ipcMain.handle('import:svg', async (event) => {
+    const win = BrowserWindow.fromWebContents(event.sender)
+    if (!win) return { success: false, error: 'No active window' }
+    return openSvg(win)
   })
 
   // Export IPC handlers. The save dialog attaches to the window that sent the

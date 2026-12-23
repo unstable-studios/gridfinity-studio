@@ -1,0 +1,311 @@
+/**
+ * @vitest-environment jsdom
+ *
+ * Reading outlines out of SVG files: units, transforms, styles, what is left out, and files
+ * made to do harm.
+ */
+import { describe, expect, it } from 'vitest'
+import { MAX_DRAWING_OUTLINES, MAX_DRAWING_POINTS, readSvg, type SvgDrawing } from '../svg-drawing'
+import { flattenPath, parsePath } from '../../../../shared/svg-path'
+
+const PX = 25.4 / 96
+
+function read(body: string, attributes = 'width="100mm" height="100mm" viewBox="0 0 100 100"') {
+  return readSvg(`<svg xmlns="http://www.w3.org/2000/svg" ${attributes}>${body}</svg>`)
+}
+
+function drawing(body: string, attributes?: string): SvgDrawing {
+  const reading = read(body, attributes)
+  if (!reading.ok) throw new Error(reading.problem)
+  return reading.drawing
+}
+
+/** Width and height of the drawing, to a hundredth of a mm. */
+function size(body: string, attributes?: string): [number, number] {
+  const { width, height } = drawing(body, attributes)
+  return [Math.round(width * 100) / 100, Math.round(height * 100) / 100]
+}
+
+const SQUARE = '<rect x="10" y="20" width="30" height="40"/>'
+
+describe('units', () => {
+  it('reads the size of the file in any unit, scaled from its viewBox', () => {
+    expect(size(SQUARE)).toEqual([30, 40])
+    expect(size(SQUARE, 'width="10cm" height="10cm" viewBox="0 0 100 100"')).toEqual([30, 40])
+    expect(size(SQUARE, 'width="1in" height="1in" viewBox="0 0 100 100"')).toEqual([7.62, 10.16])
+    expect(size(SQUARE, 'width="72pt" height="72pt" viewBox="0 0 100 100"')).toEqual([7.62, 10.16])
+    expect(size(SQUARE, 'width="96" height="96px" viewBox="0 0 100 100"')).toEqual([7.62, 10.16])
+  })
+
+  it('takes a unit as a CSS pixel with no viewBox', () => {
+    expect(size('<rect width="96" height="48"/>', 'width="200mm" height="200mm"')).toEqual([
+      25.4, 12.7
+    ])
+    expect(size('<rect width="2cm" height="10mm"/>', '')).toEqual([20, 10])
+  })
+
+  it('takes a unit as a pixel, and says so, when the file has no size', () => {
+    const unsized = drawing(SQUARE, 'viewBox="0 0 100 100"')
+    expect(unsized.width).toBeCloseTo(30 * PX)
+    expect(unsized.hasSize).toBe(false)
+    expect(drawing(SQUARE, 'width="100%" viewBox="0 0 100 100"').hasSize).toBe(false)
+    expect(drawing(SQUARE).hasSize).toBe(true)
+  })
+
+  it('keeps proportions as the file asks', () => {
+    const wide = 'width="200mm" height="100mm" viewBox="0 0 100 100"'
+    expect(size(SQUARE, wide)).toEqual([30, 40])
+    expect(size(SQUARE, `${wide} preserveAspectRatio="xMidYMid slice"`)).toEqual([60, 80])
+    expect(size(SQUARE, `${wide} preserveAspectRatio="none"`)).toEqual([60, 40])
+    // One side given: the other follows.
+    expect(size(SQUARE, 'width="200mm" viewBox="0 0 100 100"')).toEqual([60, 80])
+  })
+
+  it('reads percentages of the viewBox', () => {
+    expect(size('<rect width="50%" height="25%"/>')).toEqual([50, 25])
+    expect(size('<circle cx="50%" cy="50%" r="10%"/>')).toEqual([20, 20])
+  })
+})
+
+describe('shapes', () => {
+  it('reads every kind that encloses something', () => {
+    const { outlines, leftOut } = drawing(`
+      <path d="M0 0h10v10z"/>
+      <rect x="20" width="10" height="10" rx="2"/>
+      <circle cx="45" cy="5" r="5"/>
+      <ellipse cx="65" cy="5" rx="5" ry="3"/>
+      <polygon points="80,0 90,0 90,10"/>
+      <polyline points="80 20 90 20 90 30"/>`)
+    expect(outlines).toHaveLength(6)
+    expect(leftOut).toEqual({})
+    for (const { pathData } of outlines) {
+      expect(parsePath(pathData)).not.toBeNull()
+      expect(pathData.endsWith('Z')).toBe(true)
+    }
+  })
+
+  it('puts each around its own center, placed from the center of the drawing', () => {
+    const { outlines, width, height } = drawing(
+      '<rect width="10" height="10"/><rect x="50" y="30" width="20" height="10"/>'
+    )
+    expect([width, height].map(Math.round)).toEqual([70, 40])
+    // In the drawing, centers at (5, 5) and (60, 35), around its middle at (35, 20).
+    expect(outlines.map(({ x, y }) => [Math.round(x), Math.round(y)])).toEqual([
+      [-30, -15],
+      [25, 15]
+    ])
+    expect(outlines[0].pathData).toBe('M-5 -5L5 -5L5 5L-5 5L-5 -5Z')
+  })
+
+  it('keeps a circle within a hundredth of a mm of round', () => {
+    const [{ pathData }] = drawing('<circle cx="50" cy="50" r="40"/>').outlines
+    const [points] = flattenPath(parsePath(pathData)!, 0.005, 10_000)!
+    for (const { x, y } of points) expect(Math.abs(Math.hypot(x, y) - 40)).toBeLessThan(0.01)
+  })
+
+  it('keeps holes in one shape, with the fill rule that makes them', () => {
+    const holed = 'M0 0h40v40h-40zM10 10h20v20h-20z'
+    const [plain] = drawing(`<path d="${holed}"/>`).outlines
+    expect(plain.fillRule).toBeUndefined()
+    const [ruled] = drawing(`<g fill-rule="evenodd"><path d="${holed}"/></g>`).outlines
+    expect(ruled.fillRule).toBe('evenodd')
+    expect(ruled.pathData.match(/M/g)).toHaveLength(2)
+  })
+
+  it('closes an open path that is filled, and leaves out one that is only a line', () => {
+    const open = 'd="M0 0h10v10"'
+    expect(drawing(`<path ${open}/>`).outlines[0].pathData).toMatch(/Z$/)
+    const lines = drawing(`<path ${open} fill="none" stroke="red"/><line x2="9" stroke="red"/>`)
+    expect(lines.outlines).toEqual([])
+    expect(lines.leftOut).toEqual({ line: 2 })
+    // Its ends meet, so it is closed without saying so.
+    const met = drawing('<path d="M0 0h10v10L0 0" fill="none" stroke="red"/>')
+    expect(met.outlines).toHaveLength(1)
+    expect(met.leftOut).toEqual({})
+  })
+
+  it('brings in the closed parts of a path and counts the open ones', () => {
+    const { outlines, leftOut } = drawing(
+      '<path d="M0 0h10v10zM20 0h10M40 0h5" fill="none" stroke="red"/>'
+    )
+    expect(outlines).toHaveLength(1)
+    expect(outlines[0].pathData.match(/M/g)).toHaveLength(1)
+    expect(leftOut).toEqual({ line: 2 })
+  })
+
+  it('keeps a shape that crosses itself', () => {
+    expect(drawing('<path d="M0 0L20 20V0L0 20Z"/>').outlines).toHaveLength(1)
+  })
+
+  it('draws nothing for a shape with no size', () => {
+    const none = drawing('<rect width="0" height="5"/><circle r="0"/><path/><polygon points=""/>')
+    expect(none.outlines).toEqual([])
+    expect(none.leftOut).toEqual({})
+  })
+})
+
+describe('transforms', () => {
+  /** The box around the one shape, for a 10 × 4 rectangle under these transforms. */
+  const turned = (transform: string): [number, number] =>
+    size(`<rect width="10" height="4" transform="${transform}"/>`)
+
+  it('applies each kind', () => {
+    expect(turned('scale(2)')).toEqual([20, 8])
+    expect(turned('scale(2 3)')).toEqual([20, 12])
+    expect(turned('rotate(90)')).toEqual([4, 10])
+    expect(turned('rotate(90, 5, 5)')).toEqual([4, 10])
+    expect(turned('matrix(0 1 -1 0 7 7)')).toEqual([4, 10])
+    expect(turned('skewX(45)')).toEqual([14, 4])
+    expect(turned('skewY(45)')).toEqual([10, 14])
+    expect(turned('translate(5) , scale(-1,1)')).toEqual([10, 4])
+  })
+
+  it('applies them outside in, groups first', () => {
+    const { outlines } = drawing(`
+      <rect width="2" height="2"/>
+      <g transform="translate(20 0)"><g transform="scale(10)">
+        <rect x="1" width="1" height="1"/>
+      </g></g>`)
+    // The second spans x 30 to 40, so its center is 34 from the first's at 1.
+    expect(outlines[1].x - outlines[0].x).toBeCloseTo(34)
+  })
+
+  it('reads one given as a style, and leaves out what it can’t read', () => {
+    expect(size('<rect width="10" height="4" style="transform: rotate(90deg)"/>')).toEqual([4, 10])
+    const { outlines, leftOut } = drawing(`
+      <rect width="9" height="9" transform="rotate(1"/>
+      <rect width="9" height="9" style="transform: translateX(2em)"/>
+      <path d="M0 0 what"/><rect width="2em" height="9"/>
+      <polygon points="0 0 L 5 5 9 0"/>`)
+    expect(outlines).toEqual([])
+    expect(leftOut).toEqual({ damaged: 5 })
+  })
+
+  it('places what a use repeats, symbols and nested drawings included', () => {
+    const { outlines } = drawing(`
+      <defs><rect id="r" width="4" height="4"/></defs>
+      <symbol id="s" viewBox="0 0 2 2"><rect width="2" height="2"/></symbol>
+      <use href="#r"/>
+      <use xmlns:xlink="http://www.w3.org/1999/xlink" xlink:href="#r" x="10" transform="scale(2)"/>
+      <use href="#s" x="40" width="20" height="20"/>
+      <svg x="70" width="10" height="10" viewBox="0 0 5 5"><rect width="5" height="5"/></svg>`)
+    const lefts = outlines.map(({ x, pathData }) => {
+      const start = parsePath(pathData)![0]
+      return Math.round(x + (start.type === 'M' ? start.x : NaN))
+    })
+    expect(lefts.map((left) => left - lefts[0])).toEqual([0, 20, 40, 70])
+  })
+})
+
+describe('styles', () => {
+  it('follows attributes, classes and a shape’s own style, the last of them first', () => {
+    const { outlines, leftOut } = drawing(`
+      <style>
+        /* .line { fill: red } */
+        @import url(https://example.invalid/a.css);
+        .line, .other { fill: none; stroke: #000 }
+        .rule { fill-rule: evenodd }
+        #gone { display: none }
+      </style>
+      <path class="line" fill="red" d="M0 0h10v10"/>
+      <path class="line" style="fill: red" d="M0 0h10v10"/>
+      <path class="rule" d="M0 0h10v10z"/>
+      <path id="gone" d="M0 0h10v10z"/>`)
+    expect(outlines.map((outline) => outline.fillRule)).toEqual([undefined, 'evenodd'])
+    expect(leftOut).toEqual({ line: 1, hidden: 1 })
+  })
+
+  it('leaves out what does not show, and says so', () => {
+    const { outlines, leftOut } = drawing(`
+      <g display="none"><rect width="9" height="9"/><text>x</text></g>
+      <g visibility="hidden"><rect width="9" height="9"/>
+        <rect width="9" height="9" visibility="visible"/></g>
+      <rect width="100" height="100" fill="none"/>`)
+    expect(outlines).toHaveLength(1)
+    expect(leftOut).toEqual({ hidden: 3 })
+  })
+})
+
+describe('what is not brought in', () => {
+  it('counts each kind', () => {
+    const { outlines, leftOut } = drawing(`
+      <title>A tool</title><desc>Words</desc><script>throw 1</script>
+      <linearGradient id="g"><stop/></linearGradient>
+      <clipPath id="c"><rect width="1" height="1"/></clipPath>
+      <text>One <tspan>two</tspan></text><text>Three</text>
+      <image href="https://example.invalid/a.png" width="9" height="9"/>
+      <foreignObject><p xmlns="http://www.w3.org/1999/xhtml">x</p></foreignObject>
+      <use href="other.svg#a"/><use href="#missing"/>
+      <rect width="10" height="10" clip-path="url(#c)"/>`)
+    expect(outlines).toHaveLength(1)
+    expect(leftOut).toEqual({ text: 2, image: 1, object: 1, link: 2, clip: 1 })
+  })
+
+  it('reads past the private data drawing apps put in a switch', () => {
+    const { outlines, leftOut } = drawing(
+      `<switch><foreignObject/><g>${SQUARE}</g><g>${SQUARE}</g></switch>`
+    )
+    expect(outlines).toHaveLength(1)
+    expect(leftOut).toEqual({})
+  })
+})
+
+describe('files that are not sound', () => {
+  it('refuses what is not an SVG', () => {
+    for (const text of ['', 'hello', '<html/>', '<svg', '<svg><g></svg>', '{"a":1}', '\0\0']) {
+      expect(readSvg(text), JSON.stringify(text)).toEqual({ ok: false, problem: 'not-svg' })
+    }
+  })
+
+  it('reads one with a document type, a byte order mark or no namespace', () => {
+    const doctype =
+      '<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN" "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">'
+    for (const before of [`<?xml version="1.0"?>\n${doctype}\n`, '\uFEFF<?xml version="1.0"?>']) {
+      const reading = readSvg(`${before}<svg xmlns="http://www.w3.org/2000/svg">${SQUARE}</svg>`)
+      expect(reading.ok && reading.drawing.outlines).toHaveLength(1)
+    }
+    const bare = readSvg(`<svg>${SQUARE}</svg>`)
+    expect(bare.ok && bare.drawing.outlines).toHaveLength(1)
+  })
+
+  it('does not expand entities', () => {
+    const laughs = `<?xml version="1.0"?><!DOCTYPE svg [<!ENTITY a "aaaaaaaaaa">
+      <!ENTITY b "&a;&a;&a;&a;&a;&a;&a;&a;"><!ENTITY x SYSTEM "file:///etc/passwd">]>
+      <svg xmlns="http://www.w3.org/2000/svg"><text>&b;&x;</text></svg>`
+    expect(readSvg(laughs)).toEqual({ ok: false, problem: 'entities' })
+  })
+
+  it('stops at a limit instead of running on', () => {
+    const started = performance.now()
+    const complex = { ok: false, problem: 'too-complex' }
+    // Each use repeats the one before ten times over, and one shows itself.
+    const levels = Array.from(
+      { length: 12 },
+      (_, i) => `<g id="l${i + 1}">${`<use href="#l${i}"/>`.repeat(10)}</g>`
+    ).join('')
+    expect(read(`<defs><g id="l0">${SQUARE}</g>${levels}</defs><use href="#l12"/>`)).toEqual(
+      complex
+    )
+    expect(read('<g id="a"><use href="#a"/></g>')).toEqual(complex)
+    expect(read(SQUARE.repeat(MAX_DRAWING_OUTLINES + 1))).toEqual(complex)
+    expect(read(SQUARE.repeat(MAX_DRAWING_OUTLINES))).toMatchObject({ ok: true })
+    const zigzag = (count: number): string =>
+      `<path d="M0 0${Array.from({ length: count - 1 }, (_, i) => `L${(i + 1) / 1000} ${i % 2}`).join('')}"/>`
+    expect(read(zigzag(MAX_DRAWING_POINTS + 1))).toEqual(complex)
+    expect(read(zigzag(MAX_DRAWING_POINTS))).toMatchObject({ ok: true })
+    // One curve that would take a great many points.
+    expect(read('<path d="M0 0C0 9e5 9e5 9e5 9e5 0"/>', 'viewBox="0 0 1 1"')).toMatchObject({
+      ok: true,
+      drawing: { leftOut: { damaged: 1 } }
+    })
+    expect(performance.now() - started).toBeLessThan(10_000)
+  })
+
+  it('leaves out numbers past any size', () => {
+    const { outlines, leftOut } = drawing(`
+      <rect width="1e300" height="1e300"/><rect width="9" height="9" transform="scale(1e200)"/>
+      <path d="M0 0L1e999 0L5 5z"/>`)
+    expect(outlines).toEqual([])
+    expect(leftOut).toEqual({ damaged: 3 })
+  })
+})
