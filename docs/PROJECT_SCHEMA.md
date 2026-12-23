@@ -141,11 +141,11 @@ A pattern repeats one item, its **source**, along one or more axes. The source i
 
 Each axis:
 
-| Field       | Type   | Notes                                                                                                                          |
-| ----------- | ------ | ------------------------------------------------------------------------------------------------------------------------------ |
-| `direction` | object | `{ x, y }`, in the frame the app shows: `{ "x": 1, "y": 0 }` is right, `{ "x": 0, "y": 1 }` is **up**.                         |
-| `count`     | number | Copies along the axis, the source included. A whole number, 1 or more. For an array, the number of values.                     |
-| `spacing`   | object | `{ "mode": "pitch", "value", "measure": "center" or "gap" }` or `{ "mode": "array", "values", "measure": "offset" or "gap" }`. |
+| Field       | Type   | Notes                                                                                                                                                                                  |
+| ----------- | ------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `direction` | object | `{ x, y }`, in the frame the app shows: `{ "x": 1, "y": 0 }` is right, `{ "x": 0, "y": 1 }` is **up**. Rotating a bin rotates the directions of its patterns, so they can be negative. |
+| `count`     | number | Copies along the axis, the source included. A whole number, 1 or more. For an array, the number of values.                                                                             |
+| `spacing`   | object | `{ "mode": "pitch", "value", "measure": "center" or "gap" }` or `{ "mode": "array", "values", "measure": "offset" or "gap" }`.                                                         |
 
 Spacing is in mm for a pattern of pockets, and in whole grid units for a pattern of bins (multiplied by `gridfinity.baseUnit`). Copy `i` along an axis sits at:
 

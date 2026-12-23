@@ -15,7 +15,7 @@ import type {
 } from './types'
 import { KonvaGroupRenderer, isBinFurniture } from './konva-group-renderer'
 import { checkGroupCollision, wouldOverlapAnotherGroup } from './collision'
-import { quarterTurnShape, quarterTurnSize } from './quarter-turn'
+import { quarterTurnAxes, quarterTurnShape, quarterTurnSize } from './quarter-turn'
 import type { HitResult } from './input-action-handler'
 import { largestFirst } from './stacking'
 import {
@@ -1090,7 +1090,7 @@ export class KonvaEngine implements LayoutEngine {
 
   /**
    * Turn a group's shapes and artwork a quarter turn clockwise on the canvas about its
-   * center, and a bin's units with them. Shapes are placed relative to the center, which a
+   * center, and a bin's units and the axes of its pockets' patterns with them. Shapes are placed relative to the center, which a
    * turn keeps, so each keeps its place in the group. A rectangle or ellipse swaps its width
    * and height rather than taking 90° more, so a square-cornered slot stays one. Callers
    * update the group's size and batch.
@@ -1143,6 +1143,21 @@ export class KonvaEngine implements LayoutEngine {
       }
       this.emit('shapeUpdated', { id })
     }
+    this.turnPatterns(new Set(group.childIds))
+  }
+
+  /** Turn the axes of every pattern that repeats one of these shapes a quarter turn clockwise. */
+  private turnPatterns(shapeIds: ReadonlySet<string>): void {
+    if (this.patterns.length === 0) return
+    const chains = settledChains(this.idLayout())
+    const ids: string[] = []
+    this.patterns = this.patterns.map((pattern) => {
+      const root = chains.get(pattern.id)?.root
+      if (root?.kind !== 'shape' || !shapeIds.has(root.id)) return pattern
+      ids.push(pattern.id)
+      return { ...pattern, axes: quarterTurnAxes(pattern.axes) }
+    })
+    if (ids.length > 0) this.emit('patternsChanged', { ids })
   }
 
   /**
