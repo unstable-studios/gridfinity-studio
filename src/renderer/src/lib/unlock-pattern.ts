@@ -41,7 +41,7 @@ interface UnlockLayout extends PatternLayout {
 }
 
 /** Whether a box on the canvas, moved by an offset, lies wholly outside a bin. */
-function isOutside(box: ShapeAABB, dx: number, dy: number, bin: LayoutGroup): boolean {
+export function isOutside(box: ShapeAABB, dx: number, dy: number, bin: LayoutGroup): boolean {
   // Bin x/y is the lower-left corner, with y increasing downward.
   return (
     box.minX + dx >= bin.x + bin.width ||

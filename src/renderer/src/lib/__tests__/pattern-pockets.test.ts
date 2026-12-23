@@ -163,6 +163,15 @@ describe('binPocketShapes', () => {
     expect(pocketPlaces(shapes).map(([x]) => x)).toEqual([0, 30, 60])
   })
 
+  it('leaves out the source too when it is wholly outside the bin', () => {
+    const shapes = binPocketShapes(
+      'bin',
+      layout([pocket('s', 'bin', -90)], [pattern('p', 's', [along(1, 0, 3, 60)])]),
+      options
+    )
+    expect(pocketPlaces(shapes).map(([x]) => x)).toEqual([-30, 30])
+  })
+
   it('leaves out patterns of pockets in other bins, and leaves a bin without patterns as is', () => {
     const shapes = [pocket('s', 'bin'), pocket('t', 'other')]
     const patterned = layout(shapes, [

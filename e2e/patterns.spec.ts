@@ -523,6 +523,79 @@ test('auto-arrange rotates a bin with the pattern in it', async () => {
   expect(app.errors, 'no renderer errors').toEqual([])
 })
 
+test('splitting a bin keeps a pattern in one piece, and unlocks one that runs across', async () => {
+  app = await StudioApp.launch()
+  const { page } = app
+  // Not in app.dir: closing the app removes that, and the file is reopened afterwards.
+  const file = test.info().outputPath('split.gfstudio')
+
+  // A 2×2 bin, found on screen through a loose rectangle.
+  await page.getByRole('button', { name: 'New project' }).click()
+  await page.getByRole('button', { name: '2×2', exact: true }).first().click()
+  await app.expectBinCount(1)
+  const looseFrom = { x: 820, y: 180 }
+  const looseTo = { x: 880, y: 230 }
+  await app.selectTool('Rectangle')
+  await app.drag(looseFrom, looseTo)
+  await app.expectShapeCount(1)
+  let saved = await savePatterns(file)
+  const toScreen = mappingFromDrawnRect(saved.shapes[0], looseFrom, looseTo)
+  const bin = saved.groups[0]
+
+  // Two pockets at the left: one repeated up, and one across the whole bin.
+  const pocketAt = async (up: number, shapes: number): Promise<void> => {
+    await app.selectTool('Rectangle')
+    await app.drag(
+      toScreen({ x: bin.x + 6, y: bin.y - up - 10 }),
+      toScreen({ x: bin.x + 16, y: bin.y - up })
+    )
+    await app.expectShapeCount(shapes)
+  }
+  await pocketAt(6, 2)
+  await pattern({ x: 1, y: 2 })
+  await pocketAt(60, 3)
+  await pattern({ x: 4, y: 1 })
+  const before = await savePatterns(file)
+  const [kept, across] = before.patterns
+  const pocketOf = (made: SavedPattern): SavedShape =>
+    before.shapes.find((shape) => shape.id === made.sourceId)!
+
+  await page.getByRole('button', { name: /^Bin 1/ }).click()
+  await page.getByRole('button', { name: 'Place cuts', exact: true }).click()
+  await page.getByRole('button', { name: 'Split into 2 pieces', exact: true }).click()
+  await app.expectBinCount(2)
+  const notice = page.locator('[data-sonner-toast]').getByText(/^The pattern of .* was unlocked$/)
+  await expect(notice).toHaveText(`The pattern of ${pocketOf(across).metadata?.name} was unlocked`)
+
+  saved = await savePatterns(file)
+  expect(saved.patterns.map(({ id, sourceId, axes }) => ({ id, sourceId, axes }))).toEqual([
+    { id: kept.id, sourceId: kept.sourceId, axes: kept.axes }
+  ])
+  const left = saved.groups.find((group) => Math.abs(group.x - bin.x) < 1e-6)!
+  expect(saved.shapes.find((shape) => shape.id === kept.sourceId)?.groupId).toBe(left.id)
+  // The other's copies are pockets in both pieces.
+  const pockets = saved.shapes.filter(({ id, groupId }) => groupId && id !== kept.sourceId)
+  expect(new Set(pockets.map((pocket) => pocket.groupId)).size).toBe(2)
+  expect(pockets.length).toBeGreaterThanOrEqual(4)
+
+  // One undo brings back the bin exactly as it was.
+  await app.menu('Edit', /^Undo/)
+  await app.expectBinCount(1)
+  expect(await savePatterns(file)).toEqual(before)
+  await app.menu('Edit', /^Redo/)
+  await app.expectBinCount(2)
+  expect(await savePatterns(file)).toEqual(saved)
+  expect(app.errors, 'no renderer errors').toEqual([])
+
+  await app.close()
+  app = await StudioApp.launch()
+  await app.stubOpenDialog(file)
+  await app.page.getByRole('button', { name: 'Open project' }).click()
+  await app.expectBinCount(2)
+  expect(await savePatterns(file)).toEqual(saved)
+  expect(app.errors, 'no renderer errors after reopening').toEqual([])
+})
+
 test('cut, copy and paste a pattern, and a bin with one', async () => {
   app = await StudioApp.launch()
   const { page } = app

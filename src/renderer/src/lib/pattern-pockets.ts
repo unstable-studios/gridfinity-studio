@@ -26,7 +26,7 @@ export interface PocketLayout extends PatternLayout {
  * pattern puts it. A copy is its source moved by the copy's offset, under an id of its own,
  * and named as a copy so a warning about it doesn't seem to be about the source. A copy that
  * reaches past the bin's wall cuts through it; one wholly outside the bin cuts nothing and is
- * left out.
+ * left out, the source of a pattern too: it would only take room from the edges near it.
  */
 export function binPocketShapes(
   binId: string,
@@ -41,6 +41,7 @@ export function binPocketShapes(
   const byId = new Map(inBin.map((shape) => [shape.id, shape]))
   const live = { ...layout, patterns: livePatterns({ ...layout, patterns }) }
   const copies: LayoutShape[] = []
+  const leftOut = new Set<string>()
   const index = indexPatterns(live)
   for (const pattern of outermostPatterns(live)) {
     const root = sourceChain(pattern, live, index).root
@@ -51,16 +52,19 @@ export function binPocketShapes(
     const name = storedName(source.metadata)
     const metadata = name ? { ...source.metadata, name: `${name} copy` } : source.metadata
     for (const instance of expandPattern(pattern, live, options, index)) {
-      // The copy whose index is all zeros is the source, already in the bin.
-      if (instance.index.every((place) => place === 0)) continue
       const x = source.x + instance.dx
       const y = source.y + instance.dy
       const outside =
         Math.abs(x) - box.width / 2 >= bin.width / 2 ||
         Math.abs(y) - box.height / 2 >= bin.height / 2
+      // The copy whose index is all zeros is the source, already in the bin.
+      if (instance.index.every((place) => place === 0)) {
+        if (outside) leftOut.add(source.id)
+        continue
+      }
       if (outside) continue
       copies.push({ ...source, id: `${source.id}@${instance.index.join('.')}`, x, y, metadata })
     }
   }
-  return [...inBin, ...copies]
+  return [...inBin.filter((shape) => !leftOut.has(shape.id)), ...copies]
 }

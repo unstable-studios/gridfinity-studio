@@ -464,6 +464,34 @@ export function notifyDividersRemoved(
 }
 
 /**
+ * Splitting a bin unlocked patterns with copies in more than one piece. Each is given by its
+ * name, or for one with none by the name of the pocket it repeats. `onlyPockets`: all that is
+ * left of them is separate pockets, not smaller patterns too.
+ */
+export function notifyPatternsUnlocked(
+  patterns: ReadonlyArray<{ name?: string; pocket?: string }>,
+  onlyPockets: boolean
+): void {
+  // Two levels of one pattern can both go by the name of its pocket.
+  const names = new Set(
+    patterns.map(({ name, pocket }) => name?.trim() || (pocket && `the pattern of ${pocket}`))
+  )
+  const named = [...names].filter((name) => name !== undefined)
+  const one = names.size === 1 && (named.length === 1 || patterns.length === 1)
+  const who =
+    named.length === names.size
+      ? namesList(named).replace(/^the pattern of /, 'The pattern of ')
+      : one
+        ? 'A pattern'
+        : `${patterns.length} patterns`
+  const pockets = onlyPockets ? 'separate pockets' : 'separate pockets and smaller patterns'
+  toast.info(`${who} ${one ? 'was' : 'were'} unlocked`, {
+    description: `The cuts run through ${one ? 'it' : 'them'}, so the copies are now ${pockets}. To get ${one ? 'it' : 'them'} back, choose Edit > Undo.`,
+    id: 'patterns-unlocked'
+  })
+}
+
+/**
  * Dividers were kept out of where they were put: a divider goes in a hollow bin. `moved` as
  * for `notifyPocketsRefused`; `anyHollow` whether the layout has a hollow bin to put one in.
  */
