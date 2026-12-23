@@ -16,7 +16,11 @@ export function shapeTypeLabel(type: LayoutShape['type']): string {
 
 /** The name for a new shape of `type`: "Rectangle 3" after the highest "Rectangle" in `shapes`. */
 export function nextShapeName(shapes: LayoutShape[], type: LayoutShape['type']): string {
-  const label = shapeTypeLabel(type)
+  return nextNumberedName(shapes, shapeTypeLabel(type))
+}
+
+/** `label` with the number after the highest it has in `shapes`. */
+export function nextNumberedName(shapes: LayoutShape[], label: string): string {
   let max = 0
   for (const s of shapes) {
     const name = s.metadata?.name as string | undefined

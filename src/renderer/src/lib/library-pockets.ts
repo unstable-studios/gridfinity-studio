@@ -1,0 +1,407 @@
+/**
+ * Putting pockets from the library (`pocket-library.ts`) in a bin (#719): one, a grid of them,
+ * or as many as fit. Several are one pocket and an ordinary pattern of it. They keep inside
+ * the margin Arrange keeps (`binFrame`), and clear of the pockets already there. A plan is
+ * worked out first, so the panel can show what will be added, or why nothing can be.
+ */
+import type { LayoutEngine } from '@/layout-engine/interface'
+import type { ShapeAABB } from '@/layout-engine/containment'
+import { isBinGroup } from '@/layout-engine/types'
+import type { BinMetadata, LayoutGroup, LayoutShape } from '@/layout-engine/types'
+import { binFrame, largestClearance } from '@/layout-engine/arrange-target'
+import { canHoldPockets } from '@/layout-engine/bin-contents'
+import { WALL_THICKNESS } from '../../../shared/gridfinity-dimensions'
+import { PATTERN_LIMITS } from '../../../shared/patterns'
+import type { GridfinityConfig, PatternAxis } from '../../../shared/types/project'
+import { hollowFloorZ } from './hollow-room'
+import { wholeShapeBounds } from './pattern-bounds'
+import { refusesNewPockets } from './pattern-edits'
+import { limitText } from './pattern-settings'
+import { outlineBox, outlineShape, type LibraryItem } from './pocket-library'
+import { nextNumberedName } from './shape-labels'
+import { SHAPE_STYLE } from './shape-style'
+import { withStepName } from './step-name'
+import { shapeWallIssue } from './wall-clearance'
+
+type Bin = LayoutGroup & { metadata: BinMetadata }
+
+/** The least wall left between two pockets, in mm: as thick as the bin's own. */
+export const MIN_SPACING = WALL_THICKNESS
+
+/** How many pockets to add. `spacing` is the wall left between them once they are cut. */
+export type LibraryLayout =
+  | { kind: 'one' }
+  | { kind: 'grid'; columns: number; rows: number; spacing: number }
+  | { kind: 'fill'; spacing: number }
+
+export interface LibraryPlan {
+  item: LibraryItem
+  binId: string
+  /** The pocket, on the canvas. With a pattern, the copy at the lower left. */
+  shape: LayoutShape
+  /** The pattern's axes. Empty for a single pocket. */
+  axes: PatternAxis[]
+  columns: number
+  rows: number
+  count: number
+  /** Whether the item is turned a quarter turn. */
+  turned: boolean
+  depth: number
+  /** What is not as the library has it, such as a depth the bin has no room for. */
+  note: string | null
+}
+
+export type LibraryResult = { ok: true; plan: LibraryPlan } | { ok: false; problem: string }
+
+/** The bin pockets go in: the one selected, or the one every selected pocket and pattern is in. */
+export function libraryBin(engine: LayoutEngine, selectedIds: readonly string[]): Bin | null {
+  const ids = new Set(
+    selectedIds.map((id) =>
+      engine.getGroup(id) ? id : (engine.getShape(id) ?? engine.getPattern(id))?.groupId
+    )
+  )
+  const [id] = ids
+  const bin = ids.size === 1 && id ? engine.getGroup(id) : undefined
+  return bin && isBinGroup(bin) ? bin : null
+}
+
+/** The size of an item in a bin, what sits on top of it included, and its pitch to the next. */
+interface Footprint {
+  turned: boolean
+  width: number
+  height: number
+  pitchX: number
+  pitchY: number
+}
+
+/** The ways an item can stand: as the library has it, and a quarter turn from it. */
+function footprints(item: LibraryItem, spacing: number): Footprint[] {
+  return [false, true].map((turned) => {
+    const cut = outlineBox(item.outline, turned)
+    const above = item.above
+      ? outlineBox({ type: 'rect', ...item.above }, turned)
+      : { width: 0, height: 0 }
+    const pitch = (outline: number, top: number): number =>
+      2 * item.clearance + Math.max(outline + spacing, top)
+    return {
+      turned,
+      width: Math.max(cut.width, above.width),
+      height: Math.max(cut.height, above.height),
+      pitchX: pitch(cut.width, above.width),
+      pitchY: pitch(cut.height, above.height)
+    }
+  })
+}
+
+/** Rounding errors, in mm, that are not a lack of room. */
+const NEAR = 1e-6
+
+const most = (length: number, size: number, pitch: number): number =>
+  length + NEAR < size ? 0 : 1 + Math.floor((length - size + NEAR) / pitch)
+
+/**
+ * The pitch that spaces `count` items evenly over `length`, the ends included, or `least` when
+ * that would bring them too close. In whole hundredths of a mm where it can be.
+ */
+function evenPitch(length: number, size: number, count: number, least: number): number {
+  const even = size + (length - count * size) / (count + 1)
+  return Math.max(least, Math.floor(even * 100) / 100)
+}
+
+/** Plan adding `item` to `bin`, or say why it can't be. */
+export function planLibraryPockets(
+  engine: LayoutEngine,
+  bin: Bin,
+  item: LibraryItem,
+  layout: LibraryLayout,
+  config: GridfinityConfig
+): LibraryResult {
+  const no = (problem: string): LibraryResult => ({ ok: false, problem })
+  if (!canHoldPockets(bin)) return no('This bin is hollow. Turn off Hollow to add pockets.')
+
+  const { heightUnits } = bin.metadata
+  const floor = hollowFloorZ({ ...config, heightUnits })
+  // Down to a tenth of a mm, so the floor is never thinner than the standard one.
+  const room = Math.floor((heightUnits * config.unitHeight - floor + NEAR) * 10) / 10
+  const tallEnough = `${Math.ceil((item.depth + floor - NEAR) / config.unitHeight)} units tall`
+  // Less than half as deep, a pocket no longer holds the item.
+  if (room < item.depth / 2) return no(`Too shallow for ${item.name}. Make the bin ${tallEnough}.`)
+  const depth = Math.min(item.depth, room)
+  const note =
+    depth < item.depth
+      ? `Cut ${depth} mm deep, not ${item.depth} mm. A bin ${tallEnough} fits the full depth.`
+      : null
+
+  const taken = [...wholeShapeBounds(engine, bin.childIds).values()]
+  if (layout.kind === 'fill' && taken.length > 0) {
+    return no('This bin has pockets. Use One or Grid.')
+  }
+  const [columns, rows] = layout.kind === 'grid' ? [layout.columns, layout.rows] : [1, 1]
+  if (columns * rows > PATTERN_LIMITS.instances) {
+    return no(
+      limitText({
+        limit: 'instances',
+        patternId: '',
+        value: columns * rows,
+        max: PATTERN_LIMITS.instances
+      })
+    )
+  }
+
+  const spacing = layout.kind === 'one' ? MIN_SPACING : layout.spacing
+  const frame = binFrame(bin, item.clearance, config.tolerance)
+  const ways = footprints(item, spacing)
+  const wallOk = (way: Footprint, block: Block): boolean =>
+    clearOfWall(bin, item, way, block, config)
+  let best: Block | null = null
+  if (layout.kind === 'fill') {
+    for (const way of ways) best = fullestBlock(frame, way, best, wallOk)
+  } else {
+    // The clearances of both pockets, and the wall between. Something on top of this item, such
+    // as a grip, can be on top of the one beside it too.
+    const gap =
+      item.clearance +
+      largestClearance(engine, bin.childIds) +
+      spacing +
+      Math.max(0, ways[0].width - outlineBox(item.outline, false).width) / 2
+    for (const way of ways) best ??= freeBlock(frame, way, columns, rows, taken, gap, wallOk)
+  }
+  if (!best) {
+    return no(
+      columns * rows > 1
+        ? `No room for ${columns} × ${rows}. Use fewer columns or rows.`
+        : `No room for ${item.name} in this bin.`
+    )
+  }
+
+  const { way } = best
+  const axis = (x: number, y: number, count: number, value: number): PatternAxis => ({
+    direction: { x, y },
+    count,
+    spacing: { mode: 'pitch', value, measure: 'center' }
+  })
+  return {
+    ok: true,
+    plan: {
+      item,
+      binId: bin.id,
+      // The lower left: a pattern's copies go right and up, and canvas y runs down.
+      shape: itemShape(item, way.turned, best.minX + way.width / 2, best.maxY - way.height / 2, {
+        name: nextNumberedName(engine.getAllShapes(), item.name),
+        pocket: { clearance: item.clearance, depth }
+      }),
+      axes: [axis(1, 0, best.columns, best.pitchX), axis(0, 1, best.rows, best.pitchY)].filter(
+        ({ count }) => count > 1
+      ),
+      columns: best.columns,
+      rows: best.rows,
+      count: best.columns * best.rows,
+      turned: way.turned,
+      depth,
+      note
+    }
+  }
+}
+
+/** Items in columns and rows, by the box around them on the canvas, y down. */
+interface Block extends ShapeAABB {
+  way: Footprint
+  columns: number
+  rows: number
+  pitchX: number
+  pitchY: number
+}
+
+function blockAt(
+  way: Footprint,
+  columns: number,
+  rows: number,
+  pitchX: number,
+  pitchY: number,
+  centerX: number,
+  centerY: number
+): Block {
+  const width = way.width + (columns - 1) * pitchX
+  const height = way.height + (rows - 1) * pitchY
+  return {
+    way,
+    columns,
+    rows,
+    pitchX,
+    pitchY,
+    minX: centerX - width / 2,
+    maxX: centerX + width / 2,
+    minY: centerY - height / 2,
+    maxY: centerY + height / 2
+  }
+}
+
+/** The block with the most items that fits the frame, or `best` when none has more. */
+function fullestBlock(
+  frame: ShapeAABB,
+  way: Footprint,
+  best: Block | null,
+  wallOk: (way: Footprint, block: Block) => boolean
+): Block | null {
+  const width = frame.maxX - frame.minX
+  const height = frame.maxY - frame.minY
+  const maxRows = most(height, way.height, way.pitchY)
+  for (let columns = most(width, way.width, way.pitchX); columns > 0; columns--) {
+    for (let rows = maxRows; rows > 0; rows--) {
+      const count = columns * rows
+      if (count <= (best ? best.columns * best.rows : 0)) break
+      if (count > PATTERN_LIMITS.instances) continue
+      const block = blockAt(
+        way,
+        columns,
+        rows,
+        evenPitch(width, way.width, columns, way.pitchX),
+        evenPitch(height, way.height, rows, way.pitchY),
+        (frame.minX + frame.maxX) / 2,
+        (frame.minY + frame.maxY) / 2
+      )
+      // Packed tight, the corner ones can reach the bin's rounded corners. Fewer sit clear.
+      if (wallOk(way, block)) best = block
+    }
+  }
+  return best
+}
+
+/** The bin's rounded corners reach past the frame's square ones by less than this, in mm. */
+const CORNER_REACH = 1
+
+/**
+ * A block of this many items, `gap` clear of what is in the bin: in the middle of the bin if
+ * that is free, and otherwise the lowest free place, then the leftmost.
+ */
+function freeBlock(
+  frame: ShapeAABB,
+  way: Footprint,
+  columns: number,
+  rows: number,
+  taken: readonly ShapeAABB[],
+  gap: number,
+  wallOk: (way: Footprint, block: Block) => boolean
+): Block | null {
+  const at = (x: number, y: number): Block =>
+    blockAt(way, columns, rows, way.pitchX, way.pitchY, x, y)
+  const middle = { x: (frame.minX + frame.maxX) / 2, y: (frame.minY + frame.maxY) / 2 }
+  const { minX, maxX, minY, maxY } = at(0, 0)
+  const halfWidth = (maxX - minX) / 2
+  const halfHeight = (maxY - minY) / 2
+  const [left, right] = [frame.minX + halfWidth, frame.maxX - halfWidth]
+  const [top, bottom] = [frame.minY + halfHeight, frame.maxY - halfHeight]
+  if (left > right + NEAR || top > bottom + NEAR) return null
+
+  /** Where the center of a block that clears `box` on the way across can't be. */
+  const blocks = (box: ShapeAABB): ShapeAABB => ({
+    minX: box.minX - gap - halfWidth,
+    maxX: box.maxX + gap + halfWidth,
+    minY: box.minY - gap - halfHeight,
+    maxY: box.maxY + gap + halfHeight
+  })
+  const noGo = taken.map(blocks)
+  const free = (x: number, y: number): Block | null => {
+    const hit = noGo.some(
+      (b) => x > b.minX + NEAR && x < b.maxX - NEAR && y > b.minY + NEAR && y < b.maxY - NEAR
+    )
+    if (hit) return null
+    const block = at(x, y)
+    return wallOk(way, block) ? block : null
+  }
+  const inMiddle = free(middle.x, middle.y)
+  if (inMiddle) return inMiddle
+
+  // The lowest, leftmost place is against the frame, just clear of a rounded corner of the
+  // bin, or against something in it.
+  const within = (values: number[], from: number, to: number): number[] =>
+    [...new Set(values)].filter((v) => v >= from - NEAR && v <= to + NEAR)
+  const ys = within(
+    [bottom, bottom - CORNER_REACH, top + CORNER_REACH, top, middle.y].concat(
+      noGo.flatMap((b) => [b.minY, b.maxY])
+    ),
+    top,
+    bottom
+  ).sort((a, b) => b - a)
+  for (const y of ys) {
+    // Only what is level with the block can be in its way.
+    const level = noGo.filter((b) => y > b.minY + NEAR && y < b.maxY - NEAR)
+    const xs = within(
+      [left, left + CORNER_REACH, right - CORNER_REACH, right, middle.x].concat(
+        level.flatMap((b) => [b.minX, b.maxX])
+      ),
+      left,
+      right
+    ).sort((a, b) => a - b)
+    for (const x of xs) {
+      if (level.some((b) => x > b.minX + NEAR && x < b.maxX - NEAR)) continue
+      const block = free(x, y)
+      if (block) return block
+    }
+  }
+  return null
+}
+
+/**
+ * Whether the items at a block's four corners, and so all of them, leave the bin's wall and lip
+ * whole. The frame does so along the sides, but the bin's corners are rounded.
+ */
+function clearOfWall(
+  bin: Bin,
+  item: LibraryItem,
+  way: Footprint,
+  block: Block,
+  config: GridfinityConfig
+): boolean {
+  // What sits on top of the bin has to fit inside the lip as well.
+  const outline = item.above ? { type: 'rect' as const, ...item.above } : item.outline
+  const center = { x: bin.x + bin.width / 2, y: bin.y - bin.height / 2 }
+  return [block.minX + way.width / 2, block.maxX - way.width / 2].every((x) =>
+    [block.minY + way.height / 2, block.maxY - way.height / 2].every((y) => {
+      const shape = itemShape({ ...item, outline }, way.turned, x - center.x, y - center.y, {
+        pocket: { clearance: item.clearance, depth: item.depth }
+      })
+      return shapeWallIssue(bin, shape, config) === null
+    })
+  )
+}
+
+function itemShape(
+  item: LibraryItem,
+  turned: boolean,
+  x: number,
+  y: number,
+  metadata: Record<string, unknown>
+): LayoutShape {
+  return {
+    ...SHAPE_STYLE,
+    ...outlineShape(item.outline, turned),
+    id: crypto.randomUUID(),
+    x,
+    y,
+    groupId: null,
+    metadata
+  }
+}
+
+/**
+ * Add what was planned as one undo step, and select it. False, with a notice and nothing
+ * added, when the layout has no room for more pockets.
+ */
+export function addLibraryPockets(engine: LayoutEngine, plan: LibraryPlan): boolean {
+  const { shape, axes, binId, count, item } = plan
+  const pattern =
+    axes.length > 0 ? { id: crypto.randomUUID(), sourceId: shape.id, groupId: binId, axes } : null
+  const added = [{ id: shape.id, groupId: binId }]
+  if (refusesNewPockets(engine, added, [], pattern ? [pattern] : [])) return false
+  const add = (): void =>
+    engine.batch(() => {
+      engine.addShape(shape)
+      engine.addToGroup(shape.id, binId)
+      if (pattern) engine.addPattern(pattern)
+    })
+  if (pattern) withStepName(`Add ${count} × ${item.name}`, add)
+  else add()
+  engine.select([pattern?.id ?? shape.id])
+  return true
+}
