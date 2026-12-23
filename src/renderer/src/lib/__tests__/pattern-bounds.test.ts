@@ -14,6 +14,7 @@ function engineWith(
     getAllGroups: () => [],
     getPatterns: () => patterns,
     getGridConfig: () => ({ size: 42 }),
+    getTolerance: () => 0.25,
     getShapeBounds: (id: string) => {
       const shape = shapes.find((s) => s.id === id)
       return shape && { minX: shape.x, minY: shape.y - 10, maxX: shape.x + 10, maxY: shape.y }

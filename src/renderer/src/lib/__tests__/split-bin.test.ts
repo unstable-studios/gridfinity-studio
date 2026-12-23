@@ -22,7 +22,7 @@ import type { LayoutShape } from '@/layout-engine/types'
 import { addBin, nextBinName } from '../new-bin'
 import { autoCuts, clipToBox, pieceNames, splitBin } from '../split-bin'
 import { MAX_NAME_LENGTH } from '../item-name'
-import { DEFAULT_NEW_BIN } from '../../../../shared/types/project'
+import { DEFAULT_GRIDFINITY_CONFIG, DEFAULT_NEW_BIN } from '../../../../shared/types/project'
 import { notifyDividersRemoved, notifyPocketLimit } from '../project-notices'
 
 vi.mock('../project-notices', () => ({
@@ -132,7 +132,7 @@ describe('splitBin', () => {
     })
     engine.addToGroup('left', binId)
 
-    const ids = splitBin(engine, binId, { x: [2], y: [] }, U)
+    const ids = splitBin(engine, binId, { x: [2], y: [] }, DEFAULT_GRIDFINITY_CONFIG)
 
     expect(ids).toHaveLength(2)
     expect(engine.getGroup(binId)).toBeUndefined()
@@ -173,7 +173,7 @@ describe('splitBin', () => {
     })
     engine.addToGroup('long', binId)
 
-    splitBin(engine, binId, { x: [1], y: [] }, U)
+    splitBin(engine, binId, { x: [1], y: [] }, DEFAULT_GRIDFINITY_CONFIG)
 
     const parts = engine.getAllShapes()
     expect(parts).toHaveLength(2)
@@ -259,7 +259,7 @@ describe('splitBin', () => {
     const binId = addBin(engine, { x: 0, y: 0, widthUnits: 4, depthUnits: 2 }, U, DEFAULT_NEW_BIN)
     const bin = engine.getGroup(binId)!
     engine.updateGroup(binId, { metadata: { ...bin.metadata, hollow: true } })
-    const pieces = splitBin(engine, binId, { x: [2], y: [] }, U)
+    const pieces = splitBin(engine, binId, { x: [2], y: [] }, DEFAULT_GRIDFINITY_CONFIG)
     expect(pieces).toHaveLength(2)
     for (const id of pieces) {
       expect(engine.getGroup(id)!.metadata).toMatchObject({ hollow: true, widthUnits: 2 })
@@ -304,7 +304,7 @@ describe('splitBin', () => {
     pocketIn('across', binId, 40)
     const before = JSON.stringify(engine.toSnapshot())
 
-    expect(splitBin(engine, binId, { x: [2], y: [] }, U)).toEqual([])
+    expect(splitBin(engine, binId, { x: [2], y: [] }, DEFAULT_GRIDFINITY_CONFIG)).toEqual([])
     expect(JSON.stringify(engine.toSnapshot())).toBe(before)
     expect(notifyPocketLimit).toHaveBeenCalledOnce()
     expect(notifyPocketLimit).toHaveBeenCalledWith(50_000, 'split')
@@ -336,7 +336,7 @@ describe('splitBin', () => {
     divider('across', bin.x + 85, 50)
     divider('left', bin.x + 20, 20)
 
-    const [left, right] = splitBin(engine, binId, { x: [2], y: [] }, U)
+    const [left, right] = splitBin(engine, binId, { x: [2], y: [] }, DEFAULT_GRIDFINITY_CONFIG)
     const parts = (piece: string): LayoutShape[] =>
       engine.getAllShapes().filter((shape) => shape.groupId === piece)
     const lengths = (piece: string): number[] =>
@@ -379,7 +379,7 @@ describe('splitBin', () => {
     divider('beside', 85)
     divider('clear', 86)
 
-    const pieces = splitBin(engine, binId, { x: [2], y: [] }, U)
+    const pieces = splitBin(engine, binId, { x: [2], y: [] }, DEFAULT_GRIDFINITY_CONFIG)
     expect(engine.getAllShapes().map(({ id, groupId }) => [id, groupId])).toEqual([
       ['clear', pieces[1]]
     ])
@@ -416,7 +416,7 @@ describe('splitBin', () => {
     divider('Stub', 40, 87)
     divider('Kept', 50, 88)
 
-    const [left, right] = splitBin(engine, binId, { x: [2], y: [] }, U)
+    const [left, right] = splitBin(engine, binId, { x: [2], y: [] }, DEFAULT_GRIDFINITY_CONFIG)
     const lengths = (piece: string): number[] =>
       engine
         .getAllShapes()
@@ -429,7 +429,7 @@ describe('splitBin', () => {
 
   it('leaves a bin with no cuts alone', () => {
     const binId = addBin(engine, { x: 0, y: 0, widthUnits: 2, depthUnits: 2 }, U, DEFAULT_NEW_BIN)
-    expect(splitBin(engine, binId, { x: [], y: [] }, U)).toEqual([])
+    expect(splitBin(engine, binId, { x: [], y: [] }, DEFAULT_GRIDFINITY_CONFIG)).toEqual([])
     expect(engine.getGroup(binId)).toBeDefined()
   })
 })
@@ -496,7 +496,7 @@ describe('the bin a shape is in, by the center of the box around it', () => {
     })
     engine.addToGroup('p', binId)
 
-    const ids = splitBin(engine, binId, { x: [2], y: [] }, U)
+    const ids = splitBin(engine, binId, { x: [2], y: [] }, DEFAULT_GRIDFINITY_CONFIG)
 
     expect(engine.getShape('p')?.groupId).toBe(ids[1])
   })
@@ -516,7 +516,7 @@ describe('the bin a shape is in, by the center of the box around it', () => {
     })
     engine.addToGroup('p', binId)
 
-    const ids = splitBin(engine, binId, { x: [1, 2], y: [] }, U)
+    const ids = splitBin(engine, binId, { x: [1, 2], y: [] }, DEFAULT_GRIDFINITY_CONFIG)
 
     const parts = engine.getAllShapes()
     expect(parts.map((part) => part.groupId).sort()).toEqual([ids[0], ids[2]].sort())

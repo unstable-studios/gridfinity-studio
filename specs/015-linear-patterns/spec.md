@@ -170,7 +170,7 @@ that group, as the 016 spec says. Unlocking a nested pattern is described under
 [Nesting](#nesting).
 
 The items stay in the source's bin, where their copies were cut, so Preview and the exports
-don't change. (Proposal) A copy wholly outside the bin cut nothing, so it becomes a loose pocket
+don't change. (Proposal) A copy outside the bin that cut none of it becomes a loose pocket
 on the canvas. The items are selected afterwards, as pasted ones are. **Unlock pattern** is in
 the Edit menu and the context menu.
 

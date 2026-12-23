@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { toast } from '@unstable-studios/ui'
 import {
   notifyDividersRemoved,
+  notifyPatternsUnlocked,
   notifyBinTooLarge,
   notifyImported,
   notifyNotOnPlates,
@@ -87,6 +88,47 @@ describe('notifyDividersRemoved', () => {
       title,
       expect.objectContaining({ description: expect.stringContaining('beside a cut') })
     )
+  })
+})
+
+describe('notifyPatternsUnlocked', () => {
+  type Patterns = Array<{ name?: string; pocket?: string }>
+  it.each<[string, Patterns, string]>([
+    ['one by name', [{ name: 'Row', pocket: 'Socket' }], 'Row was unlocked'],
+    ['one by its pocket', [{ pocket: 'Socket' }], 'The pattern of Socket was unlocked'],
+    [
+      'two patterns of one pocket name',
+      [{ pocket: 'Socket' }, { pocket: 'Socket' }],
+      '2 patterns of Socket were unlocked'
+    ],
+    [
+      'several with one name',
+      [{ name: 'Row', pocket: 'A' }, { name: 'Row', pocket: 'B' }, { pocket: 'Socket' }],
+      '2 patterns named Row and the pattern of Socket were unlocked'
+    ],
+    [
+      'several',
+      [{ name: 'row' }, { pocket: 'Socket' }],
+      'row and the pattern of Socket were unlocked'
+    ],
+    ['one with no name', [{}], 'A pattern was unlocked'],
+    ['how many when any has no name', [{ name: 'Row' }, {}, {}], '3 patterns were unlocked']
+  ])('names %s', (_which, patterns, title) => {
+    notifyPatternsUnlocked(patterns, true)
+    expect(toast.info).toHaveBeenLastCalledWith(
+      title,
+      expect.objectContaining({ description: expect.stringContaining('Edit > Undo') })
+    )
+  })
+
+  it('says what the copies are now', () => {
+    const description = (): unknown => vi.mocked(toast.info).mock.lastCall?.[1]?.description
+    notifyPatternsUnlocked([{ name: 'Row' }], true)
+    expect(description()).toBe(
+      'The cuts run through it, so the copies are now separate pockets. To get it back, choose Edit > Undo.'
+    )
+    notifyPatternsUnlocked([{ name: 'Row' }], false)
+    expect(description()).toContain('separate pockets and smaller patterns')
   })
 })
 

@@ -99,6 +99,8 @@ export interface LayoutEngine {
    * until it is removed and added again without `transient`.
    */
   addPattern(pattern: LayoutPattern, options?: { transient?: boolean }): boolean
+  /** Add patterns together, in any order. Refused, with false, when `addPattern` would refuse one. */
+  addPatterns(patterns: readonly LayoutPattern[]): boolean
   /**
    * Change a pattern. Refused, with false, on the same grounds as `addPattern`. When none of
    * its copies is over its bin any more, it goes to another bin they are over, in the same
@@ -199,8 +201,11 @@ export interface LayoutEngine {
    * Run several mutations as one change. Events raised inside `fn` are
    * delivered after it returns, so a listener that reads the engine sees the
    * final state. Each payload still describes its own mutation as it was made.
+   *
+   * With `binsSettled`, a pocket `fn` leaves beside its bin stays in it: its edge can cut the
+   * bin from there. Otherwise a pattern with no copy over its bin can go to another one.
    */
-  batch(fn: () => void): void
+  batch(fn: () => void, options?: { binsSettled?: boolean }): void
   /**
    * A number that goes up with every change reported. All the events of one change, a batch
    * included, are delivered at one revision, so a listener that reads the whole layout can do
@@ -230,6 +235,9 @@ export interface LayoutEngine {
    * inside it.
    */
   setWallInset(mm: number): void
+
+  /** The gap between a bin's solid and its edge on the canvas, in mm, by `setWallInset`. */
+  getTolerance(): number
 
   /**
    * What a divider's ends snap to in the hollow bin `groupId`: the inside of its walls and

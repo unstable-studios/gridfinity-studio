@@ -29,6 +29,12 @@ export const BIN_FILE_LIMITS = {
 } as const
 
 /**
+ * The largest edge around a pocket's top that a project file can hold, in mm. The properties
+ * go to 10 mm. Working out where an edge fits takes longer the larger it is.
+ */
+export const EDGE_FILE_LIMIT = 1000
+
+/**
  * `units` kept within the limit for that size. A bin that is past the limit already, from an
  * older file, can be anything up to the size it has `now`: made smaller, not larger.
  */

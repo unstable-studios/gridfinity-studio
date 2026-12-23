@@ -10,9 +10,9 @@ import {
   indexPatterns,
   layoutInstanceCount,
   sourceChain,
-  type ExpandOptions,
   type PatternLayout
 } from '../../../shared/patterns'
+import type { PocketOptions } from './pocket-reach'
 import { notifyPocketLimit } from './project-notices'
 import { patternLimitHint } from './pattern-settings'
 import { patternWarnings, type PatternWarning } from './pattern-warnings'
@@ -30,9 +30,10 @@ export function enginePatternLayout(engine: LayoutEngine): PatternLayout {
 }
 
 /** How the engine's patterns are expanded: by the grid, and by each shape's box on the canvas. */
-export function engineExpandOptions(engine: LayoutEngine): ExpandOptions {
+export function engineExpandOptions(engine: LayoutEngine): PocketOptions {
   return {
     baseUnit: engine.getGridConfig().size,
+    tolerance: engine.getTolerance(),
     shapeExtent: (id) => {
       const box = engine.getShapeBounds(id)
       return box ? { width: box.maxX - box.minX, height: box.maxY - box.minY } : ZERO

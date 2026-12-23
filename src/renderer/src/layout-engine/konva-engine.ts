@@ -53,15 +53,16 @@ import { KonvaPatternRenderer, PATTERN_COPY, PATTERN_NODE } from './konva-patter
 import {
   PATTERN_LIMITS,
   expandPattern,
+  indexPatterns,
   layoutInstanceCount,
   livePatterns,
-  patternRoot,
   settledChains,
   sourceChain,
   type ExpandOptions,
   type PatternLayout
 } from '../../../shared/patterns'
 import { patternFieldErrors } from '../../../shared/validation/project-validator'
+import { grownBox, pocketReach } from '../lib/pocket-reach'
 import { unlockedItems } from '../lib/unlock-pattern'
 
 // ─── Constants ──────────────────────────────────────────────────────────────────
@@ -1504,6 +1505,20 @@ export class KonvaEngine implements LayoutEngine {
     return added
   }
 
+  addPatterns(patterns: readonly LayoutPattern[]): boolean {
+    if (this.disposed) return false
+    const ids = patterns.map((pattern) => pattern.id)
+    const taken = new Set(this.patterns.map((pattern) => pattern.id))
+    for (const id of ids) {
+      if (taken.has(id) || this.shapeMap.has(id) || this.groupMap.has(id)) return false
+      taken.add(id)
+    }
+    return (
+      patterns.length === 0 ||
+      this.setPatterns([...this.patterns, ...structuredClone([...patterns])], ids)
+    )
+  }
+
   updatePattern(
     id: string,
     patch: Partial<Omit<LayoutPattern, 'id'>>,
@@ -1546,31 +1561,37 @@ export class KonvaEngine implements LayoutEngine {
     if (this.disposed || this.patterns.some((p) => p.sourceId === id)) return []
     const layout = this.patternLayout()
     const pattern = this.patterns.find((p) => p.id === id)
-    const box = (shapeId: string): ShapeAABB | undefined => this.getShapeBounds(shapeId)
+    const box = (shapeId: string): ShapeAABB | undefined => {
+      const [drawn, shape] = [this.getShapeBounds(shapeId), this.shapeMap.get(shapeId)]
+      return drawn && shape && grownBox(drawn, pocketReach(shape, this.getTolerance()))
+    }
     const items = pattern && unlockedItems(pattern, layout, this.expandOptions(), box, newId)
     if (!items) return []
-    this.batch(() => {
-      this.removePattern(id)
-      for (const shape of items.shapes) this.addShape(shape)
-      // Its bin takes them in one go: a pattern can hold thousands.
-      const binId = items.shapes.find((shape) => shape.groupId !== null)?.groupId
-      const bin = binId ? this.groupMap.get(binId) : undefined
-      if (bin) {
-        const inBin = items.shapes.filter((shape) => shape.groupId === bin.id)
-        bin.childIds = [...bin.childIds, ...inBin.map((shape) => shape.id)]
-        this.emitGroupChanged(bin.id)
-      }
-      if (items.sourceLoose) {
-        const left = this.detachFromGroup(items.sourceLoose)
-        if (left) this.emitGroupChanged(left)
-      }
-      if (items.patterns.length > 0) {
-        this.setPatterns(
-          [...this.patterns, ...items.patterns],
-          items.patterns.map((p) => p.id)
-        )
-      }
-    })
+    this.batch(
+      () => {
+        this.removePattern(id)
+        for (const shape of items.shapes) this.addShape(shape)
+        // Its bin takes them in one go: a pattern can hold thousands.
+        const binId = items.shapes.find((shape) => shape.groupId !== null)?.groupId
+        const bin = binId ? this.groupMap.get(binId) : undefined
+        if (bin) {
+          const inBin = items.shapes.filter((shape) => shape.groupId === bin.id)
+          bin.childIds = [...bin.childIds, ...inBin.map((shape) => shape.id)]
+          this.emitGroupChanged(bin.id)
+        }
+        if (items.sourceLoose) {
+          const left = this.detachFromGroup(items.sourceLoose)
+          if (left) this.emitGroupChanged(left)
+        }
+        if (items.patterns.length > 0) {
+          this.setPatterns(
+            [...this.patterns, ...items.patterns],
+            items.patterns.map((p) => p.id)
+          )
+        }
+      },
+      { binsSettled: true }
+    )
     return items.ids
   }
 
@@ -1643,9 +1664,11 @@ export class KonvaEngine implements LayoutEngine {
   /** Call before the patterns `ids`, as they are in `patterns`, are added, changed or removed. */
   private beforePatternChange(patterns: LayoutPattern[], ids: string[], transient = false): void {
     const layout = { ...this.idLayout(), patterns }
+    const index = indexPatterns(layout)
+    const byId = new Map(patterns.map((pattern) => [pattern.id, pattern]))
     for (const id of ids) {
-      const pattern = patterns.find((p) => p.id === id)
-      const root = pattern && patternRoot(pattern, layout)
+      const pattern = byId.get(id)
+      const root = pattern && sourceChain(pattern, layout, index).root
       if (root?.kind !== 'shape') continue
       this.beforeSourceChange(root.id)
       if (!transient) this.sourcesToCheck.add(root.id)
@@ -2489,6 +2512,10 @@ export class KonvaEngine implements LayoutEngine {
     this.wallInset = mm
   }
 
+  getTolerance(): number {
+    return this.wallInset - WALL_THICKNESS
+  }
+
   dividerTargets(groupId: string, exceptId?: string): SnapTargets | null {
     const group = this.groupMap.get(groupId)
     if (!group || !isHollowBin(group)) return null
@@ -2630,11 +2657,17 @@ export class KonvaEngine implements LayoutEngine {
     return () => this.emitter.off(event, handler)
   }
 
-  batch(fn: () => void): void {
+  batch(fn: () => void, options?: { binsSettled?: boolean }): void {
     this.batchDepth++
+    const toCheck = options?.binsSettled ? new Set(this.sourcesToCheck) : null
     try {
       fn()
     } finally {
+      for (const id of toCheck ? this.sourcesToCheck : []) {
+        if (toCheck?.has(id)) continue
+        this.sourcesToCheck.delete(id)
+        this.binKeysBefore.delete(id)
+      }
       // A shape or bin removed and added back in one batch, as a join does, keeps its
       // patterns: they are dropped only if their source is still gone at the end.
       if (this.batchDepth === 1 && this.deadPatternsPending) {

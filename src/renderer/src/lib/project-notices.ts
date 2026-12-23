@@ -464,6 +464,41 @@ export function notifyDividersRemoved(
 }
 
 /**
+ * Splitting a bin unlocked patterns with copies in more than one piece. Each is given by its
+ * name, or for one with none by the name of the pocket it repeats. `onlyPockets`: all that is
+ * left of them is separate pockets, not smaller patterns too.
+ */
+export function notifyPatternsUnlocked(
+  patterns: ReadonlyArray<{ name?: string; pocket?: string }>,
+  onlyPockets: boolean
+): void {
+  const one = patterns.length === 1
+  // How many go by each name: several can have the same one.
+  const counts = new Map<string, number>()
+  for (const { name, pocket } of patterns) {
+    const label = name?.trim() ? `named ${name.trim()}` : pocket ? `of ${pocket}` : ''
+    counts.set(label, (counts.get(label) ?? 0) + 1)
+  }
+  const names = [...counts].map(([label, count]) =>
+    count > 1
+      ? `${count} patterns ${label}`
+      : label.startsWith('named ')
+        ? label.slice('named '.length)
+        : `the pattern ${label}`
+  )
+  const who = !counts.has('')
+    ? namesList(names).replace(/^the pattern of /, 'The pattern of ')
+    : one
+      ? 'A pattern'
+      : `${patterns.length} patterns`
+  const pockets = onlyPockets ? 'separate pockets' : 'separate pockets and smaller patterns'
+  toast.info(`${who} ${one ? 'was' : 'were'} unlocked`, {
+    description: `The cuts run through ${one ? 'it' : 'them'}, so the copies are now ${pockets}. To get ${one ? 'it' : 'them'} back, choose Edit > Undo.`,
+    id: 'patterns-unlocked'
+  })
+}
+
+/**
  * Dividers were kept out of where they were put: a divider goes in a hollow bin. `moved` as
  * for `notifyPocketsRefused`; `anyHollow` whether the layout has a hollow bin to put one in.
  */

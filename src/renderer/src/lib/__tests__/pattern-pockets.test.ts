@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import { binPocketShapes, type PocketLayout } from '../pattern-pockets'
+import type { PocketOptions } from '../pocket-reach'
 import { buildBinParams } from '../bin-params'
 import { DEFAULT_GRIDFINITY_CONFIG } from '../../../../shared/types/project'
 import type { BinMetadata, LayoutGroup, LayoutPattern, LayoutShape } from '@/layout-engine/types'
 import type { PatternAxis } from '../../../../shared/types/project'
-import type { ExpandOptions } from '../../../../shared/patterns'
 
 const config = DEFAULT_GRIDFINITY_CONFIG
 
@@ -49,8 +49,9 @@ const pattern = (id: string, sourceId: string, axes: PatternAxis[]): LayoutPatte
   axes
 })
 
-const options: ExpandOptions = {
+const options: PocketOptions = {
   baseUnit: 42,
+  tolerance: 0.25,
   shapeExtent: () => ({ width: 10, height: 10 })
 }
 
@@ -161,6 +162,61 @@ describe('binPocketShapes', () => {
       options
     )
     expect(pocketPlaces(shapes).map(([x]) => x)).toEqual([0, 30, 60])
+  })
+
+  it('leaves out the source too when it is wholly outside the bin', () => {
+    const shapes = binPocketShapes(
+      'bin',
+      layout([pocket('s', 'bin', -90)], [pattern('p', 's', [along(1, 0, 3, 60)])]),
+      options
+    )
+    expect(pocketPlaces(shapes).map(([x]) => x)).toEqual([-30, 30])
+  })
+
+  it('keeps one just outside the bin whose edge or clearance still reaches in', () => {
+    // Flush with the bin's right edge at 63, and one 20 mm on.
+    const cut = (pocketConfig: Record<string, unknown>, tolerance = 0.25): number =>
+      binPocketShapes(
+        'bin',
+        layout(
+          [{ ...pocket('s', 'bin', 68), metadata: { pocket: pocketConfig } }],
+          [pattern('p', 's', [along(1, 0, 2, 20)])]
+        ),
+        { ...options, tolerance }
+      ).length
+    expect(cut({ clearance: 0 })).toBe(0)
+    expect(cut({ clearance: 0, edge: { style: 'chamfer', size: 10 } })).toBe(1)
+    expect(cut({ clearance: 0, edge: { style: 'fillet', size: 21 } })).toBe(2)
+    // The bin's solid starts its tolerance inside that edge.
+    expect(cut({ clearance: 0.25 })).toBe(0)
+    expect(cut({ clearance: 0.5 })).toBe(1)
+    expect(cut({}, 0.1)).toBe(1)
+  })
+
+  it('goes by what a turned pocket draws, which its position is not the middle of', () => {
+    // A right triangle turned 45°, as on the canvas: 35/√2 up from its position and 5/√2 down.
+    const triangle = {
+      ...pocket('s', 'bin'),
+      type: 'polygon',
+      rotation: 45,
+      points: [
+        { x: 0, y: 0 },
+        { x: 30, y: 0 },
+        { x: 0, y: 40 }
+      ]
+    } as unknown as LayoutShape
+    const size = { width: 70 / Math.SQRT2, height: 40 / Math.SQRT2 }
+    const cut = (y: number): number =>
+      binPocketShapes(
+        'bin',
+        layout([{ ...triangle, y }], [pattern('p', 's', [along(1, 0, 2, 5)])]),
+        { ...options, shapeExtent: () => size }
+      ).length
+    // The bin's front edge is at 42: at 60 the top of it still reaches in, at 67 it does not.
+    expect(cut(60)).toBe(2)
+    expect(cut(67)).toBe(0)
+    // Its back edge is at -42: at -50 all of it is past it, though half its height is not.
+    expect(cut(-50)).toBe(0)
   })
 
   it('leaves out patterns of pockets in other bins, and leaves a bin without patterns as is', () => {

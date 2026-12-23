@@ -397,6 +397,20 @@ describe('ProjectValidator', () => {
       )
     })
 
+    it('rejects an edge far larger than any pocket, and keeps one within the limit', () => {
+      const sizes = [10, 1000, 1000.01, 3e7, 1e300]
+      const shapes = sizes.map((size, i) =>
+        rect({ id: `${i}`, metadata: { pocket: { edge: { style: 'chamfer', size } } } })
+      )
+      const { errors } = validateProject(withLayout(shapes, [bin()]))
+      expect(errors.map(({ field, message }) => `${field}: ${message}`)).toEqual(
+        [2, 3, 4].map(
+          (i) =>
+            `layoutSnapshot.shapes[${i}].metadata.pocket.edge.size: size must be at most 1,000 mm`
+        )
+      )
+    })
+
     it('rejects entries that are not objects', () => {
       expect(fields(withLayout([null, 'shape'], [[]]))).toEqual([
         'layoutSnapshot.groups[0]',
