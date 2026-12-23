@@ -163,7 +163,11 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: e2e-results
-          path: e2e/.results
+          # Without the Chromium profiles of the apps the failed tests started: many files, and
+          # none of them say what failed.
+          path: |
+            e2e/.results
+            !e2e/.results/*/app-*/user-data/**
           include-hidden-files: true
           retention-days: 7
 

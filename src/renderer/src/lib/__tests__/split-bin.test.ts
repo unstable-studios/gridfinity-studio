@@ -234,6 +234,11 @@ describe('splitBin', () => {
     expect(pieceNames('Bin 1b (1 of 2)', 2, new Set(['Bin 1c (2 of 2)']))[0]).toBe(
       'Bin 1d (1 of 2)'
     )
+    // Past z there are no letters left: a number instead.
+    const last = pieceNames('Bin 1z (1 of 2)', 2, new Set())
+    expect(last).toEqual(['Bin 1 2 (1 of 2)', 'Bin 1 2 (2 of 2)'])
+    expect(nextBinName(last)).toBe('Bin 2')
+    expect(pieceNames('Bin 1z (1 of 2)', 2, new Set(last))[0]).toBe('Bin 1 3 (1 of 2)')
     // A bin named by hand keeps its letter.
     expect(pieceNames('Drawer 2b (1 of 2)', 2, new Set())[0]).toBe('Drawer 2b (1 of 2)')
   })

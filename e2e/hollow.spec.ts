@@ -312,5 +312,19 @@ test('a hollow bin resized over a loose shape leaves it out, and copies with it'
   expect(saved.layoutSnapshot.groups.map((g) => g.childIds)).toEqual([[], []])
   expect(saved.layoutSnapshot.shapes.map((s) => s.groupId)).toEqual([null, null, null, null])
 
+  // ── Cut with the solid bin, it comes back loose as well ────────────────────
+  await app.menu('Edit', /^Undo/)
+  await app.expectBinCount(1)
+  await app.menu('Edit', /^Select all/)
+  await app.menu('Edit', /^Cut/)
+  await app.expectBinCount(0)
+  await app.expectShapeCount(0)
+  await app.menu('Edit', /^Paste/)
+  await app.expectBinCount(1)
+  await app.expectShapeCount(2)
+  saved = await app.save(file)
+  expect(saved.layoutSnapshot.groups.map((g) => g.childIds)).toEqual([[]])
+  expect(saved.layoutSnapshot.shapes.map((s) => s.groupId)).toEqual([null, null])
+
   expect(app.errors, 'no renderer errors').toEqual([])
 })
