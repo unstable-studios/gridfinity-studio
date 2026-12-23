@@ -6,9 +6,9 @@
  * that don't fit are left where they are.
  */
 import type { ShapeAABB } from '@/layout-engine/containment'
-import type { GroupPlacement, LayoutGroup, LayoutPattern } from '@/layout-engine/types'
+import type { GroupPlacement, LayoutGroup } from '@/layout-engine/types'
 import { isBinGroup } from '@/layout-engine/types'
-import { pack, packSmallest } from './pack'
+import { TakenCells, pack, packSmallest } from './pack'
 import type { PackItem, PackRect, PackResult } from './pack'
 
 /** What the bins are packed into: the smallest rectangle, or a size in mm. */
@@ -44,10 +44,8 @@ export function unitsIn(mm: number, unit: number, tolerance: number): number {
  * Where each bin goes. `unit` is the grid size and `tolerance` the clearance a bin has on
  * each side, in mm. A bin's position is its lower-left corner with y down, so the packing
  * frame (y up) starts at the grid line at or below the lowest left edge. `looseShapes` are
- * the boxes around shapes in no bin: bins are kept clear of them, since a bin packed over
- * one would seem to hold it but not cut it. `uprightIds` are bins never turned, even with
- * `allowRotation`: a bin whose pockets are patterned, as turning it would turn its pockets
- * but not the pattern's axes, so the copies would run off the bin.
+ * the boxes around shapes in no bin and their pattern copies (`looseBoxes`): bins are kept
+ * clear of them, since a bin packed over one would seem to hold it but not cut it.
  */
 export function planAutoArrange(
   groups: readonly LayoutGroup[],
@@ -56,8 +54,7 @@ export function planAutoArrange(
   allowRotation: boolean,
   unit: number,
   tolerance = 0,
-  looseShapes: readonly ShapeAABB[] = [],
-  uprightIds: readonly string[] = []
+  looseShapes: readonly ShapeAABB[] = []
 ): ArrangePlan {
   const bins = groups.filter((group) => binIds.includes(group.id))
   if (bins.length === 0) return { placements: [], left: [] }
@@ -78,18 +75,18 @@ export function planAutoArrange(
       height: Math.ceil(bottom + group.height / unit - NEAR) - y
     }
   }
-  const others = [
-    ...groups.filter((group) => !binIds.includes(group.id)).map(inFrame),
-    ...looseShapes.map((box) =>
+  const others = groups.filter((group) => !binIds.includes(group.id)).map(inFrame)
+  // As cells, not one by one: a pattern can have thousands of copies.
+  const cells = new TakenCells(
+    looseShapes.map((box) =>
       inFrame({ x: box.minX, y: box.maxY, width: box.maxX - box.minX, height: box.maxY - box.minY })
     )
-  ]
+  )
   // Whole cells, as `inFrame` counts them: a joined bin can be off the grid's size.
   const itemOf = (bin: LayoutGroup): PackItem => ({
     id: bin.id,
     width: Math.ceil(bin.width / unit - NEAR),
-    height: Math.ceil(bin.height / unit - NEAR),
-    upright: uprightIds.includes(bin.id)
+    height: Math.ceil(bin.height / unit - NEAR)
   })
   const region =
     into.kind === 'smallest'
@@ -111,7 +108,7 @@ export function planAutoArrange(
     for (;;) {
       const keptOut = packing.filter((bin) => left.has(bin.id)).map(inFrame)
       const items = packing.filter((bin) => !left.has(bin.id)).map(itemOf)
-      const options = { allowRotation, obstacles: [...obstacles, ...keptOut] }
+      const options = { allowRotation, obstacles: [...obstacles, ...keptOut], cells }
       const result = region ? pack(items, { ...options, ...region }) : packSmallest(items, options)
       if (result.unplaced.length === 0) {
         return { placed: result.placed, left: packing.filter((bin) => left.has(bin.id)) }
@@ -152,9 +149,4 @@ export function planAutoArrange(
     })),
     left: bins.filter((bin) => plan.left.includes(bin))
   }
-}
-
-/** The bins that hold a pocket pattern, which auto-arrange never turns (see `planAutoArrange`). */
-export function binsWithPocketPatterns(patterns: readonly LayoutPattern[]): string[] {
-  return [...new Set(patterns.flatMap((pattern) => (pattern.groupId ? [pattern.groupId] : [])))]
 }

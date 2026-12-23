@@ -18,6 +18,7 @@ import type { LayoutEngine } from '@/layout-engine'
 import {
   alignBlockMoves,
   alignMoves,
+  boundsOf,
   distributeAcrossMoves,
   distributeMoves,
   fitsAcross
@@ -134,6 +135,20 @@ function actionKey(action: ArrangeAction): string {
   return action.type === 'align' ? action.mode : action.axis
 }
 
+export const COPIES_DONT_FIT_TEXT =
+  'The copies don’t fit inside the bin’s walls. Make the bin bigger or the pattern smaller.'
+
+/**
+ * Whether centering keeps patterned pockets in their bin. A pocket belongs to the bin its own
+ * center is in, and centering copies that reach past the bin can put that outside it. A
+ * pocket with no copies can always be centered, however big.
+ */
+function canCenter(target: ArrangeTarget, mode: AlignMode): boolean {
+  if (!target.patterned || !target.frame) return true
+  const axis = mode === 'centerX' ? 'horizontal' : 'vertical'
+  return fitsAcross([{ id: '', ...boundsOf(target.boxes) }], axis, target.frame)
+}
+
 /** Every align and distribute command, and whether `target` allows each. */
 export function arrangeCommands(target: ArrangeTarget | null): ArrangeCommand[] {
   return COMMANDS.map((spec) => {
@@ -144,7 +159,10 @@ export function arrangeCommands(target: ArrangeTarget | null): ArrangeCommand[] 
     const command: ArrangeCommand = { ...spec, id, label, offered: false }
     if (!target) return command
     if (spec.action.type === 'align') {
-      return { ...command, offered: target.modes.includes(spec.action.mode) }
+      const offered = target.modes.includes(spec.action.mode)
+      return offered && !canCenter(target, spec.action.mode)
+        ? { ...command, offered, disabledReason: COPIES_DONT_FIT_TEXT }
+        : { ...command, offered }
     }
     if (!target.canDistribute) return command
     if (target.kind === 'binPockets' && target.frame) {
