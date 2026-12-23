@@ -1979,7 +1979,7 @@ export class KonvaEngine implements LayoutEngine {
     const regrouped = {
       ...layout,
       shapes: layout.shapes.map((shape) =>
-        binFor.has(shape.id) ? { id: shape.id, groupId: binFor.get(shape.id)! } : shape
+        binFor.has(shape.id) ? { ...shape, groupId: binFor.get(shape.id)! } : shape
       )
     }
     const after = layoutInstanceCount(regrouped)
