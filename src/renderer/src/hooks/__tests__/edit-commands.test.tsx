@@ -137,6 +137,28 @@ describe('edit commands with patterns', () => {
     patterns: engine.getPatterns().filter((p) => !ids.includes(p.id))
   })
 
+  it('makes no copy of a bin past the size limit, but moves one', async () => {
+    const large = bin('a', 0)
+    Object.assign(large, { width: 150 * 42 })
+    Object.assign(large.metadata!, { widthUnits: 150 })
+    engine.createGroup(large)
+    await start()
+    const ids = (): string[] => engine.getAllGroups().map((group) => group.id)
+
+    await run(['a'], 'duplicate', 'copy', 'paste')
+    await act(async () => commands.pasteAt({ x: 0, y: 5000 }))
+    expect(ids()).toEqual(['a'])
+    expect(steps().slice(1)).toEqual([])
+
+    await run(['a'], 'cut')
+    expect(ids()).toEqual([])
+    await run([], 'paste')
+    expect(ids()).toHaveLength(1)
+    expect(engine.getAllGroups()[0].metadata).toMatchObject({ widthUnits: 150 })
+    await run([], 'paste')
+    expect(ids()).toHaveLength(1)
+  })
+
   it('duplicates a pattern beside itself, as one step', async () => {
     engine.createGroup(bin('a', 0))
     engine.addShape(rect('s', 20, 40))

@@ -269,6 +269,14 @@ export function notifyBinTooLarge(count: number): void {
   })
 }
 
+/** A bin past the size limit, from an older file, was not copied. */
+export function notifyCopyTooLarge(): void {
+  toast.error('Couldn’t copy a bin over the size limit', {
+    description: `Make it ${BIN_AREA_LIMIT_TEXT} or smaller and at most ${BIN_HEIGHT_LIMIT_TEXT} high, then try again.`,
+    id: 'copy-too-large'
+  })
+}
+
 /**
  * A project just opened has bins past the size limit, from before there was one. `names` has
  * the name of each, or "Bin".

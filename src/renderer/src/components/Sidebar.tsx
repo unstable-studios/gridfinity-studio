@@ -37,6 +37,7 @@ import {
 import type { BinMetadata } from '@/layout-engine'
 import { useExport } from '@/hooks/useExport'
 import { DEFAULT_GRIDFINITY_CONFIG, newBinDefaults } from '../../../shared/types/project'
+import { tooLargeToBuild } from '../../../shared/bin-limits'
 
 export default function Sidebar(): React.JSX.Element {
   const { mode } = useAppMode()
@@ -355,7 +356,10 @@ function PreviewSidebar(): React.JSX.Element {
   const checkedIds = new Set(chosen.map((bin) => bin.id))
 
   const totalBins = bins.length
-  const anyError = chosen.some((b) => bakeStatus.get(b.id) === 'error')
+  const tooLarge = chosen.filter((b) => tooLargeToBuild(b.metadata))
+  const anyError = chosen.some(
+    (b) => bakeStatus.get(b.id) === 'error' && !tooLargeToBuild(b.metadata)
+  )
   const gridfinity = useProject((s) => s.project?.gridfinity) ?? DEFAULT_GRIDFINITY_CONFIG
   const printBed = usePrintBed()
   // The plates name the bins that don't fit themselves.
@@ -399,7 +403,10 @@ function PreviewSidebar(): React.JSX.Element {
                 status === 'ready'
                   ? { color: 'text-emerald-700 dark:text-emerald-500', label: '● Ready' }
                   : status === 'error'
-                    ? { color: 'text-red-700 dark:text-red-400', label: '⚠ Failed' }
+                    ? {
+                        color: 'text-red-700 dark:text-red-400',
+                        label: tooLargeToBuild(meta) ? '⚠ Too large' : '⚠ Failed'
+                      }
                     : {
                         color: 'text-amber-700 dark:text-amber-500 animate-pulse',
                         label: '◌ Building…'
@@ -429,6 +436,14 @@ function PreviewSidebar(): React.JSX.Element {
           </div>
         )}
       </SidebarSection>
+
+      {tooLarge.length > 0 && (
+        <p className="text-[10px] text-red-700 dark:text-red-400">
+          {tooLarge.length === 1
+            ? `${storedName(tooLarge[0].metadata) ?? 'Bin'} is too large to build. Split it in Design, or make it smaller.`
+            : `${tooLarge.length} bins are too large to build. Split them in Design, or make them smaller.`}
+        </p>
+      )}
 
       {anyError && (
         <p className="text-[10px] text-red-700 dark:text-red-400">

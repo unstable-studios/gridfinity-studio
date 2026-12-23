@@ -510,7 +510,7 @@ function BinFields({
         suffix="u"
         step={1}
         min={1}
-        max={Math.max(BIN_LIMITS[key], units.value)}
+        max={Math.max(BIN_LIMITS[key], ...bins.map((bin) => bin.metadata[key]))}
         precision={0}
         describedBy={atLimit(key) ? limitNoteId : undefined}
         onChange={(v, how) => editUnits(key, v, how)}

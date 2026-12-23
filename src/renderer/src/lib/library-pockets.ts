@@ -260,12 +260,11 @@ function fullestBlock(
 ): Block | null {
   const width = frame.maxX - frame.minX
   const height = frame.maxY - frame.minY
-  const maxRows = most(height, way.height, way.pitchY)
+  const mostRows = most(height, way.height, way.pitchY)
   for (let columns = most(width, way.width, way.pitchX); columns > 0; columns--) {
+    const maxRows = Math.min(mostRows, Math.floor(PATTERN_LIMITS.instances / columns))
     for (let rows = maxRows; rows > 0; rows--) {
-      const count = columns * rows
-      if (count <= (best ? best.columns * best.rows : 0)) break
-      if (count > PATTERN_LIMITS.instances) continue
+      if (columns * rows <= (best ? best.columns * best.rows : 0)) break
       const block = blockAt(
         way,
         columns,

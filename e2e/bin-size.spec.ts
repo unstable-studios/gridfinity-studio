@@ -53,7 +53,7 @@ test('a bin stops at the size limit, and a file with a larger one opens or is re
 
   // ── Files with larger bins, as they could be made before ────────────────
   const project = JSON.parse(await readFile(file, 'utf8')) as typeof saved
-  const [large] = project.layoutSnapshot.groups
+  const [large, small] = project.layoutSnapshot.groups
   const openWith = async (units: number): Promise<void> => {
     Object.assign(large, { width: units * 42, height: units * 42 })
     Object.assign(large.metadata!, { name: 'Tray', widthUnits: units, depthUnits: units })
@@ -72,9 +72,34 @@ test('a bin stops at the size limit, and a file with a larger one opens or is re
   await type('Width', '3')
   await expect(field('Width')).toHaveAccessibleName('Width, 3u')
 
+  // ── Many large bins in one file ─────────────────────────────────────────
+  // Each is as large as the app makes. Together they have 4 million magnet holes.
+  const many = structuredClone(project)
+  many.layoutSnapshot.groups = Array.from({ length: 100 }, (_, i) => ({
+    ...structuredClone(large),
+    id: `bin-${i}`,
+    x: (i % 10) * 4200,
+    y: Math.floor(i / 10) * 4200,
+    width: 4200,
+    height: 4200,
+    metadata: { ...large.metadata, name: `Drawer ${i}`, widthUnits: 100, depthUnits: 100 }
+  }))
+  many.layoutSnapshot.groups.push({ ...structuredClone(small), x: -420, y: 0 })
+  await writeFile(file, JSON.stringify(many))
+  await app.stubOpenDialog(file)
+  await app.menu('File', /^Open project/)
+  await app.expectBinCount(101)
+
+  // Preview leaves out those too large to build, says so, and still builds the rest.
+  await page.getByRole('radio', { name: 'Preview', exact: true }).click()
+  await expect(page.getByText(/\bReady$/)).toHaveCount(1, { timeout: 30_000 })
+  await expect(page.getByText(/\bToo large$/)).toHaveCount(100)
+  await expect(page.getByText('100 bins are too large to build.')).toBeVisible()
+  await page.getByRole('radio', { name: 'Design', exact: true }).click()
+
   await openWith(1_000_000_000_000)
   await expect(toasts.getByText('Couldn’t open that file')).toBeVisible()
   await expect(toasts.getByText(/widthUnits must be at most 1,000,000/)).toBeVisible()
-  await expect(field('Width'), 'the open project is untouched').toHaveAccessibleName('Width, 3u')
+  await app.expectBinCount(101)
   expect(app.errors).toEqual([])
 })

@@ -24,6 +24,7 @@ import { menuTarget, placeBeside } from '@/lib/menu-target'
 import { addBin } from '@/lib/new-bin'
 import { planWrapSelection, wrapSelection } from '@/lib/wrap-in-bins'
 import { notifyBinTooLarge, notifyShapesMovedForBins } from '@/lib/project-notices'
+import { overBinLimits } from '../../../shared/bin-limits'
 import { updateBin } from '@/lib/bin-update'
 import { depthChoices, moveIntoBin, sizeSteps, takeOutOfBins } from '@/lib/menu-actions'
 import { withPocketDepth } from '@/lib/pocket-depth'
@@ -131,7 +132,8 @@ function MenuItems({
   const binHere =
     target.kind === 'none' && canvasPoint ? binFromDrag(canvasPoint, canvasPoint, cell) : null
   // Beside a bin: an empty one the same size and height.
-  const beside = target.kind === 'bin' ? placeBeside(target.bin, groups) : null
+  const overLimit = target.kind === 'bin' && overBinLimits(target.bin.metadata)
+  const beside = target.kind === 'bin' && !overLimit ? placeBeside(target.bin, groups) : null
 
   // Pockets: the selected shapes that are in a bin, each with its bin and how deep that
   // bin lets a pocket go. A divider is not a pocket, and is never taken out of its bin.
@@ -258,7 +260,10 @@ function MenuItems({
               addBin(engine, beside, cell, { heightUnits, hasLip }, { adoptShapes: true })
             }}
           >
-            Add bin beside
+            <ReasonedItemLabel
+              label="Add bin beside"
+              reason={overLimit ? 'This bin is over the size limit' : null}
+            />
           </ContextMenuItem>
           {canHoldPockets(target.bin) && (
             <ContextMenuItem onSelect={() => afterClose(openPocketLibrary)}>

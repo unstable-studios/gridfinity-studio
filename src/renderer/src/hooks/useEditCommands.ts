@@ -13,7 +13,11 @@ import { canHoldPockets, isHollowBin } from '@/layout-engine/bin-contents'
 import { isDivider } from '@/layout-engine/types'
 import type { LayoutGroup, LayoutShape } from '@/layout-engine/types'
 import { storedName } from '@/lib/item-name'
-import { notifyDividersRefused, notifyPocketsRefused } from '@/lib/project-notices'
+import {
+  notifyCopyTooLarge,
+  notifyDividersRefused,
+  notifyPocketsRefused
+} from '@/lib/project-notices'
 import {
   copySelection,
   planPaste,
@@ -27,6 +31,7 @@ import type { KeyPress } from '@/lib/canvas-keys'
 import { UNLOCK_OUTER_TEXT, patternTarget, unlockProblem } from '@/lib/pattern-settings'
 import { engineExpandOptions, refusesNewPockets } from '@/lib/pattern-edits'
 import { outermostFinder } from '@/lib/pattern-tree'
+import { overBinLimits } from '../../../shared/bin-limits'
 import { expandPattern, indexPatterns } from '../../../shared/patterns'
 import { useAppMode } from './useAppMode'
 import { useProject } from './useProject'
@@ -121,6 +126,16 @@ export const usePatternDialog = create<{ sourceId: string | null }>(() => ({ sou
 export const useRenaming = create<{ id: string | null }>(() => ({ id: null }))
 
 /**
+ * Whether a paste would make another bin past the size limit, which is refused with a notice.
+ * `again`: what was pasted is still there. The first paste after a cut only puts it back.
+ */
+function refusesLargeCopies(content: ClipboardContent, again: boolean): boolean {
+  if (!again || !content.groups.some((group) => overBinLimits(group.metadata))) return false
+  notifyCopyTooLarge()
+  return true
+}
+
+/**
  * Cut, copy, paste and the other edit commands for bins and shapes. They work in Design
  * only. Use `useEditShortcuts` in the one place that should also listen for the keys.
  */
@@ -210,7 +225,7 @@ export function useEditCommands(): EditCommands {
 
   const pasteContent = useCallback(
     (content: ClipboardContent, offset: number): void => {
-      if (!engine) return
+      if (!engine || refusesLargeCopies(content, offset > 0)) return
       applyPaste(
         planPaste(content, engine.getAllGroups(), baseUnit, offset, () => crypto.randomUUID())
       )
@@ -238,8 +253,9 @@ export function useEditCommands(): EditCommands {
 
   const pasteAt = useCallback(
     (point: { x: number; y: number }) => {
+      const { content, nextOffset } = useClipboard.getState()
       const plan = planAt(point)
-      if (!plan) return
+      if (!content || !plan || refusesLargeCopies(content, nextOffset > 0)) return
       applyPaste(plan)
       // After a cut, this put back the things themselves. Any later paste is a copy.
       useClipboard.setState((s) => ({ nextOffset: Math.max(1, s.nextOffset) }))

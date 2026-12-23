@@ -154,9 +154,12 @@ export function binsOverlap(a: BinBox, b: BinBox): boolean {
   )
 }
 
+/** How far out the nearest free place is looked for, in grid units: 21 m at 42 mm. */
+const MAX_RINGS = 500
+
 /**
  * The nearest whole number of grid units to move `box` by so it lands on none of `taken`.
- * One place past all of them is always free, so this always finds one.
+ * One place past all of them is always free, and is used when none is within `MAX_RINGS`.
  */
 function nearestFree(box: BinBox, taken: BinBox[], unit: number): { dx: number; dy: number } {
   const free = (dx: number, dy: number): boolean =>
@@ -182,7 +185,11 @@ function nearestFree(box: BinBox, taken: BinBox[], unit: number): { dx: number; 
   // the way new bins are added.
   const compare = (a: [number, number], b: [number, number]): number =>
     distance(a) - distance(b) || b[0] - a[0] || b[1] - a[1]
-  for (let ring = 1; ring <= reach && (!best || ring * ring <= distance(best)); ring++) {
+  for (
+    let ring = 1;
+    ring <= Math.min(reach, MAX_RINGS) && (!best || ring * ring <= distance(best));
+    ring++
+  ) {
     for (let i = -ring; i <= ring; i++) {
       for (let j = -ring; j <= ring; j++) {
         if (Math.max(Math.abs(i), Math.abs(j)) !== ring) continue
@@ -244,18 +251,22 @@ export function planWrap(
   // In the order the shapes were given. New bins no longer overlap each other, so a bin fits
   // where it is unless an existing bin is in the way. Those that fit are placed first, so a
   // bin that has to move cannot take the place of one that did not.
-  clusters = clusters
-    .filter((members) => {
-      const { width, height } = binAround(items, members, options)
-      return (
-        Math.round(width / unit) <= BIN_LIMITS.widthUnits &&
-        Math.round(height / unit) <= BIN_LIMITS.depthUnits
-      )
-    })
-    .sort((a, b) => a[0] - b[0])
+  const small = (members: number[]): boolean => {
+    const { width, height } = binAround(items, members, options)
+    return (
+      Math.round(width / unit) <= BIN_LIMITS.widthUnits &&
+      Math.round(height / unit) <= BIN_LIMITS.depthUnits
+    )
+  }
+  // The shapes left out stay loose, so a bin that has to move keeps off them too.
+  const loose = [
+    ...others,
+    ...clusters.filter((members) => !small(members)).flatMap((m) => m.map((i) => items[i].bounds))
+  ]
+  clusters = clusters.filter(small).sort((a, b) => a[0] - b[0])
   const boxes = clusters.map((members) => binAround(items, members, options))
   const fits = boxes.map((box) => existing.every((other) => !binsOverlap(box, other)))
-  const taken: BinBox[] = [...existing, ...boxes.filter((_, i) => fits[i]), ...others.map(asBinBox)]
+  const taken: BinBox[] = [...existing, ...boxes.filter((_, i) => fits[i]), ...loose.map(asBinBox)]
   return clusters.map((members, i) => {
     const box = boxes[i]
     const { dx, dy } = fits[i] ? { dx: 0, dy: 0 } : nearestFree(box, taken, unit)

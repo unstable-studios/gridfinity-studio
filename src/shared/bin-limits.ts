@@ -36,6 +36,27 @@ export function limitBinUnits(key: BinSizeKey, units: number, now = 0): number {
   return Math.min(units, Math.max(BIN_LIMITS[key], now))
 }
 
+/**
+ * The largest bin that is built, in grid cells: 40 × 40 units. Each cell has a foot of its own,
+ * so the time and the memory a build takes go up with the cells. With magnet and screw holes,
+ * 40 × 40 builds in about a minute and 50 × 50 runs out of memory, and then every bin after it
+ * fails too. A larger bin can be drawn and split.
+ */
+export const BUILD_CELL_LIMIT = 1600
+
+/**
+ * How many grid cells a bin takes. A side in a file need not be a whole number: a part of a
+ * unit counts as one, as it does wherever a bin is gone through cell by cell.
+ */
+export function binCells(size: { widthUnits: number; depthUnits: number }): number {
+  return Math.max(0, Math.ceil(size.widthUnits)) * Math.max(0, Math.ceil(size.depthUnits))
+}
+
+/** Whether a bin is too large for Preview and export. */
+export function tooLargeToBuild(size: { widthUnits: number; depthUnits: number }): boolean {
+  return binCells(size) > BUILD_CELL_LIMIT
+}
+
 /** Whether any of the sizes in a bin's `metadata` is past the limit. */
 export function overBinLimits(metadata: Record<string, unknown> | undefined): boolean {
   return (Object.keys(BIN_LIMITS) as BinSizeKey[]).some((key) => {

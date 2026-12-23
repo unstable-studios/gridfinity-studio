@@ -16,6 +16,7 @@
  *   export.
  * - An edit drops every 'ready' status at once, in Design too, and a bake running at the
  *   time ends not ready, so Export waits for a bake of the layout as it is.
+ * - A bin with too many grid cells is not built, and is an error from the start.
  * - Cleans up results when bins are deleted, and ignores a bake that was
  *   still running for a deleted bin.
  * - `enabled` gates new bakes — caller passes `mode === 'review'` so we don't
@@ -31,6 +32,7 @@ import { buildBinParams } from '@/lib/bin-params'
 import { binPocketShapes } from '@/lib/pattern-pockets'
 import { engineExpandOptions } from '@/lib/pattern-edits'
 import { useProject } from './useProject'
+import { tooLargeToBuild } from '../../../shared/bin-limits'
 import { DEFAULT_GRIDFINITY_CONFIG } from '../../../shared/types/project'
 
 const DEBOUNCE_MS = 200
@@ -57,6 +59,12 @@ export function useBinBaker(enabled: boolean): void {
       bake: (binId) => {
         const bin = engine.getGroup(binId)
         if (!bin || !isBinGroup(bin)) return null
+        if (tooLargeToBuild(bin.metadata)) {
+          const { setBakeResult, setBakeStatus } = useProject.getState()
+          setBakeResult(binId, null)
+          setBakeStatus(binId, 'error')
+          return null
+        }
         // Every copy of a pocket pattern is cut as a pocket of its own (spec 015), from the
         // layout as it is saved: a preview in the Pattern dialog is not cut.
         const childShapes = binPocketShapes(binId, engine.toSnapshot(), engineExpandOptions(engine))
