@@ -212,19 +212,25 @@ const VARIANTS = ['', ...'bcdefghijklmnopqrstuvwxyz']
  * A bin that is itself a piece is named afresh, not "Bin 1 (1 of 2) (1 of 2)". When a name is
  * already taken by another bin, as when one piece of a split is split again, the pieces are
  * "Bin 1b (1 of 2)" (or "Screws 2 (1 of 2)" for a name that does not end in a number) and so
- * on instead. Every name stays within the limit.
+ * on instead. A piece of "Bin 1b (1 of 2)" is "Bin 1c (1 of 2)" and so on. Every name stays
+ * within the limit.
  */
 export function pieceNames(name: string, total: number, taken: ReadonlySet<string>): string[] {
-  // A piece's own letter goes too, so a piece of "Bin 1b (1 of 2)" is "Bin 1c (1 of 2)". The
-  // letter is only taken for one of ours while pieces of the name without it are still about:
+  // A piece's own letter goes too, so a piece of "Bin 1b (1 of 2)" is "Bin 1c (1 of 2)", never
+  // "Bin 1bb". The app's own names ("Bin 1b") always lose it and take the next free letter after
+  // it. Any other name loses it only while pieces of the name without it are still about:
   // "Drawer 2b" may be what the bin was called.
   const unsplit = name.replace(PIECE_SUFFIX, '')
-  const lettered = PIECE_SUFFIX.test(name) ? unsplit.match(/^(.*\d)[b-z]$/) : null
+  const lettered = PIECE_SUFFIX.test(name) ? unsplit.match(/^(.*\d)([b-z])$/) : null
+  const ours = lettered !== null && /^Bin \d+$/.test(lettered[1])
   const stripped =
     lettered &&
-    [...taken].some((n) => PIECE_SUFFIX.test(n) && n.replace(PIECE_SUFFIX, '') === lettered[1])
+    (ours ||
+      [...taken].some((n) => PIECE_SUFFIX.test(n) && n.replace(PIECE_SUFFIX, '') === lettered[1]))
       ? lettered[1]
       : unsplit
+  // After the letter it had, for one of ours: the next set of pieces is "Bin 1c", not "Bin 1".
+  const after = ours && lettered ? VARIANTS.indexOf(lettered[2]) + 1 : 0
   const named = (variant: string): string[] => {
     const longest = ` (${total} of ${total})`.length + variant.length
     const base = Array.from(stripped)
@@ -234,7 +240,7 @@ export function pieceNames(name: string, total: number, taken: ReadonlySet<strin
     return Array.from({ length: total }, (_, i) => `${base}${variant} (${i + 1} of ${total})`)
   }
   // Letters only after a number: "Bin 1b", but "Screws 2", not "Screwsb".
-  for (const variant of /\d$/.test(stripped) ? VARIANTS : ['']) {
+  for (const variant of /\d$/.test(stripped) ? VARIANTS.slice(after) : ['']) {
     const names = named(variant)
     if (names.every((n) => !taken.has(n))) return names
   }
