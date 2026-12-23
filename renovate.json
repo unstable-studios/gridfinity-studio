@@ -23,6 +23,87 @@
         "lockFileMaintenance"
       ],
       "minimumReleaseAge": null
+    },
+    {
+      "description": "Majors get a PR per project instead of the org preset's one for all, so that one that isn't ready doesn't hold up the rest.",
+      "matchManagers": [
+        "npm"
+      ],
+      "matchUpdateTypes": [
+        "major"
+      ],
+      "groupName": null
+    },
+    {
+      "description": "Packages from one repo, such as react and react-dom, still share a major PR: they only work at the same version. @types packages all come from one repo but have nothing to do with each other.",
+      "matchManagers": [
+        "npm"
+      ],
+      "matchPackageNames": [
+        "!@types/*",
+        "!node"
+      ],
+      "matchUpdateTypes": [
+        "major"
+      ],
+      "groupName": "{{{replace '^https://github.com/' '' sourceUrl}}}"
+    },
+    {
+      "description": "Manifold 4 changes the geometry of some pocket edges and needs a port of the CSG code (branch chore/manifold-4); it waits for dashboard approval: https://github.com/elalish/manifold/releases/tag/v4.0.0",
+      "matchPackageNames": [
+        "manifold-3d"
+      ],
+      "matchUpdateTypes": [
+        "major"
+      ],
+      "matchNewValue": "/^\\^?4\\b/",
+      "dependencyDashboardApproval": true
+    },
+    {
+      "description": "typescript-eslint doesn't support TypeScript 7 yet; it waits for dashboard approval: https://github.com/typescript-eslint/typescript-eslint/issues/10940",
+      "matchPackageNames": [
+        "typescript"
+      ],
+      "matchUpdateTypes": [
+        "major"
+      ],
+      "matchNewValue": "/^\\^?7\\b/",
+      "dependencyDashboardApproval": true
+    },
+    {
+      "description": "eslint-plugin-react crashes on ESLint 10; it waits for dashboard approval: https://github.com/jsx-eslint/eslint-plugin-react/issues/3977",
+      "matchPackageNames": [
+        "eslint",
+        "@eslint/js"
+      ],
+      "matchUpdateTypes": [
+        "major"
+      ],
+      "matchNewValue": "/^\\^?10\\b/",
+      "dependencyDashboardApproval": true
+    },
+    {
+      "description": "The released @commitlint/cz-commitlint accepts only commitizen 4; it waits for dashboard approval until a release has https://github.com/conventional-changelog/commitlint/pull/5208",
+      "matchPackageNames": [
+        "commitizen"
+      ],
+      "matchUpdateTypes": [
+        "major"
+      ],
+      "matchNewValue": "/^\\^?6\\b/",
+      "dependencyDashboardApproval": true
+    },
+    {
+      "description": "Node follows the one in Electron, which is 24 in Electron 45; 26 waits for dashboard approval: https://github.com/electron/electron/releases/tag/v45.8.0",
+      "matchPackageNames": [
+        "node",
+        "@types/node"
+      ],
+      "matchUpdateTypes": [
+        "major"
+      ],
+      "matchNewValue": "/^\\^?26\\b/",
+      "dependencyDashboardApproval": true
     }
   ],
   "lockFileMaintenance": {
