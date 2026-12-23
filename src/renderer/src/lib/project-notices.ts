@@ -499,6 +499,19 @@ export function notifyPatternsUnlocked(
 }
 
 /**
+ * Splitting a bin set the depth of pockets that were on Auto, as their parts would have come out
+ * at different depths. `names` are the pockets' stored names, undefined for one with none.
+ */
+export function notifyAutoDepthsKept(names: ReadonlyArray<string | undefined>): void {
+  const one = names.length === 1
+  const who = one ? `${names[0] ?? 'A pocket'} is` : `${names.length} pockets are`
+  toast.info(`${who} no longer on Auto depth`, {
+    description: `${one ? 'Its' : 'Their'} parts keep the depth they had, so they line up, and no longer follow the bin’s height. To set them back, select them and turn on Auto next to Depth.`,
+    id: 'auto-depths-kept'
+  })
+}
+
+/**
  * Dividers were kept out of where they were put: a divider goes in a hollow bin. `moved` as
  * for `notifyPocketsRefused`; `anyHollow` whether the layout has a hollow bin to put one in.
  */

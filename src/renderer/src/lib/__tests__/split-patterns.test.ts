@@ -34,6 +34,7 @@ import { describeChange } from '../describe-change'
 import { engineExpandOptions } from '../pattern-edits'
 import { binPocketShapes } from '../pattern-pockets'
 import {
+  notifyAutoDepthsKept,
   notifyDividersRemoved,
   notifyPatternsUnlocked,
   notifyPocketLimit
@@ -44,6 +45,7 @@ import { solidFrom } from './edge-reference'
 import type { Module3D } from './edge-reference'
 
 vi.mock('../project-notices', () => ({
+  notifyAutoDepthsKept: vi.fn(),
   notifyDividersRemoved: vi.fn(),
   notifyPatternsUnlocked: vi.fn(),
   notifyPocketLimit: vi.fn()
@@ -650,6 +652,7 @@ describe('splitting a bin with screw holes', () => {
       { clearance: 0.25, depth: 14 }
     ])
     for (const id of pieces) expect(missingOverHoles(id, 1)).toBeLessThan(0.001)
+    expect(notifyAutoDepthsKept).toHaveBeenCalledExactlyOnceWith(['Socket'])
   })
 
   it('leaves the parts on Auto when each is cut as deep as the whole', () => {
@@ -657,6 +660,21 @@ describe('splitting a bin with screw holes', () => {
     addSocket(0, 0, onAuto())
     expect(Math.max(...offBy({ x: [1], y: [] }).off)).toBeLessThan(0.05)
     expect(pocketsLeft()).toEqual([{ clearance: 0.25 }, { clearance: 0.25 }])
+    expect(notifyAutoDepthsKept).not.toHaveBeenCalled()
+  })
+
+  it('counts each pocket that leaves Auto once, however many parts it is cut into', () => {
+    addBin(2, 2)
+    addSocket(4, 13, { width: 14, ...onAuto() })
+    // In all four pieces, and over a hole in one.
+    addSocket(4, 4, { id: 'cross', width: 14, height: 14, metadata: { pocket: { clearance: 0 } } })
+    // In one piece, over a hole, so it stays on Auto.
+    addSocket(34, 34, { id: 'one', ...onAuto() })
+    split({ x: [1], y: [1] }, holes)
+    expect(notifyAutoDepthsKept).toHaveBeenCalledExactlyOnceWith(['Socket', undefined])
+    const depths = (pocketsLeft() as Array<{ depth?: number }>).map(({ depth }) => depth)
+    expect(depths.filter((depth) => depth === 14)).toHaveLength(6)
+    expect(depths.filter((depth) => depth === undefined)).toHaveLength(1)
   })
 
   it('keeps the size set for an edge far too large, which every piece cuts alike', () => {
@@ -668,6 +686,7 @@ describe('splitting a bin with screw holes', () => {
       { clearance: 0.25, depth: 9, edge },
       { clearance: 0.25, depth: 9, edge }
     ])
+    expect(notifyAutoDepthsKept).not.toHaveBeenCalled()
   })
 
   it('keeps an edge as small in every piece as a hole beside the pocket made it', () => {

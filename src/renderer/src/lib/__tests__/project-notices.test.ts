@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { toast } from '@unstable-studios/ui'
 import {
+  notifyAutoDepthsKept,
   notifyDividersRemoved,
   notifyPatternsUnlocked,
   notifyBinTooLarge,
@@ -129,6 +130,20 @@ describe('notifyPatternsUnlocked', () => {
     )
     notifyPatternsUnlocked([{ name: 'Row' }], false)
     expect(description()).toContain('separate pockets and smaller patterns')
+  })
+})
+
+describe('notifyAutoDepthsKept', () => {
+  const parts =
+    'keep the depth they had, so they line up, and no longer follow the bin’s height. To set them back, select them and turn on Auto next to Depth.'
+
+  it.each<[Array<string | undefined>, string, string]>([
+    [['Socket'], 'Socket is no longer on Auto depth', `Its parts ${parts}`],
+    [[undefined], 'A pocket is no longer on Auto depth', `Its parts ${parts}`],
+    [['Socket', 'Bit'], '2 pockets are no longer on Auto depth', `Their parts ${parts}`]
+  ])('says how many of %j', (names, title, description) => {
+    notifyAutoDepthsKept(names)
+    expect(toast.info).toHaveBeenLastCalledWith(title, { description, id: 'auto-depths-kept' })
   })
 })
 
