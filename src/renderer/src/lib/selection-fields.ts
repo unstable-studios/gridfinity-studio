@@ -21,7 +21,7 @@ export const SHAPES_ONLY_NOTE = 'Only shapes have these. Select only shapes to c
 export const DEPTH_NOTE =
   'Only pockets in a bin have a depth. Select only those, or move the others into a bin.'
 export const SIZE_NOTE =
-  'Polygons and paths have no size fields. Select only rectangles and ellipses to change the size.'
+  'Some of these have no size to set. Select only the others to change theirs.'
 export const CORNER_RADIUS_NOTE =
   'Only rectangles have a corner radius. Select only rectangles to change it.'
 

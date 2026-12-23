@@ -40,6 +40,7 @@ import type { UpdateState } from '../../../shared/types/updates'
 import { updateMenuItems, type UpdateAction } from '@/lib/update-menu'
 import { cn } from '@/lib/utils'
 import { useExport, useExportChoiceReset } from '@/hooks/useExport'
+import { useImportSvg } from '@/hooks/useImportSvg'
 import ExportMenu from './ExportMenu'
 import HelpDialog from './HelpDialog'
 import { AutoArrangeDialog } from './AutoArrangeDialog'
@@ -216,6 +217,7 @@ function AppMenubar({
   }, [loadRecentProjects])
 
   const { canExport, exportAs } = useExport()
+  const { canImport, importFile } = useImportSvg()
   useExportChoiceReset()
 
   // File keyboard shortcuts (undo/redo handled by useEngineUndoRedo)
@@ -285,7 +287,9 @@ function AppMenubar({
               <MenubarShortcut>{MOD_KEY}+Shift+S</MenubarShortcut>
             </MenubarItem>
             <MenubarSeparator />
-            <MenubarItem disabled>Import…</MenubarItem>
+            <MenubarItem disabled={!canImport} onSelect={() => void importFile()}>
+              Import SVG…
+            </MenubarItem>
             <MenubarSub>
               <MenubarSubTrigger disabled={!canExport}>Export</MenubarSubTrigger>
               <MenubarSubContent>
