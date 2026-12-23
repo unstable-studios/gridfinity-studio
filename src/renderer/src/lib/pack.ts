@@ -144,6 +144,11 @@ function firstFit(
 ): PackRect | null {
   for (const y of ys) {
     if (y + size.height > region.height + NEAR) break
+    // What this row can touch. A place left of the far side of a rectangle it overlaps is no
+    // better, so the search goes on from there.
+    const beside = taken.filter(
+      (other) => y + size.height + gap > other.y + NEAR && other.y + other.height + gap > y + NEAR
+    )
     let from = 0
     for (const x of xs) {
       if (x + size.width > region.width + NEAR) break
@@ -154,7 +159,9 @@ function firstFit(
         from = until
         continue
       }
-      if (taken.every((other) => apart(rect, other, gap))) return rect
+      const blocking = beside.find((other) => !apart(rect, other, gap))
+      if (!blocking) return rect
+      from = blocking.x + blocking.width + gap
     }
   }
   return null
@@ -182,8 +189,15 @@ export function pack(items: readonly PackItem[], options: PackOptions): PackResu
   const taken: PackRect[] = [...obstacles]
   const placed: Packed[] = []
   const left = new Set<string>()
+  // Sizes that had no room. Places are only ever taken, so they have none later either.
+  const noRoom = new Set<string>()
 
   for (const item of packingOrder(items, allowRotation)) {
+    const sizeKey = `${item.width}x${item.height}`
+    if (noRoom.has(sizeKey)) {
+      left.add(item.id)
+      continue
+    }
     // Every place an item can rest against: the region's edges, or another item's far side.
     // Lowest first, then leftmost, so the first place that fits is the best for its size.
     const xs = candidates([...(cells?.rights ?? []), ...taken.map((r) => r.x + r.width + gap)])
@@ -206,6 +220,7 @@ export function pack(items: readonly PackItem[], options: PackOptions): PackResu
     }
     if (!best) {
       left.add(item.id)
+      noRoom.add(sizeKey)
       continue
     }
     taken.push(best)

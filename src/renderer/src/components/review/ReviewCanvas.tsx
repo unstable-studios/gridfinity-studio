@@ -10,6 +10,8 @@ import { useLayoutEngine, useLayoutEngineContext, useEngineState } from '@/layou
 import { useExport, useExportMenuOpen } from '@/hooks/useExport'
 import { boundsKey, frameBounds } from '@/lib/camera-framing'
 import type { Bounds3 } from '@/lib/camera-framing'
+import { partInScene, plateCorners } from '@/lib/print-plates'
+import type { PlatePlan } from '@/lib/print-plates'
 import { LEFT_OUT_OPACITY, glowIntensity, isClick, leftOutColor } from '@/lib/preview-pick'
 import type { OrbitControls as OrbitControlsImpl } from 'three-stdlib'
 
@@ -27,9 +29,26 @@ interface BinPlacement {
   mesh: BakedMeshData
   /** Bin centroid in the scene (x, 0, z). */
   position: [number, number, number]
+  rotation: [number, number, number]
+  /** How far it reaches along the scene's x and z. */
   width: number
   depth: number
 }
+
+/** A print bed in the scene, by its front-left corner. */
+interface Bed {
+  x: number
+  z: number
+  width: number
+  depth: number
+}
+
+/** Stands a mesh, which is built z-up, on the floor. */
+const UPRIGHT: [number, number, number] = [-Math.PI / 2, 0, 0]
+
+const BED_THICKNESS = 3
+/** How tall a plate's label is, as a share of the bed's longer side. */
+const PLATE_LABEL_SHARE = 0.08
 
 interface SavedCamera {
   /** Layout the camera was saved for; see `boundsKey`. */
@@ -39,8 +58,9 @@ interface SavedCamera {
 }
 
 const MAX_CAMERA_DISTANCE = 2000
-// Beyond the furthest orbit plus the floor, so zooming out never clips.
-const CAMERA_FAR = 10000
+// Beyond the furthest orbit plus the floor, so zooming out never clips, even with a plate for
+// each of hundreds of bins. It costs no depth precision: that comes from `near`.
+const CAMERA_FAR = 100000
 const FLOOR_SIZE = 4000
 const FOG_NEAR = 500
 
@@ -72,9 +92,9 @@ function meshHeight(positions: Float32Array): number {
   return height
 }
 
-/** Bounding box of every placed bin, in scene coordinates. */
-function sceneBounds(placements: BinPlacement[]): Bounds3 | null {
-  if (placements.length === 0) return null
+/** Bounding box of every placed bin and every bed, in scene coordinates. */
+function sceneBounds(placements: BinPlacement[], beds: Bed[]): Bounds3 | null {
+  if (placements.length === 0 && beds.length === 0) return null
   const min: [number, number, number] = [Infinity, 0, Infinity]
   const max: [number, number, number] = [-Infinity, 0, -Infinity]
   for (const { mesh, position, width, depth } of placements) {
@@ -83,6 +103,13 @@ function sceneBounds(placements: BinPlacement[]): Bounds3 | null {
     min[2] = Math.min(min[2], position[2] - depth / 2)
     max[2] = Math.max(max[2], position[2] + depth / 2)
     max[1] = Math.max(max[1], meshHeight(mesh.positions))
+  }
+  for (const { x, z, width, depth } of beds) {
+    min[0] = Math.min(min[0], x)
+    max[0] = Math.max(max[0], x + width)
+    min[2] = Math.min(min[2], z - depth)
+    // With its label, in front of it.
+    max[2] = Math.max(max[2], z + Math.max(width, depth) * PLATE_LABEL_SHARE * 1.25)
   }
   return { min, max }
 }
@@ -108,6 +135,8 @@ interface SceneProps extends ExportChoice {
   debugColors: boolean
   wireframe: boolean
   colors: CanvasThemeColors
+  /** The plates to show in place of the layout, or null to show the layout. */
+  plates: PlatePlan | null
 }
 
 function ReviewScene({
@@ -116,7 +145,8 @@ function ReviewScene({
   wireframe,
   colors,
   leftOut,
-  onPick
+  onPick,
+  plates
 }: SceneProps): React.JSX.Element {
   const controlsRef = useRef<OrbitControlsImpl>(null)
   const engine = useLayoutEngine()
@@ -126,12 +156,31 @@ function ReviewScene({
   const size = useThree((state) => state.size)
   const gl = useThree((state) => state.gl)
 
+  const beds = useMemo(
+    (): Bed[] =>
+      plates
+        ? plateCorners(plates.plates.length, plates.bed).map((c) => ({ ...c, ...plates.bed }))
+        : [],
+    [plates]
+  )
+
   // Each bin's mesh is centered on its own origin; place it at the bin's
   // layout position so the 3D scene mirrors the 2D layout. Group positions
   // are re-read from the engine (gated on `tick`) so a bin moved in Design
   // shows in its new place on the next switch to Preview.
   const placements = useMemo(() => {
     const out: BinPlacement[] = []
+    if (plates) {
+      plates.plates.forEach((parts, i) => {
+        for (const part of parts) {
+          const mesh = bakeResults.get(part.id)?.mesh
+          // Only its height matters to the bounds: a part is inside its bed.
+          if (mesh)
+            out.push({ id: part.id, mesh, ...partInScene(part, beds[i]), width: 0, depth: 0 })
+        }
+      })
+      return out
+    }
     for (const [binId, result] of bakeResults) {
       const group = engine?.getGroup(binId)
       if (!group) continue
@@ -142,15 +191,16 @@ function ReviewScene({
         id: binId,
         mesh: result.mesh,
         position: [group.x + group.width / 2, 0, group.y - group.height / 2],
+        rotation: UPRIGHT,
         width: group.width,
         depth: group.height
       })
     }
     return out
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [bakeResults, engine, tick])
+  }, [bakeResults, engine, tick, plates, beds])
 
-  const bounds = useMemo(() => sceneBounds(placements), [placements])
+  const bounds = useMemo(() => sceneBounds(placements, beds), [placements, beds])
   const layoutKey = bounds ? boundsKey(bounds) : null
   // The layout the camera was last framed or restored for.
   const framedKeyRef = useRef<string | null>(null)
@@ -223,7 +273,10 @@ function ReviewScene({
 
   // Fog fades the floor into the background. Keep it well behind the model
   // so a large layout, framed from further away, is not fogged itself.
-  const fogNear = bounds ? Math.max(FOG_NEAR, frameBounds(bounds, 50, 1).distance * 2) : FOG_NEAR
+  const reach = bounds ? frameBounds(bounds, 50, 1).distance * 2 : 0
+  const fogNear = Math.max(FOG_NEAR, reach)
+
+  const floorSize = Math.max(FLOOR_SIZE, reach * 4)
 
   const floorCenter = bounds
     ? ([(bounds.min[0] + bounds.max[0]) / 2, (bounds.min[2] + bounds.max[2]) / 2] as const)
@@ -251,7 +304,8 @@ function ReviewScene({
         makeDefault
         onEnd={saveCamera}
         minDistance={5}
-        maxDistance={MAX_CAMERA_DISTANCE}
+        // Many plates reach further than any layout: far enough back to see them all.
+        maxDistance={Math.max(MAX_CAMERA_DISTANCE, reach)}
         maxPolarAngle={Math.PI * 0.85}
       />
 
@@ -269,15 +323,73 @@ function ReviewScene({
         <EmptyState color={colors.emptyState} />
       )}
 
+      {beds.map(({ x, z, width, depth }, i) => (
+        <group key={i} position={[x + width / 2, 0, z - depth / 2]}>
+          <mesh position={[0, -BED_THICKNESS / 2, 0]} receiveShadow>
+            <boxGeometry args={[width, BED_THICKNESS, depth]} />
+            <meshStandardMaterial color={colors.emptyState} roughness={1} />
+          </mesh>
+          <PlateLabel
+            text={`Plate ${i + 1}`}
+            height={Math.max(width, depth) * PLATE_LABEL_SHARE}
+            front={depth / 2}
+          />
+        </group>
+      ))}
+
       <mesh
-        rotation={[-Math.PI / 2, 0, 0]}
-        position={[floorCenter[0], -0.1, floorCenter[1]]}
+        rotation={UPRIGHT}
+        position={[floorCenter[0], beds.length > 0 ? -BED_THICKNESS : -0.1, floorCenter[1]]}
         receiveShadow
       >
-        <planeGeometry args={[FLOOR_SIZE, FLOOR_SIZE]} />
+        <planeGeometry args={[floorSize, floorSize]} />
         <meshStandardMaterial color={colors.reviewFloor} roughness={1} />
       </mesh>
     </>
+  )
+}
+
+/**
+ * A plate's name, lying in front of its bed. Drawn as a picture: text over the 3D view would
+ * cover the bins. The sidebar lists the plates for a screen reader.
+ */
+function PlateLabel({
+  text,
+  height,
+  front
+}: {
+  text: string
+  height: number
+  /** Where the bed's front edge is, along z from its middle. */
+  front: number
+}): React.JSX.Element {
+  const { texture, aspect } = useMemo(() => {
+    const canvas = document.createElement('canvas')
+    canvas.height = 64
+    const font = '500 44px system-ui, sans-serif'
+    const measuring = canvas.getContext('2d')!
+    measuring.font = font
+    canvas.width = Math.ceil(measuring.measureText(text).width) + 8
+    // Setting the width cleared the canvas and what was set on it.
+    const context = canvas.getContext('2d')!
+    context.font = font
+    context.textAlign = 'center'
+    context.textBaseline = 'middle'
+    // Mid gray, to read on the light floor and the dark one.
+    context.fillStyle = '#808692'
+    context.fillText(text, canvas.width / 2, canvas.height / 2)
+    const drawn = new THREE.CanvasTexture(canvas)
+    drawn.colorSpace = THREE.SRGBColorSpace
+    drawn.anisotropy = 8
+    return { texture: drawn, aspect: canvas.width / canvas.height }
+  }, [text])
+  useEffect(() => () => texture.dispose(), [texture])
+
+  return (
+    <mesh rotation={UPRIGHT} position={[0, 0, front + height * 0.75]} raycast={() => null}>
+      <planeGeometry args={[height * aspect, height]} />
+      <meshBasicMaterial map={texture} transparent depthWrite={false} fog={false} />
+    </mesh>
   )
 }
 
@@ -298,7 +410,7 @@ function BakedBins({
 }): React.JSX.Element {
   return (
     <>
-      {placements.map(({ id, mesh, position }) => (
+      {placements.map(({ id, mesh, position, rotation }) => (
         <BakedMeshPreview
           key={id}
           mesh={mesh}
@@ -309,6 +421,7 @@ function BakedBins({
           glowColor={meshColor}
           checked={!leftOut.has(id)}
           position={position}
+          rotation={rotation}
           onPick={onPick && (() => onPick(id))}
         />
       ))}
@@ -324,6 +437,7 @@ function BakedMeshPreview({
   glowColor,
   checked,
   position,
+  rotation,
   onPick
 }: {
   mesh: BakedMeshData
@@ -334,7 +448,8 @@ function BakedMeshPreview({
   glowColor: string
   /** Whether the bin is checked for export. One that is not is drawn see-through. */
   checked: boolean
-  position?: [number, number, number]
+  position: [number, number, number]
+  rotation: [number, number, number]
   /** Called when the bin is clicked. Without it the bin cannot be clicked. */
   onPick?: () => void
 }): React.JSX.Element {
@@ -351,7 +466,7 @@ function BakedMeshPreview({
   const surface = useRef<THREE.Mesh>(null)
   const wires = useRef<THREE.Mesh>(null)
   useFrame(({ camera }) => {
-    const [x, y, z] = position ?? [0, 0, 0]
+    const [x, y, z] = position
     const order = checked
       ? 0
       : -Math.hypot(camera.position.x - x, camera.position.y - y, camera.position.z - z)
@@ -375,7 +490,7 @@ function BakedMeshPreview({
 
   return (
     <group
-      rotation={[-Math.PI / 2, 0, 0]}
+      rotation={rotation}
       position={position}
       onClick={
         onPick &&
@@ -449,7 +564,8 @@ export default function ReviewCanvas({
   const { debugColors, wireframe } = useReviewPrefs()
   const { resolvedTheme } = useTheme()
   const colors = resolveColors(resolvedTheme)
-  const { bins, chosen, setChecked } = useExport()
+  const { bins, chosen, setChecked, view, plates } = useExport()
+  const shownPlates = view === 'plates' ? plates : null
 
   const leftOut = useMemo(() => {
     const checked = new Set(chosen.map((bin) => bin.id))
@@ -458,9 +574,10 @@ export default function ReviewCanvas({
   // A press that closes the Export popover is only that: it does not also pick the bin under it.
   const [exportMenuOpen] = useExportMenuOpen()
   const pressedWithMenuOpen = useRef(false)
-  // With one bin there is nothing to choose, as in the sidebar, which shows no checkbox.
+  // With one bin there is nothing to choose, as in the sidebar, which shows no checkbox. A bin
+  // unchecked on a plate would be gone from the view, with nothing to click to bring it back.
   const onPick =
-    bins.length > 1
+    bins.length > 1 && !shownPlates
       ? (binId: string): void => {
           if (!pressedWithMenuOpen.current) setChecked(binId, leftOut.has(binId))
         }
@@ -494,6 +611,7 @@ export default function ReviewCanvas({
             colors={colors}
             leftOut={leftOut}
             onPick={onPick}
+            plates={shownPlates}
           />
         </Suspense>
       </Canvas>

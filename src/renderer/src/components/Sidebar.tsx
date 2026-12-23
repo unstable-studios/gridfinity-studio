@@ -7,6 +7,7 @@ import { shapeTypeLabel } from '@/lib/shape-labels'
 import { selectionAfterClick } from '@/lib/list-selection'
 import NameField from './NameField'
 import EditContextMenu from './EditContextMenu'
+import PlatesPanel from './PlatesPanel'
 import { useRenaming } from '@/hooks/useEditCommands'
 import { storedName } from '@/lib/item-name'
 import { patternCounts, patternLabel, patternLevelsByRoot } from '@/lib/pattern-tree'
@@ -338,27 +339,31 @@ function LayoutSidebar(): React.JSX.Element {
 function PreviewSidebar(): React.JSX.Element {
   const bakeResults = useProject((s) => s.bakeResults)
   const bakeStatus = useProject((s) => s.bakeStatus)
-  const { bins, chosen, setChecked, setAllChecked } = useExport()
+  const { bins, chosen, setChecked, setAllChecked, view, plates } = useExport()
   const checkedIds = new Set(chosen.map((bin) => bin.id))
 
   const totalBins = bins.length
   const anyError = chosen.some((b) => bakeStatus.get(b.id) === 'error')
   const gridfinity = useProject((s) => s.project?.gridfinity) ?? DEFAULT_GRIDFINITY_CONFIG
   const printBed = usePrintBed()
+  // The plates name the bins that don't fit themselves.
+  const platesShown = view === 'plates' && plates !== null
   const warnings = useMemo(
     () =>
       chosen.flatMap((bin) => [
-        ...(binTooBig(bin.metadata, gridfinity, printBed)
+        ...(!platesShown && binTooBig(bin.metadata, gridfinity, printBed)
           ? [`${storedName(bin.metadata) ?? 'Bin'} is ${TOO_BIG_TEXT}.`]
           : []),
         ...(bakeResults.get(bin.id)?.warnings ?? [])
       ]),
-    [bakeResults, chosen, gridfinity, printBed]
+    [bakeResults, chosen, gridfinity, platesShown, printBed]
   )
 
   return (
     <div className="space-y-4">
       <ProjectNameHeader />
+
+      {totalBins > 0 && <PlatesPanel />}
 
       <SidebarSection title={`Bins (${totalBins})`}>
         {totalBins === 0 ? (
