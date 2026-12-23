@@ -8,6 +8,7 @@ import { selectionAfterClick } from '@/lib/list-selection'
 import NameField from './NameField'
 import EditContextMenu from './EditContextMenu'
 import PlatesPanel from './PlatesPanel'
+import PocketLibraryFields from './PocketLibraryFields'
 import { useRenaming } from '@/hooks/useEditCommands'
 import { storedName } from '@/lib/item-name'
 import { patternCounts, patternLabel, patternLevelsByRoot } from '@/lib/pattern-tree'
@@ -24,6 +25,7 @@ import {
   noteAddBinUsed
 } from '@/lib/add-bin-section'
 import { useProject } from '@/hooks/useProject'
+import { usePocketLibrary } from '@/hooks/usePocketLibrary'
 import { useProjectName } from '@/hooks/useProjectName'
 import { useAppMode } from '@/hooks/useAppMode'
 import {
@@ -164,6 +166,8 @@ function LayoutSidebar(): React.JSX.Element {
     if (shape) engine?.updateShape(id, { metadata: { ...shape.metadata, name } })
   }
 
+  const libraryOpen = usePocketLibrary((s) => s.open)
+
   const [addBinState, setAddBinSection] = useState(addBinSection)
 
   const handleAddBin = (widthUnits: number, depthUnits: number): void => {
@@ -185,6 +189,14 @@ function LayoutSidebar(): React.JSX.Element {
         onOpenChange={(open) => setAddBinSection(chooseAddBinOpen(open))}
       >
         <GridPicker onChange={handleAddBin} />
+      </SidebarSection>
+
+      <SidebarSection
+        title="Pocket library"
+        open={libraryOpen}
+        onOpenChange={(open) => usePocketLibrary.setState({ open })}
+      >
+        <PocketLibraryFields />
       </SidebarSection>
 
       {/* Bin list */}

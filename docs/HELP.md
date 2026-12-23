@@ -33,6 +33,22 @@ Select a pocket to set its depth, size and position in its properties. A pocket 
 - **X** and **Y** are in mm from the lower left, Y up: from the canvas origin, or with **Relative to** set to **Bin**, from the bin's lower-left corner.
 - The grid of nine points beside X and Y picks which point of the pocket they are: a corner, the middle of a side, or the center. For a turned pocket it is a point of the box around it. Type an X or Y and that point moves there. The choice applies to every pocket until you change it.
 
+## Pocket library
+
+**Pocket library**, in the sidebar, has pockets for common items: AAA, AA, C, D, 18650 and CR2032 batteries, 1/4 in hex bits, SD and microSD cards and USB-A plugs. Select a bin, or a pocket in it, then choose an item. Right-click a bin and choose **Add pocket from library…** to go straight there.
+
+- **One** adds one pocket: in the middle of the bin, or in the first free place if the middle is taken.
+- **Grid** adds the columns and rows you set. **Spacing** is the wall left between the cut pockets, 0.95 mm at least.
+- **Fill bin** adds as many as fit with **Min. spacing** or more between them, spaced evenly. The bin must have no pockets yet.
+- An item is turned a quarter turn when more fit that way, or when it only fits that way.
+- The button shows how many pockets it adds. One **Undo** takes them all away.
+- Several pockets are a [pattern](#pattern-pockets): change its counts and spacing, or the pocket it repeats, as with any other.
+- Pockets stay clear of the walls and the stacking lip, as far as **Arrange** keeps them, and of the pockets already in the bin.
+- Every item stands upright: batteries on their flat end, bits and plugs point down, and cards and coin cells on edge.
+- **Largest size** is the largest the item's standard or datasheet allows, so any item made to it fits. **Source** links to it. The 18650 size is for bare cells: ones with a protection circuit can be larger.
+- **Clearance** is how much larger than that the pocket is cut, on each side: the same 0.25 mm a drawn pocket gets. The tolerance in the project settings is separate: it makes the outside of the bin smaller, not the pockets larger, so nothing is counted twice.
+- In a bin too shallow for the full depth, the pocket is cut as deep as leaves a 1 mm floor, also over magnet and screw holes, and a note gives both depths. A bin with room for less than half the depth is refused, and so is a hollow one.
+
 ## Import an SVG
 
 Draw an outline in another app, save it as an SVG file, and choose **File > Import SVG…** in Design. Each closed shape in the drawing comes in as a pocket you can move, turn, resize, pattern and set the depth of like any other. They keep their arrangement and are selected, so they move together. With one bin selected the drawing goes in the middle of it, otherwise in the middle of the view. Each shape goes in the bin its center is in. **Edit > Undo** takes the whole import back in one step.
@@ -80,7 +96,7 @@ Preview and the exported file have the dividers joined to the floor and the wall
 - The properties of what is selected open at the right of the canvas, and close when nothing is selected. They float over the canvas, which stays where it is.
 - With several items selected, a field they all have shows their value, or **Mixed** when they differ. Type a value and every one of them takes it; scrub or scroll a field and each moves by the same step, as far as its own limit. **Edit > Undo** takes back a typed value in one step for all of them, and a scrub or scroll of a shape's field once you let go or stop scrolling. A bin's width, depth and height change a step at a time, so each step is its own undo.
 - Fields only some of the selected items have are shown grayed out, with a note saying which items have them: a bin and a pocket share only their name, and only pockets in a bin have a depth. Select only those items to change them.
-- When you drop pockets, each one goes to the bin its center is in. A pattern goes to the bin the middle of all its copies is in, or its first pocket's when no copy is over that bin.
+- When you drop pockets, each one goes to the bin its center is in. A pattern goes to the bin the middle of all its copies is in, or its first pocket's when no copy is over that bin. A pattern keeps its bin while you change its spacing, counts or pocket size, as long as a copy is over it. Otherwise it goes to another bin that a copy is over, or stays, marked with a warning, when there is none with room for it.
 - When you resize a bin, pockets whose center is inside it join it, and its pockets whose center is now outside it leave it, for the bin their center is in if there is one. A pattern in the bin also stays while the middle of its copies is inside and a copy is over the bin. If a size set in the properties or the right-click menu doesn't fit where the bin is, the bin moves with its pockets and takes in the pockets at its new spot.
 - **Arrange**, in the menu bar and the properties, lines pockets up and spaces them evenly. Two or more selected pockets align to each other, and three or more can be spaced evenly. One pocket can be centered in its bin.
 - Select a bin to arrange its pockets: center them together, or space them evenly across the bin. Spacing keeps them clear of the wall and, if the bin has one, the stacking lip, with equal gaps between them and to the margin the walls need.
@@ -90,7 +106,7 @@ Preview and the exported file have the dividers joined to the floor and the wall
 - **Arrange > Auto-arrange bins…** packs bins side by side on the grid, from the lower left of where they are. It packs the selected bins, or every bin when none is selected; other bins stay where they are, and the packed ones go around them. Pack into the smallest area, the print bed chosen in Preferences, or a drawer whose width and depth you type in mm. The bed and drawer allow for the project's tolerance. With **Allow rotation**, a bin may rotate a quarter turn to fit, and its pockets and their patterns rotate with it. Packed bins are kept clear of loose shapes and every copy of one. Bins with no room are left where they are, and a notice names them. **Edit > Undo** puts every bin back in one step.
 - A pasted shape goes in the bin its center lands in; a hollow bin refuses it. A loose shape copied with the bin it lies on stays loose on the bin's copy, as it was.
 - Right-click a bin or pocket for cut, copy, paste, rename and delete. The menu has more, depending on what is under the pointer:
-  - A bin: arrange its pockets, turn its stacking lip on or off, add an empty bin beside it, add or remove a column or a row, make it taller or shorter, or go to Preview to export it on its own.
+  - A bin: arrange its pockets, turn its stacking lip on or off, add an empty bin beside it, add a pocket from the library, add or remove a column or a row, make it taller or shorter, or go to Preview to export it on its own.
   - Two or more bins: join them into one.
   - Pockets: align and distribute them, set how deep they are cut, move them to another bin that isn't hollow, or take them out of their bin.
   - Dividers: move them to another hollow bin.
@@ -117,7 +133,7 @@ Select a pocket and choose **Edit > Pattern…**, or **Pattern…** in the right
 - **Edit > Unlock pattern**, also in the right-click menu, turns the copies into separate pockets in the same places. Each can then be moved, changed or deleted on its own, and the pattern is gone. One **Undo** brings it back. A copy wholly outside the bin becomes a pocket in no bin.
 - Unlocking a pattern of a pattern leaves a pattern in each place, separate from the others: a row of 4 patterned 3 times up becomes 3 rows of 4. Unlock the outer pattern first, then the ones inside it.
 - **Delete** on a pattern removes it together with the pocket it repeats.
-- Cut, copy, paste and duplicate take a pattern together with the pocket it repeats, and a bin together with the patterns in it. The copy is a pattern of its own: changing one leaves the other as it was. A pasted pattern goes in the bin that the middle of its copies lands in. To copy only the pocket, double-click to step in to it first.
+- Cut, copy, paste and duplicate take a pattern together with the pocket it repeats, and a bin together with the patterns in it. The copy is a pattern of its own: changing one leaves the other as it was. A pasted pattern goes in the same bin as one dropped there. To copy only the pocket, double-click to step in to it first.
 - A pattern holds at most 10,000 copies and nests at most 4 levels deep, and a layout holds at most 50,000 pockets.
 - Preview and the 3MF and STL exports cut every copy, nested patterns included. A copy cuts the part of it that is over the bin, even when its center is outside the bin, as the copies drawn there show. A copy wholly outside the bin cuts nothing.
 - Bins can't be patterned yet.
