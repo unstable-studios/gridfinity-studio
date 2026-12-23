@@ -88,7 +88,7 @@ const FRAME = { starts: [4, 8], fillRule: 'evenodd' as const }
 /** The space an edge stays in: `inset` mm in from the outside of the 2 × 2 bin. */
 function within(inset: number): Solid {
   const half = 41.5
-  const outside = new manifold.CrossSection([[[-half, -half], [half, -half], [half, half], [-half, half]]], 'NonZero') // prettier-ignore
+  const outside = manifold.CrossSection.nonZero([[[-half, -half], [half, -half], [half, half], [-half, half]]]) // prettier-ignore
   const corner = 3.75
   const inside = outside.offset(-corner, 'Miter', 2, 64).offset(corner - inset, 'Round', 2, 256)
   return manifold.Manifold.extrude(inside, TOP + 10)
@@ -267,7 +267,7 @@ describe('an edge at the side of the bin', () => {
     expect({ ...flaws(baked), sheets: sheets(baked) }).toEqual({ openEdges: 0, flat: 0, sheets: 0 })
     // The wall behind the pocket still has the 0.95 mm that stays, up to the top.
     const strip: Array<Array<[number, number]>> = [[[20, 40.58], [30, 40.58], [30, 41.48], [20, 41.48]]] // prettier-ignore
-    const behind = manifold.Manifold.extrude(new manifold.CrossSection(strip, 'NonZero'), 5).translate([0, 0, TOP - 5.01]) // prettier-ignore
+    const behind = manifold.Manifold.extrude(manifold.CrossSection.nonZero(strip), 5).translate([0, 0, TOP - 5.01]) // prettier-ignore
     expect(behind.subtract(solidFrom(baked, manifold)).volume()).toBeLessThan(1e-3)
   })
 
@@ -282,7 +282,7 @@ describe('an edge at the side of the bin', () => {
     const sharp = buildBinCSG(binParams({ hasLip: false, pockets: [pocket(turned, { ...at, edge: undefined })] }), manifold) // prettier-ignore
     const wallAt = (mesh: CSGMeshResult): number => {
       const strip: Array<Array<[number, number]>> = [[[-22, 40.6], [15, 40.6], [15, 42], [-22, 42]]] // prettier-ignore
-      const beside = manifold.Manifold.extrude(new manifold.CrossSection(strip, 'NonZero'), 30)
+      const beside = manifold.Manifold.extrude(manifold.CrossSection.nonZero(strip), 30)
       return solidFrom(mesh, manifold)
         .intersect(beside)
         .slice(TOP - 0.01)

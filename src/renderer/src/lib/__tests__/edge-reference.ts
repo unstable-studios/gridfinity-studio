@@ -42,7 +42,10 @@ export interface Module3D {
     vertProperties: Float32Array
     triVerts: Uint32Array
   }) => unknown
-  CrossSection: new (outlines: Array<Array<[number, number]>>, fillRule: string) => Outline2D
+  CrossSection: Record<
+    'nonZero' | 'evenOdd',
+    (outlines: Array<Array<[number, number]>>) => Outline2D
+  >
 }
 
 /** A baked bin as a solid again. Throws when its triangles don't close. */
@@ -139,10 +142,8 @@ export function referenceCut(
   within?: Solid
 ): Solid {
   const { clearance, depth, zTop, edge } = pocket
-  const drawn = new M.CrossSection(
-    pocketOutlines(pocket)!,
-    pocket.fillRule === 'evenodd' ? 'EvenOdd' : 'NonZero'
-  )
+  const fill = pocket.fillRule === 'evenodd' ? 'evenOdd' : 'nonZero'
+  const drawn = M.CrossSection[fill](pocketOutlines(pocket)!)
   const cut = clearance > 0 ? drawn.offset(clearance, 'Round', 2, circleSegments(clearance)) : drawn
   const pocketCut = M.Manifold.extrude(cut, depth + above).translate([0, 0, zTop - depth])
   const parts: Solid[] = []

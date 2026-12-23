@@ -104,7 +104,7 @@
     "jszip": "^3.10.2",
     "konva": "^10.14.0",
     "lucide-react": "^1.94.0",
-    "manifold-3d": "^3.5.5",
+    "manifold-3d": "^4.0.0",
     "mitt": "^3.0.1",
     "prettier": "^3.10.3",
     "react": "^19.3.1",

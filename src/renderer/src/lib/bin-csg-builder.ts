@@ -153,83 +153,41 @@ function keep<T extends Disposable>(made: T): T {
 }
 
 /**
- * manifold-3d's number for the "NonZero" fill rule: everything an outline goes around is
- * inside it, whichever way it runs and even where it crosses itself. That is also how the
- * canvas fills a shape. The default, "Positive", reads a clockwise outline as empty.
- */
-const FILL_NON_ZERO = 1
-
-/** And for "EvenOdd": inside is what an odd number of outlines go around. */
-const FILL_EVEN_ODD = 0
-
-/**
- * An outline from the points of one polygon or several.
- *
- * manifold-3d 3.5.5's own `new CrossSection(polygons)` puts each polygon's points in a list
- * on its heap and frees only a copy of that list. The lists are made here instead and
- * handed to the constructor underneath, so both can be freed. If a later version changes
- * what is underneath, this falls back to `new CrossSection`, and the test that counts what
- * a bake leaves behind says so.
+ * An outline from the points of one polygon or several. By default everything an outline goes
+ * around is inside it, whichever way it runs and even where it crosses itself, which is also
+ * how the canvas fills a shape. Manifold's own default reads a clockwise outline as empty.
  */
 function outlineOf(
   outlines: Array<Array<[number, number]>>,
   M: ManifoldModule,
   fillRule: FillRule = 'nonzero'
 ): CrossSection {
-  const Underneath = Object.getPrototypeOf(M.CrossSection.prototype ?? null)?.constructor
-  const polygons =
-    typeof Underneath === 'function' && Underneath !== Object ? pointLists(outlines, M) : null
-  const evenOdd = fillRule === 'evenodd'
-  if (!polygons) return keep(new M.CrossSection(outlines, evenOdd ? 'EvenOdd' : 'NonZero'))
-  return keep(new Underneath(polygons, evenOdd ? FILL_EVEN_ODD : FILL_NON_ZERO))
+  const { evenOdd, nonZero } = M.CrossSection
+  return keep(fillRule === 'evenodd' ? evenOdd(outlines) : nonZero(outlines))
 }
 
-/** Outlines as lists on Manifold's heap, or null when this version has no such lists. */
-function pointLists(outlines: Outline[], M: ManifoldModule): Disposable | null {
-  if (typeof M.Vector_vec2 !== 'function' || typeof M.Vector2_vec2 !== 'function') return null
+/** Extrude an outline straight up from z = 0. */
+function extrudeOutline(outline: CrossSection, height: number, M: ManifoldModule): Manifold {
+  return keep(M.Manifold.extrude(outline, height))
+}
+
+/**
+ * Extrude outlines straight up from z = 0 with their points exactly as given. `extrude` would
+ * make a CrossSection of them first, which can move or drop points, so its inner call is used.
+ */
+function extrudePoints(outlines: Outline[], height: number, M: ManifoldModule): Manifold {
   const polygons = keep(new M.Vector2_vec2())
   for (const outline of outlines) {
     const points = keep(new M.Vector_vec2())
     for (const [x, y] of outline) points.push_back({ x, y })
     polygons.push_back(points)
   }
-  return polygons
-}
-
-/**
- * Extrude an outline straight up from z = 0.
- *
- * manifold-3d 3.5.5's own `extrude` copies the outline's points onto its heap and never
- * frees the copy. Its two inner calls are used here instead, so the copy can be freed. If a
- * later version drops them, this falls back to `extrude`, and the test that counts what a
- * bake leaves behind says so.
- */
-function extrudeOutline(outline: CrossSection, height: number, M: ManifoldModule): Manifold {
-  if (typeof M._Extrude !== 'function' || typeof outline._ToPolygons !== 'function') {
-    return keep(M.Manifold.extrude(outline, height))
-  }
-  const points = keep(outline._ToPolygons())
-  return keep(M._Extrude(points, height, 0, 0, { x: 1, y: 1 }))
-}
-
-/** Extrude outlines straight up from z = 0 with their points exactly as given. */
-function extrudePoints(outlines: Outline[], height: number, M: ManifoldModule): Manifold {
-  const points = typeof M._Extrude === 'function' ? pointLists(outlines, M) : null
-  if (!points) return keep(M.Manifold.extrude(outlines, height))
-  return keep(M._Extrude(points, height, 0, 0, { x: 1, y: 1 }))
+  return keep(M._Extrude(polygons, height, 0, 0, { x: 1, y: 1 }))
 }
 
 /** An outline's points: the area is on the left along each of its polygons. */
 function pointsOf(outline: CrossSection): Outline[] {
-  if (typeof outline._ToPolygons !== 'function') return outline.toPolygons()
-  const lists = keep(outline._ToPolygons())
-  return Array.from({ length: lists.size() }, (_, i) => {
-    const list = keep(lists.get(i))
-    return Array.from({ length: list.size() }, (_, j): [number, number] => {
-      const { x, y } = list.get(j)
-      return [x, y]
-    })
-  })
+  return outline.toPolygons()
 }
 
 // ─── Rounded Rectangle CrossSection ─────────────────────────────
