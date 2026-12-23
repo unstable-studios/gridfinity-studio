@@ -3,6 +3,7 @@
  *
  * The geometry worker builds each bin's solid off the main thread.
  */
+import type { FillRule } from '../svg-path'
 
 // ─── Mesh transfer format ─────────────────────────────────────────
 
@@ -33,7 +34,12 @@ export interface DividerSpec {
 export interface PocketSpec {
   /** The shape's name, to say which one could not be cut. */
   name?: string
+  /** Every outline's points, one outline after another. */
   vertices: Float32Array
+  /** The point each outline after the first starts at. Absent when there is only one. */
+  starts?: number[]
+  /** What the outlines enclose where they overlap. Absent means `nonzero`. */
+  fillRule?: FillRule
   depth: number
   clearance: number
   posX: number
