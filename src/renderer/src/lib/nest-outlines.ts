@@ -36,6 +36,8 @@ export interface NestedOutline<T> {
 const SAME_AREA = 0.01
 /** Closer than this to a line is on it, in mm. */
 const ON_LINE = 0.001
+/** How far beside a side to look, in mm. An overlap narrower is an end run past its start. */
+const BESIDE = JOIN_GAP
 
 /** One closed line of an outline, set up so that a place on it is found without going around it. */
 class Ring {
@@ -137,16 +139,41 @@ class Placed<T extends PaintedOutline> {
     this.paint = outline.paint
   }
 
-  /** Holes are cut by the even-odd rule, which would also cut where an outline overlaps itself. */
+  /**
+   * Whether it goes around some of what it fills more than once. An outline and its holes are
+   * cut by the even-odd rule, which would leave that part out.
+   */
   get overlapsItself(): boolean {
     const { corners, fillRule, area } = this.outline
     this.overlaps ??=
-      fillRule === 'nonzero' && Math.abs(filledArea(corners, 'evenodd') - area) > SAME_AREA
+      fillRule === 'nonzero' &&
+      // The area is only measured in places: a small part of many corners can be missed. Such a
+      // part has sides with nothing crossing them, so it is found beside their middles.
+      (Math.abs(filledArea(corners, 'evenodd') - area) > SAME_AREA ||
+        this.besideMiddles().some((point) => {
+          const winding = this.windingAt(point)
+          return winding !== 0 && winding % 2 === 0
+        }))
     return this.overlaps
   }
 
+  private windingAt(point: PathPoint): number {
+    return this.rings.reduce((sum, ring) => sum + ring.windingAt(point), 0)
+  }
+
+  /** The places to either side of the middle of every side. */
+  private besideMiddles(): PathPoint[] {
+    return this.rings.flatMap((ring) =>
+      ring.sides().flatMap(([a, b]) => {
+        const [dx, dy] = [b.x - a.x, b.y - a.y]
+        const by = BESIDE / (Math.hypot(dx, dy) || 1)
+        return [by, -by].map((k) => ({ x: (a.x + b.x) / 2 - dy * k, y: (a.y + b.y) / 2 + dx * k }))
+      })
+    )
+  }
+
   isFilledAt(point: PathPoint): boolean {
-    const winding = this.rings.reduce((sum, ring) => sum + ring.windingAt(point), 0)
+    const winding = this.windingAt(point)
     return this.outline.fillRule === 'evenodd' ? winding % 2 !== 0 : winding !== 0
   }
 
@@ -187,17 +214,19 @@ class Placed<T extends PaintedOutline> {
  * hole but one of its own again. One drawn more than once counts once: a hole drawn twice would
  * be filled in again. The rest keep their order.
  *
- * `overlapping` is how many holes were left out because they overlap another in the same
- * outline, which would fill in the part they share.
+ * Holes that can't be cut as they are drawn are left out: `overlapping` is how many overlap
+ * another in the same outline, which would fill in the part they share, and `crossing` how many
+ * overlap themselves or are in an outline that does.
  */
 export function nestOutlines<T extends PaintedOutline>(
   outlines: readonly T[]
-): { nested: NestedOutline<T>[]; overlapping: number } {
+): { nested: NestedOutline<T>[]; overlapping: number; crossing: number } {
   const placed = withoutRepeats(outlines.map((outline) => new Placed(outline)))
   const bySize = [...placed].sort((a, b) => b.outline.area - a.outline.area)
   const holesIn = new Map<Placed<T>, Placed<T>[]>()
   const inner = new Set<Placed<T>>()
   let overlapping = 0
+  let crossing = 0
   for (const [i, one] of bySize.entries()) {
     // The smallest outline around it is the last before it that holds it.
     let around: Placed<T> | undefined
@@ -205,8 +234,11 @@ export function nestOutlines<T extends PaintedOutline>(
       if (one.isInside(bySize[k])) around = bySize[k]
     }
     if (!around || inner.has(around) || !isHole(one.paint, around.paint)) continue
-    if (around.overlapsItself) continue
     inner.add(one)
+    if (one.overlapsItself || around.overlapsItself) {
+      crossing++
+      continue
+    }
     const holes = holesIn.get(around) ?? []
     holesIn.set(around, holes)
     if (holes.some((hole) => hole.overlapsWith(one))) overlapping++
@@ -218,7 +250,7 @@ export function nestOutlines<T extends PaintedOutline>(
       outline: one.outline,
       holes: (holesIn.get(one) ?? []).map(({ outline }) => outline)
     }))
-  return { nested, overlapping }
+  return { nested, overlapping, crossing }
 }
 
 /**

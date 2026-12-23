@@ -82,6 +82,9 @@ const LEFT_OUT: KindNames<LeftOutKind> = {
   object: ['1 embedded object', 'embedded objects'],
   line: ['1 open line', 'open lines'],
   overlap: ['1 hole that overlaps another', 'holes that overlap others'],
+  crossing: ['1 hole where an outline crosses itself', 'holes where outlines cross themselves'],
+  page: ['the white background', 'the white background'],
+  far: ['1 shape more than 100 m away', 'shapes more than 100 m away'],
   hidden: ['1 hidden shape', 'hidden shapes'],
   link: ['1 linked shape', 'linked shapes'],
   damaged: ['1 unreadable shape', 'unreadable shapes'],
@@ -128,10 +131,12 @@ function listText<Kind extends string>(
   return parts.length === 0 ? '' : ` ${heading}: ${namesList(parts)}.`
 }
 
-/** What a file with no size of its own was read at. */
+/** What a file was read at whose size doesn't say. */
 const ASSUMED = {
   px: ' The file has no size, so 1 unit was read as 1 px (0.26 mm).',
-  pt: ' The file is from Illustrator and has no size, so 1 unit was read as 1 pt (0.35 mm).'
+  pt: ' The file is from Illustrator and has no size, so 1 unit was read as 1 pt (0.35 mm).',
+  'px-as-pt':
+    ' The file is from Illustrator, which writes points as px, so 1 px was read as 1 pt (0.35 mm).'
 }
 
 /**
@@ -184,6 +189,10 @@ export function notifySvgNotImported(
       'It defines XML entities, which Gridfinity Studio doesn’t read. Save it as a plain SVG, then import it again.',
     'too-complex':
       'It has too many shapes or points. Simplify it or split it into several files, then import it again.',
+    'too-slow':
+      'It takes too long to read. Simplify it or split it into several files, then import it again.',
+    'too-large':
+      'It is more than 5 m in size. Set the units and page size in the drawing app, then import it again.',
     'no-outlines': `It has no closed outlines.${leftOutText(left)} Convert text to paths and close open lines, then import it again.`
   }[problem]
   toast.error(`Couldn’t import ${file}`, { description, ...untilDismissed('import-failed') })

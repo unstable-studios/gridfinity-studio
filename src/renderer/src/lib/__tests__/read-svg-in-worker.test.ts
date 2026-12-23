@@ -42,14 +42,14 @@ describe('readSvgInWorker', () => {
     return { worker: FakeWorker.latest, settled }
   }
 
-  it('ends a worker that never finishes, and says the file is too complex', async () => {
+  it('ends a worker that never finishes, and says it takes too long', async () => {
     const { worker, settled } = start()
     worker.sends({ type: 'started' })
     await vi.advanceTimersByTimeAsync(READING_LIMIT_MS - 1)
     expect(settled).toEqual([])
     expect(worker.terminate).not.toHaveBeenCalled()
     await vi.advanceTimersByTimeAsync(1)
-    expect(settled).toEqual([{ ok: false, problem: 'too-complex' }])
+    expect(settled).toEqual([{ ok: false, problem: 'too-slow' }])
     expect(worker.terminate).toHaveBeenCalledTimes(1)
   })
 

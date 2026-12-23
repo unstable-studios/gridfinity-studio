@@ -6,7 +6,7 @@ export const READING_LIMIT_MS = 5_000
 
 /**
  * Read an SVG file in a worker of its own, which ends with it. One that takes longer than
- * `READING_LIMIT_MS` is stopped and is too complex. Rejects when `signal` stops it, or when
+ * `READING_LIMIT_MS` is stopped and is too slow. Rejects when `signal` stops it, or when
  * something goes wrong that was not foreseen.
  */
 export function readSvgInWorker(text: string, signal: AbortSignal): Promise<SvgReading> {
@@ -30,7 +30,7 @@ export function readSvgInWorker(text: string, signal: AbortSignal): Promise<SvgR
       if (data.type === 'started') {
         limit = setTimeout(() => {
           end()
-          resolve({ ok: false, problem: 'too-complex' })
+          resolve({ ok: false, problem: 'too-slow' })
         }, READING_LIMIT_MS)
       } else {
         end()
