@@ -464,12 +464,20 @@ function buildDividers(params: CSGBinParams, M: ManifoldModule): Manifold | null
 const WALL_REACH = 1
 
 /**
+ * The most an end is moved on, in mm, is this times the sine of the angle between the divider
+ * and the wall: enough to join any end within `WALL_REACH` from 30° up, where it takes up to
+ * 3 mm, and falling evenly to nothing for a divider that runs along the wall. Without it the
+ * way to the wall grows without end as the angle narrows, and would close a gap left on purpose.
+ */
+const JOIN_LIMIT = 6
+
+/**
  * A divider's two ends, one that stops just short of a wall moved on along the divider to the
  * middle of that wall. An end is stored where the inside of the wall was when it was drawn, and
- * a smaller tolerance since then has moved the wall out. `hw` and `hd` are half the bin's
- * outside width and depth.
+ * a smaller tolerance since then has moved the wall out. At a shallow angle it may stop short
+ * of the wall (`JOIN_LIMIT`). `hw` and `hd` are half the bin's outside width and depth.
  */
-function endsAtWalls(
+export function endsAtWalls(
   { ax, ay, bx, by }: DividerSpec,
   hw: number,
   hd: number
@@ -482,9 +490,12 @@ function endsAtWalls(
       { short: hd - WALL_THICKNESS - Math.abs(y), toward: dirY * Math.sign(y) }
     ]
       // One running along a wall does not head for it.
-      .filter(({ short, toward }) => short > 1e-6 && short <= WALL_REACH && toward > 0.1)
-      .map(({ short, toward }) => (short + WALL_THICKNESS / 2) / toward)
-    const step = steps.length > 0 ? Math.min(...steps) : 0
+      .filter(({ short, toward }) => short > 1e-6 && short <= WALL_REACH && toward > 0)
+      .map(({ short, toward }) =>
+        Math.min((short + WALL_THICKNESS / 2) / toward, JOIN_LIMIT * toward)
+      )
+    // Near two walls, the longer: what goes past the middle of the other is cut off.
+    const step = Math.max(0, ...steps)
     return { x: x + dirX * step, y: y + dirY * step }
   }
   const [ux, uy] = [(bx - ax) / length, (by - ay) / length]

@@ -39,7 +39,7 @@ A divider is a straight wall across a hollow bin, from the floor to the top of t
 
 Choose **Divider** and drag across a hollow bin, from one end of the divider to the other. It goes in the hollow bin you start in, or in the selected hollow bin if you start outside one.
 
-- Each end snaps to the inside of the walls, and to the ends and middle line of other dividers in the bin, when it is near them. Ends stay inside the walls. An end that stops within 1 mm of the wall it points at is joined to that wall in Preview and the exported file. A divider that ends on a thinner one stops at its far side.
+- Each end snaps to the inside of the walls, and to the ends and middle line of other dividers in the bin, when it is near them. Ends stay inside the walls. An end that stops within 1 mm of the wall it points at is joined to that wall in Preview and the exported file. At less than 30° to the wall it gets only a little longer, 3 mm at most, and can still stop short. A divider that ends on a thinner one stops at its far side.
 - **Shift** keeps the divider at a multiple of 45°.
 - **Ctrl** (Command on a Mac) snaps the ends to 1 mm.
 - **Esc** cancels the divider being drawn.

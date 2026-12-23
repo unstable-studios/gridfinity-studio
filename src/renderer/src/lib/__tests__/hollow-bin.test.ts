@@ -1,8 +1,8 @@
 // @vitest-environment node
 import { beforeAll, describe, expect, it } from 'vitest'
 import Module from 'manifold-3d'
-import { buildBinCSG } from '../bin-csg-builder'
-import type { CSGBinParams, CSGMesh } from '../bin-csg-builder'
+import { buildBinCSG, endsAtWalls } from '../bin-csg-builder'
+import type { CSGBinParams, CSGMesh, DividerSpec } from '../bin-csg-builder'
 import {
   BASE_PROFILE_HEIGHT,
   FLOOR_THICKNESS,
@@ -328,6 +328,59 @@ describe('a hollow bin with dividers', () => {
       const [{ ax, bx }] = dividers
       expect(added / (topArea(bx - ax) * height)).toBeCloseTo(1, 2)
     }
+  })
+
+  /** A 20 mm divider ending `short` of the right wall's inside, at `degrees` to that wall. */
+  const toRightWall = (inner: number, short: number, degrees: number): DividerSpec => {
+    const [across, along] = [Math.sin, Math.cos].map((f) => f((degrees * Math.PI) / 180))
+    const bx = inner - short
+    return { ax: bx - 20 * across, ay: -20 * along, bx, by: 0, thickness }
+  }
+
+  it('makes a divider at a shallow angle to the wall it nears hardly longer', () => {
+    const params = binParams({ hollow: true, hasLip: false, depthUnits: 2 })
+    const inner = 42 - params.tolerance - WALL_THICKNESS
+    const height = params.heightUnits * params.unitHeight - FLOOR_Z
+    const empty = volume(buildBinCSG(params, manifold))
+    for (const degrees of [5.7, 5.8]) {
+      const dividers = [toRightWall(inner, 0.95, degrees)]
+      const added = volume(buildBinCSG({ ...params, dividers }, manifold)) - empty
+      const longer = (added / height - topArea(20)) / thickness
+      expect(longer, `${degrees}°`).toBeGreaterThan(0)
+      expect(longer, `${degrees}°`).toBeLessThan(1)
+    }
+  })
+
+  it('adds a length with a limit and no jump at any angle, and joins from 30° up', () => {
+    const half = 42 - 0.5
+    const inner = half - WALL_THICKNESS
+    const step = 0.1
+    for (const short of [0.1, 0.5, 0.95, 1]) {
+      const longer = (degrees: number): number => {
+        const [, b] = endsAtWalls(toRightWall(inner, short, degrees), half, half)
+        return Math.hypot(b.x - (inner - short), b.y)
+      }
+      expect(longer(0), 'beside the wall').toBe(0)
+      for (let degrees = step; degrees <= 90; degrees += step) {
+        const at = `${short} mm short at ${degrees.toFixed(1)}°`
+        const length = longer(degrees)
+        expect(length, at).toBeLessThanOrEqual(3)
+        expect(Math.abs(length - longer(degrees - step)), at).toBeLessThan(0.02)
+        if (degrees < 30) continue
+        const [, b] = endsAtWalls(toRightWall(inner, short, degrees), half, half)
+        expect(b.x, at).toBeCloseTo(half - WALL_THICKNESS / 2)
+      }
+    }
+  })
+
+  it('joins the wall it heads for beside another it runs along', () => {
+    const half = 42 - 0.5
+    const inner = half - WALL_THICKNESS
+    // Straight at the right wall but for 1°, and 0.5 mm from the back one.
+    const by = inner - 0.5
+    const divider = { ax: 0, ay: by - Math.tan(Math.PI / 180) * (inner - 0.5), bx: inner - 0.5, by }
+    const [, b] = endsAtWalls({ ...divider, thickness }, half, half)
+    expect(b.x).toBeCloseTo(half - WALL_THICKNESS / 2)
   })
 
   it('adds nothing to a solid bin', () => {
