@@ -323,6 +323,17 @@ describe('an edge with too little room', () => {
     expect(limitsOf([{ ...left, edge: fillet(5) }, right])).toEqual([[0, 'pocket', 2.6]])
   })
 
+  it('leaves a pocket the room that its neighbor has no use for', () => {
+    // 1.4 and 6.4 mm between them: the middle one has 0.5 mm, so the last can have its 4 mm.
+    const row = [-23.9, -2.5, 23.9].map((posX) => pocket(rect(20, 20), { posX, clearance: 0, edge: chamfer(4) })) // prettier-ignore
+    expect(limitsOf(row)).toEqual([[0, 'pocket', 0.5], [1, 'pocket', 0.5]]) // prettier-ignore
+    // The same when the middle one is small because it opens into a pocket 1.9 mm deep.
+    const at = { clearance: 0, edge: chamfer(4) }
+    const shallow = pocket(rect(10, 10), { clearance: 0, posY: 14, depth: 1.9 })
+    const [middle, last] = [0, 24.4].map((posX) => pocket(rect(20, 20), { ...at, posX }))
+    expect(limitsOf([middle, last, shallow])).toEqual([[0, 'opening', 1.8], [1, 'pocket', 2.2]]) // prettier-ignore
+  })
+
   it('is left off between pockets that nearly touch, and says so', () => {
     const [left, right] = [-5.4, 5.4].map((posX) => pocket(rect(10, 20), { posX, edge: fillet(1) }))
     const params = binParams({ pockets: [left, right] })

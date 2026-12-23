@@ -115,21 +115,34 @@ export function fitEdges(
 
   /** What the pockets around each one leave it of the most it can use. */
   const shareRoom = (): Room[] => {
-    const fits = most.map((room) => ({ ...room }))
-    for (const { a, b, gap, together, aInB, bInA } of pairs) {
-      if (together) {
-        // An edge deeper than the pocket it opens into would cut that one's floor.
-        if (!bInA) lower(fits[a], shapeAt(b)!.depth - MIN_WALL_BELOW, 'opening')
-        if (!aInB) lower(fits[b], shapeAt(a)!.depth - MIN_WALL_BELOW, 'opening')
-        continue
-      }
-      // Half each, or more for one when the other needs less.
-      const [wantA, wantB] = [most[a].size, most[b].size]
-      const room = gap - MIN_LAND
-      if (room >= wantA + wantB) continue
-      lower(fits[a], Math.max(room / 2, room - wantB), 'pocket')
-      lower(fits[b], Math.max(room / 2, room - wantA), 'pocket')
+    const wanted = most.map((room) => ({ ...room }))
+    for (const { a, b, together, aInB, bInA } of pairs) {
+      if (!together) continue
+      // An edge deeper than the pocket it opens into would cut that one's floor.
+      if (!bInA) lower(wanted[a], shapeAt(b)!.depth - MIN_WALL_BELOW, 'opening')
+      if (!aInB) lower(wanted[b], shapeAt(a)!.depth - MIN_WALL_BELOW, 'opening')
     }
+    // Half each, or more for one when the other uses less. What a pocket uses can depend on the
+    // one on its other side, so it is worked out again until it holds: each round settles at
+    // least those with the least room.
+    let fits = wanted
+    let changed: boolean
+    do {
+      const next = wanted.map((room) => ({ ...room }))
+      for (const { a, b, gap, together } of pairs) {
+        if (together) continue
+        const room = gap - MIN_LAND
+        for (const [one, other] of [
+          [a, b],
+          [b, a]
+        ]) {
+          const left = Math.max(room / 2, room - fits[other].size)
+          if (left < wanted[one].size - ROUNDING) lower(next[one], left, 'pocket')
+        }
+      }
+      changed = next.some(({ size }, i) => Math.abs(size - fits[i].size) > ROUNDING)
+      fits = next
+    } while (changed)
     // Down to the hundredth a notice shows it to, so what it says is what is cut.
     for (const fit of fits) if (fit.issue) fit.size = toHundredth(fit.size)
     return fits
@@ -212,6 +225,9 @@ interface Room {
 function lower(room: Room, size: number, issue: EdgeIssue): void {
   if (size < room.size) Object.assign(room, { size: Math.max(0, size), issue })
 }
+
+/** Sizes this close are the same, in mm. */
+const ROUNDING = 1e-9
 
 /** Outlines are in 32 bits, so room that is just a hundredth can come out a hair less. */
 function toHundredth(size: number): number {
