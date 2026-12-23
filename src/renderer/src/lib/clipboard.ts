@@ -141,8 +141,6 @@ export interface PastePlan {
   liesOn: Map<string, string>
   /** New patterns of the new shapes, with new ids, each after what it repeats. */
   patterns: LayoutPattern[]
-  /** `ClipboardContent.middles`, by the new shapes' ids. */
-  middles: Map<string, Point>
 }
 
 /** Whether two groups cover any of the same area. Touching edges do not count. */
@@ -234,7 +232,6 @@ function place(
 
   const shapeGroup = new Map<string, string>()
   const liesOn = new Map<string, string>()
-  const middles = new Map<string, Point>()
   // The new id of each copied shape and pattern, and whether it was copied with a bin.
   const placed = new Map<string, { id: string; withBin: boolean }>()
   const shapes = content.shapes.map((shape) => {
@@ -247,8 +244,6 @@ function place(
     // place on the bin. One pasted beside the original gets a name that tells them apart.
     const withBin = groupId !== undefined || under !== undefined
     placed.set(shape.id, { id, withBin })
-    const middle = content.middles[shape.id]
-    if (middle) middles.set(id, middle)
     const keptName = typeof shape.metadata?.name === 'string' ? shape.metadata.name : undefined
     const metadata = renamed(shape.metadata, withBin ? keptName : nameFor(keptName))
     const shift = withBin ? binShift : looseShift
@@ -276,7 +271,7 @@ function place(
     }
   })
 
-  return { groups, shapes, shapeGroup, liesOn, patterns, middles }
+  return { groups, shapes, shapeGroup, liesOn, patterns }
 }
 
 /**

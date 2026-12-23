@@ -2,10 +2,16 @@ import { useCallback, useEffect } from 'react'
 import { create } from 'zustand'
 import { useLayoutEngine, useEngineState } from '@/layout-engine'
 import type { LayoutEngine } from '@/layout-engine/interface'
-import { boxCenter, findContainingBinGroup } from '@/layout-engine/containment'
+import {
+  binForCopies,
+  boxCenter,
+  findContainingBinGroup,
+  movedBox,
+  type ShapeAABB
+} from '@/layout-engine/containment'
 import { canHoldPockets, isHollowBin } from '@/layout-engine/bin-contents'
 import { isDivider } from '@/layout-engine/types'
-import type { LayoutGroup } from '@/layout-engine/types'
+import type { LayoutGroup, LayoutShape } from '@/layout-engine/types'
 import { storedName } from '@/lib/item-name'
 import { notifyDividersRefused, notifyPocketsRefused } from '@/lib/project-notices'
 import {
@@ -21,6 +27,7 @@ import type { KeyPress } from '@/lib/canvas-keys'
 import { UNLOCK_OUTER_TEXT, patternTarget, unlockProblem } from '@/lib/pattern-settings'
 import { engineExpandOptions, refusesNewPockets } from '@/lib/pattern-edits'
 import { outermostFinder } from '@/lib/pattern-tree'
+import { expandPattern, indexPatterns } from '../../../shared/patterns'
 import { useAppMode } from './useAppMode'
 import { clearBaseplateClipboard, useBaseplateCommands } from './useBaseplateCommands'
 import { useProject } from './useProject'
@@ -49,6 +56,29 @@ function selectedContent(engine: LayoutEngine): ClipboardContent | null {
     },
     { patterns: engine.getPatterns(), options: engineExpandOptions(engine) }
   )
+}
+
+/**
+ * Finds the boxes a pasted shape will cover on the canvas, its own first: one for each copy
+ * when `outermostId` is the pattern around it, and only its own when that is the shape itself.
+ */
+function pastedCopies(
+  engine: LayoutEngine,
+  plan: PastePlan
+): (shape: LayoutShape, outermostId: string) => ShapeAABB[] {
+  const layout = { shapes: plan.shapes, groups: plan.groups, patterns: plan.patterns }
+  const index = indexPatterns(layout)
+  const patterns = new Map(plan.patterns.map((pattern) => [pattern.id, pattern]))
+  return (shape, outermostId) => {
+    const box = engine.looseShapeBounds(shape)
+    const pattern = patterns.get(outermostId)
+    if (!pattern) return [box]
+    const options = {
+      baseUnit: engine.getGridConfig().size,
+      shapeExtent: () => ({ width: box.maxX - box.minX, height: box.maxY - box.minY })
+    }
+    return expandPattern(pattern, layout, options, index).map(({ dx, dy }) => movedBox(box, dx, dy))
+  }
 }
 
 export interface EditCommands {
@@ -131,20 +161,20 @@ export function useEditCommands(): EditCommands {
       // drop of a selection is refused, before anything is added. The exception is a shape
       // copied lying loose on a bin copied with it: it is pasted the same way, loose on the
       // bin's copy. A divider pasted on its own goes in the hollow bin its center lands in, and
-      // in no other place. A pattern goes by the middle of all its copies, as when dragged.
+      // in no other place. A pattern goes by all its copies, as when dragged (`binForCopies`).
+      const outermost = outermostFinder(plan.patterns)
+      const copyBoxes = pastedCopies(engine, plan)
       const groups = [...engine.getAllGroups(), ...plan.groups]
       const landing = new Map<string, LayoutGroup | null>()
       for (const shape of plan.shapes) {
         if (plan.shapeGroup.has(shape.id)) continue
-        const center = boxCenter(engine.looseShapeBounds(shape))
-        const middle = plan.middles.get(shape.id) ?? { x: 0, y: 0 }
-        const bin = findContainingBinGroup(groups, center.x + middle.x, center.y + middle.y)
+        const bin = binForCopies(groups, copyBoxes(shape, outermost(shape.id)))
         if (isDivider(shape)) {
           if (!bin || !isHollowBin(bin)) {
             notifyDividersRefused(false, groups.some(isHollowBin))
             return
           }
-        } else if (bin && plan.liesOn.get(shape.id) === bin.id) {
+        } else if (plan.liesOn.has(shape.id)) {
           continue
         } else if (bin && !canHoldPockets(bin)) {
           notifyPocketsRefused(storedName(bin.metadata) ?? 'the bin', false)
@@ -162,7 +192,6 @@ export function useEditCommands(): EditCommands {
         }))
       if (refusesNewPockets(engine, added, plan.groups, plan.patterns)) return
       const pasted: string[] = plan.groups.map((g) => g.id)
-      const outermost = outermostFinder(plan.patterns)
       engine.batch(() => {
         for (const group of plan.groups) engine.createGroup(group)
         for (const shape of plan.shapes) {

@@ -25,6 +25,8 @@ import type { LayoutEngine } from '@/layout-engine/interface'
 import type { LayoutGroup, LayoutPattern, LayoutShape } from '@/layout-engine/types'
 import { useEngineUndoRedo } from '@/layout-engine/useEngineUndoRedo'
 import { repairLayout } from '../../../../shared/validation/project-validator'
+import { expandPattern } from '../../../../shared/patterns'
+import { engineExpandOptions, enginePatternLayout, patternAdjuster } from '@/lib/pattern-edits'
 import { useEditShortcuts, type EditCommands } from '../useEditCommands'
 import { useProject } from '../useProject'
 import { useUndoRedo } from '../useUndoRedo'
@@ -222,6 +224,133 @@ describe('edit commands with patterns', () => {
     const { shapes, patterns } = added('s', 'p')
     expect(engine.getShapeBounds(shapes[0].id)).toMatchObject({ minX: 55, maxX: 65 })
     expect(patterns[0].groupId).toBe('b')
+  })
+
+  it('never puts a pattern in a bin that none of its copies are over', async () => {
+    // Two copies 110 mm apart. Pasted, they are at 35 and 145: the first is over bin a, the
+    // second over no bin, and their middle, 90, is over bin b, between them.
+    engine.createGroup(bin('a', 0))
+    engine.createGroup({ ...bin('b', 84), width: 42 })
+    engine.addShape(rect('s', 35, 200))
+    engine.addPattern({
+      ...row('p', 's', 2),
+      axes: [
+        {
+          direction: { x: 1, y: 0 },
+          count: 2,
+          spacing: { mode: 'pitch', value: 110, measure: 'center' }
+        }
+      ]
+    })
+    await start()
+
+    await run(['p'], 'copy')
+    await act(async () => commands.pasteAt({ x: 90, y: 40 }))
+
+    const { shapes, patterns } = added('s', 'p')
+    expect(engine.getShapeBounds(shapes[0].id)!.minX).toBeCloseTo(30)
+    expect(shapes[0].groupId).toBe('a')
+    expect(patterns[0].groupId).toBe('a')
+  })
+
+  it('pastes across a hollow bin that no copy is over', async () => {
+    // As above, with the bin under the middle hollow: nothing is pasted in it, so it is no
+    // reason to refuse.
+    engine.createGroup(bin('a', 0))
+    const between = { ...bin('b', 84), width: 42 }
+    engine.createGroup({ ...between, metadata: { ...between.metadata, hollow: true } })
+    engine.addShape(rect('s', 35, 200))
+    const [axis] = row('p', 's', 2).axes
+    engine.addPattern({
+      ...row('p', 's', 2),
+      axes: [{ ...axis, spacing: { mode: 'pitch', value: 110, measure: 'center' } }]
+    })
+    await start()
+
+    await run(['p'], 'copy')
+    await act(async () => commands.pasteAt({ x: 90, y: 40 }))
+
+    expect(added('s', 'p').shapes).toMatchObject([{ groupId: 'a' }])
+  })
+
+  it('never pastes a pattern into a bin its copies miss, wherever it is pasted', async () => {
+    let seed = 1
+    const random = (below: number): number => (seed = (seed * 48271) % 2147483647) % below
+    await start()
+    const empty = engine.toSnapshot()
+    let inBins = 0
+    for (let round = 0; round < 10; round++) {
+      engine.loadSnapshot(empty)
+      engine.createGroup(bin('a', 0))
+      engine.createGroup({ ...bin('b', 84), width: 42 })
+      engine.createGroup(bin('c', 168))
+      engine.addShape(rect('s', 0, 300))
+      // Two copies far apart, pasted around the narrow bin: often, neither is over it.
+      const value = 50 + random(100)
+      engine.addPattern({
+        ...row('p', 's'),
+        axes: [
+          {
+            direction: { x: random(2) ? 1 : -1, y: 0 },
+            count: 2,
+            spacing: { mode: 'pitch', value, measure: random(2) ? 'center' : 'gap' }
+          }
+        ]
+      })
+      await run(['p'], 'copy')
+      await act(async () => commands.pasteAt({ x: 60 + random(90), y: 20 + random(40) }))
+      const [pasted] = added('s', 'p').patterns
+      const holder = pasted.groupId && engine.getGroup(pasted.groupId)
+      if (!holder) continue
+      inBins++
+      const box = engine.getShapeBounds(pasted.sourceId)!
+      const over = expandPattern(
+        pasted,
+        enginePatternLayout(engine),
+        engineExpandOptions(engine)
+      ).some(({ dx }) => box.maxX + dx > holder.x && box.minX + dx < holder.x + holder.width)
+      expect(over, `round ${round}`).toBe(true)
+    }
+    expect(inBins, 'the check ran').toBeGreaterThan(5)
+  })
+
+  it('names the step by the change, not by the pocket going to another bin with it', async () => {
+    // Copies at -10, 20 and 50: the source is over bin b, and the others cut bin a.
+    engine.createGroup(bin('a', 0))
+    engine.createGroup(bin('b', -84))
+    engine.addShape(rect('s', -10, 40))
+    engine.addToGroup('s', 'a')
+    const spaced = (value: number): LayoutPattern['axes'] => [
+      { ...row('p', 's').axes[0], spacing: { mode: 'pitch', value, measure: 'center' } }
+    ]
+    engine.addPattern({ ...row('p', 's'), axes: spaced(30) })
+    await start()
+    const before = JSON.stringify(engine.toSnapshot())
+
+    const adjuster = patternAdjuster(engine)
+    await act(async () => void adjuster.change('p', { axes: spaced(120) }))
+    expect(engine.getShape('s')!.groupId).toBe('b')
+    expect(steps().slice(1)).toEqual(['Change pattern'])
+    await undo()
+    expect(JSON.stringify(engine.toSnapshot())).toBe(before)
+  })
+
+  it('names a rename and a new depth as such for a pocket saved in the wrong bin', async () => {
+    engine.createGroup(bin('a', 0))
+    engine.createGroup(bin('b', -84))
+    engine.addShape(rect('s', -30, 40))
+    engine.addPattern(row('p', 's', 2))
+    engine.addToGroup('s', 'a')
+    await start()
+
+    const rename = { metadata: { name: 'Socket' } }
+    await act(async () => engine.updateShape('s', rename))
+    await act(async () =>
+      engine.updateShape('s', { metadata: { name: 'Socket', pocket: { depth: 5 } } })
+    )
+    await act(async () => void patternAdjuster(engine).change('p', { name: 'Row' }))
+    expect(engine.getShape('s')!.groupId).toBe('a')
+    expect(steps().slice(1)).toEqual(['Rename Socket', 'Change Socket', 'Change pattern'])
   })
 
   it('keeps a loose pattern loose on the copy of the bin it lies on', async () => {
