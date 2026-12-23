@@ -352,6 +352,11 @@ export function notifyNotOnPlates(
   })
 }
 
+/** A new export is starting, so what the last one left out no longer holds. */
+export function dismissNotOnPlates(): void {
+  toast.dismiss('not-on-plates')
+}
+
 /** Auto-arrange found places, but the engine refused them: a bin was in the way. */
 export function notifyArrangeBlocked(): void {
   toast.error('Couldn’t arrange the bins', {

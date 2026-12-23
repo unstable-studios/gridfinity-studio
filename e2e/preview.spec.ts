@@ -133,3 +133,47 @@ test('the 3D view frees the meshes of a wireframe and of a bin left out of the e
 
   expect(app.errors, 'no renderer errors').toEqual([])
 })
+
+test('the 3D view holds still during an export, so the files do not wait for its frames', async () => {
+  app = await StudioApp.launch()
+  const { page } = app
+  await page.getByRole('button', { name: 'New project' }).click()
+  await page.getByRole('button', { name: '1×1', exact: true }).first().click()
+  await app.expectBinCount(1)
+  await page.getByRole('radio', { name: 'Preview', exact: true }).click()
+  await expect(page.getByText(/\bReady$/)).toHaveCount(1, { timeout: 30_000 })
+  await countGl(page)
+  expect(await drawsOver(page, 5), 'draws before the export').toBeGreaterThan(0)
+
+  // A save dialog that stays open until it is told to close.
+  await app.electronApp.evaluate(({ dialog }) => {
+    dialog.showSaveDialog = () =>
+      new Promise<Electron.SaveDialogReturnValue>((resolve) => {
+        ;(globalThis as { closeDialog?: () => void }).closeDialog = () =>
+          resolve({ canceled: true, filePath: '' })
+      })
+  })
+  await app.exportAs('3MF')
+  await expect
+    .poll(() => app.electronApp.evaluate(() => 'closeDialog' in globalThis), { timeout: 30_000 })
+    .toBe(true)
+  expect(await drawsOver(page, 30), 'draws during the export').toBe(0)
+  // One export at a time.
+  await app.openExport()
+  await expect(page.getByRole('button', { name: 'Export 3MF…' })).toBeDisabled()
+  await expect(page.getByText('Exporting…', { exact: true })).toBeVisible()
+  await page.keyboard.press('Escape')
+
+  // A new size empties the view, so it is drawn again.
+  const { draws } = await glCounts(page)
+  await app.electronApp.evaluate(({ BrowserWindow }) => {
+    const [window] = BrowserWindow.getAllWindows()
+    const [width, height] = window.getSize()
+    window.setSize(width - 60, height - 60)
+  })
+  await expect.poll(async () => (await glCounts(page)).draws).toBeGreaterThan(draws)
+
+  await app.electronApp.evaluate(() => (globalThis as { closeDialog?: () => void }).closeDialog?.())
+  await expect.poll(() => drawsOver(page, 5), { message: 'draws after it' }).toBeGreaterThan(0)
+  expect(app.errors, 'no renderer errors').toEqual([])
+})

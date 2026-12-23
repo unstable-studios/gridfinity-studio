@@ -2,7 +2,7 @@ import { ChevronDownIcon, DownloadIcon } from 'lucide-react'
 import { Button } from '@unstable-studios/ui'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
-import { useExport, useExportMenuOpen } from '@/hooks/useExport'
+import { useExport, useExporting, useExportMenuOpen } from '@/hooks/useExport'
 import { useProject } from '@/hooks/useProject'
 import { NO_BED_TEXT, platesCount } from '@/lib/print-plates'
 import { cn } from '@/lib/utils'
@@ -13,6 +13,7 @@ import type { ExportFormat } from '../../../shared/types/export'
 export default function ExportMenu({ className }: { className?: string }): React.JSX.Element {
   const [open, setOpen] = useExportMenuOpen()
   const bakeStatus = useProject((s) => s.bakeStatus)
+  const exporting = useExporting()
   const { bins, chosen, files, setFiles, view, plates, canExport, exportAs } = useExport()
   const anyError = chosen.some((bin) => bakeStatus.get(bin.id) === 'error')
 
@@ -92,7 +93,9 @@ export default function ExportMenu({ className }: { className?: string }): React
                   ? 'Couldn’t build one or more bins.'
                   : plates?.plates.length === 0
                     ? 'No checked bin fits on a plate.'
-                    : 'Building the model…'}
+                    : exporting
+                      ? 'Exporting…'
+                      : 'Building the model…'}
           </p>
         )}
       </PopoverContent>

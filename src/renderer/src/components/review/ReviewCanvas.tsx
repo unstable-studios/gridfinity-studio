@@ -7,7 +7,7 @@ import { useTheme } from '@unstable-studios/ui'
 import { resolveColors, type CanvasThemeColors } from '@/lib/theme-config'
 import type { BakeResult } from '@/hooks/useProject'
 import { useLayoutEngine, useLayoutEngineContext, useEngineState } from '@/layout-engine'
-import { useExport, useExportMenuOpen } from '@/hooks/useExport'
+import { useExport, useExporting, useExportMenuOpen } from '@/hooks/useExport'
 import { boundsKey, frameBounds } from '@/lib/camera-framing'
 import type { Bounds3 } from '@/lib/camera-framing'
 import { partInScene, plateCorners } from '@/lib/print-plates'
@@ -393,6 +393,18 @@ function PlateLabel({
   )
 }
 
+/**
+ * Draws a frame when the view changes size while it is held still. Changing its size empties
+ * it, and nothing else would draw it again.
+ */
+function DrawOnResize(): null {
+  const { gl, scene, camera, size, viewport } = useThree()
+  useEffect(() => {
+    gl.render(scene, camera)
+  }, [gl, scene, camera, size, viewport.dpr])
+  return null
+}
+
 function BakedBins({
   placements,
   debugColors,
@@ -573,6 +585,7 @@ export default function ReviewCanvas({
   }, [bins, chosen])
   // A press that closes the Export popover is only that: it does not also pick the bin under it.
   const [exportMenuOpen] = useExportMenuOpen()
+  const exporting = useExporting()
   const pressedWithMenuOpen = useRef(false)
   // With one bin there is nothing to choose, as in the sidebar, which shows no checkbox. A bin
   // unchecked on a plate would be gone from the view, with nothing to click to bring it back.
@@ -593,8 +606,9 @@ export default function ReviewCanvas({
     >
       <Canvas
         // Hidden, the canvas has nothing to pace it: without a GPU, frames queue up faster than
-        // they are drawn, and the window then waits for all of them.
-        frameloop={shown ? 'always' : 'never'}
+        // they are drawn, and the window then waits for all of them. A 3MF file is compressed in
+        // hundreds of small steps, and each would wait for a frame.
+        frameloop={shown && !exporting ? 'always' : 'never'}
         shadows={{ type: THREE.PCFShadowMap }}
         camera={{ position: [60, 60, 100], fov: 50, near: 0.1, far: CAMERA_FAR }}
         dpr={[1, 1.75]}
@@ -613,6 +627,7 @@ export default function ReviewCanvas({
             onPick={onPick}
             plates={shownPlates}
           />
+          {shown && exporting && <DrawOnResize />}
         </Suspense>
       </Canvas>
     </div>

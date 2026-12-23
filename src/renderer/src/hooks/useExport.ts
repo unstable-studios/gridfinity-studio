@@ -23,7 +23,7 @@ import { storedName } from '@/lib/item-name'
 import { binFootprint } from '@/lib/print-bed'
 import { planPlates } from '@/lib/print-plates'
 import type { PlatePlan } from '@/lib/print-plates'
-import { notifyNotOnPlates } from '@/lib/project-notices'
+import { dismissNotOnPlates, notifyNotOnPlates } from '@/lib/project-notices'
 import { DEFAULT_GRIDFINITY_CONFIG } from '../../../shared/types/project'
 import type { BatchExportFile, ExportFormat } from '../../../shared/types/export'
 
@@ -46,6 +46,8 @@ const useExportOptions = create<{
   view: PreviewView
   /** Whether the Export popover in the top bar is showing. */
   menuOpen: boolean
+  /** Whether an export is under way, until its files are saved. */
+  exporting: boolean
   /** A bin asked for on its own from Design: the one bin checked on arriving in Preview. */
   onlyNext: string | null
 }>(() => ({
@@ -53,6 +55,7 @@ const useExportOptions = create<{
   files: 'one',
   view: 'layout',
   menuOpen: false,
+  exporting: false,
   onlyNext: null
 }))
 
@@ -60,6 +63,11 @@ const useExportOptions = create<{
 export function useExportMenuOpen(): [boolean, (open: boolean) => void] {
   const open = useExportOptions((s) => s.menuOpen)
   return [open, (menuOpen) => useExportOptions.setState({ menuOpen })]
+}
+
+/** Whether an export is under way, from building its files to saving them. */
+export function useExporting(): boolean {
+  return useExportOptions((s) => s.exporting)
 }
 
 /**
@@ -91,7 +99,7 @@ export interface ExportCommands {
    * `perPlate`, and when no print bed is chosen.
    */
   plates: PlatePlan | null
-  /** Whether every chosen bin has been built, in Preview. */
+  /** Whether every chosen bin has been built, in Preview, and no export is under way. */
   canExport: boolean
   exportAs: (format: ExportFormat) => Promise<void>
 }
@@ -109,6 +117,7 @@ export function useExport(): ExportCommands {
   const unchecked = useExportOptions((s) => s.unchecked)
   const wantedFiles = useExportOptions((s) => s.files)
   const view = useExportOptions((s) => s.view)
+  const exporting = useExporting()
   const bed = usePrintBed()
   const spacing = usePlateSpacing()
   const gridfinity = useProject((s) => s.project?.gridfinity) ?? DEFAULT_GRIDFINITY_CONFIG
@@ -139,6 +148,7 @@ export function useExport(): ExportCommands {
   // Bins are only built in Preview. In Design the last build can be out of date.
   const canExport =
     mode === 'review' &&
+    !exporting &&
     chosen.length > 0 &&
     chosen.every((b) => bakeStatus.get(b.id) === 'ready') &&
     (files !== 'perPlate' || (plates !== null && plates.plates.length > 0))
@@ -226,7 +236,15 @@ export function useExport(): ExportCommands {
     setView: (next) => useExportOptions.setState({ view: next }),
     plates,
     canExport,
-    exportAs
+    exportAs: async (format) => {
+      useExportOptions.setState({ exporting: true })
+      dismissNotOnPlates()
+      try {
+        await exportAs(format)
+      } finally {
+        useExportOptions.setState({ exporting: false })
+      }
+    }
   }
 }
 

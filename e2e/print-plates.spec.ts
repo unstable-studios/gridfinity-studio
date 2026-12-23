@@ -101,7 +101,16 @@ test('the plates shown are the plates exported, and the project stays as it was'
   // Bin 1 is 209 mm long, which no plate takes. It is named, with the way to split it.
   const leftOut = page.getByRole('list', { name: 'Not on a plate' })
   await expect(leftOut.getByText('Bin 1 is larger than the print bed.')).toBeVisible()
-  await page.screenshot({ path: test.info().outputPath('plates.png') })
+  // The 3D view shows the plates, not the layout. Only its middle, clear of the panels.
+  const { width, height } =
+    page.viewportSize() ?? (await page.evaluate(() => ({ width: innerWidth, height: innerHeight })))
+  const middle = { x: width * 0.4, y: height * 0.25, width: width * 0.5, height: height * 0.5 }
+  const platesDrawn = await page.screenshot({ clip: middle })
+  await page.getByRole('radio', { name: 'Layout', exact: true }).click()
+  await expect
+    .poll(async () => (await page.screenshot({ clip: middle })).equals(platesDrawn))
+    .toBe(false)
+  await page.getByRole('radio', { name: 'Plates', exact: true }).click()
 
   // Export saves what shows, a file for each plate, with nothing else to choose.
   const folder = join(app.dir, 'plates')
@@ -110,10 +119,8 @@ test('the plates shown are the plates exported, and the project stays as it was'
   await app.openExport()
   await expect(page.getByRole('radio', { name: 'One file' })).toHaveCount(0)
   await expect(page.getByText('8 of 8 bins, 2 plates')).toBeVisible()
-  await page.screenshot({ path: test.info().outputPath('export.png') })
   await app.exportAs('3MF')
-  // CI is slow to write this many bins.
-  await expect(page.getByText('Exported 2 files to plates')).toBeVisible({ timeout: 30_000 })
+  await expect(page.getByText('Exported 2 files to plates')).toBeVisible()
   await expect(page.getByText('Bin 1 wasn’t exported')).toBeVisible()
   expect((await readdir(folder)).sort()).toEqual(['kit - plate 1.3mf', 'kit - plate 2.3mf'])
 
@@ -141,9 +148,17 @@ test('the plates shown are the plates exported, and the project stays as it was'
   await page.keyboard.press('Enter')
   await expect(page.getByText('Plates (3)', { exact: true })).toBeVisible()
 
-  // An unchecked bin is on no plate.
+  // An unchecked bin is on no plate, and is not named as too large for one.
   await page.getByRole('checkbox', { name: 'Export Bin 1' }).click()
   await expect(leftOut).toHaveCount(0)
+  await expect(plates.getByText(/^Bin 8\b/)).toHaveCount(1)
+  await page.getByRole('checkbox', { name: 'Export Bin 8' }).click()
+  await expect(plates.getByText(/^Bin 8\b/)).toHaveCount(0)
+
+  // A new export takes back the notice about the last one.
+  await app.stubDialogsCancelled()
+  await app.exportAs('3MF')
+  await expect(page.getByText('Bin 1 wasn’t exported')).toHaveCount(0)
 
   // Back in Design everything is as it was: nothing unsaved, the same layout, the same history.
   await page.getByRole('radio', { name: 'Layout', exact: true }).click()
@@ -162,6 +177,7 @@ test('the plates shown are the plates exported, and the project stays as it was'
   await page.getByRole('button', { name: 'Split into 2 pieces that fit' }).click()
   await app.expectBinCount(sizes.length + 1)
   await mode('Preview')
+  await expect(page.getByRole('radio', { name: 'Plates', exact: true })).toBeChecked()
   await expect(leftOut).toHaveCount(0)
 
   expect(app.errors, 'no renderer errors').toEqual([])
