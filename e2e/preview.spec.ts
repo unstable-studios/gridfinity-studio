@@ -1,0 +1,95 @@
+import { expect, test } from '@playwright/test'
+import type { Page } from '@playwright/test'
+import { StudioApp } from './app'
+
+let app: StudioApp
+
+// Playwright requires the fixtures argument to be an object pattern.
+// eslint-disable-next-line no-empty-pattern
+test.afterEach(async ({}, testInfo) => {
+  if (testInfo.status !== testInfo.expectedStatus) {
+    await testInfo.attach('window', { body: await app.page.screenshot(), contentType: 'image/png' })
+  }
+  await app.close()
+})
+
+interface GlCounts {
+  /** Draw calls made so far. */
+  draws: number
+  /** Buffers made and not deleted: each geometry on the GPU holds a few. */
+  buffers: number
+}
+
+/** Count the page's WebGL draw calls and buffers from now on. The 2D canvas uses no WebGL. */
+async function countGl(page: Page): Promise<void> {
+  await page.evaluate(() => {
+    const counts: GlCounts = { draws: 0, buffers: 0 }
+    ;(window as unknown as { glCounts: GlCounts }).glCounts = counts
+    const gl = WebGL2RenderingContext.prototype
+    const { drawElements, drawArrays, createBuffer, deleteBuffer } = gl
+    gl.drawElements = function (...args) {
+      counts.draws++
+      drawElements.apply(this, args)
+    }
+    gl.drawArrays = function (...args) {
+      counts.draws++
+      drawArrays.apply(this, args)
+    }
+    gl.createBuffer = function () {
+      counts.buffers++
+      return createBuffer.call(this)
+    }
+    gl.deleteBuffer = function (buffer) {
+      counts.buffers--
+      deleteBuffer.call(this, buffer)
+    }
+  })
+}
+
+const glCounts = (page: Page): Promise<GlCounts> =>
+  page.evaluate(() => ({ ...(window as unknown as { glCounts: GlCounts }).glCounts }))
+
+/** Draw calls made while the window shows the next `frames` frames. */
+async function drawsOver(page: Page, frames: number): Promise<number> {
+  const before = (await glCounts(page)).draws
+  await page.evaluate(async (count) => {
+    for (let i = 0; i < count; i++) await new Promise((next) => requestAnimationFrame(next))
+  }, frames)
+  return (await glCounts(page)).draws - before
+}
+
+test('the 3D view draws only while Preview shows, and frees the meshes it replaces', async () => {
+  app = await StudioApp.launch()
+  const { page } = app
+  const mode = (name: 'Design' | 'Preview'): Promise<void> =>
+    page.getByRole('radio', { name, exact: true }).click()
+  const lip = page.getByRole('switch', { name: 'Stacking lip' })
+
+  await page.getByRole('button', { name: 'New project' }).click()
+  await page.getByRole('button', { name: '1×1', exact: true }).first().click()
+  await app.expectBinCount(1)
+  await countGl(page)
+
+  const held: number[] = []
+  for (let visit = 0; visit < 3; visit++) {
+    await mode('Preview')
+    await expect(page.getByText(/\bReady$/)).toHaveCount(1, { timeout: 30_000 })
+    expect(await drawsOver(page, 5), 'draws in Preview').toBeGreaterThan(0)
+    held.push((await glCounts(page)).buffers)
+
+    await mode('Design')
+    // The frame already asked for when the mode changed may still come.
+    await drawsOver(page, 2)
+    expect(await drawsOver(page, 30), 'draws in Design').toBe(0)
+
+    // Each change makes a new mesh for the next visit.
+    await page.getByRole('button', { name: /^Bin 1/ }).click()
+    await lip.click()
+    expect(await drawsOver(page, 30), 'draws in Design after a change').toBe(0)
+  }
+  // One bin on every visit, so as many buffers on each.
+  expect(held[0], 'buffers held in Preview').toBeGreaterThan(0)
+  expect(held, 'buffers held on each visit').toEqual([held[0], held[0], held[0]])
+
+  expect(app.errors, 'no renderer errors').toEqual([])
+})
