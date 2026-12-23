@@ -82,7 +82,8 @@ export class StudioApp {
 
   /**
    * Close the app, dropping any unsaved work, and remove its scratch directory unless the test
-   * failed. Safe to call when the app has already quit.
+   * failed. Safe to call when the app has already quit. A file to open again afterwards goes in
+   * the test's output folder instead (`test.info().outputPath`).
    */
   async close(): Promise<void> {
     const running = await this.answerUnsavedPrompt('discard').then(
