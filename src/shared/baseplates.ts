@@ -189,7 +189,10 @@ function resizedAlong(
   const limit = BASEPLATE_LIMITS.position
   const wanted = clamp(to, 1, BASEPLATE_LIMITS.cells)
   if (edge === null) return { units: wanted, corner }
-  const next = clamp(wanted, Math.ceil((-limit - edge) / unit), Math.floor((limit - edge) / unit))
+  // The size it has is within the limits, though rounding can put a corner at one just past it.
+  const least = Math.min(units, Math.ceil((-limit - edge) / unit))
+  const most = Math.max(units, Math.floor((limit - edge) / unit))
+  const next = clamp(wanted, least, most)
   const moved = edge + next * unit
   return next === units || Math.abs(moved) > limit
     ? { units, corner }
