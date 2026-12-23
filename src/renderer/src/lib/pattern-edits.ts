@@ -7,8 +7,9 @@ import type { LayoutEngine } from '@/layout-engine'
 import type { LayoutGroup, LayoutPattern } from '@/layout-engine/types'
 import {
   PATTERN_LIMITS,
+  indexPatterns,
   layoutInstanceCount,
-  patternRoot,
+  sourceChain,
   type ExpandOptions,
   type PatternLayout
 } from '../../../shared/patterns'
@@ -184,13 +185,14 @@ export function patternAdjuster(engine: LayoutEngine): PatternAdjuster {
 export function enginePatternWarnings(engine: LayoutEngine): Map<string, PatternWarning[]> {
   const layout = enginePatternLayout(engine)
   const options = engineExpandOptions(engine)
+  const index = indexPatterns(layout)
   const found = new Map<string, PatternWarning[]>()
   for (const pattern of layout.patterns) {
-    const root = patternRoot(pattern, layout)
+    const root = sourceChain(pattern, layout, index).root
     const box = root?.kind === 'shape' ? engine.getShapeBounds(root.id) : undefined
     if (!box) continue
     const bin = pattern.groupId ? (engine.getGroup(pattern.groupId) ?? null) : null
-    const warnings = patternWarnings(pattern, layout, options, box, bin)
+    const warnings = patternWarnings(pattern, layout, options, box, bin, index)
     if (warnings.length > 0) found.set(pattern.id, warnings)
   }
   return found

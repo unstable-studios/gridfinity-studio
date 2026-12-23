@@ -36,6 +36,8 @@ export interface NumericInputProps {
   mixed?: boolean
   /** Shown, but it can't be typed in, scrubbed or stepped. */
   disabled?: boolean
+  /** Whether the wheel steps the value. False in a list that scrolls. */
+  wheelSteps?: boolean
 }
 
 /** How long the wheel or arrow keys stay quiet before a burst counts as finished. */
@@ -79,7 +81,8 @@ export function NumericInput({
   describedBy,
   displayUnit,
   mixed = false,
-  disabled = false
+  disabled = false,
+  wheelSteps = true
 }: NumericInputProps): React.JSX.Element {
   const fineStep = fineStepProp ?? step / 10
   const coarseStep = coarseStepProp ?? step * 10
@@ -94,6 +97,9 @@ export function NumericInput({
   const buttonRef = useRef<HTMLButtonElement>(null)
   // Enter or Escape ends the edit from the keyboard: the field keeps the keyboard.
   const keepFocus = useRef(false)
+  // Set once the text is typed in or stepped. The text is rounded, so entering it unedited
+  // would change a value with more digits.
+  const edited = useRef(false)
   const dragRef = useRef<{
     startX: number
     startValue: number
@@ -216,6 +222,7 @@ export function NumericInput({
   const startEditing = useCallback(() => {
     // Several different values: start empty, for one value that all of them take.
     setEditText(mixed ? '' : displayValue)
+    edited.current = false
     setEditing(true)
   }, [displayValue, mixed])
 
@@ -232,7 +239,7 @@ export function NumericInput({
   const commitEdit = useCallback(() => {
     setEditing(false)
     const parsed = displayUnit ? parseDimension(editText, displayUnit) : parseFloat(editText)
-    if (Number.isFinite(parsed)) {
+    if (edited.current && Number.isFinite(parsed)) {
       finishOthers()
       apply(parsed, 'typed')
     }
@@ -243,8 +250,8 @@ export function NumericInput({
 
   const onWheel = useCallback(
     (e: WheelEvent) => {
-      // A disabled field leaves the wheel to the panel, which scrolls.
-      if (disabled) return
+      // Left to the panel or list behind, which scrolls.
+      if (disabled || !wheelSteps) return
       e.preventDefault()
       const s = getStep(e, step, fineStep, coarseStep)
       const direction = e.deltaY < 0 ? 1 : -1
@@ -255,7 +262,18 @@ export function NumericInput({
       apply(from + direction * s)
       commitSoon()
     },
-    [step, fineStep, coarseStep, value, mixed, apply, commitSoon, finishOthers, disabled]
+    [
+      step,
+      fineStep,
+      coarseStep,
+      value,
+      mixed,
+      apply,
+      commitSoon,
+      finishOthers,
+      disabled,
+      wheelSteps
+    ]
   )
 
   // React attaches wheel listeners as passive, which cannot preventDefault,
@@ -295,6 +313,7 @@ export function NumericInput({
         if (Number.isFinite(parsed)) {
           const next = roundTo(parsed + dir * s, precision)
           setEditText(next.toFixed(precision))
+          edited.current = true
           // A step from typed text is a value typed: every item takes it.
           finishOthers()
           apply(next, 'typed')
@@ -347,7 +366,10 @@ export function NumericInput({
             aria-describedby={describedBy}
             className="w-20 max-w-full bg-zinc-100 text-zinc-800 dark:bg-zinc-800 dark:text-zinc-200 font-mono text-xs text-right rounded px-1.5 py-0.5 outline-none ring-1 ring-blue-500"
             value={editText}
-            onChange={(e) => setEditText(e.target.value)}
+            onChange={(e) => {
+              edited.current = true
+              setEditText(e.target.value)
+            }}
             onBlur={commitEdit}
             onKeyDown={onKeyDown}
           />
