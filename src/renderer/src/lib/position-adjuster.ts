@@ -15,6 +15,7 @@ import {
   toStoredPosition
 } from '@/layout-engine/position-frame'
 import type { Point, PositionFrame, ReferencePoint } from '@/layout-engine/position-frame'
+import { typedReach } from '../../../shared/file-limits'
 import { editedValue } from './selection-fields'
 
 type Axis = 'x' | 'y'
@@ -60,8 +61,8 @@ export interface PositionAdjuster {
   commit(axis: Axis): void
 }
 
-const clamp = (value: number, min: number | undefined, max: number | undefined): number =>
-  Math.min(max ?? Infinity, Math.max(min ?? -Infinity, value))
+const clamp = (value: number, min: number, max: number): number =>
+  Math.min(max, Math.max(min, value))
 
 export function positionAdjuster(
   engine: PositionEngine,
@@ -116,10 +117,11 @@ export function positionAdjuster(
         if (!shape) continue
         const { bin, offset } = shownOf(engine, shape, now)
         const limits = shownPositionLimits(shape, bin, now.frame, offset)
+        const reach = typedReach(start.shown[axis])
         const target = clamp(
           editedValue(how, value, start.shown[axis], first),
-          limits?.min[axis],
-          limits?.max[axis]
+          limits?.min[axis] ?? -reach,
+          limits?.max[axis] ?? reach
         )
         const stored = toStoredPosition({ [axis]: target }, shape, bin, now.frame, offset)
         engine.updateShape(id, stored, { transient: true })

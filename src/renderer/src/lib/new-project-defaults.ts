@@ -9,6 +9,7 @@ import {
   newBinDefaults
 } from '../../../shared/types/project'
 import type { GridfinityConfig } from '../../../shared/types/project'
+import { FILE_LIMITS, intoRange } from '../../../shared/file-limits'
 import { validateProject } from '../../../shared/validation/project-validator'
 
 const STORAGE_KEY = 'gfstudio:newProjectDefaults'
@@ -20,16 +21,47 @@ export function canBeNewProjectDefault(config: GridfinityConfig): boolean {
   return validateProject({ ...createEmptyProject(), gridfinity: config }).valid
 }
 
+/** A setting brought within its limit: the settings took any number once. */
+export interface LimitedDefault {
+  name: string
+  from: number
+  to: number
+}
+
+/** `saved` with its lengths as near as a project can hold, and which of them that changed. */
+function withinLimits(saved: GridfinityConfig): {
+  config: GridfinityConfig
+  limited: LimitedDefault[]
+} {
+  const config = { ...saved }
+  const limited: LimitedDefault[] = []
+  for (const [key, name] of [
+    ['baseUnit', 'Base unit'],
+    ['unitHeight', 'Unit height'],
+    ['tolerance', 'Tolerance']
+  ] as const) {
+    const from = saved[key]
+    // Never saved by the app: the entry is unsound, not past a limit.
+    if (typeof from !== 'number' || (key !== 'tolerance' && from <= 0)) continue
+    const to = intoRange(from, FILE_LIMITS[key])
+    if (to === from) continue
+    config[key] = to
+    if (key === 'baseUnit') config.gridSpacing = to
+    limited.push({ name, from, to })
+  }
+  return { config, limited }
+}
+
 /**
- * The saved defaults, or the app's own when none are saved or the saved ones are unsound.
- * `store` is the browser's storage unless given.
+ * The saved defaults, or the app's own when none are saved or the saved ones are unsound. One
+ * past its limit is brought within it. `store` is the browser's storage unless given.
  */
 export function loadNewProjectDefaults(store?: Store): GridfinityConfig {
   try {
     // Inside the `try`: where there is no browser storage, naming it throws.
     const raw = (store ?? localStorage).getItem(STORAGE_KEY)
     if (raw) {
-      const saved = JSON.parse(raw) as GridfinityConfig
+      const saved = withinLimits(JSON.parse(raw) as GridfinityConfig).config
       // A damaged entry must not start a broken project.
       if (canBeNewProjectDefault(saved)) return saved
     }
@@ -44,6 +76,21 @@ export function saveNewProjectDefaults(config: GridfinityConfig, store?: Store):
   if (!canBeNewProjectDefault(config)) return false
   ;(store ?? localStorage).setItem(STORAGE_KEY, JSON.stringify(config))
   return true
+}
+
+/**
+ * Store the saved defaults as `loadNewProjectDefaults` gives them. Returns what that changed, to
+ * tell the person: nothing the next time.
+ */
+export function limitNewProjectDefaults(store?: Store): LimitedDefault[] {
+  try {
+    const raw = (store ?? localStorage).getItem(STORAGE_KEY)
+    if (!raw) return []
+    const { config, limited } = withinLimits(JSON.parse(raw) as GridfinityConfig)
+    return limited.length > 0 && saveNewProjectDefaults(config, store) ? limited : []
+  } catch {
+    return []
+  }
 }
 
 /** Whether `config` is what a new project would start with now. */

@@ -5,9 +5,11 @@
  */
 import { toast } from '@unstable-studios/ui'
 import { BIN_AREA_LIMIT_TEXT, BIN_HEIGHT_LIMIT_TEXT } from '../../../shared/bin-limits'
+import { numberText } from '../../../shared/file-limits'
 import type { FailureReason } from '../../../shared/types/results'
 import { describeFileError } from './file-errors'
 import { JOIN_GAP } from './join-lines'
+import type { LimitedDefault } from './new-project-defaults'
 import type { LeftOutKind, NotAppliedKind, SvgDrawing, SvgProblem } from './svg-drawing'
 
 /**
@@ -37,9 +39,21 @@ export function notifySaveFailed(
   toast.error('Couldn’t save the project', {
     description:
       reason === 'invalid'
-        ? `Something in it isn’t valid. Undo your last change, then save again.${firstProblem(detail)}`
+        ? `Something in it isn’t valid. Undo your last change, or correct it in Edit > Preferences, then save again.${firstProblem(detail)}`
         : describeFileError(detail),
     ...untilDismissed('save-failed')
+  })
+}
+
+/** Settings kept for new projects were past what a project can hold, and are changed. */
+export function notifyDefaultsLimited(limited: readonly LimitedDefault[]): void {
+  const one = limited.length === 1
+  const changes = limited.map(
+    ({ name, from, to }) => `${name} ${numberText(from)} mm is now ${numberText(to)} mm.`
+  )
+  toast.info('Your settings for new projects changed', {
+    description: `${changes.join(' ')} To change ${one ? 'it' : 'them'}, choose Edit > Preferences.`,
+    ...untilDismissed('defaults-limited')
   })
 }
 

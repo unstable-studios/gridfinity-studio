@@ -92,7 +92,7 @@ export function fitEdges(
   /** The most each pocket can use, whatever its neighbors leave it. */
   const most = pockets.map((_, index): Room => ({ size: 0, issue: null, ...shapeAt(index)?.own }))
 
-  const crowded = crowdedPockets(pockets, (index) => shapeAt(index)?.box ?? null)
+  const crowded = crowdedPockets(pockets, kindOf, shapes)
   for (const index of crowded) lower(most[index], 0, 'crowded')
 
   // Not the same for all of a kind: only some copies are beside a hole.
@@ -434,17 +434,64 @@ function encloses(outlines: Outline[], [x, y]: Point): boolean {
  */
 function crowdedPockets(
   pockets: readonly PocketSpec[],
-  boxAt: (index: number) => Box | null
+  kindOf: readonly (number | null)[],
+  shapes: ReadonlyArray<{ walls: Wall[]; box: Box } | null>
 ): Set<number> {
+  const shapeAt = (index: number): (typeof shapes)[number] => shapes[kindOf[index] ?? -1] ?? null
+  const across = shapes.map((shape) => shape && acrossLongest(shape.walls))
+  const extents = new Map<string, Extent>()
+  /** Whether a line along the longest wall of `a` keeps `b` apart from it: slanted slots do. */
+  const isBeside = (a: number, b: number): boolean => {
+    const [kindA, kindB] = [kindOf[a]!, kindOf[b]!]
+    const way = across[kindA]!
+    const extentOf = (kind: number): Extent => {
+      const key = `${kindA},${kind}`
+      const known = extents.get(key) ?? extentAlong(shapes[kind]!.walls, way)
+      extents.set(key, known)
+      return known
+    }
+    const by =
+      (pockets[b].posX - pockets[a].posX) * way[0] + (pockets[b].posY - pockets[a].posY) * way[1]
+    const [own, other] = [extentOf(kindA), extentOf(kindB)]
+    return other.min + by > own.max || other.max + by < own.min
+  }
   const found = new Set<number>()
   let pairs = 0
   // Only the pockets themselves, without the land between them.
   const reach = -MIN_LAND / 2
-  for (const pair of closePockets(pockets, (i) => withReach(boxAt(i), reach))) {
+  for (const [a, b] of closePockets(pockets, (i) => withReach(shapeAt(i)?.box ?? null, reach))) {
+    if (isBeside(a, b) || isBeside(b, a)) continue
     pairs++
-    for (const index of pair) found.add(index)
+    found.add(a).add(b)
   }
   return pairs > EDGE_PAIR_LIMIT ? found : new Set()
+}
+
+interface Extent {
+  min: number
+  max: number
+}
+
+/** The direction square to the longest of a pocket's walls, 1 long. */
+function acrossLongest(walls: readonly Wall[]): Point {
+  let [length, across]: [number, Point] = [0, [1, 0]]
+  for (const { a, b } of walls) {
+    const [dx, dy] = [b[0] - a[0], b[1] - a[1]]
+    const long = Math.hypot(dx, dy)
+    if (long > length) [length, across] = [long, [-dy / long, dx / long]]
+  }
+  return across
+}
+
+/** How far a pocket's walls go each way along `way`. */
+function extentAlong(walls: readonly Wall[], [x, y]: Point): Extent {
+  let [min, max] = [Infinity, -Infinity]
+  for (const { a } of walls) {
+    const at = a[0] * x + a[1] * y
+    min = Math.min(min, at)
+    max = Math.max(max, at)
+  }
+  return { min, max }
 }
 
 const withReach = (box: Box | null, reach: number): (Box & { reach: number }) | null =>

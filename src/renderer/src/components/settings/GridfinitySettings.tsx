@@ -1,4 +1,4 @@
-import { useId, useMemo } from 'react'
+import { useId, useMemo, useState } from 'react'
 import { Button } from '@unstable-studios/ui'
 import { Switch } from '@/components/ui/switch'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
@@ -6,6 +6,8 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { FieldNote } from '@/components/FieldNote'
 import { BIN_HEIGHT_LIMIT_TEXT, BIN_LIMITS, limitBinUnits } from '../../../../shared/bin-limits'
+import { FILE_LIMITS, inRange, intoRange, rangeText } from '../../../../shared/file-limits'
+import type { NumberRange } from '../../../../shared/file-limits'
 import type { GridfinityConfig, TolerancePreset } from '../../../../shared/types/project'
 import {
   DEFAULT_GRIDFINITY_CONFIG,
@@ -40,18 +42,6 @@ export default function GridfinitySettings({
     onChange({ ...config, tolerance: TOLERANCE_PRESETS[preset] })
   }
 
-  function updateNumber(key: 'baseUnit' | 'unitHeight' | 'tolerance', raw: string): void {
-    const value = parseFloat(raw)
-    if (!isNaN(value)) {
-      if (key === 'baseUnit') {
-        // Keep gridSpacing in sync with baseUnit
-        onChange({ ...config, baseUnit: value, gridSpacing: value })
-      } else {
-        onChange({ ...config, [key]: value })
-      }
-    }
-  }
-
   const newBin = newBinDefaults(config)
 
   function updateNewBinHeight(raw: string): void {
@@ -79,19 +69,26 @@ export default function GridfinitySettings({
     <div className="space-y-5">
       {/* Grid dimensions */}
       <div className="grid grid-cols-2 gap-3">
-        <NumberField
-          label="Base unit"
-          value={config.baseUnit}
-          suffix="mm"
-          disabled={baseUnitLocked}
-          onChange={(v) => updateNumber('baseUnit', v)}
-        />
-        <NumberField
-          label="Unit height"
-          value={config.unitHeight}
-          suffix="mm"
-          onChange={(v) => updateNumber('unitHeight', v)}
-        />
+        <div>
+          <Label className="mb-1 block">Base unit</Label>
+          <LimitedInput
+            name="Base unit"
+            value={config.baseUnit}
+            range={FILE_LIMITS.baseUnit}
+            disabled={baseUnitLocked}
+            // Keep gridSpacing in sync with baseUnit
+            onChange={(baseUnit) => onChange({ ...config, baseUnit, gridSpacing: baseUnit })}
+          />
+        </div>
+        <div>
+          <Label className="mb-1 block">Unit height</Label>
+          <LimitedInput
+            name="Unit height"
+            value={config.unitHeight}
+            range={FILE_LIMITS.unitHeight}
+            onChange={(unitHeight) => onChange({ ...config, unitHeight })}
+          />
+        </div>
       </div>
       {baseUnitLocked && (
         <p className="text-xs text-zinc-500">
@@ -105,16 +102,14 @@ export default function GridfinitySettings({
           Tolerance
         </Label>
         <div className="flex items-center justify-between gap-4">
-          <div className="flex items-center gap-1.5">
-            <Input
-              type="number"
-              step={0.1}
-              value={config.tolerance}
-              onChange={(e) => updateNumber('tolerance', e.target.value)}
-              className="w-20"
-            />
-            <span className="shrink-0 text-xs text-zinc-400 dark:text-zinc-500">mm</span>
-          </div>
+          <LimitedInput
+            name="Tolerance"
+            value={config.tolerance}
+            range={FILE_LIMITS.tolerance}
+            step={0.1}
+            className="w-20"
+            onChange={(tolerance) => onChange({ ...config, tolerance })}
+          />
           <ToggleGroup
             type="single"
             value={activePreset === 'custom' ? '' : activePreset}
@@ -191,6 +186,74 @@ export default function GridfinitySettings({
 }
 
 /* ── Internal sub-components ──────────────────────────────────────── */
+
+/**
+ * A length in mm that can go as far as a project file can hold. Each value typed within the
+ * range is used at once. One outside it stays as text, with the range under the field, until
+ * the field is left: then the nearest in the range is used.
+ */
+function LimitedInput({
+  name,
+  value,
+  range,
+  step = 1,
+  disabled,
+  className,
+  onChange
+}: {
+  name: string
+  value: number
+  range: NumberRange
+  step?: number
+  disabled?: boolean
+  className?: string
+  onChange: (value: number) => void
+}): React.JSX.Element {
+  const [draft, setDraft] = useState<string | null>(null)
+  const noteId = useId()
+  const typed = draft === null ? value : parseFloat(draft)
+  const atLimit = value === range.least || value === range.most
+  const showNote = !disabled && (atLimit || (!isNaN(typed) && !inRange(typed, range)))
+
+  const settle = (): void => {
+    if (draft === null) return
+    setDraft(null)
+    if (isNaN(typed)) return
+    onChange(intoRange(typed, range))
+  }
+
+  return (
+    <div>
+      <div className="flex items-center gap-1.5">
+        <Input
+          type="number"
+          aria-label={name}
+          // No `min`: the arrow keys would count their steps from it, 7 to 7.01.
+          step={step}
+          aria-describedby={showNote ? noteId : undefined}
+          value={draft ?? value}
+          disabled={disabled}
+          className={className}
+          onChange={(e) => {
+            setDraft(e.target.value)
+            const next = parseFloat(e.target.value)
+            if (inRange(next, range)) onChange(next)
+          }}
+          onBlur={settle}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') settle()
+          }}
+        />
+        <span className="shrink-0 text-xs text-zinc-400 dark:text-zinc-500">mm</span>
+      </div>
+      {showNote && (
+        <FieldNote id={noteId}>
+          {name} can be {rangeText(range)}.
+        </FieldNote>
+      )}
+    </div>
+  )
+}
 
 function NumberField({
   label,

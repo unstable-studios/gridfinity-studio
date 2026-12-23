@@ -2,6 +2,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { toast } from '@unstable-studios/ui'
 import {
   notifyAutoDepthsKept,
+  notifyDefaultsLimited,
+  notifySaveFailed,
   notifyDividersRemoved,
   notifyPatternsUnlocked,
   notifyBinTooLarge,
@@ -130,6 +132,30 @@ describe('notifyPatternsUnlocked', () => {
     )
     notifyPatternsUnlocked([{ name: 'Row' }], false)
     expect(description()).toContain('separate pockets and smaller patterns')
+  })
+})
+
+describe('notifySaveFailed', () => {
+  it('says what is wrong, and where a setting is corrected', () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const message = 'Base unit must be from 1 to 100,000 mm, not 0.5 mm'
+    const field = 'gridfinity.baseUnit'
+    notifySaveFailed('invalid', formatValidationErrors([{ field, message, value: 0.5 }]))
+    const { description } = vi.mocked(toast.error).mock.lastCall![1]!
+    expect(description).toContain('Undo your last change, or correct it in Edit > Preferences')
+    expect(description).toContain(message)
+  })
+})
+
+describe('notifyDefaultsLimited', () => {
+  it('gives each setting as it was and as it is', () => {
+    notifyDefaultsLimited([{ name: 'Base unit', from: 0.5, to: 1 }])
+    expect(toast.info).toHaveBeenLastCalledWith(
+      'Your settings for new projects changed',
+      expect.objectContaining({
+        description: 'Base unit 0.5 mm is now 1 mm. To change it, choose Edit > Preferences.'
+      })
+    )
   })
 })
 

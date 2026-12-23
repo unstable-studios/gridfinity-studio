@@ -3,7 +3,7 @@
  * rules about them that hold on the canvas and in a file alike.
  */
 
-import { FILE_LIMITS } from './file-limits'
+import { FILE_LIMITS, numberText } from './file-limits'
 
 /** Solid frame outside the cells on each side, in mm. */
 export interface BaseplatePadding {
@@ -265,6 +265,10 @@ const FEATURE_FIELDS: Record<
   binScrewHoles: { lengths: ['diameter'] }
 }
 
+/** ", not 1e-9" to end a message about a number, nothing for what isn't one. */
+const found = (value: unknown): string =>
+  typeof value === 'number' ? `, not ${numberText(value)}` : ''
+
 /** Check one baseplate's own fields, except its id. */
 export function validateBaseplate(
   field: string,
@@ -278,13 +282,18 @@ export function validateBaseplate(
   for (const name of ['x', 'y']) {
     const at = plate[name]
     if (!isNumber(at) || Math.abs(at) > position) {
-      add(`${field}.${name}`, `${name} must be a number from -${position} to ${position}`, at)
+      const range = `from -${numberText(position)} to ${numberText(position)}`
+      add(`${field}.${name}`, `${name} must be a number ${range}${found(at)}`, at)
     }
   }
   for (const name of ['widthUnits', 'depthUnits']) {
     const units = plate[name]
     if (!isWhole(units) || units < 1 || units > cells) {
-      add(`${field}.${name}`, `${name} must be a whole number from 1 to ${cells}`, units)
+      add(
+        `${field}.${name}`,
+        `${name} must be a whole number from 1 to ${cells}${found(units)}`,
+        units
+      )
     }
   }
 
@@ -294,7 +303,8 @@ export function validateBaseplate(
     for (const side of Object.keys(NO_PADDING)) {
       const width = padding[side]
       if (!isNumber(width) || width < 0 || width > most) {
-        add(`${field}.padding.${side}`, `${side} must be a number from 0 to ${most}`, width)
+        const range = `from 0 to ${numberText(most)}`
+        add(`${field}.padding.${side}`, `${side} must be a number ${range}${found(width)}`, width)
       }
     }
   }
@@ -349,7 +359,8 @@ function validateFeature(
     const length = feature[name]
     const { most } = FILE_LIMITS.hole
     if (!isNumber(length) || length <= 0 || length > most) {
-      add(`${field}.${name}`, `${name} must be a number greater than 0, at most ${most}`, length)
+      const range = `greater than 0, at most ${numberText(most)}`
+      add(`${field}.${name}`, `${name} must be a number ${range}${found(length)}`, length)
     }
   }
   for (const [name, allowed] of Object.entries(choices)) {
@@ -366,21 +377,20 @@ export function validateDrawer(field: string, drawer: unknown, add: AddError): v
   for (const name of ['x', 'y']) {
     const at = drawer[name]
     if (!isNumber(at) || Math.abs(at) > position) {
-      add(`${field}.${name}`, `${name} must be a number from -${position} to ${position}`, at)
+      const range = `from -${numberText(position)} to ${numberText(position)}`
+      add(`${field}.${name}`, `${name} must be a number ${range}${found(at)}`, at)
     }
   }
   for (const name of ['width', 'depth']) {
     const length = drawer[name]
     if (!isNumber(length) || length <= 0 || length > position) {
-      add(
-        `${field}.${name}`,
-        `${name} must be a number greater than 0, at most ${position}`,
-        length
-      )
+      const range = `greater than 0, at most ${numberText(position)}`
+      add(`${field}.${name}`, `${name} must be a number ${range}${found(length)}`, length)
     }
   }
   const { clearance } = drawer
   if (!isNumber(clearance) || clearance < 0 || clearance > padding) {
-    add(`${field}.clearance`, `clearance must be a number from 0 to ${padding}`, clearance)
+    const range = `from 0 to ${numberText(padding)}`
+    add(`${field}.clearance`, `clearance must be a number ${range}${found(clearance)}`, clearance)
   }
 }

@@ -44,12 +44,43 @@ export const FILE_LIMITS = {
   number: eitherWay(1_000_000_000_000)
 } as const satisfies Record<string, NumberRange>
 
+/**
+ * How far a position, a size or a spacing can be typed, in mm. A thousand meters is past any
+ * drawer, and leaves room to `FILE_LIMITS.length` for what is worked out from it, such as the
+ * place of the last of 10,000 copies. A file can hold more, from before the fields had a limit.
+ */
+const FIELD_REACH = 1_000_000
+
+/** How far a field can go that has the values `now`: it never cuts down what is there already. */
+export const typedReach = (...now: number[]): number =>
+  now.reduce((most, value) => Math.max(most, Math.abs(value)), FIELD_REACH)
+
+/** The nearest to `value` in the range. */
+export const intoRange = (value: number, { least = -Infinity, most }: NumberRange): number =>
+  Math.min(most, Math.max(least, value))
+
 export function inRange(value: number, { least, most }: NumberRange): boolean {
   return value <= most && (least === undefined || value >= least)
 }
 
 /** "from 1 to 100,000 mm", or "at most 1,000 mm" */
 export function rangeText({ least, most, unit }: NumberRange): string {
-  const [from, to] = [least, most].map((value) => value?.toLocaleString('en-US'))
+  const [from, to] = [least, most].map((value) =>
+    value === undefined ? undefined : numberText(value)
+  )
   return `${from === undefined ? 'at most' : `from ${from} to`} ${to}${unit ? ` ${unit}` : ''}`
+}
+
+/** "100,000", "0.5" or "1e-9" */
+export function numberText(value: number): string {
+  const size = Math.abs(value)
+  // Very small or large ones as they are written in a file, not as a row of zeros.
+  if (size !== 0 && !(size >= 1e-4 && size < 1e15)) return String(value)
+  return value.toLocaleString('en-US', { maximumFractionDigits: 6 })
+}
+
+/** "Base unit must be from 1 to 100,000 mm, not 0.5 mm" */
+export function rangeProblem(label: string, value: number, range: NumberRange): string {
+  const found = `${numberText(value)}${range.unit ? ` ${range.unit}` : ''}`
+  return `${label} must be ${rangeText(range)}, not ${found}`
 }

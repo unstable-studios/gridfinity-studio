@@ -148,6 +148,24 @@ describe('fitting edges in a pile', () => {
     expect(fit(row(300, 0.001, { edge })).issues.every((issue) => issue === null)).toBe(true)
   })
 
+  it('counts pockets that lie on each other, not slanted ones that stand side by side', () => {
+    // Slots of 120 x 1 mm at 45 degrees, 1 mm apart. Only their boxes overlap.
+    const [long, thin] = [60 * Math.SQRT1_2, 0.5 * Math.SQRT1_2]
+    const corners = [
+      [-long + thin, -long - thin],
+      [long + thin, long - thin],
+      [long - thin, long + thin],
+      [-long - thin, -long + thin]
+    ]
+    const vertices = new Float32Array(corners.flat())
+    const slot = { vertices, edge: { style: 'chamfer', size: 0.2 } } as const
+    const apart = 2 * Math.SQRT2
+    const count = 2000
+    expect(count * Math.floor((2 * (long + thin)) / apart)).toBeGreaterThan(EDGE_PAIR_LIMIT)
+    const slots = Array.from({ length: count }, (_, i) => square(i * apart, slot))
+    expect(new Set(fit(slots).issues)).toEqual(new Set([null]))
+  })
+
   it('leaves them off past the limit, but not on a pocket that stands clear', () => {
     const count = 1000
     expect((count * (count - 1)) / 2).toBeGreaterThan(EDGE_PAIR_LIMIT)

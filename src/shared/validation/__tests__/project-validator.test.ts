@@ -267,11 +267,11 @@ describe('ProjectValidator', () => {
       const far = bin({ x: 1e13, y: -1e13, metadata: { ...size, hasLip: true } })
       const { errors } = validateProject(withLayout([rect()], [far]))
       expect(errors.map(({ field, message }) => `${field}: ${message}`)).toEqual([
-        'layoutSnapshot.groups[0].metadata.widthUnits: widthUnits must be at most 1,000,000',
-        'layoutSnapshot.groups[0].metadata.depthUnits: depthUnits must be at most 1,000,000',
-        'layoutSnapshot.groups[0].metadata.heightUnits: heightUnits must be a number',
-        'layoutSnapshot.groups[0].x: x must be from -1,000,000,000,000 to 1,000,000,000,000 mm',
-        'layoutSnapshot.groups[0].y: y must be from -1,000,000,000,000 to 1,000,000,000,000 mm'
+        'layoutSnapshot.groups[0].metadata.widthUnits: widthUnits must be at most 1,000,000, not 1,000,001',
+        'layoutSnapshot.groups[0].metadata.depthUnits: depthUnits must be at most 1,000,000, not Infinity',
+        'layoutSnapshot.groups[0].metadata.heightUnits: heightUnits must be from -1,000,000,000,000 to 1,000,000,000,000, not Infinity',
+        'layoutSnapshot.groups[0].x: x must be from -1,000,000,000,000 to 1,000,000,000,000 mm, not 10,000,000,000,000 mm',
+        'layoutSnapshot.groups[0].y: y must be from -1,000,000,000,000 to 1,000,000,000,000 mm, not -10,000,000,000,000 mm'
       ])
     })
 
@@ -404,9 +404,9 @@ describe('ProjectValidator', () => {
       )
       const { errors } = validateProject(withLayout(shapes, [bin()]))
       expect(errors.map(({ field, message }) => `${field}: ${message}`)).toEqual(
-        [2, 3, 4].map(
-          (i) =>
-            `layoutSnapshot.shapes[${i}].metadata.pocket.edge.size: size must be at most 1,000 mm`
+        ['1,000.01', '30,000,000', '1e+300'].map(
+          (found, i) =>
+            `layoutSnapshot.shapes[${i + 2}].metadata.pocket.edge.size: size must be at most 1,000 mm, not ${found} mm`
         )
       )
     })

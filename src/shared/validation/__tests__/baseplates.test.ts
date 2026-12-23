@@ -148,11 +148,11 @@ describe('baseplates in a project file', () => {
     expect(errorsOf(withLayout({ baseplates: [over] }))).toEqual([
       {
         field: 'layoutSnapshot.baseplates[0].x',
-        message: 'x must be a number from -100000 to 100000'
+        message: 'x must be a number from -100,000 to 100,000, not 1e+308'
       },
       {
         field: 'layoutSnapshot.baseplates[0].widthUnits',
-        message: 'widthUnits must be a whole number from 1 to 100'
+        message: 'widthUnits must be a whole number from 1 to 100, not 1,000,000,000,000'
       }
     ])
   })

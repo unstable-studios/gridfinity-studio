@@ -4,7 +4,7 @@ import type {
   LayoutSnapshotData,
   ProjectData
 } from '../types/project'
-import { FILE_LIMITS, inRange, rangeText, type NumberRange } from '../file-limits'
+import { FILE_LIMITS, inRange, rangeProblem, type NumberRange } from '../file-limits'
 import {
   MAX_DIVIDER_THICKNESS,
   MIN_DIVIDER_LENGTH,
@@ -247,7 +247,7 @@ function checkRange(
   if (typeof value !== 'number') {
     errors.push({ field, message: `${label} must be a number`, value })
   } else if (!inRange(value, range)) {
-    errors.push({ field, message: `${label} must be ${rangeText(range)}`, value })
+    errors.push({ field, message: rangeProblem(label, value, range), value })
   }
 }
 
@@ -309,17 +309,14 @@ function validateLayout(layout: unknown, all: ValidationError[]): void {
   if (!isRecord(grid)) {
     add('gridConfig', 'gridConfig must be an object', grid)
   } else {
-    if (!isLength(grid.size) || !inRange(grid.size, FILE_LIMITS.baseUnit)) {
-      const range = rangeText(FILE_LIMITS.baseUnit)
-      add('gridConfig.size', `size must be a number ${range}`, grid.size)
-    }
+    checkNumber('gridConfig', grid, 'size', FILE_LIMITS.baseUnit, add)
     for (const flag of ['enabled', 'visible']) {
       if (typeof grid[flag] !== 'boolean') {
         add(`gridConfig.${flag}`, `${flag} must be true or false`, grid[flag])
       }
     }
     const origin = grid.origin
-    if (!isRecord(origin) || !isLength(origin.x) || !isLength(origin.y)) {
+    if (!isRecord(origin) || typeof origin.x !== 'number' || typeof origin.y !== 'number') {
       add('gridConfig.origin', 'origin must be { x, y } numbers', origin)
     } else {
       checkFar('gridConfig.origin', origin, ['x', 'y'], FILE_LIMITS.length, add)
@@ -353,10 +350,7 @@ function validateLayout(layout: unknown, all: ValidationError[]): void {
     names: string[],
     range: NumberRange = FILE_LIMITS.length
   ): void => {
-    for (const name of names) {
-      if (!isLength(item[name])) add(`${field}.${name}`, `${name} must be a number`, item[name])
-      else checkFar(field, item, [name], range, add)
-    }
+    for (const name of names) checkNumber(field, item, name, range, add)
   }
 
   groups?.forEach((group, i) => {
@@ -507,6 +501,19 @@ const LIMIT_MESSAGES: Record<PatternLimitBreach['limit'], (value: number, max: n
 
 type AddError = (field: string, message: string, value?: unknown) => void
 
+/** Report a field that is no number, or goes too far. */
+function checkNumber(
+  field: string,
+  item: Record<string, unknown>,
+  name: string,
+  range: NumberRange,
+  add: AddError
+): void {
+  const value = item[name]
+  if (typeof value !== 'number') add(`${field}.${name}`, `${name} must be a number`, value)
+  else checkFar(field, item, [name], range, add)
+}
+
 /** Report those of an item's numbers that go too far. One that isn't a number is left alone. */
 function checkFar(
   field: string,
@@ -518,7 +525,7 @@ function checkFar(
   for (const name of names) {
     const value = item[name]
     if (typeof value === 'number' && !inRange(value, range)) {
-      add(`${field}.${name}`, `${name} must be ${rangeText(range)}`, value)
+      add(`${field}.${name}`, rangeProblem(name, value, range), value)
     }
   }
 }
@@ -619,7 +626,7 @@ function validateAxis(field: string, axis: unknown, add: AddError): void {
       } else if (!inRange(value, FILE_LIMITS.number)) {
         add(
           `${field}.spacing.values[${k}]`,
-          `A value must be ${rangeText(FILE_LIMITS.number)}`,
+          rangeProblem('A value', value, FILE_LIMITS.number),
           value
         )
       }

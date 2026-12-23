@@ -125,7 +125,7 @@ export function toStoredPosition(
 /**
  * The range a shown position can take. Relative to a bin, a shape's center
  * stays inside the bin, so the numbers always mean the same thing. On the
- * canvas there is no limit. With `offset`, the range is that of the point it
+ * canvas there is no limit here: see `typedReach`. With `offset`, the range is that of the point it
  * names while the center stays inside.
  */
 export function shownPositionLimits(

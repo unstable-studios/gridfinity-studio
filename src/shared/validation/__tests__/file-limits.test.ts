@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { createEmptyProject } from '../../types/project'
 import { bringUpToDate } from '../migrations'
+import { numberText } from '../../file-limits'
 import { repairProject, validateProject } from '../project-validator'
 
 /** How far each number in a project file can go, and that what people have made still opens. */
@@ -122,20 +123,34 @@ describe('the numbers in a project file', () => {
     [`${g}.screwHoles.depth`, [-1, 1e6], 'Screw hole depth must be from 0 to 1,000 mm']
   ])('names %s and its limit', (path, values, message) => {
     for (const value of values) {
-      expect(messages(withNumber(path, value)), `${value}`).toEqual([`${path}: ${message}`])
+      const unit = `${numberText(value)} mm`
+      const found = messages(withNumber(path, value))
+      expect(found, `${value}`).toEqual([`${path}: ${message}, not ${unit}`])
     }
+  })
+
+  it.each([
+    [1e-9, '1e-9'],
+    [0.5, '0.5'],
+    [0, '0'],
+    [-500, '-500'],
+    [1234567.25, '1,234,567.25'],
+    [1e300, '1e+300'],
+    [Infinity, 'Infinity']
+  ])('writes %d as %s', (value, text) => {
+    expect(numberText(value)).toBe(text)
   })
 
   it('names a number in the layout, where it is, and its limit', () => {
     const far = 'must be from -1,000,000,000,000 to 1,000,000,000,000'
     expect(messages(withNumber('layoutSnapshot.shapes.1.radiusX', 1e13))).toEqual([
-      `layoutSnapshot.shapes[1].radiusX: radiusX ${far} mm`
+      `layoutSnapshot.shapes[1].radiusX: radiusX ${far} mm, not 10,000,000,000,000 mm`
     ])
     expect(messages(withNumber('layoutSnapshot.shapes.0.metadata.pocket.depth', -1e13))).toEqual([
-      `layoutSnapshot.shapes[0].metadata.pocket.depth: depth ${far} mm`
+      `layoutSnapshot.shapes[0].metadata.pocket.depth: depth ${far} mm, not -10,000,000,000,000 mm`
     ])
     expect(messages(withNumber('layoutSnapshot.shapes.0.rotation', 1e13))).toEqual([
-      `layoutSnapshot.shapes[0].rotation: rotation ${far}`
+      `layoutSnapshot.shapes[0].rotation: rotation ${far}, not 10,000,000,000,000`
     ])
   })
 })

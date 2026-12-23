@@ -13,7 +13,7 @@ import { create } from 'zustand'
 import { overBinLimits } from '../../../shared/bin-limits'
 import { CURRENT_SCHEMA_VERSION, createEmptyProject } from '../../../shared/types/project'
 import { repairProject } from '../../../shared/validation/project-validator'
-import { loadNewProjectDefaults } from '@/lib/new-project-defaults'
+import { limitNewProjectDefaults, loadNewProjectDefaults } from '@/lib/new-project-defaults'
 import type {
   ProjectData,
   GlobalSettings,
@@ -27,6 +27,7 @@ import type { ExampleProject } from '../lib/example-projects'
 import { fileName } from '../lib/file-errors'
 import { storedName } from '../lib/item-name'
 import {
+  notifyDefaultsLimited,
   notifyExported,
   notifyExportFailed,
   notifyOpenFailed,
@@ -272,6 +273,8 @@ const useProjectStore = create<ProjectState>()((set, get) => {
     },
 
     createNewProject: (config) => {
+      const limited = limitNewProjectDefaults()
+      if (limited.length > 0) notifyDefaultsLimited(limited)
       // A new project starts with the person's saved defaults, or the app's.
       const project = createEmptyProject(
         config?.name ?? 'Untitled project',

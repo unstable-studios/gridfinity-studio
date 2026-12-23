@@ -307,7 +307,7 @@ A file that fails is not opened. The notice gives the first problem found, and t
 
 ### How far numbers can go
 
-A number past these limits makes the file invalid. They are in [`file-limits.ts`](../src/shared/file-limits.ts), far past what the app's fields allow in any version, so a file someone made still opens. A limit can be raised, but never lowered.
+A number past these limits makes the file invalid. They are in [`file-limits.ts`](../src/shared/file-limits.ts), far past what the app's fields allow in any version, so a file someone made still opens. A limit can be raised, but never lowered. The app's fields stop at these limits or sooner, so what can be typed can also be saved.
 
 | Number                                                    | Limit                       |
 | --------------------------------------------------------- | --------------------------- |
@@ -322,7 +322,7 @@ A number past these limits makes the file invalid. They are in [`file-limits.ts`
 
 A baseplate's and a drawer's own limits are tighter: see [Baseplates](#baseplates-1). The app makes bins up to 100 × 100 units and 1,000 units high. A larger one, from before the app had that limit, opens as it is and a notice says so. A bin's two sides need not be whole numbers: a part of a unit counts as a whole one.
 
-Copies of a pattern can lie on each other. In Preview, a bin with more than 50,000 pairs of pockets that do gets those pockets without their top edges, and a warning says so.
+Copies of a pattern can lie on each other. In Preview, a bin with more than 50,000 pairs of overlapping pockets gets those pockets without their top edges, and a warning says so.
 
 ### What is put right
 

@@ -13,6 +13,7 @@ import {
   type ListMeasure,
   type ListSpacing
 } from '@/lib/pattern-settings'
+import { typedReach } from '../../../shared/file-limits'
 
 /** A row's height in px. Every row has it, so the rows in view follow from the scroll. */
 const ROW = 26
@@ -132,6 +133,7 @@ export default function PatternSpacingList({
                   fineStep={0.1}
                   precision={1}
                   min={at === 0 ? 0 : minListValue(list.measure)}
+                  max={typedReach(value)}
                   // The source: it is where it is.
                   disabled={at === 0}
                   // The wheel scrolls the list.
