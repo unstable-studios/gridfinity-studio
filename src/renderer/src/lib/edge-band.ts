@@ -116,12 +116,6 @@ function turned([x, y]: Point, angle: number): Point {
  */
 const BACK = 0.05
 
-/**
- * The most a face of the edge may turn back over another, seen from above, in mm². Joining
- * walls that run out together turns some back by far less, which leaves no trace in a cut.
- */
-const MAX_FOLD = 1e-4
-
 /** Walls that run out this close together on the way out do so at once, in mm. */
 const TOGETHER = 1e-3
 
@@ -183,7 +177,7 @@ export function bandAround(
 
   // Each line runs up the edge's face from a point of the outline, a fan of them from an
   // outside corner. `ups` is what it goes through: how far out, and the vertex there.
-  const ups: Array<Array<[out: number, vertex: number]>> = []
+  const ups: Up[][] = []
   const pointOf: number[] = []
   let fronts: Front[] = corners.flatMap((corner, point) => {
     const foot = vertex(outline[point], zTop - edge.size)
@@ -253,26 +247,18 @@ export function bandAround(
   const add = (a: number, b: number, c: number): void => {
     if (a !== b && b !== c && c !== a) triangles.push(a, b, c)
   }
-  // Around an outline that crosses itself nowhere, faces that all go outward can't meet.
-  let folded = false
-  const addFace = (a: number, b: number, c: number): void => {
-    const [ax, ay, bx, by, cx, cy] = [a, b, c].flatMap((at) => positions.slice(3 * at, 3 * at + 2))
-    if ((bx - ax) * (cy - ay) - (by - ay) * (cx - ax) > 2 * MAX_FOLD) folded = true
-    add(a, b, c)
-  }
-  ups.forEach((from, line) => {
+  const seen = (at: number): Point => [positions[3 * at], positions[3 * at + 1]]
+  // Each line has a point at every step of the face. Where it has two, the first one counts.
+  const steps = edgeProfile(edge)
+  const strips = ups.map((up) => {
+    const at = steps.map((step) => up.findIndex(([out]) => out === step.out))
+    return at.slice(1).map((end, i) => up.slice(at[i], end + 1))
+  })
+  ups.forEach((_, line) => {
     const nextLine = (line + 1) % ups.length
-    const to = ups[nextLine]
-    let [i, j] = [0, 0]
-    while (i + 1 < from.length || j + 1 < to.length) {
-      if (j + 1 < to.length && (i + 1 === from.length || to[j + 1][0] <= from[i + 1][0])) {
-        addFace(from[i][1], to[j][1], to[j + 1][1])
-        j++
-      } else {
-        addFace(from[i][1], to[j][1], from[i + 1][1])
-        i++
-      }
-    }
+    strips[line].forEach((left, i) => {
+      for (const face of facesBetween(left, strips[nextLine][i], seen)) add(...face)
+    })
     const [a, b] = [line, nextLine].map((at) => [
       ups[at][ups[at].length - 1][1],
       over.get(at)!,
@@ -284,8 +270,57 @@ export function bandAround(
       add(a[row], b[row + 1], a[row + 1])
     }
   })
-  if (folded) return null
   return { vertProperties: new Float32Array(positions), triVerts: new Uint32Array(triangles) }
+}
+
+/** Twice the area of a triangle seen from above: positive when it faces up, as the edge does. */
+const outward = ([ax, ay]: Point, [bx, by]: Point, [cx, cy]: Point): number =>
+  (by - ay) * (cx - ax) - (bx - ax) * (cy - ay)
+
+/** A point of a line up the edge's face: how far out, and its vertex. */
+type Up = [out: number, vertex: number]
+
+/**
+ * The triangles of a flat face between two lines going out, which may bend. Going out from
+ * point to point, those still in sight of a later one wait in `open`: a bend can hide them
+ * from the next, and a triangle made regardless would lie outside the face.
+ */
+function facesBetween(
+  left: readonly Up[],
+  right: readonly Up[],
+  seen: (vertex: number) => Point
+): Array<[number, number, number]> {
+  // Where the face has run out both lines go on as one, and they can start as one too.
+  const onRight = right.map(([, vertex]) => vertex)
+  const met = left.findIndex(([, vertex], i) => i > 0 && onRight.includes(vertex))
+  const [ofLeft, ofRight] = met === -1 ? [left, right] : [left.slice(0, met + 1), right.slice(0, onRight.indexOf(left[met][1]))] // prettier-ignore
+  const points = [
+    ...ofLeft.map(([out, vertex]) => ({ out, vertex, onLeft: true })),
+    ...ofRight
+      .filter(([, vertex]) => vertex !== left[0][1])
+      .map(([out, vertex]) => ({ out, vertex, onLeft: false }))
+  ].sort((a, b) => a.out - b.out)
+
+  const faces: Array<[number, number, number]> = []
+  let open = points.slice(0, 2)
+  points.slice(2).forEach((point, i) => {
+    const last = open[open.length - 1]
+    const face = (a: number, b: number): [number, number, number] =>
+      last.onLeft ? [a, point.vertex, b] : [point.vertex, a, b]
+    if (point.onLeft !== last.onLeft || i === points.length - 3) {
+      for (let n = 1; n < open.length; n++) faces.push(face(open[n - 1].vertex, open[n].vertex))
+      open = [last, point]
+      return
+    }
+    while (open.length > 1) {
+      const next = face(open[open.length - 2].vertex, open[open.length - 1].vertex)
+      if (outward(...(next.map(seen) as [Point, Point, Point])) <= 0) break
+      faces.push(next)
+      open.pop()
+    }
+    open.push(point)
+  })
+  return faces
 }
 
 /** How far below the top the edge's face is, at a step of it. */
