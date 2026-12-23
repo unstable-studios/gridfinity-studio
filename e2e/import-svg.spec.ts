@@ -1,6 +1,7 @@
 import { readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { expect, test } from '@playwright/test'
+import { LIBRECAD } from '../src/renderer/src/lib/__tests__/cad-svg-files'
 import { StudioApp, readWhenComplete } from './app'
 import type { SavedProject } from './app'
 
@@ -169,5 +170,23 @@ test('a file that can’t be imported says why and changes nothing', async () =>
   await app.expectShapeCount(0)
   await page.getByRole('menuitem', { name: 'Edit', exact: true }).click()
   await expect(page.getByRole('menuitem', { name: /^Undo/ })).toBeDisabled()
+  expect(app.errors).toEqual([])
+})
+
+test('lines drawn one by one become one pocket with its hole', async () => {
+  const { page } = app
+  await page.getByRole('button', { name: 'New project' }).click()
+  await page.getByRole('button', { name: '2×2', exact: true }).first().click()
+  await page.getByRole('button', { name: /^Bin 1/ }).click()
+
+  await importFile('plate.svg', LIBRECAD)
+  await app.expectShapeCount(1)
+  await expect(
+    page.getByText(
+      '1 outline, 60 × 40 mm. 1 inner outline became a hole. Left out: 1 hidden shape.'
+    )
+  ).toBeVisible()
+  await page.getByRole('radio', { name: 'Preview', exact: true }).click()
+  await expect(page.getByText(/\bReady$/)).toBeVisible({ timeout: 30_000 })
   expect(app.errors).toEqual([])
 })

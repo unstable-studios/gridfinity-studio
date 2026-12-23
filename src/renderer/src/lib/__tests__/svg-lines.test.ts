@@ -1,0 +1,278 @@
+/**
+ * @vitest-environment jsdom
+ *
+ * Drawings whose outlines are not one path each: lines joined where they meet, and holes that
+ * are outlines of their own.
+ */
+import { describe, expect, it } from 'vitest'
+import { joinLines } from '../join-lines'
+import { MAX_DRAWING_OUTLINES, readSvg, type DrawingOutline, type SvgDrawing } from '../svg-drawing'
+import { filledArea, flattenPath, parsePath } from '../../../../shared/svg-path'
+import * as cad from './cad-svg-files'
+
+function read(text: string): SvgDrawing {
+  const reading = readSvg(text)
+  if (!reading.ok) throw new Error(reading.problem)
+  return reading.drawing
+}
+
+/** A drawing 200 mm wide of bare lines, a unit a mm. */
+const lines = (body: string, attributes = 'fill="none" stroke="black"'): SvgDrawing =>
+  read(
+    `<svg xmlns="http://www.w3.org/2000/svg" width="200mm" height="200mm" viewBox="0 0 200 200"><g ${attributes}>${body}</g></svg>`
+  )
+
+const areaOf = ({ pathData, fillRule }: DrawingOutline): number =>
+  filledArea(flattenPath(parsePath(pathData)!, 0.005, 100_000)!, fillRule ?? 'nonzero')
+
+const areas = (drawing: SvgDrawing): number[] => drawing.outlines.map((o) => Math.round(areaOf(o)))
+
+/** Each side of a polygon as a line of its own. */
+const sides = (...corners: Array<[number, number]>): string[] =>
+  corners.map(([x, y], i) => {
+    const [toX, toY] = corners[(i + 1) % corners.length]
+    return `<path d="M${x} ${y}L${toX} ${toY}"/>`
+  })
+
+const square = (x: number, y: number, size: number): string[] =>
+  sides([x, y], [x + size, y], [x + size, y + size], [x, y + size])
+
+describe('files from drawing and CAD programs', () => {
+  /** 60 × 40 with 5 mm corners, less a hole 12 across. */
+  const PLATE = 60 * 40 - (4 - Math.PI) * 25 - Math.PI * 36
+
+  it.each([
+    ['LibreCAD', cad.LIBRECAD, 1, { hidden: 1 }],
+    ['Fusion, by SketchToCut', cad.FUSION_SKETCH, 1, { text: 1 }],
+    ['Inkscape', cad.INKSCAPE, 1, {}],
+    // Points read as pixels, since the file doesn't say.
+    ['Illustrator', cad.ILLUSTRATOR, 72 / 96, {}]
+  ])('reads a plate with a hole from %s', (_, text, scale, leftOut) => {
+    const drawing = read(text)
+    expect(drawing.leftOut).toEqual(leftOut)
+    expect(drawing.outlines).toHaveLength(1)
+    expect(drawing.holes).toBe(1)
+    expect(drawing.width).toBeCloseTo(60 * scale, 1)
+    expect(drawing.height).toBeCloseTo(40 * scale, 1)
+    expect(areaOf(drawing.outlines[0]) / scale ** 2 / PLATE).toBeCloseTo(1, 2)
+  })
+
+  it('reads a part, its holes and its pocket from Fusion, by Shaper Origin', () => {
+    const drawing = read(cad.SHAPER)
+    expect(drawing).toMatchObject({ holes: 2, leftOut: {} })
+    expect(drawing.width).toBeCloseTo(60)
+    const [plate, pocket] = drawing.outlines
+    expect(drawing.outlines).toHaveLength(2)
+    expect(areaOf(plate) / (2400 - (4 - Math.PI) * 25 - 2 * Math.PI * 16)).toBeCloseTo(1, 2)
+    expect(areaOf(pocket) / (Math.PI * 16)).toBeCloseTo(1, 2)
+  })
+})
+
+describe('joining lines', () => {
+  it('joins them whatever their order and direction', () => {
+    const [a, b, c, d] = square(0, 0, 10)
+    const turned = '<path d="M10 10L10 0"/>'
+    expect(b).toBe('<path d="M10 0L10 10"/>')
+    const drawing = lines(c + a + turned + d)
+    expect(areas(drawing)).toEqual([100])
+    expect(drawing.leftOut).toEqual({})
+    expect(drawing.outlines[0].pathData.match(/M/g)).toHaveLength(1)
+  })
+
+  it('keeps curves as curves, drawn either way', () => {
+    // Half circles from the same point to the same point.
+    const drawing = lines('<path d="M0 10A10 10 0 0 1 20 10"/><path d="M0 10A10 10 0 0 0 20 10"/>')
+    expect(drawing.outlines).toHaveLength(1)
+    expect(areaOf(drawing.outlines[0]) / (Math.PI * 100)).toBeCloseTo(1, 2)
+    expect(drawing.outlines[0].pathData).toContain('C')
+  })
+
+  it('joins ends up to 0.05 mm apart, and says how far apart others are', () => {
+    const gap = (size: number): SvgDrawing =>
+      lines(`<path d="M0 0H10V10H0V5"/><path d="M0 ${5 - size}L0 0"/>`)
+    expect(areas(gap(0.04))).toEqual([100])
+    expect(gap(0.04).leftOut).toEqual({})
+    const open = gap(0.3)
+    expect(open.outlines).toEqual([])
+    expect(open.leftOut).toEqual({ line: 1 })
+    expect(open.closestEnds).toBeCloseTo(0.3)
+  })
+
+  it('counts lines that meet as one, and closes no outline that is missing a side', () => {
+    const [a, b, c] = square(0, 0, 10)
+    const drawing = lines(a + b + c + '<path d="M50 50L60 60"/>')
+    expect(drawing.outlines).toEqual([])
+    expect(drawing.leftOut).toEqual({ line: 2 })
+    expect(drawing.closestEnds).toBeCloseTo(10)
+  })
+
+  it('counts a line drawn twice once', () => {
+    const outline = square(0, 0, 10)
+    const drawing = lines([...outline, ...outline, '<path d="M10 10L10 0"/>'].join(''))
+    expect(areas(drawing)).toEqual([100])
+    expect(drawing.leftOut).toEqual({})
+  })
+
+  it('leaves out lines that stray from an outline, and keeps the outline', () => {
+    const drawing = lines(square(0, 0, 10).join('') + '<path d="M10 10L20 20"/>')
+    expect(areas(drawing)).toEqual([100])
+    expect(drawing.leftOut).toEqual({ line: 1 })
+  })
+
+  it('makes an outline of each area where lines branch', () => {
+    // Cut in two by a line from corner to corner.
+    const split = lines(square(0, 0, 10).join('') + '<path d="M0 0L10 10"/>')
+    expect(areas(split)).toEqual([50, 50])
+    // Two that touch at a corner.
+    const touching = lines([...square(0, 0, 10), ...square(10, 10, 20)].join(''))
+    expect(areas(touching).sort((a, b) => a - b)).toEqual([100, 400])
+    // Two with a line from one to the other.
+    const linked = lines(
+      [...square(0, 0, 10), ...square(30, 0, 10), '<path d="M10 0L30 0"/>'].join('')
+    )
+    expect(areas(linked)).toEqual([100, 100])
+    expect(linked.leftOut).toEqual({ line: 1 })
+  })
+
+  it('tells lines apart that leave a point in the same direction', () => {
+    // A slot: its round ends run on from its sides, and a line crosses at each end of them.
+    const slot = lines(`
+      <path d="M10 0H30"/><path d="M30 10H10"/>
+      <path d="M30 0A5 5 0 0 1 30 10"/><path d="M10 10A5 5 0 0 1 10 0"/>
+      <path d="M10 0V10"/><path d="M30 0V10"/>`)
+    expect(areas(slot).sort((a, b) => a - b)).toEqual([39, 39, 200])
+    expect(slot.leftOut).toEqual({})
+  })
+
+  it('follows an outline that crosses itself', () => {
+    const bowTie = lines(sides([0, 0], [20, 20], [20, 0], [0, 20]).join(''))
+    expect(areas(bowTie)).toEqual([200])
+  })
+
+  it('keeps the points of a curve drawn in lines shorter than the gap it joins', () => {
+    const count = 4000
+    const at = (i: number): string => {
+      const angle = (2 * Math.PI * i) / count
+      return `${(50 + 10 * Math.cos(angle)).toFixed(6)} ${(50 + 10 * Math.sin(angle)).toFixed(6)}`
+    }
+    const drawing = lines(
+      Array.from({ length: count }, (_, i) => `<path d="M${at(i)}L${at((i + 1) % count)}"/>`).join(
+        ''
+      )
+    )
+    expect(drawing.outlines).toHaveLength(1)
+    expect(areaOf(drawing.outlines[0]) / (Math.PI * 100)).toBeCloseTo(1, 2)
+  })
+
+  it('joins lines in black fill, which a line with no color given has', () => {
+    const drawing = lines(square(0, 0, 10).join(''), 'stroke="black"')
+    expect(areas(drawing)).toEqual([100])
+  })
+
+  it('stops at a limit', () => {
+    const many = (count: number): string =>
+      `<path d="${Array.from({ length: count }, (_, i) => `M${i} 0V9`).join('')}"/>`
+    expect(() => lines(many(20_001))).toThrow('too-complex')
+    expect(lines(many(20_000)).outlines).toEqual([])
+  })
+
+  it.each<[string, (i: number, count: number) => string]>([
+    ['between the same two points', (i) => `M0 0C${i} 9 ${i} 9 9 0`],
+    ['from one point', (i) => `M0 0L${Math.cos(i) * 99} ${Math.sin(i) * 99}`],
+    ['in a chain', (i) => `M${i} 0L${i + 1} 0`],
+    ['around one loop', (i, count) => `M${i} ${i % 2}L${(i + 1) % count} ${((i + 1) % count) % 2}`],
+    ['in a grid', (i) => `M${i % 50} ${Math.floor(i / 100)}${i % 100 < 50 ? 'h1' : 'v1'}`]
+  ])('reads each of many lines %s only so many times', (_, line) => {
+    /** How many times the lines are read, for each line, to join this many. */
+    const readsEach = (count: number): number => {
+      let reads = 0
+      const counted = Array.from(
+        { length: count },
+        (_, i) =>
+          new Proxy(parsePath(line(i, count))!, {
+            get: (path, key) => {
+              reads++
+              return Reflect.get(path, key) as unknown
+            }
+          })
+      )
+      joinLines(counted)
+      return reads / count
+    }
+    // Four times the lines would be four times the reads each, were every one compared.
+    expect(readsEach(8_000)).toBeLessThan(readsEach(2_000) * 1.5)
+  })
+})
+
+describe('holes drawn as outlines of their own', () => {
+  const circle = (r: number, paint = ''): string => `<circle cx="50" cy="50" r="${r}" ${paint}/>`
+  const ring = (outer: number, inner: number): number =>
+    Math.round(Math.PI * (outer ** 2 - inner ** 2))
+  const near = (drawing: SvgDrawing, expected: number[]): void => {
+    expect(drawing.outlines).toHaveLength(expected.length)
+    for (const [i, area] of areas(drawing).entries()) {
+      expect(area / expected[i]).toBeCloseTo(1, 1)
+    }
+  }
+
+  it('makes a line inside another a hole, and one inside the hole an outline again', () => {
+    const drawing = lines(circle(10) + circle(40) + circle(20))
+    near(drawing, [ring(10, 0), ring(40, 20)])
+    expect(drawing.holes).toBe(1)
+    expect(drawing.outlines.map((outline) => outline.fillRule)).toEqual([undefined, 'evenodd'])
+  })
+
+  it('makes white on a color a hole', () => {
+    for (const white of ['white', '#FFF', '#ffffff', 'rgb(255, 255, 255)']) {
+      near(lines(circle(40) + circle(20, `fill="${white}"`), 'fill="black"'), [ring(40, 20)])
+    }
+  })
+
+  it('does not take a detail, or what is on a white page, for a hole', () => {
+    const detail = lines(circle(40, 'fill="red"') + circle(20) + circle(10, 'fill="blue"'))
+    expect(detail).toMatchObject({ holes: 0 })
+    expect(detail.outlines).toHaveLength(3)
+    const page = lines('<rect width="200" height="200" fill="white" stroke="none"/>' + circle(20))
+    expect(page).toMatchObject({ holes: 0 })
+    expect(page.outlines).toHaveLength(2)
+  })
+
+  it('leaves outlines that cross, touch from outside or repeat as they are', () => {
+    const across = '<rect x="40" y="40" width="40" height="20"/>'
+    const beside =
+      '<rect x="10" y="10" width="10" height="10"/><rect x="20" y="10" width="10" height="10"/>'
+    for (const body of [circle(20) + across, beside, circle(20) + circle(20)]) {
+      const drawing = lines(body)
+      expect(drawing.holes).toBe(0)
+      expect(drawing.outlines).toHaveLength(2)
+    }
+  })
+
+  it('makes a hole of one that touches the edge from inside', () => {
+    const drawing = lines(
+      '<rect x="10" y="10" width="40" height="40"/><rect x="10" y="20" width="10" height="10"/>'
+    )
+    expect(drawing.holes).toBe(1)
+    expect(areas(drawing)).toEqual([1500])
+  })
+
+  it('goes by what is filled, not by the outside', () => {
+    // A washer in one path, and a disc in the middle of its hole.
+    const washer =
+      '<path d="M10 50a40 40 0 1 0 80 0a40 40 0 1 0-80 0M20 50a30 30 0 1 1 60 0a30 30 0 1 1-60 0z"/>'
+    const drawing = lines(washer + circle(10))
+    expect(drawing.holes).toBe(0)
+    expect(drawing.outlines).toHaveLength(2)
+  })
+
+  it('counts a plate with many holes as one shape', () => {
+    const holes = Array.from(
+      { length: MAX_DRAWING_OUTLINES + 100 },
+      (_, i) =>
+        `<rect x="${5 + (i % 30) * 5}" y="${5 + Math.floor(i / 30) * 5}" width="2" height="2"/>`
+    )
+    const drawing = lines('<rect width="180" height="180"/>' + holes.join(''))
+    expect(drawing.outlines).toHaveLength(1)
+    expect(drawing.holes).toBe(MAX_DRAWING_OUTLINES + 100)
+  })
+})

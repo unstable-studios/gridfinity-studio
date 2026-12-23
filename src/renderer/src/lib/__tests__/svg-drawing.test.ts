@@ -122,7 +122,9 @@ describe('shapes', () => {
   it('closes an open path that is filled, and leaves out one that is only a line', () => {
     const open = 'd="M0 0h10v10"'
     expect(drawing(`<path ${open}/>`).outlines[0].pathData).toMatch(/Z$/)
-    const lines = drawing(`<path ${open} fill="none" stroke="red"/><line x2="9" stroke="red"/>`)
+    const lines = drawing(
+      `<path ${open} fill="none" stroke="red"/><line x2="9" y1="50" y2="50" stroke="red"/>`
+    )
     expect(lines.outlines).toEqual([])
     expect(lines.leftOut).toEqual({ line: 2 })
     // Its ends meet, so it is closed without saying so.

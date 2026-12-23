@@ -105,7 +105,11 @@ describe('importSvg', () => {
 
   it('says why when there is nothing to add', () => {
     expect(importSvg(engine, file('<text>Hi</text>'), VIEW)).toBe(false)
-    expect(notifySvgNotImported).toHaveBeenCalledWith('wrench.svg', 'no-outlines', { text: 1 })
+    expect(notifySvgNotImported).toHaveBeenCalledWith(
+      'wrench.svg',
+      'no-outlines',
+      expect.objectContaining({ leftOut: { text: 1 } })
+    )
     expect(importSvg(engine, { path: 'C:\\a\\b.svg', text: 'no' }, VIEW)).toBe(false)
     expect(notifySvgNotImported).toHaveBeenCalledWith('b.svg', 'not-svg')
   })

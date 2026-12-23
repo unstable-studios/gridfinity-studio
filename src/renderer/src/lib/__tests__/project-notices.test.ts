@@ -59,14 +59,18 @@ describe('notifyImported', () => {
       outlines: [outline],
       width: 120.46,
       height: 80,
+      holes: 2,
       leftOut: {},
       notApplied: {},
+      closestEnds: null,
       hasSize: true
     }
     notifyImported('wrench.svg', drawing)
     expect(toast.success).toHaveBeenCalledWith(
       'Imported wrench.svg',
-      expect.objectContaining({ description: '1 outline, 120.5 × 80 mm.' })
+      expect.objectContaining({
+        description: '1 outline, 120.5 × 80 mm. 2 inner outlines became holes.'
+      })
     )
     expect(toast.info).not.toHaveBeenCalled()
   })
@@ -76,8 +80,10 @@ describe('notifyImported', () => {
       outlines: [outline, outline],
       width: 10,
       height: 10,
+      holes: 0,
       leftOut: { line: 1, text: 3, image: 2 },
       notApplied: { clip: 2, style: 3 },
+      closestEnds: 40,
       hasSize: false
     })
     expect(toast.info).toHaveBeenCalledWith('Imported wrench.svg', {
@@ -91,12 +97,15 @@ describe('notifyImported', () => {
 
 describe('notifySvgNotImported', () => {
   it('says what a file with no closed outlines had instead, and what to do', () => {
-    notifySvgNotImported('label.svg', 'no-outlines', { text: 1, line: 2 })
+    notifySvgNotImported('label.svg', 'no-outlines', {
+      leftOut: { text: 1, line: 2 },
+      closestEnds: 0.31
+    })
     expect(toast.error).toHaveBeenLastCalledWith(
       'Couldn’t import label.svg',
       expect.objectContaining({
         description:
-          'It has no closed outlines. Left out: text and 2 open lines. Convert text to paths and close open lines, then import it again.'
+          'It has no closed outlines. Left out: text and 2 open lines. The closest line ends are 0.3 mm apart. Up to 0.05 mm is joined. Convert text to paths and close open lines, then import it again.'
       })
     )
   })

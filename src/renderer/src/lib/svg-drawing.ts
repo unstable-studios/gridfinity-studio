@@ -11,6 +11,8 @@
  * https://www.w3.org/TR/SVG2/
  */
 import { CURVE_TOLERANCE } from './curve-segments'
+import { JOIN_GAP, joinLines } from './join-lines'
+import { nestOutlines, type Paint, type PaintedOutline } from './nest-outlines'
 import {
   filledArea,
   flattenPath,
@@ -36,7 +38,8 @@ export interface DrawingOutline {
 
 /**
  * What an SVG can hold that is not brought in.
- * - `line`: an open line with no fill, or one that encloses nothing.
+ * - `line`: a line that joins no others into an outline, or one that encloses nothing. Lines
+ *   that meet count as one.
  * - `hidden`: drawn with no fill and no stroke, or not shown.
  * - `link`: a `<use>` of something in another file, or missing.
  * - `damaged`: a shape that can't be read, or whose transform can't.
@@ -58,8 +61,12 @@ export interface SvgDrawing {
   /** The box around the outlines, in mm. Zero when there are none. */
   width: number
   height: number
+  /** How many outlines drawn inside another were made holes in it. */
+  holes: number
   leftOut: Partial<Record<LeftOutKind, number>>
   notApplied: Partial<Record<NotAppliedKind, number>>
+  /** How far apart the closest ends are of the lines left out, in mm. Null when not known. */
+  closestEnds: number | null
   /** False when the file has no size of its own, so a unit was read as a CSS pixel. */
   hasSize: boolean
 }
@@ -99,8 +106,8 @@ const PX = 25.4 / 96
 
 /** An outline enclosing less than this is a line, in mm². */
 const MIN_AREA = 0.01
-/** A line whose ends are this close is closed, in mm. */
-const CLOSED_GAP = 0.01
+/** The most lines looked at to join. */
+const MAX_LINES = 20_000
 /** The farthest from the drawing's origin an outline can reach, in mm. */
 const MAX_REACH = 100_000
 /** The largest coordinate read, in the file's units, before its transforms are applied. */
@@ -534,21 +541,24 @@ const NOT_IMPORTED: Partial<Record<string, LeftOutKind>> = {
 }
 
 /**
- * The parts of a path that enclose something, each closed, and how many lines are left over.
- * A filled part left open is closed with a straight line, as it is filled.
+ * The parts of a path that enclose something, each closed, and the lines that don't. A filled
+ * part left open is closed with a straight line, as it is filled.
  */
 function closedParts(
   path: readonly PathCommand[],
-  filled: boolean
-): { commands: PathCommand[]; lines: number } {
+  filled: boolean,
+  budget: StepBudget
+): { commands: PathCommand[]; lines: PathCommand[][] } {
   const commands: PathCommand[] = []
-  let lines = 0
+  const lines: PathCommand[][] = []
   let part: PathCommand[] = []
   const finish = (): void => {
     const [first, last] = [part[0], part[part.length - 1]]
     if (part.length < 2 || first.type === 'Z') return
-    const closed = last.type === 'Z' || Math.hypot(last.x - first.x, last.y - first.y) <= CLOSED_GAP
-    if (!closed && !filled) lines++
+    const ends = last.type === 'Z' ? 0 : Math.hypot(last.x - first.x, last.y - first.y)
+    // A short line can have its ends close together and enclose nothing.
+    const closed = last.type === 'Z' || ((filled || ends <= JOIN_GAP) && enclosesArea(part, budget))
+    if (!closed) lines.push(part)
     else {
       // One at a time: a long path is more than a call can be given.
       for (const command of part) commands.push(command)
@@ -564,6 +574,26 @@ function closedParts(
   }
   finish()
   return { commands, lines }
+}
+
+function enclosesArea(part: readonly PathCommand[], budget: StepBudget): boolean {
+  // Two corners and no curve is a straight line. One too long to measure is let through: the
+  // limit on points refuses it later.
+  if (part.length < 3 && part[1].type === 'L') return false
+  const outlines = flattenPath(part, CURVE_TOLERANCE, MAX_DRAWING_POINTS)
+  if (!outlines) return true
+  budget.spend(outlines[0].length * STEPS_PER_POINT)
+  return filledArea(outlines, 'nonzero') >= MIN_AREA
+}
+
+/** White however it is written, as far as drawing apps write it. */
+const WHITE =
+  /^(?:white|#fff|#ffffff|rgb\(\s*(?:255\s*,\s*255\s*,\s*255|100%\s*,\s*100%\s*,\s*100%)\s*\))$/i
+
+function paintOf(fill: string, stroke: string): Paint {
+  if (fill === 'none') return 'none'
+  if (!WHITE.test(fill)) return 'color'
+  return stroke === 'none' ? 'white' : 'white-with-line'
 }
 
 // ─── The drawing ────────────────────────────────────────────────────────────
@@ -601,11 +631,8 @@ function readDrawing(root: Element, budget: StepBudget): SvgDrawing {
     if (count > 0) notApplied[kind] = (notApplied[kind] ?? 0) + count
   }
   ignore('style', notFollowed)
-  const found: Array<{
-    path: PathCommand[]
-    fillRule: FillRule
-    box: { minX: number; minY: number; maxX: number; maxY: number }
-  }> = []
+  const found: Array<PaintedOutline & { path: PathCommand[] }> = []
+  const loose: PathCommand[][] = []
   let points = 0
   let elements = 0
 
@@ -619,28 +646,34 @@ function readDrawing(root: Element, budget: StepBudget): SvgDrawing {
     // Closing its parts can add a command for each, and it has to fit in a project.
     if (own.length > MAX_PATH_COMMANDS / 2) throw new TooComplex()
 
-    const { commands, lines } = closedParts(transformPath(own, context.matrix), filled)
-    leave('line', lines)
-    if (commands.length === 0) return
+    const placed = transformPath(own, context.matrix)
     const reach = (value: number): boolean => Math.abs(value) <= MAX_REACH
-    const within = commands.every((c) => c.type === 'Z' || (reach(c.x) && reach(c.y)))
+    const within = placed.every((c) => c.type === 'Z' || (reach(c.x) && reach(c.y)))
     if (!within) return leave('damaged')
+    const { commands, lines } = closedParts(placed, filled, budget)
+    for (const line of lines) loose.push(line)
+    if (loose.length > MAX_LINES) throw new TooComplex()
+    if (commands.length > 0) {
+      addOutline(commands, context.fillRule, paintOf(context.fill, context.stroke))
+    }
+  }
 
-    const outlines = flattenPath(commands, CURVE_TOLERANCE, MAX_DRAWING_POINTS - points)
-    if (!outlines) throw new TooComplex()
-    const corners = outlines.reduce((sum, outline) => sum + outline.length, 0)
-    budget.spend(corners * STEPS_PER_POINT)
-    if (filledArea(outlines, context.fillRule) < MIN_AREA) return leave('line')
-    points += corners
+  const addOutline = (path: PathCommand[], fillRule: FillRule, paint: Paint): void => {
+    const corners = flattenPath(path, CURVE_TOLERANCE, MAX_DRAWING_POINTS - points)
+    if (!corners) throw new TooComplex()
+    const count = corners.reduce((sum, outline) => sum + outline.length, 0)
+    budget.spend(count * STEPS_PER_POINT)
+    const area = filledArea(corners, fillRule)
+    if (area < MIN_AREA) return leave('line')
+    points += count
     const box = { minX: Infinity, minY: Infinity, maxX: -Infinity, maxY: -Infinity }
-    for (const { x, y } of outlines.flat()) {
+    for (const { x, y } of corners.flat()) {
       box.minX = Math.min(box.minX, x)
       box.minY = Math.min(box.minY, y)
       box.maxX = Math.max(box.maxX, x)
       box.maxY = Math.max(box.maxY, y)
     }
-    found.push({ path: commands, fillRule: context.fillRule, box })
-    if (found.length > MAX_DRAWING_OUTLINES) throw new TooComplex()
+    found.push({ path, corners, fillRule, paint, area, box })
   }
 
   const visitChildren = (el: Element, context: Context): void => {
@@ -739,8 +772,17 @@ function readDrawing(root: Element, budget: StepBudget): SvgDrawing {
     depth: 0
   })
 
+  const joined = joinLines(loose)
+  for (const loop of joined.loops) addOutline(loop, 'nonzero', 'none')
+  leave('line', joined.open)
+  const nested = nestOutlines(found)
+  if (nested.length > MAX_DRAWING_OUTLINES) throw new TooComplex()
+  // An outline and its holes are one path, which has to fit in a project.
+  const commands = found.reduce((sum, { path }) => sum + path.length, 0)
+  if (commands > MAX_PATH_COMMANDS) throw new TooComplex()
+
   const box = { minX: Infinity, minY: Infinity, maxX: -Infinity, maxY: -Infinity }
-  for (const shape of found) {
+  for (const { outline: shape } of nested) {
     box.minX = Math.min(box.minX, shape.box.minX)
     box.minY = Math.min(box.minY, shape.box.minY)
     box.maxX = Math.max(box.maxX, shape.box.maxX)
@@ -748,20 +790,24 @@ function readDrawing(root: Element, budget: StepBudget): SvgDrawing {
   }
   const middle = { x: (box.minX + box.maxX) / 2, y: (box.minY + box.maxY) / 2 }
   return {
-    outlines: found.map((shape) => {
-      const x = (shape.box.minX + shape.box.maxX) / 2
-      const y = (shape.box.minY + shape.box.maxY) / 2
+    outlines: nested.map(({ outline, holes }) => {
+      const x = (outline.box.minX + outline.box.maxX) / 2
+      const y = (outline.box.minY + outline.box.maxY) / 2
+      const path = [outline, ...holes].flatMap((part) => part.path)
+      const fillRule = holes.length > 0 ? 'evenodd' : outline.fillRule
       return {
-        pathData: formatPath(transformPath(shape.path, [1, 0, 0, 1, -x, -y])),
-        ...(shape.fillRule === 'evenodd' && { fillRule: shape.fillRule }),
+        pathData: formatPath(transformPath(path, [1, 0, 0, 1, -x, -y])),
+        ...(fillRule === 'evenodd' && { fillRule }),
         x: x - middle.x,
         y: y - middle.y
       }
     }),
     width: found.length > 0 ? box.maxX - box.minX : 0,
     height: found.length > 0 ? box.maxY - box.minY : 0,
+    holes: found.length - nested.length,
     leftOut,
     notApplied,
+    closestEnds: joined.closestEnds,
     hasSize: width !== null || height !== null
   }
 }

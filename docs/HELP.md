@@ -38,9 +38,10 @@ Select a pocket to set its depth, size and position in its properties. A pocket 
 Draw an outline in another app, save it as an SVG file, and choose **File > Import SVG…** in Design. Each closed shape in the drawing comes in as a pocket you can move, turn, resize, pattern and set the depth of like any other. They keep their arrangement and are selected, so they move together. With one bin selected the drawing goes in the middle of it, otherwise in the middle of the view. Each shape goes in the bin its center is in. **Edit > Undo** takes the whole import back in one step.
 
 - The notice gives the drawing's size in mm. If it is not the size you meant, set the units and page size in the drawing app and import it again, or resize it with the handles. A file with no size of its own is read at 96 units to the inch.
-- A hole is kept, and left standing in the pocket, when it is part of the same path as the outline around it. Two separate shapes are two pockets, so one inside the other is cut with it: combine them into one path first.
+- Lines and arcs drawn one by one, as CAD programs save them, are joined into outlines where their ends are within 0.05 mm of each other. Where more than two lines meet, each area they enclose is a pocket of its own. A line that is part of no closed outline is left out, and the notice says how far apart the closest ends are when they nearly meet.
+- A hole is left standing in the pocket. It can be part of the same path as the outline around it, an unfilled outline inside another unfilled one, or a white shape on a colored one. The notice says how many inner outlines became holes. An outline inside a hole is a pocket again. To cut an inner outline instead of leaving it, take the outline around it out of the drawing, or fill both with the same color.
 - An outline follows the middle of its line, however thick the line is drawn. A pocket's clearance is added around it.
-- A filled shape left open is closed with a straight line. An open line with no fill is left out.
+- A filled shape left open is closed with a straight line.
 - Text, images, hidden shapes and links to other files are left out, and the notice lists them. Convert text to paths to bring it in.
 - Clips and masks, a transform of the whole drawing, and style rules for anything but one class, id or element are not applied, and the notice lists those too. What a clip or mask covers comes in whole.
 - Curves are cut to within 0.005 mm of the drawing.
