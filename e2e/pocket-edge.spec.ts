@@ -121,4 +121,19 @@ test('a pocket gets a chamfer or fillet around its top, down to the exported fil
   expect((await pocket()).metadata?.pocket?.edge).toEqual({ style: 'fillet', size: 2 })
   await app.menu('Edit', /^Undo/)
   expect((await pocket()).metadata?.pocket?.edge).toEqual({ style: 'chamfer', size: 2 })
+
+  // The 6 mm deep pocket has no room in a bin 1 unit high: said at the height and in Preview.
+  await page.getByRole('button', { name: /^Bin 1/ }).click()
+  await properties.getByRole('button', { name: /^Height, \d+u$/ }).click()
+  const height = properties.getByRole('textbox', { name: 'Height', exact: true })
+  await height.fill('1')
+  await height.press('Enter')
+  const tooDeep = /cuts into the base\. Max depth 1\.0 mm\.$/
+  await expect(properties.getByText(tooDeep)).toBeVisible()
+  await expect(properties.getByRole('button', { name: 'Height, 1u' })).toHaveAccessibleDescription(
+    tooDeep
+  )
+  expect((await pocket()).metadata?.pocket?.depth, 'the depth is kept').toBe(6)
+  await page.getByRole('radio', { name: 'Preview', exact: true }).click()
+  await expect(page.getByText(tooDeep)).toBeVisible({ timeout: 30_000 })
 })

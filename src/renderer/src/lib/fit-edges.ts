@@ -51,8 +51,8 @@ export interface PocketCuts {
   losesTop(own: Outline[], others: Outline[], size: number): boolean
   /** Whether this edge can be carried all the way around `own`. */
   canFollow(own: Outline[], edge: PocketEdge): boolean
-  /** Whether the pocket's edge has to end at the lip or the wall. */
-  stopOf(pocket: PocketSpec): 'lip' | 'wall' | null
+  /** Whether the edge of the pocket at this place in the bin has to end at the lip or the wall. */
+  stopOf(pocket: PocketSpec, index: number): 'lip' | 'wall' | null
 }
 
 /**
@@ -72,21 +72,13 @@ export function fitEdges(
     const style = pocket.edge?.style ?? 'chamfer'
     const own: Room = { size: pocket.edge?.size ?? 0, issue: null }
     lower(own, pocket.depth - MIN_WALL_BELOW, 'shallow')
-    lower(
-      own,
-      roomFor(own.size, (size) => !cuts.losesTop(outlines, [], size)),
-      'thin'
-    )
-    lower(
-      own,
-      roomFor(own.size, (size) => cuts.canFollow(outlines, { style, size })),
-      'tight'
-    )
+    settle(own, cuts, { outlines, style })
     const walls = wallsOf(outlines)
     return { walls, outlines, box: boxOf(walls), own, style, depth: pocket.depth }
   })
   const shapeAt = (index: number): (typeof shapes)[number] => shapes[kindOf[index] ?? -1] ?? null
-  const fits = pockets.map((_, index): Room => ({ size: 0, issue: null, ...shapeAt(index)?.own }))
+  /** The most each pocket can use, whatever its neighbors leave it. */
+  const most = pockets.map((_, index): Room => ({ size: 0, issue: null, ...shapeAt(index)?.own }))
 
   // A pattern puts the same two shapes the same way apart thousands of times.
   const offset = (from: number, to: number): Point => [
@@ -107,69 +99,103 @@ export function fitEdges(
     const shape = shapeAt(index)
     return shape && { ...shape.box, reach }
   }
-  for (const [a, b] of closePockets(pockets, (i) => boxAt(i, shapeAt(i)?.own.size ?? 0))) {
+  const pairs: Array<Between & { a: number; b: number }> = []
+  for (const [a, b] of closePockets(pockets, (i) => boxAt(i, most[i].size))) {
     const [shapeA, shapeB] = [shapeAt(a)!, shapeAt(b)!]
-    const [wantA, wantB] = [shapeA.own.size, shapeB.own.size]
     const by = offset(a, b)
     const key = [kindOf[a], placeKey(b, by)].join()
-    const found = between.get(key) ?? betweenPockets(shapeA, shapeB, by, wantA + wantB + MIN_LAND)
+    const reach = shapeA.own.size + shapeB.own.size + MIN_LAND
+    const found = between.get(key) ?? betweenPockets(shapeA, shapeB, by, reach)
     between.set(key, found)
-    if (found.together) {
-      joined.add(a).add(b)
-      leader[leaderOf(a)] = leaderOf(b)
-      // An edge deeper than the pocket it opens into would cut that one's floor.
-      if (!found.bInA) lower(fits[a], shapeB.depth - MIN_WALL_BELOW, 'opening')
-      if (!found.aInB) lower(fits[b], shapeA.depth - MIN_WALL_BELOW, 'opening')
-      continue
-    }
-    // Half each, or more for one when the other needs less.
-    const room = found.gap - MIN_LAND
-    if (room >= wantA + wantB) continue
-    lower(fits[a], Math.max(room / 2, room - wantB), 'pocket')
-    lower(fits[b], Math.max(room / 2, room - wantA), 'pocket')
+    pairs.push({ a, b, ...found })
+    if (!found.together) continue
+    joined.add(a).add(b)
+    leader[leaderOf(a)] = leaderOf(b)
   }
 
-  // Pockets that touch make one opening, and leave material between them that no two do alone.
-  const beside = new Map<number, number[]>()
-  const wide = (i: number): (Box & { reach: number }) | null =>
-    joined.has(i) ? boxAt(i, 2 * (fits[i].size + MIN_LAND)) : null
-  for (const [a, b] of closePockets(pockets, wide)) {
-    if (leaderOf(a) !== leaderOf(b)) continue
-    beside.set(a, [...(beside.get(a) ?? []), b])
-    beside.set(b, [...(beside.get(b) ?? []), a])
+  /** What the pockets around each one leave it of the most it can use. */
+  const shareRoom = (): Room[] => {
+    const wanted = most.map((room) => ({ ...room }))
+    for (const { a, b, together, aInB, bInA } of pairs) {
+      if (!together) continue
+      // An edge deeper than the pocket it opens into would cut that one's floor.
+      if (!bInA) lower(wanted[a], shapeAt(b)!.depth - MIN_WALL_BELOW, 'opening')
+      if (!aInB) lower(wanted[b], shapeAt(a)!.depth - MIN_WALL_BELOW, 'opening')
+    }
+    // Half each, or more for one when the other uses less. What a pocket uses can depend on the
+    // one on its other side, so it is worked out again until it holds: each round settles at
+    // least those with the least room.
+    let fits = wanted
+    let changed: boolean
+    do {
+      const next = wanted.map((room) => ({ ...room }))
+      for (const { a, b, gap, together } of pairs) {
+        if (together) continue
+        const room = gap - MIN_LAND
+        for (const [one, other] of [
+          [a, b],
+          [b, a]
+        ]) {
+          const left = Math.max(room / 2, room - fits[other].size)
+          if (left < wanted[one].size - ROUNDING) lower(next[one], left, 'pocket')
+        }
+      }
+      changed = next.some(({ size }, i) => Math.abs(size - fits[i].size) > ROUNDING)
+      fits = next
+    } while (changed)
+    // Down to the hundredth a notice shows it to, so what it says is what is cut.
+    for (const fit of fits) if (fit.issue) fit.size = toHundredth(fit.size)
+    return fits
   }
-  const roomAmong = new Map<string, number>()
-  for (const [index, others] of beside) {
-    const fit = fits[index]
-    if (fit.size <= 0) continue
+
+  /** The pockets each one makes one opening with, near enough to leave thin material together. */
+  const openWith = (fits: Room[]): Map<number, number[]> => {
+    const beside = new Map<number, number[]>()
+    const wide = (i: number): (Box & { reach: number }) | null =>
+      joined.has(i) ? boxAt(i, 2 * (fits[i].size + MIN_LAND)) : null
+    for (const [a, b] of closePockets(pockets, wide)) {
+      if (leaderOf(a) !== leaderOf(b)) continue
+      beside.set(a, [...(beside.get(a) ?? []), b])
+      beside.set(b, [...(beside.get(b) ?? []), a])
+    }
+    return beside
+  }
+
+  // An edge can fit at one size and not at a smaller one: around a jagged notch, or beside
+  // material it takes for the point of a corner only while it is large. So a size the neighbors
+  // have lowered is checked as if it had been set. One that is then lower still leaves them
+  // more room, so they share it again.
+  const settled = new Map<string, Room>()
+  const settledAt = (index: number, fit: Room, others: number[]): Room => {
     const placed = others.map((other) => ({ other, by: offset(index, other) }))
     const places = placed.map(({ other, by }) => placeKey(other, by)).sort()
     const key = [kindOf[index], fit.size, ...places].join()
-    let room = roomAmong.get(key)
-    if (room === undefined) {
-      const near = placed.flatMap(({ other, by: [x, y] }) =>
-        shapeAt(other)!.outlines.map((outline) =>
-          outline.map(([px, py]): Point => [px + x, py + y])
-        )
-      )
-      const { outlines } = shapeAt(index)!
-      room = roomFor(fit.size, (size) => !cuts.losesTop(outlines, near, size))
-      roomAmong.set(key, room)
-    }
-    lower(fit, room, 'thin')
-  }
-
-  // Around a jagged notch an edge can fit at one size and not at a smaller one, so a size that
-  // something else has lowered is tried again.
-  const followed = new Map<string, number>()
-  const roomToFollow = (index: number, size: number): number => {
+    const known = settled.get(key)
+    if (known) return known
+    const near = placed.flatMap(({ other, by: [x, y] }) =>
+      shapeAt(other)!.outlines.map((outline) => outline.map(([px, py]): Point => [px + x, py + y]))
+    )
     const { outlines, style } = shapeAt(index)!
-    const key = [kindOf[index], size].join()
-    const room =
-      followed.get(key) ?? roomFor(size, (each) => cuts.canFollow(outlines, { style, size: each }))
-    followed.set(key, room)
+    const room: Room = { size: fit.size, issue: null }
+    settle(room, cuts, { outlines, style, near })
+    settled.set(key, room)
     return room
   }
+  let fits: Room[]
+  let again: boolean
+  do {
+    again = false
+    fits = shareRoom()
+    const beside = openWith(fits)
+    fits.forEach((fit, index) => {
+      const others = beside.get(index) ?? []
+      if (fit.size <= 0 || (!fit.issue && others.length === 0)) return
+      const room = settledAt(index, fit, others)
+      if (room.size === fit.size) return
+      most[index] = room
+      again = true
+    })
+  } while (again)
 
   const limits: EdgeLimit[] = []
   const fitted = pockets.map((pocket, index): PocketSpec => {
@@ -178,17 +204,12 @@ export function fitEdges(
     const sharp = { ...pocket }
     delete sharp.edge
     if (!shapeAt(index)) return sharp
-    const fit = fits[index]
-    // Down to the hundredth a notice shows it to, so what it says is what is cut. Outlines are
-    // in 32 bits, so room that is just a hundredth can come out a hair less.
-    if (fit.issue) fit.size = Math.floor(fit.size * 100 + 0.01) / 100
-    if (fit.issue) lower(fit, roomToFollow(index, fit.size), 'tight')
-    const { issue } = fit
-    const size = fit.size < MIN_EDGE_SIZE ? 0 : fit.size
+    const { size: room, issue } = fits[index]
+    const size = room < MIN_EDGE_SIZE ? 0 : room
     if (issue) limits.push({ pocket: index, issue, wanted, size })
     if (size === 0) return sharp
     const cut = { ...pocket, edge: { ...wanted, size } }
-    const stop = cuts.stopOf(cut)
+    const stop = cuts.stopOf(cut, index)
     if (stop) limits.push({ pocket: index, issue: stop, wanted, size })
     return cut
   })
@@ -203,6 +224,39 @@ interface Room {
 
 function lower(room: Room, size: number, issue: EdgeIssue): void {
   if (size < room.size) Object.assign(room, { size: Math.max(0, size), issue })
+}
+
+/** Sizes this close are the same, in mm. */
+const ROUNDING = 1e-9
+
+/** Outlines are in 32 bits, so room that is just a hundredth can come out a hair less. */
+function toHundredth(size: number): number {
+  return Math.floor(size * 100 + 0.01) / 100
+}
+
+/**
+ * Lower a pocket's room until its edge leaves a flat top on the material beside it, also what
+ * it encloses together with `near`, and can be carried around at that size.
+ */
+function settle(
+  room: Room,
+  cuts: PocketCuts,
+  {
+    outlines,
+    style,
+    near = []
+  }: { outlines: Outline[]; style: PocketEdge['style']; near?: Outline[] }
+): void {
+  let last: number
+  do {
+    last = room.size
+    const checks: Array<[EdgeIssue, (size: number) => boolean]> = [
+      ['thin', (size) => !cuts.losesTop(outlines, [], size)],
+      ['thin', (size) => near.length === 0 || !cuts.losesTop(outlines, near, size)],
+      ['tight', (size) => cuts.canFollow(outlines, { style, size })]
+    ]
+    for (const [issue, fits] of checks) lower(room, roomFor(room.size, fits), issue)
+  } while (room.size < last)
 }
 
 /** The largest size up to `wanted` that fits, to a hundredth. 0 when none does. */
