@@ -49,8 +49,8 @@ export interface PocketCuts {
    * beside it, with `others` open too.
    */
   losesTop(own: Outline[], others: Outline[], size: number): boolean
-  /** Whether an edge of this size can be cut around `own`, as detailed as it is. */
-  canFollow(own: Outline[], size: number): boolean
+  /** Whether this edge can be cut around `own`, as detailed as it is. */
+  canFollow(own: Outline[], edge: PocketEdge): boolean
   /** Whether the pocket's edge has to end at the lip or the wall. */
   stopOf(pocket: PocketSpec): 'lip' | 'wall' | null
 }
@@ -69,6 +69,7 @@ export function fitEdges(
   const shapes = kinds.map(({ pocket }) => {
     const outlines = cuts.outlinesOf(pocket)
     if (!outlines) return null
+    const style = pocket.edge?.style ?? 'chamfer'
     const own: Room = { size: pocket.edge?.size ?? 0, issue: null }
     lower(own, pocket.depth - MIN_WALL_BELOW, 'shallow')
     lower(
@@ -78,7 +79,7 @@ export function fitEdges(
     )
     lower(
       own,
-      roomFor(own.size, (size) => cuts.canFollow(outlines, size)),
+      roomFor(own.size, (size) => cuts.canFollow(outlines, { style, size })),
       'detailed'
     )
     const walls = wallsOf(outlines)

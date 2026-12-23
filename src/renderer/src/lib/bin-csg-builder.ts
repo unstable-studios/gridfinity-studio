@@ -49,10 +49,11 @@ const EDGED_CLEANUP = 0.002
 const PIECES_CLEANUP = 0.001
 
 /**
- * Most points a pocket can have for its edge to be made in pieces. Every piece crosses all
- * others within the edge's reach: with more, a bake takes minutes and the mesh can come out open.
+ * Most points a pocket can have, once cut, for its edge to be made in pieces. Every piece
+ * crosses all others within the edge's reach: with more, a bake takes long and the mesh can come
+ * out open. A fillet's pieces have many faces each.
  */
-const MAX_PIECED_POINTS = 500
+const MAX_PIECED_POINTS = { chamfer: 500, fillet: 200 }
 
 // ─── Types ───────────────────────────────────────────────────────
 
@@ -799,7 +800,7 @@ function edgeStop(
   if (!params.hasLip) {
     for (const axis of [0, 1]) {
       for (const side of [1, -1]) {
-        for (const [from, to] of openingsAt(pointsOf(cs), axis, side, line[axis], half[axis])) {
+        for (const [from, to] of openingsAt(pointsOf(cs), axis, side, half[axis] - 0.01)) {
           // Along a side, up to the walls at its ends, or as far as the pocket is open.
           const end = line[1 - axis]
           const [low, high] = [
@@ -828,42 +829,31 @@ function edgeStop(
 
 /**
  * Where outlines go out through one side of the bin, as stretches along that side: from where
- * each comes within the wall, at `line`, to where it leaves it, when it gets to `outside`.
+ * each leaves the bin, at `outside`, to where it comes back in.
  */
-function openingsAt(
-  outlines: Outline[],
-  axis: number,
-  side: number,
-  line: number,
-  outside: number
-): Point2[] {
+function openingsAt(outlines: Outline[], axis: number, side: number, outside: number): Point2[] {
   const openings: Point2[] = []
   for (const outline of outlines) {
     const out = outline.map((point) => point[axis] * side)
     const along = outline.map((point) => point[1 - axis])
-    const inside = out.findIndex((d) => d <= line)
+    const inside = out.findIndex((d) => d <= outside)
     if (inside === -1) {
       openings.push([Math.min(...along), Math.max(...along)])
       continue
     }
-    let stretch: { from: number; to: number; farthest: number } | null = null
+    let stretch: Point2 | null = null
     for (let n = 0; n < outline.length; n++) {
       const i = (inside + n) % outline.length
       const next = (i + 1) % outline.length
       const crossing =
-        along[i] + ((line - out[i]) / (out[next] - out[i])) * (along[next] - along[i])
-      if (out[i] <= line && out[next] > line) {
-        stretch = { from: crossing, to: crossing, farthest: line }
-      }
+        along[i] + ((outside - out[i]) / (out[next] - out[i])) * (along[next] - along[i])
+      if (out[i] <= outside && out[next] > outside) stretch = [crossing, crossing]
       if (!stretch) continue
-      const at = out[next] > line ? along[next] : crossing
-      stretch.from = Math.min(stretch.from, at)
-      stretch.to = Math.max(stretch.to, at)
-      stretch.farthest = Math.max(stretch.farthest, out[next])
-      if (out[next] <= line) {
-        if (stretch.farthest >= outside) openings.push([stretch.from, stretch.to])
-        stretch = null
-      }
+      const at = out[next] > outside ? along[next] : crossing
+      stretch = [Math.min(stretch[0], at), Math.max(stretch[1], at)]
+      if (out[next] > outside) continue
+      openings.push(stretch)
+      stretch = null
     }
   }
   return openings
@@ -878,9 +868,9 @@ function pocketCuts(params: CSGBinParams, M: ManifoldModule): PocketCuts {
     },
     losesTop: (own, others, size) => losesTop(own, others, size, M),
     // A hair more, so rounding where the pocket is placed can't turn it.
-    canFollow: (own, size) =>
-      own.reduce((points, outline) => points + outline.length, 0) <= MAX_PIECED_POINTS ||
-      own.every((outline) => ringAround(outline, { style: 'chamfer', size: size + 0.01 }, 0, 1, M)),
+    canFollow: (own, { style, size }) =>
+      own.reduce((points, outline) => points + outline.length, 0) <= MAX_PIECED_POINTS[style] ||
+      own.every((outline) => ringAround(outline, { style, size: size + 0.01 }, 0, 1, M)),
     stopOf: (pocket) => {
       const cs = cutOutline(pocket, M)
       return (cs && pocket.edge && edgeStop(cs, pocket, pocket.edge, params, M)?.issue) ?? null
@@ -891,8 +881,9 @@ function pocketCuts(params: CSGBinParams, M: ManifoldModule): PocketCuts {
 /**
  * Whether an edge of this size around `own` would leave some of the material beside it with no
  * flat top, `others` being open too. What stays flat is where a disc as wide as two edges and
- * a land fits. That takes the tip off every corner, which any edge does, but no more: material
- * with no room for the disc, a neck it can't pass, or a long narrow end counts as lost.
+ * a land fits. Any edge takes the point off a corner, however sharp, and rounds off what
+ * sticks out less than about its own width. Material with no room for the disc, a neck it
+ * can't pass, or an end that sticks out further counts as lost.
  */
 function losesTop(own: Outline[], others: Outline[], size: number, M: ManifoldModule): boolean {
   // A hair less, so material just wide enough passes.
@@ -920,20 +911,41 @@ function losesTop(own: Outline[], others: Outline[], size: number, M: ManifoldMo
     if (!isNear(part)) return false
     const middles = keep(part.offset(-radius, 'Round', 2, segments))
     if (middles.isEmpty() || middles.decompose().map(keep).length > 1) return true
-    const flat = keep(middles.offset(radius, 'Round', 2, segments))
-    const tips = keep(keep(part.subtract(flat)).offset(-0.01, 'Round', 2, 16))
-    return partsOf(tips).some((tip) => {
-      const { min, max } = tip.bounds()
-      return Math.hypot(max[0] - min[0], max[1] - min[1]) > LONGEST_TIP * radius && isNear(tip)
-    })
+    const rounded = keep(middles.offset(ROUNDED_OFF * radius, 'Round', 2, segments))
+    const ends = keep(part.subtract(rounded))
+    if (!isNear(ends)) return false
+    const points = cornerPoints(pointsOf(keep(part.simplify(0.005))), radius)
+    const lost = points.length > 0 ? keep(ends.subtract(outlineOf(points, M))) : ends
+    return isNear(keep(lost.offset(-0.01, 'Round', 2, 16)))
   })
 }
 
 /** Less area than this is rounding, in mm². */
 const SPECK = 1e-4
 
-/** How long a tip an edge may take off, by its reach: that of a corner of about 45°. */
-const LONGEST_TIP = 2.5
+/** How far from a disc's middle material can be and just be rounded off, by its radius. */
+const ROUNDED_OFF = 1.45
+
+/** The point of each outside corner that a disc run along both its sides doesn't reach. */
+function cornerPoints(outlines: Outline[], radius: number): Outline[] {
+  return outlines.flatMap((outline) =>
+    outline.flatMap((corner, i): Outline[] => {
+      const ends = [outline[(i + outline.length - 1) % outline.length], outline[(i + 1) % outline.length]] // prettier-ignore
+      const [before, after] = ends.map(([x, y]): Point2 => [x - corner[0], y - corner[1]])
+      const [a, b] = [Math.hypot(...before), Math.hypot(...after)]
+      const cross = after[0] * before[1] - after[1] * before[0]
+      if (cross <= 0) return []
+      // Where the disc touches each side, or that side's end when it is shorter.
+      const cos = (before[0] * after[0] + before[1] * after[1]) / (a * b)
+      const reach = radius * Math.sqrt((1 + cos) / Math.max(1e-9, 1 - cos)) + 0.01
+      const along = ([x, y]: Point2, length: number): Point2 => {
+        const part = Math.min(1, reach / length)
+        return [corner[0] + x * part, corner[1] + y * part]
+      }
+      return [[corner, along(after, b), along(before, a)]]
+    })
+  )
+}
 
 /**
  * How far a pocket's cut goes on above the bin's top: up through the lip and 1 mm past it, so

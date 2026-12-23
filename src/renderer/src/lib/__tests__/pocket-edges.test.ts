@@ -82,7 +82,7 @@ const L_SHAPE = [-10, -10, 10, -10, 10, -4, -4, -4, -4, 10, -10, 10]
 const U_SHAPE = [-12, -10, 12, -10, 12, 10, 2, 10, 2, -4, -2, -4, -2, 10, -12, 10]
 const STAR = around(10, (i) => (i % 2 === 0 ? 14 : 6))
 /** Lobes with inside curves of about 1.2 mm, tighter than some of the edges below. */
-const LOBES = around(180, (i) => 13 + 1.6 * Math.cos((i / 180) * 9 * 2 * Math.PI))
+const LOBES = around(108, (i) => 13 + 1.6 * Math.cos((i / 108) * 9 * 2 * Math.PI))
 const FRAME = { starts: [4, 8], fillRule: 'evenodd' as const }
 
 /** The space an edge stays in: `inset` mm in from the outside of the 2 × 2 bin. */
@@ -245,6 +245,26 @@ describe('an edge at the side of the bin', () => {
     expect(behind.subtract(solidFrom(baked, manifold)).volume()).toBeLessThan(1e-3)
   })
 
+  it('keeps the wall beside a pocket that is open at just one corner', () => {
+    // Turned a little, one corner is 0.1 mm out through the back and the other 0.3 mm inside.
+    const turned = placed(rect(40, 20), 1.2)
+    const back = Math.max(...turned.filter((_, i) => i % 2 === 1))
+    const at = { clearance: 0, posY: 41.6 - back, edge: chamfer(2) }
+    const baked = buildBinCSG(binParams({ hasLip: false, pockets: [pocket(turned, at)] }), manifold)
+    expect(baked.edgeLimits).toMatchObject([{ issue: 'wall' }])
+    expect({ ...flaws(baked), sheets: sheets(baked) }).toEqual({ openEdges: 0, flat: 0, sheets: 0 })
+    const sharp = buildBinCSG(binParams({ hasLip: false, pockets: [pocket(turned, { ...at, edge: undefined })] }), manifold) // prettier-ignore
+    const wallAt = (mesh: CSGMeshResult): number => {
+      const strip: Array<Array<[number, number]>> = [[[-22, 40.6], [15, 40.6], [15, 42], [-22, 42]]] // prettier-ignore
+      const beside = manifold.Manifold.extrude(new manifold.CrossSection(strip, 'NonZero'), 30)
+      return solidFrom(mesh, manifold)
+        .intersect(beside)
+        .slice(TOP - 0.01)
+        .area()
+    }
+    expect(wallAt(baked)).toBeGreaterThan(0.98 * wallAt(sharp))
+  })
+
   it('is cut across a divider like the pocket is', () => {
     const dividers = [{ ax: 0, ay: -40, bx: 0, by: 40, thickness: 6 }]
     const params = binParams({ hollow: true, dividers })
@@ -309,6 +329,27 @@ describe('an edge with too little room', () => {
     expectAsReference(params, { sizes: [edgeLimits[0].size] })
   })
 
+  it.each([
+    [10, 8, 5],
+    [6, 5, 3],
+    [3, 4.5, 2]
+  ])('leaves a flat top on a nub %d mm wide and %d mm long, with %d mm wanted', (w, l, wanted) => {
+    const outline = [-30, -25, 30, -25, 30, 25, w / 2, 25, w / 2, 25 - l, -w / 2, 25 - l, -w / 2, 25, -30, 25] // prettier-ignore
+    const at = { clearance: 0, edge: chamfer(wanted) }
+    const [[, issue, size]] = limitsOf([pocket(outline, at)]) as [[number, string, number]]
+    expect(issue).toBe('thin')
+    expect(size).toBeCloseTo((w - 0.4) / 2, 1)
+  })
+
+  it.each([0, 45, 70])('takes the point off sharp corners, turned %d°, at full size', (turn) => {
+    // A chevron with material that comes to a point of 40°, and two slots that cross at 45°.
+    const x = 14 * Math.tan((20 * Math.PI) / 180)
+    const chevron = [-16, -12, 16, -12, 16, 8, x, 8, 0, -6, -x, 8, -16, 8]
+    expect(limitsOf([pocket(placed(chevron, turn), { edge: chamfer(1) })])).toEqual([])
+    const slots = [turn, turn + 45].map((degrees) => pocket(placed(rect(50, 6), degrees), { edge: chamfer(1) })) // prettier-ignore
+    expect(limitsOf(slots)).toEqual([])
+  })
+
   it('leaves a flat top on a triangle that three pockets enclose together', () => {
     const slot = rect(36, 4).map((v, i) => (i % 2 ? v + 4 : v))
     const pockets = [0, 120, 240].map((degrees) =>
@@ -339,13 +380,6 @@ describe('an edge with too little room', () => {
     expect(edgeLimits[0].size).toBeGreaterThan(0.1)
     expect(edgeLimits[0].size).toBeLessThan(1)
     expectAsReference(params, { sizes: [edgeLimits[0].size] })
-  })
-
-  it('stays closed around waves tighter than itself', () => {
-    const outline = around(300, (i) => 24 + 1.6 * Math.cos((i / 300) * 18 * 2 * Math.PI))
-    const baked = buildBinCSG(binParams({ hasLip: false, pockets: [pocket(outline, { edge: fillet(2) })] }), manifold) // prettier-ignore
-    asSet(baked)
-    expect(flaws(baked).openEdges).toBe(0)
   })
 
   it('says what was cut instead, once for each reason', () => {

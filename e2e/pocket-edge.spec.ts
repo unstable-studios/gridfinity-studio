@@ -50,11 +50,11 @@ test('a pocket gets a chamfer or fillet around its top, down to the exported fil
   await page.keyboard.press('Escape')
 
   // Draw a rectangle outside the bin first, to find where the bin is on the page.
-  const canvas = (await page.locator('canvas').first().boundingBox())!
-  const from = { x: canvas.x + 60, y: canvas.y + 60 }
-  const to = { x: from.x + 60, y: from.y + 40 }
+  const from = { x: 820, y: 180 }
+  const to = { x: 880, y: 230 }
   await app.selectTool('Rectangle')
   await app.drag(from, to)
+  await app.expectShapeCount(1)
   let saved = await app.save(file)
   const toPage = mappingFromDrawnRect(saved.layoutSnapshot.shapes[0], from, to)
   await page.keyboard.press('Delete')
