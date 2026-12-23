@@ -165,17 +165,17 @@ Each change is one step for **Edit > Undo**.
 
 ### Magnet and screw holes
 
-A baseplate starts as an open grid. Select it and check what it needs under **Features**. The holes need solid plastic under the grid, so the baseplate gets thicker: with the sizes it starts with, by 3.4 mm for magnets, 3.3 mm for drawer screws or 1 mm for bin screws. With several, it gets the thickest of them.
+A baseplate starts as an open grid. Select it and check what it needs under **Features**. The holes need solid plastic under the grid, so the baseplate gets thicker: with the sizes it starts with, by 3.4 mm for magnets, 3.3 mm for drawer screws, 4.4 mm for bin screws, or 6.8 mm for magnets and bin screws together.
 
-- **Magnet holes** are in the four corners of each cell, open at the bottom, with 1 mm of plastic over each magnet. They start with the project's magnet size.
+- **Magnet holes** are in the four corners of each cell, open at the top, so nothing is between a magnet and the one in the bin, with 1 mm of plastic under each. They start with the project's magnet size.
 - **Drawer screw holes** go through the middle of each cell, or of every other one, to screw the baseplate to a drawer. They are countersunk and start at the size for M3 screws. For other screws, set **Diameter** and **Head diameter**.
-- **Bin screw holes** go through the four corners of each cell, to screw bins down from below. They start at 3.4 mm, for M3 screws. With magnet holes on, a screw head up to the size of the magnet hole fits in it, in place of the magnet. Any other head sticks out under the baseplate.
+- **Bin screw holes** go through the four corners of each cell, to screw bins down from below. They start at 3.4 mm, for M3 screws. A recess at the bottom takes the whole head of a cap screw, so the baseplate lies flat. With magnet holes on, a solid magnet blocks the screw in the same corner: use one or the other there, or a magnet with a hole.
 
-Preview names holes that don't fit in a cell or are too close together.
+Holes that don't fit in a cell, or are too close to other holes, are left out. The properties and Preview say which. Make them smaller to get them back.
 
 ## Preview
 
-Switch to **Preview** to see the bins and baseplates in 3D, with the stacking lip, feet, and magnet and screw holes. A bin on a baseplate sits in it. One that isn't in line with the baseplate's cells rests on top. Drag to orbit, scroll to zoom, and drag with the right button to pan.
+Switch to **Preview** to see the bins and baseplates in 3D, with the stacking lip, feet, and magnet and screw holes. A bin on a baseplate sits in it. One that isn't in line with the baseplate's cells rests on top. One across several baseplates stands on the highest. Drag to orbit, scroll to zoom, and drag with the right button to pan.
 
 The sidebar lists each bin and baseplate and says when it is ready. One of more than 1,024 cells is too large to build. Warnings about pockets that could not be cut, that leave a thin wall, or whose top edge is cut smaller are listed below.
 
@@ -196,7 +196,7 @@ With more than one bin or baseplate:
 
 - Uncheck one in the sidebar to leave it out, or click it in the 3D view. What is left out is shown gray and see-through.
 - Choose **File per bin** to save each bin as its own file in a folder. With baseplates in the project it is **File per item**.
-- In one file, bins sit in their baseplates as in Preview. To print them, choose **File per item** or **File per plate**.
+- In one file, bins are in place on their baseplates as in Preview, above the print bed. To print them, choose **File per plate** or **File per item**. A 3MF file with a baseplate has each bin and baseplate as an object of its own.
 - Choose **File per plate** to save each [print plate](#print-plates) as its own file in a folder. A bin or baseplate too large for a plate is left out and named.
 
 While **Plates** shows, Export saves a file per plate, with everything where Preview shows it.

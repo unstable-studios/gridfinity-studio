@@ -4,7 +4,7 @@ import type { BakeResult } from '@/hooks/useProject'
 import { NO_PADDING } from '../../../../shared/baseplates'
 import { cannotBuildText } from '../build-limit'
 import { combineBakedMeshes, placementsFromItems } from '../export-baked'
-import { exportItems, itemLabel, itemNoun } from '../export-items'
+import { exportItems, hasBinsInPlace, itemLabel, itemNoun, liftOf } from '../export-items'
 
 const config = { baseUnit: 40, tolerance: 0.5 }
 
@@ -47,7 +47,8 @@ describe('exportItems', () => {
         depthUnits: 1,
         heightUnits: 3,
         footprint: { width: 39, depth: 39 },
-        center: { x: 220, y: -20 }
+        center: { x: 220, y: -20 },
+        standsOn: []
       },
       {
         id: 'p',
@@ -56,7 +57,8 @@ describe('exportItems', () => {
         widthUnits: 3,
         depthUnits: 2,
         footprint: { width: 130, depth: 84 },
-        center: { x: 55, y: -38 }
+        center: { x: 55, y: -38 },
+        standsOn: []
       }
     ])
     expect(items.map(itemLabel)).toEqual(['Tray', 'Baseplate'])
@@ -65,21 +67,25 @@ describe('exportItems', () => {
     expect(itemNoun([])).toBe('bins')
   })
 
-  it('stands a bin in the sockets of the baseplate its middle is on', () => {
-    const standsOn = (
-      x: number,
-      plates: LayoutBaseplate[]
-    ): { id: string; lift: number } | undefined => exportItems([bin('b', x, 0, 2)], plates, config)[0].standsOn // prettier-ignore
+  it('stands a bin on the highest of the baseplates under it', () => {
+    /** The height of a bin of two cells, from `x`. */
+    const lift = (x: number, ...plates: LayoutBaseplate[]): number =>
+      liftOf(exportItems([bin('b', x, 0, 2)], plates, config)[0])
 
-    expect(standsOn(0, [plate('p')])).toEqual({ id: 'p', lift: 0 })
-    expect(standsOn(40, [plate('p', { features: magnets })])?.lift).toBeCloseTo(3.4)
-    // Two of the three cells it is over are off the plate.
-    expect(standsOn(100, [plate('p')])).toBeUndefined()
-    // Between the grid lines it can't drop in: it rests on top.
-    expect(standsOn(10, [plate('p')])?.lift).toBeCloseTo(4.65)
-    // Of two that overlap, the one with the nearest middle.
-    expect(standsOn(40, [plate('p'), plate('q', { x: 40 })])?.id).toBe('p')
-    expect(standsOn(80, [plate('p'), plate('q', { x: 40 })])?.id).toBe('q')
+    expect(lift(0, plate('p'))).toBe(0)
+    expect(lift(40, plate('p', { features: magnets }))).toBeCloseTo(3.4)
+    // One of its two cells is off the plate, and its middle is on the edge.
+    expect(lift(80, plate('p', { features: magnets }))).toBeCloseTo(3.4)
+    expect(lift(120, plate('p', { features: magnets })), 'beside the plate').toBe(0)
+    // Across a plate and a thicker one next to it, whichever holds its middle.
+    const thick = plate('q', { x: 120, features: magnets })
+    expect(lift(80, plate('p'), thick)).toBeCloseTo(3.4)
+    expect(lift(80, thick, plate('p'))).toBeCloseTo(3.4)
+    // Between the grid lines, or over the padding, it can't drop in: it rests on top.
+    expect(lift(10, plate('p'))).toBeCloseTo(4.65)
+    const padding = { ...NO_PADDING, right: 5 }
+    expect(lift(40, plate('p', { padding }))).toBe(0)
+    expect(lift(80, plate('p', { padding }))).toBeCloseTo(4.65)
   })
 })
 
@@ -103,6 +109,9 @@ describe('one file', () => {
     expect(heights(items)[0]).toBeCloseTo(3.4)
     expect(heights(items)[1]).toBe(0)
     expect(heights(items.slice(0, 1))).toEqual([0])
+    expect(hasBinsInPlace(items)).toBe(true)
+    expect(hasBinsInPlace(items.slice(0, 1))).toBe(false)
+    expect(hasBinsInPlace(items.slice(1))).toBe(false)
   })
 })
 

@@ -84,6 +84,27 @@ export function notifyExportFailed(detail: string | undefined, written?: string)
   })
 }
 
+/** There is not enough room to make a file. `several` is whether it was to hold several items. */
+export function notifyExportTooLarge(several: boolean): void {
+  toast.error('Couldn’t export', {
+    description: several
+      ? 'Too large for one file. Choose File per item, or check fewer items.'
+      : 'Too large for a file. Make it smaller in Design, or split it.',
+    ...untilDismissed('export-failed')
+  })
+}
+
+/** Said where bins and the baseplates under them go into one file. */
+export const BINS_IN_PLACE_TEXT =
+  'This file shows bins in place on their baseplates. To print them, choose File per plate.'
+
+/** The same, about a file that has just been written. */
+export function notifyBinsInPlace(): void {
+  toast.info('Bins are in place on their baseplates', {
+    description: 'To print them, choose File per plate in Export.'
+  })
+}
+
 /** `what` is a file name, or a count and folder such as "3 files to Parts". */
 export function notifyExported(what: string): void {
   toast.success(`Exported ${what}`)

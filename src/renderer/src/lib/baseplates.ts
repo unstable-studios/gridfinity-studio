@@ -1,7 +1,6 @@
 /**
  * Adding, copying and pasting baseplates (spec 014).
  */
-import { groupContainsPoint } from '@/layout-engine/containment'
 import type { LayoutEngine } from '@/layout-engine/interface'
 import type { LayoutBaseplate } from '@/layout-engine/types'
 import {
@@ -28,33 +27,6 @@ export const BASEPLATE_OVERLAP_TEXT = 'Overlaps another baseplate.'
 
 export function baseplateName(plate: LayoutBaseplate): string {
   return plate.name || BASEPLATE_LABEL
-}
-
-/**
- * The baseplate a bin with its middle at `center` is on: the one whose cells hold it. Where
- * several do, the one whose own middle is nearest, as for pockets in bins (`containment.ts`).
- */
-export function baseplateUnder(
-  center: Point,
-  plates: readonly LayoutBaseplate[],
-  unit: number
-): LayoutBaseplate | null {
-  let best: { plate: LayoutBaseplate; distance: number } | null = null
-  for (const plate of plates) {
-    const cells = {
-      x: plate.x,
-      y: plate.y,
-      width: plate.widthUnits * unit,
-      height: plate.depthUnits * unit
-    }
-    if (!groupContainsPoint(cells, center.x, center.y)) continue
-    const distance = Math.hypot(
-      center.x - (cells.x + cells.width / 2),
-      center.y - (cells.y - cells.height / 2)
-    )
-    if (!best || distance < best.distance) best = { plate, distance }
-  }
-  return best?.plate ?? null
 }
 
 /** "Baseplate 4" when the highest numbered one is "Baseplate 3". */

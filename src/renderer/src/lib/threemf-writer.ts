@@ -1,7 +1,7 @@
 /**
  * 3MF export utility.
  *
- * Writes a 3MF package from a Three.js BufferGeometry. A slicer joins triangles
+ * Writes a 3MF package from Three.js BufferGeometries, an object for each. A slicer joins triangles
  * by vertex index: without shared vertices it reads every triangle as a separate
  * open surface.
  *
@@ -34,46 +34,115 @@ const RELS_XML = `<?xml version="1.0" encoding="UTF-8"?>
   <Relationship Target="/3D/3dmodel.model" Id="rel0" Type="http://schemas.microsoft.com/3dmanufacturing/2013/01/3dmodel" />
 </Relationships>`
 
-function buildModelXml(geometry: THREE.BufferGeometry, name: string): string {
-  const posAttr = geometry.getAttribute('position') as THREE.BufferAttribute | undefined
-  if (!posAttr || posAttr.count === 0) {
-    return `<?xml version="1.0" encoding="UTF-8"?>
-<model unit="millimeter" xmlns="http://schemas.microsoft.com/3dmanufacturing/core/2015/02">
-  <resources>
-    <object id="1" type="model" name="${escapeXml(name)}">
-      <mesh>
-        <vertices />
-        <triangles />
-      </mesh>
-    </object>
-  </resources>
-  <build>
-    <item objectid="1" />
-  </build>
-</model>`
+/** One object in the file: something a slicer lists, moves and prints on its own. */
+export interface ThreeMFObject {
+  name: string
+  /** Indexed or not. */
+  geometry: THREE.BufferGeometry
+}
+
+/** How many lines are put together before they are turned into bytes. */
+const LINES_AT_ONCE = 1 << 14
+
+/** The sizes in a ZIP file are 32-bit numbers, and JSZip writes no larger ones. */
+const ZIP_LIMIT = 0xffffffff
+
+/**
+ * Text gathered as bytes. A model of several large plates is longer than the longest string
+ * there can be, about 500 million characters.
+ */
+class TextBytes {
+  private readonly parts: Uint8Array[] = []
+  private readonly encoder = new TextEncoder()
+  private length = 0
+
+  add(text: string): void {
+    const bytes = this.encoder.encode(text)
+    this.length += bytes.length
+    if (this.length > ZIP_LIMIT) throw new RangeError('Too large for a 3MF file')
+    this.parts.push(bytes)
   }
 
-  const solidAttr = geometry.getAttribute(SOLID_VERTEX) as THREE.BufferAttribute | undefined
-  const { vertexLines, triangleLines } = weld(posAttr, geometry.index, solidAttr)
+  /** `count` lines, each as `line` gives it. */
+  addLines(count: number, line: (i: number) => string): void {
+    for (let from = 0; from < count; from += LINES_AT_ONCE) {
+      const lines: string[] = []
+      for (let i = from; i < Math.min(count, from + LINES_AT_ONCE); i++) lines.push(line(i))
+      this.add(`${lines.join('\n')}\n`)
+    }
+  }
 
-  return `<?xml version="1.0" encoding="UTF-8"?>
+  /** All of it. The parts are let go on the way, and nothing can be added after. */
+  take(): Uint8Array {
+    const all = new Uint8Array(this.length)
+    let at = 0
+    for (const part of this.parts.splice(0)) {
+      all.set(part, at)
+      at += part.length
+    }
+    return all
+  }
+}
+
+function buildModel(objects: readonly ThreeMFObject[]): Uint8Array {
+  const xml = new TextBytes()
+  xml.add(`<?xml version="1.0" encoding="UTF-8"?>
 <model unit="millimeter" xmlns="http://schemas.microsoft.com/3dmanufacturing/core/2015/02">
   <resources>
-    <object id="1" type="model" name="${escapeXml(name)}">
+`)
+  objects.forEach(({ name, geometry }, i) => {
+    xml.add(`    <object id="${i + 1}" type="model" name="${escapeXml(name)}">
       <mesh>
-        <vertices>
-${vertexLines.join('\n')}
-        </vertices>
-        <triangles>
-${triangleLines.join('\n')}
-        </triangles>
-      </mesh>
+`)
+    addMesh(xml, geometry)
+    xml.add(`      </mesh>
     </object>
-  </resources>
+`)
+  })
+  xml.add(`  </resources>
   <build>
-    <item objectid="1" />
+${objects.map((_, i) => `    <item objectid="${i + 1}" />`).join('\n')}
   </build>
-</model>`
+</model>`)
+  return xml.take()
+}
+
+function addMesh(xml: TextBytes, geometry: THREE.BufferGeometry): void {
+  const posAttr = geometry.getAttribute('position') as THREE.BufferAttribute | undefined
+  if (!posAttr || posAttr.count === 0) {
+    xml.add(`        <vertices />
+        <triangles />
+`)
+    return
+  }
+  const solidAttr = geometry.getAttribute(SOLID_VERTEX) as THREE.BufferAttribute | undefined
+  const { vertices, triangles } = weld(posAttr, geometry.index, solidAttr)
+  xml.add('        <vertices>\n')
+  xml.addLines(vertices.length, (i) => vertexLine(posAttr, vertices[i]))
+  xml.add(`        </vertices>
+        <triangles>
+`)
+  xml.addLines(triangles.length / 3, (i) => {
+    const [v1, v2, v3] = [triangles[i * 3], triangles[i * 3 + 1], triangles[i * 3 + 2]]
+    return `          <triangle v1="${v1}" v2="${v2}" v3="${v3}" />`
+  })
+  xml.add('        </triangles>\n')
+}
+
+const vertexLine = (at: THREE.BufferAttribute, i: number): string =>
+  `          <vertex x="${fmt(at.getX(i))}" y="${fmt(at.getY(i))}" z="${fmt(at.getZ(i))}" />`
+
+/** Two coordinates farther apart than this, in mm, are never written alike. */
+const WRITTEN_APART = 2e-6
+
+/** Whether two corners are written as the same position. */
+function writtenAlike(at: THREE.BufferAttribute, i: number, j: number): boolean {
+  return (
+    Math.abs(at.getX(i) - at.getX(j)) < WRITTEN_APART &&
+    Math.abs(at.getY(i) - at.getY(j)) < WRITTEN_APART &&
+    Math.abs(at.getZ(i) - at.getZ(j)) < WRITTEN_APART &&
+    vertexLine(at, i) === vertexLine(at, j)
+  )
 }
 
 /**
@@ -91,14 +160,14 @@ function weld(
   posAttr: THREE.BufferAttribute,
   index: THREE.BufferAttribute | null,
   solidAttr: THREE.BufferAttribute | undefined
-): { vertexLines: string[]; triangleLines: string[] } {
-  const vertexLines: string[] = []
-  const triangleLines: string[] = []
+): { vertices: ArrayLike<number>; triangles: Uint32Array } {
+  // The corner each written vertex is taken from, and the three vertices of each triangle.
+  const vertices: number[] = []
   const written = new Map<string | number, number>()
   const cornerCount = index ? index.count : posAttr.count
+  const triangles = new Uint32Array(cornerCount)
+  let used = 0
   const source = (corner: number): number => (index ? index.getX(corner) : corner)
-  const lineAt = (i: number): string =>
-    `          <vertex x="${fmt(posAttr.getX(i))}" y="${fmt(posAttr.getY(i))}" z="${fmt(posAttr.getZ(i))}" />`
 
   // Solid vertex numbers that were joined, each pointing at the one that stands for it.
   const joined = new Map<number, number>()
@@ -116,13 +185,12 @@ function weld(
   if (solidAttr) {
     for (let corner = 0; corner + 2 < cornerCount; corner += 3) {
       const corners = [source(corner), source(corner + 1), source(corner + 2)]
-      const lines = corners.map(lineAt)
       for (const [a, b] of [
         [0, 1],
         [1, 2],
         [2, 0]
       ]) {
-        if (lines[a] !== lines[b]) continue
+        if (!writtenAlike(posAttr, corners[a], corners[b])) continue
         const rootA = standsFor(solidAttr.getX(corners[a]))
         const rootB = standsFor(solidAttr.getX(corners[b]))
         if (rootA !== rootB) joined.set(rootB, rootA)
@@ -132,13 +200,12 @@ function weld(
 
   const vertexAt = (corner: number): number => {
     const i = source(corner)
-    const line = lineAt(i)
-    const key = solidAttr ? standsFor(solidAttr.getX(i)) : line
+    const key = solidAttr ? standsFor(solidAttr.getX(i)) : vertexLine(posAttr, i)
     let vertex = written.get(key)
     if (vertex === undefined) {
-      vertex = vertexLines.length
+      vertex = vertices.length
       written.set(key, vertex)
-      vertexLines.push(line)
+      vertices.push(i)
     }
     return vertex
   }
@@ -148,10 +215,13 @@ function weld(
     const v2 = vertexAt(corner + 1)
     const v3 = vertexAt(corner + 2)
     if (v1 === v2 || v2 === v3 || v3 === v1) continue
-    triangleLines.push(`          <triangle v1="${v1}" v2="${v2}" v3="${v3}" />`)
+    triangles[used] = v1
+    triangles[used + 1] = v2
+    triangles[used + 2] = v3
+    used += 3
   }
 
-  return { vertexLines, triangleLines }
+  return { vertices, triangles: triangles.subarray(0, used) }
 }
 
 /** Format a float with up to 6 decimal places, no trailing zeros and no negative zero. */
@@ -171,17 +241,12 @@ function escapeXml(s: string): string {
 
 // ─── Public API ───────────────────────────────────────────────────────────────
 
-/**
- * Export a BufferGeometry as a 3MF ZIP Blob.
- *
- * @param geometry - A THREE.BufferGeometry, indexed or not.
- * @param name     - Object name embedded in the model XML (default "model").
- */
-export async function export3MF(geometry: THREE.BufferGeometry, name = 'model'): Promise<Blob> {
+/** Write objects as a 3MF file: a ZIP with one model in it. */
+export async function export3MF(objects: readonly ThreeMFObject[]): Promise<Blob> {
   const zip = new JSZip()
   zip.file('[Content_Types].xml', CONTENT_TYPES_XML)
   zip.folder('_rels')!.file('.rels', RELS_XML)
-  zip.folder('3D')!.file('3dmodel.model', buildModelXml(geometry, name))
+  zip.folder('3D')!.file('3dmodel.model', buildModel(objects))
 
   return zip.generateAsync({ type: 'blob', compression: 'DEFLATE' })
 }

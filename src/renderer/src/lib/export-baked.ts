@@ -9,6 +9,7 @@ import * as THREE from 'three'
 import { exportSTL as exportSTLBlob } from './stl-io'
 import { export3MF as export3MFBlob, SOLID_VERTEX } from './threemf-writer'
 import type { BakeResult } from '@/hooks/useProject'
+import { liftOf } from './export-items'
 import type { ExportItem } from './export-items'
 import type { PlacedPart } from './print-plates'
 
@@ -153,15 +154,27 @@ export async function buildSTLArrayBuffer(
 /**
  * Build the 3MF ArrayBuffer for the current bake. Returns null if there's
  * nothing baked yet.
+ *
+ * With `objectNames`, each item is an object of its own in the file, called what they say.
+ * Otherwise all of them are one object called `modelName`.
  */
 export async function build3MFArrayBuffer(
   bakeResults: Map<string, BakeResult>,
   modelName: string,
-  placements?: Map<string, MeshPlacement>
+  placements?: Map<string, MeshPlacement>,
+  objectNames?: Map<string, string>
 ): Promise<ArrayBuffer | null> {
-  const geo = combineBakedMeshes(bakeResults, placements)
-  if (!geo) return null
-  const blob = await export3MFBlob(geo, modelName)
+  const groups = objectNames
+    ? [...bakeResults].map((entry) => new Map([entry]))
+    : bakeResults.size > 0
+      ? [bakeResults]
+      : []
+  if (groups.length === 0) return null
+  const objects = groups.map((group) => ({
+    name: objectNames?.get([...group.keys()][0]) ?? modelName,
+    geometry: combineBakedMeshes(group, placements)!
+  }))
+  const blob = await export3MFBlob(objects)
   return blobToArrayBuffer(blob)
 }
 
@@ -174,15 +187,15 @@ export function placementsFromPlate(parts: readonly PlacedPart[]): Map<string, M
 }
 
 /**
- * Placements for one file, as Preview shows them. A bin is raised into its baseplate only when
- * the baseplate is in the file too: on its own it stands on the ground, ready to print.
+ * Placements for one file, as Preview shows them. A bin is raised onto its baseplates only when
+ * they are in the file too: on its own it stands on the ground, ready to print.
  */
 export function placementsFromItems(items: readonly ExportItem[]): Map<string, MeshPlacement> {
   const inFile = new Set(items.map((item) => item.id))
   return new Map(
-    items.map(({ id, center, standsOn }) => {
-      const lift = standsOn && inFile.has(standsOn.id) ? standsOn.lift : 0
-      return [id, { cx: center.x, cy: center.y, lift }]
+    items.map((item) => {
+      const { id, center } = item
+      return [id, { cx: center.x, cy: center.y, lift: liftOf(item, inFile) }]
     })
   )
 }

@@ -15,12 +15,14 @@ import {
   setFeatureField,
   toggleFeature
 } from '@/lib/baseplates'
+import { leftOutText } from '@/lib/baseplate-params'
 import { removeItems } from '@/lib/remove-items'
 import { editedValue, shared } from '@/lib/selection-fields'
-import { BASEPLATE_FEATURES } from '../../../shared/baseplate-features'
+import { BASEPLATE_FEATURES, baseplateCuts } from '../../../shared/baseplate-features'
 import type { BaseplateFeatureModule, FeatureField } from '../../../shared/baseplate-features'
 import { BASEPLATE_LIMITS, overlappingBaseplates } from '../../../shared/baseplates'
 import { DEFAULT_GRIDFINITY_CONFIG } from '../../../shared/types/project'
+import { FieldNote } from './FieldNote'
 import NameField from './NameField'
 import { SidebarSection } from './Sidebar'
 
@@ -163,6 +165,14 @@ function FeatureSettings({
   const ids = baseplates.map((plate) => plate.id)
   const own = baseplates.flatMap((plate) => plate.features.filter((f) => f.type === module.type))
   const all = own.length === baseplates.length
+  const leftOut = baseplates
+    .flatMap((plate) => baseplateCuts(plate.features, project.baseUnit).leftOut)
+    .find((one) => one.type === module.type)
+  const blocked =
+    module.type === 'binScrewHoles' &&
+    baseplates.some((plate) =>
+      ['magnetHoles', 'binScrewHoles'].every((type) => plate.features.some((f) => f.type === type))
+    )
 
   // As for the size: a step moves each baseplate's by the same, from where the burst began.
   const start = useRef<{ key: string; values: number[] } | null>(null)
@@ -231,6 +241,16 @@ function FeatureSettings({
         {module.label}
       </label>
       {all && <div className="space-y-1 pl-6">{module.fields.map(fieldOf)}</div>}
+      <div role="status" className="space-y-1 pl-6 empty:hidden">
+        {leftOut && (
+          <p className="text-[10px] leading-tight text-amber-700 dark:text-amber-500">
+            {leftOutText(leftOut)}
+          </p>
+        )}
+        {blocked && !leftOut && (
+          <FieldNote>A solid magnet blocks the screw in its corner.</FieldNote>
+        )}
+      </div>
     </div>
   )
 }

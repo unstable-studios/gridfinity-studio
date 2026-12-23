@@ -10,6 +10,7 @@ import { useLayoutEngineContext } from '@/layout-engine'
 import { useExport, useExporting, useExportMenuOpen } from '@/hooks/useExport'
 import { boundsKey, frameBounds } from '@/lib/camera-framing'
 import type { Bounds3 } from '@/lib/camera-framing'
+import { liftOf } from '@/lib/export-items'
 import type { ExportItem } from '@/lib/export-items'
 import { partInScene, plateCorners } from '@/lib/print-plates'
 import type { PlatePlan } from '@/lib/print-plates'
@@ -189,7 +190,8 @@ function ReviewScene({
       })
       return out
     }
-    for (const { id, kind, center, footprint, standsOn } of items) {
+    for (const item of items) {
+      const { id, kind, center, footprint } = item
       const mesh = bakeResults.get(id)?.mesh
       if (!mesh) continue
       // Editor +y is screen-down; mapping it to +z keeps the arrangement (down in 2D =
@@ -198,7 +200,7 @@ function ReviewScene({
         id,
         kind,
         mesh,
-        position: [center.x, standsOn?.lift ?? 0, center.y],
+        position: [center.x, liftOf(item), center.y],
         rotation: UPRIGHT,
         width: footprint.width,
         depth: footprint.depth

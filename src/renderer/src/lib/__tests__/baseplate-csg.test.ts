@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { beforeAll, describe, expect, it } from 'vitest'
 import Module from 'manifold-3d'
-import { BASEPLATE_FEATURES } from '../../../../shared/baseplate-features'
+import { BASEPLATE_FEATURES, baseplateCuts } from '../../../../shared/baseplate-features'
 import { NO_PADDING } from '../../../../shared/baseplates'
 import type { BaseplateFeature } from '../../../../shared/baseplates'
 import { DEFAULT_GRIDFINITY_CONFIG } from '../../../../shared/types/project'
@@ -168,6 +168,7 @@ describe.each<[number, number, number]>([
   it.each<[string, BaseplateFeature[], number | null]>([
     ['plain', [], cells],
     ['with magnet holes', [MAGNETS], 0],
+    ['with bin screw holes', [BIN_SCREWS], cells * 4],
     ['with every feature', [MAGNETS, DRAWER, BIN_SCREWS], cells * 4 + Math.ceil(cells / 2)]
   ])(
     'is one closed solid %s',
@@ -178,10 +179,10 @@ describe.each<[number, number, number]>([
         expect(mesh.positions.every(Number.isFinite)).toBe(true)
         const solid = solidOf(mesh)
         expect(solid.volume()).toBeGreaterThan(0)
-        // On a unit this small the holes take up whole cells, which the plate has a warning for.
-        if (baseUnit < 10) continue
         expect(solid.decompose()).toHaveLength(1)
-        expect(solid.genus()).toBe(holesThrough)
+        // On an inch grid the drawer's holes are left out next to magnets, on 6 mm all of them.
+        if (baseUnit > 40) expect(solid.genus()).toBe(holesThrough)
+        if (baseUnit < 10) expect(solid.genus()).toBe(cells)
       }
     },
     30_000
@@ -202,7 +203,7 @@ describe('padding', () => {
 describe('the holes', () => {
   const cell = plate({ widthUnits: 1, depthUnits: 1 })
 
-  it('for magnets are 8 mm in from the edges, open below, with 1 mm over them', () => {
+  it('for magnets are 8 mm in from the edges, open to the bin, with 1 mm under them', () => {
     const mesh = build({ ...cell, features: [MAGNETS] })
     for (const [x, y] of [
       [13, 13],
@@ -211,11 +212,12 @@ describe('the holes', () => {
       [13, -13]
     ]) {
       // prettier-ignore
-      expectAt(crossings(mesh, 2, [x + OFF, y + 2 * OFF, 0]), [2.4, 3.4])
+      expectAt(crossings(mesh, 2, [x + OFF, y + 2 * OFF, 0]), [0, 1])
     }
     expectAt(crossings(mesh, 2, [OFF, 2 * OFF, 0]), [0, 3.4])
-    const across = crossings(mesh, 0, [0, 13 + 1e-3, 1.2])
-    expect(across.slice(1, 3).map((x) => x + 13)).toEqual([expect.closeTo(-3.25, 2), expect.closeTo(3.25, 2)]) // prettier-ignore
+    const [, from, to] = crossings(mesh, 0, [0, 13 + 1e-3, 2.2])
+    expect(from + 13).toBeCloseTo(-3.25, 2)
+    expect(to + 13).toBeCloseTo(3.25, 2)
   })
 
   it('for a drawer are countersunk from above, in every cell or every other one', () => {
@@ -236,49 +238,86 @@ describe('the holes', () => {
     expectAt(from(5), [0, 3.3])
   })
 
-  it('for a bin’s screws go through the floor over the magnets', () => {
-    const mesh = build({ ...cell, features: [MAGNETS, BIN_SCREWS] })
-    expect(crossings(mesh, 2, [13 + OFF, 13 + 2 * OFF, 0])).toEqual([])
-    expectAt(crossings(mesh, 2, [13 + 2.5, 13 + OFF, 0]), [2.4, 3.4])
-    const alone = build({ ...cell, features: [BIN_SCREWS] })
-    expectAt(crossings(alone, 2, [OFF, 2 * OFF, 0]), [0, 1])
+  /**
+   * An M3 cap head screw pushed up into the hole at 13, 13 from below: its head, 5.5 mm wide and
+   * 3 mm high (ISO 4762), starts at `z`.
+   */
+  const screwAt = (z: number): Solid => {
+    const ring = (radius: number, height: number): Vec3[] =>
+      Array.from({ length: 64 }, (_, i): Vec3 => {
+        const angle = (i / 64) * 2 * Math.PI
+        return [13 + radius * Math.cos(angle), 13 + radius * Math.sin(angle), height]
+      })
+    const head = manifold.Manifold.hull([...ring(2.75, z), ...ring(2.75, z + 3)])
+    return head.add(manifold.Manifold.hull([...ring(1.5, z + 2.9), ...ring(1.5, z + 15)]))
+  }
+
+  it.each<[string, BaseplateFeature[], number]>([
+    ['alone', [BIN_SCREWS], 4.4],
+    ['under magnet holes', [MAGNETS, BIN_SCREWS], 6.8]
+  ])(
+    'for a bin’s screws %s take the whole head, so the plate lies flat',
+    (_what, features, base) => {
+      const mesh = build({ ...cell, features })
+      const solid = solidOf(mesh)
+      expect(crossings(mesh, 2, [13 + OFF, 13 + 2 * OFF, 0])).toEqual([])
+      // Beside the screw: 1 mm between the recess and what is above it.
+      expectAt(crossings(mesh, 2, [13 + 2.5, 13 + OFF, 0]), [3.4, 4.4])
+      expectAt(crossings(mesh, 2, [OFF, 2 * OFF, 0]), [0, base])
+
+      expect(screwAt(0).intersect(solid).volume(), 'flush with the bottom').toBe(0)
+      expect(screwAt(0.35).intersect(solid).volume(), 'and a little deeper').toBe(0)
+      expect(screwAt(0.5).intersect(solid).volume(), 'where the head stops').toBeGreaterThan(1)
+    }
+  )
+
+  it.each<[number, number, number]>([
+    [4.5, 7, 4],
+    [5.5, 8.5, 5]
+  ])('of %f mm for a bin’s screws take a head of %f × %f mm too', (diameter, width, height) => {
+    const mesh = build({ ...cell, features: [{ type: 'binScrewHoles', diameter }] })
+    const [ceiling] = crossings(mesh, 2, [13 + width / 2, 13 + 1e-3, 0])
+    expect(ceiling).toBeGreaterThanOrEqual(height)
   })
 
-  it('that don’t fit in a cell are named, and the plate is still a solid', () => {
+  describe('that don’t fit', () => {
+    const magnets = (sizes: object): BaseplateFeature => ({ ...MAGNETS, ...sizes }) as never
+    const drawer = (sizes: object): BaseplateFeature => ({ ...DRAWER, ...sizes }) as never
+    const binScrews = (sizes: object): BaseplateFeature => ({ ...BIN_SCREWS, ...sizes }) as never
     const defaults = BASEPLATE_FEATURES.map((module) => module.defaults(DEFAULT_GRIDFINITY_CONFIG))
-    for (const baseUnit of [42, 25.4]) {
-      expect(baseplateWarnings(plate({ baseUnit, features: defaults }))).toEqual([])
-    }
-    const large = plate({ features: [{ ...MAGNETS, diameter: 11 } as BaseplateFeature] })
-    expect(baseplateWarnings(large)).toEqual([
-      'Baseplate 1: Magnet holes don’t fit in a cell. Make them smaller.'
-    ])
-    expect(baseplateWarnings(plate({ baseUnit: 18, features: [MAGNETS] }))).toHaveLength(1)
-    // Tangent, or nearly: a wall no printer can make.
-    const magnets = (diameter: number): string[] =>
-      baseplateWarnings(plate({ baseUnit: 26, features: [{ ...MAGNETS, diameter } as BaseplateFeature] })) // prettier-ignore
-    expect([magnets(4.2), magnets(9.7).length]).toEqual([[], 1])
-    // A countersink this wide passes over shallow magnets, and runs into deep ones.
-    const wide = (depth: number): string[] => {
-      const features = [
-        { ...MAGNETS, depth },
-        { ...DRAWER, headDiameter: 34.5 }
-      ] as BaseplateFeature[]
-      return baseplateWarnings(plate({ features }))
-    }
-    expect(wide(2.4)).toEqual([])
-    expect(wide(20)).toEqual([
-      'Baseplate 1: Magnet holes and drawer screw holes are too close together. Make them smaller.'
-    ])
-    for (const features of [
-      large.features,
-      [{ ...DRAWER, diameter: 30, headDiameter: 60 }],
-      [{ ...DRAWER, diameter: 8, headDiameter: 4 }]
-    ]) {
-      const mesh = build(plate({ features: features as BaseplateFeature[] }))
-      expect(openEdges(mesh)).toBe(0)
-      expect(solidOf(mesh).volume()).toBeGreaterThan(0)
-    }
+
+    it.each<[string, number, BaseplateFeature[], string | null]>([
+      ['none of the ones they start with', 42, defaults, null],
+      ['into the walls', 42, [magnets({ diameter: 10.4 })], 'Magnet holes. Left out: too large for a cell.'], // prettier-ignore
+      ['a recess into the walls', 42, [binScrews({ diameter: 5.8 })], 'Bin screw holes. Left out: too large for a cell.'], // prettier-ignore
+      ['into each other', 26, [magnets({ diameter: 9.7 })], 'Magnet holes. Left out: too large for a cell.'], // prettier-ignore
+      ['a countersink into magnets', 25.4, defaults, 'Drawer screw holes. Left out: too close to the magnet holes.'], // prettier-ignore
+      ['a screw hole a magnet falls through', 42, [magnets({ diameter: 3 }), BIN_SCREWS], 'Bin screw holes. Left out: too close to the magnet holes.'] // prettier-ignore
+    ])('are left out: %s', (_what, baseUnit, features, warning) => {
+      const params = plate({ baseUnit, features })
+      expect(baseplateWarnings(params)).toEqual(
+        warning ? [`Baseplate 1: ${warning} Make them smaller.`] : []
+      )
+      const { leftOut } = baseplateCuts(features, baseUnit)
+      const without = features.filter(({ type }) => !leftOut.some((one) => one.type === type))
+      // Exactly the plate that never had them, down to its thickness.
+      expect(build(params)).toEqual(build({ ...params, features: without }))
+    })
+
+    it('never cost much more than a plate with every hole, whatever a file has', () => {
+      const all = (size: number): BaseplateFeature[] => [
+        magnets({ diameter: size, depth: size }),
+        drawer({ diameter: size, headDiameter: size, cells: 'all' }),
+        binScrews({ diameter: size })
+      ]
+      const triangles = (features: BaseplateFeature[], baseUnit = 42): number =>
+        build(plate({ baseUnit, features })).indices.length / 3
+      const normal = triangles(defaults)
+      for (const size of [10, 50, 1000]) {
+        expect(triangles(all(size)), `${size} mm`).toBeLessThan(normal)
+        expect(triangles(all(size), 3000), `${size} mm on 3 m`).toBeLessThan(normal)
+      }
+    })
   })
 })
 

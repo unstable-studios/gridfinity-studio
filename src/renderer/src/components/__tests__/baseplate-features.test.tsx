@@ -139,3 +139,16 @@ it('sets a choice, and a size within what the field takes', async () => {
     expect(savedErrors()).toEqual([])
   }
 })
+
+it('says when holes are left out, and that a magnet blocks a screw', async () => {
+  const notes = (): string[] =>
+    [...host.querySelectorAll('[role="status"]')].map((one) => one.textContent ?? '')
+  await toggle('Bin screw holes')
+  expect(notes()).toEqual(['', '', ''])
+  await toggle('Magnet holes')
+  expect(notes()).toEqual(['', '', 'A solid magnet blocks the screw in its corner.'])
+  const magnets = { type: 'magnetHoles' as const, diameter: 12, depth: 2.4 }
+  await act(async () => engine.updateBaseplate('b', { features: [magnets] }))
+  await render()
+  expect(notes()[0]).toBe('Left out: too large for a cell.')
+})

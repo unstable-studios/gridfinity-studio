@@ -5,8 +5,9 @@ import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { useExport, useExporting, useExportMenuOpen } from '@/hooks/useExport'
 import { useProject } from '@/hooks/useProject'
 import { cannotBuildText } from '@/lib/build-limit'
-import { itemNoun } from '@/lib/export-items'
+import { hasBinsInPlace, itemNoun } from '@/lib/export-items'
 import { NO_BED_TEXT, platesCount } from '@/lib/print-plates'
+import { BINS_IN_PLACE_TEXT } from '@/lib/project-notices'
 import { cn } from '@/lib/utils'
 import { NotOnPlates } from './PlatesPanel'
 import { DEFAULT_GRIDFINITY_CONFIG } from '../../../shared/types/project'
@@ -72,6 +73,9 @@ export default function ExportMenu({ className }: { className?: string }): React
           </ToggleGroup>
         )}
         {plates && <NotOnPlates plan={plates} />}
+        {files === 'one' && hasBinsInPlace(chosen) && (
+          <p className="text-[10px] text-amber-700 dark:text-amber-500">{BINS_IN_PLACE_TEXT}</p>
+        )}
         <Button
           variant="default"
           className="w-full"

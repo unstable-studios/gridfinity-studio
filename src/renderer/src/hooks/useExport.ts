@@ -17,12 +17,18 @@ import {
   placementsFromPlate
 } from '@/lib/export-baked'
 import type { MeshPlacement } from '@/lib/export-baked'
-import { exportItems } from '@/lib/export-items'
+import { exportItems, hasBinsInPlace, itemLabel } from '@/lib/export-items'
 import type { ExportItem, ItemKind } from '@/lib/export-items'
 import { checkedItems, exportTitle, itemTitle } from '@/lib/export-plan'
 import { planPlates } from '@/lib/print-plates'
 import type { PlatePlan } from '@/lib/print-plates'
-import { dismissNotOnPlates, notifyNotOnPlates } from '@/lib/project-notices'
+import {
+  dismissNotOnPlates,
+  notifyBinsInPlace,
+  notifyExportFailed,
+  notifyExportTooLarge,
+  notifyNotOnPlates
+} from '@/lib/project-notices'
 import { DEFAULT_GRIDFINITY_CONFIG } from '../../../shared/types/project'
 import type { BatchExportFile, ExportFormat } from '../../../shared/types/export'
 
@@ -168,16 +174,24 @@ export function useExport(): ExportCommands {
         inFile: ExportItem[],
         title: string,
         placements?: Map<string, MeshPlacement>
-      ): Promise<ArrayBuffer | null> => {
+      ): Promise<ArrayBuffer> => {
         const meshes = new Map(
-          inFile.flatMap(({ id }) => {
-            const baked = bakeResults.get(id)
-            return baked ? [[id, baked] as const] : []
+          inFile.map((item) => {
+            const baked = bakeResults.get(item.id)
+            // Never a file with something missing from it.
+            if (!baked) throw new Error(`${itemLabel(item)} has not been built`)
+            return [item.id, baked]
           })
         )
-        return format === 'stl'
+        // With a baseplate in it, a 3MF file has an object for each item. Bins alone are one.
+        const objectNames = inFile.some((item) => item.kind === 'baseplate')
+          ? new Map(inFile.map((item) => [item.id, itemLabel(item)]))
+          : undefined
+        const data = await (format === 'stl'
           ? buildSTLArrayBuffer(meshes, placements)
-          : build3MFArrayBuffer(meshes, title, placements)
+          : build3MFArrayBuffer(meshes, title, placements, objectNames))
+        if (!data) throw new Error('Nothing to export')
+        return data
       }
       const save = format === 'stl' ? exportSTL : export3MF
 
@@ -191,8 +205,7 @@ export function useExport(): ExportCommands {
         const built: BatchExportFile[] = []
         for (const item of chosen) {
           const name = itemTitle(projectName, item)
-          const data = await build([item], name)
-          if (data) built.push({ name, data })
+          built.push({ name, data: await build([item], name) })
         }
         await saveAll(built)
         return
@@ -205,8 +218,7 @@ export function useExport(): ExportCommands {
         for (const [i, plate] of plates.plates.entries()) {
           const name = `${projectName} - plate ${i + 1}`
           const onPlate = plate.flatMap(({ id }) => byId.get(id) ?? [])
-          const data = await build(onPlate, name, placementsFromPlate(plate))
-          if (data) built.push({ name, data })
+          built.push({ name, data: await build(onPlate, name, placementsFromPlate(plate)) })
         }
         // Said again once the files are there: the File menu exports without showing it.
         if ((await saveAll(built)) && plates.unplaced.length > 0) {
@@ -220,7 +232,8 @@ export function useExport(): ExportCommands {
 
       const title = exportTitle(projectName, items, chosen)
       const data = await build(chosen, title, placementsFromItems(chosen))
-      if (data) await save(data, `${title}.${format}`)
+      // Said again once the file is there: the File menu exports without showing it.
+      if ((await save(data, `${title}.${format}`)) && hasBinsInPlace(chosen)) notifyBinsInPlace()
     },
     [bakeResults, items, chosen, export3MF, exportBatch, exportSTL, files, plates, projectName]
   )
@@ -251,6 +264,11 @@ export function useExport(): ExportCommands {
       dismissNotOnPlates()
       try {
         await exportAs(format)
+      } catch (err) {
+        // The files that are written say so themselves. This is one that couldn't be made.
+        if (err instanceof RangeError)
+          notifyExportTooLarge(files !== 'perItem' && chosen.length > 1)
+        else notifyExportFailed(err instanceof Error ? err.message : undefined)
       } finally {
         useExportOptions.setState({ exporting: false })
       }

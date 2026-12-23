@@ -174,54 +174,39 @@ test('baseplates are drawn, moved, resized, copied and deleted in their own mode
 })
 
 interface Part {
+  name: string
   /** Edges that are not used once in each direction. A closed solid has none. */
   open: number
   min: number[]
   max: number[]
 }
 
-/** The separate solids in a 3MF file, the largest first. */
-async function partsInFile(path: string): Promise<{ title: string; parts: Part[] }> {
+/** The objects in a 3MF file. */
+async function partsInFile(path: string): Promise<Part[]> {
   return readWhenComplete(path, async (bytes) => {
     const xml = await (await JSZip.loadAsync(bytes)).file('3D/3dmodel.model')!.async('string')
-    const vertices = [...xml.matchAll(/<vertex x="([^"]+)" y="([^"]+)" z="([^"]+)"/g)].map((m) =>
-      m.slice(1, 4).map(Number)
+    return [...xml.matchAll(/<object [^>]*name="([^"]*)">(.*?)<\/object>/gs)].map(
+      ([, name, mesh]) => {
+        const part: Part = { name, open: 0, min: [1e9, 1e9, 1e9], max: [-1e9, -1e9, -1e9] }
+        for (const m of mesh.matchAll(/<vertex x="([^"]+)" y="([^"]+)" z="([^"]+)"/g)) {
+          const at = m.slice(1, 4).map(Number)
+          part.min = part.min.map((value, axis) => Math.min(value, at[axis]))
+          part.max = part.max.map((value, axis) => Math.max(value, at[axis]))
+        }
+        const edges = new Map<string, number>()
+        for (const m of mesh.matchAll(/<triangle v1="(\d+)" v2="(\d+)" v3="(\d+)"/g)) {
+          const [a, b, c] = m.slice(1, 4)
+          for (const edge of [`${a}>${b}`, `${b}>${c}`, `${c}>${a}`]) {
+            edges.set(edge, (edges.get(edge) ?? 0) + 1)
+          }
+        }
+        for (const [edge, count] of edges) {
+          const [from, to] = edge.split('>')
+          if (count !== 1 || edges.get(`${to}>${from}`) !== 1) part.open++
+        }
+        return part
+      }
     )
-    const parent = vertices.map((_, i) => i)
-    const find = (i: number): number => {
-      while (parent[i] !== i) {
-        parent[i] = parent[parent[i]]
-        i = parent[i]
-      }
-      return i
-    }
-    const edges = new Map<string, number>()
-    for (const m of xml.matchAll(/<triangle v1="(\d+)" v2="(\d+)" v3="(\d+)"/g)) {
-      const [a, b, c] = m.slice(1, 4).map(Number)
-      parent[find(a)] = find(b)
-      parent[find(b)] = find(c)
-      for (const edge of [`${a}>${b}`, `${b}>${c}`, `${c}>${a}`]) {
-        edges.set(edge, (edges.get(edge) ?? 0) + 1)
-      }
-    }
-    const parts = new Map<number, Part>()
-    vertices.forEach((at, i) => {
-      const part = parts.get(find(i)) ?? { open: 0, min: at, max: at }
-      parts.set(find(i), {
-        open: 0,
-        min: part.min.map((value, axis) => Math.min(value, at[axis])),
-        max: part.max.map((value, axis) => Math.max(value, at[axis]))
-      })
-    })
-    for (const [edge, count] of edges) {
-      const [from, to] = edge.split('>')
-      if (count !== 1 || edges.get(`${to}>${from}`) !== 1) parts.get(find(Number(from)))!.open++
-    }
-    const width = (part: Part): number => part.max[0] - part.min[0]
-    return {
-      title: /<object [^>]*name="([^"]*)"/.exec(xml)![1],
-      parts: [...parts.values()].sort((a, b) => width(b) - width(a))
-    }
   })
 }
 
@@ -235,7 +220,7 @@ test('a baseplate with holes is previewed with its bin on it, and each exports',
     page.getByRole('radio', { name, exact: true }).click()
   const exported = (name: string): ReturnType<typeof page.getByRole> =>
     page.getByRole('checkbox', { name: `Export ${name}`, exact: true })
-  const save3MF = async (name: string): Promise<{ title: string; parts: Part[] }> => {
+  const save3MF = async (name: string): Promise<Part[]> => {
     const path = join(app.dir, name)
     await app.stubSaveDialog(path)
     await app.exportAs('3MF')
@@ -272,6 +257,7 @@ test('a baseplate with holes is previewed with its bin on it, and each exports',
   await properties.getByRole('checkbox', { name: 'Bin screw holes' }).click()
   await properties.getByRole('checkbox', { name: 'Drawer screw holes' }).click()
   await properties.getByRole('radio', { name: 'Every other' }).click()
+  await expect(properties.getByText('A solid magnet blocks the screw in its corner.')).toBeVisible()
   await properties.screenshot({ path: testInfo.outputPath('features.png') })
   const saved = await app.save(file)
   expect(saved.layoutSnapshot.baseplates[0]).toMatchObject({
@@ -292,26 +278,33 @@ test('a baseplate with holes is previewed with its bin on it, and each exports',
   await page.screenshot({ path: testInfo.outputPath('baseplate-preview.png') })
 
   // ── In one file they are where Preview shows them ──────────────────────────
+  await app.openExport()
+  await expect(page.getByText(/^This file shows bins in place on their baseplates\./)).toBeVisible()
+  await page.keyboard.press('Escape')
   const both = await save3MF('both.3mf')
-  expect(both.title).toBe('kit')
   expect(await app.lastSaveDialogDefault()).toBe('kit.3mf')
-  expect(both.parts.map((part) => part.open)).toEqual([0, 0])
-  // 1 mm over a 2.4 mm magnet, then the 4.65 mm of the sockets.
-  expect(box(both.parts[0])).toEqual([126, 84, 0, 8.05])
-  expect(box(both.parts[1])).toEqual([41, 41, 3.4, 28.8])
+  await expect(page.getByText('Bins are in place on their baseplates')).toBeVisible()
+  expect(both.map(({ name, open }) => [name, open])).toEqual([
+    ['Bin 1', 0],
+    ['Baseplate 1', 0]
+  ])
+  // A 3.4 mm recess for a screw's head, 1 mm over it and a 2.4 mm magnet, then the 4.65 mm of
+  // the sockets.
+  expect(box(both[0])).toEqual([41, 41, 6.8, 32.2])
+  expect(box(both[1])).toEqual([126, 84, 0, 11.45])
 
   // ── Each on its own, named after itself and standing on the ground ─────────
   await exported('Bin 1').click()
   await app.openExport()
   await expect(page.getByText('1 of 2 items')).toBeVisible()
+  await expect(page.getByText(/^This file shows bins in place/)).toHaveCount(0)
   await page.keyboard.press('Escape')
   const plate = await save3MF('plate.3mf')
-  expect(plate.title).toBe('Baseplate 1')
-  expect(plate.parts.map(box)).toEqual([[126, 84, 0, 8.05]])
-  expect(plate.parts[0].open).toBe(0)
+  expect(plate.map(({ name, open }) => [name, open])).toEqual([['Baseplate 1', 0]])
+  expect(plate.map(box)).toEqual([[126, 84, 0, 11.45]])
   await exported('Bin 1').click()
   await exported('Baseplate 1').click()
-  expect((await save3MF('bin.3mf')).parts.map(box)).toEqual([[41, 41, 0, 25.4]])
+  expect((await save3MF('bin.3mf')).map(box)).toEqual([[41, 41, 0, 25.4]])
   await exported('Baseplate 1').click()
 
   const folder = join(app.dir, 'parts')
@@ -328,8 +321,9 @@ test('a baseplate with holes is previewed with its bin on it, and each exports',
   await expect(page.getByText('Plates (1)', { exact: true })).toBeVisible()
   const plates = page.getByRole('list', { name: 'Plates' })
   await expect(plates.getByText(/^Baseplate 1/)).toBeVisible()
-  const { parts } = await save3MF('plates.3mf')
-  expect(parts.map((part) => part.min[2])).toEqual([0, 0])
+  const onPlate = await save3MF('plates.3mf')
+  expect(onPlate.map((part) => part.name)).toEqual(['Baseplate 1', 'Bin 1'])
+  expect(onPlate.map((part) => part.min[2])).toEqual([0, 0])
 
   expect(app.errors, 'no renderer errors').toEqual([])
 })

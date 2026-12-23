@@ -5,7 +5,7 @@
  * The mesh is centered on the plate, its padding included, and stands on z = 0. All lengths
  * are in mm.
  */
-import { baseThickness, featureModule } from '../../../shared/baseplate-features'
+import { baseplateCuts, featureModule } from '../../../shared/baseplate-features'
 import type { FeatureHoles } from '../../../shared/baseplate-features'
 import { BASEPLATE_LEAST_UNIT } from '../../../shared/baseplates'
 import {
@@ -23,9 +23,9 @@ import {
   trianglesOf
 } from './bin-csg-builder'
 import type { CSGMesh, Manifold, ManifoldModule } from './bin-csg-builder'
-import { circleSegments } from './curve-segments'
+import { circleSegments, holeSegments } from './curve-segments'
 
-/** How far a cut goes on below the plate, so that no skin is left at the bottom. */
+/** How far a cut goes on past the solid it opens, so that no skin is left there. */
 const PAST = 1
 
 /** How far a socket's opening is from the edge of its cell at the bottom. */
@@ -83,7 +83,8 @@ function buildSolid(plate: CSGBaseplateParams, M: ManifoldModule): Manifold {
   }
   const { Manifold } = M
   // In 32 bits, as the sockets are.
-  const base = Math.fround(baseThickness(features))
+  const cutouts = baseplateCuts(features, baseUnit)
+  const base = Math.fround(cutouts.base)
   const top = Math.fround(base + BASEPLATE_PROFILE_HEIGHT)
 
   // The lines between cells. The front left corner of the first cell is off the middle by half
@@ -105,15 +106,13 @@ function buildSolid(plate: CSGBaseplateParams, M: ManifoldModule): Manifold {
   // Everything the features cut in one cell, made once for each mix of features and then copied.
   const madeCuts = new Map<string, Manifold | null>()
   const cellCut = (column: number, row: number): Manifold | null => {
-    const here = features.filter(
-      (feature) => featureModule(feature.type).isIn?.(feature, column, row) ?? true
+    const here = cutouts.built.filter(
+      ({ feature }) => featureModule(feature.type).isIn?.(feature, column, row) ?? true
     )
-    const key = here.map((feature) => feature.type).join()
+    const key = here.map(({ feature }) => feature.type).join()
     let cut = madeCuts.get(key)
     if (cut === undefined) {
-      const holes = here.flatMap((feature) =>
-        holesOf(featureModule(feature.type).cut(feature, baseUnit, base), M)
-      )
+      const holes = here.flatMap(({ holes }) => holesOf(holes, cutouts.base, M))
       cut = holes.length > 0 ? keep(Manifold.union(holes)) : null
       madeCuts.set(key, cut)
     }
@@ -183,17 +182,22 @@ function socket(cell: Rect, radius: number, base: number, M: ManifoldModule): Ma
   return keep(new M.Manifold(mesh))
 }
 
-/** The holes a feature cuts in a cell around 0, 0. They go on below the plate. */
-function holesOf({ at, profile }: FeatureHoles, M: ManifoldModule): Manifold[] {
+/**
+ * The holes a feature cuts in a cell around 0, 0. One open at the bottom of the plate goes on
+ * below it, and one open to the socket goes on into it, so that no skin is left at either end.
+ */
+function holesOf({ at, parts }: FeatureHoles, base: number, M: ManifoldModule): Manifold[] {
   const { Manifold } = M
-  const [, first] = profile[0]
-  const steps = [[-PAST, first] as const, ...profile]
-  const parts = steps.slice(1).map(([z, radius], i): Manifold => {
-    const [below, from] = steps[i]
-    const segments = circleSegments(Math.max(from, radius))
-    const part = keep(Manifold.cylinder(z - below, from, radius, segments))
-    return keep(part.translate([0, 0, below]))
+  const cylinders = parts.flatMap(({ bottom, top, from, to }): Manifold[] => {
+    const segments = holeSegments(Math.max(from, to))
+    const part = (z: number, height: number, low: number, high: number): Manifold =>
+      keep(keep(Manifold.cylinder(height, low, high, segments)).translate([0, 0, z]))
+    return [
+      ...(bottom > 0 ? [] : [part(-PAST, PAST, from, from)]),
+      part(bottom, top - bottom, from, to),
+      ...(top < base ? [] : [part(top, PAST, to, to)])
+    ]
   })
-  const hole = keep(Manifold.union(parts))
+  const hole = keep(Manifold.union(cylinders))
   return at.map(({ x, y }) => keep(hole.translate([x, y, 0])))
 }
