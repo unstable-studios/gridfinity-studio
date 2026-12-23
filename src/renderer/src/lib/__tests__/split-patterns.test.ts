@@ -55,10 +55,11 @@ type Bin = LayoutGroup & { metadata: BinMetadata }
 type Solid = ReturnType<typeof solidFrom>
 
 let M: Module3D
-beforeAll(async () => {
+async function loadManifold(): Promise<void> {
   M = (await Module()) as unknown as Module3D
   ;(M as unknown as { setup(): void }).setup()
-})
+}
+beforeAll(loadManifold)
 
 let engine: LayoutEngine
 let container: HTMLDivElement
@@ -456,9 +457,11 @@ function addRandomBin(random: () => number, clearance: number, edges: boolean): 
 describe('the solids of a split bin', () => {
   it(
     'are cut with exactly what the bin was cut with, in random bins',
-    () => {
+    async () => {
       let [kept, unlocked, worst] = [0, 0, 0]
       for (let seed = 1; seed <= 6 * RUNS; seed++) {
+        // Its solids are never freed here, so it starts afresh before it is full.
+        if (seed % 10 === 0) await loadManifold()
         const cuts = addRandomBin(randomFrom(seed), 0, false)
         const bin = engine.getGroup('bin')!
         // What the pockets take out of the bin.
@@ -493,9 +496,11 @@ describe('the solids of a split bin', () => {
 
   it(
     'match those of the same pockets drawn one by one, with edges and clearance',
-    () => {
+    async () => {
       let worst = 0
       for (let seed = 1001; seed <= 1000 + 4 * RUNS; seed++) {
+        // Its solids are never freed here, so it starts afresh before it is full.
+        if (seed % 10 === 0) await loadManifold()
         const cuts = addRandomBin(randomFrom(seed), 0.25, true)
         const start = engine.toSnapshot()
         const solids = split(cuts).map((id) => solidOf(id))
@@ -613,9 +618,11 @@ describe('splitting a bin with thick dividers', () => {
 
   it(
     'leaves the pieces the solid the bin had there, for random dividers',
-    () => {
+    async () => {
       let worst = 0
       for (let seed = 1; seed <= 4 * RUNS; seed++) {
+        // Its solids are never freed here, so it starts afresh before it is full.
+        if (seed % 10 === 0) await loadManifold()
         const random = randomFrom(seed)
         const thickness = 1 + random() * 9
         const x = 84 + (random() - 0.5) * 16

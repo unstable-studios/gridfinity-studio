@@ -3,6 +3,7 @@
  * converter (`bin-params.ts`) and the geometry worker never see a pattern: each copy of a
  * pocket pattern, nested levels expanded, reaches them as a plain shape.
  */
+import type { ShapeAABB } from '@/layout-engine/containment'
 import type { LayoutPattern, LayoutShape } from '@/layout-engine/types'
 import {
   expandPattern,
@@ -14,6 +15,7 @@ import {
   type PatternLayout
 } from '../../../shared/patterns'
 import { storedName } from './item-name'
+import { shapeToPocketOutline } from './pocket-vertices'
 
 /** A layout with the shapes in full, as the bake loop reads it from the engine. */
 export interface PocketLayout extends PatternLayout {
@@ -47,16 +49,18 @@ export function binPocketShapes(
     const root = sourceChain(pattern, live, index).root
     const source = root?.kind === 'shape' ? byId.get(root.id) : undefined
     if (!source) continue
-    // A shape in a bin is stored from the bin's center, and its box is centered on it.
-    const box = options.shapeExtent(source.id)
+    // A shape in a bin is stored from the bin's center.
+    const box = boxFromPosition(source)
     const name = storedName(source.metadata)
     const metadata = name ? { ...source.metadata, name: `${name} copy` } : source.metadata
     for (const instance of expandPattern(pattern, live, options, index)) {
       const x = source.x + instance.dx
       const y = source.y + instance.dy
       const outside =
-        Math.abs(x) - box.width / 2 >= bin.width / 2 ||
-        Math.abs(y) - box.height / 2 >= bin.height / 2
+        x + box.minX >= bin.width / 2 ||
+        x + box.maxX <= -bin.width / 2 ||
+        y + box.minY >= bin.height / 2 ||
+        y + box.maxY <= -bin.height / 2
       // The copy whose index is all zeros is the source, already in the bin.
       if (instance.index.every((place) => place === 0)) {
         if (outside) leftOut.add(source.id)
@@ -67,4 +71,23 @@ export function binPocketShapes(
     }
   }
   return [...inBin.filter((shape) => !leftOut.has(shape.id)), ...copies]
+}
+
+/**
+ * The box around what a shape cuts, from its position with y down. A turned polygon's position
+ * is not the middle of it. For a shape that cuts nothing it is just the position.
+ */
+function boxFromPosition(shape: LayoutShape): ShapeAABB {
+  const vertices = shapeToPocketOutline(shape)?.vertices ?? []
+  if (vertices.length === 0) return { minX: 0, minY: 0, maxX: 0, maxY: 0 }
+  const box = { minX: Infinity, minY: Infinity, maxX: -Infinity, maxY: -Infinity }
+  for (let i = 0; i < vertices.length; i += 2) {
+    // The outline is y-up.
+    const [x, y] = [vertices[i], -vertices[i + 1]]
+    box.minX = Math.min(box.minX, x)
+    box.maxX = Math.max(box.maxX, x)
+    box.minY = Math.min(box.minY, y)
+    box.maxY = Math.max(box.maxY, y)
+  }
+  return box
 }

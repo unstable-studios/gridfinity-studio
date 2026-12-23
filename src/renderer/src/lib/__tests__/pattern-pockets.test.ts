@@ -172,6 +172,32 @@ describe('binPocketShapes', () => {
     expect(pocketPlaces(shapes).map(([x]) => x)).toEqual([-30, 30])
   })
 
+  it('goes by what a turned pocket draws, which its position is not the middle of', () => {
+    // A right triangle turned 45°, as on the canvas: 35/√2 up from its position and 5/√2 down.
+    const triangle = {
+      ...pocket('s', 'bin'),
+      type: 'polygon',
+      rotation: 45,
+      points: [
+        { x: 0, y: 0 },
+        { x: 30, y: 0 },
+        { x: 0, y: 40 }
+      ]
+    } as unknown as LayoutShape
+    const size = { width: 70 / Math.SQRT2, height: 40 / Math.SQRT2 }
+    const cut = (y: number): number =>
+      binPocketShapes(
+        'bin',
+        layout([{ ...triangle, y }], [pattern('p', 's', [along(1, 0, 2, 5)])]),
+        { ...options, shapeExtent: () => size }
+      ).length
+    // The bin's front edge is at 42: at 60 the top of it still reaches in, at 67 it does not.
+    expect(cut(60)).toBe(2)
+    expect(cut(67)).toBe(0)
+    // Its back edge is at -42: at -50 all of it is past it, though half its height is not.
+    expect(cut(-50)).toBe(0)
+  })
+
   it('leaves out patterns of pockets in other bins, and leaves a bin without patterns as is', () => {
     const shapes = [pocket('s', 'bin'), pocket('t', 'other')]
     const patterned = layout(shapes, [
