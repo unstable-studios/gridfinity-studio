@@ -32,6 +32,8 @@ export interface AxisSettings {
   count: number
   spacing: number
   measure: PatternMeasure
+  /** Set when the copies run left or down, as a quarter turn of their bin can leave them. */
+  reversed?: true
   /** Set when a list places the copies, in place of `spacing` and `measure`. */
   list?: ListSpacing
 }
@@ -48,6 +50,15 @@ const DIRECTIONS: Record<AxisName, { x: number; y: number }> = {
   x: { x: 1, y: 0 },
   y: { x: 0, y: 1 }
 }
+
+/** The same axis, run the other way. `0 -` keeps a zero +0. */
+const opposite = ({ x, y }: { x: number; y: number }): { x: number; y: number } => ({
+  x: 0 - x,
+  y: 0 - y
+})
+
+const sameDirection = (a: { x: number; y: number }, b: { x: number; y: number }): boolean =>
+  a.x === b.x && a.y === b.y
 
 /** The space left between copies by the default spacing, in mm. */
 const DEFAULT_GAP = 5
@@ -89,7 +100,7 @@ export function axesFromSettings(settings: PatternSettings): PatternAxis[] {
   return (['x', 'y'] as const)
     .filter((name) => settings[name].count > 1)
     .map((name) => ({
-      direction: { ...DIRECTIONS[name] },
+      direction: settings[name].reversed ? opposite(DIRECTIONS[name]) : { ...DIRECTIONS[name] },
       count: settings[name].count,
       spacing: spacingOf(settings[name])
     }))
@@ -102,23 +113,28 @@ function spacingOf({ spacing, measure, list }: AxisSettings): PatternSpacing {
 
 /**
  * The settings a pattern's axes show as, or null when they can't be shown as X and Y fields:
- * an axis along another direction. An axis the pattern leaves out shows one copy, spaced for
- * a source of `extent`.
+ * an axis along another direction, or two along X or along Y. An axis the pattern leaves out
+ * shows one copy, spaced for a source of `extent`.
  */
 export function settingsFromAxes(axes: PatternAxis[], extent: Extent): PatternSettings | null {
   const settings = defaultPatternSettings(extent)
   settings.x.count = 1
+  const shown = new Set<AxisName>()
   for (const axis of axes) {
     const name = (['x', 'y'] as const).find(
       (candidate) =>
-        axis.direction.x === DIRECTIONS[candidate].x && axis.direction.y === DIRECTIONS[candidate].y
+        sameDirection(axis.direction, DIRECTIONS[candidate]) ||
+        sameDirection(axis.direction, opposite(DIRECTIONS[candidate]))
     )
-    if (!name) return null
+    if (!name || shown.has(name)) return null
+    shown.add(name)
     const { count, spacing } = axis
-    settings[name] =
-      spacing.mode === 'pitch'
+    settings[name] = {
+      ...(spacing.mode === 'pitch'
         ? { count, spacing: spacing.value, measure: spacing.measure }
-        : withList(settings[name], spacing.values, spacing.measure)
+        : withList(settings[name], spacing.values, spacing.measure)),
+      ...(sameDirection(axis.direction, DIRECTIONS[name]) ? {} : { reversed: true as const })
+    }
   }
   return settings
 }

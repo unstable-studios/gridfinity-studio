@@ -15,8 +15,9 @@ globalThis.ResizeObserver = class ResizeObserver {
 
 import { describe, it, expect, beforeEach, afterEach } from 'vitest'
 import type { LayoutEngine } from '../interface'
-import type { EngineEventMap, LayoutShape, LayoutGroup } from '../types'
+import type { EngineEventMap, LayoutPattern, LayoutShape, LayoutGroup } from '../types'
 import { createLayoutEngine } from '../create-engine'
+import { wholeShapeBounds } from '@/lib/pattern-bounds'
 import type Konva from 'konva'
 
 /** What the test reaches past the interface for: a bin's artwork on the canvas. */
@@ -152,6 +153,39 @@ describe('placeGroups', () => {
     expect(engine.getShape('r')).toMatchObject({ width: 10, height: 20, rotation: 0 })
     expect(engine.getShape('r')!.groupId).toBe('a')
     expect(snapshots.size, 'one undo step').toBe(1)
+  })
+
+  it('turns the patterns of its pockets with a bin, every level, and no others', () => {
+    engine.createGroup(bin('a', 0, 100, 2))
+    engine.addShape(rect('r', 12, 79))
+    engine.addShape(rect('loose', 300, 79))
+    engine.addToGroup('r', 'a')
+    const row = (id: string, sourceId: string, x: number, y: number): LayoutPattern => ({
+      id,
+      sourceId,
+      groupId: null,
+      axes: [
+        { direction: { x, y }, count: 3, spacing: { mode: 'pitch', value: 4, measure: 'gap' } }
+      ]
+    })
+    expect(engine.addPattern(row('across', 'r', 1, 0))).toBe(true)
+    expect(engine.addPattern(row('up', 'across', 0, 1))).toBe(true)
+    expect(engine.addPattern(row('apart', 'loose', 1, 0))).toBe(true)
+    const before = wholeShapeBounds(engine, ['r']).get('r')!
+
+    const { snapshots } = recording()
+    engine.placeGroups([{ id: 'a', x: 21, y: 121, turn: true }])
+
+    expect(engine.getPattern('across')!.axes[0].direction).toEqual({ x: 0, y: -1 })
+    expect(engine.getPattern('up')!.axes[0].direction).toEqual({ x: 1, y: 0 })
+    expect(engine.getPattern('apart')!.axes[0].direction).toEqual({ x: 1, y: 0 })
+    expect(snapshots.size, 'one undo step').toBe(1)
+    // The box around every copy turns about the bin's center (42, 79), as the bin does.
+    const after = wholeShapeBounds(engine, ['r']).get('r')!
+    expect(after.minX).toBeCloseTo(42 - (before.maxY - 79))
+    expect(after.maxX).toBeCloseTo(42 - (before.minY - 79))
+    expect(after.minY).toBeCloseTo(79 + (before.minX - 42))
+    expect(after.maxY).toBeCloseTo(79 + (before.maxX - 42))
   })
 
   it('turns ellipses, angled rectangles and polygons with the bin', () => {

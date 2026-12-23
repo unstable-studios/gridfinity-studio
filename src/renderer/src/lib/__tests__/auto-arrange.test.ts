@@ -1,6 +1,8 @@
-import { describe, it, expect } from 'vitest'
-import { binsToArrange, binsWithPocketPatterns, planAutoArrange, unitsIn } from '../auto-arrange'
-import type { GroupPlacement, LayoutGroup, LayoutPattern } from '@/layout-engine/types'
+import { afterEach, describe, it, expect, vi } from 'vitest'
+import type { ArrangeInto } from '../auto-arrange'
+import { binsToArrange, planAutoArrange, unitsIn } from '../auto-arrange'
+import { TakenCells } from '../pack'
+import type { GroupPlacement, LayoutGroup } from '@/layout-engine/types'
 
 const U = 42
 
@@ -93,32 +95,6 @@ describe('planAutoArrange', () => {
     expect(plan.left).toEqual([])
     expect(plan.placements.find((p) => p.id === 'a')?.turn).toBe(true)
     expectNoOverlap(after(groups, plan.placements))
-  })
-
-  it('never turns a bin whose pockets are patterned, as its copies would run off it', () => {
-    // a starts right of the size, so left where it is it isn't in b's way.
-    const groups = [bin('a', 10, 3, 1, 3), bin('b', 4, 3, 3, 1)]
-    const ids = ['a', 'b']
-    const into = { kind: 'size', width: 3 * U, depth: 2 * U } as const
-    const along = { direction: { x: 1, y: 0 }, count: 3 }
-    const spacing = { mode: 'pitch' as const, value: 10, measure: 'center' as const }
-    const patterns: LayoutPattern[] = [
-      // A pattern of pockets in a, and one of bin b itself, which a turn doesn't upset.
-      { id: 'p', sourceId: 'pocket', groupId: 'a', axes: [{ ...along, spacing }] },
-      { id: 'q', sourceId: 'b', groupId: null, axes: [{ ...along, spacing }] }
-    ]
-    const upright = binsWithPocketPatterns(patterns)
-    expect(upright).toEqual(['a'])
-
-    // a fits only turned: turned without the pattern, left where it is with it.
-    expect(planAutoArrange(groups, ids, into, true, U).left).toEqual([])
-    const plan = planAutoArrange(groups, ids, into, true, U, 0, [], upright)
-    expect(plan.left.map((g) => g.id)).toEqual(['a'])
-    expect(plan.placements.every((p) => p.id !== 'a')).toBe(true)
-    // In the smallest area it is packed as it stands.
-    const smallest = planAutoArrange(groups, ids, { kind: 'smallest' }, true, U, 0, [], upright)
-    expect(smallest.placements.find((p) => p.id === 'a')?.turn).toBe(false)
-    expectNoOverlap(after(groups, smallest.placements))
   })
 
   it('keeps clear of bins it is not arranging, and of the bins it leaves out', () => {
@@ -215,5 +191,39 @@ describe('planAutoArrange', () => {
       expect(apart, 'clear of the loose shape').toBe(true)
     }
     expectNoOverlap(places)
+  })
+})
+
+describe('auto-arrange around thousands of loose copies', () => {
+  afterEach(() => vi.restoreAllMocks())
+
+  /** The places looked at to pack 20 bins past `side` × `side` copies, `pitch` mm apart. */
+  function placesLookedAt(side: number, pitch: number, into: ArrangeInto): number {
+    const groups = Array.from({ length: 20 }, (_, i) => bin(`b${i}`, i * 3, 0, 2, 1))
+    const loose = Array.from({ length: side * side }, (_, i) => {
+      const left = (i % side) * pitch
+      const bottom = -Math.floor(i / side) * pitch
+      return { minX: left, maxX: left + 10, minY: bottom - 10, maxY: bottom }
+    })
+    const looks = vi.spyOn(TakenCells.prototype, 'blockedUntil')
+    looks.mockClear()
+    const ids = groups.map((group) => group.id)
+    const plan = planAutoArrange(groups, ids, into, true, U, 0, loose)
+    expect(plan.placements.length + plan.left.length).toBe(20)
+    expectNoOverlap(after(groups, plan.placements))
+    return looks.mock.calls.length
+  }
+
+  it.each([
+    ['45 mm apart, smallest area', 45, { kind: 'smallest' }],
+    ['85 mm apart, smallest area', 85, { kind: 'smallest' }],
+    ['45 mm apart, a drawer', 45, { kind: 'size', width: 2100, depth: 2100 }],
+    ['85 mm apart, a drawer', 85, { kind: 'size', width: 2100, depth: 2100 }]
+  ] as const)('looks at no more places the more copies there are: %s', (_, pitch, into) => {
+    const some = placesLookedAt(50, pitch, into)
+    const many = placesLookedAt(100, pitch, into)
+    expect(some).toBeLessThan(200_000)
+    // Four times the copies, twice as many rows of them.
+    expect(many).toBeLessThan(some * 2.5)
   })
 })

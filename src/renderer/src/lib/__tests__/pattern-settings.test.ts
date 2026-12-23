@@ -108,6 +108,41 @@ describe('pattern settings', () => {
     expect(settings.y).toEqual({ count: 1, spacing: 25, measure: 'center' })
   })
 
+  it('shows an axis that runs left or down as X or Y, and keeps its direction', () => {
+    // As a quarter turn of its bin leaves a pattern along X: down, along -Y.
+    const down: PatternAxis = { ...pitch('y', 3), direction: { x: 0, y: -1 } }
+    const settings = settingsFromAxes([down], { width: 10, height: 10 })!
+    expect(settings.y).toMatchObject({ count: 3, spacing: 15, measure: 'center' })
+    settings.y = { ...settings.y, count: 4 }
+    expect(axesFromSettings(settings)).toEqual([{ ...down, count: 4 }])
+  })
+
+  it('keeps the direction of a list that runs left or down, through every edit', () => {
+    const down: PatternAxis = {
+      direction: { x: 0, y: -1 },
+      count: 3,
+      spacing: { mode: 'array', values: [0, 20, 50], measure: 'offset' }
+    }
+    const settings = settingsFromAxes([down], { width: 10, height: 10 })!
+    expect(axesFromSettings(settings)).toEqual([down])
+    const y = settings.y
+    for (const edited of [
+      setListValue(y, 1, 25),
+      addListCopy(y, 10),
+      removeListCopy(y, 1),
+      switchListMeasure(y, 'gap', 10),
+      toPitch(y),
+      toList(toPitch(y))
+    ]) {
+      expect(axesFromSettings({ ...settings, y: edited })[0].direction).toEqual({ x: 0, y: -1 })
+    }
+  })
+
+  it('shows no fields for two axes along the same line, as an edit would drop one', () => {
+    const left: PatternAxis = { ...pitch('x', 3), direction: { x: -1, y: 0 } }
+    expect(settingsFromAxes([pitch('x', 2), left], { width: 10, height: 10 })).toBeNull()
+  })
+
   it('leaves out an axis with one copy', () => {
     const settings = defaultPatternSettings({ width: 10, height: 10 })
     expect(axesFromSettings(settings)).toEqual([

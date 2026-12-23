@@ -15,10 +15,18 @@ globalThis.ResizeObserver = class ResizeObserver {
 
 import { describe, it, expect, beforeEach, afterEach } from 'vitest'
 import type { LayoutEngine } from '@/layout-engine/interface'
-import type { LayoutGroup, LayoutShape } from '@/layout-engine/types'
+import type { LayoutGroup, LayoutPattern, LayoutShape } from '@/layout-engine/types'
 import { createLayoutEngine } from '@/layout-engine/create-engine'
 import { arrangeTarget } from '@/layout-engine/arrange-target'
+import { UndoRedoStack } from '@/layout-engine/undo-redo-stack'
 import { arrangeBinPockets, movesBeside, planPocketRows, pocketGap } from '../arrange-pockets'
+import {
+  COPIES_DONT_FIT_TEXT,
+  arrangeCommands,
+  canRun,
+  runArrangeCommand
+} from '../arrange-commands'
+import { wholeShapeBounds } from '../pattern-bounds'
 import { stepName } from '../step-name'
 
 function makeContainer(): HTMLDivElement {
@@ -172,6 +180,25 @@ describe('arrangeBinPockets', () => {
     return [b.minX, b.minY, b.maxX, b.maxY]
   }
 
+  /** `count` copies of a pocket or a pattern along X, `pitch` apart. */
+  const row = (id: string, sourceId: string, count: number, pitch: number): LayoutPattern => ({
+    id,
+    sourceId,
+    groupId: null,
+    axes: [
+      {
+        direction: { x: 1, y: 0 },
+        count,
+        spacing: { mode: 'pitch', value: pitch, measure: 'center' }
+      }
+    ]
+  })
+  /** The box around a pocket and all its copies. */
+  const whole = (id: string): [number, number, number, number] => {
+    const b = wholeShapeBounds(engine, [id]).get(id)!
+    return [b.minX, b.minY, b.maxX, b.maxY]
+  }
+
   it('packs pockets into rows inside the margin, with equal gaps, as one change', () => {
     engine.createGroup(bin('b', 2, 1))
     add(rect('p1', 20, 180, 20, 10), 'b')
@@ -238,29 +265,35 @@ describe('arrangeBinPockets', () => {
     expect(box('big')[0]).toBeCloseTo(62.6 + pocketGap(0.25))
   })
 
-  it('puts a pocket with no room past the copies of a pocket in the rows', () => {
+  it('puts a pattern with no room and another pocket beside the bin, clear of each other', () => {
     engine.createGroup(bin('b', 1, 1))
     add(rect('row', 10, 190, 20, 10), 'b')
     add(rect('big', 21, 179, 60, 60), 'b')
-    // Its copy is 45 mm to its right, outside the bin.
-    expect(
-      engine.addPattern({
-        id: 'p',
-        sourceId: 'row',
-        groupId: 'b',
-        axes: [
-          {
-            direction: { x: 1, y: 0 },
-            count: 2,
-            spacing: { mode: 'pitch', value: 45, measure: 'center' }
-          }
-        ]
-      })
-    ).toBe(true)
-    arrangeBinPockets(engine, 'b', false, 0.25)
-    expect(engine.getShape('row')!.groupId).toBe('b')
+    // 65 mm wide with its copy, more than the bin holds, so it can't stay in the rows.
+    engine.addPattern(row('p', 'row', 2, 45))
+    expect(arrangeBinPockets(engine, 'b', false, 0.25)!.left).toHaveLength(2)
+    expect(engine.getShape('row')!.groupId).toBeNull()
+    expect(engine.getPattern('p')!.groupId).toBeNull()
     expect(engine.getShape('big')!.groupId).toBeNull()
-    expect(box('big')[0], 'past the copy').toBeCloseTo(box('row')[2] + 45 + pocketGap(0.5))
+    expect(whole('row')[0]).toBeCloseTo(42 + pocketGap(0.5))
+    expect(whole('row')[2] - whole('row')[0]).toBeCloseTo(65)
+    expect(box('big')[0], 'past the copy').toBeCloseTo(whole('row')[2] + pocketGap(0.5))
+  })
+
+  it('turns a pattern into the rows, and puts a pocket with no room clear of it', () => {
+    engine.createGroup(bin('b', 1, 2))
+    add(rect('row', 10, 150, 10, 10), 'b')
+    add(rect('big', 21, 160, 60, 60), 'b')
+    // 58 mm along X, turned to run up the 84 mm of the bin.
+    engine.addPattern(row('p', 'row', 4, 16))
+    expect(arrangeBinPockets(engine, 'b', true, 0.25)!.left).toHaveLength(1)
+    expect(engine.getPattern('p')!.axes[0].direction).toEqual({ x: 0, y: -1 })
+    expect(engine.getShape('row')!.groupId).toBe('b')
+    const frame = arrangeTarget(engine, ['b'], 0.25)!.frame!
+    expect(whole('row')[1]).toBeGreaterThanOrEqual(frame.minY)
+    expect(whole('row')[3]).toBeLessThanOrEqual(frame.maxY)
+    expect(engine.getShape('big')!.groupId).toBeNull()
+    expect(box('big')[0]).toBeCloseTo(42 + pocketGap(0.5))
   })
 
   it('puts a pocket with no room past the copies of a pattern in its path', () => {
@@ -327,6 +360,126 @@ describe('arrangeBinPockets', () => {
     expect(minY).toBeGreaterThanOrEqual(frame.minY - 1e-6)
     expect(maxY).toBeLessThanOrEqual(frame.maxY + 1e-6)
     expect(engine.getShape('poly')!.groupId).toBe('b')
+  })
+
+  it('packs a patterned pocket by the box around all its copies', () => {
+    engine.createGroup(bin('b', 2, 2))
+    add(rect('a', 20, 150, 10, 10), 'b')
+    add(rect('c', 40, 180, 20, 12), 'b')
+    engine.addPattern(row('p', 'a', 4, 15))
+    expect(whole('a').map(Math.round)).toEqual([15, 145, 70, 155])
+    expect(arrangeBinPockets(engine, 'b', false, 0.25)!.left).toEqual([])
+    const [ax0, ay0, ax1, ay1] = whole('a')
+    const [cx0, cy0, cx1, cy1] = box('c')
+    expect(ax1 - ax0, 'the copies keep their spacing').toBeCloseTo(55)
+    const frame = arrangeTarget(engine, ['b'], 0.25)!.frame!
+    expect(ax0).toBeGreaterThanOrEqual(frame.minX - 1e-6)
+    expect(ax1).toBeLessThanOrEqual(frame.maxX + 1e-6)
+    expect(ax1 <= cx0 || cx1 <= ax0 || ay1 <= cy0 || cy1 <= ay0, 'clear of the other').toBe(true)
+  })
+
+  it('puts a patterned pocket with no room beside the bin with its copies, and names it', () => {
+    engine.createGroup(bin('b', 1, 1))
+    add({ ...rect('a', 10, 170, 10, 10), metadata: { name: 'Sockets', pocket: {} } }, 'b')
+    engine.addPattern(row('p', 'a', 4, 15))
+    // Loose copies in its path, the last ending at 160.
+    engine.addShape(rect('loose', 70, 165, 20, 20))
+    engine.addPattern(row('q', 'loose', 3, 40))
+    expect(arrangeBinPockets(engine, 'b', false, 0.25)!.left).toEqual(['Sockets'])
+    expect(engine.getShape('a')!.groupId).toBeNull()
+    expect(whole('a')[0], 'past every loose copy').toBeGreaterThan(160)
+    expect(whole('a')[1], 'level with the top of the bin').toBeCloseTo(158)
+    expect(whole('a')[2] - whole('a')[0]).toBeCloseTo(55)
+  })
+
+  it('turns a patterned pocket with every level of its pattern', () => {
+    engine.createGroup(bin('b', 1, 2))
+    add(rect('a', 10, 150, 14, 10), 'b')
+    engine.addPattern(row('p', 'a', 4, 16))
+    engine.addPattern({
+      ...row('q', 'p', 2, 12),
+      axes: [
+        {
+          direction: { x: 0, y: 1 },
+          count: 2,
+          spacing: { mode: 'pitch', value: 2, measure: 'gap' }
+        }
+      ]
+    })
+    // 62 × 22: too wide for the bin, but not turned.
+    expect(arrangeBinPockets(engine, 'b', true, 0.25)!.left).toEqual([])
+    const [x0, y0, x1, y1] = whole('a')
+    expect([x1 - x0, y1 - y0].map(Math.round)).toEqual([22, 62])
+    const frame = arrangeTarget(engine, ['b'], 0.25)!.frame!
+    expect(y0).toBeGreaterThanOrEqual(frame.minY - 1e-6)
+    expect(y1).toBeLessThanOrEqual(frame.maxY + 1e-6)
+    expect(engine.getShape('a')!.groupId).toBe('b')
+  })
+
+  it('centers and distributes a bin’s pockets with their copies', () => {
+    engine.createGroup(bin('b', 3, 1))
+    add(rect('a', 10, 180, 10, 10), 'b')
+    add(rect('c', 100, 180, 20, 10), 'b')
+    engine.addPattern(row('p', 'a', 3, 15))
+    runArrangeCommand(engine, ['b'], 'distribute-horizontal', 0.25)
+    const frame = arrangeTarget(engine, ['b'], 0.25)!.frame!
+    const [ax0, , ax1] = whole('a')
+    const [cx0, , cx1] = box('c')
+    expect(cx0 - ax1).toBeCloseTo(ax0 - frame.minX)
+    expect(cx0 - ax1).toBeCloseTo(frame.maxX - cx1)
+
+    runArrangeCommand(engine, ['a'], 'align-centerX', 0.25)
+    const [x0, , x1] = whole('a')
+    expect((x0 + x1) / 2).toBeCloseTo(63)
+  })
+
+  it('does not center copies that don’t fit, so the pocket stays in its bin', () => {
+    engine.createGroup(bin('b', 1, 1))
+    add(rect('a', 21, 180, 10, 10), 'b')
+    engine.addPattern(row('p', 'a', 5, 15))
+    for (const selected of ['b', 'a']) {
+      const target = arrangeTarget(engine, [selected], 0.25)
+      const command = arrangeCommands(target).find((c) => c.id === 'align-centerX')!
+      expect(command.disabledReason, selected).toBe(COPIES_DONT_FIT_TEXT)
+      // Up and down they fit.
+      expect(canRun(arrangeCommands(target).find((c) => c.id === 'align-centerY')!)).toBe(true)
+      runArrangeCommand(engine, [selected], 'align-centerX', 0.25)
+    }
+    expect(box('a')[0]).toBeCloseTo(16)
+    // Widening the bin or nudging the pocket keeps it, and its copies.
+    engine.updateGroup('b', { width: 126 })
+    engine.translateShapes([{ id: 'a', dx: 1, dy: 0 }])
+    expect(engine.getShape('a')!.groupId).toBe('b')
+  })
+
+  it('still centers one pocket too big for its bin', () => {
+    engine.createGroup(bin('b', 1, 1))
+    add(rect('a', 25, 180, 60, 10), 'b')
+    runArrangeCommand(engine, ['b'], 'align-centerX', 0.25)
+    expect(box('a')[0]).toBeCloseTo(-9)
+    expect(engine.getShape('a')!.groupId).toBe('b')
+  })
+
+  it('undoes rows with a turned pattern in one step', () => {
+    engine.createGroup(bin('b', 1, 2))
+    add(rect('a', 10, 150, 10, 10), 'b')
+    engine.addPattern(row('p', 'a', 4, 16))
+    const before = engine.toSnapshot()
+    const history = new UndoRedoStack()
+    history.init(JSON.stringify(before))
+    for (const event of [
+      'shapeMoved',
+      'shapeResized',
+      'shapeUpdated',
+      'patternsChanged'
+    ] as const) {
+      engine.on(event, () => history.push(JSON.stringify(engine.toSnapshot()), stepName() ?? '?'))
+    }
+    expect(arrangeBinPockets(engine, 'b', true, 0.25)!.left).toEqual([])
+    expect(engine.getPattern('p')!.axes[0].direction).toEqual({ x: 0, y: -1 })
+    expect(history.history.labels).toEqual(['Start', 'Arrange 1 pocket'])
+    engine.loadSnapshot(JSON.parse(history.undo()!))
+    expect(engine.toSnapshot()).toEqual(before)
   })
 
   it('does nothing for a bin with no pockets, or an id that is no bin', () => {
