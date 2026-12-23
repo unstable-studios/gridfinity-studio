@@ -4,7 +4,8 @@
  * The pieces sit where the bin was, each a bin of its own with the bin's settings. A pocket
  * inside one piece goes to that piece; a pocket that crosses a cut is cut in two (or more),
  * each part going to the piece it lies in, and so is a divider. A divider along a cut, where the
- * pieces' walls go, is removed with a notice. It is one change, so one step to undo.
+ * pieces' walls go, is removed with a notice, and so is a part too short to be a divider. It is
+ * one change, so one step to undo.
  */
 import { boxCenter } from '@/layout-engine/containment'
 import type { LayoutEngine } from '@/layout-engine/interface'
@@ -315,6 +316,8 @@ export function splitBin(
   const placed: Array<{ shape: LayoutShape; pieceId: string }> = []
   /** The names of the dividers left in no piece. */
   const removed: Array<string | undefined> = []
+  /** The names of the dividers that lost a part too short to keep, and are in another piece. */
+  const shortened: Array<string | undefined> = []
   // How far in from a bin's edge the inside of its walls is, where a divider is cut.
   const walls = engine.dividerTargets(binId)?.inside
   const wallInset = walls ? bin.width / 2 - walls.halfWidth : 0
@@ -323,6 +326,7 @@ export function splitBin(
       // Its line, cut at the cuts: a part in each piece it reaches, the same divider when it
       // reaches only one.
       const [a, b] = dividerEnds({ ...shape, x: binCenter.x + shape.x, y: binCenter.y + shape.y })
+      let lostPart = false
       const parts = pieces.flatMap((piece) => {
         const c = centerOf(piece.group)
         const from = (p: Point): Point => ({ x: p.x - c.x, y: p.y - c.y })
@@ -332,11 +336,17 @@ export function splitBin(
         }
         const part = clipToInside(from(a), from(b), inside)
         const line = part && dividerFromEnds(...part)
-        if (!line || line.length < MIN_DIVIDER_LENGTH) return []
+        if (!line) return []
+        if (line.length < MIN_DIVIDER_LENGTH) {
+          // One that only touches the wall has no part there to lose.
+          if (line.length > EPSILON) lostPart = true
+          return []
+        }
         return [{ line: { ...line, x: c.x + line.x, y: c.y + line.y }, pieceId: piece.group.id }]
       })
       // One along a cut, or closer to it than the pieces' walls reach, has no room in either.
       if (parts.length === 0) removed.push(storedName(shape.metadata))
+      else if (lostPart) shortened.push(storedName(shape.metadata))
       for (const { line, pieceId } of parts) {
         const id = parts.length === 1 ? shape.id : newId()
         const part = { ...shape, id, x: line.x, y: line.y, length: line.length, groupId: null }
@@ -438,7 +448,7 @@ export function splitBin(
       engine.addToGroup(shape.id, pieceId)
     }
   })
-  if (removed.length > 0) notifyDividersRemoved(removed)
+  if (removed.length + shortened.length > 0) notifyDividersRemoved(removed, shortened)
   return pieces.map((p) => p.group.id)
 }
 

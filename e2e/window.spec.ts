@@ -54,3 +54,40 @@ for (const width of [1280, 1256, 1240, 1100, 1000, 800]) {
     await expect(app.tool('Select')).toBeChecked()
   })
 }
+
+test('the top bar fits with a wider font, and shows names again once there is room', async () => {
+  app = await StudioApp.launch()
+  const { page } = app
+  await page.getByRole('button', { name: 'New project' }).click()
+  await page.getByRole('button', { name: '1×1', exact: true }).first().click()
+  await expect(page.getByText('Unsaved', { exact: true })).toBeVisible()
+
+  const resize = async (width: number): Promise<void> => {
+    await app.electronApp.evaluate(({ BrowserWindow }, w) => {
+      BrowserWindow.getAllWindows()[0].setContentSize(w, 800)
+    }, width)
+    await expect.poll(() => page.evaluate(() => innerWidth)).toBe(width)
+  }
+  const nameWidth = async (): Promise<number> =>
+    (await app.tool('Rectangle').getByText('Rectangle').boundingBox())!.width
+
+  // Every text in the bar at least 10% wider, as in another system font.
+  await resize(1600)
+  const before = await nameWidth()
+  await page.addStyleTag({ content: 'header * { letter-spacing: 0.07em !important }' })
+  expect((await nameWidth()) / before, 'wider by').toBeGreaterThan(1.1)
+
+  // The default, the minimum, and widths between where the bar hides its names one kind at a time.
+  for (const width of [1280, 1256, 1100, 1024, 860, 800]) {
+    await resize(width)
+    await expect
+      .poll(() => page.evaluate(() => document.documentElement.scrollWidth), `at ${width}px`)
+      .toBe(width)
+    const theme = (await page.getByRole('button', { name: / theme$/ }).boundingBox())!
+    expect(theme.x + theme.width, `inside a window ${width}px wide`).toBeLessThanOrEqual(width)
+  }
+  expect(await nameWidth(), 'only the icon shows').toBeLessThanOrEqual(1)
+  await resize(1600)
+  await expect.poll(nameWidth, 'the name shows again').toBeGreaterThan(before)
+  expect(app.errors, 'no renderer errors').toEqual([])
+})
