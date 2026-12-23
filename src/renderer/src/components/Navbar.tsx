@@ -146,7 +146,8 @@ export default function Navbar(): React.JSX.Element {
         height="h-10"
         className="group/bar relative z-50 max-w-none [&>div]:max-w-none py-1.5 border-b border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-950"
       >
-        <NavbarContent ref={menus} className="gap-1">
+        {/* The menus keep their width: shrunk, they would run under the tools and look like they fit. */}
+        <NavbarContent ref={menus} className="shrink-0 gap-1">
           <AppMenubar
             onOpenPreferences={() => setPrefsOpen(true)}
             onNewProject={() => setNewProjectOpen(true)}
