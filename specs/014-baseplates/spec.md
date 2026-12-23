@@ -310,12 +310,19 @@ same pattern (`BaseplateJointModule`), so a second kind of joint can be added la
   top, as in gridfinity-rebuilt-openscad.
 - **Bin screw holes**: M3 holes, 3.4 mm, under each bin's screw positions, so bins can be screwed
   down from below. A recess takes the head of a cap screw, so the plate lies flat: as deep as the
-  hole is wide and 1.8 times as wide, 3.4 × 6.1 mm for M3, whose head is 3 × 5.5 mm
+  hole is wide, rounded up to a whole number of 0.2 mm layers, and 1.8 times as wide, 3.4 × 6.1 mm
+  for M3, whose head is 3 × 5.5 mm
   ([ISO 4762](https://www.roymech.co.uk/Useful_Tables/Screws/cap_screws.htm)). It follows from the
   diameter, so the file doesn't have it.
+- The recess's ceiling closes in two steps of 0.2 mm, so it prints without support: a slot as wide
+  as the hole, across the whole recess, then a square of that width, then the round hole. Every
+  bridge ends on solid plastic, as with `make_hole_printable` in
+  [gridfinity-rebuilt-openscad](https://github.com/kennetek/gridfinity-rebuilt-openscad/blob/main/src/core/gridfinity-rebuilt-holes.scad).
+  The steps are above the room for the head and under the 1 mm floor. Layers of 0.2 mm or thinner
+  always get both. At 0.28 mm a layer can skip one, depending on the hole and the first layer.
 
-With the sizes they start with, the base is 3.4 mm for magnets, 4.4 mm for bin screws, 3.3 mm for
-drawer screws, and 6.8 mm for magnets and bin screws together.
+With the sizes they start with, the base is 3.4 mm for magnets, 4.8 mm for bin screws, 3.3 mm for
+drawer screws, and 7.2 mm for magnets and bin screws together.
 
 Holes that would break into a socket's walls or each other, or leave a wall under 0.4 mm, are not
 cut (`baseplateCuts`). The properties and Preview say which and why. Where two features don't go

@@ -44,6 +44,22 @@ const M3_COUNTERSINK = 8
  */
 const HEAD_WIDTH = 1.8
 
+/**
+ * The usual layer height, in mm. The recess is a whole number of layers deep, and its ceiling
+ * closes in two steps of one layer, so it prints without support: first a slot as wide as the
+ * hole, across the whole recess, then a square of that width, and the round hole over it. Every
+ * bridge then ends on solid plastic. The same as `make_hole_printable` in
+ * https://github.com/kennetek/gridfinity-rebuilt-openscad
+ * (src/core/gridfinity-rebuilt-holes.scad, read on 2026-12-23).
+ */
+const LAYER = 0.2
+
+/** How deep the recess for a screw's head is, under the steps of its ceiling. */
+const recessDepth = (diameter: number): number => Math.ceil(diameter / LAYER - NEAR) * LAYER
+
+/** Sizes are compared this loosely, in mm. */
+const NEAR = 1e-6
+
 /** The thinnest wall left between two holes, in mm: one line of a 0.4 mm nozzle. */
 const LEAST_WALL = 0.4
 
@@ -66,6 +82,8 @@ export interface HolePart {
   top: number
   from: number
   to: number
+  /** Only what is within this far of the middle is cut, each way, in mm. Absent: all of it. */
+  within?: { x: number; y: number }
 }
 
 /**
@@ -168,13 +186,19 @@ const binScrewHoles: BaseplateFeatureModule<BinScrewHolesFeature> = {
   defaults: () => ({ type: 'binScrewHoles', diameter: M3_CLEARANCE }),
   fields: [{ key: 'diameter', label: 'Diameter', kind: 'length', range: HOLE_SIZE }],
   place: 'corners',
-  depth: ({ diameter }) => ({ above: 0, below: diameter }),
+  depth: ({ diameter }) => ({ above: 0, below: recessDepth(diameter) + 2 * LAYER }),
   // From below, with the head in a recess, so the plate lies flat.
   cut: ({ diameter }, base) => {
     const [hole, head] = [diameter / 2, (diameter * HEAD_WIDTH) / 2]
+    const recess = recessDepth(diameter)
+    const [slot, square] = [recess + LAYER, recess + 2 * LAYER]
+    const wide = { from: head, to: head }
     return [
-      { bottom: 0, top: diameter, from: head, to: head },
-      { bottom: diameter, top: base, from: hole, to: hole }
+      { bottom: 0, top: recess, ...wide },
+      // Wider than the recess, so its walls are what ends the slot.
+      { bottom: recess, top: slot, ...wide, within: { x: 2 * head, y: hole } },
+      { bottom: slot, top: square, ...wide, within: { x: hole, y: hole } },
+      { bottom: square, top: base, from: hole, to: hole }
     ]
   }
 }
@@ -256,9 +280,6 @@ function thickness(features: readonly BaseplateFeature[]): number {
   )
 }
 
-/** Sizes are compared this loosely, in mm. */
-const NEAR = 1e-6
-
 /** Whether holes stay on the floor of a socket, with a wall between any two of them. */
 function fitInCell(holes: FeatureHoles, unit: number): boolean {
   const [opened] = BASEPLATE_PROFILE[BASEPLATE_PROFILE.length - 1]
@@ -273,6 +294,7 @@ function fitInCell(holes: FeatureHoles, unit: number): boolean {
 const distance = (a: { x: number; y: number }, b: { x: number; y: number }): number =>
   Math.hypot(a.x - b.x, a.y - b.y)
 
+/** As if `within` weren't there: a step of a ceiling is never wider than the part under it. */
 const radiusAt = ({ bottom, top, from, to }: HolePart, z: number): number =>
   from + ((to - from) * (z - bottom)) / (top - bottom)
 

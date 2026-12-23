@@ -165,11 +165,11 @@ Each change is one step for **Edit > Undo**.
 
 ### Magnet and screw holes
 
-A baseplate starts as an open grid. Select it and check what it needs under **Features**. The holes need solid plastic under the grid, so the baseplate gets thicker: with the sizes it starts with, by 3.4 mm for magnets, 3.3 mm for drawer screws, 4.4 mm for bin screws, or 6.8 mm for magnets and bin screws together.
+A baseplate starts as an open grid. Select it and check what it needs under **Features**. The holes need solid plastic under the grid, so the baseplate gets thicker: with the sizes it starts with, by 3.4 mm for magnets, 3.3 mm for drawer screws, 4.8 mm for bin screws, or 7.2 mm for magnets and bin screws together.
 
 - **Magnet holes** are in the four corners of each cell, open at the top, so nothing is between a magnet and the one in the bin, with 1 mm of plastic under each. They start with the project's magnet size.
 - **Drawer screw holes** go through the middle of each cell, or of every other one, to screw the baseplate to a drawer. They are countersunk and start at the size for M3 screws. For other screws, set **Diameter** and **Head diameter**.
-- **Bin screw holes** go through the four corners of each cell, to screw bins down from below. They start at 3.4 mm, for M3 screws. A recess at the bottom takes the whole head of a cap screw, so the baseplate lies flat. With magnet holes on, a solid magnet blocks the screw in the same corner: use one or the other there, or a magnet with a hole.
+- **Bin screw holes** go through the four corners of each cell, to screw bins down from below. They start at 3.4 mm, for M3 screws. A recess at the bottom takes the whole head of a cap screw, so the baseplate lies flat. It prints without support, best at 0.2 mm layers or thinner. With magnet holes on, a solid magnet blocks the screw in the same corner: use one or the other there, or a magnet with a hole.
 
 Holes that don't fit in a cell, or are too close to other holes, are left out. The properties and Preview say which. Make them smaller to get them back.
 

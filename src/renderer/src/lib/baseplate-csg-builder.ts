@@ -188,10 +188,17 @@ function socket(cell: Rect, radius: number, base: number, M: ManifoldModule): Ma
  */
 function holesOf({ at, parts }: FeatureHoles, base: number, M: ManifoldModule): Manifold[] {
   const { Manifold } = M
-  const cylinders = parts.flatMap(({ bottom, top, from, to }): Manifold[] => {
+  /** Taller than any part, so the ends of a part are its own. */
+  const across = ({ x, y }: { x: number; y: number }): Manifold => {
+    const height = 2 * (base + BASEPLATE_PROFILE_HEIGHT + PAST)
+    return keep(Manifold.cube([2 * x, 2 * y, height], true))
+  }
+  const cylinders = parts.flatMap(({ bottom, top, from, to, within }): Manifold[] => {
     const segments = holeSegments(Math.max(from, to))
-    const part = (z: number, height: number, low: number, high: number): Manifold =>
-      keep(keep(Manifold.cylinder(height, low, high, segments)).translate([0, 0, z]))
+    const part = (z: number, height: number, low: number, high: number): Manifold => {
+      const round = keep(Manifold.cylinder(height, low, high, segments))
+      return keep((within ? keep(round.intersect(across(within))) : round).translate([0, 0, z]))
+    }
     return [
       ...(bottom > 0 ? [] : [part(-PAST, PAST, from, from)]),
       part(bottom, top - bottom, from, to),
