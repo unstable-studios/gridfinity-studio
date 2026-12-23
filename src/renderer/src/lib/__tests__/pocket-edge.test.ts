@@ -58,9 +58,7 @@ describe('withPocketEdge', () => {
       name: 'Slot',
       pocket: { depth: 5, clearance: 0.4, edge: chamfer(2) }
     })
-    expect(withPocketEdge(undefined, chamfer(1))).toEqual({
-      pocket: { clearance: 0.25, edge: chamfer(1) }
-    })
+    expect(withPocketEdge(undefined, chamfer(1))).toEqual({ pocket: { edge: chamfer(1) } })
   })
 
   it('leaves nothing behind for a sharp edge', () => {

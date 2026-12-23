@@ -3,7 +3,6 @@
  */
 import type { LayoutEngine } from '@/layout-engine'
 import type { NumericChange } from '@/components/ui/numeric-input'
-import { DEFAULT_CLEARANCE } from './bin-params'
 import { editedValue } from './selection-fields'
 import type { PocketEdge } from '../../../shared/types/project'
 
@@ -22,16 +21,9 @@ export function withPocketEdge(
   metadata: Record<string, unknown> | undefined,
   edge: PocketEdge | null
 ): Record<string, unknown> {
-  const pocket = { ...(metadata?.pocket as { clearance?: number; edge?: PocketEdge } | undefined) }
+  const pocket = { ...(metadata?.pocket as { edge?: PocketEdge } | undefined) }
   delete pocket.edge
-  return {
-    ...metadata,
-    pocket: {
-      ...pocket,
-      clearance: pocket.clearance ?? DEFAULT_CLEARANCE,
-      ...(edge && { edge })
-    }
-  }
+  return { ...metadata, pocket: { ...pocket, ...(edge && { edge }) } }
 }
 
 export interface EdgeAdjuster {

@@ -233,6 +233,18 @@ describe('an edge at the side of the bin', () => {
     asSet(expectAsReference(binParams({ hasLip: false, pockets: [atSide(35, chamfer(2))] })))
   })
 
+  it('stops at the other walls beside a pocket that is open at one side', () => {
+    // Out through the right side, and 1.2 mm from the back.
+    const open = pocket(rect(30, 30), { posX: 30, posY: 25.3, clearance: 0, edge: chamfer(3) })
+    const { edgeLimits, ...baked } = buildBinCSG(binParams({ hasLip: false, pockets: [open] }), manifold) // prettier-ignore
+    expect(edgeLimits).toMatchObject([{ pocket: 0, issue: 'wall', size: 3 }])
+    expect({ ...flaws(baked), sheets: sheets(baked) }).toEqual({ openEdges: 0, flat: 0, sheets: 0 })
+    // The wall behind the pocket still has the 0.95 mm that stays, up to the top.
+    const strip: Array<Array<[number, number]>> = [[[20, 40.58], [30, 40.58], [30, 41.48], [20, 41.48]]] // prettier-ignore
+    const behind = manifold.Manifold.extrude(new manifold.CrossSection(strip, 'NonZero'), 5).translate([0, 0, TOP - 5.01]) // prettier-ignore
+    expect(behind.subtract(solidFrom(baked, manifold)).volume()).toBeLessThan(1e-3)
+  })
+
   it('is cut across a divider like the pocket is', () => {
     const dividers = [{ ax: 0, ay: -40, bx: 0, by: 40, thickness: 6 }]
     const params = binParams({ hollow: true, dividers })
@@ -285,6 +297,57 @@ describe('an edge with too little room', () => {
     expect(size).toBeCloseTo(2.05, 1)
   })
 
+  it('leaves a flat top on a tongue that narrows to its end', () => {
+    // 7 mm wide at its root and 1 mm at its end, with no two walls quite facing.
+    const outline = [-12, -10, 12, -10, 12, 10, 0.5, 10, 3.5, -4, -3.5, -4, -0.5, 10, -12, 10]
+    const params = binParams({ pockets: [pocket(outline, { clearance: 0, edge: chamfer(3) })] })
+    const { edgeLimits } = buildBinCSG(params, manifold)
+    expect(edgeLimits).toMatchObject([{ issue: 'thin' }])
+    // Half of what is left of 1 mm after a 0.4 mm flat top, and a little more: the end slopes.
+    expect(edgeLimits[0].size).toBeGreaterThanOrEqual(0.25)
+    expect(edgeLimits[0].size).toBeLessThanOrEqual(0.4)
+    expectAsReference(params, { sizes: [edgeLimits[0].size] })
+  })
+
+  it('leaves a flat top on a triangle that three pockets enclose together', () => {
+    const slot = rect(36, 4).map((v, i) => (i % 2 ? v + 4 : v))
+    const pockets = [0, 120, 240].map((degrees) =>
+      pocket(placed(slot, degrees), { clearance: 0, edge: chamfer(2) })
+    )
+    const { edgeLimits } = buildBinCSG(binParams({ pockets }), manifold)
+    expect(edgeLimits.map(({ pocket: at, issue }) => [at, issue])).toEqual([0, 1, 2].map((at) => [at, 'thin'])) // prettier-ignore
+    // 2 mm from the middle to each side, less half a flat top.
+    for (const { size } of edgeLimits) expect(size).toBeCloseTo(1.8, 1)
+    expectAsReference(binParams({ pockets }), { sizes: edgeLimits.map(({ size }) => size) })
+  })
+
+  it('does not reach below the floor of a shallower pocket around it', () => {
+    const tray = pocket(rect(30, 30), { depth: 1 })
+    const cup = pocket(circle(6), { depth: 12, edge: chamfer(3) })
+    const { edgeLimits } = expectAsReference(binParams({ pockets: [tray, cup] }), {
+      sizes: [0, 0.9]
+    })
+    expect(edgeLimits).toEqual([{ pocket: 1, issue: 'opening', wanted: chamfer(3), size: 0.9 }])
+  })
+
+  it('is cut smaller around an outline too detailed for it', () => {
+    // 45 waves of 600 points, with inside curves of about 0.6 mm.
+    const outline = around(600, (i) => 24 + 0.35 * Math.cos((i / 600) * 45 * 2 * Math.PI))
+    const params = binParams({ pockets: [pocket(outline, { edge: chamfer(2) })] })
+    const { edgeLimits } = buildBinCSG(params, manifold)
+    expect(edgeLimits).toMatchObject([{ issue: 'detailed' }])
+    expect(edgeLimits[0].size).toBeGreaterThan(0.1)
+    expect(edgeLimits[0].size).toBeLessThan(1)
+    expectAsReference(params, { sizes: [edgeLimits[0].size] })
+  })
+
+  it('stays closed around waves tighter than itself', () => {
+    const outline = around(300, (i) => 24 + 1.6 * Math.cos((i / 300) * 18 * 2 * Math.PI))
+    const baked = buildBinCSG(binParams({ hasLip: false, pockets: [pocket(outline, { edge: fillet(2) })] }), manifold) // prettier-ignore
+    asSet(baked)
+    expect(flaws(baked).openEdges).toBe(0)
+  })
+
   it('says what was cut instead, once for each reason', () => {
     const params = binParams({ name: 'Bin 1' })
     params.pockets = ['Slot', 'Cup', 'Tray'].map((name) => pocket(circle(2), { name }))
@@ -296,6 +359,12 @@ describe('an edge with too little room', () => {
     ])
     expect(texts([{ pocket: 1, issue: 'shallow', wanted: fillet(1.5), size: 0 }])).toEqual([
       'Bin 1: Cup is too shallow for its 1.5 mm fillet. The top edge is left sharp.'
+    ])
+    expect(texts([{ pocket: 2, issue: 'detailed', wanted, size: 0.5 }])).toEqual([
+      'Bin 1: Tray has too detailed an outline for its 2 mm chamfer. The top edge is cut at 0.5 mm.'
+    ])
+    expect(texts([{ pocket: 0, issue: 'opening', wanted, size: 0.9 }])).toEqual([
+      'Bin 1: Slot opens into a pocket too shallow for its 2 mm chamfer. The top edge is cut at 0.9 mm.'
     ])
     expect(texts([{ pocket: 1, issue: 'lip', wanted, size: 2 }])).toEqual([
       'Bin 1: Cup reaches the stacking lip. The chamfer ends there.'

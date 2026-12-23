@@ -4,9 +4,7 @@
  * stacking lip or the bin's wall stops there. Each of those is reported, so none is silent.
  */
 import type { Outline, Point } from './edge-band'
-import { insetOfOutline } from './bin-inset'
 import { kindsOfPockets } from './stamped-pockets'
-import { LIP_INSET, WALL_THICKNESS } from '../../../shared/gridfinity-dimensions'
 import type { PocketEdge } from '../../../shared/types/project'
 import type { CSGBinParams, PocketSpec } from '../../../shared/types/worker'
 
@@ -22,10 +20,12 @@ export const MIN_EDGE_SIZE = 0.1
 /**
  * - `shallow`: the pocket is not deep enough.
  * - `pocket`: another pocket is too close.
- * - `thin`: material between two walls of the pocket itself is too thin.
+ * - `thin`: material beside the pocket, or between it and pockets it touches, is too thin.
+ * - `opening`: it touches or is inside a pocket too shallow for the edge.
+ * - `detailed`: its outline has too many turns the edge can't follow.
  * - `lip`, `wall`: the edge is cut at its size, but ends at the stacking lip or the wall.
  */
-export type EdgeIssue = 'shallow' | 'pocket' | 'thin' | 'lip' | 'wall'
+export type EdgeIssue = 'shallow' | 'opening' | 'pocket' | 'thin' | 'detailed' | 'lip' | 'wall'
 
 /** A pocket whose edge is not cut as it is set. */
 export interface EdgeLimit {
@@ -37,90 +37,125 @@ export interface EdgeLimit {
   size: number
 }
 
-/** What a pocket is cut to, clearance included, from the pocket's position. */
-export interface CutShape {
-  /** The outlines, with the pocket on the left along each. */
-  outlines: Outline[]
-  /** Whether its outlines are still as many, none closed up or run together, `by` mm larger. */
-  keepsItsParts(by: number): boolean
-}
-
-/** Whether the edge has to end at the lip or the wall, `inset` mm in from the bin's outside. */
-export function edgeStop(
-  params: CSGBinParams,
-  pocket: PocketSpec
-): { issue: 'lip' | 'wall'; inset: number } | null {
-  if (!pocket.edge) return null
-  const left = insetOfOutline(params, pocket) - Math.max(0, pocket.clearance)
-  const [issue, inset] = params.hasLip
-    ? (['lip', LIP_INSET] as const)
-    : (['wall', WALL_THICKNESS] as const)
-  // A pocket open at the side of a bin with no lip has an edge that runs out there too.
-  if (issue === 'wall' && left <= 0) return null
-  return left < inset + pocket.edge.size ? { issue, inset } : null
+/** What only the solid's maker can tell of the pockets it cuts. */
+export interface PocketCuts {
+  /**
+   * What a pocket is cut to, clearance included, from the pocket's position: outlines with the
+   * pocket on the left along each. Null when it cuts nothing.
+   */
+  outlinesOf(pocket: PocketSpec): Outline[] | null
+  /**
+   * Whether an edge of this size around `own` takes the whole top off some of the material
+   * beside it, with `others` open too.
+   */
+  losesTop(own: Outline[], others: Outline[], size: number): boolean
+  /** Whether an edge of this size can be cut around `own`, as detailed as it is. */
+  canFollow(own: Outline[], size: number): boolean
+  /** Whether the pocket's edge has to end at the lip or the wall. */
+  stopOf(pocket: PocketSpec): 'lip' | 'wall' | null
 }
 
 /**
- * The bin's pockets with their edges as they can be cut, and what had to change. `shapeOf`
- * gives a pocket's cut shape, or null when it cuts nothing.
+ * The bin's pockets with their edges as they can be cut, and what had to change.
  */
 export function fitEdges(
-  params: CSGBinParams,
-  shapeOf: (pocket: PocketSpec) => CutShape | null
+  { pockets }: CSGBinParams,
+  cuts: PocketCuts
 ): { pockets: PocketSpec[]; limits: EdgeLimit[] } {
-  const { pockets } = params
   if (!pockets.some((pocket) => pocket.edge)) return { pockets, limits: [] }
 
   // Pattern copies are all one kind, and whatever holds for the shape is worked out once.
   const { kinds, kindOf } = kindsOfPockets(pockets)
   const shapes = kinds.map(({ pocket }) => {
-    const cut = shapeOf(pocket)
-    if (!cut) return null
-    const walls = wallsOf(cut.outlines)
-    const edge = pocket.edge
-    const own = { room: edge?.size ?? 0, issue: null as EdgeIssue | null }
-    const allow = (room: number, issue: EdgeIssue): void => {
-      if (room < own.room) Object.assign(own, { room, issue })
-    }
-    if (edge) {
-      allow(pocket.depth - MIN_WALL_BELOW, 'shallow')
-      allow(roomWithin(walls, edge.size), 'thin')
-      allow(roomForParts(cut, own.room), 'thin')
-    }
-    return { walls, outlines: cut.outlines, box: boxOf(walls), own }
+    const outlines = cuts.outlinesOf(pocket)
+    if (!outlines) return null
+    const own: Room = { size: pocket.edge?.size ?? 0, issue: null }
+    lower(own, pocket.depth - MIN_WALL_BELOW, 'shallow')
+    lower(
+      own,
+      roomFor(own.size, (size) => !cuts.losesTop(outlines, [], size)),
+      'thin'
+    )
+    lower(
+      own,
+      roomFor(own.size, (size) => cuts.canFollow(outlines, size)),
+      'detailed'
+    )
+    const walls = wallsOf(outlines)
+    return { walls, outlines, box: boxOf(walls), own, depth: pocket.depth }
   })
+  const shapeAt = (index: number): (typeof shapes)[number] => shapes[kindOf[index] ?? -1] ?? null
+  const fits = pockets.map((_, index): Room => ({ size: 0, issue: null, ...shapeAt(index)?.own }))
 
-  const fits = pockets.map((_, index) => {
-    const own = shapes[kindOf[index] ?? -1]?.own
-    return own ? { ...own } : { room: 0, issue: null }
-  })
-  const between = new Map<string, number>()
-  for (const [a, b] of closePockets(pockets, (index) => {
-    const shape = shapes[kindOf[index] ?? -1]
-    return shape && { ...shape.box, reach: shape.own.room }
-  })) {
-    const [kindA, kindB] = [kindOf[a]!, kindOf[b]!]
-    const [shapeA, shapeB] = [shapes[kindA]!, shapes[kindB]!]
-    const [wantA, wantB] = [shapeA.own.room, shapeB.own.room]
-    if (wantA <= 0 && wantB <= 0) continue
-    const by: Point = [pockets[b].posX - pockets[a].posX, pockets[b].posY - pockets[a].posY]
-    // A pattern puts the same two shapes the same way apart thousands of times.
-    const key = [kindA, kindB, ...by.map((d) => Math.round(d * 1e4))].join()
-    let room = between.get(key)
-    if (room === undefined) {
-      room = roomBetween(shapeA, shapeB, by, wantA + wantB + MIN_LAND) - MIN_LAND
-      between.set(key, room)
+  // A pattern puts the same two shapes the same way apart thousands of times.
+  const offset = (from: number, to: number): Point => [
+    pockets[to].posX - pockets[from].posX,
+    pockets[to].posY - pockets[from].posY
+  ]
+  const placeKey = (to: number, by: Point): string =>
+    [kindOf[to], ...by.map((d) => Math.round(d * 1e4))].join()
+  const between = new Map<string, Between>()
+  /** For each pocket that touches others, one that all of them lead to. */
+  const leader = pockets.map((_, index) => index)
+  const leaderOf = (index: number): number => {
+    while (leader[index] !== index) index = leader[index] = leader[leader[index]]
+    return index
+  }
+  const joined = new Set<number>()
+  const boxAt = (index: number, reach: number): (Box & { reach: number }) | null => {
+    const shape = shapeAt(index)
+    return shape && { ...shape.box, reach }
+  }
+  for (const [a, b] of closePockets(pockets, (i) => boxAt(i, shapeAt(i)?.own.size ?? 0))) {
+    const [shapeA, shapeB] = [shapeAt(a)!, shapeAt(b)!]
+    const [wantA, wantB] = [shapeA.own.size, shapeB.own.size]
+    const by = offset(a, b)
+    const key = [kindOf[a], placeKey(b, by)].join()
+    const found = between.get(key) ?? betweenPockets(shapeA, shapeB, by, wantA + wantB + MIN_LAND)
+    between.set(key, found)
+    if (found.together) {
+      joined.add(a).add(b)
+      leader[leaderOf(a)] = leaderOf(b)
+      // An edge deeper than the pocket it opens into would cut that one's floor.
+      if (!found.bInA) lower(fits[a], shapeB.depth - MIN_WALL_BELOW, 'opening')
+      if (!found.aInB) lower(fits[b], shapeA.depth - MIN_WALL_BELOW, 'opening')
+      continue
     }
-    if (room >= wantA + wantB) continue
     // Half each, or more for one when the other needs less.
-    const share = (want: number, other: number): number =>
-      Math.max(0, Math.min(want, Math.max(room / 2, room - other)))
-    for (const [index, size] of [
-      [a, share(wantA, wantB)],
-      [b, share(wantB, wantA)]
-    ]) {
-      if (size < fits[index].room) fits[index] = { room: size, issue: 'pocket' }
+    const room = found.gap - MIN_LAND
+    if (room >= wantA + wantB) continue
+    lower(fits[a], Math.max(room / 2, room - wantB), 'pocket')
+    lower(fits[b], Math.max(room / 2, room - wantA), 'pocket')
+  }
+
+  // Pockets that touch make one opening, and leave material between them that no two do alone.
+  const beside = new Map<number, number[]>()
+  const wide = (i: number): (Box & { reach: number }) | null =>
+    joined.has(i) ? boxAt(i, 2 * (fits[i].size + MIN_LAND)) : null
+  for (const [a, b] of closePockets(pockets, wide)) {
+    if (leaderOf(a) !== leaderOf(b)) continue
+    beside.set(a, [...(beside.get(a) ?? []), b])
+    beside.set(b, [...(beside.get(b) ?? []), a])
+  }
+  const roomAmong = new Map<string, number>()
+  for (const [index, others] of beside) {
+    const fit = fits[index]
+    if (fit.size <= 0) continue
+    const placed = others.map((other) => ({ other, by: offset(index, other) }))
+    const places = placed.map(({ other, by }) => placeKey(other, by)).sort()
+    const key = [kindOf[index], fit.size, ...places].join()
+    let room = roomAmong.get(key)
+    if (room === undefined) {
+      const near = placed.flatMap(({ other, by: [x, y] }) =>
+        shapeAt(other)!.outlines.map((outline) =>
+          outline.map(([px, py]): Point => [px + x, py + y])
+        )
+      )
+      const { outlines } = shapeAt(index)!
+      room = roomFor(fit.size, (size) => !cuts.losesTop(outlines, near, size))
+      roomAmong.set(key, room)
     }
+    lower(fit, room, 'thin')
   }
 
   const limits: EdgeLimit[] = []
@@ -129,8 +164,8 @@ export function fitEdges(
     if (!wanted) return pocket
     const sharp = { ...pocket }
     delete sharp.edge
-    if (!shapes[kindOf[index] ?? -1]) return sharp
-    const { room, issue } = fits[index]
+    if (!shapeAt(index)) return sharp
+    const { size: room, issue } = fits[index]
     // Down to the hundredth a notice shows it to, so what it says is what is cut. Outlines are
     // in 32 bits, so room that is just a hundredth can come out a hair less.
     const down = issue ? Math.floor(room * 100 + 0.01) / 100 : room
@@ -138,11 +173,33 @@ export function fitEdges(
     if (issue) limits.push({ pocket: index, issue, wanted, size })
     if (size === 0) return sharp
     const cut = { ...pocket, edge: { ...wanted, size } }
-    const stop = edgeStop(params, cut)
-    if (stop) limits.push({ pocket: index, issue: stop.issue, wanted, size })
+    const stop = cuts.stopOf(cut)
+    if (stop) limits.push({ pocket: index, issue: stop, wanted, size })
     return cut
   })
   return { pockets: fitted, limits }
+}
+
+/** How large an edge can be, and what keeps it from being larger. */
+interface Room {
+  size: number
+  issue: EdgeIssue | null
+}
+
+function lower(room: Room, size: number, issue: EdgeIssue): void {
+  if (size < room.size) Object.assign(room, { size: Math.max(0, size), issue })
+}
+
+/** The largest size up to `wanted` that fits, to a hundredth. 0 when none does. */
+function roomFor(wanted: number, fits: (size: number) => boolean): number {
+  if (wanted <= 0 || fits(wanted)) return wanted
+  let [most, tooLarge] = [0, Math.ceil(wanted * 100)]
+  while (tooLarge - most > 1) {
+    const middle = (most + tooLarge) >> 1
+    if (fits(middle / 100)) most = middle
+    else tooLarge = middle
+  }
+  return most / 100
 }
 
 // ─── Walls ───────────────────────────────────────────────────────
@@ -151,12 +208,6 @@ export function fitEdges(
 interface Wall {
   a: Point
   b: Point
-  /** The direction out of the pocket, into the material. */
-  out: Point
-  /** Which outline it is in, how far along that it starts, and how long the outline is. */
-  outline: number
-  at: number
-  around: number
 }
 
 interface Box {
@@ -167,18 +218,9 @@ interface Box {
 }
 
 function wallsOf(outlines: Outline[]): Wall[] {
-  return outlines.flatMap((points, outline) => {
-    const walls: Wall[] = []
-    let at = 0
-    points.forEach((a, i) => {
-      const b = points[(i + 1) % points.length]
-      const length = Math.hypot(b[0] - a[0], b[1] - a[1])
-      const out: Point = [(b[1] - a[1]) / length, -(b[0] - a[0]) / length]
-      walls.push({ a, b, out, outline, at, around: 0 })
-      at += length
-    })
-    return walls.map((wall) => ({ ...wall, around: at }))
-  })
+  return outlines.flatMap((points) =>
+    points.map((a, i): Wall => ({ a, b: points[(i + 1) % points.length] }))
+  )
 }
 
 function boxOf(walls: Wall[]): Box {
@@ -226,23 +268,6 @@ function* closeWalls(
   }
 }
 
-/** Walls whose directions out are at least this opposite face each other: within 20°. */
-const FACING = -Math.cos(Math.PI / 9)
-
-/** Whether two walls face each other with material between them, `b` moved by `by`. */
-function facing(a: Wall, b: Wall, by: Point): boolean {
-  if (a.out[0] * b.out[0] + a.out[1] * b.out[1] > FACING) return false
-  const across = [
-    (b.a[0] + b.b[0] - a.a[0] - a.b[0]) / 2 + by[0],
-    (b.a[1] + b.b[1] - a.a[1] - a.b[1]) / 2 + by[1]
-  ]
-  const near = 1e-6
-  return (
-    across[0] * a.out[0] + across[1] * a.out[1] > near &&
-    across[0] * b.out[0] + across[1] * b.out[1] < -near
-  )
-}
-
 /** The distance between two walls, `b` moved by `by`. 0 when they cross. */
 function wallDistance(a: Wall, b: Wall, by: Point): number {
   const from: Point = [b.a[0] + by[0], b.a[1] + by[1]]
@@ -269,65 +294,34 @@ function pointDistance(p: Point, a: Point, b: Point): number {
 
 // ─── Room ────────────────────────────────────────────────────────
 
-/**
- * The largest edge that leaves a flat top on material between two walls of one pocket, such as
- * a tongue between two slots. A corner, or a bump no longer than the edge is wide, may lose
- * its tip, as it does in any chamfer.
- */
-function roomWithin(walls: Wall[], size: number): number {
-  let room = Infinity
-  const still: Point = [0, 0]
-  for (const [a, b] of closeWalls(walls, walls, still, 2 * size + MIN_LAND)) {
-    if (!facing(a, b, still)) continue
-    const gap = wallDistance(a, b, still)
-    if (a.outline === b.outline) {
-      const apart = Math.abs(a.at - b.at)
-      if (Math.min(apart, a.around - apart) < gap + 2 * size) continue
-    }
-    room = Math.min(room, (gap - MIN_LAND) / 2)
-  }
-  return room
-}
-
-/** The largest edge, up to `size`, that closes up no part of the pocket's outlines. */
-function roomForParts({ keepsItsParts }: CutShape, size: number): number {
-  if (size <= 0 || keepsItsParts(size + MIN_LAND / 2)) return Infinity
-  let [fits, tooLarge] = [0, size]
-  while (tooLarge - fits > 1e-4) {
-    const middle = (fits + tooLarge) / 2
-    if (keepsItsParts(middle + MIN_LAND / 2)) fits = middle
-    else tooLarge = middle
-  }
-  return fits
-}
-
 interface Placed {
   walls: Wall[]
   outlines: Outline[]
 }
 
-/**
- * The material between two pockets, up to `reach`, `b` moved by `by`. Pockets that touch or
- * overlap make one opening, whose edge runs around both: what counts then is only material
- * with one on each side. Infinity when there is none that thin.
- */
-function roomBetween(a: Placed, b: Placed, by: Point, reach: number): number {
-  let least = Infinity
-  let leastFacing = Infinity
+interface Between {
+  /** The least material between the two. Infinity when it is more than was asked for. */
+  gap: number
+  /** Whether they touch, overlap or are one inside the other: they make one opening. */
+  together: boolean
+  /** Whether one is wholly inside the other. */
+  aInB: boolean
+  bInA: boolean
+}
+
+/** What is between two pockets no more than `reach` apart, `b` moved by `by`. */
+function betweenPockets(a: Placed, b: Placed, by: Point, reach: number): Between {
+  let gap = Infinity
   for (const [wallA, wallB] of closeWalls(a.walls, b.walls, by, reach)) {
-    const gap = wallDistance(wallA, wallB, by)
-    if (gap > reach) continue
-    least = Math.min(least, gap)
-    if (gap < leastFacing && facing(wallA, wallB, by)) leastFacing = gap
+    const apart = wallDistance(wallA, wallB, by)
+    if (apart <= reach) gap = Math.min(gap, apart)
   }
-  if (least === Infinity) return Infinity
+  const touch = gap < 1e-6
   const [ax, ay] = a.outlines[0][0]
   const [bx, by0] = b.outlines[0][0]
-  const together =
-    least < 1e-6 ||
-    encloses(b.outlines, [ax - by[0], ay - by[1]]) ||
-    encloses(a.outlines, [bx + by[0], by0 + by[1]])
-  return together ? leastFacing : least
+  const aInB = !touch && encloses(b.outlines, [ax - by[0], ay - by[1]])
+  const bInA = !touch && encloses(a.outlines, [bx + by[0], by0 + by[1]])
+  return { gap, together: touch || aInB || bInA, aInB, bInA }
 }
 
 /** Whether a point is inside a pocket's outlines, which don't cross. */
@@ -374,10 +368,12 @@ function* closePockets(
 
 // ─── Notices ─────────────────────────────────────────────────────
 
-const ISSUE_TEXT: Record<'shallow' | 'pocket' | 'thin', [one: string, several: string]> = {
+const ISSUE_TEXT: Record<Exclude<EdgeIssue, 'lip' | 'wall'>, [one: string, several: string]> = {
   shallow: ['is too shallow', 'are too shallow'],
+  opening: ['opens into a pocket too shallow', 'open into pockets too shallow'],
   pocket: ['is too close to another pocket', 'are too close to other pockets'],
-  thin: ['has walls too close together', 'have walls too close together']
+  detailed: ['has too detailed an outline', 'have too detailed outlines'],
+  thin: ['leaves a wall too thin', 'leave walls too thin']
 }
 
 /** One notice per kind of limit in a bin, naming the shape when there is only one. */
@@ -385,7 +381,8 @@ export function edgeWarnings(params: CSGBinParams, limits: readonly EdgeLimit[])
   const where = params.name ? `${params.name}: ` : ''
   const mm = (size: number): string => `${Number(size.toFixed(2))} mm`
   const warnings: string[] = []
-  for (const issue of ['shallow', 'pocket', 'thin', 'lip', 'wall'] as const) {
+  const issues = [...(Object.keys(ISSUE_TEXT) as Array<keyof typeof ISSUE_TEXT>), 'lip', 'wall'] as const // prettier-ignore
+  for (const issue of issues) {
     for (const leftOff of [false, true]) {
       const found = limits.filter(
         (limit) => limit.issue === issue && (limit.size === 0) === leftOff
