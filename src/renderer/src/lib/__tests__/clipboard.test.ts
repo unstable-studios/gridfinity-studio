@@ -22,6 +22,8 @@ function bin(id: string, x: number, overrides: Partial<LayoutGroup> = {}): Layou
   }
 }
 
+const EDGE = { style: 'fillet', size: 1.5 }
+
 function rect(id: string, x: number, y: number, groupId: string | null = null): LayoutShape {
   return {
     id,
@@ -35,7 +37,7 @@ function rect(id: string, x: number, y: number, groupId: string | null = null): 
     stroke: '#000000',
     strokeWidth: 1,
     groupId,
-    metadata: { name: `Rectangle ${id}`, pocket: { clearance: 0.25 } }
+    metadata: { name: `Rectangle ${id}`, pocket: { clearance: 0.25, edge: { ...EDGE } } }
   }
 }
 
@@ -82,6 +84,19 @@ describe('copySelection', () => {
     ;(content.shapes[0].metadata!.pocket as { clearance: number }).clearance = 9
 
     expect((shapes[0].metadata!.pocket as { clearance: number }).clearance).toBe(0.25)
+  })
+})
+
+describe('a pocket’s top edge', () => {
+  it('is on its copies too, and changing one leaves the other', () => {
+    const shapes = [rect('s1', 300, 300)]
+    const content = copySelection([], shapes, ['s1'], noBin)!
+    ;(content.shapes[0].metadata!.pocket as { edge: { size: number } }).edge.size = 4
+    expect(shapes[0].metadata!.pocket).toEqual({ clearance: 0.25, edge: EDGE })
+    expect(content.shapes[0].metadata!.pocket).toEqual({
+      clearance: 0.25,
+      edge: { ...EDGE, size: 4 }
+    })
   })
 })
 

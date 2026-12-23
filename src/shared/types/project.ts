@@ -11,7 +11,7 @@ import type { FillRule } from '../svg-path'
  * the format changes in a way an older app would misread. Raising it needs a step in
  * `validation/migrations.ts`, so files written before the change still open.
  */
-export const CURRENT_SCHEMA_VERSION = '0.9.0'
+export const CURRENT_SCHEMA_VERSION = '0.10.0'
 
 /**
  * Global settings for the project
@@ -99,9 +99,17 @@ export const GRIDFINITY_PRESETS: Record<TolerancePreset, GridfinityConfig> = {
 
 // ─── Pocket ───────────────────────────────────────────────────────
 
+/** How the edge around the top of a pocket is cut. A pocket without one has a sharp edge. */
+export interface PocketEdge {
+  style: 'chamfer' | 'fillet'
+  /** How far the edge reaches out from the pocket, and down its walls, in mm. */
+  size: number
+}
+
 export interface PocketConfig {
   depth: number
   clearance: number
+  edge?: PocketEdge
 }
 
 // ─── Layout Snapshot (engine-agnostic 2D canvas state) ────────────

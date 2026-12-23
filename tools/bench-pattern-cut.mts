@@ -18,6 +18,7 @@ import os from 'node:os'
 import { fileURLToPath } from 'node:url'
 import { createServer } from 'vite'
 import type { CSGBinParams, CSGMeshResult } from '../src/renderer/src/lib/bin-csg-builder'
+import type { PocketEdge } from '../src/shared/types/project'
 
 type ToVertices = (shape: object) => Float32Array
 
@@ -67,21 +68,32 @@ const shape = {
   strokeWidth: 1,
   groupId: 'bin'
 }
-const shapes: Record<string, { shape: object; clearance: number }> = {
+const shapes: Record<string, { shape: object; clearance: number; edge?: PocketEdge }> = {
   rectangle: { shape: { ...shape, type: 'rect', width: 3, height: 2.5 }, clearance: 0.25 },
   circle: { shape: { ...shape, type: 'circle', radiusX: 1.5, radiusY: 1.5 }, clearance: 0.25 },
+  chamfer: {
+    shape: { ...shape, type: 'circle', radiusX: 1, radiusY: 1 },
+    clearance: 0.25,
+    edge: { style: 'chamfer', size: 0.5 }
+  },
+  fillet: {
+    shape: { ...shape, type: 'circle', radiusX: 1, radiusY: 1 },
+    clearance: 0.25,
+    edge: { style: 'fillet', size: 0.5 }
+  },
   // Copies that run into each other: 4.5 mm wide, 4 mm apart.
   overlapping: { shape: { ...shape, type: 'circle', radiusX: 2, radiusY: 2 }, clearance: 0.25 }
 }
 
 function paramsFor(kind: string, count: number, shapeToPocketVertices: ToVertices): CSGBinParams {
-  const { shape, clearance } = shapes[kind]
+  const { shape, clearance, edge } = shapes[kind]
   const columns = Math.ceil(Math.sqrt(count))
   const pockets = Array.from({ length: count }, (_, i) => ({
     name: 'Pocket copy',
     vertices: shapeToPocketVertices(shape),
     depth: 10,
     clearance,
+    ...(edge && { edge }),
     posX: ((i % columns) - (columns - 1) / 2) * SPACING,
     posY: (Math.floor(i / columns) - (columns - 1) / 2) * SPACING,
     zTop: 42

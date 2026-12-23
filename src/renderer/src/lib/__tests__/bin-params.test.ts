@@ -93,6 +93,11 @@ describe('buildBinParams', () => {
     const own = shape({ metadata: { pocket: { depth: 6, clearance: 0.5 } } })
     const [set] = buildBinParams(bin, [own], config).pockets
     expect(set.depth).toBe(6)
+    expect(set).not.toHaveProperty('edge')
+
+    const edge = { style: 'fillet', size: 1.5 }
+    const edged = shape({ metadata: { pocket: { clearance: 0.25, edge } } })
+    expect(buildBinParams(bin, [edged], config).pockets[0].edge).toEqual(edge)
     expect(set.clearance).toBe(0.5)
   })
 

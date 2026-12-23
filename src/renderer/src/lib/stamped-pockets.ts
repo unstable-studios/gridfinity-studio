@@ -12,13 +12,15 @@
  *     │         │      │  ╰───╯  │   walls and floor, come from the stamp
  *     └─────────┘      └─────────┘
  */
+import type { PocketEdge } from '../../../shared/types/project'
 import type { CSGBinParams, PocketSpec } from '../../../shared/types/worker'
 import {
   BASE_HEIGHT,
   BASE_PROFILE_HEIGHT,
   LIP_INSET,
   MAGNET_HOLE_OFFSET,
-  OUTER_CORNER_RADIUS
+  OUTER_CORNER_RADIUS,
+  WALL_THICKNESS
 } from '../../../shared/gridfinity-dimensions'
 
 /** Fewer copies than this are cut one by one: there is little time to save. */
@@ -79,7 +81,7 @@ function cutBox(pocket: PocketSpec): Box | null {
     box.minY = Math.min(box.minY, vertices[i + 1])
     box.maxY = Math.max(box.maxY, vertices[i + 1])
   }
-  const grow = Math.max(0, pocket.clearance) + CELL_MARGIN
+  const grow = Math.max(0, pocket.clearance) + (pocket.edge?.size ?? 0) + CELL_MARGIN
   const grown = {
     minX: box.minX - grow,
     minY: box.minY - grow,
@@ -90,11 +92,15 @@ function cutBox(pocket: PocketSpec): Box | null {
   return numbers.every(Number.isFinite) && pocket.depth > 0 ? grown : null
 }
 
-/** What can differ between two pockets that are cut the same. */
-const NOT_CUT: ReadonlySet<string> = new Set<keyof PocketSpec>(['name', 'posX', 'posY'])
+/** What can differ between two pockets that are cut the same. The edge is compared on its own. */
+const NOT_CUT: ReadonlySet<string> = new Set<keyof PocketSpec>(['name', 'posX', 'posY', 'edge'])
+
+const sameEdge = (a: PocketEdge | undefined, b: PocketEdge | undefined): boolean =>
+  a?.style === b?.style && a?.size === b?.size
 
 /** Whether two pockets are the same but for where they are and what they are called. */
 function sameCut(a: PocketSpec, b: PocketSpec): boolean {
+  if (!sameEdge(a.edge, b.edge)) return false
   const from = Object.entries(a).filter(([key]) => !NOT_CUT.has(key))
   const to = new Map(Object.entries(b).filter(([key]) => !NOT_CUT.has(key)))
   return from.length === to.size && from.every(([key, value]) => sameValue(value, to.get(key)))
@@ -124,7 +130,9 @@ function opensOnlyTheTop(cell: Box, pocket: PocketSpec, params: CSGBinParams): b
   const halfDepth = (params.depthUnits * params.baseUnit) / 2 - params.tolerance
   const reachX = Math.max(-(pocket.posX + cell.minX), pocket.posX + cell.maxX)
   const reachY = Math.max(-(pocket.posY + cell.minY), pocket.posY + cell.maxY)
-  const inset = (params.hasLip ? LIP_INSET : 0) + CELL_MARGIN
+  // An edge stops at the lip, or at the wall of a bin without one.
+  const stop = pocket.edge ? WALL_THICKNESS : 0
+  const inset = (params.hasLip ? LIP_INSET : stop) + CELL_MARGIN
   if (reachX > halfWidth - inset || reachY > halfDepth - inset) return false
   return reachX <= halfWidth - OUTER_CORNER_RADIUS || reachY <= halfDepth - OUTER_CORNER_RADIUS
 }
@@ -173,6 +181,33 @@ function standingClear(boxes: ReadonlyArray<Box | null>): boolean[] {
   return clear
 }
 
+/**
+ * The pockets sorted by what is cut: each kind once with its copies, and for each pocket its
+ * kind's place in `kinds`, or null when the pocket can't be cut.
+ */
+export function kindsOfPockets(pockets: readonly PocketSpec[]): {
+  kinds: StampPlan[]
+  kindOf: Array<number | null>
+} {
+  const kinds: StampPlan[] = []
+  // Kinds that could be the same, so each pocket is compared with few in a bin of many kinds.
+  const alike = new Map<string, number[]>()
+  const kindOf = pockets.map((pocket, index) => {
+    const cell = cutBox(pocket)
+    if (!cell) return null
+    const key = [pocket.vertices.length, pocket.depth, ...Object.values(cell)].join()
+    const others = alike.get(key) ?? []
+    let kind = others.find((other) => sameCut(kinds[other].pocket, pocket))
+    if (kind === undefined) {
+      kind = kinds.push({ pocket, cell, copies: [] }) - 1
+      alike.set(key, [...others, kind])
+    }
+    kinds[kind].copies.push(index)
+    return kind
+  })
+  return { kinds, kindOf }
+}
+
 /** The pockets to cut with stamps. Every other pocket is cut on its own. */
 export function planStamps(params: CSGBinParams): StampPlan[] {
   const { pockets } = params
@@ -180,25 +215,9 @@ export function planStamps(params: CSGBinParams): StampPlan[] {
   // How far such a pocket reaches can't be told, so neither can what stands clear of it.
   if (pockets.some((pocket) => !Number.isFinite(pocket.clearance))) return []
 
-  const kinds: StampPlan[] = []
-  // Kinds that could be the same, so each pocket is compared with few in a bin of many kinds.
-  const alike = new Map<string, StampPlan[]>()
-  const kindOf = pockets.map((pocket, index) => {
-    const cell = cutBox(pocket)
-    if (!cell) return null
-    const key = [pocket.vertices.length, pocket.depth, ...Object.values(cell)].join()
-    const others = alike.get(key) ?? []
-    let kind = others.find((other) => sameCut(other.pocket, pocket))
-    if (!kind) {
-      kind = { pocket, cell, copies: [] }
-      kinds.push(kind)
-      alike.set(key, [...others, kind])
-    }
-    kind.copies.push(index)
-    return kind
-  })
+  const { kinds, kindOf } = kindsOfPockets(pockets)
   const boxes = pockets.map((pocket, index): Box | null => {
-    const cell = kindOf[index]?.cell
+    const cell = kinds[kindOf[index] ?? -1]?.cell
     return cell
       ? {
           minX: pocket.posX + cell.minX,

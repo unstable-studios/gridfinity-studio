@@ -16,7 +16,14 @@ export interface SavedShape {
   length?: number
   thickness?: number
   groupId: string | null
-  metadata?: { name?: string; pocket?: { depth?: number | null; clearance?: number } }
+  metadata?: {
+    name?: string
+    pocket?: {
+      depth?: number | null
+      clearance?: number
+      edge?: { style: string; size: number }
+    }
+  }
 }
 
 export interface SavedGroup {

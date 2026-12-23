@@ -1,3 +1,4 @@
+import { edgeWarnings } from '../lib/fit-edges'
 import { wallWarnings } from '../lib/wall-clearance'
 import type { WorkerRequest, WorkerResponse } from '../../../shared/types/worker'
 import { buildBinCSG } from '../lib/bin-csg-builder'
@@ -88,6 +89,7 @@ addEventListener('message', (event: MessageEvent<WorkerRequest>): void => {
         }
 
         warnings.push(...wallWarnings(msg.binParams, skipped))
+        warnings.push(...edgeWarnings(msg.binParams, csgResult.edgeLimits))
 
         const colors = new Float32Array(0)
         const response: WorkerResponse = {

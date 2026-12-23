@@ -10,6 +10,13 @@ describe('withPocketDepth', () => {
     })
   })
 
+  it('keeps the edge around the top', () => {
+    const edge = { style: 'chamfer', size: 1 }
+    const metadata = { pocket: { clearance: 0.4, depth: 3, edge } }
+    expect(withPocketDepth(metadata, 5)).toEqual({ pocket: { clearance: 0.4, depth: 5, edge } })
+    expect(withPocketDepth(metadata, null)).toEqual({ pocket: { clearance: 0.4, edge } })
+  })
+
   it('drops the depth for a pocket as deep as its bin allows', () => {
     expect(withPocketDepth({ pocket: { clearance: 0.4, depth: 3 } }, null)).toEqual({
       pocket: { clearance: 0.4 }
