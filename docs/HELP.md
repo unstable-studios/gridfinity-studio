@@ -128,7 +128,7 @@ A baseplate is the grid that bins stand on. Baseplates can be laid out in Design
 
 Choose the **Baseplate** tool, the last one in the top bar. While it is on, bins and pockets are dimmed and can't be selected or moved. Choose **Select**, or press **Esc**, to go back to them. With any other tool, baseplates lie under the bins and can't be selected.
 
-- Drag on the canvas to draw a baseplate, or pick a size under **Add baseplate** in the sidebar. Baseplates snap to the grid.
+- Drag on the canvas to draw a baseplate, or pick a size under **Add baseplate** in the sidebar. Baseplates snap to the grid, and can be up to 100×100.
 - Click a baseplate to select it, on the canvas or in the sidebar. **Shift+click** adds to the selection, and **Shift+drag** selects every baseplate it touches.
 - Drag a baseplate to move it, and drag its handles to resize it. Its properties have its name, width and depth. A bin on it stays where it is.
 - Cut, copy, paste, duplicate, rename and delete work as for bins, from the keyboard, the **Edit** menu and the right-click menu. A copy goes to the right of the other baseplates. Deleting a baseplate leaves its bins.

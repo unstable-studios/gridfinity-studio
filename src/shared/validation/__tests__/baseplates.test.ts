@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { createEmptyProject, type ProjectData } from '../../types/project'
-import type { LayoutBaseplateData } from '../../baseplates'
+import { BASEPLATE_LIMITS, NO_PADDING, type LayoutBaseplateData } from '../../baseplates'
 import { bringUpToDate } from '../migrations'
 import { repairProject, validateProject } from '../project-validator'
 
@@ -87,6 +87,11 @@ describe('baseplates in a project file', () => {
     ['a position that is not a number', { x: '0' }, 'x'],
     ['part of a cell', { widthUnits: 2.5 }, 'widthUnits'],
     ['no cells', { depthUnits: 0 }, 'depthUnits'],
+    ['more cells than anyone could build', { widthUnits: 101 }, 'widthUnits'],
+    ['cells without end', { depthUnits: 1e308 }, 'depthUnits'],
+    ['a place past the limit', { x: -100_001 }, 'x'],
+    ['a place without end', { y: 1e308 }, 'y'],
+    ['padding past the limit', { padding: { ...NO_PADDING, back: 1001 } }, 'padding.back'],
     ['no padding', { padding: undefined }, 'padding'],
     ['padding below 0', { padding: { left: -1, right: 0, front: 0, back: 0 } }, 'padding.left'],
     ['padding on three sides', { padding: { left: 1, right: 0, front: 0 } }, 'padding.back'],
@@ -127,6 +132,29 @@ describe('baseplates in a project file', () => {
   ])('are refused with %s, naming the part', (_what, overrides, part) => {
     const errors = errorsOf(withLayout({ baseplates: [plate(overrides)] }))
     expect(errors.map((e) => e.field)).toContain(`layoutSnapshot.baseplates[0].${part}`)
+  })
+
+  it('may be as large and as far off as the limits, and a message gives the limit passed', () => {
+    const { cells, position, padding } = BASEPLATE_LIMITS
+    const largest = plate({
+      x: -position,
+      y: position,
+      widthUnits: cells,
+      depthUnits: cells,
+      padding: { left: padding, right: padding, front: padding, back: padding }
+    })
+    expect(errorsOf(withLayout({ baseplates: [largest] }))).toEqual([])
+    const over = { ...largest, widthUnits: 1e12, x: 1e308 }
+    expect(errorsOf(withLayout({ baseplates: [over] }))).toEqual([
+      {
+        field: 'layoutSnapshot.baseplates[0].x',
+        message: 'x must be a number from -100000 to 100000'
+      },
+      {
+        field: 'layoutSnapshot.baseplates[0].widthUnits',
+        message: 'widthUnits must be a whole number from 1 to 100'
+      }
+    ])
   })
 
   it('are refused when the list is missing, or holds something else', () => {

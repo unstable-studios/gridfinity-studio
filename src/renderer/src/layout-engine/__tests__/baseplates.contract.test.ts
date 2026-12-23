@@ -241,6 +241,12 @@ describe('baseplates in the engine', () => {
       expect(engine.getSelectedIds()).toEqual(['a'])
     })
 
+    it('stops a move at the limit on its place', () => {
+      drag('a', 1e7, 0)
+      // 2380 cells of 42: one more would be past 100,000.
+      expect(engine.getBaseplate('a')).toEqual(plate('a', { x: 99_960 }))
+    })
+
     it('moves a selection together as one change', () => {
       engine.select(['a', 'b'])
       drag('b', 90, 0)

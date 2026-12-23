@@ -70,7 +70,7 @@ test('baseplates are drawn, moved, resized, copied and deleted in their own mode
   await app.drag(cell(0, 0), cell(2, 1))
   await expect(page.getByText('Baseplates (1)', { exact: true })).toBeVisible()
   await expect(row('Baseplate 1')).toHaveAttribute('aria-pressed', 'true')
-  await expect(row('Baseplate 1')).toContainText('3×2')
+  await expect(row('Baseplate 1')).toHaveAccessibleName('Baseplate 1 3×2')
   await expect(properties.getByText('Baseplate properties')).toBeVisible()
   expect(await topStep()).toBe('Add Baseplate 1')
   saved = await app.save(file)
@@ -98,6 +98,17 @@ test('baseplates are drawn, moved, resized, copied and deleted in their own mode
   expect(await topStep()).toBe('Resize Baseplate 1')
   saved = await app.save(file)
   expect(saved.layoutSnapshot.baseplates).toEqual([{ ...drawn, widthUnits: 4 }])
+
+  // ── No larger than a file may hold, and there is still room for another ────
+  await properties.getByRole('button', { name: /^Width/ }).click()
+  await page.keyboard.type('1000000000000')
+  await page.keyboard.press('Enter')
+  await expect(row('Baseplate 1')).toHaveAccessibleName('Baseplate 1 100×2')
+  await page.locator('aside').getByRole('button', { name: '1×1', exact: true }).first().click()
+  await expect(page.getByText('Baseplates (2)', { exact: true })).toBeVisible()
+  await undo()
+  await undo()
+  await row('Baseplate 1').click()
 
   // ── Copied with the keyboard, and both selected with Shift+drag ────────────
   await page.keyboard.press('ControlOrMeta+c')

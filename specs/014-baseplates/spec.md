@@ -219,6 +219,23 @@ type BaseplateFeature =
   schema version (with a migration that has nothing to convert), because an older app that
   ignored the feature would export a different plate. An older app then refuses the file as
   `too-new`, which is what the format already does.
+- A baseplate has limits, well past what anyone could build. A file past one is refused with the
+  field named, and nothing in the app makes a baseplate past one: typing, drawing, resizing and
+  moving stop at them, and a new or pasted baseplate goes as near as they allow, even onto
+  another. They are `BASEPLATE_LIMITS` in `src/shared/baseplates.ts`. Raising one needs a new
+  format version, and lowering one would refuse files people have saved.
+
+  | Limit           | Value                 | Why                                                         |
+  | --------------- | --------------------- | ----------------------------------------------------------- |
+  | Cells on a side | 100                   | 4.2 m at 42 mm: longer than a workbench, in one baseplate   |
+  | `x` and `y`     | 100,000 mm either way | 100 m: more than 20 of the largest baseplates in a row      |
+  | Padding a side  | 1,000 mm              | Padding fills what is left of a drawer, mostly under a cell |
+
+- **Steps 4 and 5 raise the format version**, each with a migration that has nothing to convert:
+  step 4 for the grid's origin and the drawer, step 5 for cuts. The app before step 4 draws the
+  grid from 0, 0 whatever the origin is, and the app before step 5 would export a split baseplate
+  whole. With the version raised, those apps refuse the file and say to update. Until then the app
+  writes no origin but 0, 0, no drawer and no cuts, so only a file changed by hand has them.
 - The whole new format (baseplates with padding, features and cuts, the drawer and the
   preference) is defined, validated and saved from the first PR, even before the controls that
   set each part exist, so no release in between drops a part it does not know yet.
@@ -316,8 +333,8 @@ One PR per step, each usable on its own and passing `pnpm verify`:
    and in Preview. Step 2 removes that notice.
 2. Geometry: plain plate, magnet holes, screw holes; preview and export.
 3. "Move contents with baseplate".
-4. Drawer bounds, alignment, Fill drawer, Pad to drawer.
-5. Split for print bed and the joint (with #585's cut logic).
+4. Drawer bounds, alignment, Fill drawer, Pad to drawer. Raises the format version (see Data model).
+5. Split for print bed and the joint (with #585's cut logic). Raises the format version.
 6. Move the builder to replicad when #224 lands.
 
 ## Decisions

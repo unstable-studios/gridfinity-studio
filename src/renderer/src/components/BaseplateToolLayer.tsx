@@ -8,9 +8,9 @@
 import { useEffect, useState } from 'react'
 import { useAppMode } from '@/hooks/useAppMode'
 import { useEngineState, useLayoutEngineContext } from '@/layout-engine'
-import { addBaseplate } from '@/lib/baseplates'
+import { addBaseplate, baseplateFromDrag } from '@/lib/baseplates'
 import { reachesCanvas } from '@/lib/canvas-keys'
-import { binFromDrag, type DrawnBin } from '@/lib/draw-bin'
+import type { DrawnBin } from '@/lib/draw-bin'
 import type { Point } from '@/lib/draw-box'
 
 const PREVIEW = { fill: 'rgba(20, 184, 166, 0.12)', stroke: '#14b8a6' }
@@ -25,7 +25,7 @@ export default function BaseplateToolLayer(): React.JSX.Element | null {
     const gestures = gestureRef.current
     if (!engine || !gestures) return
     const cells = (start: Point, current: Point): DrawnBin =>
-      binFromDrag(start, current, engine.getGridConfig().size)
+      baseplateFromDrag(start, current, engine.getGridConfig().size)
     gestures.setDrawHandler({
       move: (start, current) => setDrawn(cells(start, current)),
       end: (start, current) => {

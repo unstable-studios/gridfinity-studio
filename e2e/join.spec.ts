@@ -31,7 +31,7 @@ test('join bins that differ, choosing what to keep', async () => {
   const file = join(app.dir, 'join.gfstudio')
   // A bin's row is its name, then its size.
   const row = (name: string): ReturnType<typeof page.getByRole> =>
-    page.locator('aside').getByRole('button', { name: new RegExp(`^${name}\\d+×\\d+`) })
+    page.locator('aside').getByRole('button', { name: new RegExp(`^${name} \\d+×\\d+`) })
   let project: SavedProject
   const bins = async (): Promise<SavedBin[]> => {
     project = await app.save(file)
@@ -207,7 +207,7 @@ test('hollow bins join into a hollow bin, and a loose shape between them stays l
   const { page } = app
   const file = join(app.dir, 'join-hollow.gfstudio')
   const row = (name: string): ReturnType<typeof page.getByRole> =>
-    page.locator('aside').getByRole('button', { name: new RegExp(`^${name}\\d+×\\d+`) })
+    page.locator('aside').getByRole('button', { name: new RegExp(`^${name} \\d+×\\d+`) })
   let project: SavedProject
   const bins = async (): Promise<SavedBin[]> => {
     project = await app.save(file)

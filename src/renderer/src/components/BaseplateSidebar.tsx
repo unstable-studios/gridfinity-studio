@@ -102,7 +102,8 @@ export default function BaseplateSidebar(): React.JSX.Element {
                         <span className="sr-only">, {BASEPLATE_OVERLAP_TEXT}</span>
                       </span>
                     )}
-                    <span className="ml-2 opacity-60">
+                    {/* The space keeps the name and the size apart for screen readers. */}{' '}
+                    <span className="ml-1 opacity-60">
                       {plate.widthUnits}×{plate.depthUnits}
                     </span>
                   </button>

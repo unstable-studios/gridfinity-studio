@@ -224,8 +224,8 @@ function LayoutSidebar(): React.JSX.Element {
                         <span aria-hidden="true">⚠</span>
                         <span className="sr-only">, {sentence(TOO_BIG_TEXT)}</span>
                       </span>
-                    )}
-                    <span className="ml-2 opacity-60">
+                    )}{' '}
+                    <span className="ml-1 opacity-60">
                       {meta.widthUnits}×{meta.depthUnits} ({meta.heightUnits}u
                       {meta.hollow === true && ', hollow'})
                     </span>
@@ -271,8 +271,8 @@ function LayoutSidebar(): React.JSX.Element {
                   >
                     <span className="font-medium">
                       {storedName(shape.metadata) ?? shapeTypeLabel(shape.type)}
-                    </span>
-                    <span className="ml-2 opacity-60">{shapeTypeLabel(shape.type)}</span>
+                    </span>{' '}
+                    <span className="ml-1 opacity-60">{shapeTypeLabel(shape.type)}</span>
                     {wallIssues.has(shape.id) && (
                       <span
                         className={`float-right pl-2 ${isSelected ? 'text-white' : 'text-amber-700 dark:text-amber-400'}`}
@@ -304,8 +304,8 @@ function LayoutSidebar(): React.JSX.Element {
                           onClick={(e) => handleRowClick(pattern.id, e)}
                           onContextMenu={() => selectForMenu(pattern.id)}
                         >
-                          <span className="font-medium">{patternLabel(pattern)}</span>
-                          <span className="ml-2 opacity-60">{patternCounts(pattern)}</span>
+                          <span className="font-medium">{patternLabel(pattern)}</span>{' '}
+                          <span className="ml-1 opacity-60">{patternCounts(pattern)}</span>
                           {issueText && (
                             <span
                               className={`float-right pl-2 ${patternSelected ? 'text-white' : 'text-amber-700 dark:text-amber-400'}`}

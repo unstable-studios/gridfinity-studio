@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import type { LayoutBaseplate } from '@/layout-engine/types'
+import { createEmptyProject } from '../../../../shared/types/project'
+import { validateProject } from '../../../../shared/validation/project-validator'
+import { BASEPLATE_LIMITS, NO_PADDING, resizedBaseplate } from '../../../../shared/baseplates'
 import {
+  baseplateFromDrag,
   nextBaseplateName,
   placeForNewBaseplate,
   planBaseplatePaste,
@@ -95,5 +99,74 @@ describe('planBaseplatePasteAt', () => {
     const there = [plate('2')]
     const at = { x: 60, y: 40 }
     expect(planBaseplatePasteAt([plate('1')], there, UNIT, at, true, newId)).toBeNull()
+  })
+})
+
+describe('baseplateFromDrag', () => {
+  it('covers the cells dragged over, up to the most there can be', () => {
+    expect(baseplateFromDrag({ x: 50, y: 70 }, { x: 10, y: 90 }, UNIT)).toEqual({
+      x: 0,
+      y: 120,
+      width: 80,
+      height: 80,
+      widthUnits: 2,
+      depthUnits: 2
+    })
+    // Left and down from the cell at 0, 0, which stays in it.
+    const { cells } = BASEPLATE_LIMITS
+    expect(baseplateFromDrag({ x: 5, y: 5 }, { x: -9e4, y: 9e4 }, UNIT)).toMatchObject({
+      x: -(cells - 1) * UNIT,
+      y: cells * UNIT,
+      widthUnits: cells,
+      depthUnits: cells
+    })
+  })
+})
+
+describe('nothing makes a baseplate that a file may not hold', () => {
+  // Always the same numbers, so a failure comes back.
+  let seed = 1
+  const random = (): number => {
+    seed = (seed * 48271) % 2147483647
+    return seed / 2147483647
+  }
+  const pick = <T>(from: readonly T[]): T => from[Math.floor(random() * from.length)]
+  const { position } = BASEPLATE_LIMITS
+  const place = (): number =>
+    pick([0, position, -position, 1e308, -1e308]) + (random() - 0.5) * pick([10, 9000, 1e6])
+
+  it.each([0.7, 10, 41.3, 42, 90_000, 250_000, 1e9])('with a base unit of %d', (unit) => {
+    const project = createEmptyProject()
+    let plates: LayoutBaseplate[] = []
+    for (let step = 0; step < 400; step++) {
+      const plate = plates.length > 0 ? pick(plates) : undefined
+      const act = pick(['draw', 'add', 'resize', 'paste', 'paste here'] as const)
+      const [x, y] = [place(), place()]
+      const size = pick([1, 6, 100, 1e12])
+      if (!plate || act === 'draw' || act === 'add') {
+        const drawn = baseplateFromDrag({ x, y }, { x: place(), y: place() }, unit)
+        const at =
+          act === 'draw'
+            ? drawn
+            : { ...placeForNewBaseplate(plates, 6, 5, unit), widthUnits: 6, depthUnits: 5 }
+        const { widthUnits, depthUnits } = at
+        const added = { x: at.x, y: at.y, widthUnits, depthUnits }
+        plates.push({ id: newId(), ...added, padding: NO_PADDING, features: [] })
+      } else if (act === 'resize') {
+        const to = pick([
+          { x: plate.x, y: plate.y },
+          { x: plate.x - 5 * unit, y: plate.y + 5 * unit }
+        ])
+        const next = resizedBaseplate(plate, { ...to, widthUnits: size, depthUnits: size }, unit)
+        plates = plates.map((each) => (each === plate ? next : each))
+      } else if (act === 'paste') {
+        plates.push(...planBaseplatePaste([plate], plates, unit, true, newId))
+      } else {
+        plates.push(...(planBaseplatePasteAt([plate], plates, unit, { x, y }, true, newId) ?? []))
+      }
+      const layoutSnapshot = { ...project.layoutSnapshot, baseplates: plates }
+      expect(validateProject({ ...project, layoutSnapshot }).errors, act).toEqual([])
+      if (plates.length > 30) plates = []
+    }
   })
 })

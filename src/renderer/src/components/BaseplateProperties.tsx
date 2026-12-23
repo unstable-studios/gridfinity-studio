@@ -8,7 +8,7 @@ import type { LayoutBaseplate } from '@/layout-engine/types'
 import { BASEPLATE_OVERLAP_TEXT, baseplateName, resizeBaseplate } from '@/lib/baseplates'
 import { removeItems } from '@/lib/remove-items'
 import { editedValue, shared } from '@/lib/selection-fields'
-import { overlappingBaseplates } from '../../../shared/baseplates'
+import { BASEPLATE_LIMITS, overlappingBaseplates } from '../../../shared/baseplates'
 import NameField from './NameField'
 import { SidebarSection } from './Sidebar'
 
@@ -38,7 +38,7 @@ export default function BaseplateProperties({
     engine.batch(() => {
       for (const plate of baseplates) {
         const own = units.get(plate.id) ?? plate[key]
-        const next = Math.max(1, Math.round(editedValue(how, value, own, first)))
+        const next = Math.round(editedValue(how, value, own, first))
         resizeBaseplate(engine, plate.id, { [key]: next })
       }
     })
@@ -55,6 +55,7 @@ export default function BaseplateProperties({
         suffix="u"
         step={1}
         min={1}
+        max={BASEPLATE_LIMITS.cells}
         precision={0}
         onChange={(value, how) => editUnits(key, value, how)}
         onCommit={() => {

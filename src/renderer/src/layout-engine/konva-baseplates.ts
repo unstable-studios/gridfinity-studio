@@ -3,6 +3,7 @@ import {
   outerRect,
   overlappingBaseplates,
   resizedBaseplate,
+  shiftWithinLimits,
   type LayoutBaseplateData
 } from '../../../shared/baseplates'
 import { computeEdgeAnchor } from './input-math'
@@ -21,9 +22,6 @@ const FILL = 'rgba(20, 184, 166, 0.06)'
 const STROKE = '#14b8a6'
 const OVERLAP_STROKE = '#f59e0b'
 const PREVIEW_DASH = [6, 3]
-
-/** The most cell lines drawn on one plate. More than this only a file edited by hand has. */
-const MAX_CELL_LINES = 1000
 
 const NODE_NAME = 'baseplate'
 const CELLS_NAME = '__cells'
@@ -244,27 +242,25 @@ export class KonvaBaseplates {
         })
       )
     }
-    if (plate.widthUnits + plate.depthUnits <= MAX_CELL_LINES) {
-      const line = (points: number[]): void => {
-        parts.push(
-          new Konva.Line({
-            points,
-            stroke,
-            strokeWidth: 0.75,
-            strokeScaleEnabled: false,
-            opacity: 0.6,
-            listening: false
-          })
-        )
-      }
-      for (let column = 1; column < plate.widthUnits; column++) {
-        const x = -width / 2 + column * size
-        line([x, -height / 2, x, height / 2])
-      }
-      for (let row = 1; row < plate.depthUnits; row++) {
-        const y = -height / 2 + row * size
-        line([-width / 2, y, width / 2, y])
-      }
+    const line = (points: number[]): void => {
+      parts.push(
+        new Konva.Line({
+          points,
+          stroke,
+          strokeWidth: 0.75,
+          strokeScaleEnabled: false,
+          opacity: 0.6,
+          listening: false
+        })
+      )
+    }
+    for (let column = 1; column < plate.widthUnits; column++) {
+      const x = -width / 2 + column * size
+      line([x, -height / 2, x, height / 2])
+    }
+    for (let row = 1; row < plate.depthUnits; row++) {
+      const y = -height / 2 + row * size
+      line([-width / 2, y, width / 2, y])
     }
     return parts
   }
@@ -299,8 +295,9 @@ export class KonvaBaseplates {
         // off it as it was.
         const { size } = this.deps.getGridConfig()
         const start = drag.starts.get(id)!
-        drag.dx = Math.round((node.x() - start.x) / size) * size
-        drag.dy = Math.round((node.y() - start.y) / size) * size
+        const moving = this.plates.filter((plate) => drag.starts.has(plate.id))
+        const shift = shiftWithinLimits(moving, node.x() - start.x, node.y() - start.y, size)
+        Object.assign(drag, shift)
       }
       this.placeDragged(drag)
     })

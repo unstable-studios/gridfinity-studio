@@ -76,6 +76,20 @@ export const DEFAULT_BASEPLATE_SETTINGS: BaseplateSettings = { moveContents: tru
 
 export const NO_PADDING: BaseplatePadding = { left: 0, right: 0, front: 0, back: 0 }
 
+/**
+ * The most a baseplate can be, well past what anyone could build: 100 cells are 4.2 m at 42 mm.
+ * A file with one past them is refused, so nothing in the app may make one. Lowering a limit
+ * would refuse files people have saved.
+ */
+export const BASEPLATE_LIMITS = {
+  /** Cells along each side. */
+  cells: 100,
+  /** How far `x` and `y` can be from 0, in mm. */
+  position: 100_000,
+  /** Padding on each side, in mm. */
+  padding: 1_000
+} as const
+
 // ─── On the canvas ──────────────────────────────────────────────────
 
 /** Y grows downward, so `minY` is the back edge. */
@@ -121,9 +135,68 @@ export function overlappingBaseplates(
   return found
 }
 
+/** `value`, or the end of `min` to `max` it is past. */
+const clamp = (value: number, min: number, max: number): number =>
+  Math.min(max, Math.max(min, value))
+
 /**
- * `plate` at another size and place. A cut stays where it is on the canvas, and goes when it is
- * no longer inside the plate.
+ * How far to move `plates` to be as near to `dx`, `dy` as whole cells and the limits on
+ * position allow. They keep their arrangement.
+ */
+export function shiftWithinLimits(
+  plates: readonly Pick<LayoutBaseplateData, 'x' | 'y'>[],
+  dx: number,
+  dy: number,
+  unit: number
+): { dx: number; dy: number } {
+  const limit = BASEPLATE_LIMITS.position
+  const along = (from: number[], by: number): number => {
+    const cells = clamp(
+      Math.round(by / unit),
+      Math.ceil((-limit - Math.min(...from)) / unit),
+      Math.floor((limit - Math.max(...from)) / unit)
+    )
+    const fits = (count: number): boolean =>
+      from.every((at) => Math.abs(at + count * unit) <= limit)
+    // Rounding can put the last cell just past the limit, and the one before it is not.
+    return ([cells, cells - Math.sign(cells)].find(fits) ?? 0) * unit
+  }
+  return {
+    dx: along(
+      plates.map((plate) => plate.x),
+      dx
+    ),
+    dy: along(
+      plates.map((plate) => plate.y),
+      dy
+    )
+  }
+}
+
+/**
+ * One direction of a resize: the cells there are after it, within the limits, and the corner's
+ * place. `corner` is `edge + units × unit` while the edge across from it stays put.
+ */
+function resizedAlong(
+  units: number,
+  to: number,
+  corner: number,
+  edge: number | null,
+  unit: number
+): { units: number; corner: number } {
+  const limit = BASEPLATE_LIMITS.position
+  const wanted = clamp(to, 1, BASEPLATE_LIMITS.cells)
+  if (edge === null) return { units: wanted, corner }
+  const next = clamp(wanted, Math.ceil((-limit - edge) / unit), Math.floor((limit - edge) / unit))
+  const moved = edge + next * unit
+  return next === units || Math.abs(moved) > limit
+    ? { units, corner }
+    : { units: next, corner: moved }
+}
+
+/**
+ * `plate` at another size and place, as near as the limits allow. A cut stays where it is on the
+ * canvas, and goes when it is no longer inside the plate.
  */
 export function resizedBaseplate(
   plate: LayoutBaseplateData,
@@ -131,12 +204,36 @@ export function resizedBaseplate(
   unit: number
 ): LayoutBaseplateData {
   const { cuts, ...rest } = plate
-  const next = { ...rest, ...to }
+  // The corner moves when the left or front edge is what moves: then the other one stays.
+  const right = plate.x + plate.widthUnits * unit
+  const back = plate.y - plate.depthUnits * unit
+  const across = resizedAlong(
+    plate.widthUnits,
+    to.widthUnits,
+    -plate.x,
+    to.x === plate.x ? null : -right,
+    unit
+  )
+  const deep = resizedAlong(
+    plate.depthUnits,
+    to.depthUnits,
+    plate.y,
+    to.y === plate.y ? null : back,
+    unit
+  )
+  const next = {
+    ...rest,
+    // Not -0, which is not the same as 0 once saved and opened again.
+    x: 0 - across.corner,
+    y: deep.corner,
+    widthUnits: across.units,
+    depthUnits: deep.units
+  }
   if (!cuts) return next
-  const moved = (at: number[], cells: number, units: number): number[] =>
-    at.map((cut) => cut + cells).filter((cut) => cut > 0 && cut < units)
-  const x = moved(cuts.x, Math.round((plate.x - to.x) / unit), to.widthUnits)
-  const y = moved(cuts.y, Math.round((to.y - plate.y) / unit), to.depthUnits)
+  const moved = (at: number[], cells: number, count: number): number[] =>
+    at.map((cut) => cut + cells).filter((cut) => cut > 0 && cut < count)
+  const x = moved(cuts.x, Math.round((plate.x - next.x) / unit), next.widthUnits)
+  const y = moved(cuts.y, Math.round((next.y - plate.y) / unit), next.depthUnits)
   return x.length + y.length > 0 ? { ...next, cuts: { x, y } } : next
 }
 
@@ -175,13 +272,17 @@ export function validateBaseplate(
   if (plate.name !== undefined && typeof plate.name !== 'string') {
     add(`${field}.name`, 'name must be text', plate.name)
   }
+  const { cells, position, padding: most } = BASEPLATE_LIMITS
   for (const name of ['x', 'y']) {
-    if (!isNumber(plate[name])) add(`${field}.${name}`, `${name} must be a number`, plate[name])
+    const at = plate[name]
+    if (!isNumber(at) || Math.abs(at) > position) {
+      add(`${field}.${name}`, `${name} must be a number from -${position} to ${position}`, at)
+    }
   }
   for (const name of ['widthUnits', 'depthUnits']) {
     const units = plate[name]
-    if (!isWhole(units) || units < 1) {
-      add(`${field}.${name}`, `${name} must be a whole number of at least 1`, units)
+    if (!isWhole(units) || units < 1 || units > cells) {
+      add(`${field}.${name}`, `${name} must be a whole number from 1 to ${cells}`, units)
     }
   }
 
@@ -190,8 +291,8 @@ export function validateBaseplate(
   else {
     for (const side of Object.keys(NO_PADDING)) {
       const width = padding[side]
-      if (!isNumber(width) || width < 0) {
-        add(`${field}.padding.${side}`, `${side} must be a number of at least 0`, width)
+      if (!isNumber(width) || width < 0 || width > most) {
+        add(`${field}.padding.${side}`, `${side} must be a number from 0 to ${most}`, width)
       }
     }
   }

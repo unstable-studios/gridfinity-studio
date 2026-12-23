@@ -4,13 +4,17 @@
 import type { LayoutEngine } from '@/layout-engine/interface'
 import type { LayoutBaseplate } from '@/layout-engine/types'
 import {
+  BASEPLATE_LIMITS,
   NO_PADDING,
   outerRect,
   overlappingBaseplates,
-  resizedBaseplate
+  resizedBaseplate,
+  shiftWithinLimits
 } from '../../../shared/baseplates'
 import type { BaseplateRect } from '../../../shared/baseplates'
 import { copyName } from './clipboard'
+import type { DrawnBin } from './draw-bin'
+import type { Point } from './draw-box'
 import { placeForNewBin, type NewBin } from './new-bin'
 
 /** What the lists, menus and history call a baseplate with no name. */
@@ -31,7 +35,41 @@ export function nextBaseplateName(plates: readonly LayoutBaseplate[]): string {
   return `${BASEPLATE_LABEL} ${Math.max(0, ...numbers) + 1}`
 }
 
-/** Where a baseplate added by its size goes, as for a bin: the first place with room around. */
+/**
+ * The baseplate a drag draws, as a bin is drawn: every cell from the one under `start` to the
+ * one under `current`, up to the limits on its size and place.
+ */
+export function baseplateFromDrag(start: Point, current: Point, unit: number): DrawnBin {
+  // The grid lines a corner can be on are this many from 0, either way.
+  let last = Math.floor(BASEPLATE_LIMITS.position / unit)
+  if (last * unit > BASEPLATE_LIMITS.position) last--
+  /** The first and last cell along one axis, where the corner can be from line `min` to `max`. */
+  const cells = (from: number, to: number, min: number, max: number): [number, number] => {
+    const cell = (at: number): number => Math.min(max, Math.max(min, Math.floor(at / unit)))
+    const first = cell(from)
+    const reach = BASEPLATE_LIMITS.cells - 1
+    const end = Math.min(first + reach, Math.max(first - reach, cell(to)))
+    return [Math.min(first, end), Math.max(first, end)]
+  }
+  const [left, right] = cells(start.x, current.x, -last, last)
+  // The corner is at the front, the far side of the last row.
+  const [back, front] = cells(start.y, current.y, -last - 1, last - 1)
+  const widthUnits = right - left + 1
+  const depthUnits = front - back + 1
+  return {
+    x: left * unit,
+    y: (front + 1) * unit,
+    width: widthUnits * unit,
+    height: depthUnits * unit,
+    widthUnits,
+    depthUnits
+  }
+}
+
+/**
+ * Where a baseplate added by its size goes, as for a bin: the first place with room around. When
+ * that is past the limits it goes as near as they allow, and can lie on another.
+ */
 export function placeForNewBaseplate(
   plates: readonly LayoutBaseplate[],
   widthUnits: number,
@@ -42,7 +80,9 @@ export function placeForNewBaseplate(
     const { minX, maxX, minY, maxY } = outerRect(plate, unit)
     return { x: minX, y: maxY, width: maxX - minX, height: maxY - minY }
   })
-  return placeForNewBin(taken, widthUnits, depthUnits, unit)
+  const place = placeForNewBin(taken, widthUnits, depthUnits, unit)
+  const { dx, dy } = shiftWithinLimits([place], 0, 0, unit)
+  return { x: place.x + dx, y: place.y + dy }
 }
 
 /** Add a plain baseplate and select it. One undo step. */
@@ -114,7 +154,8 @@ function placed(
 /**
  * The baseplates a paste adds. They keep their arrangement and go back where they were copied
  * from when that space is free, as after a cut, and otherwise to the right of every baseplate,
- * at least a cell clear. They move by whole cells, so they stay on the grid they were on.
+ * at least a cell clear, as far as the limits allow. They move by whole cells, so they stay on
+ * the grid they were on.
  *
  * `isCopy` is false for the first paste after a cut, which puts back the things themselves.
  */
@@ -128,7 +169,8 @@ export function planBaseplatePaste(
   const there = placed(copied, 0, 0, isCopy, newId)
   if (isFree(there, existing, unit)) return there
   const room = boxAround(existing, unit).maxX + unit - boxAround(copied, unit).minX
-  return placed(copied, Math.ceil(room / unit - 1e-6) * unit, 0, isCopy, newId)
+  const { dx } = shiftWithinLimits(copied, Math.ceil(room / unit - 1e-6) * unit, 0, unit)
+  return placed(copied, dx, 0, isCopy, newId)
 }
 
 /**
@@ -144,13 +186,12 @@ export function planBaseplatePasteAt(
   newId: () => string
 ): LayoutBaseplate[] | null {
   const box = boxAround(copied, unit)
-  const cells = (distance: number): number => Math.round(distance / unit) * unit
-  const plates = placed(
+  const { dx, dy } = shiftWithinLimits(
     copied,
-    cells(point.x - (box.minX + box.maxX) / 2),
-    cells(point.y - (box.minY + box.maxY) / 2),
-    isCopy,
-    newId
+    point.x - (box.minX + box.maxX) / 2,
+    point.y - (box.minY + box.maxY) / 2,
+    unit
   )
+  const plates = placed(copied, dx, dy, isCopy, newId)
   return isFree(plates, existing, unit) ? plates : null
 }

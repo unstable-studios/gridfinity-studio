@@ -191,9 +191,9 @@ A baseplate is the grid bins stand on: a plate of whole cells, `gridfinity.baseU
 | -------------------------- | -------- | ------------------------------------------------------------------------------------------------------------------------------ |
 | `id`                       | string   | Unique across bins, shapes, patterns and baseplates.                                                                           |
 | `name`                     | string   | Optional. Shown in the sidebar.                                                                                                |
-| `x`, `y`                   | number   | The lower-left corner of the cells, as for a bin. The padding is outside it.                                                   |
-| `widthUnits`, `depthUnits` | number   | Size in cells. Whole numbers, 1 or more.                                                                                       |
-| `padding`                  | object   | `{ left, right, front, back }`: solid frame outside the cells, in mm, 0 or more.                                               |
+| `x`, `y`                   | number   | The lower-left corner of the cells, as for a bin. The padding is outside it. From -100,000 to 100,000.                         |
+| `widthUnits`, `depthUnits` | number   | Size in cells. Whole numbers from 1 to 100.                                                                                    |
+| `padding`                  | object   | `{ left, right, front, back }`: solid frame outside the cells, in mm, each from 0 to 1,000.                                    |
 | `features`                 | object[] | What is cut into the plate, at most one of each type, below.                                                                   |
 | `cuts`                     | object   | Optional. `{ x, y }`: where the plate is split, as lists of whole cells from its left and front edges, in order and inside it. |
 
@@ -205,7 +205,7 @@ A baseplate is the grid bins stand on: a plate of whole cells, `gridfinity.baseU
 
 `drawer` is the drawer the baseplates go in, absent when none is set: `{ x, y, width, depth, clearance }` in mm, with `x`, `y` its lower-left corner and `clearance` what is left free on every side.
 
-The app adds baseplates and changes their name, place and size. It has no controls yet for `padding`, `features`, `cuts` and `drawer`: it writes a new baseplate with no padding and no features, and keeps what a file has. It doesn't preview or export baseplates yet.
+The app adds baseplates and changes their name, place and size. It has no controls yet for `padding`, `features`, `cuts` and `drawer`: it writes a new baseplate with no padding and no features, and keeps what a file has. It doesn't preview or export baseplates yet. The versions that start to use `cuts`, `drawer` and `gridConfig.origin` raise the schema version, so an app that would ignore them refuses the file.
 
 ## Example
 
