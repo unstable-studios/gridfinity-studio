@@ -4,7 +4,7 @@
  */
 import type { LayoutEngine, LayoutShape } from '@/layout-engine'
 import type { NumericChange } from '@/components/ui/numeric-input'
-import { shapeSize, sizeFields, sizePatch } from './shape-size'
+import { shapeSize, sizeFields, sizePatch, sizesFromStart } from './shape-size'
 import type { SizeEdit } from './shape-size'
 import { editedValue } from './selection-fields'
 
@@ -28,10 +28,12 @@ export function sizeValue(shape: LayoutShape, key: SizeKey): number {
     return key === 'height' ? shape.height : shape.width
   }
   if (shape.type === 'circle') return (key === 'height' ? shape.radiusY : shape.radiusX) * 2
-  return 0
+  const size = shapeSize(shape)
+  return size?.kind === 'outline' ? (key === 'height' ? size.height : size.width) : 0
 }
 
 interface Start {
+  shape: LayoutShape
   before: string
   cornerRadius?: number
   value: number
@@ -74,6 +76,7 @@ export function sizeAdjuster(
           const shape = engine.getShape(id)
           if (!shape) continue
           starts.set(id, {
+            shape,
             before: JSON.stringify(sizeFields(shape)),
             cornerRadius: shape.type === 'rect' ? shape.cornerRadius : undefined,
             value: sizeValue(shape, key)
@@ -89,7 +92,8 @@ export function sizeAdjuster(
         // in as a side shrinks comes back as it grows.
         const startRadius = key === 'cornerRadius' ? undefined : start.cornerRadius
         const edit = { [key]: editedValue(how, value, start.value, first) } as SizeEdit
-        const patch = sizePatch(current, edit, startRadius)
+        const from = sizesFromStart(start.shape) ? start.shape : current
+        const patch = sizePatch(from, edit, startRadius)
         if (patch) engine.updateShape(id, patch, { transient: true })
       }
     },
