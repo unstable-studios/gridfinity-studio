@@ -16,6 +16,8 @@ test.afterEach(async ({}, testInfo) => {
 interface GlCounts {
   /** Draw calls made so far. */
   draws: number
+  /** How many of those drew lines, as only the wireframe does. */
+  lines: number
   /** Buffers made and not deleted: each geometry on the GPU holds a few. */
   buffers: number
 }
@@ -23,12 +25,13 @@ interface GlCounts {
 /** Count the page's WebGL draw calls and buffers from now on. The 2D canvas uses no WebGL. */
 async function countGl(page: Page): Promise<void> {
   await page.evaluate(() => {
-    const counts: GlCounts = { draws: 0, buffers: 0 }
+    const counts: GlCounts = { draws: 0, lines: 0, buffers: 0 }
     ;(window as unknown as { glCounts: GlCounts }).glCounts = counts
     const gl = WebGL2RenderingContext.prototype
     const { drawElements, drawArrays, createBuffer, deleteBuffer } = gl
     gl.drawElements = function (...args) {
       counts.draws++
+      if (args[0] === gl.LINES) counts.lines++
       drawElements.apply(this, args)
     }
     gl.drawArrays = function (...args) {
@@ -88,6 +91,43 @@ test('the 3D view draws only while Preview shows, and frees the meshes it replac
     expect(await drawsOver(page, 30), 'draws in Design after a change').toBe(0)
   }
   // One bin on every visit, so as many buffers on each.
+  expect(held[0], 'buffers held in Preview').toBeGreaterThan(0)
+  expect(held, 'buffers held on each visit').toEqual([held[0], held[0], held[0]])
+
+  expect(app.errors, 'no renderer errors').toEqual([])
+})
+
+test('the 3D view frees the meshes of a wireframe and of a bin left out of the export', async () => {
+  app = await StudioApp.launch()
+  const { page } = app
+  // The wireframe has no control in the app: it is read from here at the start.
+  await page.evaluate(() => sessionStorage.setItem('gfstudio:wireframe', 'true'))
+  await page.reload()
+
+  await page.getByRole('button', { name: 'New project' }).click()
+  for (const bins of [1, 2]) {
+    await page.getByRole('button', { name: '1×1', exact: true }).first().click()
+    await app.expectBinCount(bins)
+  }
+  await countGl(page)
+
+  const held: number[] = []
+  for (let visit = 0; visit < 3; visit++) {
+    await page.getByRole('radio', { name: 'Preview', exact: true }).click()
+    await expect(page.getByText(/\bReady$/)).toHaveCount(2, { timeout: 30_000 })
+    // Leaving Preview checks every bin again.
+    const second = page.getByRole('checkbox', { name: 'Export Bin 2' })
+    await second.click()
+    await expect(second).not.toBeChecked()
+    await drawsOver(page, 5)
+    held.push((await glCounts(page)).buffers)
+
+    // Each change makes new meshes of both bins for the next visit.
+    await page.getByRole('radio', { name: 'Design', exact: true }).click()
+    await app.menu('Edit', /^Select all/)
+    await page.getByRole('switch', { name: 'Stacking lip' }).click()
+  }
+  expect((await glCounts(page)).lines, 'the wireframe is drawn').toBeGreaterThan(0)
   expect(held[0], 'buffers held in Preview').toBeGreaterThan(0)
   expect(held, 'buffers held on each visit').toEqual([held[0], held[0], held[0]])
 
