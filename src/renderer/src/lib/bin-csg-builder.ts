@@ -12,6 +12,8 @@
 
 import { circleSegments } from './curve-segments'
 import { hasRoomInside, hollowFloorZ } from './hollow-room'
+import { planStamps, stampCells, stampFrom } from './stamped-pockets'
+import type { IndexedMesh, Stamp, StampPlan } from './stamped-pockets'
 import {
   BASE_HEIGHT,
   BASE_PROFILE,
@@ -598,51 +600,95 @@ export function pocketOutlines(pocket: PocketSpec): Array<Array<[number, number]
   return usable.length > 0 ? usable : null
 }
 
+interface PlannedStamp {
+  plan: StampPlan
+  stamp: Stamp
+}
+
+/** What to cut out of the bin for a pocket, or null when the pocket would cut nothing. */
+function pocketCutter(
+  pocket: PocketSpec,
+  params: CSGBinParams,
+  M: ManifoldModule
+): Manifold | null {
+  const outlines = pocketOutlines(pocket)
+  const hasDepth = pocket.depth > 0 && Number.isFinite(pocket.depth) && Number.isFinite(pocket.zTop)
+  if (!outlines || !hasDepth) return null
+
+  let cs = outlineOf(outlines, M, pocket.fillRule)
+  // What Manifold made of the outline is what counts, not what the points look like.
+  if (cs.isEmpty() || cs.area() < MIN_POCKET_AREA) return null
+
+  if (pocket.clearance > 0) {
+    // The offset leaves pairs of points a few nanometers apart where a rounded corner
+    // meets an edge. simplify() removes them, so they don't become zero-area triangles.
+    const grown = keep(cs.offset(pocket.clearance, 'Round', 2, circleSegments(pocket.clearance)))
+    cs = keep(grown.simplify(OFFSET_CLEANUP))
+  }
+
+  const prism = extrudeOutline(cs, pocket.depth + lipExtension(params), M)
+  return keep(prism.translate([0, 0, pocket.zTop - pocket.depth]))
+}
+
+/**
+ * How far a pocket's cut goes on above the bin's top: up through the lip and 1 mm past it, so
+ * edge pockets cleanly cut the stacking lip with no residual sliver at the rim.
+ */
+function lipExtension(params: CSGBinParams): number {
+  return params.hasLip ? LIP_HEIGHT + 1 : 0
+}
+
+/** A solid box from one corner to the opposite one. */
+function box(
+  from: [number, number, number],
+  to: [number, number, number],
+  M: ManifoldModule
+): Manifold {
+  const size = to.map((value, axis) => value - from[axis])
+  return keep(keep(M.Manifold.cube(size)).translate(from))
+}
+
+/** The finished pocket for a plan's copies, or null when they have to be cut one by one. */
+function buildStamp(plan: StampPlan, params: CSGBinParams, M: ManifoldModule): Stamp | null {
+  const { pocket, cell } = plan
+  const cutter = pocketCutter({ ...pocket, posX: 0, posY: 0 }, params, M)
+  if (!cutter) return null
+  const bottom = pocket.zTop - pocket.depth - 1
+  const block = box([cell.minX, cell.minY, bottom], [cell.maxX, cell.maxY, pocket.zTop], M)
+  return stampFrom(trianglesOf(keep(M.Manifold.difference(block, cutter))), cell, pocket.zTop)
+}
+
 /**
  * Cut the pockets out of the bin. A pocket that would cut nothing is left out and reported:
  * no outline, an outline enclosing no area (three points in a line), or no depth. Manifold
  * turns any of those into a solid it calls invalid, and cutting that from a bin leaves no
- * bin at all.
+ * bin at all. A pocket with a stamp has its cell cut here; `stampCells` does the rest.
  */
 function subtractPockets(
   bin: Manifold,
   params: CSGBinParams,
+  stamps: readonly PlannedStamp[],
   M: ManifoldModule
 ): { bin: Manifold; skipped: number[] } {
   const { Manifold } = M
   const cutters: Manifold[] = []
   const skipped: number[] = []
+  const planOf = new Map(stamps.flatMap(({ plan }) => plan.copies.map((index) => [index, plan])))
 
   params.pockets.forEach((pocket, index) => {
-    const outlines = pocketOutlines(pocket)
-    const hasDepth =
-      pocket.depth > 0 && Number.isFinite(pocket.depth) && Number.isFinite(pocket.zTop)
-    if (!outlines || !hasDepth) {
-      skipped.push(index)
+    const plan = planOf.get(index)
+    if (plan) {
+      const { posX, posY, zTop, depth } = pocket
+      const { minX, minY, maxX, maxY } = plan.cell
+      const top = zTop + lipExtension(params)
+      cutters.push(
+        box([posX + minX, posY + minY, zTop - depth], [posX + maxX, posY + maxY, top], M)
+      )
       return
     }
-
-    let cs = outlineOf(outlines, M, pocket.fillRule)
-    // What Manifold made of the outline is what counts, not what the points look like.
-    if (cs.isEmpty() || cs.area() < MIN_POCKET_AREA) {
-      skipped.push(index)
-      return
-    }
-
-    if (pocket.clearance > 0) {
-      // The offset leaves pairs of points a few nanometers apart where a rounded corner
-      // meets an edge. simplify() removes them, so they don't become zero-area triangles.
-      const grown = keep(cs.offset(pocket.clearance, 'Round', 2, circleSegments(pocket.clearance)))
-      cs = keep(grown.simplify(OFFSET_CLEANUP))
-    }
-
-    // Extend upward through the lip (+ 1mm overshoot) so edge pockets
-    // cleanly cut the stacking lip with no residual sliver at the rim.
-    const lipExtension = params.hasLip ? LIP_HEIGHT + 1 : 0
-    const cutHeight = pocket.depth + lipExtension
-    const cutBase = pocket.zTop - pocket.depth
-    const prism = extrudeOutline(cs, cutHeight, M)
-    cutters.push(keep(prism.translate([0, 0, cutBase])))
+    const cutter = pocketCutter(pocket, params, M)
+    if (cutter) cutters.push(cutter)
+    else skipped.push(index)
   })
 
   if (cutters.length === 0) return { bin, skipped }
@@ -705,15 +751,17 @@ function computeCreaseNormals(positions: Float32Array, indices: Uint32Array): CS
     faceNormals[f * 3 + 2] = nz
   }
 
-  // Step 2: Build vertex → face adjacency
+  // Step 2: Build vertex → face adjacency. The faces around vertex v are
+  // vertFaces[firstFace[v]] up to vertFaces[firstFace[v + 1]]: one list for the whole mesh,
+  // since a list per vertex takes gigabytes in a bin with thousands of pockets.
   const vertCount = positions.length / 3
-  const vertFaces: number[][] = new Array(vertCount)
-  for (let i = 0; i < vertCount; i++) vertFaces[i] = []
-
-  for (let f = 0; f < triCount; f++) {
-    vertFaces[indices[f * 3]].push(f)
-    vertFaces[indices[f * 3 + 1]].push(f)
-    vertFaces[indices[f * 3 + 2]].push(f)
+  const firstFace = new Uint32Array(vertCount + 1)
+  for (const v of indices) firstFace[v + 1]++
+  for (let v = 0; v < vertCount; v++) firstFace[v + 1] += firstFace[v]
+  const vertFaces = new Uint32Array(indices.length)
+  const nextPlace = firstFace.slice(0, vertCount)
+  for (let i = 0; i < indices.length; i++) {
+    vertFaces[nextPlace[indices[i]]++] = Math.floor(i / 3)
   }
 
   // Step 3: For each vertex-in-face, average normals of compatible adjacent faces
@@ -742,7 +790,8 @@ function computeCreaseNormals(positions: Float32Array, indices: Uint32Array): CS
       let nx = 0
       let ny = 0
       let nz = 0
-      for (const adjFace of vertFaces[srcIdx]) {
+      for (let i = firstFace[srcIdx]; i < firstFace[srcIdx + 1]; i++) {
+        const adjFace = vertFaces[i]
         const afx = faceNormals[adjFace * 3]
         const afy = faceNormals[adjFace * 3 + 1]
         const afz = faceNormals[adjFace * 3 + 2]
@@ -808,14 +857,18 @@ function collapseZeroLengthEdges(positions: Float32Array, indices: Uint32Array):
     }
   }
 
-  const kept: number[] = []
+  const kept = new Uint32Array(indices.length)
+  let count = 0
   for (let t = 0; t < indices.length; t += 3) {
     const a = find(indices[t])
     const b = find(indices[t + 1])
     const c = find(indices[t + 2])
-    if (a !== b && b !== c && c !== a) kept.push(a, b, c)
+    if (a === b || b === c || c === a) continue
+    kept[count++] = a
+    kept[count++] = b
+    kept[count++] = c
   }
-  return new Uint32Array(kept)
+  return kept.slice(0, count)
 }
 
 /** A triangle lower than this over its longest side has no area, in mm. */
@@ -835,50 +888,74 @@ const MAX_FLIP_ROUNDS = 16
  *             x                          x
  */
 function flipFlatTriangles(positions: Float32Array, indices: Uint32Array): Uint32Array {
-  const tris = Array.from(indices)
-  const point = (v: number): [number, number, number] => [
-    positions[v * 3],
-    positions[v * 3 + 1],
-    positions[v * 3 + 2]
-  ]
-  const distance = (a: number, b: number): number => {
-    const [ax, ay, az] = point(a)
-    const [bx, by, bz] = point(b)
-    return Math.hypot(ax - bx, ay - by, az - bz)
+  const tris = indices.slice()
+  const vertCount = positions.length / 3
+  const squaredDistance = (a: number, b: number): number => {
+    const x = positions[a * 3] - positions[b * 3]
+    const y = positions[a * 3 + 1] - positions[b * 3 + 1]
+    const z = positions[a * 3 + 2] - positions[b * 3 + 2]
+    return x * x + y * y + z * z
   }
   /** For a flat triangle, which corner (0 to 2) starts its longest side. Otherwise -1. */
   const longestSideIfFlat = (t: number): number => {
-    const sides = [0, 1, 2].map((e) => distance(tris[t + e], tris[t + ((e + 1) % 3)]))
-    const longest = sides.indexOf(Math.max(...sides))
-    const [a, b, c] = [point(tris[t]), point(tris[t + 1]), point(tris[t + 2])]
-    const u = [b[0] - a[0], b[1] - a[1], b[2] - a[2]]
-    const v = [c[0] - a[0], c[1] - a[1], c[2] - a[2]]
-    const twiceArea = Math.hypot(
-      u[1] * v[2] - u[2] * v[1],
-      u[2] * v[0] - u[0] * v[2],
-      u[0] * v[1] - u[1] * v[0]
-    )
-    return twiceArea < FLAT_HEIGHT * sides[longest] ? longest : -1
+    const [a, b, c] = [tris[t], tris[t + 1], tris[t + 2]]
+    const ab = squaredDistance(a, b)
+    const bc = squaredDistance(b, c)
+    const ca = squaredDistance(c, a)
+    const longest = Math.max(ab, bc, ca)
+    const ux = positions[b * 3] - positions[a * 3]
+    const uy = positions[b * 3 + 1] - positions[a * 3 + 1]
+    const uz = positions[b * 3 + 2] - positions[a * 3 + 2]
+    const vx = positions[c * 3] - positions[a * 3]
+    const vy = positions[c * 3 + 1] - positions[a * 3 + 1]
+    const vz = positions[c * 3 + 2] - positions[a * 3 + 2]
+    const nx = uy * vz - uz * vy
+    const ny = uz * vx - ux * vz
+    const nz = ux * vy - uy * vx
+    // Twice the area is the longest side times the height over it. Both sides are squared.
+    if (nx * nx + ny * ny + nz * nz >= FLAT_HEIGHT * FLAT_HEIGHT * longest) return -1
+    return longest === ab ? 0 : longest === bc ? 1 : 2
+  }
+  /** One number for the side running from one corner to another. */
+  const sideKey = (from: number, to: number): number => from * vertCount + to
+  const setTriangle = (t: number, a: number, b: number, c: number): void => {
+    tris[t] = a
+    tris[t + 1] = b
+    tris[t + 2] = c
   }
 
   for (let round = 0; round < MAX_FLIP_ROUNDS; round++) {
-    // Each side of a triangle, as "from>to", to the triangle and corner it starts at.
-    const sideOf = new Map<string, number>()
+    // Nearly every triangle has area, so only the sides across from a flat one are looked up.
+    const flat: Array<{ t: number; side: number }> = []
+    /** Each side wanted, to the triangle and corner it starts at. -1 until it is found. */
+    const sideOf = new Map<number, number>()
+    const startsWanted = new Uint8Array(vertCount)
     for (let t = 0; t < tris.length; t += 3) {
-      for (let e = 0; e < 3; e++) sideOf.set(`${tris[t + e]}>${tris[t + ((e + 1) % 3)]}`, t + e)
+      const side = longestSideIfFlat(t)
+      if (side === -1) continue
+      flat.push({ t, side })
+      const v = tris[t + ((side + 1) % 3)]
+      sideOf.set(sideKey(v, tris[t + side]), -1)
+      startsWanted[v] = 1
+    }
+    if (flat.length === 0) break
+    for (let t = 0; t < tris.length; t += 3) {
+      for (let e = 0; e < 3; e++) {
+        if (!startsWanted[tris[t + e]]) continue
+        const key = sideKey(tris[t + e], tris[t + ((e + 1) % 3)])
+        if (sideOf.has(key)) sideOf.set(key, t + e)
+      }
     }
 
     const changed = new Set<number>()
-    for (let t = 0; t < tris.length; t += 3) {
+    for (const { t, side } of flat) {
       if (changed.has(t)) continue
-      const side = longestSideIfFlat(t)
-      if (side === -1) continue
       const u = tris[t + side]
       const v = tris[t + ((side + 1) % 3)]
       const w = tris[t + ((side + 2) % 3)]
       // The triangle on the other side of the long side runs along it the other way.
-      const across = sideOf.get(`${v}>${u}`)
-      if (across === undefined) continue
+      const across = sideOf.get(sideKey(v, u)) ?? -1
+      if (across === -1) continue
       const n = across - (across % 3)
       if (changed.has(n) || n === t) continue
       // Several corners in one line make flat triangles side by side. Splitting one flat
@@ -886,13 +963,13 @@ function flipFlatTriangles(positions: Float32Array, indices: Uint32Array): Uint3
       // neighbor has area. The rest follow in later rounds.
       if (longestSideIfFlat(n) !== -1) continue
       const x = tris[n + ((across - n + 2) % 3)]
-      tris.splice(t, 3, w, u, x)
-      tris.splice(n, 3, v, w, x)
+      setTriangle(t, w, u, x)
+      setTriangle(n, v, w, x)
       changed.add(t).add(n)
     }
     if (changed.size === 0) break
   }
-  return new Uint32Array(tris)
+  return tris
 }
 
 // ─── Main Entry Point ────────────────────────────────────────────
@@ -909,8 +986,18 @@ export function buildBinCSG(params: CSGBinParams, manifoldModule: ManifoldModule
   const made: Disposable[] = []
   madeThisBake = made
   try {
-    const { bin, skippedPockets } = buildSolid(params, manifoldModule)
-    return { ...meshOf(bin), skippedPockets }
+    const stamps = planStamps(params).flatMap((plan): PlannedStamp[] => {
+      const stamp = buildStamp(plan, params, manifoldModule)
+      return stamp ? [{ plan, stamp }] : []
+    })
+    let { bin, skippedPockets } = buildSolid(params, stamps, manifoldModule)
+    let mesh = stamps.length > 0 ? stampCells(trianglesOf(bin), params.pockets, stamps) : null
+    if (!mesh) {
+      // Cut every pocket on its own.
+      if (stamps.length > 0) ({ bin, skippedPockets } = buildSolid(params, [], manifoldModule))
+      mesh = trianglesOf(bin)
+    }
+    return { ...finishedMesh(mesh), skippedPockets }
   } finally {
     // Also when the bake threw: what was made up to then is still on Manifold's heap.
     madeThisBake = null
@@ -931,6 +1018,7 @@ export function buildBinCSG(params: CSGBinParams, manifoldModule: ManifoldModule
  */
 function buildSolid(
   params: CSGBinParams,
+  stamps: readonly PlannedStamp[],
   M: ManifoldModule
 ): { bin: Manifold; skippedPockets: number[] } {
   const { Manifold } = M
@@ -957,7 +1045,7 @@ function buildSolid(
   bin = subtractHoles(bin, params, M)
 
   // Step 6: Subtract pockets (cut down from top surface)
-  const cut = subtractPockets(bin, params, M)
+  const cut = subtractPockets(bin, params, stamps, M)
 
   // A bin with nothing left, or one Manifold could not build, must not pass for a good one:
   // it would show as ready and export as an empty file.
@@ -968,24 +1056,23 @@ function buildSolid(
   return { bin: cut.bin, skippedPockets: cut.skipped }
 }
 
-/** A solid's triangles, copied off Manifold's heap and ready for Three.js. */
-function meshOf(bin: Manifold): CSGMesh {
-  // Extract raw mesh from Manifold
-  const mesh = bin.getMesh()
+/** A solid's triangles, copied off Manifold's heap. */
+function trianglesOf(solid: Manifold): IndexedMesh {
+  const mesh = solid.getMesh()
   const numProp = mesh.numProp
-  const rawVertCount = mesh.vertProperties.length / numProp
-  const rawPositions = new Float32Array(rawVertCount * 3)
-  for (let i = 0; i < rawVertCount; i++) {
+  const vertCount = mesh.vertProperties.length / numProp
+  const positions = new Float32Array(vertCount * 3)
+  for (let i = 0; i < vertCount; i++) {
     const off = i * numProp
-    rawPositions[i * 3] = mesh.vertProperties[off]
-    rawPositions[i * 3 + 1] = mesh.vertProperties[off + 1]
-    rawPositions[i * 3 + 2] = mesh.vertProperties[off + 2]
+    positions[i * 3] = mesh.vertProperties[off]
+    positions[i * 3 + 1] = mesh.vertProperties[off + 1]
+    positions[i * 3 + 2] = mesh.vertProperties[off + 2]
   }
-  const rawIndices = flipFlatTriangles(
-    rawPositions,
-    collapseZeroLengthEdges(rawPositions, new Uint32Array(mesh.triVerts))
-  )
+  return { positions, indices: new Uint32Array(mesh.triVerts) }
+}
 
-  // Compute normals with crease-angle vertex splitting
-  return computeCreaseNormals(rawPositions, rawIndices)
+/** A solid's triangles ready for Three.js: none without area, and with normals for shading. */
+function finishedMesh({ positions, indices }: IndexedMesh): CSGMesh {
+  const cleaned = flipFlatTriangles(positions, collapseZeroLengthEdges(positions, indices))
+  return computeCreaseNormals(positions, cleaned)
 }
