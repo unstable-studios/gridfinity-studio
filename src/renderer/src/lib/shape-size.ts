@@ -6,6 +6,7 @@
  * is resized, so the position shown for it stays where it was.
  */
 import type { LayoutShape, PolygonShape, RectShape, SvgPathShape } from '@/layout-engine/types'
+import { typedReach } from '../../../shared/file-limits'
 import { pathBox } from '../../../shared/svg-path'
 import { boxAround } from './box-tree'
 import { readPath } from './read-path'
@@ -172,9 +173,12 @@ export function maxCornerRadius(shape: Pick<RectShape, 'width' | 'height'>): num
 const clamp = (value: number, min: number, max: number): number =>
   Math.min(max, Math.max(min, value))
 
+/** The side of a rectangle or ellipse set to `size`, from the length it has `now`. */
+const sideFor = (size: number, now: number): number => clamp(size, MIN_SHAPE_SIZE, typedReach(now))
+
 /**
- * The change to make to `shape` for `edit`, with every value kept in range: sizes above
- * zero, a corner radius from 0 to half the smaller side. A rectangle made smaller than its
+ * The change to make to `shape` for `edit`, with every value kept in range: sizes from
+ * `MIN_SHAPE_SIZE` to as far as a field goes, a corner radius from 0 to half the smaller side. A rectangle made smaller than its
  * corners allow takes the largest radius that fits. Null when the shape has no such field.
  *
  * `startRadius` is a rectangle's corner radius when the adjustment began. A scrub that makes
@@ -191,8 +195,8 @@ export function sizePatch(
       return { cornerRadius: clamp(edit.cornerRadius, 0, maxCornerRadius(shape)) }
     }
     if ('diameter' in edit) return null
-    const width = 'width' in edit ? Math.max(MIN_SHAPE_SIZE, edit.width) : shape.width
-    const height = 'height' in edit ? Math.max(MIN_SHAPE_SIZE, edit.height) : shape.height
+    const width = 'width' in edit ? sideFor(edit.width, shape.width) : shape.width
+    const height = 'height' in edit ? sideFor(edit.height, shape.height) : shape.height
     const patch: Partial<RectShape> = { width, height }
     const radius = startRadius ?? shape.cornerRadius
     if (radius !== undefined) {
@@ -203,13 +207,13 @@ export function sizePatch(
   if (shape.type === 'circle') {
     if ('cornerRadius' in edit) return null
     if ('diameter' in edit) {
-      const radius = Math.max(MIN_SHAPE_SIZE, edit.diameter) / 2
+      const radius = sideFor(edit.diameter, shape.radiusX * 2) / 2
       return { radiusX: radius, radiusY: radius }
     }
     if ('width' in edit) {
-      return { radiusX: Math.max(MIN_SHAPE_SIZE, edit.width) / 2 }
+      return { radiusX: sideFor(edit.width, shape.radiusX * 2) / 2 }
     }
-    return { radiusY: Math.max(MIN_SHAPE_SIZE, edit.height) / 2 }
+    return { radiusY: sideFor(edit.height, shape.radiusY * 2) / 2 }
   }
   if (!isOutline(shape) || 'diameter' in edit || 'cornerRadius' in edit) return null
   return outlinePatch(shape, edit)

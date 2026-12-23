@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest'
 import {
   canBeNewProjectDefault,
   isNewProjectDefault,
+  limitNewProjectDefaults,
   loadNewProjectDefaults,
   saveNewProjectDefaults
 } from '../new-project-defaults'
@@ -68,6 +69,30 @@ describe('new project defaults', () => {
       'gfstudio:newProjectDefaults': JSON.stringify({ ...mine, baseUnit: 0 })
     })
     expect(loadNewProjectDefaults(store)).toEqual(DEFAULT_GRIDFINITY_CONFIG)
+  })
+
+  it('are brought within the limits when an earlier version saved them past those', () => {
+    const past = { ...mine, baseUnit: 0.5, gridSpacing: 0.5, unitHeight: 1e6, tolerance: -300 }
+    const store = memoryStore({ 'gfstudio:newProjectDefaults': JSON.stringify(past) })
+    const within = { ...mine, baseUnit: 1, gridSpacing: 1, unitHeight: 100_000, tolerance: -100 }
+    expect(loadNewProjectDefaults(store)).toEqual(within)
+    expect(canBeNewProjectDefault(loadNewProjectDefaults(store))).toBe(true)
+    // Told once, and kept.
+    expect(limitNewProjectDefaults(store)).toEqual([
+      { name: 'Base unit', from: 0.5, to: 1 },
+      { name: 'Unit height', from: 1e6, to: 100_000 },
+      { name: 'Tolerance', from: -300, to: -100 }
+    ])
+    expect(limitNewProjectDefaults(store)).toEqual([])
+    expect(JSON.parse(store.getItem('gfstudio:newProjectDefaults')!)).toEqual(within)
+  })
+
+  it('are left alone within the limits', () => {
+    const store = memoryStore()
+    expect(limitNewProjectDefaults(store)).toEqual([])
+    saveNewProjectDefaults(mine, store)
+    expect(limitNewProjectDefaults(store)).toEqual([])
+    expect(loadNewProjectDefaults(store)).toEqual(mine)
   })
 
   it('ignore storage that cannot be read', () => {

@@ -21,6 +21,7 @@ import {
 import { engineExpandOptions, enginePatternLayout, patternAdjuster } from '@/lib/pattern-edits'
 import { patternWarningText, type PatternWarning } from '@/lib/pattern-warnings'
 import type { Extent } from '../../../shared/patterns'
+import { typedReach } from '../../../shared/file-limits'
 import PatternSpacingList from './PatternSpacingList'
 
 const AXIS_LABEL: Record<AxisName, string> = { x: 'X', y: 'Y' }
@@ -125,6 +126,7 @@ function PitchFields({
         fineStep={0.1}
         precision={1}
         min={minSpacing(axis.measure)}
+        max={typedReach(axis.spacing)}
         onChange={(spacing) => onChange({ ...axis, spacing })}
         onCommit={onCommit}
       />

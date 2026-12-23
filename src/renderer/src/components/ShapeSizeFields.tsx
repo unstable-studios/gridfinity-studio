@@ -4,6 +4,7 @@ import type { LayoutEngine, LayoutShape } from '@/layout-engine'
 import { MAX_OUTLINE_SIZE, MIN_SHAPE_SIZE, maxCornerRadius, shapeSize } from '@/lib/shape-size'
 import { sizeAdjuster, sizeValue, staysEllipse } from '@/lib/size-adjuster'
 import type { SizeKey } from '@/lib/size-adjuster'
+import { typedReach } from '../../../shared/file-limits'
 import { CORNER_RADIUS_NOTE, SIZE_NOTE, shared } from '@/lib/selection-fields'
 import { FieldNote } from './FieldNote'
 
@@ -74,7 +75,7 @@ export function ShapeSizeFields({
         fineStep={0.1}
         precision={1}
         min={options.min ?? MIN_SHAPE_SIZE}
-        max={options.max ?? (kinds.has('outline') ? MAX_OUTLINE_SIZE : undefined)}
+        max={options.max ?? (kinds.has('outline') ? MAX_OUTLINE_SIZE : typedReach(value.value))}
         onChange={(v, how) =>
           adjuster.adjust(
             of.map((shape) => shape.id),

@@ -2,6 +2,7 @@ import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 're
 import { Button } from '@unstable-studios/ui'
 import { Switch } from '@/components/ui/switch'
 import { GridPicker } from '@/components/ui/grid-picker'
+import { typedReach } from '../../../shared/file-limits'
 import { NumericInput } from '@/components/ui/numeric-input'
 import type { NumericChange } from '@/components/ui/numeric-input'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
@@ -770,8 +771,8 @@ function ShapeFields({
             disabled={disabled}
             step={1}
             precision={1}
-            min={limits?.min.x}
-            max={limits?.max.x}
+            min={limits?.min.x ?? -typedReach(x.value)}
+            max={limits?.max.x ?? typedReach(x.value)}
             onChange={(v, how) => positions.adjust(ids, 'x', v, how)}
             onCommit={() => positions.commit('x')}
           />
@@ -783,8 +784,8 @@ function ShapeFields({
             disabled={disabled}
             step={1}
             precision={1}
-            min={limits?.min.y}
-            max={limits?.max.y}
+            min={limits?.min.y ?? -typedReach(y.value)}
+            max={limits?.max.y ?? typedReach(y.value)}
             onChange={(v, how) => positions.adjust(ids, 'y', v, how)}
             onCommit={() => positions.commit('y')}
           />

@@ -304,7 +304,7 @@ function NewProjectDefaults({ config }: { config: GridfinityConfig }): React.JSX
           ? 'New projects start with these settings.'
           : usable
             ? 'New projects start with different settings.'
-            : 'A project can’t start with these settings. Check the base unit and unit height.'}
+            : 'A project can’t start with these settings. Check the base unit, unit height and tolerance.'}
       </p>
     </div>
   )
