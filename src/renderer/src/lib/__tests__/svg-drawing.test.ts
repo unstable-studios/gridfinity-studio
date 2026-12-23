@@ -5,7 +5,14 @@
  * made to do harm.
  */
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { MAX_DRAWING_OUTLINES, MAX_DRAWING_POINTS, readSvg, type SvgDrawing } from '../svg-drawing'
+import {
+  MAX_DRAWING_OUTLINES,
+  MAX_DRAWING_POINTS,
+  MAX_STEPS,
+  readSvg,
+  StepBudget,
+  type SvgDrawing
+} from '../svg-drawing'
 import { flattenPath, parsePath } from '../../../../shared/svg-path'
 
 const PX = 25.4 / 96
@@ -359,14 +366,64 @@ describe('files made to take long', { timeout: 30_000 }, () => {
       ok: false,
       problem: 'too-complex'
     })
-    // At most 100,000 characters each, of the 20 million steps a drawing can take.
-    expect(reads('d')).toBeLessThanOrEqual(201)
+    // At most 100,000 characters each.
+    expect(reads('d')).toBeLessThanOrEqual(MAX_STEPS / 100_000)
   })
 
-  it('stops when many rules are for one class used over and over', () => {
-    const rules = '.a{fill:red}'.repeat(5_000)
-    const shapes = '<rect class="a" width="0" height="0"/>'.repeat(10_000)
-    expect(read(`<style>${rules}</style>${shapes}`)).toMatchObject({ problem: 'too-complex' })
+  /** The steps it takes to read a drawing, and whether all of it was. */
+  function stepsFor(body: string): { steps: number; whole: boolean } {
+    const budget = new StepBudget()
+    const { ok } = readSvg(`<svg xmlns="http://www.w3.org/2000/svg">${body}</svg>`, budget)
+    return { steps: budget.used, whole: ok }
+  }
+
+  it('counts the whole file before it is parsed', () => {
+    const parse = vi.spyOn(DOMParser.prototype, 'parseFromString')
+    expect(stepsFor(`<!--${'-x'.repeat(MAX_STEPS / 2)}-->`).whole).toBe(false)
+    expect(parse).not.toHaveBeenCalled()
+  })
+
+  it('counts a large style sheet: its text, and a step for each rule kept', () => {
+    const count = 50_000
+    const sheet = Array.from({ length: count }, (_, i) => `.a${i}{fill:red}`).join('')
+    const { steps, whole } = stepsFor(`<style>${sheet}</style>`)
+    expect(whole).toBe(true)
+    // Once as part of the file and once as a style sheet.
+    expect(steps).toBeGreaterThan(2 * sheet.length + count)
+    expect(steps).toBeLessThan(2 * sheet.length + count + 1_000)
+  })
+
+  it('reads the text of style sheets inside each other once', () => {
+    const depth = 100
+    const text = `.a{fill:red}${' '.repeat(10_000)}`
+    const body = `<style>${text}`.repeat(depth) + '</style>'.repeat(depth)
+    const { steps, whole } = stepsFor(body)
+    expect(whole).toBe(true)
+    expect(steps).toBeLessThan(2 * body.length + 10_000)
+  })
+
+  it('counts each rule for each element it is on', () => {
+    const steps = (rules: number, shapes: number): number =>
+      stepsFor(
+        `<style>${'.a{fill:red}'.repeat(rules)}</style>${'<rect class="a"/>'.repeat(shapes)}`
+      ).steps
+    const matches = steps(200, 100) - steps(200, 0) - (steps(0, 100) - steps(0, 0))
+    expect(matches).toBeGreaterThanOrEqual(200 * 100 * 10)
+    expect(
+      stepsFor(
+        `<style>${'.a{fill:red}'.repeat(5_000)}</style>${'<rect class="a"/>'.repeat(10_000)}`
+      ).whole
+    ).toBe(false)
+  })
+
+  it('counts what is gone through to find an attribute or a child', () => {
+    const uses = '<use href="#a"/>'.repeat(2_000)
+    const attributes = Array.from({ length: 5_000 }, (_, i) => `a${i}=""`).join(' ')
+    expect(stepsFor(`<defs><g id="a" ${attributes}/></defs>${uses}`).whole).toBe(false)
+    const comments = '<!---->'.repeat(50_000)
+    expect(stepsFor(`<defs><g id="a">${comments}</g></defs>${uses}`).whole).toBe(false)
+    const skipped = '<foreignObject/>'.repeat(40_000)
+    expect(stepsFor(`<defs><switch id="a">${skipped}</switch></defs>${uses}`).whole).toBe(false)
   })
 
   it('refuses a path too long to save or to take in at once', () => {

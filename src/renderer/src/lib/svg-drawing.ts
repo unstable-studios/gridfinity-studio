@@ -80,12 +80,17 @@ export const MAX_DRAWING_OUTLINES = 500
 /** The most elements read, counting one again each time a `<use>` repeats it. */
 const MAX_ELEMENTS = 50_000
 /**
- * The most steps reading a drawing takes: one for each character of an attribute each time it
- * is read, and `STEPS_PER_POINT` for each point measured. A `<use>` can repeat a shape that
- * counts toward no other limit, being hidden, unreadable or empty.
+ * The most steps reading a drawing takes, whatever is in it. The other limits are on what a
+ * drawing holds; this is on the work, which a `<use>` can repeat with nothing to show for it.
+ *
+ * A step is about a character gone through: of the file, of its style sheets, and of an
+ * attribute each time it is read. A file of the largest size, read once, is within it.
  */
-const MAX_STEPS = 20_000_000
+export const MAX_STEPS = 40_000_000
+/** Finding what a point adds to the area enclosed. */
 const STEPS_PER_POINT = 100
+/** Putting one style rule on one element. */
+const STEPS_PER_RULE = 10
 /** The deepest elements can be inside each other. */
 const MAX_DEPTH = 200
 
@@ -105,17 +110,37 @@ const SVG_NAMESPACE = 'http://www.w3.org/2000/svg'
 
 class TooComplex extends Error {}
 
-export function readSvg(text: string): SvgReading {
-  if (text.includes('<!ENTITY')) return { ok: false, problem: 'entities' }
-  // The document type is the one other part that can name something outside the file.
-  const source = withoutDoctype(text.trimStart())
-  const doc = new DOMParser().parseFromString(source, 'image/svg+xml')
-  const root = doc.documentElement
-  if (root?.localName !== 'svg' || doc.getElementsByTagName('parsererror').length > 0) {
-    return { ok: false, problem: 'not-svg' }
+/** Counts the work of reading a file, and ends it at `MAX_STEPS`. Work is counted first. */
+export class StepBudget {
+  used = 0
+
+  spend(steps: number): void {
+    this.used += steps
+    if (this.used > MAX_STEPS) throw new TooComplex()
   }
+
+  /** Read an attribute. Finding it goes through the others the element has. */
+  read(el: Element, name: string): string | null {
+    this.spend(el.attributes.length)
+    const value = el.getAttribute(name)
+    this.spend(value?.length ?? 0)
+    return value
+  }
+}
+
+/** `budget` is a new one for each file. */
+export function readSvg(text: string, budget = new StepBudget()): SvgReading {
   try {
-    return { ok: true, drawing: readDrawing(root) }
+    budget.spend(text.length)
+    if (text.includes('<!ENTITY')) return { ok: false, problem: 'entities' }
+    // The document type is the one other part that can name something outside the file.
+    const source = withoutDoctype(text.trimStart())
+    const doc = new DOMParser().parseFromString(source, 'image/svg+xml')
+    const root = doc.documentElement
+    if (root?.localName !== 'svg' || doc.getElementsByTagName('parsererror').length > 0) {
+      return { ok: false, problem: 'not-svg' }
+    }
+    return { ok: true, drawing: readDrawing(root, budget) }
   } catch (error) {
     if (error instanceof TooComplex) return { ok: false, problem: 'too-complex' }
     throw error
@@ -268,9 +293,9 @@ function fitViewBox(
   el: Element,
   width: number | null,
   height: number | null,
-  read: Reader['read']
+  budget: StepBudget
 ): { matrix: Matrix; view: View } {
-  const box = (read(el, 'viewBox') ?? '')
+  const box = (budget.read(el, 'viewBox') ?? '')
     .trim()
     .split(/[\s,]+/)
     .map(Number)
@@ -281,7 +306,7 @@ function fitViewBox(
   // With one side given the other keeps the proportions. With neither, a unit is a pixel.
   let scaleX = width !== null ? width / boxWidth : height !== null ? height / boxHeight : 1
   let scaleY = height !== null ? height / boxHeight : scaleX
-  const [align = 'xMidYMid', fit] = (read(el, 'preserveAspectRatio') ?? '')
+  const [align = 'xMidYMid', fit] = (budget.read(el, 'preserveAspectRatio') ?? '')
     .trim()
     .split(/\s+/)
     .filter(Boolean)
@@ -349,12 +374,17 @@ type StyleRules = Map<string, StyleRule[]>
  * The file's own style rules by selector. Drawing apps write one class for each look; a rule
  * with any other kind of selector is not followed but counted, and an `@import` is ignored.
  */
-function readStyleRules(root: Element): { rules: StyleRules; notFollowed: number } {
+function readStyleRules(
+  root: Element,
+  budget: StepBudget
+): { rules: StyleRules; notFollowed: number } {
   const rules: StyleRules = new Map()
   let order = 0
   let notFollowed = 0
   for (const style of root.getElementsByTagName('style')) {
-    const css = (style.textContent ?? '').split('/*').map((part, i) => {
+    const text = ownText(style, budget)
+    budget.spend(text.length)
+    const css = text.split('/*').map((part, i) => {
       const end = part.indexOf('*/')
       return i === 0 ? part : end < 0 ? '' : part.slice(end + 2)
     })
@@ -376,6 +406,7 @@ function readStyleRules(root: Element): { rules: StyleRules; notFollowed: number
       if (!list.every((selector) => SELECTOR.test(selector))) notFollowed++
       for (const selector of list) {
         if (!SELECTOR.test(selector)) continue
+        budget.spend(1)
         const rule = { order: order++, declarations }
         const earlier = rules.get(selector)
         if (earlier) earlier.push(rule)
@@ -386,33 +417,38 @@ function readStyleRules(root: Element): { rules: StyleRules; notFollowed: number
   return { rules, notFollowed }
 }
 
-/** Reads an attribute, and counts it toward `MAX_STEPS`. */
-interface Reader {
-  read: (el: Element, name: string) => string | null
-  spend: (steps: number) => void
+/** The text right inside a style sheet. That of one inside it is its own, and read once. */
+function ownText(style: Element, budget: StepBudget): string {
+  budget.spend(style.childNodes.length)
+  return Array.from(style.childNodes, (node) =>
+    node.nodeType === Node.TEXT_NODE || node.nodeType === Node.CDATA_SECTION_NODE
+      ? (node.nodeValue ?? '')
+      : ''
+  ).join('')
 }
 
 /** What is set on one element: by attributes, then the file's rules, then its own style. */
-function declarationsOf(el: Element, rules: StyleRules, { read, spend }: Reader): Declarations {
+function declarationsOf(el: Element, rules: StyleRules, budget: StepBudget): Declarations {
   const out: Declarations = {}
   for (const property of PROPERTIES) {
-    const value = read(el, property)
+    const value = budget.read(el, property)
     // As an attribute, `transform` is read by itself: a style's replaces it.
     if (value !== null && property !== 'transform') out[property] = value.trim()
   }
   if (rules.size > 0) {
-    const apply = (found: StyleRule[]): void => {
-      spend(found.length)
-      for (const rule of found) Object.assign(out, rule.declarations)
+    const names = new Set((budget.read(el, 'class') ?? '').split(/\s+/))
+    const ofType = rules.get(el.localName) ?? []
+    const ofClasses = [...names].map((name) => rules.get(`.${name}`) ?? [])
+    const ofId = rules.get(`#${budget.read(el, 'id')}`) ?? []
+    // Counted before they are put together, which is most of the work.
+    const count = ofClasses.reduce((sum, list) => sum + list.length, ofType.length + ofId.length)
+    budget.spend(count * STEPS_PER_RULE)
+    const inOrder = ofClasses.flat().sort((p, q) => p.order - q.order)
+    for (const list of [ofType, inOrder, ofId]) {
+      for (const { declarations } of list) Object.assign(out, declarations)
     }
-    const classes = new Set((read(el, 'class') ?? '').split(/\s+/))
-    apply(rules.get(el.localName) ?? [])
-    apply(
-      [...classes].flatMap((name) => rules.get(`.${name}`) ?? []).sort((a, b) => a.order - b.order)
-    )
-    apply(rules.get(`#${read(el, 'id')}`) ?? [])
   }
-  return Object.assign(out, parseDeclarations(read(el, 'style') ?? ''))
+  return Object.assign(out, parseDeclarations(budget.read(el, 'style') ?? ''))
 }
 
 // ─── Shapes ─────────────────────────────────────────────────────────────────
@@ -424,13 +460,13 @@ const POINTS = /^[\d\s,.+\-e]*$/i
  * A shape element's outline in its own units. Empty when it draws nothing, null when it can't
  * be read.
  */
-function shapePath(el: Element, view: View, { read }: Reader): PathCommand[] | null {
+function shapePath(el: Element, view: View, budget: StepBudget): PathCommand[] | null {
   const { width, height } = view
   const across =
     width === null || height === null ? null : Math.sqrt((width * width + height * height) / 2)
   let readable = true
   const length = (name: string, whole: number | null): number => {
-    const text = read(el, name)
+    const text = budget.read(el, name)
     const value = text === null ? 0 : parseLength(text, whole)
     if (value === null) readable = false
     return value ?? 0
@@ -440,10 +476,10 @@ function shapePath(el: Element, view: View, { read }: Reader): PathCommand[] | n
 
   switch (el.localName) {
     case 'path':
-      return path(read(el, 'd') ?? '')
+      return path(budget.read(el, 'd') ?? '')
     case 'polygon':
     case 'polyline': {
-      const points = (read(el, 'points') ?? '').trim()
+      const points = (budget.read(el, 'points') ?? '').trim()
       if (points === '') return []
       if (!POINTS.test(points)) return null
       return path(`M${points}${el.localName === 'polygon' ? 'Z' : ''}`)
@@ -468,8 +504,8 @@ function shapePath(el: Element, view: View, { read }: Reader): PathCommand[] | n
       const h = length('height', height)
       if (readable && (w <= 0 || h <= 0)) return []
       // One radius given is both.
-      const hasRx = (read(el, 'rx') ?? 'auto') !== 'auto'
-      const hasRy = (read(el, 'ry') ?? 'auto') !== 'auto'
+      const hasRx = (budget.read(el, 'rx') ?? 'auto') !== 'auto'
+      const hasRy = (budget.read(el, 'ry') ?? 'auto') !== 'auto'
       const givenX = hasRx ? length('rx', width) : null
       const givenY = hasRy ? length('ry', height) : null
       const rx = Math.min(w / 2, Math.max(0, givenX ?? givenY ?? 0))
@@ -541,27 +577,15 @@ interface Context {
   depth: number
 }
 
-function readDrawing(root: Element): SvgDrawing {
+function readDrawing(root: Element, budget: StepBudget): SvgDrawing {
   const all = root.getElementsByTagName('*')
   if (all.length > MAX_ELEMENTS) throw new TooComplex()
   const byId = new Map<string, Element>()
   for (const el of all) {
-    const id = el.getAttribute('id')
+    const id = budget.read(el, 'id')
     if (id && !byId.has(id)) byId.set(id, el)
   }
-  const { rules, notFollowed } = readStyleRules(root)
-
-  let steps = 0
-  const spend = (count: number): void => {
-    steps += count
-    if (steps > MAX_STEPS) throw new TooComplex()
-  }
-  const read = (el: Element, name: string): string | null => {
-    const value = el.getAttribute(name)
-    spend(value?.length ?? 0)
-    return value
-  }
-  const reader: Reader = { read, spend }
+  const { rules, notFollowed } = readStyleRules(root, budget)
 
   const leftOut: SvgDrawing['leftOut'] = {}
   const leave = (kind: LeftOutKind, count = 1): void => {
@@ -584,7 +608,7 @@ function readDrawing(root: Element): SvgDrawing {
     const filled = context.fill !== 'none'
     const drawn = filled || context.stroke !== 'none'
     if (!context.shown || !context.visible || !drawn) return leave('hidden')
-    const own = shapePath(el, context.view, reader)
+    const own = shapePath(el, context.view, budget)
     if (!own) return leave('damaged')
     if (own.length === 0) return
     // Closing its parts can add a command for each, and it has to fit in a project.
@@ -600,7 +624,7 @@ function readDrawing(root: Element): SvgDrawing {
     const outlines = flattenPath(commands, CURVE_TOLERANCE, MAX_DRAWING_POINTS - points)
     if (!outlines) throw new TooComplex()
     const corners = outlines.reduce((sum, outline) => sum + outline.length, 0)
-    spend(corners * STEPS_PER_POINT)
+    budget.spend(corners * STEPS_PER_POINT)
     if (filledArea(outlines, context.fillRule) < MIN_AREA) return leave('line')
     points += corners
     const box = { minX: Infinity, minY: Infinity, maxX: -Infinity, maxY: -Infinity }
@@ -617,21 +641,23 @@ function readDrawing(root: Element): SvgDrawing {
   const visitChildren = (el: Element, context: Context): void => {
     // Of a switch, only the first that can be shown is. Drawing apps put their own private
     // content first, in a foreign object, and the drawing after it.
-    if (el.localName === 'switch') {
-      const first = [...el.children].find((child) => child.localName !== 'foreignObject')
-      if (first) visit(first, context)
-      return
+    const isSwitch = el.localName === 'switch'
+    // Going through the elements passes over the comments and text between them.
+    budget.spend(el.childNodes.length)
+    for (const child of el.children) {
+      if (isSwitch && child.localName === 'foreignObject') continue
+      visit(child, context)
+      if (isSwitch) return
     }
-    for (const child of el.children) visit(child, context)
   }
 
   /** An element with its own viewport: a nested `<svg>`, or a `<symbol>` shown by a `<use>`. */
   const visitViewport = (el: Element, context: Context, sizedBy: Element): void => {
     const side = (name: 'width' | 'height'): number | null =>
-      parseLength(read(sizedBy, name) ?? read(el, name) ?? '100%', context.view[name])
+      parseLength(budget.read(sizedBy, name) ?? budget.read(el, name) ?? '100%', context.view[name])
     const at = (name: 'x' | 'y', whole: number | null): number =>
-      el.localName === 'svg' ? (parseLength(read(el, name) ?? '0', whole) ?? 0) : 0
-    const { matrix, view } = fitViewBox(el, side('width'), side('height'), read)
+      el.localName === 'svg' ? (parseLength(budget.read(el, name) ?? '0', whole) ?? 0) : 0
+    const { matrix, view } = fitViewBox(el, side('width'), side('height'), budget)
     const move: Matrix = [1, 0, 0, 1, at('x', context.view.width), at('y', context.view.height)]
     visitChildren(el, {
       ...context,
@@ -641,11 +667,11 @@ function readDrawing(root: Element): SvgDrawing {
   }
 
   const visitUse = (el: Element, context: Context): void => {
-    const href = read(el, 'href') ?? read(el, 'xlink:href') ?? ''
+    const href = budget.read(el, 'href') ?? budget.read(el, 'xlink:href') ?? ''
     const target = href.startsWith('#') ? byId.get(href.slice(1)) : undefined
     if (!target) return leave('link')
-    const x = parseLength(read(el, 'x') ?? '0', context.view.width)
-    const y = parseLength(read(el, 'y') ?? '0', context.view.height)
+    const x = parseLength(budget.read(el, 'x') ?? '0', context.view.width)
+    const y = parseLength(budget.read(el, 'y') ?? '0', context.view.height)
     if (x === null || y === null) return leave('damaged')
     const moved = { ...context, matrix: multiply(context.matrix, [1, 0, 0, 1, x, y]) }
     visit(target, moved, el)
@@ -664,7 +690,7 @@ function readDrawing(root: Element): SvgDrawing {
     // Definitions, gradients, scripts, names and the like draw nothing where they are.
     if (!kind && !isViewport && !isShape && !isGroup) return
 
-    const own = declarationsOf(el, rules, reader)
+    const own = declarationsOf(el, rules, budget)
     const set = (value: string | undefined, inherited: string): string =>
       value === undefined || value === 'inherit' ? inherited : value
     const context: Context = {
@@ -678,7 +704,7 @@ function readDrawing(root: Element): SvgDrawing {
     }
     if (kind) return context.shown ? leave(kind) : undefined
 
-    const transform = transformOf(own, read(el, 'transform'), around.view)
+    const transform = transformOf(own, budget.read(el, 'transform'), around.view)
     if (!transform) return leave(isShape ? 'damaged' : 'group')
     context.matrix = multiply(around.matrix, transform)
     if ([own['clip-path'], own.mask].some((value) => value && value !== 'none')) ignore('clip')
@@ -690,13 +716,13 @@ function readDrawing(root: Element): SvgDrawing {
   }
 
   const size = (name: 'width' | 'height'): number | null => {
-    const length = parseLength(root.getAttribute(name) ?? '', null)
+    const length = parseLength(budget.read(root, name) ?? '', null)
     return length !== null && length > 0 ? length : null
   }
   const [width, height] = [size('width'), size('height')]
-  const { matrix, view } = fitViewBox(root, width, height, read)
-  const own = declarationsOf(root, rules, reader)
-  if ((own.transform ?? read(root, 'transform') ?? 'none') !== 'none') ignore('transform')
+  const { matrix, view } = fitViewBox(root, width, height, budget)
+  const own = declarationsOf(root, rules, budget)
+  if ((own.transform ?? budget.read(root, 'transform') ?? 'none') !== 'none') ignore('transform')
   visitChildren(root, {
     matrix: multiply([PX, 0, 0, PX, 0, 0], matrix),
     view,
