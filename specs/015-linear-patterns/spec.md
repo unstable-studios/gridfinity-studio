@@ -557,7 +557,9 @@ of pockets uses, #94). Dropped with its center on no bin, the pattern leaves its
 root source becomes a loose pocket on the canvas, as a single pocket does today
 (`reassignByCentroid`); the pattern keeps its instances with it, and every level's `groupId`
 follows. When no copy is over the bin under that center, the bin the source's center is in is
-used instead, so a pattern is never in a bin it doesn't cut (`binForCopies`). A
+used instead, so a pattern is never in a bin it doesn't cut (`binForCopies`). The source moved
+on its own stays in its bin while its own center or the pattern's is in it. Otherwise it goes to
+the solid bin its own center is in, or else to the one the pattern's center is in. A
 finished change to a pattern, or to its source's size, keeps the bin while a copy is over it.
 Otherwise the pattern goes, in the same undo step, to a solid bin with room that a copy is
 over: the one the middle of the copies is in, or else the one the most copies are over, the

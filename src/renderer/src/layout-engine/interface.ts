@@ -45,7 +45,8 @@ export interface LayoutEngine {
   /**
    * Move shapes by world-space offsets as one change. A shape whose center
    * lands in a different bin, or outside every bin, is reassigned. A pattern's source
-   * stays in its bin while the middle of its copies is in it and a copy is over it.
+   * stays in its bin while the middle of its copies is in it and a copy is over it, and goes
+   * to the solid bin there when its own center is in none.
    */
   translateShapes(moves: ShapeMove[]): void
 

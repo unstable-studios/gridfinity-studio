@@ -1750,8 +1750,12 @@ export class KonvaEngine implements LayoutEngine {
     })
   }
 
-  /** The bin an outermost pattern goes in where its group is now, if any (`binForCopies`). */
-  private patternBinUnder(outerId: string): LayoutGroup | null {
+  /**
+   * The bin of `groups` an outermost pattern goes in where its group is now, if any
+   * (`binForCopies`): of all of them to tell what a drop is refused for, and of those that can
+   * hold pockets for a drop that isn't.
+   */
+  private patternBinUnder(outerId: string, groups = this.getAllGroups()): LayoutGroup | null {
     const drawn = this.patternRenderer.outermost().find((o) => o.id === outerId)
     const rest = this.patternRenderer.restingOffset(outerId)
     const boxes = drawn && this.copyBoxes(drawn.rootId)
@@ -1760,7 +1764,7 @@ export class KonvaEngine implements LayoutEngine {
     const copies = boxes.map((box) =>
       movedBox(box, drawn.group.x() - rest.x, drawn.group.y() - rest.y)
     )
-    return binForCopies(this.getAllGroups(), copies)
+    return binForCopies(groups, copies)
   }
 
   /**
@@ -1800,12 +1804,12 @@ export class KonvaEngine implements LayoutEngine {
     const dy = drawn.group.y() - rest.y
     if (dx === 0 && dy === 0) return
 
-    const target = this.patternBinUnder(outerId)
+    const solid = this.getAllGroups().filter(canHoldPockets)
+    const target = this.patternBinUnder(outerId, solid)
     // The group and the root source are in the same parent.
     node.position({ x: node.x() + dx, y: node.y() + dy })
     if (!keepBin) {
-      // As for a shape: a bin that can't hold pockets leaves the source loose.
-      const targetId = target && canHoldPockets(target) ? target.id : null
+      const targetId = target?.id ?? null
       const currentId = data.groupId
       if (targetId !== currentId) {
         if (currentId) this.detachFromGroup(drawn.rootId)
@@ -2091,9 +2095,10 @@ export class KonvaEngine implements LayoutEngine {
     const holding = (bin: LayoutGroup | null): string | null =>
       bin && canHoldPockets(bin) ? bin.id : null
     for (const id of shapeIds) binFor.set(id, holding(this.binUnder(id)))
+    const solid = this.getAllGroups().filter(canHoldPockets)
     for (const outerId of outerIds) {
       const rootId = this.patternRenderer.outermost().find((o) => o.id === outerId)?.rootId
-      if (rootId) binFor.set(rootId, holding(this.patternBinUnder(outerId)))
+      if (rootId) binFor.set(rootId, this.patternBinUnder(outerId, solid)?.id ?? null)
     }
     if (!this.exceedsPocketLimit(binFor)) return false
     this.emit('pocketLimitRefused', { max: PATTERN_LIMITS.layout, moved })
@@ -2114,21 +2119,24 @@ export class KonvaEngine implements LayoutEngine {
   }
 
   /**
-   * The bin a shape's center is in, if any. The source of a pattern also stays in its own bin
-   * while that is the one under the middle of its copies: a pattern wider than its bin is
-   * dropped by its middle, and its source can be outside the bin.
+   * The bin a shape's center is in, if any. The source of a pattern can be outside every bin
+   * its copies cut, so it also goes by the middle of its copies, as a whole pattern dropped
+   * there does: it stays in its own bin while that is the one there, and goes to the one there
+   * when its center is in none that can hold it. A hollow bin there is passed over: it is no
+   * reason to refuse a move of the source, whose center is not in it.
    */
   private binUnder(shapeId: string): LayoutGroup | null {
+    const data = this.shapeMap.get(shapeId)
     const bounds = this.getShapeBounds(shapeId)
-    if (!bounds) return null
+    if (!data || !bounds) return null
     // The shape as drawn. A path's own position is its origin, which can sit outside it.
     const center = boxCenter(bounds)
     const under = findContainingBinGroup(this.getAllGroups(), center.x, center.y)
-    const ownId = this.shapeMap.get(shapeId)?.groupId
-    const own = ownId ? this.getGroup(ownId) : undefined
-    if (!own || !isBinGroup(own) || under?.id === ownId) return under
+    if (under && under.id === data.groupId) return under
     const copies = this.copyBoxes(shapeId)
-    return copies && binUnderMiddle(this.getAllGroups(), copies)?.id === ownId ? own : under
+    const middle = copies && binUnderMiddle(this.getAllGroups(), copies)
+    if (!middle || middle.id === data.groupId) return middle ?? under
+    return canHold(middle, data) && !(under && canHold(under, data)) ? middle : under
   }
 
   /** The bin each of these shapes is over before a move, to tell what the move takes it to. */
