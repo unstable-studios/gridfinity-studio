@@ -177,6 +177,8 @@ function standingClear(boxes: ReadonlyArray<Box | null>): boolean[] {
 export function planStamps(params: CSGBinParams): StampPlan[] {
   const { pockets } = params
   if (pockets.length < MIN_STAMPED_COPIES) return []
+  // How far such a pocket reaches can't be told, so neither can what stands clear of it.
+  if (pockets.some((pocket) => !Number.isFinite(pocket.clearance))) return []
 
   const kinds: StampPlan[] = []
   // Kinds that could be the same, so each pocket is compared with few in a bin of many kinds.

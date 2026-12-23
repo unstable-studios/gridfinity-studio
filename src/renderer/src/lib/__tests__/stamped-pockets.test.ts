@@ -3,6 +3,7 @@ import { beforeAll, describe, expect, it } from 'vitest'
 import Module from 'manifold-3d'
 import { buildBinCSG } from '../bin-csg-builder'
 import type { CSGBinParams, CSGMesh, PocketSpec } from '../bin-csg-builder'
+import { farthestOutOfPlace } from './pocket-places'
 import { MIN_STAMPED_COPIES, planStamps, stampCells, stampFrom } from '../stamped-pockets'
 
 /** Many copies of a pocket must cut the same solid as cutting each one on its own. */
@@ -99,6 +100,17 @@ function cutByOne(params: CSGBinParams, pocket: PocketSpec): number {
   return whole.volume - cut.volume
 }
 
+/** Check every point of every pocket cut with a stamp against that pocket cut on its own. */
+function expectInPlace(params: CSGBinParams, mesh: CSGMesh): void {
+  const plans = planStamps(params)
+  expect(plans.length).toBeGreaterThan(0)
+  for (const { copies } of plans) {
+    const pockets = copies.map((index) => params.pockets[index])
+    const alone = buildBinCSG({ ...params, pockets: [pockets[0]] }, manifold)
+    expect(farthestOutOfPlace(mesh, alone, pockets)).toBeLessThan(1e-3)
+  }
+}
+
 const stampedCopies = (params: CSGBinParams): number[] =>
   planStamps(params)
     .flatMap((plan) => plan.copies)
@@ -138,6 +150,7 @@ describe('cutting many copies of a pocket', () => {
     const { volume, box, flat, openEdges } = measure(baked)
     expect(whole.volume - volume).toBeCloseTo(36 * cutByOne(params, pockets[0]), 1)
     expect(box).toEqual(whole.box)
+    expectInPlace(params, baked)
     expect({ flat, openEdges }).toEqual({ flat: 0, openEdges: 0 })
     expect(baked.skippedPockets).toEqual([])
   })
@@ -154,7 +167,9 @@ describe('cutting many copies of a pocket', () => {
     expect(planStamps(params).map((plan) => plan.copies.length)).toEqual([36, 36])
 
     const whole = measure(buildBinCSG({ ...params, pockets: [] }, manifold))
-    const { volume, flat, openEdges } = measure(buildBinCSG(params, manifold))
+    const baked = buildBinCSG(params, manifold)
+    const { volume, flat, openEdges } = measure(baked)
+    expectInPlace(params, baked)
     const expected =
       36 * cutByOne(params, left[0]) + 36 * cutByOne(params, right[0]) + cutByOne(params, single)
     expect(whole.volume - volume).toBeCloseTo(expected, 1)
@@ -188,7 +203,9 @@ describe('cutting many copies of a pocket', () => {
             : Reflect.get(target, name)
       })
     }
-    const { flat, openEdges } = measure(buildBinCSG(params, counting))
+    const baked = buildBinCSG(params, counting)
+    const { flat, openEdges } = measure(baked)
+    expectInPlace(params, baked)
     // The stamp's block, the lip, the holes and the pockets.
     expect({ cuts, flat, openEdges }).toEqual({ cuts: 4, flat: 0, openEdges: 0 })
   })
@@ -217,6 +234,7 @@ describe('cutting many copies of a pocket', () => {
     const separate = buildBinCSG(params, without)
     expect(calls).toBeGreaterThan(4)
     expect(measure(separate).volume).toBeCloseTo(measure(stamped).volume, 1)
+    expectInPlace(params, separate)
   })
 })
 
@@ -258,7 +276,9 @@ describe('planStamps', () => {
     // 14 columns 6 mm apart: the outer ones are centered 39 mm out in a bin 41.5 mm out.
     const params = binParams({ pockets: grid(14, 6) })
     expect(stampedCopies(params)).toHaveLength(12 * 12)
-    const { flat, openEdges } = measure(buildBinCSG(params, manifold))
+    const baked = buildBinCSG(params, manifold)
+    const { flat, openEdges } = measure(baked)
+    expectInPlace(params, baked)
     expect({ flat, openEdges }).toEqual({ flat: 0, openEdges: 0 })
   })
 
@@ -283,6 +303,12 @@ describe('planStamps', () => {
     expect(planStamps(binParams({ pockets: grid(6, 6, { depth: NaN }) }))).toEqual([])
     const pockets = [...grid(6, 6), pocketAt(NaN, 0)]
     expect(stampedCopies(binParams({ pockets }))).toHaveLength(36)
+  })
+
+  it('leaves every pocket to be cut one by one when a clearance is not a number', () => {
+    // It is still cut, with no clearance, and here it lies across two of the copies.
+    const pockets = [...grid(6, 6), pocketAt(0, 3, { clearance: NaN })]
+    expect(planStamps(binParams({ pockets }))).toEqual([])
   })
 })
 

@@ -9,7 +9,8 @@
  * Each case runs in a process of its own, so one case's memory does not count toward the
  * next. "cpu" is the processor time used, which other work on the machine sways less than
  * the time on the clock. Compare volume, box, open edges and flat triangles before and after
- * a change: they are the exported geometry.
+ * a change: they are the exported geometry. "mm off" is how far any point of any copy is from
+ * where that pocket, cut alone, has it.
  */
 import { spawnSync } from 'node:child_process'
 import { writeFileSync } from 'node:fs'
@@ -19,6 +20,12 @@ import { createServer } from 'vite'
 import type { CSGBinParams, CSGMeshResult } from '../src/renderer/src/lib/bin-csg-builder'
 
 type ToVertices = (shape: object) => Float32Array
+
+type FarthestOutOfPlace = (
+  mesh: CSGMeshResult,
+  alone: CSGMeshResult,
+  pockets: CSGBinParams['pockets']
+) => number
 
 interface Measured {
   volume: number
@@ -34,6 +41,8 @@ interface CaseResult extends Measured {
   cpuSeconds: number
   megabytes: number
   triangles: number
+  /** How far any point of a pocket is from its place, in mm. Null for copies that merge. */
+  outOfPlace: number | null
   skipped: number
 }
 
@@ -142,6 +151,8 @@ async function runCase(kind: string, count: number): Promise<CaseResult> {
   const { shapeToPocketVertices } = await server.ssrLoadModule(
     '/src/renderer/src/lib/pocket-vertices.ts'
   )
+  const places = await server.ssrLoadModule('/src/renderer/src/lib/__tests__/pocket-places.ts')
+  const farthestOutOfPlace: FarthestOutOfPlace = places.farthestOutOfPlace
   const manifold = await (await import('manifold-3d')).default()
   manifold.setup()
   // Warm up, so a small case does not mostly time the first run of the code.
@@ -155,6 +166,7 @@ async function runCase(kind: string, count: number): Promise<CaseResult> {
   const { user, system } = process.cpuUsage(cpu)
   const megabytes = process.resourceUsage().maxRSS / 1024
   await server.close()
+  const alone = buildBinCSG({ ...params, pockets: [params.pockets[0]] }, manifold)
   return {
     kind,
     count,
@@ -163,6 +175,11 @@ async function runCase(kind: string, count: number): Promise<CaseResult> {
     megabytes,
     triangles: mesh.indices.length / 3,
     skipped: mesh.skippedPockets.length,
+    // Infinity, for points missing or left over, is not a number in JSON.
+    outOfPlace:
+      kind === 'overlapping'
+        ? null
+        : Math.min(farthestOutOfPlace(mesh, alone, params.pockets), Number.MAX_VALUE),
     ...measure(mesh)
   }
 }
@@ -183,6 +200,11 @@ function printRow(result: CaseResult | FailedCase): void {
       `${result.volume.toFixed(2)} mm³`.padStart(15),
       `${result.openEdges} open`,
       `${result.flat} flat`,
+      result.outOfPlace === null
+        ? 'merged'
+        : result.outOfPlace === Number.MAX_VALUE
+          ? 'wrong points'
+          : `${result.outOfPlace.toFixed(4)} mm off`,
       `box ${result.box.map((n) => n.toFixed(3)).join(' ')}`
     ].join(' ')
   )
