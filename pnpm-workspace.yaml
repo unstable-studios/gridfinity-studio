@@ -4,3 +4,5 @@ allowBuilds:
   electron-winstaller: true
   sharp: true
 autoInstallPeers: false
+minimumReleaseAgeExclude:
+  - '@unstable-studios/*'
