@@ -139,8 +139,8 @@ export const COPIES_DONT_FIT_TEXT =
   'The copies don’t fit inside the bin’s walls. Make the bin bigger or the pattern smaller.'
 
 /**
- * Whether centering keeps patterned pockets in their bin. A pocket belongs to the bin its own
- * center is in, and centering copies that reach past the bin can put that outside it. A
+ * Whether centering patterned pockets leaves every copy inside the bin's walls. Copies that
+ * don't fit would reach past them wherever they are put, so Center is off and says so. A
  * pocket with no copies can always be centered, however big.
  */
 function canCenter(target: ArrangeTarget, mode: AlignMode): boolean {
