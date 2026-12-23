@@ -123,8 +123,16 @@ export function useEngineUndoRedo(engine: LayoutEngine | null): {
   // All events push synchronously — the isUndoingRef guard prevents
   // undo/redo restores from being recorded, and JSON equality dedup
   // handles any burst events (e.g. loadSnapshot firing multiple events).
+  // One change can raise thousands of events, all about the layout as it is
+  // now: only the first is looked at.
   useEffect(() => {
     if (!engine) return
+    let seen = -1
+    const onChange = (): void => {
+      if (engine.getRevision() === seen) return
+      seen = engine.getRevision()
+      pushSnapshot()
+    }
 
     const events = [
       'shapeMoved',
@@ -137,14 +145,14 @@ export function useEngineUndoRedo(engine: LayoutEngine | null): {
       'groupChanged',
       'patternsChanged'
     ] as const
-    const unsubs = events.map((event) => engine.on(event, pushSnapshot))
+    const unsubs = events.map((event) => engine.on(event, onChange))
     // Raised first in its change, once the engine is in its final state: the step is
     // recorded here, knowing which bins rotated, and the events after it add nothing.
     unsubs.push(
       engine.on('groupsRotated', ({ ids }) => {
         rotatedRef.current = new Set(ids)
         try {
-          pushSnapshot()
+          onChange()
         } finally {
           rotatedRef.current = new Set()
         }

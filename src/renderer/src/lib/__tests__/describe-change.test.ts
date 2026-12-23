@@ -221,6 +221,17 @@ describe('describeChange', () => {
       expect(describeChange(before, after)).toBe('Add pattern')
     })
 
+    it('names a pasted pattern as a pattern, and more than that by its shapes', () => {
+      const before = withPatterns([rect('s')], [row('p', 's')])
+      const pasted = [row('p', 's'), row('inner', 't'), row('outer', 'inner')]
+      expect(describeChange(before, withPatterns([rect('s'), rect('t')], pasted))).toBe(
+        'Add pattern'
+      )
+      expect(describeChange(before, withPatterns([rect('s'), rect('t'), rect('u')], pasted))).toBe(
+        'Add 2 shapes'
+      )
+    })
+
     it('names a change to a pattern’s counts or name', () => {
       const before = withPatterns([rect('s')], [row('p', 's')])
       expect(describeChange(before, withPatterns([rect('s')], [row('p', 's', 5)]))).toBe(
@@ -241,6 +252,18 @@ describe('describeChange', () => {
       expect(describeChange(before, withPatterns([rect('s'), rect('t')], []))).toBe(
         'Delete pattern'
       )
+    })
+
+    it('names an unlocked pattern, whose copies became pockets or patterns', () => {
+      const one = withPatterns([rect('s')], [row('p', 's')])
+      expect(describeChange(one, withPatterns([rect('s'), rect('t')], []))).toBe('Unlock pattern')
+      const nested = withPatterns([rect('s')], [row('inner', 's'), row('outer', 'inner')])
+      expect(
+        describeChange(
+          nested,
+          withPatterns([rect('s'), rect('t')], [row('inner', 's'), row('copy', 't')])
+        )
+      ).toBe('Unlock pattern')
     })
 
     it('names the shapes when more than the patterns’ sources are deleted', () => {

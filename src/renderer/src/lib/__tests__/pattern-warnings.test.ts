@@ -21,7 +21,7 @@ const gap = (value: number): PatternSpacing => ({ mode: 'pitch', value, measure:
 
 function warningsFor(pattern: LayoutPatternData, inner?: LayoutPatternData): string[] {
   const layout = {
-    shapes: [{ id: 'socket', groupId: 'bin' }],
+    shapes: [{ id: 'socket', type: 'rect', groupId: 'bin' }],
     groups: [{ id: 'bin', width: 84, height: 84 }],
     patterns: inner ? [inner, pattern] : [pattern]
   }
@@ -63,7 +63,11 @@ describe('patternWarnings', () => {
   })
 
   it('has nothing to say outside a bin when the pattern is in none', () => {
-    const layout = { shapes: [{ id: 'socket', groupId: null }], groups: [], patterns: [] }
+    const layout = {
+      shapes: [{ id: 'socket', type: 'rect', groupId: null }],
+      groups: [],
+      patterns: []
+    }
     const loose = { ...row(20, center(15)), groupId: null }
     expect(patternWarnings(loose, { ...layout, patterns: [loose] }, options, box, null)).toEqual([])
   })

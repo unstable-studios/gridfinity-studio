@@ -169,6 +169,11 @@ id, named after the source with its place in the pattern counted from 2: "Socket
 that group, as the 016 spec says. Unlocking a nested pattern is described under
 [Nesting](#nesting).
 
+The items stay in the source's bin, where their copies were cut, so Preview and the exports
+don't change. (Proposal) A copy wholly outside the bin cut nothing, so it becomes a loose pocket
+on the canvas. The items are selected afterwards, as pasted ones are. **Unlock pattern** is in
+the Edit menu and the context menu.
+
 **Acceptance**:
 
 1. **Given** a rect "Socket" patterned 3 × 1, **When** the person unlocks it, **Then** the
@@ -191,9 +196,12 @@ does for groups:
 - Copying, cutting or duplicating a selected pattern copies its source and the pattern, and for
   a nested pattern every pattern in its source chain. The paste or duplicate is a new pattern
   with a new id, and its `sourceId` names the new copy of the source. A pocket pattern pasted
-  into a bin joins that bin, as copied pockets do today.
+  into a bin joins that bin, as copied pockets do today: the bin under the center of the box
+  around all its copies, as when it is dragged. Pasted beside the original, its pocket and any
+  named level get "copy" after their names. A paste after a cut keeps them.
+- A selected inner level is copied with what it repeats, without the patterns around it.
 - Copying a bin copies the pocket patterns inside it the same way: new ids, `sourceId`
-  remapped to the copied pockets.
+  remapped to the copied pockets. Names stay, as those of the bin's pockets do.
 - Copying the source on its own copies only the source. Its copy is an ordinary item, not a
   pattern's source.
 
@@ -217,6 +225,10 @@ an array. Values are in mm, along +X right and +Y up (in whole grid units for a 
   neighbors**. In array mode the count follows the list: the Count field is read-only and
   shows the number of rows. The list has at least one row. (Proposal) The first row is the
   source: its value is fixed at 0 and can't be edited.
+- (Proposal) Switching from pitch to array, or switching what an axis measures, keeps the
+  copies where they are and changes the values. A gap can't be below 0, so a copy that overlaps
+  the one before it moves to its edge. Switching from array to pitch takes the second row as the
+  pitch and keeps the count.
 - (Proposal) No spacing is negative. A center-to-center pitch and every offset after the first
   row are greater than 0, so no copy lands on the source. A gap may be 0, which puts copies
   edge to edge. The fields refuse other values, and a file holding them is refused on open
@@ -228,13 +240,14 @@ an array. Values are in mm, along +X right and +Y up (in whole grid units for a 
    **Then** the copies' centers are at +0, +15 and +30 mm; switched to gap, at +0, +25 and
    +50 mm.
 2. **Given** X in array mode with offsets 0, 12, 40, **Then** Count X shows 3 and is read-only,
-   and the copies' centers are at +0, +12 and +40 mm. Switched to gaps between neighbors,
-   the same rows leave 12 mm and then 40 mm between neighboring copies (the first row is the
-   source and has no gap).
+   and the copies' centers are at +0, +12 and +40 mm. With gaps between neighbors, the same
+   values leave 12 mm and then 40 mm between neighboring copies (the first row is the source
+   and has no gap).
 3. **Given** X in pitch mode and Y in array mode, **Then** both apply at once, giving a grid.
 4. **Given** X in array mode, **When** the person tries to edit the first row, or enter a
-   negative value or a 0 offset after the first row (proposal), **Then** the row keeps its
-   value and the entry is refused with a hint.
+   negative value or a 0 offset after the first row (proposal), **Then** the first row can't be
+   edited, and the entry becomes the smallest value the row takes: 0 for a gap, 0.1 mm for an
+   offset, as in the pitch field.
 
 ### Warnings
 

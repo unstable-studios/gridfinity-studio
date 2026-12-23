@@ -12,7 +12,7 @@ import {
 } from '@/components/ui/context-menu'
 import { useEditCommands } from '@/hooks/useEditCommands'
 import { useJoinCommand } from '@/hooks/useJoinBins'
-import PatternItemLabel from './PatternItemLabel'
+import ReasonedItemLabel from './ReasonedItemLabel'
 import { useProject } from '@/hooks/useProject'
 import { useEngineState, useLayoutEngine } from '@/layout-engine'
 import { arrangeTarget } from '@/layout-engine/arrange-target'
@@ -228,7 +228,12 @@ function MenuItems({
           // The dialog takes the keyboard, so it opens once the menu has closed.
           onSelect={() => afterClose(edit.pattern)}
         >
-          <PatternItemLabel reason={edit.patternReason} />
+          <ReasonedItemLabel label="Pattern…" reason={edit.patternReason} />
+        </ContextMenuItem>
+      )}
+      {edit.offersUnlock && (
+        <ContextMenuItem disabled={edit.unlockReason !== null} onSelect={edit.unlock}>
+          <ReasonedItemLabel label="Unlock pattern" reason={edit.unlockReason} />
         </ContextMenuItem>
       )}
 

@@ -18,8 +18,9 @@ import {
 import { removeItems } from '@/lib/remove-items'
 import { commandKey, menuIsOpen, reachesCanvas } from '@/lib/canvas-keys'
 import type { KeyPress } from '@/lib/canvas-keys'
-import { patternTarget } from '@/lib/pattern-settings'
-import { refusesNewPockets } from '@/lib/pattern-edits'
+import { UNLOCK_OUTER_TEXT, patternTarget, unlockProblem } from '@/lib/pattern-settings'
+import { engineExpandOptions, refusesNewPockets } from '@/lib/pattern-edits'
+import { outermostFinder } from '@/lib/pattern-tree'
 import { useAppMode } from './useAppMode'
 import { useProject } from './useProject'
 
@@ -32,12 +33,21 @@ interface ClipboardState {
 /** What was last cut or copied. Kept in the app, not on the system clipboard. */
 const useClipboard = create<ClipboardState>(() => ({ content: null, nextOffset: 0 }))
 
-/** The bin a shape's center is over, if any. */
-function binUnder(engine: LayoutEngine, shapeId: string): string | null {
-  const bounds = engine.getShapeBounds(shapeId)
-  if (!bounds) return null
-  const center = boxCenter(bounds)
-  return findContainingBinGroup(engine.getAllGroups(), center.x, center.y)?.id ?? null
+/** What a copy of the selection holds, or null when that is nothing. */
+function selectedContent(engine: LayoutEngine): ClipboardContent | null {
+  const groups = engine.getAllGroups()
+  return copySelection(
+    groups,
+    engine.getAllShapes(),
+    engine.getSelectedIds(),
+    (shapeId, fromCenter) => {
+      const bounds = engine.getShapeBounds(shapeId)
+      if (!bounds) return null
+      const { x, y } = boxCenter(bounds)
+      return findContainingBinGroup(groups, x + fromCenter.x, y + fromCenter.y)?.id ?? null
+    },
+    { patterns: engine.getPatterns(), options: engineExpandOptions(engine) }
+  )
 }
 
 export interface EditCommands {
@@ -53,6 +63,12 @@ export interface EditCommands {
   patternReason: string | null
   /** Open the Pattern dialog for the selection. */
   pattern: () => void
+  /** Why Unlock pattern can't run, or null when one outermost pattern is selected. */
+  unlockReason: string | null
+  /** One pattern is selected, at any level, so Unlock pattern is worth offering. */
+  offersUnlock: boolean
+  /** Put separate items in place of the selected pattern, and select them. */
+  unlock: () => void
   copy: () => void
   cut: () => void
   paste: () => void
@@ -89,12 +105,7 @@ export function useEditCommands(): EditCommands {
   const copyToClipboard = useCallback(
     (nextOffset: number): ClipboardContent | null => {
       if (!engine) return null
-      const content = copySelection(
-        engine.getAllGroups(),
-        engine.getAllShapes(),
-        engine.getSelectedIds(),
-        (id) => binUnder(engine, id)
-      )
+      const content = selectedContent(engine)
       if (content) useClipboard.setState({ content, nextOffset })
       return content
     },
@@ -106,13 +117,7 @@ export function useEditCommands(): EditCommands {
 
   const cut = useCallback(() => {
     if (!engine) return
-    const selected = engine.getSelectedIds()
-    // Patterns are not copied yet, so a cut leaves them, and the pockets they repeat, in place.
-    if (copyToClipboard(0))
-      removeItems(
-        engine,
-        selected.filter((id) => !engine.getPattern(id))
-      )
+    if (copyToClipboard(0)) removeItems(engine, engine.getSelectedIds())
   }, [engine, copyToClipboard])
 
   /** Add what a paste planned to the layout, as one change, and select it. */
@@ -124,13 +129,14 @@ export function useEditCommands(): EditCommands {
       // drop of a selection is refused, before anything is added. The exception is a shape
       // copied lying loose on a bin copied with it: it is pasted the same way, loose on the
       // bin's copy. A divider pasted on its own goes in the hollow bin its center lands in, and
-      // in no other place.
+      // in no other place. A pattern goes by the middle of all its copies, as when dragged.
       const groups = [...engine.getAllGroups(), ...plan.groups]
       const landing = new Map<string, LayoutGroup | null>()
       for (const shape of plan.shapes) {
         if (plan.shapeGroup.has(shape.id)) continue
         const center = boxCenter(engine.looseShapeBounds(shape))
-        const bin = findContainingBinGroup(groups, center.x, center.y)
+        const middle = plan.middles.get(shape.id) ?? { x: 0, y: 0 }
+        const bin = findContainingBinGroup(groups, center.x + middle.x, center.y + middle.y)
         if (isDivider(shape)) {
           if (!bin || !isHollowBin(bin)) {
             notifyDividersRefused(false, groups.some(isHollowBin))
@@ -144,25 +150,29 @@ export function useEditCommands(): EditCommands {
         }
         landing.set(shape.id, bin)
       }
-      // Counted where each pocket lands, with the pasted bins: a pocket in a patterned bin
-      // counts once for each copy of the bin.
-      const added = plan.shapes.map((shape) => ({
-        id: shape.id,
-        groupId: plan.shapeGroup.get(shape.id) ?? landing.get(shape.id)?.id ?? null
-      }))
-      if (refusesNewPockets(engine, added, plan.groups)) return
+      // Counted where each pocket lands, with the pasted bins and patterns: a pocket in a
+      // patterned bin counts once for each copy of the bin.
+      const added = plan.shapes
+        .filter((shape) => !isDivider(shape))
+        .map((shape) => ({
+          id: shape.id,
+          groupId: plan.shapeGroup.get(shape.id) ?? landing.get(shape.id)?.id ?? null
+        }))
+      if (refusesNewPockets(engine, added, plan.groups, plan.patterns)) return
       const pasted: string[] = plan.groups.map((g) => g.id)
+      const outermost = outermostFinder(plan.patterns)
       engine.batch(() => {
         for (const group of plan.groups) engine.createGroup(group)
         for (const shape of plan.shapes) {
           engine.addShape(shape)
           let groupId = plan.shapeGroup.get(shape.id)
           if (!groupId) {
-            pasted.push(shape.id)
+            pasted.push(outermost(shape.id))
             groupId = landing.get(shape.id)?.id
           }
           if (groupId) engine.addToGroup(shape.id, groupId)
         }
+        for (const pattern of plan.patterns) engine.addPattern(pattern)
       })
       engine.select(pasted)
     },
@@ -217,12 +227,7 @@ export function useEditCommands(): EditCommands {
 
   const duplicate = useCallback(() => {
     if (!engine) return
-    const content = copySelection(
-      engine.getAllGroups(),
-      engine.getAllShapes(),
-      engine.getSelectedIds(),
-      (id) => binUnder(engine, id)
-    )
+    const content = selectedContent(engine)
     if (content) pasteContent(content, 1)
   }, [engine, pasteContent])
 
@@ -246,11 +251,18 @@ export function useEditCommands(): EditCommands {
     if (target.ok) usePatternDialog.setState({ sourceId: target.sourceId })
   }, [engine])
 
+  const unlock = useCallback(() => {
+    if (!engine || unlockProblem(engine.getPatterns(), engine.getSelectedIds())) return
+    const items = engine.unlockPattern(engine.getSelectedIds()[0])
+    if (items.length > 0) engine.select(items)
+  }, [engine])
+
   const selectAll = useCallback(() => {
     if (!engine) return
     // Shapes in a bin come along with it, so they are not selected a second time.
     const loose = engine.getAllShapes().filter((s) => s.groupId === null)
-    engine.select([...engine.getAllGroups().map((g) => g.id), ...loose.map((s) => s.id)])
+    const outermost = outermostFinder(engine.getPatterns())
+    engine.select([...engine.getAllGroups().map((g) => g.id), ...loose.map((s) => outermost(s.id))])
   }, [engine])
 
   // `tick` is read so this is worked out again after every change to the canvas.
@@ -273,6 +285,8 @@ export function useEditCommands(): EditCommands {
     : null
   const canPattern = target?.ok === true
   const patternReason = target && !target.ok ? target.reason : null
+  const unlockReason = unlockProblem(designing ? engine.getPatterns() : [], selectedIds)
+  const offersUnlock = unlockReason === null || unlockReason === UNLOCK_OUTER_TEXT
 
   return {
     canCopy,
@@ -282,6 +296,9 @@ export function useEditCommands(): EditCommands {
     canPattern,
     patternReason,
     pattern,
+    unlockReason,
+    offersUnlock,
+    unlock,
     copy,
     cut,
     paste,

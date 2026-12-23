@@ -92,17 +92,21 @@ export function useBinArtwork(
   const prevKeysRef = useRef<Map<string, string>>(new Map())
   const prevEngineRef = useRef<LayoutEngine | null>(null)
 
-  // Clear cache when groups are removed (e.g. during loadSnapshot/undo).
-  // loadSnapshot removes all groups then recreates them — without this,
-  // the cache sees identical keys and skips re-applying decorations to
-  // the new canvas objects.
+  // Clear cache when groups are removed, or replaced by loadSnapshot (open, undo).
+  // loadSnapshot recreates every group — without this, the cache sees identical
+  // keys and skips re-applying decorations to the new canvas objects.
   useEffect(() => {
     if (!engine) return
-    return engine.on('groupChanged', ({ groupId }) => {
-      if (!engine.getGroup(groupId)) {
-        prevKeysRef.current = new Map()
-      }
-    })
+    const clear = (): void => {
+      prevKeysRef.current = new Map()
+    }
+    const unsubs = [
+      engine.on('snapshotLoaded', clear),
+      engine.on('groupChanged', ({ groupId }) => {
+        if (!engine.getGroup(groupId)) clear()
+      })
+    ]
+    return () => unsubs.forEach((unsub) => unsub())
   }, [engine])
 
   useEffect(() => {

@@ -3,8 +3,8 @@
  *
  * The pieces sit where the bin was, each a bin of its own with the bin's settings. A pocket
  * inside one piece goes to that piece; a pocket that crosses a cut is cut in two (or more),
- * each part going to the piece it lies in, and so is a divider. It is one change, so one step
- * to undo.
+ * each part going to the piece it lies in, and so is a divider. A divider along a cut, where the
+ * pieces' walls go, is removed with a notice. It is one change, so one step to undo.
  */
 import { boxCenter } from '@/layout-engine/containment'
 import type { LayoutEngine } from '@/layout-engine/interface'
@@ -15,6 +15,7 @@ import { MAX_NAME_LENGTH, storedName } from './item-name'
 import { shapeToPocketOutline } from './pocket-vertices'
 import { refusesPocketCount } from './pattern-edits'
 import type { PrintBed } from './print-bed'
+import { notifyDividersRemoved } from './project-notices'
 import {
   MIN_DIVIDER_LENGTH,
   clipToInside,
@@ -312,6 +313,8 @@ export function splitBin(
   const shapes = engine.getAllShapes().filter((s) => s.groupId === binId)
   // Added on the canvas (not relative to a bin), then put in their piece.
   const placed: Array<{ shape: LayoutShape; pieceId: string }> = []
+  /** The names of the dividers left in no piece. */
+  const removed: Array<string | undefined> = []
   // How far in from a bin's edge the inside of its walls is, where a divider is cut.
   const walls = engine.dividerTargets(binId)?.inside
   const wallInset = walls ? bin.width / 2 - walls.halfWidth : 0
@@ -320,7 +323,7 @@ export function splitBin(
       // Its line, cut at the cuts: a part in each piece it reaches, the same divider when it
       // reaches only one.
       const [a, b] = dividerEnds({ ...shape, x: binCenter.x + shape.x, y: binCenter.y + shape.y })
-      const reached = pieces.flatMap((piece) => {
+      const parts = pieces.flatMap((piece) => {
         const c = centerOf(piece.group)
         const from = (p: Point): Point => ({ x: p.x - c.x, y: p.y - c.y })
         const inside = {
@@ -332,13 +335,8 @@ export function splitBin(
         if (!line || line.length < MIN_DIVIDER_LENGTH) return []
         return [{ line: { ...line, x: c.x + line.x, y: c.y + line.y }, pieceId: piece.group.id }]
       })
-      // One lying along a cut is in the pieces on both sides of it: it goes to the first.
-      const parts = reached.filter(
-        ({ line }, i) =>
-          !reached
-            .slice(0, i)
-            .some((earlier) => Math.hypot(earlier.line.x - line.x, earlier.line.y - line.y) < 1e-6)
-      )
+      // One along a cut, or closer to it than the pieces' walls reach, has no room in either.
+      if (parts.length === 0) removed.push(storedName(shape.metadata))
       for (const { line, pieceId } of parts) {
         const id = parts.length === 1 ? shape.id : newId()
         const part = { ...shape, id, x: line.x, y: line.y, length: line.length, groupId: null }
@@ -423,7 +421,7 @@ export function splitBin(
   const after = {
     shapes: [
       ...engine.getAllShapes().filter((s) => s.groupId !== binId),
-      ...placed.map(({ shape, pieceId }) => ({ id: shape.id, groupId: pieceId }))
+      ...placed.map(({ shape, pieceId }) => ({ id: shape.id, type: shape.type, groupId: pieceId }))
     ],
     groups: [...others, ...pieces.map((p) => p.group)],
     patterns: engine.getPatterns()
@@ -440,6 +438,7 @@ export function splitBin(
       engine.addToGroup(shape.id, pieceId)
     }
   })
+  if (removed.length > 0) notifyDividersRemoved(removed)
   return pieces.map((p) => p.group.id)
 }
 

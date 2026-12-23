@@ -105,6 +105,13 @@ export interface LayoutEngine {
    * the patterns of it the same way.
    */
   removePattern(id: string, options?: { transient?: boolean }): void
+  /**
+   * Put separate items in place of a pattern of pockets, as one change: the pattern goes, its
+   * source stays, and each other copy becomes a pocket of its own, or for a pattern of a
+   * pattern, a pattern of its own (`unlockedItems`). Returns the ids of the items, the source
+   * first. Refused, with none, for a pattern inside another: unlock the outer one first.
+   */
+  unlockPattern(id: string, newId?: () => string): string[]
   getPattern(id: string): LayoutPattern | undefined
   getPatterns(): LayoutPattern[]
   /**
@@ -169,9 +176,16 @@ export interface LayoutEngine {
    * final state. Each payload still describes its own mutation as it was made.
    */
   batch(fn: () => void): void
+  /**
+   * A number that goes up with every change reported. All the events of one change, a batch
+   * included, are delivered at one revision, so a listener that reads the whole layout can do
+   * it for the first and skip the rest.
+   */
+  getRevision(): number
 
   // ─── Serialization ─────────────────────────────────────────────────────────
   toSnapshot(): LayoutSnapshot
+  /** Replace the layout, as one change that ends with `snapshotLoaded`. */
   loadSnapshot(snapshot: LayoutSnapshot): void
 
   // ─── Theme ────────────────────────────────────────────────────────────────

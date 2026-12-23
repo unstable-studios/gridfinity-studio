@@ -7,8 +7,9 @@ import type { LayoutEngine } from '@/layout-engine'
 import type { LayoutGroup, LayoutPattern } from '@/layout-engine/types'
 import {
   PATTERN_LIMITS,
+  indexPatterns,
   layoutInstanceCount,
-  patternRoot,
+  sourceChain,
   type ExpandOptions,
   type PatternLayout
 } from '../../../shared/patterns'
@@ -17,7 +18,7 @@ import { patternLimitHint } from './pattern-settings'
 import { patternWarnings, type PatternWarning } from './pattern-warnings'
 
 /** A pattern needs at least one axis with more than one copy. */
-export const NO_COPIES_TEXT = 'Set Count X or Count Y above 1.'
+export const NO_COPIES_TEXT = 'Add a copy along X or Y.'
 
 /** The engine's layout, as the pattern functions read it. */
 export function enginePatternLayout(engine: LayoutEngine): PatternLayout {
@@ -48,21 +49,23 @@ export interface AddedPocket {
 }
 
 /**
- * Whether adding these pockets, and these new bins, would take the layout past its pocket
+ * Whether adding these pockets, new bins and patterns would take the layout past its pocket
  * limit, every pattern copy counted: a pocket in a bin that is patterned itself counts once
  * for each copy of the bin. Says so when it would, and nothing is to be added.
  */
 export function refusesNewPockets(
   engine: LayoutEngine,
   pockets: readonly AddedPocket[],
-  bins: readonly LayoutGroup[] = []
+  bins: readonly LayoutGroup[] = [],
+  patterns: readonly LayoutPattern[] = []
 ): boolean {
   if (pockets.length === 0) return false
   const layout = enginePatternLayout(engine)
   const after = {
     ...layout,
-    shapes: [...layout.shapes, ...pockets],
-    groups: [...layout.groups, ...bins]
+    shapes: [...layout.shapes, ...pockets.map((pocket) => ({ ...pocket, type: 'pocket' }))],
+    groups: [...layout.groups, ...bins],
+    patterns: [...layout.patterns, ...patterns]
   }
   return refusesPocketCount(engine, after, 'added')
 }
@@ -182,13 +185,14 @@ export function patternAdjuster(engine: LayoutEngine): PatternAdjuster {
 export function enginePatternWarnings(engine: LayoutEngine): Map<string, PatternWarning[]> {
   const layout = enginePatternLayout(engine)
   const options = engineExpandOptions(engine)
+  const index = indexPatterns(layout)
   const found = new Map<string, PatternWarning[]>()
   for (const pattern of layout.patterns) {
-    const root = patternRoot(pattern, layout)
+    const root = sourceChain(pattern, layout, index).root
     const box = root?.kind === 'shape' ? engine.getShapeBounds(root.id) : undefined
     if (!box) continue
     const bin = pattern.groupId ? (engine.getGroup(pattern.groupId) ?? null) : null
-    const warnings = patternWarnings(pattern, layout, options, box, bin)
+    const warnings = patternWarnings(pattern, layout, options, box, bin, index)
     if (warnings.length > 0) found.set(pattern.id, warnings)
   }
   return found

@@ -168,7 +168,8 @@ export function describeChange(
   const added = addedBins.length + addedShapes.length
   const removed = removedBins.length + removedShapes.length
 
-  // Patterns (spec 015). Deleting one takes its root source with it, and nothing else.
+  // Patterns (spec 015). Deleting one takes its root source with it, and nothing else. An
+  // unlocked one gives way to a pocket, or a pattern, for each of its copies.
   const patternsBefore = new Map(before.patterns.map((pattern) => [pattern.id, pattern]))
   const patternIdsAfter = new Set(after.patterns.map((pattern) => pattern.id))
   const addedPatterns = after.patterns.filter((pattern) => !patternsBefore.has(pattern.id))
@@ -179,8 +180,15 @@ export function describeChange(
       return `Delete ${patternsPhrase(removedPatterns)}`
     }
   }
-  if (added === 0 && removed === 0 && removedPatterns.length === 0 && addedPatterns.length > 0) {
-    return `Add ${patternsPhrase(addedPatterns)}`
+  if (removedPatterns.length > 0 && removed === 0 && addedShapes.length > 0) {
+    return `Unlock ${patternsPhrase(removedPatterns)}`
+  }
+  // Made from what was there, or pasted with the shapes it repeats and nothing else.
+  if (addedBins.length === 0 && removed === 0 && removedPatterns.length === 0) {
+    const addedRoots = new Set(addedPatterns.map((pattern) => patternRoot(pattern, after)?.id))
+    if (addedPatterns.length > 0 && addedShapes.every((shape) => addedRoots.has(shape.id))) {
+      return `Add ${patternsPhrase(addedPatterns)}`
+    }
   }
   if (isSplit(removedBins, addedBins)) return `Split ${binName(removedBins[0])}`
   if (isJoin(removedBins, addedBins)) return `Join ${joinedPhrase(removedBins)}`

@@ -200,10 +200,10 @@ export function notifyArrangeBlocked(): void {
 }
 
 /**
- * Arranging a bin's pockets in rows had no room for some of them, and left them where they
- * were, where the others may now be. `names` are their stored names, undefined for one with
- * none; they are named only when every one has a name. `offerRotation` says to allow rotation,
- * for when turning would fit more of them.
+ * Arranging a bin's pockets in rows had no room for some of them, and put them loose beside
+ * the bin. `names` are their stored names, undefined for one with none; they are named only
+ * when every one has a name. `offerRotation` says to allow rotation, for when turning would fit
+ * more of them. The advice starts with Undo, since arranging again only takes what is in the bin.
  */
 export function notifyPocketsLeftOut(
   names: ReadonlyArray<string | undefined>,
@@ -213,11 +213,26 @@ export function notifyPocketsLeftOut(
   const named = names.every((name) => name !== undefined)
   const who = named ? namesList(names as string[]) : one ? 'A pocket' : `${names.length} pockets`
   const advice = offerRotation
-    ? 'Allow rotation, or make the bin larger or the pockets smaller.'
-    : 'Make the bin larger or the pockets smaller.'
+    ? 'Undo, then allow rotation, or make the bin larger or the pockets smaller, and arrange again.'
+    : 'Undo, then make the bin larger or the pockets smaller, and arrange again.'
   toast.info(`${who} ${one ? 'doesn’t' : 'don’t'} fit in the rows`, {
-    description: `${one ? 'It’s' : 'They’re'} left where ${one ? 'it was' : 'they were'} and may overlap the others. ${advice}`,
+    description: `${one ? 'It’s' : 'They’re'} out of the bin, beside it. ${advice}`,
     id: 'pockets-left-out'
+  })
+}
+
+/**
+ * Splitting a bin removed the dividers that lay along a cut, where the pieces' own walls are
+ * now. `names` are their stored names, undefined for one with none; they are named only when
+ * every one has a name.
+ */
+export function notifyDividersRemoved(names: ReadonlyArray<string | undefined>): void {
+  const one = names.length === 1
+  const named = names.every((name) => name !== undefined)
+  const who = named ? namesList(names as string[]) : one ? 'A divider' : `${names.length} dividers`
+  toast.info(`${who} ${one ? 'was' : 'were'} removed`, {
+    description: `There’s no room for ${one ? 'it' : 'them'} beside a cut. To keep ${one ? 'it' : 'them'}, choose Edit > Undo and cut the bin somewhere else.`,
+    id: 'dividers-removed'
   })
 }
 
