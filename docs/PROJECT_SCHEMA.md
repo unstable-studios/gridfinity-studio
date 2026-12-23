@@ -161,7 +161,7 @@ Spacing is in mm for a pattern of pockets, and in whole grid units for a pattern
 When a file is opened, patterns are put back in step, in this order:
 
 1. Of two patterns that repeat the same item, the first is kept.
-2. A pattern whose chain loops back to itself, or ends at an id that names no shape or bin, is dropped, with every pattern that repeats it.
+2. A pattern whose chain loops back to itself, or ends at an id that names no pocket or bin, is dropped, with every pattern that repeats it. A divider can't be patterned, so a pattern of one is dropped.
 3. Every pattern's `groupId` is set to its root source's: the shape's bin, or null for a bin.
 4. Innermost first, a source's `itemGroupId` moves to its pattern, unless the pattern has one, and the source's is cleared.
 5. An array axis's `count` is set to its number of values, and `values[0]` to 0.
@@ -253,7 +253,7 @@ The bin's lower-left corner is at (0, 0), so it covers x from 0 to 84 and y from
 - Positions, sizes and rotations are numbers. A shape has a known `type` and the fields that type needs.
 - A bin's `hollow`, if it is there, is `true` or `false`.
 - A pattern's `sourceId` is an id, `groupId` an id or null, `itemGroupId` an id, null or absent. It has at least one axis, each with a direction, a whole `count` of 1 or more, and spacing the app writes: no value below 0, a center pitch and every offset after the first above 0. The first array value must be a number; its sign is not checked.
-- Patterns stay within the nesting limits: no source chain more than 4 patterns deep, no outermost pattern holding more than 10,000 copies, and no more than 50,000 pockets in the layout, every copy counted.
+- Patterns stay within the nesting limits: no source chain more than 4 patterns deep, no outermost pattern holding more than 10,000 copies, and no more than 50,000 pockets in the layout, every copy counted. Dividers don't count.
 - A divider's `length` and `thickness` are numbers.
 - A path's `pathData` can be read, its `fillRule`, if it is there, is one of the two, and `scaleX` and `scaleY`, if they are there, are numbers.
 

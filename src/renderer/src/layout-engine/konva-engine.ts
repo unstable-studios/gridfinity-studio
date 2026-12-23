@@ -44,9 +44,11 @@ import {
   livePatterns,
   settledChains,
   sourceChain,
+  type ExpandOptions,
   type PatternLayout
 } from '../../../shared/patterns'
 import { patternFieldErrors } from '../../../shared/validation/project-validator'
+import { unlockedItems } from '../lib/unlock-pattern'
 
 // ─── Constants ──────────────────────────────────────────────────────────────────
 
@@ -196,6 +198,10 @@ export class KonvaEngine implements LayoutEngine {
   /** A shape or bin was removed in the batch: drop the patterns left without a source at its end. */
   private deadPatternsPending = false
   private batchedEvents: Array<() => void> = []
+  /** Counts the changes reported, a batch as one: see `getRevision`. */
+  private revision = 0
+  /** Bins and the layer whose shapes are to be stacked again when the change is done. */
+  private unstacked = new Set<Konva.Container>()
   private interacting = false
   private _dragEnabled = true
   private transformer: Konva.Transformer | null = null
@@ -210,13 +216,7 @@ export class KonvaEngine implements LayoutEngine {
   private patternRenderer = new KonvaPatternRenderer({
     layout: () => this.patternLayout(),
     shapeNode: (id) => this.konvaMap.get(id),
-    expandOptions: () => ({
-      baseUnit: this.gridConfig.size,
-      shapeExtent: (id) => {
-        const box = this.getShapeBounds(id)
-        return box ? { width: box.maxX - box.minX, height: box.maxY - box.minY } : ZERO_EXTENT
-      }
-    }),
+    expandOptions: () => this.expandOptions(),
     onCreate: (group, id) => this.wirePatternGroup(group, id)
   })
   /** Patterns added with `transient`: previews, left out of every snapshot. */
@@ -471,9 +471,23 @@ export class KonvaEngine implements LayoutEngine {
    * Shapes only trade places with each other: the places that held shapes still hold shapes,
    * and everything else (bins, a bin's background and its artwork) is left exactly where it
    * was. In the layer that can put one loose shape above a bin that another was above.
+   *
+   * In a batch, and while a snapshot loads, it is done once at the end: sorting thousands of
+   * shapes again for each one added takes minutes.
    */
   private restackShapes(parent: Konva.Node | null | undefined): void {
     if (!(parent instanceof Konva.Container)) return
+    if (this.batchDepth > 0 || this.loadingSnapshot) this.unstacked.add(parent)
+    else this.stackShapes(parent)
+  }
+
+  private stackPending(): void {
+    const parents = [...this.unstacked]
+    this.unstacked.clear()
+    for (const parent of parents) this.stackShapes(parent)
+  }
+
+  private stackShapes(parent: Konva.Container): void {
     const nodes = parent
       .getChildren((child) => child.name() === 'shape')
       .sort((a, b) => a.zIndex() - b.zIndex())
@@ -1411,6 +1425,34 @@ export class KonvaEngine implements LayoutEngine {
     this.emit(options?.transient ? 'patternAdjusting' : 'patternsChanged', { ids: [...doomed] })
   }
 
+  unlockPattern(id: string, newId: () => string = () => crypto.randomUUID()): string[] {
+    if (this.disposed || this.patterns.some((p) => p.sourceId === id)) return []
+    const layout = this.patternLayout()
+    const pattern = this.patterns.find((p) => p.id === id)
+    const box = (shapeId: string): ShapeAABB | undefined => this.getShapeBounds(shapeId)
+    const items = pattern && unlockedItems(pattern, layout, this.expandOptions(), box, newId)
+    if (!items) return []
+    this.batch(() => {
+      this.removePattern(id)
+      for (const shape of items.shapes) this.addShape(shape)
+      // Its bin takes them in one go: a pattern can hold thousands.
+      const binId = items.shapes.find((shape) => shape.groupId !== null)?.groupId
+      const bin = binId ? this.groupMap.get(binId) : undefined
+      if (bin) {
+        const inBin = items.shapes.filter((shape) => shape.groupId === bin.id)
+        bin.childIds = [...bin.childIds, ...inBin.map((shape) => shape.id)]
+        this.emitGroupChanged(bin.id)
+      }
+      if (items.patterns.length > 0) {
+        this.setPatterns(
+          [...this.patterns, ...items.patterns],
+          items.patterns.map((p) => p.id)
+        )
+      }
+    })
+    return items.ids
+  }
+
   getPattern(id: string): LayoutPattern | undefined {
     const pattern = this.patterns.find((p) => p.id === id)
     return pattern && structuredClone(pattern)
@@ -1448,15 +1490,27 @@ export class KonvaEngine implements LayoutEngine {
   private setPatterns(next: LayoutPattern[], ids: string[], transient = false): boolean {
     const layout = { ...this.idLayout(), patterns: next }
     if (livePatterns(layout).length !== next.length) return false
-    const changed = next.filter((p) => ids.includes(p.id))
+    const named = new Set(ids)
+    const changed = next.filter((p) => named.has(p.id))
     if (changed.some((p) => patternFieldErrors(p).length > 0 || !countsMatch(p))) return false
     this.patterns = next
     this.emit(transient ? 'patternAdjusting' : 'patternsChanged', { ids })
     return true
   }
 
+  /** How patterns are expanded: by the grid, and by each shape's box as drawn. */
+  private expandOptions(): ExpandOptions {
+    return {
+      baseUnit: this.gridConfig.size,
+      shapeExtent: (id) => {
+        const box = this.getShapeBounds(id)
+        return box ? { width: box.maxX - box.minX, height: box.maxY - box.minY } : ZERO_EXTENT
+      }
+    }
+  }
+
   /** The layout as drawn, for drawing patterns: every shape read from its node. */
-  private patternLayout(): PatternLayout & { shapes: LayoutShape[] } {
+  private patternLayout(): PatternLayout & { shapes: LayoutShape[]; groups: LayoutGroup[] } {
     return { shapes: this.getAllShapes(), groups: this.getAllGroups(), patterns: this.patterns }
   }
 
@@ -1926,7 +1980,7 @@ export class KonvaEngine implements LayoutEngine {
     const regrouped = {
       ...layout,
       shapes: layout.shapes.map((shape) =>
-        binFor.has(shape.id) ? { id: shape.id, groupId: binFor.get(shape.id)! } : shape
+        binFor.has(shape.id) ? { ...shape, groupId: binFor.get(shape.id)! } : shape
       )
     }
     const after = layoutInstanceCount(regrouped)
@@ -2352,12 +2406,14 @@ export class KonvaEngine implements LayoutEngine {
       }
       this.batchDepth--
       if (this.batchDepth === 0) {
+        this.stackPending()
         if (this.patternsStale) {
           this.patternsStale = false
           this.refreshPatterns()
         }
         const events = this.batchedEvents
         this.batchedEvents = []
+        this.revision++
         for (const fire of events) fire()
       }
     }
@@ -2396,8 +2452,13 @@ export class KonvaEngine implements LayoutEngine {
       if (event === 'groupsRotated') this.batchedEvents.unshift(fire)
       else this.batchedEvents.push(fire)
     } else {
+      this.revision++
       this.emitter.emit(event, payload)
     }
+  }
+
+  getRevision(): number {
+    return this.revision
   }
 
   // ─── Serialization ──────────────────────────────────────────────────────────
@@ -2415,15 +2476,22 @@ export class KonvaEngine implements LayoutEngine {
 
   loadSnapshot(snapshot: LayoutSnapshot): void {
     if (this.disposed) return
-    this.loadingSnapshot = true
-    try {
-      this.loadShapesAndGroups(snapshot)
-    } finally {
-      this.loadingSnapshot = false
-    }
-    // Drawn again from scratch, so the copies stack with the shapes and bins just loaded.
-    this.patternRenderer.destroyAll()
-    this.refreshPatterns()
+    this.batch(() => {
+      this.loadingSnapshot = true
+      try {
+        this.loadShapesAndGroups(snapshot)
+      } finally {
+        this.loadingSnapshot = false
+      }
+      // The patterns are the snapshot's own, and are drawn here.
+      this.deadPatternsPending = false
+      this.patternsStale = false
+      this.stackPending()
+      // Drawn again from scratch, so the copies stack with the shapes and bins just loaded.
+      this.patternRenderer.destroyAll()
+      this.refreshPatterns()
+      this.emit('snapshotLoaded', {})
+    })
   }
 
   private loadShapesAndGroups(snapshot: LayoutSnapshot): void {

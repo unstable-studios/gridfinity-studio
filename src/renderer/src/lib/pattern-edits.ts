@@ -17,7 +17,7 @@ import { patternLimitHint } from './pattern-settings'
 import { patternWarnings, type PatternWarning } from './pattern-warnings'
 
 /** A pattern needs at least one axis with more than one copy. */
-export const NO_COPIES_TEXT = 'Set Count X or Count Y above 1.'
+export const NO_COPIES_TEXT = 'Add a copy along X or Y.'
 
 /** The engine's layout, as the pattern functions read it. */
 export function enginePatternLayout(engine: LayoutEngine): PatternLayout {
@@ -61,7 +61,7 @@ export function refusesNewPockets(
   const layout = enginePatternLayout(engine)
   const after = {
     ...layout,
-    shapes: [...layout.shapes, ...pockets],
+    shapes: [...layout.shapes, ...pockets.map((pocket) => ({ ...pocket, type: 'pocket' }))],
     groups: [...layout.groups, ...bins]
   }
   return refusesPocketCount(engine, after, 'added')

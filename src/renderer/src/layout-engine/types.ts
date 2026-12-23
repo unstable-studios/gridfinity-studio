@@ -274,4 +274,6 @@ export type EngineEventMap = {
    * undone (`moved`); a bin resized over them left them out.
    */
   pocketLimitRefused: { max: number; moved: boolean }
+  /** `loadSnapshot` replaced every bin and shape: anything kept about the old ones is stale. */
+  snapshotLoaded: Record<string, never>
 }

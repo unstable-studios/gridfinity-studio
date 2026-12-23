@@ -44,7 +44,7 @@ Closing a window or quitting with unsaved work asks first (`src/main/close-guard
 
 ```
 LayoutEngine (source of truth for 2D)
-  ├─ LayoutShape[]  — pocket geometry (rect, circle, polygon, svgPath, meshImport)
+  ├─ LayoutShape[]  — pocket geometry (rect, circle, polygon, svgPath, meshImport) and dividers (divider)
   ├─ LayoutGroup[]  — bins with Gridfinity metadata (widthUnits, depthUnits, etc.)
   ├─ Selection, viewport, grid, undo/redo (snapshot-based)
   └─ Persisted as engine-agnostic LayoutSnapshot in .gfstudio files (schema v0.9.0)

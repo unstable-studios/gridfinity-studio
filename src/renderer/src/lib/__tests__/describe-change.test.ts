@@ -243,6 +243,18 @@ describe('describeChange', () => {
       )
     })
 
+    it('names an unlocked pattern, whose copies became pockets or patterns', () => {
+      const one = withPatterns([rect('s')], [row('p', 's')])
+      expect(describeChange(one, withPatterns([rect('s'), rect('t')], []))).toBe('Unlock pattern')
+      const nested = withPatterns([rect('s')], [row('inner', 's'), row('outer', 'inner')])
+      expect(
+        describeChange(
+          nested,
+          withPatterns([rect('s'), rect('t')], [row('inner', 's'), row('copy', 't')])
+        )
+      ).toBe('Unlock pattern')
+    })
+
     it('names the shapes when more than the patterns’ sources are deleted', () => {
       const before = withPatterns([rect('s'), rect('t')], [row('p', 's')])
       expect(describeChange(before, withPatterns([], []))).toBe('Delete 2 shapes')

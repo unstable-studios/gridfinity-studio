@@ -1,9 +1,9 @@
 import { describe, expect, it, vi } from 'vitest'
 import { toast } from '@unstable-studios/ui'
-import { notifyOpenFailed } from '../project-notices'
+import { notifyDividersRemoved, notifyOpenFailed } from '../project-notices'
 import { formatValidationErrors } from '../../../../shared/validation/project-validator'
 
-vi.mock('@unstable-studios/ui', () => ({ toast: { error: vi.fn() } }))
+vi.mock('@unstable-studios/ui', () => ({ toast: { error: vi.fn(), info: vi.fn() } }))
 
 describe('notifyOpenFailed', () => {
   it('says a file over the limits is sound, what to change, and the first limit passed', () => {
@@ -24,5 +24,20 @@ describe('notifyOpenFailed', () => {
       id: 'open-failed',
       duration: Infinity
     })
+  })
+})
+
+describe('notifyDividersRemoved', () => {
+  it.each<[string, Array<string | undefined>, string]>([
+    ['one by name', ['Divider 1'], 'Divider 1 was removed'],
+    ['several by name', ['Left', 'Right'], 'Left and Right were removed'],
+    ['one with no name', [undefined], 'A divider was removed'],
+    ['how many when any has no name', ['Left', undefined], '2 dividers were removed']
+  ])('names %s', (_which, names, title) => {
+    notifyDividersRemoved(names)
+    expect(toast.info).toHaveBeenLastCalledWith(
+      title,
+      expect.objectContaining({ description: expect.stringContaining('beside a cut') })
+    )
   })
 })

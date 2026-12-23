@@ -278,6 +278,31 @@ describe('repairing patterns', () => {
     expect(repaired.patterns.map(({ id }) => id)).toEqual(['row'])
   })
 
+  it('2. drops a pattern of a divider, and every pattern repeating it', () => {
+    const wall: LayoutShapeData = {
+      id: 'wall',
+      type: 'divider',
+      x: 0,
+      y: 0,
+      length: 20,
+      thickness: 1,
+      rotation: 0,
+      fill: '#000',
+      stroke: '#000',
+      strokeWidth: 1,
+      groupId: 'bin'
+    }
+    const layout: LayoutSnapshotData = {
+      ...layoutWith([pattern('walls', 'wall', 'bin'), pattern('grid', 'walls', 'bin')]),
+      shapes: [wall],
+      groups: [bin('bin', ['wall'])]
+    }
+    layout.groups[0].metadata!.hollow = true
+    const repaired = repairLayout(layout)
+    expect(repaired.patterns).toEqual([])
+    expect(repaired.shapes.map(({ id }) => id)).toEqual(['wall'])
+  })
+
   it('3. puts every level in its root source’s bin, null for a pattern of bins', () => {
     const repaired = repairLayout({
       ...layoutWith([]),

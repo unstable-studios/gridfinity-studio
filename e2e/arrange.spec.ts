@@ -379,7 +379,7 @@ test('distribute and center the pockets of a selected bin', async () => {
   expect(app.errors).toEqual([])
 })
 
-test('arrange a bin’s pockets in rows, leaving one with no room where it is', async () => {
+test('arrange a bin’s pockets in rows, putting one with no room beside the bin', async () => {
   app = await StudioApp.launch()
   const { page } = app
   const file = join(app.dir, 'pocket-rows.gfstudio')
@@ -445,14 +445,28 @@ test('arrange a bin’s pockets in rows, leaving one with no room where it is', 
   await app.menu('Arrange', 'Arrange pockets in rows')
   const bigName = big.metadata?.name ?? 'A pocket'
   await expect(page.getByText(`${bigName} doesn’t fit in the rows`)).toBeVisible()
+  await expect(
+    page.getByText('Undo, then make the bin larger or the pockets smaller, and arrange again.')
+  ).toBeVisible()
   await page.getByRole('button', { name: 'History', exact: true }).click()
   await expect(
     page.getByRole('region', { name: 'History' }).locator('ol button').first()
-  ).toHaveText('Arrange 3 pockets')
+  ).toHaveText('Arrange 4 pockets')
   await page.getByRole('button', { name: 'Close history' }).click()
   saved = await app.save(file)
-  const still = pocketsOf(saved).find((s) => s.id === big.id)!
-  expect([still.x, still.y, still.width], 'left where it was').toEqual([big.x, big.y, big.width])
+  // It is taken out of the bin and put loose beside it, clear of the bin.
+  const outside = saved.layoutSnapshot.shapes.find((s) => s.id === big.id)!
+  expect(outside.groupId, 'out of the bin').toBeNull()
+  expect(outside.width, 'the same size').toBe(big.width)
+  expect(outside.x, 'right of the bin').toBeGreaterThan(bin.x + bin.width)
+  expect(saved.layoutSnapshot.groups[0].childIds).not.toContain(big.id)
+
+  // Undo, as the notice says to, puts it back in the bin where it was.
+  await app.menu('Edit', /^Undo/)
+  saved = await app.save(file)
+  const back = saved.layoutSnapshot.shapes.find((s) => s.id === big.id)!
+  expect([back.groupId, back.x, back.y], 'back in the bin').toEqual([bin.id, big.x, big.y])
+  expect(saved.layoutSnapshot.groups[0].childIds).toContain(big.id)
 
   expect(app.errors).toEqual([])
 })

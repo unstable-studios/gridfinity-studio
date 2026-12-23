@@ -241,6 +241,32 @@ describe('pattern edits', () => {
     expect(steps).toEqual([])
   })
 
+  it('takes a list for the spacing as one step, counting its rows, within the limit', () => {
+    engine.addPattern(row('p', 'socket'))
+    record()
+    const before = layout()
+    const listed = (values: number[]): LayoutPattern['axes'] => [
+      {
+        direction: { x: 1, y: 0 },
+        count: values.length,
+        spacing: { mode: 'array', values, measure: 'offset' }
+      }
+    ]
+    const adjuster = patternAdjuster(engine)
+
+    expect(adjuster.change('p', { axes: listed([0, 12, 40]) })).toBeNull()
+    expect(steps).toEqual(['Change pattern'])
+    expect(engine.toSnapshot().patterns[0].axes).toEqual(listed([0, 12, 40]))
+    const tooMany = Array.from({ length: 10_001 }, (_, i) => i * 12)
+    expect(adjuster.change('p', { axes: listed(tooMany) })).toBe(
+      'A pattern holds at most 10,000 copies. Lower a count.'
+    )
+    expect(steps).toHaveLength(1)
+
+    undo()
+    expect(layout()).toEqual(before)
+  })
+
   it('records nothing for a scrub that ends where it began', () => {
     engine.addPattern(row('p', 'socket'))
     record()
