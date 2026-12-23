@@ -1,7 +1,6 @@
-import { mkdtemp, readFile } from 'node:fs/promises'
-import { tmpdir } from 'node:os'
+import { mkdir, mkdtemp, readFile, rm } from 'node:fs/promises'
 import { join } from 'node:path'
-import { _electron as electron, expect } from '@playwright/test'
+import { _electron as electron, expect, test } from '@playwright/test'
 import type { ElectronApplication, Locator, Page } from '@playwright/test'
 
 export interface SavedShape {
@@ -63,7 +62,11 @@ export class StudioApp {
 
   /** Launch the built app with an isolated user-data directory. */
   static async launch(): Promise<StudioApp> {
-    const dir = await mkdtemp(join(tmpdir(), 'gfstudio-e2e-'))
+    // Beside the test's trace and screenshots, so a failed test keeps them all together until
+    // the next run clears them.
+    const { outputDir } = test.info()
+    await mkdir(outputDir, { recursive: true })
+    const dir = await mkdtemp(join(outputDir, 'app-'))
     const electronApp = await electron.launch({
       args: ['.', `--user-data-dir=${join(dir, 'user-data')}`]
     })
@@ -77,15 +80,20 @@ export class StudioApp {
     return app
   }
 
-  /** Close the app, dropping any unsaved work. Safe to call when it has already quit. */
+  /**
+   * Close the app, dropping any unsaved work, and remove its scratch directory unless the test
+   * failed. Safe to call when the app has already quit.
+   */
   async close(): Promise<void> {
-    try {
-      await this.answerUnsavedPrompt('discard')
-    } catch {
-      // The app is already gone.
-      return
-    }
-    await this.electronApp.close()
+    const running = await this.answerUnsavedPrompt('discard').then(
+      () => true,
+      () => false
+    )
+    if (running) await this.electronApp.close()
+    const { status, expectedStatus } = test.info()
+    if (status !== expectedStatus) return
+    // The app's helper processes can still be writing as they quit, so try more than once.
+    await rm(this.dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 })
   }
 
   /**
