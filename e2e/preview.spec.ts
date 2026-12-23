@@ -137,6 +137,10 @@ test('the 3D view frees the meshes of a wireframe and of a bin left out of the e
 test('the 3D view holds still during an export, so the files do not wait for its frames', async () => {
   app = await StudioApp.launch()
   const { page } = app
+  await page.evaluate(() =>
+    localStorage.setItem('gfstudio:printBed', JSON.stringify({ width: 180, depth: 180 }))
+  )
+  await page.reload()
   await page.getByRole('button', { name: 'New project' }).click()
   await page.getByRole('button', { name: '1×1', exact: true }).first().click()
   await app.expectBinCount(1)
@@ -147,13 +151,19 @@ test('the 3D view holds still during an export, so the files do not wait for its
 
   // A save dialog that stays open until it is told to close.
   await app.electronApp.evaluate(({ dialog }) => {
+    const shared = globalThis as { closeDialog?: () => void; dialogs?: number }
     dialog.showSaveDialog = () =>
       new Promise<Electron.SaveDialogReturnValue>((resolve) => {
-        ;(globalThis as { closeDialog?: () => void }).closeDialog = () =>
-          resolve({ canceled: true, filePath: '' })
+        shared.dialogs = (shared.dialogs ?? 0) + 1
+        shared.closeDialog = () => resolve({ canceled: true, filePath: '' })
       })
   })
-  await app.exportAs('3MF')
+  // Two clicks before the button can be disabled are one export.
+  await app.openExport()
+  await page.getByRole('button', { name: 'Export 3MF…' }).evaluate((button: HTMLElement) => {
+    button.click()
+    button.click()
+  })
   await expect
     .poll(() => app.electronApp.evaluate(() => 'closeDialog' in globalThis), { timeout: 30_000 })
     .toBe(true)
@@ -163,6 +173,23 @@ test('the 3D view holds still during an export, so the files do not wait for its
   await expect(page.getByRole('button', { name: 'Export 3MF…' })).toBeDisabled()
   await expect(page.getByText('Exporting…', { exact: true })).toBeVisible()
   await page.keyboard.press('Escape')
+
+  // The view still follows the sidebar.
+  const middle = async (): Promise<Buffer> => {
+    const { width, height } = await page.evaluate(() => ({
+      width: window.innerWidth,
+      height: window.innerHeight
+    }))
+    return page.screenshot({
+      clip: { x: width * 0.4, y: height * 0.25, width: width * 0.5, height: height * 0.5 }
+    })
+  }
+  await expect(page.getByRole('dialog', { name: 'Export' })).toHaveCount(0)
+  const layout = await middle()
+  await page.getByRole('radio', { name: 'Plates', exact: true }).click()
+  await expect(page.getByText('Plates (1)', { exact: true })).toBeVisible()
+  await expect.poll(async () => (await middle()).equals(layout), 'the layout shows').toBe(false)
+  expect(await drawsOver(page, 30), 'draws after the switch').toBe(0)
 
   // A new size empties the view, so it is drawn again.
   const { draws } = await glCounts(page)
@@ -175,5 +202,6 @@ test('the 3D view holds still during an export, so the files do not wait for its
 
   await app.electronApp.evaluate(() => (globalThis as { closeDialog?: () => void }).closeDialog?.())
   await expect.poll(() => drawsOver(page, 5), { message: 'draws after it' }).toBeGreaterThan(0)
+  expect(await app.electronApp.evaluate(() => (globalThis as { dialogs?: number }).dialogs)).toBe(1)
   expect(app.errors, 'no renderer errors').toEqual([])
 })

@@ -57,22 +57,28 @@ describe('notifyDividersRemoved', () => {
 })
 
 describe('notifyNotOnPlates', () => {
-  it.each<[Array<string | undefined>, boolean, string, string]>([
-    [['Tray'], false, 'Tray wasn’t exported', 'Too large for a plate. Split it in Design.'],
+  it.each<[Array<string | undefined>, number, string, string]>([
+    [['Tray'], 0, 'Tray wasn’t exported', 'Too large for a plate. Split it in Design.'],
     [
       ['Tray', 'Bin 2'],
-      true,
+      2,
       'Tray and Bin 2 weren’t exported',
-      'Too large for a plate. Split them in Design, or set a smaller margin.'
+      'Too large for a plate. Set a smaller margin.'
+    ],
+    [
+      ['Tray', 'Bin 2'],
+      1,
+      'Tray and Bin 2 weren’t exported',
+      'Too large for a plate. Set a smaller margin for some, and split the rest in Design.'
     ],
     [
       ['Tray', undefined],
-      false,
+      0,
       '2 bins weren’t exported',
       'Too large for a plate. Split them in Design.'
     ]
-  ])('names %j', (names, smallerMarginHelps, title, description) => {
-    notifyNotOnPlates(names, smallerMarginHelps)
+  ])('names %j', (names, fitSmallerMargin, title, description) => {
+    notifyNotOnPlates(names, fitSmallerMargin)
     expect(toast.warning).toHaveBeenCalledWith(title, {
       description,
       id: 'not-on-plates',
