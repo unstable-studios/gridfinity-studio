@@ -1,21 +1,58 @@
 name: Build for Release
 
+run-name: ${{ github.event_name == 'release' && github.event.release.tag_name || format('Installers for {0}, not a release', inputs.ref || github.ref_name) }}
+
 on:
   release:
     types: [created]
+  # Builds and checks the installers of any branch or commit the way a release does, and keeps
+  # them on the run for a few days. The jobs that write to a release don't run.
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: Branch, tag or full commit SHA to build. Empty builds the one chosen above.
+        type: string
 
+# Only the two jobs that change a release may write.
 permissions:
-  contents: write
+  contents: read
   packages: read
 
 concurrency:
-  group: release-build-${{ github.event.release.tag_name }}
+  group: release-build-${{ github.event.release.tag_name || github.run_id }}
   cancel-in-progress: false
 
 env:
   NODE_VERSION: '24'
 
 jobs:
+  plan:
+    name: Choose the commit and signing
+    runs-on: ubuntu-latest
+    outputs:
+      sha: ${{ steps.plan.outputs.sha }}
+      signed: ${{ steps.plan.outputs.signed }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          ref: ${{ github.event.release.tag_name || inputs.ref || github.sha }}
+      # The signing key and Apple's API key go only to code that is on main: a release, or a
+      # manual run started from main for a commit that is on it. Anything else is built unsigned.
+      - name: Choose
+        id: plan
+        shell: bash
+        run: |
+          sha=$(git rev-parse HEAD)
+          signed=false
+          if [ "$GITHUB_EVENT_NAME" = "release" ]; then
+            signed=true
+          elif [ "$GITHUB_REF" = "refs/heads/main" ] && git merge-base --is-ancestor "$sha" origin/main; then
+            signed=true
+          fi
+          { echo "sha=$sha"; echo "signed=$signed"; } >> "$GITHUB_OUTPUT"
+          echo "Commit $sha, macOS app signed and notarized: $signed" | tee -a "$GITHUB_STEP_SUMMARY"
+
   # Release Please is told to leave the Latest mark on the release before a new one
   # (`mark-latest: false` in release-please.yml), since the app's updater only looks at the
   # Latest release and a new one has no installers yet. That can fail to happen: it is one
@@ -23,7 +60,10 @@ jobs:
   # what was Latest, so it also puts things right after a release whose build failed.
   hold:
     name: Keep the last complete release as Latest
+    if: github.event_name == 'release'
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     # A help, not a gate: if this fails, the installers must still be built and attached.
     continue-on-error: true
     steps:
@@ -52,6 +92,7 @@ jobs:
 
   build:
     name: Build installers
+    needs: plan
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
@@ -59,11 +100,11 @@ jobs:
         os: [macos-latest, windows-latest, ubuntu-latest]
 
     steps:
-      - name: Checkout tag
+      - name: Checkout
         uses: actions/checkout@v7
         with:
           fetch-depth: 0
-          ref: ${{ github.event.release.tag_name }}
+          ref: ${{ needs.plan.outputs.sha }}
 
       - uses: pnpm/action-setup@v6
 
@@ -71,7 +112,9 @@ jobs:
         with:
           node-version: ${{ env.NODE_VERSION }}
           registry-url: https://npm.pkg.github.com
-          cache: pnpm
+          # Not for code that isn't on main: a run started from main would leave it in the cache
+          # that signed builds read.
+          cache: ${{ needs.plan.outputs.signed == 'true' && 'pnpm' || '' }}
 
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
@@ -90,9 +133,9 @@ jobs:
       # can point notarytool at it via APPLE_API_KEY. Stored as a base64 secret
       # to survive newlines in the PEM-formatted key.
       - name: Write Apple API key
-        if: matrix.os == 'macos-latest' && env.APPLE_API_KEY_BASE64 != ''
+        if: matrix.os == 'macos-latest' && needs.plan.outputs.signed == 'true'
         env:
-          APPLE_API_KEY_BASE64: ${{ secrets.APPLE_API_KEY_BASE64 }}
+          APPLE_API_KEY_BASE64: ${{ needs.plan.outputs.signed == 'true' && secrets.APPLE_API_KEY_BASE64 || '' }}
         run: |
           mkdir -p "$RUNNER_TEMP/apple"
           printf '%s' "$APPLE_API_KEY_BASE64" | base64 --decode > "$RUNNER_TEMP/apple/AuthKey.p8"
@@ -101,20 +144,26 @@ jobs:
 
       - name: Package macOS
         if: matrix.os == 'macos-latest'
-        run: pnpm electron-builder --mac --publish=never
+        run: |
+          # electron-builder takes an empty CSC_LINK for the path of a certificate and fails.
+          if [ "$SIGNED" != "true" ]; then
+            unset CSC_LINK CSC_KEY_PASSWORD APPLE_API_KEY_ID APPLE_API_ISSUER APPLE_TEAM_ID
+          fi
+          pnpm electron-builder --mac --publish=never
         env:
+          SIGNED: ${{ needs.plan.outputs.signed }}
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           # Code signing — electron-builder imports CSC_LINK (.p12) into a temp
-          # keychain on the runner. If unset (no signing secrets configured),
-          # electron-builder produces an unsigned build instead of failing.
-          CSC_LINK: ${{ secrets.MAC_CERTS_BASE64 }}
-          CSC_KEY_PASSWORD: ${{ secrets.MAC_CERTS_PASSWORD }}
+          # keychain on the runner. Without it (a manual build of code that isn't
+          # on main), electron-builder leaves the app unsigned.
+          CSC_LINK: ${{ needs.plan.outputs.signed == 'true' && secrets.MAC_CERTS_BASE64 || '' }}
+          CSC_KEY_PASSWORD: ${{ needs.plan.outputs.signed == 'true' && secrets.MAC_CERTS_PASSWORD || '' }}
           # Notarization (App Store Connect API key — preferred over Apple ID +
           # app-specific password since it doesn't require MFA). APPLE_API_KEY
           # is exported in the previous step.
-          APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
-          APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
-          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          APPLE_API_KEY_ID: ${{ needs.plan.outputs.signed == 'true' && secrets.APPLE_API_KEY_ID || '' }}
+          APPLE_API_ISSUER: ${{ needs.plan.outputs.signed == 'true' && secrets.APPLE_API_ISSUER || '' }}
+          APPLE_TEAM_ID: ${{ needs.plan.outputs.signed == 'true' && secrets.APPLE_TEAM_ID || '' }}
 
       - name: Package Windows
         if: matrix.os == 'windows-latest'
@@ -148,11 +197,29 @@ jobs:
             dist/*.snap
             dist/latest*.yml
           if-no-files-found: warn
-          retention-days: 7
+          retention-days: ${{ github.event_name == 'release' && 7 || 3 }}
+
+      # Ubuntu 24.04 blocks the user namespaces Chromium's sandbox needs, as in ci.yml.
+      - name: Allow Chromium sandbox
+        if: matrix.os == 'ubuntu-latest'
+        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+
+      # After the upload, so that installers that fail can be looked at. `publish` waits for
+      # this job on every system, so none of them reach a release.
+      - name: Check the installers
+        timeout-minutes: 15
+        shell: bash
+        run: ${{ matrix.os == 'ubuntu-latest' && 'xvfb-run --auto-servernum' || '' }} node tools/check-installers.mts
+        env:
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+          EXPECT_SIGNED: ${{ needs.plan.outputs.signed }}
 
   publish:
     name: Publish release artifacts
+    if: github.event_name == 'release'
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     needs: [hold, build]
     steps:
       # upload-artifact strips the leading `dist/` prefix when path uses a

@@ -198,7 +198,7 @@ jobs:
   # PR it passes when the release check and "Release changes only the version"
   # passed; on any other PR when commitlint, workflow lint, lint, typecheck,
   # test, end-to-end and build all passed. A skipped or cancelled job counts as
-  # a failure. Installers (build-release.yml) are built only for a release.
+  # a failure. Installers (build-release.yml) are built for a release, or by hand.
   ci-gate:
     if: always()
     needs: [release-check, release-guard, commitlint, actionlint, lint, typecheck, test, e2e, build]
