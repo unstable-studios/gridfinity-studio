@@ -70,6 +70,12 @@ function useWindowTitle(): void {
   }, [projectName, isModified])
 }
 
+/**
+ * The top bar. It fits every window from the 800px minimum up, so the page never scrolls. As the
+ * window narrows, the tools' names go first, below 1256px: with them the bar is 1252px wide,
+ * measured with "Unsaved" showing. Then the app's name goes (below 1024px), then Design and
+ * Preview (below 860px). Their icons stay, with the name as a tooltip.
+ */
 export default function Navbar(): React.JSX.Element {
   const [prefsOpen, setPrefsOpen] = useState(false)
   const [newProjectOpen, setNewProjectOpen] = useState(false)
@@ -78,9 +84,6 @@ export default function Navbar(): React.JSX.Element {
 
   useWindowTitle()
 
-  // The bar fits every window from the 800px minimum up, so the page never scrolls. As the window
-  // narrows, the tools' names go first (below 1280px), then the app's name (below 1024px), then
-  // Design and Preview (below 860px). Their icons stay, with the name as a tooltip.
   // Cmd+, shortcut for preferences
   useEffect(() => {
     const handler = (e: KeyboardEvent): void => {
@@ -440,7 +443,7 @@ function ToolBar() {
   ]
   // Offered, and kept where the keyboard can reach it, with the reason it can't be used yet.
   const unavailable = (id: string): string | undefined =>
-    id === 'divider' && !canDivide ? 'Make a bin hollow to add dividers to it.' : undefined
+    id === 'divider' && !canDivide ? 'Divider. Make a bin hollow to add dividers to it.' : undefined
 
   return (
     <ToggleGroup
@@ -464,7 +467,7 @@ function ToolBar() {
           className="gap-1.5 px-2 aria-disabled:opacity-50 aria-disabled:cursor-not-allowed data-[state=on]:bg-blue-600 data-[state=on]:text-white dark:data-[state=on]:bg-blue-600 dark:data-[state=on]:text-white"
         >
           <tool.icon className="size-3.5" />
-          <span className="max-xl:sr-only">{tool.label}</span>
+          <span className="max-[1256px]:sr-only">{tool.label}</span>
         </ToggleGroupItem>
       ))}
     </ToggleGroup>
