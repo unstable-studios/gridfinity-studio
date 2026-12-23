@@ -217,6 +217,17 @@ describe('planStamps', () => {
     expect(planStamps(binParams({ pockets }))).toEqual([])
   })
 
+  it('tells apart kinds that differ only in what they enclose', () => {
+    // The same box and number of points: a square, and one with a corner pushed in.
+    const square = new Float32Array([-2, -2, 2, -2, 2, 2, 0, 2, -2, 2])
+    const notched = new Float32Array([-2, -2, 2, -2, 2, 2, 0, 0, -2, 2])
+    const pockets = grid(9, 6).map((pocket, i) => ({
+      ...pocket,
+      vertices: i % 2 === 0 ? square : notched
+    }))
+    expect(planStamps(binParams({ pockets })).map((plan) => plan.copies.length)).toEqual([41, 40])
+  })
+
   it('leaves out copies that touch another pocket', () => {
     // 4.5 mm wide with their clearance, 4 mm apart.
     expect(planStamps(binParams({ pockets: grid(10, 4) }))).toEqual([])

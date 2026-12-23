@@ -179,11 +179,19 @@ export function planStamps(params: CSGBinParams): StampPlan[] {
   if (pockets.length < MIN_STAMPED_COPIES) return []
 
   const kinds: StampPlan[] = []
+  // Kinds that could be the same, so each pocket is compared with few in a bin of many kinds.
+  const alike = new Map<string, StampPlan[]>()
   const kindOf = pockets.map((pocket, index) => {
     const cell = cutBox(pocket)
     if (!cell) return null
-    let kind = kinds.find((other) => sameCut(other.pocket, pocket))
-    if (!kind) kinds.push((kind = { pocket, cell, copies: [] }))
+    const key = [pocket.vertices.length, pocket.depth, ...Object.values(cell)].join()
+    const others = alike.get(key) ?? []
+    let kind = others.find((other) => sameCut(other.pocket, pocket))
+    if (!kind) {
+      kind = { pocket, cell, copies: [] }
+      kinds.push(kind)
+      alike.set(key, [...others, kind])
+    }
     kind.copies.push(index)
     return kind
   })
