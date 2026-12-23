@@ -296,6 +296,7 @@ The bin's lower-left corner is at (0, 0), so it covers x from 0 to 84 and y from
 - Every bin, shape, pattern and baseplate has an id, and no id is used twice across them.
 - Positions, sizes and rotations are numbers. A shape has a known `type` and the fields that type needs.
 - A bin's `hollow`, if it is there, is `true` or `false`.
+- A bin's `widthUnits` and `depthUnits` are at most 1,000,000, and its `x`, `y`, `width` and `height` are within 1,000,000,000,000 mm of 0. These are far past the largest bin the app makes, 100 × 100 units and 1,000 units high. A bin between the two, from before the app had that limit, opens as it is and a notice says so. The two sides need not be whole numbers: a part of a unit counts as a whole one. Both sets are in [`bin-limits.ts`](../src/shared/bin-limits.ts).
 - A pattern's `sourceId` is an id, `groupId` an id or null, `itemGroupId` an id, null or absent. It has at least one axis, each with a direction, a whole `count` of 1 or more, and spacing the app writes: no value below 0, a center pitch and every offset after the first above 0. The first array value must be a number; its sign is not checked.
 - Patterns stay within the nesting limits: no source chain more than 4 patterns deep, no outermost pattern holding more than 10,000 copies, and no more than 50,000 pockets in the layout, every copy counted. Dividers don't count.
 - A divider's `length` and `thickness` are numbers.

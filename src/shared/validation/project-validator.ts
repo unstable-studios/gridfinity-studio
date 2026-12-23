@@ -4,6 +4,7 @@ import type {
   LayoutSnapshotData,
   ProjectData
 } from '../types/project'
+import { BIN_FILE_LIMITS } from '../bin-limits'
 import {
   MAX_DIVIDER_THICKNESS,
   MIN_DIVIDER_LENGTH,
@@ -359,6 +360,25 @@ function validateLayout(layout: unknown, all: ValidationError[]): void {
     if (!isRecord(group.style)) add(`${field}.style`, 'style must be an object', group.style)
     if (group.metadata !== undefined && !isRecord(group.metadata)) {
       add(`${field}.metadata`, 'metadata must be an object', group.metadata)
+    }
+    // A size that is no number makes this no bin, as before. One that is must not run away.
+    const size = isRecord(group.metadata) ? group.metadata : {}
+    for (const name of ['widthUnits', 'depthUnits']) {
+      const value = size[name]
+      if (typeof value === 'number' && !(value <= BIN_FILE_LIMITS.sideUnits)) {
+        const most = count(BIN_FILE_LIMITS.sideUnits)
+        add(`${field}.metadata.${name}`, `${name} must be at most ${most}`, value)
+      }
+    }
+    if (typeof size.heightUnits === 'number' && !isLength(size.heightUnits)) {
+      add(`${field}.metadata.heightUnits`, 'heightUnits must be a number', size.heightUnits)
+    }
+    for (const name of ['x', 'y', 'width', 'height']) {
+      const value = group[name]
+      if (isLength(value) && Math.abs(value) > BIN_FILE_LIMITS.mm) {
+        const most = count(BIN_FILE_LIMITS.mm)
+        add(`${field}.${name}`, `${name} must be from -${most} to ${most} mm`, value)
+      }
     }
     const hollow = isRecord(group.metadata) ? group.metadata.hollow : undefined
     if (hollow !== undefined && typeof hollow !== 'boolean') {

@@ -199,6 +199,24 @@ describe('planAutoArrange', () => {
   })
 })
 
+describe('auto-arrange beside a shape of any size', () => {
+  it('keeps clear of a shape billions of units tall', () => {
+    const tall = { minX: 0, maxX: 2 * U, minY: -1e11, maxY: 1e11 }
+    const { placements, left } = planAutoArrange(
+      [bin('a', 0, 0), bin('b', 5, 0)],
+      ['a', 'b'],
+      { kind: 'smallest' },
+      false,
+      U,
+      0,
+      [tall]
+    )
+    expect(left).toEqual([])
+    expect(placements).toHaveLength(2)
+    for (const { x, y } of placements) expect(x >= tall.maxX || y <= tall.minY).toBe(true)
+  })
+})
+
 describe('auto-arrange around thousands of loose copies', () => {
   afterEach(() => vi.restoreAllMocks())
 

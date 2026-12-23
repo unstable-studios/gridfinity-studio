@@ -241,6 +241,9 @@ export function pack(items: readonly PackItem[], options: PackOptions): PackResu
   }
 }
 
+/** About how many widths `packSmallest` tries at most. */
+const MAX_WIDTHS = 10_000
+
 /**
  * Pack `items` into the smallest rectangle that holds them all, for items whose sizes are
  * whole numbers (grid units). Each width from the widest item to all of them side by side is
@@ -269,7 +272,9 @@ export function packSmallest(
     r.width
   ]
   const area = items.reduce((sum, item) => sum + item.width * item.height, 0)
-  for (let width = narrowest; width <= widest + NEAR; width += 1) {
+  // Every width, unless there are more than anyone's bins would give.
+  const step = Math.max(1, Math.floor((widest - narrowest) / MAX_WIDTHS))
+  for (let width = narrowest; width <= widest + NEAR; width += step) {
     // Whole-number sizes: this width needs at least this height, so it can't beat a smaller
     // area found already.
     if (best && width * Math.ceil(area / width - NEAR) > best.width * best.height + NEAR) continue

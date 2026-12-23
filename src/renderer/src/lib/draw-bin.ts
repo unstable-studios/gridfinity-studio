@@ -5,6 +5,7 @@
 import type { Point } from './draw-box'
 import { checkGroupCollision } from '@/layout-engine/collision'
 import type { LayoutGroup } from '@/layout-engine/types'
+import { BIN_LIMITS } from '../../../shared/bin-limits'
 
 export interface DrawnBin {
   /** Lower-left corner, as a `LayoutGroup` stores it: the largest y, since y grows downward. */
@@ -18,14 +19,22 @@ export interface DrawnBin {
 
 /**
  * Bin covering every grid cell from the one under `start` to the one under `current`.
- * A drag that never leaves its cell makes a 1×1 bin.
+ * A drag that never leaves its cell makes a 1×1 bin, and one that goes past the largest bin
+ * there is makes that, from the cell it started in.
  */
 export function binFromDrag(start: Point, current: Point, baseUnit: number): DrawnBin {
   const cell = (value: number): number => Math.floor(value / baseUnit)
-  const firstColumn = Math.min(cell(start.x), cell(current.x))
-  const lastColumn = Math.max(cell(start.x), cell(current.x))
-  const firstRow = Math.min(cell(start.y), cell(current.y))
-  const lastRow = Math.max(cell(start.y), cell(current.y))
+  /** The cell to reach to: the one at `to`, or as near it as a bin of `most` cells goes. */
+  const reach = (from: number, to: number, most: number): number =>
+    Math.min(from + most - 1, Math.max(from - most + 1, to))
+  const column = cell(start.x)
+  const row = cell(start.y)
+  const toColumn = reach(column, cell(current.x), BIN_LIMITS.widthUnits)
+  const toRow = reach(row, cell(current.y), BIN_LIMITS.depthUnits)
+  const firstColumn = Math.min(column, toColumn)
+  const lastColumn = Math.max(column, toColumn)
+  const firstRow = Math.min(row, toRow)
+  const lastRow = Math.max(row, toRow)
   const widthUnits = lastColumn - firstColumn + 1
   const depthUnits = lastRow - firstRow + 1
   return {

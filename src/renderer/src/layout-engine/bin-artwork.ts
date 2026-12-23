@@ -9,6 +9,7 @@
  * (matching how the engine positions children within groups).
  */
 
+import { binCells } from '../../../shared/bin-limits'
 import type { GridfinityConfig } from '../../../shared/types/project'
 import type { BinMetadata } from './types'
 import { LIP_INSET, MAGNET_HOLE_OFFSET as HOLE_OFFSET } from '../../../shared/gridfinity-dimensions'
@@ -32,7 +33,29 @@ export interface BinArtwork {
   lipInset: ArtworkLipInset | null
 }
 
-// ─── Constants ──────────────────────────────────────────────────────────────
+// ─── Which bins show their holes ────────────────────────────────────────────
+
+/** How many grid cells on the canvas can show holes, all bins together: 8.8 by 4 m of them. */
+export const HOLE_CELL_LIMIT = 20_000
+
+/**
+ * The bins that show their holes. A hole is a circle of its own on the canvas, and a million
+ * of them would freeze the app, so a bin that would take the layout past the limit shows none.
+ * Bins are taken in layout order: a new bin never takes the holes from one that was there.
+ */
+export function binsWithHoles(
+  bins: ReadonlyArray<{ id: string; metadata: BinMetadata }>
+): Set<string> {
+  const shown = new Set<string>()
+  let left = HOLE_CELL_LIMIT
+  for (const { id, metadata } of bins) {
+    const cells = binCells(metadata)
+    if (cells > left) continue
+    left -= cells
+    shown.add(id)
+  }
+  return shown
+}
 
 // ─── Computation ────────────────────────────────────────────────────────────
 
@@ -41,9 +64,14 @@ export interface BinArtwork {
  *
  * @param meta - Bin metadata (widthUnits, depthUnits, hasLip)
  * @param config - Global gridfinity config (baseUnit, hole settings)
+ * @param showHoles - Whether to draw its holes (`binsWithHoles`)
  * @returns Artwork shapes in group-local coordinates (origin at centroid)
  */
-export function computeBinArtwork(meta: BinMetadata, config: GridfinityConfig): BinArtwork {
+export function computeBinArtwork(
+  meta: BinMetadata,
+  config: GridfinityConfig,
+  showHoles: boolean
+): BinArtwork {
   const { baseUnit, magnetHoles, screwHoles } = config
   const circles: ArtworkCircle[] = []
 
@@ -52,7 +80,7 @@ export function computeBinArtwork(meta: BinMetadata, config: GridfinityConfig): 
 
   // Hole positions: four corners of each grid cell, offset from cell edges.
   // Coordinates relative to centroid (0,0 = center of bin).
-  for (let gx = 0; gx < meta.widthUnits; gx++) {
+  for (let gx = 0; showHoles && gx < meta.widthUnits; gx++) {
     for (let gy = 0; gy < meta.depthUnits; gy++) {
       const cellLeft = gx * baseUnit - widthMm / 2
       const cellBottom = gy * baseUnit - depthMm / 2

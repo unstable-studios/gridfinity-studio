@@ -24,7 +24,7 @@ globalThis.ResizeObserver = class ResizeObserver {
 import { describe, it, expect, beforeEach, afterEach } from 'vitest'
 import type { LayoutEngine } from '../interface'
 import type { LayoutGroup, GroupDecoration } from '../types'
-import { computeBinArtwork } from '../bin-artwork'
+import { binsWithHoles, computeBinArtwork } from '../bin-artwork'
 import type { GridfinityConfig } from '../../../../shared/types/project'
 import { createLayoutEngine } from '../create-engine'
 
@@ -86,7 +86,8 @@ function buildDecorations(
       heightUnits: 0,
       hasLip: meta.hasLip
     },
-    config
+    config,
+    true
   )
   const decorations: GroupDecoration[] = []
 
@@ -271,7 +272,7 @@ describe('Decoration contract', () => {
 describe('computeBinArtwork coordinate invariants', () => {
   it('all circles fall within bin bounds (centroid-relative)', () => {
     const meta = { widthUnits: 3, depthUnits: 2, heightUnits: 3, hasLip: true }
-    const artwork = computeBinArtwork(meta, DEFAULT_CONFIG)
+    const artwork = computeBinArtwork(meta, DEFAULT_CONFIG, true)
 
     const halfW = (meta.widthUnits * DEFAULT_CONFIG.baseUnit) / 2
     const halfH = (meta.depthUnits * DEFAULT_CONFIG.baseUnit) / 2
@@ -286,7 +287,7 @@ describe('computeBinArtwork coordinate invariants', () => {
 
   it('lip inset rect falls within bin bounds', () => {
     const meta = { widthUnits: 2, depthUnits: 2, heightUnits: 3, hasLip: true }
-    const artwork = computeBinArtwork(meta, DEFAULT_CONFIG)
+    const artwork = computeBinArtwork(meta, DEFAULT_CONFIG, true)
 
     expect(artwork.lipInset).not.toBeNull()
     const halfW = (meta.widthUnits * DEFAULT_CONFIG.baseUnit) / 2
@@ -301,7 +302,7 @@ describe('computeBinArtwork coordinate invariants', () => {
 
   it('no lip produced when hasLip is false', () => {
     const meta = { widthUnits: 2, depthUnits: 2, heightUnits: 3, hasLip: false }
-    const artwork = computeBinArtwork(meta, DEFAULT_CONFIG)
+    const artwork = computeBinArtwork(meta, DEFAULT_CONFIG, true)
     expect(artwork.lipInset).toBeNull()
   })
 
@@ -313,15 +314,50 @@ describe('computeBinArtwork coordinate invariants', () => {
     }
     const artwork = computeBinArtwork(
       { widthUnits: 2, depthUnits: 2, heightUnits: 3, hasLip: true },
-      config
+      config,
+      true
     )
     expect(artwork.circles).toHaveLength(0)
   })
 
   it('circle count matches expected for NxM grid with both hole types', () => {
     const meta = { widthUnits: 3, depthUnits: 2, heightUnits: 3, hasLip: true }
-    const artwork = computeBinArtwork(meta, DEFAULT_CONFIG)
+    const artwork = computeBinArtwork(meta, DEFAULT_CONFIG, true)
     // 4 corners per cell × (3×2) cells × 2 hole types = 48
     expect(artwork.circles).toHaveLength(3 * 2 * 4 * 2)
+  })
+})
+
+describe('binsWithHoles', () => {
+  const shown = (...sizes: Array<[number, number]>): string[] => [
+    ...binsWithHoles(
+      sizes.map(([widthUnits, depthUnits], i) => ({
+        id: String(i),
+        metadata: { widthUnits, depthUnits, heightUnits: 3, hasLip: true }
+      }))
+    )
+  ]
+
+  it('leaves out a bin with too many cells to draw', () => {
+    expect(shown([100, 100], [1000, 1000], [2, 2])).toEqual(['0', '2'])
+  })
+
+  it('counts the cells of all bins together, the earlier bins first', () => {
+    expect(shown([100, 100], [100, 100], [1, 1])).toEqual(['0', '1'])
+    const drawer = Array.from({ length: 200 }, (): [number, number] => [10, 10])
+    expect(shown(...drawer)).toHaveLength(200)
+    expect(shown(...drawer, ...drawer)).toHaveLength(200)
+  })
+
+  it('counts a part of a unit as one, as the holes are drawn', () => {
+    expect(shown([0.001, 1_000_000], [1_000_000, 0.001])).toEqual([])
+    expect(shown([-5, 1_000_000], [2.5, 2])).toEqual(['0', '1'])
+  })
+
+  it('has no circles for a bin without its holes', () => {
+    const meta = { widthUnits: 2, depthUnits: 2, heightUnits: 3, hasLip: true }
+    const artwork = computeBinArtwork(meta, DEFAULT_CONFIG, false)
+    expect(artwork.circles).toEqual([])
+    expect(artwork.lipInset).not.toBeNull()
   })
 })

@@ -23,7 +23,8 @@ import type { Point } from '@/lib/draw-box'
 import { menuTarget, placeBeside } from '@/lib/menu-target'
 import { addBin } from '@/lib/new-bin'
 import { planWrapSelection, wrapSelection } from '@/lib/wrap-in-bins'
-import { notifyShapesMovedForBins } from '@/lib/project-notices'
+import { notifyBinTooLarge, notifyShapesMovedForBins } from '@/lib/project-notices'
+import { overBinLimits } from '../../../shared/bin-limits'
 import { updateBin } from '@/lib/bin-update'
 import { depthChoices, moveIntoBin, sizeSteps, takeOutOfBins } from '@/lib/menu-actions'
 import { withPocketDepth } from '@/lib/pocket-depth'
@@ -183,7 +184,8 @@ function MenuItems({ canvasPoint, afterClose }: MenuItemsProps): React.JSX.Eleme
   const binHere =
     target.kind === 'none' && canvasPoint ? binFromDrag(canvasPoint, canvasPoint, cell) : null
   // Beside a bin: an empty one the same size and height.
-  const beside = target.kind === 'bin' ? placeBeside(target.bin, groups) : null
+  const overLimit = target.kind === 'bin' && overBinLimits(target.bin.metadata)
+  const beside = target.kind === 'bin' && !overLimit ? placeBeside(target.bin, groups) : null
 
   // Pockets: the selected shapes that are in a bin, each with its bin and how deep that
   // bin lets a pocket go. A divider is not a pocket, and is never taken out of its bin.
@@ -310,7 +312,10 @@ function MenuItems({ canvasPoint, afterClose }: MenuItemsProps): React.JSX.Eleme
               addBin(engine, beside, cell, { heightUnits, hasLip }, { adoptShapes: true })
             }}
           >
-            Add bin beside
+            <ReasonedItemLabel
+              label="Add bin beside"
+              reason={overLimit ? 'This bin is over the size limit' : null}
+            />
           </ContextMenuItem>
           {canHoldPockets(target.bin) && (
             <ContextMenuItem onSelect={() => afterClose(openPocketLibrary)}>
@@ -396,9 +401,12 @@ function MenuItems({ canvasPoint, afterClose }: MenuItemsProps): React.JSX.Eleme
             const moved = plan?.bins.filter((bin) => bin.dx !== 0 || bin.dy !== 0) ?? []
             const count = moved.reduce((sum, bin) => sum + bin.members.length, 0)
             if (count > 0) notifyShapesMovedForBins(count)
+            const wrapped = plan?.bins.reduce((sum, bin) => sum + bin.members.length, 0) ?? 0
+            const left = (plan?.ids.length ?? 0) - wrapped
+            if (left > 0) notifyBinTooLarge(left)
           }}
         >
-          {wrapCount === 1 ? 'Put in a bin' : `Put in ${wrapCount} bins`}
+          {wrapCount <= 1 ? 'Put in a bin' : `Put in ${wrapCount} bins`}
         </ContextMenuItem>
       )}
 

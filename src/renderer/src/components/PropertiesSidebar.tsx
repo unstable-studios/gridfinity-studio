@@ -20,6 +20,7 @@ import { canPlaceCuts } from '@/lib/split-cuts'
 import { shapeTypeLabel } from '@/lib/shape-labels'
 import { storedName } from '@/lib/item-name'
 import { shapeWallIssue, wallIssueText } from '@/lib/wall-clearance'
+import { binFloorWarnings, floorFix, floorIssue, floorIssueText } from '@/lib/pocket-floor'
 import { TOO_BIG_TEXT, bedSizeText, binTooBig } from '@/lib/print-bed'
 import { removeItems } from '@/lib/remove-items'
 import { updateBin } from '@/lib/bin-update'
@@ -54,6 +55,13 @@ import type { BinMetadata, LayoutEngine, LayoutGroup, LayoutShape } from '@/layo
 import { isDivider } from '@/layout-engine/types'
 import type { LayoutBaseplate, LayoutPattern } from '@/layout-engine/types'
 import { computeDefaultPocketDepth, DEFAULT_GRIDFINITY_CONFIG } from '../../../shared/types/project'
+import {
+  BIN_AREA_LIMIT_TEXT,
+  BIN_HEIGHT_LIMIT_TEXT,
+  BIN_LIMITS,
+  limitBinUnits,
+  type BinSizeKey
+} from '../../../shared/bin-limits'
 import { hasRoomInside } from '@/lib/hollow-room'
 
 type Bin = LayoutGroup & { metadata: BinMetadata }
@@ -91,10 +99,11 @@ function hollowLockReason(
   }
   return null
 }
-type UnitsKey = 'widthUnits' | 'depthUnits' | 'heightUnits'
-
 /** Depth threshold (mm) below the bin's max safe depth at which we warn. */
 const DEPTH_WARN_MARGIN = 2
+
+/** How many warnings about pockets too deep for the selected bins are listed. */
+const MAX_DEPTH_WARNINGS = 3
 
 /** "leaves a thin wall" -> "Leaves a thin wall." */
 function sentence(text: string): string {
@@ -479,8 +488,8 @@ function BinFields({
   // counted from where each was when the scrub or burst began, so a bin that can't grow
   // doesn't make the others grow again on every step. Each step is its own change, as a bin
   // has no step-by-step resize.
-  const unitsStart = useRef<{ key: UnitsKey; units: Map<string, number> } | null>(null)
-  const editUnits = (key: UnitsKey, value: number, how: NumericChange): void => {
+  const unitsStart = useRef<{ key: BinSizeKey; units: Map<string, number> } | null>(null)
+  const editUnits = (key: BinSizeKey, value: number, how: NumericChange): void => {
     if (unitsStart.current?.key !== key) {
       unitsStart.current = { key, units: new Map(bins.map((bin) => [bin.id, bin.metadata[key]])) }
     }
@@ -491,13 +500,23 @@ function BinFields({
         const current = engine.getGroup(bin.id)
         if (!current || !isBinGroup(current)) continue
         const own = starts.get(bin.id) ?? current.metadata[key]
-        const units = Math.max(1, Math.round(editedValue(how, value, own, first)))
+        const wanted = Math.max(1, Math.round(editedValue(how, value, own, first)))
+        const units = limitBinUnits(key, wanted, current.metadata[key])
         if (units !== current.metadata[key]) updateBin(engine, bin.id, { [key]: units }, baseUnit)
       }
     })
     if (how === 'typed') unitsStart.current = null
   }
-  const unitsField = (label: string, name: string, key: UnitsKey): React.JSX.Element => {
+  // Said once a bin is as large as it gets, as after a larger number was typed.
+  const atLimit = (key: BinSizeKey): boolean =>
+    bins.some((bin) => bin.metadata[key] >= BIN_LIMITS[key])
+  const limitNoteId = useId()
+  const unitsField = (
+    label: string,
+    name: string,
+    key: BinSizeKey,
+    describedBy?: string
+  ): React.JSX.Element => {
     const units = shared(bins.map((bin) => bin.metadata[key]))
     return (
       <NumericInput
@@ -509,7 +528,11 @@ function BinFields({
         suffix="u"
         step={1}
         min={1}
+        max={Math.max(BIN_LIMITS[key], ...bins.map((bin) => bin.metadata[key]))}
         precision={0}
+        describedBy={
+          [describedBy, atLimit(key) && limitNoteId].filter(Boolean).join(' ') || undefined
+        }
         onChange={(v, how) => editUnits(key, v, how)}
         onCommit={() => {
           unitsStart.current = null
@@ -537,6 +560,14 @@ function BinFields({
       : 'magnet holes'
   const hollowNote = hollowLockReason(bins.length, withPockets, withDividers, tooLow, holes)
   const hollowNoteId = useId()
+  const tooDeepId = useId()
+  // A set depth is kept when the bin is made lower.
+  const tooDeep = disabled
+    ? []
+    : bins.flatMap((bin) => {
+        const shapes = bin.childIds.flatMap((id) => engine.getShape(id) ?? [])
+        return binFloorWarnings(bin, shapes, gridfinity, bins.length > 1)
+      })
 
   return (
     <div className="space-y-2">
@@ -552,8 +583,26 @@ function BinFields({
       <div className="grid grid-cols-3 gap-1">
         {unitsField('W', 'Width', 'widthUnits')}
         {unitsField('D', 'Depth', 'depthUnits')}
-        {unitsField('H', 'Height', 'heightUnits')}
+        {unitsField('H', 'Height', 'heightUnits', tooDeep.length > 0 ? tooDeepId : undefined)}
       </div>
+      {(['widthUnits', 'depthUnits', 'heightUnits'] as const).some(atLimit) && (
+        <FieldNote id={limitNoteId}>
+          A bin can be up to {BIN_AREA_LIMIT_TEXT}, {BIN_HEIGHT_LIMIT_TEXT} high.
+        </FieldNote>
+      )}
+      {tooDeep.length > 0 && (
+        <div id={tooDeepId} className="space-y-1">
+          {tooDeep.slice(0, MAX_DEPTH_WARNINGS).map((warning, index) => (
+            <div key={index} className={WARNING_CLASS}>
+              <span aria-hidden="true">⚠</span>
+              <span>{warning}</span>
+            </div>
+          ))}
+          {tooDeep.length > MAX_DEPTH_WARNINGS && (
+            <FieldNote>{tooDeep.length - MAX_DEPTH_WARNINGS} more in Preview.</FieldNote>
+          )}
+        </div>
+      )}
       <label className="flex items-center justify-between">
         <span className="text-zinc-400">Stacking lip</span>
         <span className="flex items-center gap-2">
@@ -663,6 +712,8 @@ function ShapeFields({
       )
     : null
   const ids = shapes.map((shape) => shape.id)
+  // Why the depth and top edge are disabled when only some of the shapes have them.
+  const depthNoteId = useId()
   // A divider has a length, an angle and a thickness instead of a size and a depth.
   const dividers = shapes.filter(isDivider)
   const pockets = shapes.filter((shape) => !isDivider(shape))
@@ -734,8 +785,8 @@ function ShapeFields({
       {pockets.length > 0 && (
         <>
           <ShapeSizeFields shapes={pockets} engine={engine} disabled={disabled} />
-          <DepthFields engine={engine} shapes={pockets} disabled={disabled} />
-          <EdgeFields engine={engine} shapes={pockets} disabled={disabled} />
+          <DepthFields engine={engine} shapes={pockets} disabled={disabled} noteId={depthNoteId} />
+          <EdgeFields engine={engine} shapes={pockets} disabled={disabled} noteId={depthNoteId} />
         </>
       )}
       {dividers.length > 0 && (
@@ -762,11 +813,13 @@ function ShapeFields({
 function DepthFields({
   engine,
   shapes,
-  disabled
+  disabled,
+  noteId
 }: {
   engine: LayoutEngine
   shapes: LayoutShape[]
   disabled: boolean
+  noteId: string
 }): React.JSX.Element | null {
   const maxDepth = (shape: LayoutShape): number => {
     const bin = shape.groupId ? engine.getGroup(shape.groupId) : undefined
@@ -778,8 +831,8 @@ function DepthFields({
   }
   const [depths] = useState(() => depthAdjuster(engine, maxDepth))
   // Subscribed, so the fields follow a change of unit height.
-  useProject((s) => s.project?.gridfinity.unitHeight)
-  const depthNoteId = useId()
+  const unitHeight =
+    useProject((s) => s.project?.gridfinity.unitHeight) ?? DEFAULT_GRIDFINITY_CONFIG.unitHeight
 
   const pockets = shapes.filter((shape) => {
     const bin = shape.groupId ? engine.getGroup(shape.groupId) : undefined
@@ -795,6 +848,15 @@ function DepthFields({
   const ids = pockets.map((shape) => shape.id)
   const single = pockets.length === 1 ? pockets[0] : null
   const singleMax = single ? maxDepth(single) : undefined
+  // A set depth is kept in a bin made lower, or moved to a lower one.
+  const heightOf = (shape: LayoutShape): Parameters<typeof floorFix>[0] => {
+    const bin = engine.getGroup(shape.groupId!) as Bin
+    return { heightUnits: bin.metadata.heightUnits, unitHeight }
+  }
+  const issues = pockets.map((shape) =>
+    floorIssue(heightOf(shape), storedPocketDepth(shape.metadata) ?? maxDepth(shape))
+  )
+  const issue = (['no-floor', 'cuts-base'] as const).find((each) => issues.includes(each))
   const nearMax = pockets.some((shape) => {
     const stored = storedPocketDepth(shape.metadata)
     return stored !== null && stored >= maxDepth(shape) - DEPTH_WARN_MARGIN
@@ -802,7 +864,7 @@ function DepthFields({
 
   return (
     <div className="space-y-1">
-      {depthNote && <FieldNote id={depthNoteId}>{DEPTH_NOTE}</FieldNote>}
+      {depthNote && <FieldNote id={noteId}>{DEPTH_NOTE}</FieldNote>}
       <div className="flex items-center justify-between">
         <span className="text-zinc-500">Depth</span>
         <label className="flex items-center gap-1 text-zinc-500 cursor-pointer">
@@ -811,7 +873,7 @@ function DepthFields({
           {auto.mixed && <span className="text-zinc-400">Mixed</span>}
           <Switch
             disabled={off}
-            aria-describedby={depthNote ? depthNoteId : undefined}
+            aria-describedby={depthNote ? noteId : undefined}
             // Some on Auto: switching it on puts every one on Auto.
             checked={auto.value && !auto.mixed}
             onCheckedChange={(checked) => depths.setAuto(ids, checked === true)}
@@ -822,7 +884,7 @@ function DepthFields({
         <NumericInput
           suffix="mm"
           ariaLabel="Depth"
-          describedBy={depthNote ? depthNoteId : undefined}
+          describedBy={depthNote ? noteId : undefined}
           value={depth.value}
           mixed={depth.mixed}
           disabled={off}
@@ -835,13 +897,17 @@ function DepthFields({
           onCommit={depths.commit}
         />
       )}
-      {nearMax && (
+      {(nearMax || issue) && (
         <div className={WARNING_CLASS}>
           <span aria-hidden="true">⚠</span>
           <span>
-            {single && singleMax !== undefined
-              ? `Leaves a thin floor. Max ${singleMax.toFixed(1)} mm.`
-              : 'Leaves a thin floor in some pockets.'}
+            {issue
+              ? single
+                ? `${sentence(floorIssueText(issue))} ${floorFix(heightOf(single))}`
+                : `Some pockets ${floorIssueText(issue, 2)}. Make them shallower or their bin taller.`
+              : singleMax !== undefined
+                ? `Leaves a thin floor. Max ${singleMax.toFixed(1)} mm.`
+                : 'Leaves a thin floor in some pockets.'}
           </span>
         </div>
       )}
@@ -856,17 +922,21 @@ function DepthFields({
 function EdgeFields({
   engine,
   shapes,
-  disabled
+  disabled,
+  noteId
 }: {
   engine: LayoutEngine
   shapes: LayoutShape[]
   disabled: boolean
+  noteId: string
 }): React.JSX.Element | null {
   const [edges] = useState(() => edgeAdjuster(engine))
   const pockets = shapes.filter((shape) => shape.groupId !== null)
   const reach = fieldReach(pockets.length, shapes.length)
   if (reach === 'none') return null
   const off = disabled || reach === 'some'
+  // The note is the one above the depth.
+  const describedBy = !disabled && reach === 'some' ? noteId : undefined
 
   const stored = pockets.map((shape) => storedPocketEdge(shape.metadata))
   const style = shared(stored.map((edge): EdgeStyle => edge?.style ?? 'sharp'))
@@ -882,6 +952,7 @@ function EdgeFields({
       <ToggleGroup
         type="single"
         aria-label="Top edge"
+        aria-describedby={describedBy}
         className="flex"
         disabled={off}
         value={style.mixed ? '' : style.value}
@@ -903,6 +974,7 @@ function EdgeFields({
         <NumericInput
           suffix="mm"
           ariaLabel="Edge size"
+          describedBy={describedBy}
           value={size.value}
           mixed={size.mixed}
           disabled={off}

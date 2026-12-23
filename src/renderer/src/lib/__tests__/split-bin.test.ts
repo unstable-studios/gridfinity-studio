@@ -60,6 +60,18 @@ describe('autoCuts', () => {
   })
 })
 
+describe('autoCuts of a bin past the size limit', () => {
+  it('offers no split into thousands of pieces', () => {
+    const bed = { width: 5 * U, depth: 5 * U }
+    const pieces = (units: number): number | null => {
+      const cuts = autoCuts({ widthUnits: units, depthUnits: units }, GRID, bed)
+      return cuts && (cuts.x.length + 1) * (cuts.y.length + 1)
+    }
+    expect(pieces(100)).toBe(400)
+    expect(pieces(1_000_000)).toBeNull()
+  })
+})
+
 describe('clipToBox', () => {
   it('keeps the part of a square inside the box', () => {
     const square = [

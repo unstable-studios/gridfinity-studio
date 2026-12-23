@@ -13,7 +13,11 @@ import { canHoldPockets, isHollowBin } from '@/layout-engine/bin-contents'
 import { isDivider } from '@/layout-engine/types'
 import type { LayoutGroup, LayoutShape } from '@/layout-engine/types'
 import { storedName } from '@/lib/item-name'
-import { notifyDividersRefused, notifyPocketsRefused } from '@/lib/project-notices'
+import {
+  notifyCopyTooLarge,
+  notifyDividersRefused,
+  notifyPocketsRefused
+} from '@/lib/project-notices'
 import {
   copySelection,
   planPaste,
@@ -27,6 +31,7 @@ import type { KeyPress } from '@/lib/canvas-keys'
 import { UNLOCK_OUTER_TEXT, patternTarget, unlockProblem } from '@/lib/pattern-settings'
 import { engineExpandOptions, refusesNewPockets } from '@/lib/pattern-edits'
 import { outermostFinder } from '@/lib/pattern-tree'
+import { overBinLimits } from '../../../shared/bin-limits'
 import { expandPattern, indexPatterns } from '../../../shared/patterns'
 import { useAppMode } from './useAppMode'
 import { clearBaseplateClipboard, useBaseplateCommands } from './useBaseplateCommands'
@@ -36,10 +41,16 @@ interface ClipboardState {
   content: ClipboardContent | null
   /** How many paste offsets the next paste of loose shapes is moved by. */
   nextOffset: number
+  /** The bins past the size limit in `content`, and those pasted from them, by id. */
+  largeBins: string[]
 }
 
 /** What was last cut or copied. Kept in the app, not on the system clipboard. */
-const useClipboard = create<ClipboardState>(() => ({ content: null, nextOffset: 0 }))
+const useClipboard = create<ClipboardState>(() => ({
+  content: null,
+  nextOffset: 0,
+  largeBins: []
+}))
 
 /** What a copy of the selection holds, or null when that is nothing. */
 function selectedContent(engine: LayoutEngine): ClipboardContent | null {
@@ -121,6 +132,19 @@ export const usePatternDialog = create<{ sourceId: string | null }>(() => ({ sou
 /** The row in the sidebar lists whose name is being typed, if any. */
 export const useRenaming = create<{ id: string | null }>(() => ({ id: null }))
 
+const largeBinIds = (bins: readonly LayoutGroup[]): string[] =>
+  bins.filter((bin) => overBinLimits(bin.metadata)).map((bin) => bin.id)
+
+/**
+ * Whether a paste would make a second bin past the size limit, which is refused with a notice.
+ * One that is no longer in the layout, as after a cut, can be put back.
+ */
+function refusesLargeCopies(engine: LayoutEngine, largeBins: readonly string[]): boolean {
+  if (!largeBins.some((id) => engine.getGroup(id))) return false
+  notifyCopyTooLarge()
+  return true
+}
+
 /**
  * Cut, copy, paste and the other edit commands for bins and shapes, or for baseplates in
  * baseplate mode. They work in Design only. Use `useEditShortcuts` in the one place that should also listen for the keys.
@@ -138,7 +162,15 @@ export function useEditCommands(): EditCommands {
     (nextOffset: number): ClipboardContent | null => {
       if (!engine) return null
       const content = selectedContent(engine)
-      if (content) useClipboard.setState({ content, nextOffset })
+      if (content) {
+        const ids = largeBinIds(content.groups)
+        // A copy of a pasted bin still goes back to the bin that one came from.
+        useClipboard.setState(({ largeBins }) => ({
+          content,
+          nextOffset,
+          largeBins: ids.some((id) => largeBins.includes(id)) ? [...largeBins, ...ids] : ids
+        }))
+      }
       return content
     },
     [engine]
@@ -205,6 +237,10 @@ export function useEditCommands(): EditCommands {
         }
         for (const pattern of plan.patterns) engine.addPattern(pattern)
       })
+      const large = largeBinIds(plan.groups)
+      if (large.length > 0) {
+        useClipboard.setState((s) => ({ largeBins: [...s.largeBins, ...large] }))
+      }
       engine.select(pasted)
     },
     [engine]
@@ -241,25 +277,26 @@ export function useEditCommands(): EditCommands {
   const pasteAt = useCallback(
     (point: { x: number; y: number }) => {
       const plan = planAt(point)
-      if (!plan) return
+      if (!engine || !plan || refusesLargeCopies(engine, useClipboard.getState().largeBins)) return
       applyPaste(plan)
       // After a cut, this put back the things themselves. Any later paste is a copy.
       useClipboard.setState((s) => ({ nextOffset: Math.max(1, s.nextOffset) }))
     },
-    [planAt, applyPaste]
+    [engine, planAt, applyPaste]
   )
 
   const paste = useCallback(() => {
-    const { content, nextOffset } = useClipboard.getState()
-    if (!content) return
+    const { content, nextOffset, largeBins } = useClipboard.getState()
+    if (!engine || !content || refusesLargeCopies(engine, largeBins)) return
     pasteContent(content, nextOffset)
     useClipboard.setState({ nextOffset: nextOffset + 1 })
-  }, [pasteContent])
+  }, [engine, pasteContent])
 
   const duplicate = useCallback(() => {
     if (!engine) return
     const content = selectedContent(engine)
-    if (content) pasteContent(content, 1)
+    if (!content || refusesLargeCopies(engine, largeBinIds(content.groups))) return
+    pasteContent(content, 1)
   }, [engine, pasteContent])
 
   const remove = useCallback(() => {
@@ -374,7 +411,7 @@ export function useEditShortcuts(): EditCommands {
   // time a menu appeared.
   const projectKey = useProject((s) => s.project?.settings.createdAt)
   useEffect(() => {
-    useClipboard.setState({ content: null, nextOffset: 0 })
+    useClipboard.setState({ content: null, nextOffset: 0, largeBins: [] })
     useRenaming.setState({ id: null })
   }, [projectKey])
 

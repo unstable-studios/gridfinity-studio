@@ -118,6 +118,34 @@ describe('planWrap', () => {
     expect(bins[0]).toMatchObject({ widthUnits: 1, depthUnits: 1, dx: 0, dy: 0 })
   })
 
+  it('leaves out shapes that would need a bin past the size limit', () => {
+    const items = [item(box(10, -30, 10)), item(box(300, -100, 101 * UNIT, 20))]
+    expect(planWrap(items, [], OPTIONS).map((bin) => bin.members)).toEqual([[0]])
+    // So large that one more grid unit changes nothing.
+    expect(planWrap([item(box(1e300, 0, 1e290, 10))], [], OPTIONS)).toEqual([])
+  })
+
+  it('keeps a bin that has to move off the shapes that were left out', () => {
+    // A bin is in the way of the small shape. Free cells nearest to it are under the long one.
+    const small = item(box(10, -30, 10))
+    const long = item(box(75, -40, 101 * UNIT, 30))
+    const [bin, ...rest] = planWrap(
+      [small, long],
+      [{ x: 0, y: 0, width: UNIT, height: UNIT }],
+      OPTIONS
+    )
+    expect(rest).toEqual([])
+    expect(bin.members).toEqual([0])
+    expect(binsOverlap(asBox(bin), { x: 75, y: -10, width: 101 * UNIT, height: 30 })).toBe(false)
+  })
+
+  it('finds a place clear of a bin that reaches farther than it looks', () => {
+    const side = 1_000_000 * UNIT
+    const huge = { x: -side / 2, y: side / 2, width: side, height: side }
+    const [bin] = planWrap([item(box(10, -30, 10))], [huge], OPTIONS)
+    expect(binsOverlap(asBox(bin), huge)).toBe(false)
+  })
+
   it('gives shapes far apart a bin each, sized to them', () => {
     const items = [
       item(box(10, -30, 10)),

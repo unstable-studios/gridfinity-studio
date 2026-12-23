@@ -13,6 +13,7 @@ import { isBinGroup, isDivider } from '@/layout-engine/types'
 import type { BinMetadata, LayoutGroup, LayoutShape } from '@/layout-engine/types'
 import { storedName } from './item-name'
 import { notifyJoinDroppedPatterns } from './project-notices'
+import { BIN_LIMITS } from '../../../shared/bin-limits'
 
 type Bin = LayoutGroup & { metadata: BinMetadata }
 
@@ -59,6 +60,8 @@ export type JoinPlan =
    * name of the first such bin, or "a bin".
    */
   | { kind: 'mixed'; divided: string; pocketed: string }
+  /** The joined bin would be past the size limit. */
+  | { kind: 'tooLarge' }
 
 /** Settings that are not asked about: the size comes from the box, the height is the tallest. */
 const SIZE_KEYS = new Set(['widthUnits', 'depthUnits', 'heightUnits'])
@@ -150,6 +153,11 @@ export function planJoin(
   const top = Math.min(...bins.map((b) => b.y - b.height))
   const bottom = Math.max(...bins.map((b) => b.y))
   const box = { x: left, y: bottom, width: right - left, height: bottom - top }
+  const widthUnits = Math.round(box.width / baseUnit)
+  const depthUnits = Math.round(box.height / baseUnit)
+  if (widthUnits > BIN_LIMITS.widthUnits || depthUnits > BIN_LIMITS.depthUnits) {
+    return { kind: 'tooLarge' }
+  }
 
   const ids = new Set(bins.map((b) => b.id))
   const blockerId = checkGroupCollision(box, '', engine.getAllGroups(), ids)
@@ -175,8 +183,8 @@ export function planJoin(
     kind: 'join',
     binIds: bins.map((b) => b.id),
     ...box,
-    widthUnits: Math.round(box.width / baseUnit),
-    depthUnits: Math.round(box.height / baseUnit),
+    widthUnits,
+    depthUnits,
     heightUnits: Math.max(...bins.map((b) => b.metadata.heightUnits)),
     choices: joinChoices(bins, { holdsShapes, holdsDividers })
   }

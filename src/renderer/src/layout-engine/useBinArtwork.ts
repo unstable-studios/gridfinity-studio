@@ -10,7 +10,7 @@ import { useEffect, useRef } from 'react'
 import type { LayoutEngine } from './interface'
 import type { GroupDecoration } from './types'
 import { isBinGroup } from './types'
-import { computeBinArtwork } from './bin-artwork'
+import { binsWithHoles, computeBinArtwork } from './bin-artwork'
 import type { GridfinityConfig } from '../../../shared/types/project'
 
 // ─── Artwork → Decoration conversion ────────────────────────────────────────
@@ -27,7 +27,8 @@ const LIP_DASH = [3, 2]
 
 function artworkToDecorations(
   meta: { widthUnits: number; depthUnits: number; hasLip: boolean },
-  config: GridfinityConfig
+  config: GridfinityConfig,
+  showHoles: boolean
 ): GroupDecoration[] {
   const artwork = computeBinArtwork(
     {
@@ -36,7 +37,8 @@ function artworkToDecorations(
       heightUnits: 0,
       hasLip: meta.hasLip
     },
-    config
+    config,
+    showHoles
   )
   const decorations: GroupDecoration[] = []
 
@@ -125,14 +127,15 @@ export function useBinArtwork(
       `|mag=${config.magnetHoles.enabled}:${config.magnetHoles.diameter}` +
       `|scr=${config.screwHoles.enabled}:${config.screwHoles.diameter}`
 
+    const withHoles = binsWithHoles(binGroups)
     const nextKeys = new Map<string, string>()
 
     for (const group of binGroups) {
-      const key = `${group.metadata.widthUnits}x${group.metadata.depthUnits}:${group.metadata.hasLip}|${configKey}`
+      const key = `${group.metadata.widthUnits}x${group.metadata.depthUnits}:${group.metadata.hasLip}:${withHoles.has(group.id)}|${configKey}`
       nextKeys.set(group.id, key)
 
       if (prevKeysRef.current.get(group.id) === key) continue
-      const decorations = artworkToDecorations(group.metadata, config)
+      const decorations = artworkToDecorations(group.metadata, config, withHoles.has(group.id))
       engine.setGroupDecorations(group.id, decorations)
     }
 

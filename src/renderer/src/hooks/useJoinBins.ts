@@ -3,7 +3,7 @@ import { create } from 'zustand'
 import { useEngineState, useLayoutEngine } from '@/layout-engine'
 import { canJoin, joinBins, planJoin } from '@/lib/join-bins'
 import type { JoinPlan } from '@/lib/join-bins'
-import { notifyJoinBlocked, notifyJoinMixed } from '@/lib/project-notices'
+import { notifyJoinBlocked, notifyJoinMixed, notifyJoinTooLarge } from '@/lib/project-notices'
 import { commandKey, reachesCanvas } from '@/lib/canvas-keys'
 import type { KeyPress } from '@/lib/canvas-keys'
 import { useAppMode } from './useAppMode'
@@ -13,6 +13,7 @@ type ReadyPlan = Extract<JoinPlan, { kind: 'join' }>
 /** Say why a join that can't be done wasn't. */
 export function notifyJoinRefused(plan: Exclude<JoinPlan, ReadyPlan>): void {
   if (plan.kind === 'mixed') notifyJoinMixed(plan.divided, plan.pocketed)
+  else if (plan.kind === 'tooLarge') notifyJoinTooLarge()
   else notifyJoinBlocked(plan.blocker)
 }
 

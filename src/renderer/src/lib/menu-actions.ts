@@ -8,12 +8,13 @@ import type { ShapeAABB } from '@/layout-engine/containment'
 import type { LayoutEngine } from '@/layout-engine/interface'
 import type { BinMetadata, LayoutGroup } from '@/layout-engine/types'
 import { PASTE_OFFSET } from './clipboard'
+import { BIN_LIMITS, type BinSizeKey } from '../../../shared/bin-limits'
 
 export interface SizeStep {
   label: string
   /** What to change about the bin. */
   patch: Partial<BinMetadata>
-  /** False when the bin is already as small as it gets that way. */
+  /** False when the bin is already as small, or as large, as it gets that way. */
   enabled: boolean
 }
 
@@ -22,10 +23,10 @@ export interface SizeStep {
  * grid are named as columns and rows: "deeper" would read as how deep a pocket is cut.
  */
 export function sizeSteps(bin: BinMetadata): SizeStep[] {
-  const step = (label: string, key: 'widthUnits' | 'depthUnits' | 'heightUnits', by: number) => ({
+  const step = (label: string, key: BinSizeKey, by: 1 | -1) => ({
     label,
     patch: { [key]: bin[key] + by },
-    enabled: bin[key] + by >= 1
+    enabled: by > 0 ? bin[key] + by <= BIN_LIMITS[key] : bin[key] + by >= 1
   })
   return [
     step('Add a column', 'widthUnits', 1),
