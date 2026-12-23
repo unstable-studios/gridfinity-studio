@@ -22,10 +22,10 @@ export const MIN_EDGE_SIZE = 0.1
  * - `pocket`: another pocket is too close.
  * - `thin`: material beside the pocket, or between it and pockets it touches, is too thin.
  * - `opening`: it touches or is inside a pocket too shallow for the edge.
- * - `detailed`: its outline has too many turns the edge can't follow.
+ * - `tight`: its outline has turns the edge can't follow.
  * - `lip`, `wall`: the edge is cut at its size, but ends at the stacking lip or the wall.
  */
-export type EdgeIssue = 'shallow' | 'opening' | 'pocket' | 'thin' | 'detailed' | 'lip' | 'wall'
+export type EdgeIssue = 'shallow' | 'opening' | 'pocket' | 'thin' | 'tight' | 'lip' | 'wall'
 
 /** A pocket whose edge is not cut as it is set. */
 export interface EdgeLimit {
@@ -49,7 +49,7 @@ export interface PocketCuts {
    * beside it, with `others` open too.
    */
   losesTop(own: Outline[], others: Outline[], size: number): boolean
-  /** Whether this edge can be cut around `own`, as detailed as it is. */
+  /** Whether this edge can be carried all the way around `own`. */
   canFollow(own: Outline[], edge: PocketEdge): boolean
   /** Whether the pocket's edge has to end at the lip or the wall. */
   stopOf(pocket: PocketSpec): 'lip' | 'wall' | null
@@ -80,7 +80,7 @@ export function fitEdges(
     lower(
       own,
       roomFor(own.size, (size) => cuts.canFollow(outlines, { style, size })),
-      'detailed'
+      'tight'
     )
     const walls = wallsOf(outlines)
     return { walls, outlines, box: boxOf(walls), own, depth: pocket.depth }
@@ -373,7 +373,7 @@ const ISSUE_TEXT: Record<Exclude<EdgeIssue, 'lip' | 'wall'>, [one: string, sever
   shallow: ['is too shallow', 'are too shallow'],
   opening: ['opens into a pocket too shallow', 'open into pockets too shallow'],
   pocket: ['is too close to another pocket', 'are too close to other pockets'],
-  detailed: ['has too detailed an outline', 'have too detailed outlines'],
+  tight: ['has curves too tight', 'have curves too tight'],
   thin: ['leaves a wall too thin', 'leave walls too thin']
 }
 

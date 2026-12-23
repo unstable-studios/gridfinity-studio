@@ -12,7 +12,7 @@
 
 import { circleSegments } from './curve-segments'
 import { insetOfOutline } from './bin-inset'
-import { bandPieces, bandRing } from './edge-band'
+import { bandAround } from './edge-band'
 import type { BandMesh, Outline, Point as Point2 } from './edge-band'
 import { MIN_LAND, fitEdges } from './fit-edges'
 import type { EdgeLimit, PocketCuts } from './fit-edges'
@@ -44,16 +44,6 @@ const OFFSET_CLEANUP = 1e-5
  * each of its steps, and the offset leaves two for each one a curve needs.
  */
 const EDGED_CLEANUP = 0.002
-
-/** And of a cut whose edge is made in pieces, in mm. */
-const PIECES_CLEANUP = 0.001
-
-/**
- * Most points a pocket can have, once cut, for its edge to be made in pieces. Every piece
- * crosses all others within the edge's reach: with more, a bake takes long and the mesh can come
- * out open. A fillet's pieces have many faces each.
- */
-const MAX_PIECED_POINTS = { chamfer: 500, fillet: 200 }
 
 // ─── Types ───────────────────────────────────────────────────────
 
@@ -714,35 +704,39 @@ function edgedCutter(
   const { zTop, depth } = pocket
   // Past the top without a lip too, so the cut has no face lying in the bin's own top.
   const zEnd = zTop + (lipExtension(params) || 1)
-  const outlines = pointsIn32Bits(cs)
-  const straight = keep(extrudePoints(outlines, zEnd - (zTop - depth), M).translate([0, 0, zTop - depth])) // prettier-ignore
-  // One ring where it fits. Where walls run into each other on the way out, a piece per wall.
-  const rings = outlines.map((outline) => ringAround(outline, edge, zTop, zEnd, M))
-  let bands = rings
-    .flatMap((ring, i) => ring ?? bandPieces(outlines[i], edge, zTop, zEnd))
-    .map((mesh) => keep(new Manifold(new M.Mesh({ numProp: 3, ...mesh }))))
-  const stop = edgeStop(cs, pocket, edge, params, M)
-  if (stop) {
-    const from = zTop - edge.size - 1
-    const within = keep(extrudePoints(pointsOf(stop.within), zEnd + 1 - from, M).translate([0, 0, from])) // prettier-ignore
-    bands = [keep(Manifold.intersection(keep(Manifold.union(bands)), within))]
+  // Made in the bin's middle and moved: the same points `fitEdges` found the edge to fit.
+  const outlines = outlinesInPlace(pocket, M) ?? []
+  const parts = [keep(extrudePoints(outlines, zEnd - (zTop - depth), M).translate([0, 0, zTop - depth]))] // prettier-ignore
+  for (const outline of outlines) {
+    const mesh = bandMesh(outline, edge, zTop, zEnd, M)
+    if (!mesh) throw new Error('An edge was cut larger than its pocket has room for')
+    parts.push(keep(new Manifold(new M.Mesh({ numProp: 3, ...mesh }))))
   }
-  const cut = keep(Manifold.union([straight, ...bands]))
-  // Pieces cross in many places, some of them nanometers apart. In the 32 bits a mesh is in,
-  // those would fall together and leave it open.
-  return rings.every(Boolean) ? cut : keep(cut.simplify(PIECES_CLEANUP))
+  const [straight, ...bands] = parts.map((part) => keep(part.translate([pocket.posX, pocket.posY, 0]))) // prettier-ignore
+  const stop = edgeStop(cs, pocket, edge, params, M)
+  if (!stop) return keep(Manifold.union([straight, ...bands]))
+  const from = zTop - edge.size - 1
+  const within = keep(extrudePoints(pointsOf(stop.within), zEnd + 1 - from, M).translate([0, 0, from])) // prettier-ignore
+  const stopped = keep(Manifold.intersection(keep(Manifold.union(bands)), within))
+  return keep(Manifold.union([straight, stopped]))
 }
 
-/** The band around an outline as one ring, or null when it can't be one. */
-function ringAround(
+/** The band around an outline, or null when the edge has no room there. */
+function bandMesh(
   outline: Outline,
   edge: PocketEdge,
   zTop: number,
   zEnd: number,
   M: ManifoldModule
 ): BandMesh | null {
-  const ring = bandRing(outline, edge, zTop, zEnd)
-  return ring && goesAroundOnce(ring.loop, M) ? ring.mesh : null
+  const band = bandAround(outline, edge, zTop, zEnd)
+  return band && goesAroundOnce(band.loop, M) ? band.mesh : null
+}
+
+/** What a pocket with an edge is cut to, from its own position, or null when it cuts nothing. */
+function outlinesInPlace(pocket: PocketSpec, M: ManifoldModule): Outline[] | null {
+  const cs = cutOutline({ ...pocket, posX: 0, posY: 0 }, M)
+  return cs && pointsIn32Bits(cs)
 }
 
 /**
@@ -862,15 +856,9 @@ function openingsAt(outlines: Outline[], axis: number, side: number, outside: nu
 /** What `fitEdges` needs to know of the pockets as they are cut. */
 function pocketCuts(params: CSGBinParams, M: ManifoldModule): PocketCuts {
   return {
-    outlinesOf: (pocket) => {
-      const cs = cutOutline({ ...pocket, posX: 0, posY: 0 }, M)
-      return cs && pointsOf(cs)
-    },
+    outlinesOf: (pocket) => outlinesInPlace(pocket, M),
     losesTop: (own, others, size) => losesTop(own, others, size, M),
-    // A hair more, so rounding where the pocket is placed can't turn it.
-    canFollow: (own, { style, size }) =>
-      own.reduce((points, outline) => points + outline.length, 0) <= MAX_PIECED_POINTS[style] ||
-      own.every((outline) => ringAround(outline, { style, size: size + 0.01 }, 0, 1, M)),
+    canFollow: (own, edge) => own.every((outline) => bandMesh(outline, edge, 0, 1, M) !== null),
     stopOf: (pocket) => {
       const cs = cutOutline(pocket, M)
       return (cs && pocket.edge && edgeStop(cs, pocket, pocket.edge, params, M)?.issue) ?? null
@@ -914,8 +902,11 @@ function losesTop(own: Outline[], others: Outline[], size: number, M: ManifoldMo
     const rounded = keep(middles.offset(ROUNDED_OFF * radius, 'Round', 2, segments))
     const ends = keep(part.subtract(rounded))
     if (!isNear(ends)) return false
-    const points = cornerPoints(pointsOf(keep(part.simplify(0.005))), radius)
-    const lost = points.length > 0 ? keep(ends.subtract(outlineOf(points, M))) : ends
+    // Corners rounded a little count as sharp ones.
+    const sharp = keep(keep(part.offset(-radius / 2, 'Miter', 20)).offset(radius / 2, 'Miter', 20))
+    const points = cornerPoints(pointsOf(keep(sharp.simplify(0.005))), radius)
+    // Grown a little: beside curves the sharpened tip is not quite where the real one is.
+    const lost = points.length > 0 ? keep(ends.subtract(keep(outlineOf(points, M).offset(radius / 10, 'Miter', 2)))) : ends // prettier-ignore
     return isNear(keep(lost.offset(-0.01, 'Round', 2, 16)))
   })
 }
@@ -926,25 +917,72 @@ const SPECK = 1e-4
 /** How far from a disc's middle material can be and just be rounded off, by its radius. */
 const ROUNDED_OFF = 1.45
 
-/** The point of each outside corner that a disc run along both its sides doesn't reach. */
+/** How far an outline turns at a point for that to be a corner and not part of a curve. */
+const CORNER_TURN = Math.PI / 9
+
+/**
+ * The points of corners that an edge can take off: from the tip to where a disc fits between
+ * the two sides, straight or curved. Not where that uses up more than half of either side: a
+ * tooth is then more than its point.
+ */
 function cornerPoints(outlines: Outline[], radius: number): Outline[] {
-  return outlines.flatMap((outline) =>
-    outline.flatMap((corner, i): Outline[] => {
-      const ends = [outline[(i + outline.length - 1) % outline.length], outline[(i + 1) % outline.length]] // prettier-ignore
-      const [before, after] = ends.map(([x, y]): Point2 => [x - corner[0], y - corner[1]])
-      const [a, b] = [Math.hypot(...before), Math.hypot(...after)]
-      const cross = after[0] * before[1] - after[1] * before[0]
-      if (cross <= 0) return []
-      // Where the disc touches each side, or that side's end when it is shorter.
-      const cos = (before[0] * after[0] + before[1] * after[1]) / (a * b)
-      const reach = radius * Math.sqrt((1 + cos) / Math.max(1e-9, 1 - cos)) + 0.01
-      const along = ([x, y]: Point2, length: number): Point2 => {
-        const part = Math.min(1, reach / length)
-        return [corner[0] + x * part, corner[1] + y * part]
-      }
-      return [[corner, along(after, b), along(before, a)]]
+  return outlines.flatMap((outline) => {
+    const count = outline.length
+    const at = (i: number): Point2 => outline[((i % count) + count) % count]
+    const turns = outline.map((_, i) => {
+      const [[ax, ay], [bx, by], [cx, cy]] = [at(i - 1), at(i), at(i + 1)]
+      const [ux, uy, vx, vy] = [bx - ax, by - ay, cx - bx, cy - by]
+      return Math.atan2(ux * vy - uy * vx, ux * vx + uy * vy)
     })
-  )
+    const isCorner = turns.map((turn) => Math.abs(turn) > CORNER_TURN)
+    return turns.flatMap((turn, tip): Outline[] => {
+      if (turn <= CORNER_TURN) return []
+      const sides = [1, -1].map((way) => sideFrom(at, tip, way, count, isCorner))
+      const half = Math.min(...sides.map(({ length }) => length)) / 2
+      const step = radius / 32
+      for (let along = step; along <= half; along += step) {
+        const [a, b] = sides.map((side) => side.upTo(along))
+        const [[ax, ay], [bx, by]] = [a[a.length - 1], b[b.length - 1]]
+        const gap = Math.hypot(ax - bx, ay - by)
+        // The disc touches both sides here, or has room to.
+        const touching = 2 * radius * Math.sqrt(Math.max(0, 1 - (gap / (2 * along)) ** 2))
+        if (gap >= touching) return [[at(tip), ...a, ...b.reverse()]]
+      }
+      return []
+    })
+  })
+}
+
+/** One side of a corner, up to the next corner that way. */
+function sideFrom(
+  at: (i: number) => Point2,
+  tip: number,
+  way: number,
+  count: number,
+  isCorner: readonly boolean[]
+): { length: number; upTo(along: number): Outline } {
+  const points = [at(tip)]
+  const lengths = [0]
+  for (let n = 1; n <= count; n++) {
+    const [x, y] = at(tip + n * way)
+    const [lastX, lastY] = points[n - 1]
+    points.push([x, y])
+    lengths.push(lengths[n - 1] + Math.hypot(x - lastX, y - lastY))
+    if (isCorner[(((tip + n * way) % count) + count) % count]) break
+  }
+  return {
+    length: lengths[lengths.length - 1],
+    // The points after the tip, ending `along` the side from it.
+    upTo: (along) => {
+      const next = Math.max(
+        1,
+        lengths.findIndex((length) => length >= along)
+      )
+      const part = (along - lengths[next - 1]) / (lengths[next] - lengths[next - 1])
+      const [[ax, ay], [bx, by]] = [points[next - 1], points[next]]
+      return [...points.slice(1, next), [ax + (bx - ax) * part, ay + (by - ay) * part]]
+    }
+  }
 }
 
 /**

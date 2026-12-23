@@ -29,7 +29,7 @@ test('a pocket gets a chamfer or fillet around its top, down to the exported fil
   const file = join(app.dir, 'edge.gfstudio')
   const properties = page.getByRole('region', { name: 'Properties' })
   const style = (name: string): ReturnType<typeof page.getByRole> =>
-    properties.getByRole('group', { name: 'Top edge' }).getByRole('radio', { name })
+    properties.getByRole('radiogroup', { name: 'Top edge' }).getByRole('radio', { name })
   const setNumber = async (label: string, value: string): Promise<void> => {
     await properties.getByRole('button', { name: new RegExp(`^${label}, [\\d.]+mm$`) }).click()
     const input = properties.getByRole('textbox', { name: label, exact: true })

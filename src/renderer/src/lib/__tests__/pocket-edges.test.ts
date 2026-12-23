@@ -151,6 +151,23 @@ describe('the edge around a pocket', () => {
     asSet(expectAsReference(binParams({ pockets: [pocket(LOBES, { edge })] })))
   })
 
+  // An inside curve as tight as the edge is wide runs out all at once, in one point.
+  it.each([0.3, 0.5, 1, 1.5, 2, 4])('goes around inside corners rounded by %d mm', (radius) => {
+    const corner = Array.from({ length: 13 }, (_, i) => -Math.PI / 2 - (i / 12) * (Math.PI / 2))
+    const curve = corner.flatMap((angle) => [2 + radius * (1 + Math.cos(angle)), 2 + radius * (1 + Math.sin(angle))]) // prettier-ignore
+    const outline = [-12, -12, 12, -12, 12, 2, ...curve, 2, 12, -12, 12]
+    for (const edge of [chamfer(1), chamfer(2), fillet(2)]) {
+      asSet(expectAsReference(binParams({ pockets: [pocket(outline, { edge, clearance: 0 })] })))
+    }
+  })
+
+  it('follows a wavy outline of 2,000 points', () => {
+    const outline = around(2000, (i) => 24 + 0.35 * Math.cos((i / 2000) * 45 * 2 * Math.PI))
+    const baked = buildBinCSG(binParams({ pockets: [pocket(outline, { edge: fillet(2) })] }), manifold) // prettier-ignore
+    asSet(baked)
+    expect({ ...flaws(baked), sheets: sheets(baked) }).toEqual({ openEdges: 0, flat: 0, sheets: 0 })
+  })
+
   it('leaves no sheet of no thickness standing where another pocket crosses it', () => {
     // Its short walls run out before a 5 mm edge does, so the edge is made in pieces.
     const outline = [
@@ -371,15 +388,33 @@ describe('an edge with too little room', () => {
     expect(edgeLimits).toEqual([{ pocket: 1, issue: 'opening', wanted: chamfer(3), size: 0.9 }])
   })
 
-  it('is cut smaller around an outline too detailed for it', () => {
-    // 45 waves of 600 points, with inside curves of about 0.6 mm.
-    const outline = around(600, (i) => 24 + 0.35 * Math.cos((i / 600) * 45 * 2 * Math.PI))
-    const params = binParams({ pockets: [pocket(outline, { edge: chamfer(2) })] })
-    const { edgeLimits } = buildBinCSG(params, manifold)
-    expect(edgeLimits).toMatchObject([{ issue: 'detailed' }])
-    expect(edgeLimits[0].size).toBeGreaterThan(0.1)
-    expect(edgeLimits[0].size).toBeLessThan(1)
-    expectAsReference(params, { sizes: [edgeLimits[0].size] })
+  it('leaves a flat top on a tooth that comes to a point', () => {
+    // 10 mm wide at its base and 14 mm long: a 5 mm chamfer would take all of it.
+    const tooth = [-30, -25, 30, -25, 30, 25, 5, 25, 0, 11, -5, 25, -30, 25]
+    const at = { clearance: 0, edge: chamfer(5) }
+    const [[, issue, size]] = limitsOf([pocket(tooth, at)]) as [[number, string, number]]
+    expect(issue).toBe('thin')
+    expect(size).toBeGreaterThan(1.5)
+    expect(size).toBeLessThan(3)
+    expect(limitsOf([pocket(tooth, { ...at, edge: chamfer(1.5) })])).toEqual([])
+  })
+
+  it.each([45, 60, 75, 90])('has room at a corner of %d°, sharp or rounded a little', (angle) => {
+    const half = (angle * Math.PI) / 360
+    for (const radius of [0, 0.2, 0.5]) {
+      // Material that comes to a point 14 mm in from the back of the pocket.
+      const reach = 14 * Math.tan(half)
+      const tip = radius / Math.sin(half) - radius
+      const curve = Array.from({ length: 9 }, (_, i) => -Math.PI / 2 + (Math.PI / 2 - half) * (1 - i / 4)) // prettier-ignore
+      const point = radius === 0 ? [0, 0] : curve.flatMap((a) => [radius * Math.cos(a), radius + tip + radius * Math.sin(a)]) // prettier-ignore
+      const outline = [-20, -12, 20, -12, 20, 14, reach, 14, ...point, -reach, 14, -20, 14]
+      expect(limitsOf([pocket(outline, { clearance: 0, edge: chamfer(2) })])).toEqual([])
+    }
+  })
+
+  it('has room where two circles overlap', () => {
+    const circles = [-7.25, 7.25].map((posX) => pocket(circle(8), { posX, clearance: 0, edge: chamfer(1) })) // prettier-ignore
+    expect(limitsOf(circles)).toEqual([])
   })
 
   it('says what was cut instead, once for each reason', () => {
@@ -394,8 +429,8 @@ describe('an edge with too little room', () => {
     expect(texts([{ pocket: 1, issue: 'shallow', wanted: fillet(1.5), size: 0 }])).toEqual([
       'Bin 1: Cup is too shallow for its 1.5 mm fillet. The top edge is left sharp.'
     ])
-    expect(texts([{ pocket: 2, issue: 'detailed', wanted, size: 0.5 }])).toEqual([
-      'Bin 1: Tray has too detailed an outline for its 2 mm chamfer. The top edge is cut at 0.5 mm.'
+    expect(texts([{ pocket: 2, issue: 'tight', wanted, size: 0.5 }])).toEqual([
+      'Bin 1: Tray has curves too tight for its 2 mm chamfer. The top edge is cut at 0.5 mm.'
     ])
     expect(texts([{ pocket: 0, issue: 'opening', wanted, size: 0.9 }])).toEqual([
       'Bin 1: Slot opens into a pocket too shallow for its 2 mm chamfer. The top edge is cut at 0.9 mm.'

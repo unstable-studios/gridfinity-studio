@@ -58,14 +58,6 @@ export function edgeProfile({ style, size }: PocketEdge): ProfileStep[] {
   })
 }
 
-/** A place on the outline, and which way the band runs out from it, per mm of its reach. */
-interface Station {
-  /** Which point of the outline it is at. */
-  point: number
-  dx: number
-  dy: number
-}
-
 interface Corner {
   /** The outward directions of the walls before and after the corner. */
   before: Point
@@ -116,16 +108,62 @@ function turned([x, y]: Point, angle: number): Point {
   return [x * cos - y * sin, x * sin + y * cos]
 }
 
-/** Two walls shorter than this at the top have run into each other, in mm. */
-const SHORTEST_WALL = 1e-4
+/**
+ * The most the back of a band leans into the pocket at its upper end, in mm. Straight up along
+ * the wall it would share a face with the pocket, and where another cut crosses that face the
+ * union can leave it standing, as a sheet with no thickness. Leaning in by less than the edge
+ * leans out, it cuts nothing the edge does not, even through a pocket thinner than this.
+ */
+const BACK = 0.05
+
+/** Walls that run out this close together on the way out do so at once, in mm. */
+const TOGETHER = 1e-3
+
+/** A face of the band: a wall's, or one of those around an outside corner. */
+interface Face {
+  /** Its direction out from the pocket. */
+  out: Point
+  /** How far it moves that way per mm of the edge's reach. */
+  speed: number
+}
+
+/** Where two faces of the band meet, moving out with them. */
+interface Front {
+  at: Point
+  /** Which way it moves, per mm of the edge's reach. */
+  by: Point
+  /** The lines it carries on: one, and more where faces between them have run out. */
+  lines: number[]
+  /** The face from here to the next one around. */
+  face: Face
+}
+
+/** The velocity of the corner between two faces, or null when they never meet in one. */
+function cornerOf(a: Face, b: Face): Point | null {
+  const cross = a.out[0] * b.out[1] - a.out[1] * b.out[0]
+  if (Math.abs(cross) < 1e-9) {
+    const alike = a.out[0] * b.out[0] + a.out[1] * b.out[1] > 0
+    return alike && Math.abs(a.speed - b.speed) < 1e-6 ? [a.out[0] * a.speed, a.out[1] * a.speed] : null // prettier-ignore
+  }
+  return [
+    (a.speed * b.out[1] - b.speed * a.out[1]) / cross,
+    (b.speed * a.out[0] - a.speed * b.out[0]) / cross
+  ]
+}
 
 /**
- * The band around one outline as a single ring, or null when walls run out of room before the
- * edge's full reach, as in a tight inside curve: `bandPieces` makes it then. `loop` is the
- * band's outline at its full reach. The caller has to check that it does not cross itself,
- * which no wall can tell on its own.
+ * The band around one outline as a single ring: the edge's cross-section carried all the way
+ * around. A wall between two inside corners gets shorter on the way out, as on a tight inside
+ * curve. When one runs out the walls beside it meet from there on:
+ *
+ *     ╲ ╱       ╲ ╱
+ *     │ │        │      a corner of three walls seen from above: the one in the
+ *    ╱   ╲      ╱ ╲     middle runs out, and the other two go on to meet
+ *
+ * Null when no ring can go that far. `loop` is the band's outline at its full reach. The caller
+ * has to check that it does not cross itself, which no wall can tell on its own.
  */
-export function bandRing(
+export function bandAround(
   outline: Outline,
   edge: PocketEdge,
   zTop: number,
@@ -133,146 +171,157 @@ export function bandRing(
 ): { mesh: BandMesh; loop: Outline } | null {
   const step = roundStep(edge.size)
   const corners = cornersOf(outline)
-  const stations: Station[] = corners.flatMap((corner, point) =>
-    fanAt(corner, step).map(([dx, dy]) => ({ point, dx, dy }))
-  )
-  const loop = stations.map(({ point, dx, dy }): Point => {
-    const [x, y] = outline[point]
-    return [x + dx * edge.size, y + dy * edge.size]
-  })
-  if (!loop.every(([x, y]) => Number.isFinite(x) && Number.isFinite(y))) return null
-  const backs = backsOf(stations)
-  for (let i = 0; i < stations.length; i++) {
-    const next = (i + 1) % stations.length
-    const { point } = stations[i]
-    if (stations[next].point === point) continue
-    const [ax, ay] = corners[point].after
-    // Along the wall, with the pocket on the left.
-    const length = (loop[next][0] - loop[i][0]) * -ay + (loop[next][1] - loop[i][1]) * ax
-    if (length < SHORTEST_WALL) return null
-    // And over the pocket, where the band leans in.
-    const end = stations[next].point
-    const [x, y] = [0, 1].map((axis) => {
-      const lean = backs.get(end)![axis] - backs.get(point)![axis]
-      return outline[end][axis] - outline[point][axis] - lean * BACK
-    })
-    if (x * -ay + y * ax < SHORTEST_WALL) return null
-  }
-  return { mesh: sweep(outline, stations, edge, zTop, zEnd, true), loop }
-}
-
-/**
- * The band around one outline as a piece for each wall and each outside corner, whatever the
- * outline's shape: their union is the whole band. A corner's piece runs on over the walls
- * beside it, so that no two pieces only share a face (see `BACK`).
- */
-export function bandPieces(
-  outline: Outline,
-  edge: PocketEdge,
-  zTop: number,
-  zEnd: number
-): BandMesh[] {
-  const step = roundStep(edge.size)
-  const corners = cornersOf(outline)
-  return corners.flatMap((corner, point) => {
-    const [dx, dy] = corner.after
-    const wall = [point, (point + 1) % corners.length].map((at) => ({ point: at, dx, dy }))
-    const pieces = [sweep(outline, wall, edge, zTop, zEnd, false)]
-    // The next wall overlaps this one around an inside corner. Around any other, or none, not.
-    if (corner.turn > -step / 2) {
-      const fan = [
-        turned(corner.before, -step),
-        ...(corner.turn > step ? fanAt(corner, step) : [corner.before, corner.after]),
-        turned(corner.after, step)
-      ]
-      const stations = fan.map(([x, y]) => ({ point, dx: x, dy: y }))
-      pieces.push(sweep(outline, stations, edge, zTop, zEnd, false))
-    }
-    return pieces
-  })
-}
-
-/**
- * How far the back of a band leans into the pocket at its upper end, in mm. Straight up along
- * the wall it would share a face with the pocket, and where another cut crosses that face the
- * union can leave it standing, as a sheet with no thickness. Leaning in by less than the edge
- * leans out, it cuts nothing the edge does not, even through a pocket thinner than this.
- */
-const BACK = 0.05
-
-/**
- * The edge's cross-section carried from station to station: closed into a ring, or with an end
- * at each side. Above the top it goes straight up to `zEnd`, clear of the bin.
- */
-function sweep(
-  outline: Outline,
-  stations: readonly Station[],
-  edge: PocketEdge,
-  zTop: number,
-  zEnd: number,
-  closed: boolean
-): BandMesh {
-  // Around the cross-section: up the edge's face, on up to `zEnd`, and back over the pocket.
-  // The last side, down to where the edge starts on the wall, closes it.
-  const section = [
-    ...edgeProfile(edge).map(({ out, below }) => ({ out, z: zTop - below })),
-    { out: edge.size, z: zEnd },
-    { out: -BACK, z: zEnd }
-  ]
   const positions: number[] = []
-  const triangles: number[] = []
-  const shared = new Map<number, number>()
-  const backs = backsOf(stations)
-  const vertexAt = ({ point, dx, dy }: Station, row: number): number => {
-    const { out, z } = section[row]
-    // Stations at one corner share its points on the wall and over the pocket.
-    const key = point * section.length + row
-    const made = out <= 0 ? shared.get(key) : undefined
-    if (made !== undefined) return made
-    const vertex = positions.length / 3
-    const [x, y] = outline[point]
-    const [ox, oy] = out < 0 ? backs.get(point)! : [dx, dy]
-    positions.push(x + ox * out, y + oy * out, z)
-    if (out <= 0) shared.set(key, vertex)
-    return vertex
+  const vertex = ([x, y]: Point, z: number): number => positions.push(x, y, z) / 3 - 1
+
+  // Each line runs up the edge's face from a point of the outline, a fan of them from an
+  // outside corner. `ups` is what it goes through: how far out, and the vertex there.
+  const ups: Array<Array<[out: number, vertex: number]>> = []
+  const pointOf: number[] = []
+  let fronts: Front[] = corners.flatMap((corner, point) => {
+    const foot = vertex(outline[point], zTop - edge.size)
+    const fan = fanAt(corner, step)
+    return fan.map((by, i): Front => {
+      ups.push([[0, foot]])
+      pointOf.push(point)
+      const wall = { out: corner.after, speed: 1 }
+      const [x, y] = [by[0] + (fan[i + 1]?.[0] ?? 0), by[1] + (fan[i + 1]?.[1] ?? 0)]
+      const twice = Math.hypot(x, y)
+      const face = i + 1 < fan.length ? { out: [x / twice, y / twice] as Point, speed: twice / 2 } : wall // prettier-ignore
+      return { at: outline[point], by, lines: [ups.length - 1], face }
+    })
+  })
+
+  /** For each front, how much farther out the face after it runs out. */
+  const roomOf = (front: Front, i: number): number => {
+    const next = fronts[(i + 1) % fronts.length]
+    const [ox, oy] = front.face.out
+    // Along the face, with the pocket on the left.
+    const along = ([ax, ay]: Point, [bx, by]: Point): number => (bx - ax) * -oy + (by - ay) * ox
+    const shorter = -along(front.by, next.by)
+    return shorter > 1e-9 ? along(front.at, next.at) / shorter : Infinity
   }
-  const rows = stations.map((station) => section.map((_, row) => vertexAt(station, row)))
+
+  let reached = 0
+  for (const { out, below } of edgeProfile(edge).slice(1)) {
+    const [fromOut, fromBelow] = [reached, belowAt(edge, reached)]
+    while (reached < out) {
+      const rooms = fronts.map(roomOf)
+      const least = rooms.reduce((a, b) => Math.min(a, b), Infinity)
+      // Not just short of the next step of the face either.
+      const ends = reached + least < out - TOGETHER
+      const move = ends ? Math.max(0, least) : out - reached
+      reached = ends ? reached + move : out
+      for (const front of fronts) {
+        front.at = [front.at[0] + front.by[0] * move, front.at[1] + front.by[1] * move]
+      }
+      const over = rooms.map((room) => room <= move + TOGETHER)
+      const joined = over.includes(true) ? joinFronts(fronts, over) : fronts
+      if (!joined) return null
+      const z = zTop - (fromBelow + ((below - fromBelow) * (reached - fromOut)) / (out - fromOut))
+      const before = new Set(fronts)
+      for (const front of joined) {
+        if (ends && before.has(front)) continue
+        const made = vertex(front.at, z)
+        for (const line of front.lines) ups[line].push([reached, made])
+      }
+      fronts = joined
+    }
+  }
+
+  const loop = fronts.map(({ at }) => at)
+  if (!loop.flat().every(Number.isFinite)) return null
+  const lean = backOf(outline, corners)
+  if (lean === null) return null
+
+  // Above the top the band goes straight up, clear of the bin, and back over the pocket.
+  const over = new Map<number, number>()
+  for (const { at, lines } of fronts) {
+    const made = vertex(at, zEnd)
+    for (const line of lines) over.set(line, made)
+  }
+  const backs = lean.map((at) => vertex(at, zEnd))
+
+  const triangles: number[] = []
   const add = (a: number, b: number, c: number): void => {
     if (a !== b && b !== c && c !== a) triangles.push(a, b, c)
   }
-  for (let i = 0; i + (closed ? 0 : 1) < stations.length; i++) {
-    const from = rows[i]
-    const to = rows[(i + 1) % rows.length]
-    for (let row = 0; row < section.length; row++) {
-      const above = (row + 1) % section.length
-      add(from[row], to[row], to[above])
-      add(from[row], to[above], from[above])
+  ups.forEach((from, line) => {
+    const nextLine = (line + 1) % ups.length
+    const to = ups[nextLine]
+    let [i, j] = [0, 0]
+    while (i + 1 < from.length || j + 1 < to.length) {
+      if (j + 1 < to.length && (i + 1 === from.length || to[j + 1][0] <= from[i + 1][0])) {
+        add(from[i][1], to[j][1], to[j + 1][1])
+        j++
+      } else {
+        add(from[i][1], to[j][1], from[i + 1][1])
+        i++
+      }
     }
-  }
-  if (!closed) {
-    // The corner over the pocket sees the whole cross-section, so each end is a fan from it.
-    const first = rows[0]
-    const last = rows[rows.length - 1]
-    const hub = section.length - 1
-    for (let row = 0; row + 1 < hub; row++) {
-      add(first[hub], first[row], first[row + 1])
-      add(last[hub], last[row + 1], last[row])
+    const [a, b] = [line, nextLine].map((at) => [
+      ups[at][ups[at].length - 1][1],
+      over.get(at)!,
+      backs[pointOf[at]],
+      ups[at][0][1]
+    ])
+    for (let row = 0; row < 3; row++) {
+      add(a[row], b[row], b[row + 1])
+      add(a[row], b[row + 1], a[row + 1])
     }
+  })
+  return {
+    mesh: { vertProperties: new Float32Array(positions), triVerts: new Uint32Array(triangles) },
+    loop
   }
-  return { vertProperties: new Float32Array(positions), triVerts: new Uint32Array(triangles) }
 }
 
-/** For each point of the outline the stations are at, the middle of their directions out. */
-function backsOf(stations: readonly Station[]): Map<number, Point> {
-  const ends = new Map<number, [Station, Station]>()
-  for (const station of stations) {
-    ends.set(station.point, [ends.get(station.point)?.[0] ?? station, station])
+/** How far below the top the edge's face is, at a step of it. */
+const belowAt = (edge: PocketEdge, out: number): number =>
+  edgeProfile(edge).find((step) => step.out === out)?.below ?? edge.size
+
+/**
+ * The fronts once the faces marked in `over` have run out: the fronts at both ends of each
+ * become one. Null when what is left can't go on as a ring.
+ */
+function joinFronts(fronts: Front[], over: boolean[]): Front[] | null {
+  const start = over.findIndex((_, i) => !over[(i + over.length - 1) % over.length])
+  if (start === -1) return null
+  const joined: Front[] = []
+  let run: Front[] = []
+  for (let n = 0; n < fronts.length; n++) {
+    const i = (start + n) % fronts.length
+    run.push(fronts[i])
+    if (over[i]) continue
+    if (run.length === 1) {
+      joined.push(fronts[i])
+    } else {
+      const before = fronts[(i - run.length + 2 * fronts.length) % fronts.length].face
+      const by = cornerOf(before, fronts[i].face)
+      if (!by) return null
+      const [x, y] = [0, 1].map((axis) => run.reduce((sum, { at }) => sum + at[axis], 0) / run.length) // prettier-ignore
+      joined.push({ at: [x, y], by, lines: run.flatMap(({ lines }) => lines), face: fronts[i].face }) // prettier-ignore
+    }
+    run = []
   }
-  return new Map(
-    [...ends].map(([point, [first, last]]) => {
-      const [x, y] = [first.dx + last.dx, first.dy + last.dy]
-      const length = Math.hypot(x, y)
-      return [point, [x / length, y / length]]
+  return joined.length >= 3 ? joined : null
+}
+
+/** The back of the band at its upper end, over the pocket, or null when there is no room. */
+function backOf(outline: Outline, corners: Corner[]): Outline | null {
+  for (let lean = BACK; lean >= BACK / 64; lean /= 2) {
+    const back = outline.map(([x, y], i): Point => {
+      const { before, after } = corners[i]
+      const [ox, oy] = [before[0] + after[0], before[1] + after[1]]
+      const length = Math.hypot(ox, oy)
+      return [x - (ox / length) * lean, y - (oy / length) * lean]
     })
-  )
+    const fits = back.every(([x, y], i) => {
+      const [nextX, nextY] = back[(i + 1) % back.length]
+      const [ox, oy] = corners[i].after
+      return (nextX - x) * -oy + (nextY - y) * ox > 1e-4
+    })
+    if (fits) return back
+  }
+  return null
 }
