@@ -2,7 +2,7 @@
 import { beforeAll, describe, expect, it } from 'vitest'
 import Module from 'manifold-3d'
 import { buildBinCSG } from '../bin-csg-builder'
-import type { CSGBinParams, CSGMesh } from '../bin-csg-builder'
+import type { CSGBinParams, CSGMesh, DividerSpec } from '../bin-csg-builder'
 import {
   BASE_PROFILE_HEIGHT,
   FLOOR_THICKNESS,
@@ -102,19 +102,30 @@ function upwardAreaAt(mesh: CSGMesh, z: number): number {
 
 interface Solid {
   trimByPlane(normal: Corner, offset: number): Solid
+  translate(by: Corner): Solid
+  subtract(other: Solid): Solid
+  decompose(): Solid[]
+  boundingBox(): { min: Corner; max: Corner }
   volume(): number
 }
 
-/** The volume of the solid above height z, cut there with Manifold. */
-function volumeAbove(mesh: CSGMesh, z: number): number {
-  const M = manifold as {
-    Mesh: new (options: {
-      numProp: number
-      vertProperties: Float32Array
-      triVerts: Uint32Array
-    }) => unknown
-    Manifold: new (mesh: unknown) => Solid
+interface Solids {
+  Mesh: new (options: {
+    numProp: number
+    vertProperties: Float32Array
+    triVerts: Uint32Array
+  }) => unknown
+  Manifold: {
+    new (mesh: unknown): Solid
+    cube(size: Corner, center: boolean): Solid
+    cylinder(height: number, low: number, high: number, segments: number): Solid
+    hull(parts: Solid[]): Solid
   }
+}
+
+/** The bin as a solid again, to cut and compare with Manifold. */
+function solidOf(mesh: CSGMesh): Solid {
+  const M = manifold as Solids
   // The mesh repeats a corner for each crease; the solid has one vertex per corner.
   const count = Math.max(...mesh.solidVertices) + 1
   const vertProperties = new Float32Array(count * 3)
@@ -122,8 +133,12 @@ function volumeAbove(mesh: CSGMesh, z: number): number {
     vertProperties.set(mesh.positions.subarray(at * 3, at * 3 + 3), solid * 3)
   })
   const triVerts = mesh.indices.map((at) => mesh.solidVertices[at])
-  const solid = new M.Manifold(new M.Mesh({ numProp: 3, vertProperties, triVerts }))
-  return solid.trimByPlane([0, 0, 1], z).volume()
+  return new M.Manifold(new M.Mesh({ numProp: 3, vertProperties, triVerts }))
+}
+
+/** The volume of the solid above height z, cut there with Manifold. */
+function volumeAbove(mesh: CSGMesh, z: number): number {
+  return solidOf(mesh).trimByPlane([0, 0, 1], z).volume()
 }
 
 /** Edges of the solid not used exactly once in each direction. A closed solid has none. */
@@ -307,12 +322,6 @@ describe('a hollow bin with dividers', () => {
     const short = bake(across(inner - 0.5))
     expect(volume(short)).toBeCloseTo(volume(bake(across(inner))), 2)
     expect(openEdges(short)).toBe(0)
-
-    // At an angle: the end is on the same line, and meets the wall along its whole thickness.
-    const slanted = (reach: number): CSGBinParams['dividers'] => [
-      { ax: 0, ay: 0, bx: reach, by: reach / 4, thickness }
-    ]
-    expect(volume(bake(slanted(inner - 0.5)))).toBeCloseTo(volume(bake(slanted(inner))), 1)
   })
 
   it('leaves an end alone that is further from the wall, or only runs beside it', () => {
@@ -327,6 +336,113 @@ describe('a hollow bin with dividers', () => {
       const added = volume(buildBinCSG({ ...params, dividers }, manifold)) - empty
       const [{ ax, bx }] = dividers
       expect(added / (topArea(bx - ax) * height)).toBeCloseTo(1, 2)
+    }
+  })
+
+  // A 2×2 bin with no lip unless a case says so, and the inside of its right and back walls.
+  const square = binParams({ hollow: true, hasLip: false, depthUnits: 2, tolerance: 0.3 })
+  const inner = 42 - square.tolerance - WALL_THICKNESS
+  const top = square.heightUnits * square.unitHeight
+  /** A 20 mm divider ending `short` of the right wall's inside, at `degrees` to that wall. */
+  const toRightWall = (short: number, degrees: number, wide = thickness, by = 0): DividerSpec => {
+    const [across, along] = [Math.sin, Math.cos].map((f) => 20 * f((degrees * Math.PI) / 180))
+    const bx = inner - short
+    return { ax: bx - across, ay: by - along, bx, by, thickness: wide }
+  }
+  /** What a divider adds to the bin past its own line, which is as thick as drawn. */
+  const addedPastLine = (divider: DividerSpec): Solid => {
+    const { Manifold } = manifold as Solids
+    const radius = divider.thickness / 2 + 0.005
+    const end = (x: number, y: number): Solid =>
+      Manifold.cylinder(40, radius, radius, 64).translate([x, y, 0])
+    const line = Manifold.hull([end(divider.ax, divider.ay), end(divider.bx, divider.by)])
+    return solidOf(buildBinCSG({ ...square, dividers: [divider] }, manifold))
+      .subtract(solidOf(buildBinCSG(square, manifold)))
+      .subtract(line)
+  }
+
+  // From the smallest angle the properties can set. The ends stop short by a tolerance lowered
+  // by 0.5, 0.75 and 0.95 mm since they were snapped.
+  it.each([0.1, 1, 5.7, 5.8, 10, 15, 20, 45, 89.9, 90])(
+    'joins an end a lower tolerance left short, over its whole thickness, at %s°',
+    (degrees) => {
+      for (const [short, wide] of [
+        [0.5, 0.8],
+        [0.75, 1.2],
+        [0.95, 1.2],
+        [0.95, 10]
+      ]) {
+        const at = `${short} mm short, ${wide} mm thick`
+        const mesh = buildBinCSG(
+          { ...square, dividers: [toRightWall(short, degrees, wide)] },
+          manifold
+        )
+        // A slice just inside the wall, above the floor and away from the corners.
+        const touching = solidOf(mesh)
+          .trimByPlane([1, 0, 0], inner - 0.02)
+          .trimByPlane([-1, 0, 0], -(inner - 0.01))
+          .trimByPlane([0, 0, 1], FLOOR_Z)
+          .trimByPlane([0, 1, 0], -30)
+          .trimByPlane([0, -1, 0], -30)
+        const width = touching.volume() / (0.01 * (top - FLOOR_Z))
+        expect(width / wide, at).toBeGreaterThan(0.99)
+        expect(openEdges(mesh), at).toBe(0)
+      }
+    }
+  )
+
+  it.each([0.1, 5.8, 45, 90])(
+    'adds only a foot straight to the wall, as thick and as high as the divider, at %s°',
+    (degrees) => {
+      const { min, max } = addedPastLine(toRightWall(0.95, degrees)).boundingBox()
+      expect(min[0]).toBeGreaterThanOrEqual(inner - 0.95 - thickness / 2)
+      expect(max[0]).toBeCloseTo(inner, 3)
+      expect(min[1]).toBeGreaterThan(-thickness / 2 - 0.001)
+      expect(max[1]).toBeLessThan(thickness / 2 + 0.001)
+      expect(min[2]).toBeCloseTo(FLOOR_Z, 3)
+      expect(max[2]).toBeCloseTo(top, 3)
+    }
+  )
+
+  it.each<[string, DividerSpec]>([
+    ['stops 1.01 mm short at 5.8°', toRightWall(1.01, 5.8)],
+    ['stops 1.01 mm short at 90°', toRightWall(1.01, 90)],
+    ['stops in the middle of the bin', { ax: -10, ay: 0, bx: 10, by: 0, thickness }],
+    ['runs along the wall', toRightWall(0.95, 0)],
+    ['runs along the wall at an angle that shows as 0', toRightWall(0.95, 0.04)]
+  ])('adds no foot to a divider that %s', (_which, divider) => {
+    expect(addedPastLine(divider).volume()).toBeLessThan(0.01)
+  })
+
+  const slanted = toRightWall(0.6, 10)
+  it.each<[string, DividerSpec[]]>([
+    ['in a corner', [toRightWall(0.95, 45, thickness, inner - 0.95)]],
+    ['in a corner, nearly along one wall', [toRightWall(0.95, 1, 0.8, inner - 0.3)]],
+    ['thick, in a corner', [toRightWall(1, 80, 10, inner - 1)]],
+    ['beside another, 0.1 mm apart', [toRightWall(0.75, 90), toRightWall(0.75, 90, 1.2, 1.3)]],
+    ['at the end of another', [slanted, { ...slanted, ay: -slanted.ay }]],
+    [
+      'on a thinner one that nearly touches the wall',
+      [
+        { ax: inner - 0.8, ay: -20, bx: inner - 0.8, by: 20, thickness: 0.8 },
+        { ax: 0, ay: 0, bx: inner - 0.8, by: 0, thickness: 3 }
+      ]
+    ],
+    ['with another just past it', [slanted, { ax: 0, ay: 1.35, bx: 35, by: 1.35, thickness }]]
+  ])('leaves one solid and no slivers with an end %s', (_where, dividers) => {
+    const { Manifold } = manifold as Solids
+    for (const hasLip of [false, true]) {
+      const mesh = buildBinCSG({ ...square, hasLip, dividers }, manifold)
+      const solid = solidOf(mesh)
+      expect(openEdges(mesh), `lip: ${hasLip}`).toBe(0)
+      expect(solid.decompose(), `lip: ${hasLip}`).toHaveLength(1)
+      // The room left in a slice at mid-height, and in one where the lip's support reaches in.
+      for (const z of [10, top - 0.5]) {
+        const slice = Manifold.cube([100, 100, 0.4], true).translate([0, 0, z])
+        for (const room of slice.subtract(solid).decompose()) {
+          expect(room.volume() / 0.4, `lip: ${hasLip}, at ${z} mm`).toBeGreaterThan(1)
+        }
+      }
     }
   })
 

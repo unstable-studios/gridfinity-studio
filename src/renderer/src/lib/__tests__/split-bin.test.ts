@@ -372,7 +372,47 @@ describe('splitBin', () => {
       ['clear', pieces[1]]
     ])
     expect(notifyDividersRemoved).toHaveBeenCalledOnce()
-    expect(notifyDividersRemoved).toHaveBeenCalledWith(['Divider 1', undefined])
+    expect(notifyDividersRemoved).toHaveBeenCalledWith(['Divider 1', undefined], [])
+  })
+
+  it('says which divider lost a part too short to keep', () => {
+    vi.mocked(notifyDividersRemoved).mockClear()
+    const binId = addBin(engine, { x: 0, y: 0, widthUnits: 4, depthUnits: 2 }, U, DEFAULT_NEW_BIN)
+    const bin = engine.getGroup(binId)!
+    engine.updateGroup(binId, { metadata: { ...bin.metadata, hollow: true } })
+    /** A divider from left to right, starting 60 mm in and ending `end` mm in. */
+    const divider = (id: string, y: number, end: number): void => {
+      engine.addShape({
+        id,
+        type: 'divider',
+        x: bin.x + (60 + end) / 2,
+        y: bin.y - y,
+        rotation: 0,
+        length: end - 60,
+        thickness: 1,
+        fill: '#000',
+        stroke: '#000',
+        strokeWidth: 1,
+        groupId: null,
+        metadata: { name: id }
+      })
+      engine.addToGroup(id, binId)
+    }
+    // The cut is at 84 mm, and the inside of the right piece starts at 85.45 mm.
+    divider('In the wall', 20, 85)
+    divider('To the wall', 30, 85.45)
+    divider('Stub', 40, 87)
+    divider('Kept', 50, 88)
+
+    const [left, right] = splitBin(engine, binId, { x: [2], y: [] }, U)
+    const lengths = (piece: string): number[] =>
+      engine
+        .getAllShapes()
+        .flatMap((s) => (s.type === 'divider' && s.groupId === piece ? [s.length] : []))
+    expect(lengths(left)).toHaveLength(4)
+    expect(lengths(right).map((length) => length.toFixed(2))).toEqual(['2.55'])
+    expect(notifyDividersRemoved).toHaveBeenCalledOnce()
+    expect(notifyDividersRemoved).toHaveBeenCalledWith([], ['Stub'])
   })
 
   it('leaves a bin with no cuts alone', () => {

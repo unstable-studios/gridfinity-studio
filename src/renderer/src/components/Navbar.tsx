@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useCallback, useState } from 'react'
+import { Fragment, useEffect, useCallback, useLayoutEffect, useRef, useState } from 'react'
 import Logo from './Logo'
 import {
   Navbar as NavbarRoot,
@@ -71,11 +71,41 @@ function useWindowTitle(): void {
   }, [projectName, isModified])
 }
 
+/** What the top bar hides when it has no room, in this order, as attributes on the bar. */
+const HIDES = ['data-hide-tool-names', 'data-hide-app-name', 'data-hide-mode-names']
+
+/**
+ * Keeps the top bar inside the window whatever the font's width: hides names one kind at a time
+ * (`HIDES`) until it fits, and shows them again once there is room.
+ */
+function useBarFit(
+  bar: React.RefObject<HTMLElement | null>,
+  menus: React.RefObject<HTMLElement | null>
+): void {
+  useLayoutEffect(() => {
+    const header = bar.current
+    if (!header || !menus.current) return
+    // Measured from all names showing, and settled before anything is drawn.
+    const fit = (): void => {
+      for (const name of HIDES) header.removeAttribute(name)
+      for (const name of HIDES) {
+        if (header.scrollWidth <= header.clientWidth) return
+        header.setAttribute(name, '')
+      }
+    }
+    // Observing starts with a call for the sizes as they are. The menus' width changes with the
+    // font and with "Unsaved", and is never changed by `fit`, so this can't loop.
+    const sizes = new ResizeObserver(fit)
+    sizes.observe(header)
+    sizes.observe(menus.current)
+    return () => sizes.disconnect()
+  }, [bar, menus])
+}
+
 /**
  * The top bar. It fits every window from the 800px minimum up, so the page never scrolls. As the
- * window narrows, the tools' names go first, below 1256px: with them the bar is 1252px wide,
- * measured with "Unsaved" showing. Then the app's name goes (below 1024px), then Design and
- * Preview (below 860px). Their icons stay, with the name as a tooltip.
+ * window narrows, the tools' names go first, then the app's name, then Design and Preview, each
+ * when the bar no longer fits with it (`useBarFit`). Their icons stay, with the name as a tooltip.
  */
 export default function Navbar(): React.JSX.Element {
   const [prefsOpen, setPrefsOpen] = useState(false)
@@ -84,6 +114,9 @@ export default function Navbar(): React.JSX.Element {
   const { saveProject, createNewProject } = useProject()
 
   useWindowTitle()
+  const bar = useRef<HTMLElement>(null)
+  const menus = useRef<HTMLElement>(null)
+  useBarFit(bar, menus)
 
   // Cmd+, shortcut for preferences
   useEffect(() => {
@@ -100,12 +133,13 @@ export default function Navbar(): React.JSX.Element {
   return (
     <>
       <NavbarRoot
+        ref={bar}
         brand={<Logo />}
         // The UI package's bar is 56px tall by default, sized for a website. 40px fits the tools.
         height="h-10"
-        className="relative z-50 max-w-none [&>div]:max-w-none py-1.5 border-b border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-950"
+        className="group/bar relative z-50 max-w-none [&>div]:max-w-none py-1.5 border-b border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-950"
       >
-        <NavbarContent className="gap-1">
+        <NavbarContent ref={menus} className="gap-1">
           <AppMenubar
             onOpenPreferences={() => setPrefsOpen(true)}
             onNewProject={() => setNewProjectOpen(true)}
@@ -410,11 +444,11 @@ function ViewModeToggle() {
     >
       <ToggleGroupItem value="layout" title="Design" className="gap-1.5">
         <SquareDashedIcon className="size-3.5" />
-        <span className="max-[860px]:sr-only">Design</span>
+        <span className="group-data-hide-mode-names/bar:sr-only">Design</span>
       </ToggleGroupItem>
       <ToggleGroupItem value="review" title="Preview" className="gap-1.5">
         <BoxIcon className="size-3.5" />
-        <span className="max-[860px]:sr-only">Preview</span>
+        <span className="group-data-hide-mode-names/bar:sr-only">Preview</span>
       </ToggleGroupItem>
     </ToggleGroup>
   )
@@ -474,7 +508,7 @@ function ToolBar() {
           className="gap-1.5 px-2 aria-disabled:opacity-50 aria-disabled:cursor-not-allowed data-[state=on]:bg-blue-600 data-[state=on]:text-white dark:data-[state=on]:bg-blue-600 dark:data-[state=on]:text-white"
         >
           <tool.icon className="size-3.5" />
-          <span className="max-[1256px]:sr-only">{tool.label}</span>
+          <span className="group-data-hide-tool-names/bar:sr-only">{tool.label}</span>
         </ToggleGroupItem>
       ))}
     </ToggleGroup>

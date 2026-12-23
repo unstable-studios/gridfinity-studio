@@ -71,8 +71,9 @@ export function planPocketRows(
 
 /**
  * Where the pockets with no room go, as moves: in a line to the right of the bin, level with
- * its top, each `gap` clear of the bin, of `obstacles` (other bins and loose shapes) and of
- * the one before it. A box that would overlap something moves right past it. All boxes y down.
+ * its top, each `gap` clear of the bin, of `obstacles` (other bins, their pockets and loose
+ * shapes) and of the one before it. A box that would overlap something moves right past it. All
+ * boxes y down.
  */
 export function movesBeside(
   bin: ShapeAABB,
@@ -107,9 +108,10 @@ function groupBox(group: LayoutGroup): ShapeAABB {
 
 /**
  * What the pockets with no room must stay clear of beside the bin `bin`, and how much room
- * each takes: other bins, loose shapes and every pattern copy are in the way. The pockets
- * that stay in the bin go to their rows with `rows`, and their copies with them. A left-out
- * pocket with a pattern takes the box around all its copies, which move with it.
+ * each takes: other bins and their pockets, which can hang over the edge, loose shapes and
+ * every pattern copy are in the way. The pockets that stay in the bin go to their rows with
+ * `rows`, and their copies with them. A left-out pocket with a pattern takes the box around all
+ * its copies, which move with it.
  */
 function besideBinLayout(
   engine: LayoutEngine,
@@ -123,7 +125,7 @@ function besideBinLayout(
       .filter((g) => g.id !== bin.id)
       .map(groupBox),
     ...engine.getAllShapes().flatMap((shape) => {
-      const bounds = shape.groupId === null ? engine.getShapeBounds(shape.id) : undefined
+      const bounds = shape.groupId !== bin.id ? engine.getShapeBounds(shape.id) : undefined
       return bounds ? [bounds] : []
     })
   ]
@@ -134,15 +136,22 @@ function besideBinLayout(
     const root = patternRoot(pattern, layout)
     if (!root) continue
     const rootGroup = root.kind === 'bin' ? engine.getGroup(root.id) : undefined
-    const box = rootGroup ? groupBox(rootGroup) : engine.getShapeBounds(root.id)
-    if (!box) continue
+    const own = rootGroup ? groupBox(rootGroup) : engine.getShapeBounds(root.id)
+    if (!own) continue
+    const boxes = [own]
+    // A copy of another bin has its pockets, hanging over the edge as they do there.
+    if (rootGroup && rootGroup.id !== bin.id) {
+      boxes.push(...wholeShapeBounds(engine, rootGroup.childIds).values())
+    }
     const row = rows.find((move) => move.id === root.id) ?? { dx: 0, dy: 0 }
-    const copies = expandPattern(pattern, layout, options).map(({ dx, dy }) => ({
-      minX: box.minX + row.dx + dx,
-      maxX: box.maxX + row.dx + dx,
-      minY: box.minY + row.dy + dy,
-      maxY: box.maxY + row.dy + dy
-    }))
+    const copies = expandPattern(pattern, layout, options).flatMap(({ dx, dy }) =>
+      boxes.map((box) => ({
+        minX: box.minX + row.dx + dx,
+        maxX: box.maxX + row.dx + dx,
+        minY: box.minY + row.dy + dy,
+        maxY: box.maxY + row.dy + dy
+      }))
+    )
     if (left.includes(root.id)) copiesOf.set(root.id, copies)
     else obstacles.push(...copies)
   }

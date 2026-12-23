@@ -37,13 +37,17 @@ describe('notifyOpenFailed', () => {
 })
 
 describe('notifyDividersRemoved', () => {
-  it.each<[string, Array<string | undefined>, string]>([
-    ['one by name', ['Divider 1'], 'Divider 1 was removed'],
-    ['several by name', ['Left', 'Right'], 'Left and Right were removed'],
-    ['one with no name', [undefined], 'A divider was removed'],
-    ['how many when any has no name', ['Left', undefined], '2 dividers were removed']
-  ])('names %s', (_which, names, title) => {
-    notifyDividersRemoved(names)
+  type Names = Array<string | undefined>
+  it.each<[string, Names, Names, string]>([
+    ['one by name', ['Divider 1'], [], 'Divider 1 was removed'],
+    ['several by name', ['Left', 'Right'], [], 'Left and Right were removed'],
+    ['one with no name', [undefined], [], 'A divider was removed'],
+    ['how many when any has no name', ['Left', undefined], [], '2 dividers were removed'],
+    ['one that lost a part', [], ['Divider 1'], 'Part of Divider 1 was removed'],
+    ['several that lost a part', [], ['Left', undefined], 'Parts of 2 dividers were removed'],
+    ['both kinds', ['Left'], [undefined], 'Left and part of a divider were removed']
+  ])('names %s', (_which, whole, parts, title) => {
+    notifyDividersRemoved(whole, parts)
     expect(toast.info).toHaveBeenLastCalledWith(
       title,
       expect.objectContaining({ description: expect.stringContaining('beside a cut') })
