@@ -89,6 +89,14 @@ describe('notifyImported', () => {
           '1 outline, 120.5 × 80 mm. The file is from Illustrator and has no size, so 1 unit was read as 1 pt (0.35 mm).'
       })
     )
+    notifyImported('wrench.svg', { ...sized, assumedUnit: 'px-as-pt' })
+    expect(toast.info).toHaveBeenLastCalledWith(
+      'Imported wrench.svg',
+      expect.objectContaining({
+        description:
+          '1 outline, 120.5 × 80 mm. The file is from Illustrator, which writes points as px, so 1 px was read as 1 pt (0.35 mm).'
+      })
+    )
   })
 
   it('lists what was left out, and stays until it is dismissed', () => {
@@ -112,6 +120,18 @@ describe('notifyImported', () => {
 })
 
 describe('notifySvgNotImported', () => {
+  it.each([
+    ['too-complex', 'It has too many shapes or points.'],
+    ['too-slow', 'It takes too long to read.'],
+    ['too-large', 'It is more than 5 m in size.']
+  ] as const)('says why a file is refused: %s', (problem, why) => {
+    notifySvgNotImported('map.svg', problem)
+    expect(toast.error).toHaveBeenLastCalledWith(
+      'Couldn’t import map.svg',
+      expect.objectContaining({ description: expect.stringContaining(why) as string })
+    )
+  })
+
   it('says what a file with no closed outlines had instead, and what to do', () => {
     notifySvgNotImported('label.svg', 'no-outlines', {
       leftOut: { text: 1, line: 2 },
