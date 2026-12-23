@@ -457,7 +457,8 @@ function ToolBar() {
           value={tool.id}
           aria-disabled={unavailable(tool.id) ? true : undefined}
           title={unavailable(tool.id)}
-          className="gap-1.5 aria-disabled:opacity-50 aria-disabled:cursor-not-allowed data-[state=on]:bg-blue-600 data-[state=on]:text-white dark:data-[state=on]:bg-blue-600 dark:data-[state=on]:text-white"
+          // Closer together than the mode switch, so the bar fits the default 1280px window.
+          className="gap-1.5 px-2 aria-disabled:opacity-50 aria-disabled:cursor-not-allowed data-[state=on]:bg-blue-600 data-[state=on]:text-white dark:data-[state=on]:bg-blue-600 dark:data-[state=on]:text-white"
         >
           <tool.icon className="size-3.5" />
           {tool.label}
