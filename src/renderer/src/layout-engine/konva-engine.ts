@@ -44,9 +44,11 @@ import {
   livePatterns,
   settledChains,
   sourceChain,
+  type ExpandOptions,
   type PatternLayout
 } from '../../../shared/patterns'
 import { patternFieldErrors } from '../../../shared/validation/project-validator'
+import { unlockedItems } from '../lib/unlock-pattern'
 
 // ─── Constants ──────────────────────────────────────────────────────────────────
 
@@ -213,13 +215,7 @@ export class KonvaEngine implements LayoutEngine {
   private patternRenderer = new KonvaPatternRenderer({
     layout: () => this.patternLayout(),
     shapeNode: (id) => this.konvaMap.get(id),
-    expandOptions: () => ({
-      baseUnit: this.gridConfig.size,
-      shapeExtent: (id) => {
-        const box = this.getShapeBounds(id)
-        return box ? { width: box.maxX - box.minX, height: box.maxY - box.minY } : ZERO_EXTENT
-      }
-    }),
+    expandOptions: () => this.expandOptions(),
     onCreate: (group, id) => this.wirePatternGroup(group, id)
   })
   /** Patterns added with `transient`: previews, left out of every snapshot. */
@@ -1427,6 +1423,34 @@ export class KonvaEngine implements LayoutEngine {
     this.emit(options?.transient ? 'patternAdjusting' : 'patternsChanged', { ids: [...doomed] })
   }
 
+  unlockPattern(id: string, newId: () => string = () => crypto.randomUUID()): string[] {
+    if (this.disposed || this.patterns.some((p) => p.sourceId === id)) return []
+    const layout = this.patternLayout()
+    const pattern = this.patterns.find((p) => p.id === id)
+    const box = (shapeId: string): ShapeAABB | undefined => this.getShapeBounds(shapeId)
+    const items = pattern && unlockedItems(pattern, layout, this.expandOptions(), box, newId)
+    if (!items) return []
+    this.batch(() => {
+      this.removePattern(id)
+      for (const shape of items.shapes) this.addShape(shape)
+      // Its bin takes them in one go: a pattern can hold thousands.
+      const binId = items.shapes.find((shape) => shape.groupId !== null)?.groupId
+      const bin = binId ? this.groupMap.get(binId) : undefined
+      if (bin) {
+        const inBin = items.shapes.filter((shape) => shape.groupId === bin.id)
+        bin.childIds = [...bin.childIds, ...inBin.map((shape) => shape.id)]
+        this.emitGroupChanged(bin.id)
+      }
+      if (items.patterns.length > 0) {
+        this.setPatterns(
+          [...this.patterns, ...items.patterns],
+          items.patterns.map((p) => p.id)
+        )
+      }
+    })
+    return items.ids
+  }
+
   getPattern(id: string): LayoutPattern | undefined {
     const pattern = this.patterns.find((p) => p.id === id)
     return pattern && structuredClone(pattern)
@@ -1464,15 +1488,27 @@ export class KonvaEngine implements LayoutEngine {
   private setPatterns(next: LayoutPattern[], ids: string[], transient = false): boolean {
     const layout = { ...this.idLayout(), patterns: next }
     if (livePatterns(layout).length !== next.length) return false
-    const changed = next.filter((p) => ids.includes(p.id))
+    const named = new Set(ids)
+    const changed = next.filter((p) => named.has(p.id))
     if (changed.some((p) => patternFieldErrors(p).length > 0 || !countsMatch(p))) return false
     this.patterns = next
     this.emit(transient ? 'patternAdjusting' : 'patternsChanged', { ids })
     return true
   }
 
+  /** How patterns are expanded: by the grid, and by each shape's box as drawn. */
+  private expandOptions(): ExpandOptions {
+    return {
+      baseUnit: this.gridConfig.size,
+      shapeExtent: (id) => {
+        const box = this.getShapeBounds(id)
+        return box ? { width: box.maxX - box.minX, height: box.maxY - box.minY } : ZERO_EXTENT
+      }
+    }
+  }
+
   /** The layout as drawn, for drawing patterns: every shape read from its node. */
-  private patternLayout(): PatternLayout & { shapes: LayoutShape[] } {
+  private patternLayout(): PatternLayout & { shapes: LayoutShape[]; groups: LayoutGroup[] } {
     return { shapes: this.getAllShapes(), groups: this.getAllGroups(), patterns: this.patterns }
   }
 

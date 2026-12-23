@@ -105,6 +105,13 @@ export interface LayoutEngine {
    * the patterns of it the same way.
    */
   removePattern(id: string, options?: { transient?: boolean }): void
+  /**
+   * Put separate items in place of a pattern of pockets, as one change: the pattern goes, its
+   * source stays, and each other copy becomes a pocket of its own, or for a pattern of a
+   * pattern, a pattern of its own (`unlockedItems`). Returns the ids of the items, the source
+   * first. Refused, with none, for a pattern inside another: unlock the outer one first.
+   */
+  unlockPattern(id: string, newId?: () => string): string[]
   getPattern(id: string): LayoutPattern | undefined
   getPatterns(): LayoutPattern[]
   /**

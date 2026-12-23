@@ -192,6 +192,93 @@ test('pattern a pattern, step in level by level, undo only the outer one', async
   expect(app.errors, 'no renderer errors').toEqual([])
 })
 
+test('unlock a pattern into separate pockets, undo it, and reopen the file', async () => {
+  app = await StudioApp.launch()
+  const { page } = app
+  const file = join(app.dir, 'unlocked.gfstudio')
+  const selectedRows = page.locator('aside button[aria-pressed="true"]')
+  const { shape } = await drawSource(file)
+
+  // With no pattern selected the command is there, and says what to select.
+  await page.getByRole('menuitem', { name: 'Edit', exact: true }).click()
+  await expect(page.getByRole('menuitem', { name: /^Unlock pattern/ })).toBeDisabled()
+  await expect(page.getByText('Select one pattern.', { exact: true })).toBeVisible()
+  await page.keyboard.press('Escape')
+
+  await pattern({ x: 3, y: 1 })
+  const [made] = (await savePatterns(file)).patterns
+  const pitch = made.axes[0].spacing.value
+  await app.menu('Edit', /^Unlock pattern/)
+  await expect(selectedRows).toHaveText([/^Rectangle 1R/, /^Rectangle 1 2/, /^Rectangle 1 3/])
+  let saved = await savePatterns(file)
+  expect(saved.patterns).toEqual([])
+  expect(saved.shapes).toHaveLength(3)
+  saved.shapes.forEach((pocket, i) => {
+    expect(pocket.x).toBeCloseTo(shape.x + i * pitch, 6)
+    expect(pocket.y).toBeCloseTo(shape.y, 6)
+  })
+  expect(saved.shapes[0].id, 'the source is still itself').toBe(shape.id)
+
+  // The source is on its own now: a new size is only its own.
+  await selectedRows.filter({ hasText: /^Rectangle 1R/ }).click()
+  const width = Math.round(shape.width!) + 2
+  await setField(page.getByRole('region', { name: 'Properties' }), 'Width', width)
+  saved = await savePatterns(file)
+  expect(saved.shapes.map((s) => Math.abs(s.width! - width) < 1e-3)).toEqual([true, false, false])
+
+  // Two undos: the resize, then the unlock as one step.
+  await page.getByRole('button', { name: 'History', exact: true }).click()
+  const history = page.getByRole('region', { name: 'History' }).locator('ol button')
+  await expect(history).toHaveText([
+    'Resize Rectangle 1',
+    'Unlock pattern',
+    'Add pattern',
+    'Add Rectangle 1',
+    'Start'
+  ])
+  await app.menu('Edit', /^Undo/)
+  await app.menu('Edit', /^Undo/)
+  saved = await savePatterns(file)
+  expect(saved.patterns).toEqual([made])
+  expect(saved.shapes).toHaveLength(1)
+  await app.menu('Edit', /^Redo/)
+  expect((await savePatterns(file)).shapes).toHaveLength(3)
+  expect(app.errors, 'no renderer errors').toEqual([])
+
+  await app.close()
+  app = await StudioApp.launch()
+  await app.stubOpenDialog(file)
+  await app.page.getByRole('button', { name: 'Open project' }).click()
+  await app.expectShapeCount(3)
+  expect(app.errors, 'no renderer errors after reopening').toEqual([])
+})
+
+test('unlock the outer of two patterns, leaving a separate pattern in each place', async () => {
+  app = await StudioApp.launch()
+  const { page } = app
+  const file = join(app.dir, 'unlocked-nested.gfstudio')
+  await drawSource(file)
+  await pattern({ x: 4, y: 1 })
+  await pattern({ x: 1, y: 3 })
+
+  // The inner pattern can't be unlocked while it is repeated.
+  const rows = page.locator('aside').getByRole('button', { name: /^Pattern/ })
+  await rows.nth(1).click({ button: 'right' })
+  await expect(page.getByRole('menuitem', { name: /^Unlock pattern/ })).toBeDisabled()
+  await expect(page.getByText('Unlock the outer pattern first.', { exact: true })).toBeVisible()
+  await page.keyboard.press('Escape')
+
+  await rows.nth(0).click({ button: 'right' })
+  await page.getByRole('menuitem', { name: /^Unlock pattern/ }).click()
+  await expect(rows).toHaveCount(3)
+  const saved = await savePatterns(file)
+  expect(saved.shapes).toHaveLength(3)
+  expect(new Set(saved.patterns.map((p) => p.sourceId))).toEqual(
+    new Set(saved.shapes.map((s) => s.id))
+  )
+  expect(app.errors, 'no renderer errors').toEqual([])
+})
+
 let exportCount = 0
 
 /** Export the layout in a new file, and count the triangles in the file. */

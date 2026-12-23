@@ -46,7 +46,7 @@ import { AutoArrangeDialog } from './AutoArrangeDialog'
 import AboutDialog from './AboutDialog'
 import JoinBinsDialog from './JoinBinsDialog'
 import PatternDialog from './PatternDialog'
-import PatternItemLabel from './PatternItemLabel'
+import ReasonedItemLabel from './ReasonedItemLabel'
 import {
   SquareDashedIcon,
   BoxIcon,
@@ -293,7 +293,10 @@ function AppMenubar({
             </MenubarItem>
             <MenubarSeparator />
             <MenubarItem disabled={!edit.canPattern} onSelect={edit.pattern}>
-              <PatternItemLabel reason={edit.patternReason} />
+              <ReasonedItemLabel label="Pattern…" reason={edit.patternReason} />
+            </MenubarItem>
+            <MenubarItem disabled={edit.unlockReason !== null} onSelect={edit.unlock}>
+              <ReasonedItemLabel label="Unlock pattern" reason={edit.unlockReason} />
             </MenubarItem>
             <MenubarSeparator />
             <MenubarItem onSelect={onOpenPreferences}>

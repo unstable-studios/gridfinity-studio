@@ -18,7 +18,7 @@ import {
 import { removeItems } from '@/lib/remove-items'
 import { commandKey, menuIsOpen, reachesCanvas } from '@/lib/canvas-keys'
 import type { KeyPress } from '@/lib/canvas-keys'
-import { patternTarget } from '@/lib/pattern-settings'
+import { UNLOCK_OUTER_TEXT, patternTarget, unlockProblem } from '@/lib/pattern-settings'
 import { refusesNewPockets } from '@/lib/pattern-edits'
 import { useAppMode } from './useAppMode'
 import { useProject } from './useProject'
@@ -53,6 +53,12 @@ export interface EditCommands {
   patternReason: string | null
   /** Open the Pattern dialog for the selection. */
   pattern: () => void
+  /** Why Unlock pattern can't run, or null when one outermost pattern is selected. */
+  unlockReason: string | null
+  /** One pattern is selected, at any level, so Unlock pattern is worth offering. */
+  offersUnlock: boolean
+  /** Put separate items in place of the selected pattern, and select them. */
+  unlock: () => void
   copy: () => void
   cut: () => void
   paste: () => void
@@ -244,6 +250,12 @@ export function useEditCommands(): EditCommands {
     if (target.ok) usePatternDialog.setState({ sourceId: target.sourceId })
   }, [engine])
 
+  const unlock = useCallback(() => {
+    if (!engine || unlockProblem(engine.getPatterns(), engine.getSelectedIds())) return
+    const items = engine.unlockPattern(engine.getSelectedIds()[0])
+    if (items.length > 0) engine.select(items)
+  }, [engine])
+
   const selectAll = useCallback(() => {
     if (!engine) return
     // Shapes in a bin come along with it, so they are not selected a second time.
@@ -271,6 +283,8 @@ export function useEditCommands(): EditCommands {
     : null
   const canPattern = target?.ok === true
   const patternReason = target && !target.ok ? target.reason : null
+  const unlockReason = unlockProblem(designing ? engine.getPatterns() : [], selectedIds)
+  const offersUnlock = unlockReason === null || unlockReason === UNLOCK_OUTER_TEXT
 
   return {
     canCopy,
@@ -280,6 +294,9 @@ export function useEditCommands(): EditCommands {
     canPattern,
     patternReason,
     pattern,
+    unlockReason,
+    offersUnlock,
+    unlock,
     copy,
     cut,
     paste,
