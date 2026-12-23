@@ -59,6 +59,16 @@ function metadataWithoutName(metadata: Record<string, unknown> | undefined): unk
   return Object.fromEntries(Object.entries(metadata ?? {}).filter(([key]) => key !== 'name'))
 }
 
+/** Whether nothing about a shape changed but the edge around the top of its pocket. */
+function onlyEdgeChanged(before: LayoutShape, after: LayoutShape): boolean {
+  const withoutEdge = (shape: LayoutShape): unknown => {
+    const pocket = { ...(shape.metadata?.pocket as { edge?: unknown } | undefined) }
+    delete pocket.edge
+    return { ...shape, metadata: { ...shape.metadata, pocket } }
+  }
+  return same(withoutEdge(before), withoutEdge(after))
+}
+
 /** One bin gone and two or more in its place, all within it: the bin was split. */
 function isSplit(removedBins: LayoutGroup[], addedBins: LayoutGroup[]): boolean {
   if (removedBins.length !== 1 || addedBins.length < 2) return false
@@ -223,6 +233,10 @@ export function describeChange(
     return `${kind} ${binsPhrase(changedBins.map((change) => change.bin))}`
   }
   if (changedShapes.length > 0) {
+    const edges = changedShapes.every(({ shape }) =>
+      onlyEdgeChanged(shapesBefore.get(shape.id)!, shape)
+    )
+    if (edges) return `Change top edge of ${shapesPhrase(changedShapes.map(({ shape }) => shape))}`
     const kind = commonKind(changedShapes.map((change) => change.kind))
     return `${kind} ${shapesPhrase(changedShapes.map((change) => change.shape))}`
   }

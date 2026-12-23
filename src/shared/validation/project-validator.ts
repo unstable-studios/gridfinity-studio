@@ -353,6 +353,14 @@ function validateLayout(layout: unknown, all: ValidationError[]): void {
     if (shape.metadata !== undefined && !isRecord(shape.metadata)) {
       add(`${field}.metadata`, 'metadata must be an object', shape.metadata)
     }
+    const pocket = isRecord(shape.metadata) ? shape.metadata.pocket : undefined
+    const edge = isRecord(pocket) ? pocket.edge : undefined
+    if (edge !== undefined) {
+      const known = isRecord(edge) && (edge.style === 'chamfer' || edge.style === 'fillet')
+      if (!known || !isLength(edge.size) || edge.size <= 0) {
+        add(`${field}.metadata.pocket.edge`, 'edge must be a chamfer or fillet with a size', edge)
+      }
+    }
 
     const fields = typeof shape.type === 'string' ? SHAPE_FIELDS[shape.type] : undefined
     if (!fields || !Object.hasOwn(SHAPE_FIELDS, shape.type as string)) {

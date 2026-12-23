@@ -7,14 +7,14 @@ import { shapeToPocketOutline } from './pocket-vertices'
 import { storedName } from './item-name'
 import type { CSGBinParams, DividerSpec, PocketSpec } from '../../../shared/types/worker'
 import { dividerEnds } from '../../../shared/dividers'
-import type { GridfinityConfig } from '../../../shared/types/project'
+import type { GridfinityConfig, PocketConfig } from '../../../shared/types/project'
 import { computeDefaultPocketDepth } from '../../../shared/types/project'
 
 /** How much bigger than drawn a pocket is cut, in mm, when the shape does not say. */
 export const DEFAULT_CLEARANCE = 0.25
 
 interface ShapePocketMetadata {
-  pocket?: { depth: number; clearance: number }
+  pocket?: Partial<PocketConfig>
 }
 
 /**
@@ -46,12 +46,14 @@ export function buildBinParams(
     const depth =
       meta?.pocket?.depth ?? computeDefaultPocketDepth(bin.metadata.heightUnits, config.unitHeight)
     const clearance = meta?.pocket?.clearance ?? DEFAULT_CLEARANCE
+    const edge = meta?.pocket?.edge
 
     pockets.push({
       name: storedName(shape.metadata),
       ...outline,
       depth,
       clearance,
+      ...(edge && { edge }),
       // The CSG builder works in math y-up (positive cy = "back" of the bin
       // in slicer convention), but the editor stores shape.y in screen-y-down
       // convention (small y = "top of design"). Flip the Y sign at the

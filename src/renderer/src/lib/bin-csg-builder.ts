@@ -11,6 +11,10 @@
  */
 
 import { circleSegments } from './curve-segments'
+import { bandPieces, bandRing } from './edge-band'
+import type { BandMesh, Outline } from './edge-band'
+import { edgeStop, fitEdges } from './fit-edges'
+import type { CutShape, EdgeLimit } from './fit-edges'
 import { hasRoomInside, hollowFloorZ } from './hollow-room'
 import { planStamps, stampCells, stampFrom } from './stamped-pockets'
 import type { IndexedMesh, Stamp, StampPlan } from './stamped-pockets'
@@ -29,9 +33,16 @@ import {
 } from '../../../shared/gridfinity-dimensions'
 import type { Point } from '../../../shared/dividers'
 import type { FillRule } from '../../../shared/svg-path'
+import type { PocketEdge } from '../../../shared/types/project'
 
 /** Points closer to the outline than this are dropped after an offset, in mm. */
 const OFFSET_CLEANUP = 1e-5
+
+/**
+ * The same for a pocket with an edge, in mm. A fillet repeats every point of the outline at
+ * each of its steps, and the offset leaves two for each one a curve needs.
+ */
+const EDGED_CLEANUP = 0.002
 
 // ─── Types ───────────────────────────────────────────────────────
 
@@ -77,6 +88,8 @@ export interface PocketSpec {
   fillRule?: FillRule
   depth: number
   clearance: number
+  /** The edge around its top. Absent means sharp. */
+  edge?: PocketEdge
   posX: number
   posY: number
   zTop: number
@@ -97,6 +110,8 @@ export interface CSGMesh {
 export interface CSGMeshResult extends CSGMesh {
   /** Which pockets, by their place in `pockets`, were left out because they cut nothing. */
   skippedPockets: number[]
+  /** The pockets whose top edge is not cut as it is set. */
+  edgeLimits: EdgeLimit[]
 }
 
 // ─── Manifold type aliases (avoid importing manifold-3d types) ───
@@ -153,21 +168,23 @@ function outlineOf(
   fillRule: FillRule = 'nonzero'
 ): CrossSection {
   const Underneath = Object.getPrototypeOf(M.CrossSection.prototype ?? null)?.constructor
-  const usable =
-    typeof M.Vector_vec2 === 'function' &&
-    typeof M.Vector2_vec2 === 'function' &&
-    typeof Underneath === 'function' &&
-    Underneath !== Object
+  const polygons =
+    typeof Underneath === 'function' && Underneath !== Object ? pointLists(outlines, M) : null
   const evenOdd = fillRule === 'evenodd'
-  if (!usable) return keep(new M.CrossSection(outlines, evenOdd ? 'EvenOdd' : 'NonZero'))
+  if (!polygons) return keep(new M.CrossSection(outlines, evenOdd ? 'EvenOdd' : 'NonZero'))
+  return keep(new Underneath(polygons, evenOdd ? FILL_EVEN_ODD : FILL_NON_ZERO))
+}
 
+/** Outlines as lists on Manifold's heap, or null when this version has no such lists. */
+function pointLists(outlines: Outline[], M: ManifoldModule): Disposable | null {
+  if (typeof M.Vector_vec2 !== 'function' || typeof M.Vector2_vec2 !== 'function') return null
   const polygons = keep(new M.Vector2_vec2())
   for (const outline of outlines) {
     const points = keep(new M.Vector_vec2())
     for (const [x, y] of outline) points.push_back({ x, y })
     polygons.push_back(points)
   }
-  return keep(new Underneath(polygons, evenOdd ? FILL_EVEN_ODD : FILL_NON_ZERO))
+  return polygons
 }
 
 /**
@@ -184,6 +201,26 @@ function extrudeOutline(outline: CrossSection, height: number, M: ManifoldModule
   }
   const points = keep(outline._ToPolygons())
   return keep(M._Extrude(points, height, 0, 0, { x: 1, y: 1 }))
+}
+
+/** Extrude outlines straight up from z = 0 with their points exactly as given. */
+function extrudePoints(outlines: Outline[], height: number, M: ManifoldModule): Manifold {
+  const points = typeof M._Extrude === 'function' ? pointLists(outlines, M) : null
+  if (!points) return keep(M.Manifold.extrude(outlines, height))
+  return keep(M._Extrude(points, height, 0, 0, { x: 1, y: 1 }))
+}
+
+/** An outline's points: the area is on the left along each of its polygons. */
+function pointsOf(outline: CrossSection): Outline[] {
+  if (typeof outline._ToPolygons !== 'function') return outline.toPolygons()
+  const lists = keep(outline._ToPolygons())
+  return Array.from({ length: lists.size() }, (_, i) => {
+    const list = keep(lists.get(i))
+    return Array.from({ length: list.size() }, (_, j): [number, number] => {
+      const { x, y } = list.get(j)
+      return [x, y]
+    })
+  })
 }
 
 // ─── Rounded Rectangle CrossSection ─────────────────────────────
@@ -618,12 +655,8 @@ interface PlannedStamp {
   stamp: Stamp
 }
 
-/** What to cut out of the bin for a pocket, or null when the pocket would cut nothing. */
-function pocketCutter(
-  pocket: PocketSpec,
-  params: CSGBinParams,
-  M: ManifoldModule
-): Manifold | null {
+/** A pocket's outline as it is cut, clearance included, or null when it would cut nothing. */
+function cutOutline(pocket: PocketSpec, M: ManifoldModule): CrossSection | null {
   const outlines = pocketOutlines(pocket)
   const hasDepth = pocket.depth > 0 && Number.isFinite(pocket.depth) && Number.isFinite(pocket.zTop)
   if (!outlines || !hasDepth) return null
@@ -638,9 +671,107 @@ function pocketCutter(
     const grown = keep(cs.offset(pocket.clearance, 'Round', 2, circleSegments(pocket.clearance)))
     cs = keep(grown.simplify(OFFSET_CLEANUP))
   }
+  return pocket.edge ? keep(cs.simplify(EDGED_CLEANUP)) : cs
+}
+
+/** What to cut out of the bin for a pocket, or null when the pocket would cut nothing. */
+function pocketCutter(
+  pocket: PocketSpec,
+  params: CSGBinParams,
+  M: ManifoldModule
+): Manifold | null {
+  const cs = cutOutline(pocket, M)
+  if (!cs) return null
+  if (pocket.edge) return edgedCutter(pointsOf(cs), pocket, pocket.edge, params, M)
 
   const prism = extrudeOutline(cs, pocket.depth + lipExtension(params), M)
   return keep(prism.translate([0, 0, pocket.zTop - pocket.depth]))
+}
+
+/**
+ * What to cut for a pocket with an edge around its top: the pocket straight up, and the band
+ * beside its walls. The edge starts on those walls, so both are made from the same points. A
+ * mesh goes to Manifold in 32 bits, so the points are rounded to that first.
+ */
+function edgedCutter(
+  outlines: Outline[],
+  pocket: PocketSpec,
+  edge: PocketEdge,
+  params: CSGBinParams,
+  M: ManifoldModule
+): Manifold {
+  const { Manifold } = M
+  const { zTop, depth } = pocket
+  const points = outlines.map(roundedTo32Bits).filter((outline) => outline.length >= 3)
+  // Past the top without a lip too, so the cut has no face lying in the bin's own top.
+  const zEnd = zTop + (lipExtension(params) || 1)
+  const bands = points.flatMap((outline) => {
+    const ring = bandRing(outline, edge, zTop, zEnd)
+    const meshes =
+      ring && goesAroundOnce(ring.loop, M) ? [ring.mesh] : bandPieces(outline, edge, zTop, zEnd)
+    return meshes.map((mesh) => solidOf(mesh, M))
+  })
+  const stop = edgeStop(params, pocket)
+  if (stop) {
+    const within = prismInside(params, stop.inset, zTop - edge.size - 1, zEnd + 1, M)
+    bands.splice(0, Infinity, keep(Manifold.intersection(keep(Manifold.union(bands)), within)))
+  }
+  const prism = extrudePoints(points, zEnd - (zTop - depth), M)
+  return keep(Manifold.union([keep(prism.translate([0, 0, zTop - depth])), ...bands]))
+}
+
+const solidOf = (mesh: BandMesh, M: ManifoldModule): Manifold =>
+  keep(new M.Manifold(new M.Mesh({ numProp: 3, ...mesh })))
+
+/** An outline with its points rounded to 32 bits, less any that are then the same as the last. */
+function roundedTo32Bits(outline: Outline): Outline {
+  const rounded = outline.map(([x, y]): [number, number] => [Math.fround(x), Math.fround(y)])
+  return rounded.filter(([x, y], i) => {
+    const [lastX, lastY] = rounded[(i + rounded.length - 1) % rounded.length]
+    return x !== lastX || y !== lastY
+  })
+}
+
+/**
+ * Whether an outline goes once around one area and nowhere crosses itself: only then is what
+ * it encloses, counted by how often it goes around, the same as the area it covers.
+ */
+function goesAroundOnce(outline: Outline, M: ManifoldModule): boolean {
+  let enclosed = 0
+  outline.forEach(([x, y], i) => {
+    const [nextX, nextY] = outline[(i + 1) % outline.length]
+    enclosed += (x * nextY - nextX * y) / 2
+  })
+  const covered = outlineOf([outline], M)
+  return covered.numContour() === 1 && Math.abs(covered.area() - Math.abs(enclosed)) < 1e-6
+}
+
+/** The space at least `inset` in from the bin's outside, between two heights. */
+function prismInside(
+  { widthUnits, depthUnits, baseUnit, tolerance }: CSGBinParams,
+  inset: number,
+  from: number,
+  to: number,
+  M: ManifoldModule
+): Manifold {
+  const hw = (widthUnits * baseUnit - tolerance * 2) / 2 - inset
+  const hd = (depthUnits * baseUnit - tolerance * 2) / 2 - inset
+  const radius = Math.max(0.01, OUTER_CORNER_RADIUS - inset)
+  return keep(
+    M.Manifold.hull([...ringAt(hw, hd, radius, 0, 0, from), ...ringAt(hw, hd, radius, 0, 0, to)])
+  )
+}
+
+/** What `fitEdges` needs to know of a pocket's shape. */
+function cutShape(pocket: PocketSpec, M: ManifoldModule): CutShape | null {
+  const cs = cutOutline({ ...pocket, posX: 0, posY: 0 }, M)
+  if (!cs) return null
+  const outlines = pointsOf(cs)
+  return {
+    outlines,
+    keepsItsParts: (by) =>
+      keep(cs.offset(by, 'Round', 2, circleSegments(by))).numContour() === outlines.length
+  }
 }
 
 /**
@@ -995,10 +1126,12 @@ function flipFlatTriangles(positions: Float32Array, indices: Uint32Array): Uint3
  * Normals use crease-angle splitting: flat surfaces get hard edges,
  * rounded corners get smooth shading.
  */
-export function buildBinCSG(params: CSGBinParams, manifoldModule: ManifoldModule): CSGMeshResult {
+export function buildBinCSG(asSet: CSGBinParams, manifoldModule: ManifoldModule): CSGMeshResult {
   const made: Disposable[] = []
   madeThisBake = made
   try {
+    const { pockets, limits } = fitEdges(asSet, (pocket) => cutShape(pocket, manifoldModule))
+    const params = { ...asSet, pockets }
     const stamps = planStamps(params).flatMap((plan): PlannedStamp[] => {
       const stamp = buildStamp(plan, params, manifoldModule)
       return stamp ? [{ plan, stamp }] : []
@@ -1010,7 +1143,7 @@ export function buildBinCSG(params: CSGBinParams, manifoldModule: ManifoldModule
       if (stamps.length > 0) ({ bin, skippedPockets } = buildSolid(params, [], manifoldModule))
       mesh = trianglesOf(bin)
     }
-    return { ...finishedMesh(mesh), skippedPockets }
+    return { ...finishedMesh(mesh), skippedPockets, edgeLimits: limits }
   } finally {
     // Also when the bake threw: what was made up to then is still on Manifold's heap.
     madeThisBake = null

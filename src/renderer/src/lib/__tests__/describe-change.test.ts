@@ -167,6 +167,20 @@ describe('describeChange', () => {
     expect(describeChange(before, layout([], [deeper]))).toBe('Change rectangle')
   })
 
+  it('names a new edge around the top of pockets', () => {
+    const pocket = (id: string, settings: object, name = 'Slot'): LayoutShape =>
+      rect(id, { metadata: { name, pocket: settings } })
+    const sharp = layout([], [pocket('s', { clearance: 0.25, depth: 5 }), rect('t')])
+    const edge = { style: 'chamfer', size: 1 }
+    const cut = pocket('s', { clearance: 0.25, edge, depth: 5 })
+    expect(describeChange(sharp, layout([], [cut, rect('t')]))).toBe('Change top edge of Slot')
+    expect(describeChange(layout([], [cut, rect('t')]), sharp)).toBe('Change top edge of Slot')
+    const both = layout([], [cut, rect('t', { metadata: { pocket: { edge } } })])
+    expect(describeChange(sharp, both)).toBe('Change top edge of 2 shapes')
+    const deeper = pocket('s', { clearance: 0.25, edge, depth: 6 })
+    expect(describeChange(sharp, layout([], [deeper, rect('t')]))).toBe('Change Slot')
+  })
+
   it('counts several shapes changed the same way', () => {
     const before = layout([], [rect('s'), rect('t'), rect('u')])
     const after = layout([], [rect('s', { x: 0 }), rect('t', { x: 0 }), rect('u')])
