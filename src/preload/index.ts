@@ -15,6 +15,9 @@ const api = {
     new: () => ipcRenderer.invoke('project:new'),
     getRecent: () => ipcRenderer.invoke('project:get-recent')
   },
+  import: {
+    svg: () => ipcRenderer.invoke('import:svg')
+  },
   export: {
     stl: (stlData: ArrayBuffer, suggestedName?: string) =>
       ipcRenderer.invoke('export:stl', stlData, suggestedName),

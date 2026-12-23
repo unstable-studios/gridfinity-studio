@@ -42,10 +42,11 @@ const END = /[\s,]*$/y
 const ARGUMENTS: Record<string, number> = { M: 2, L: 2, H: 1, V: 1, C: 6, S: 4, Q: 4, T: 2, A: 7 }
 
 /**
- * Read path data. Null when it is not path data, reaches too far out, or has more than
- * `MAX_PATH_COMMANDS` commands. Empty text is a path with nothing in it.
+ * Read path data. Null when it is not path data, reaches farther than `maxCoordinate` from the
+ * origin, or has more than `MAX_PATH_COMMANDS` commands. Empty text is a path with nothing in
+ * it.
  */
-export function parsePath(data: string): PathCommand[] | null {
+export function parsePath(data: string, maxCoordinate = MAX_COORDINATE): PathCommand[] | null {
   const out: PathCommand[] = []
   let at = 0
   const read = (pattern: RegExp): string | null => {
@@ -144,17 +145,17 @@ export function parsePath(data: string): PathCommand[] | null {
         }
       }
       // Written so that a number that is not one, or endless, fails it too.
-      if (!(Math.abs(x) <= MAX_COORDINATE && Math.abs(y) <= MAX_COORDINATE)) return null
+      if (!(Math.abs(x) <= maxCoordinate && Math.abs(y) <= maxCoordinate)) return null
       if (out.length > MAX_PATH_COMMANDS) return null
     }
   }
-  return out.every(withinReach) ? out : null
+  return out.every((command) => handlesWithin(command, maxCoordinate)) ? out : null
 }
 
-function withinReach(command: PathCommand): boolean {
+function handlesWithin(command: PathCommand, maxCoordinate: number): boolean {
   if (command.type !== 'C') return true
   const { x1, y1, x2, y2 } = command
-  return [x1, y1, x2, y2].every((value) => Math.abs(value) <= MAX_COORDINATE)
+  return [x1, y1, x2, y2].every((value) => Math.abs(value) <= maxCoordinate)
 }
 
 /** An eighth of a turn a piece: the cubic is then within 5 millionths of the radius of the arc. */
@@ -240,6 +241,24 @@ export function transformPath(commands: readonly PathCommand[], matrix: Matrix):
   })
 }
 
+/** One open line, a move and what follows it, drawn from its end to its start. */
+export function reversePath(line: readonly PathCommand[]): PathCommand[] {
+  const drawn = line.filter((command) => command.type !== 'Z')
+  if (drawn.length === 0) return []
+  const last = drawn[drawn.length - 1]
+  const out: PathCommand[] = [{ type: 'M', x: last.x, y: last.y }]
+  for (let i = drawn.length - 1; i > 0; i--) {
+    const command = drawn[i]
+    const { x, y } = drawn[i - 1]
+    if (command.type !== 'C') out.push({ type: 'L', x, y })
+    else {
+      const { x1, y1, x2, y2 } = command
+      out.push({ type: 'C', x1: x2, y1: y2, x2: x1, y2: y1, x, y })
+    }
+  }
+  return out
+}
+
 /** Path data for these commands, to a ten-thousandth of a unit. */
 export function formatPath(commands: readonly PathCommand[]): string {
   const n = (value: number): string => String(Number(value.toFixed(4)))
@@ -308,6 +327,49 @@ export function flattenPath(
     if (corners.length > 1 && first.x === last.x && first.y === last.y) corners.pop()
   }
   return outlines
+}
+
+/** The box around a path, its curves exactly as far as they reach. Null for an empty path. */
+export function pathBox(
+  commands: readonly PathCommand[]
+): { minX: number; minY: number; maxX: number; maxY: number } | null {
+  let [minX, minY, maxX, maxY] = [Infinity, Infinity, -Infinity, -Infinity]
+  const add = (x: number, y: number): void => {
+    minX = Math.min(minX, x)
+    minY = Math.min(minY, y)
+    maxX = Math.max(maxX, x)
+    maxY = Math.max(maxY, y)
+  }
+  let from = { x: 0, y: 0 }
+  for (const command of commands) {
+    if (command.type === 'Z') continue
+    if (command.type === 'C') {
+      const { x1, y1, x2, y2, x, y } = command
+      for (const t of [...turns(from.x, x1, x2, x), ...turns(from.y, y1, y2, y)]) {
+        const s = 1 - t
+        const [k0, k1, k2, k3] = [s * s * s, 3 * s * s * t, 3 * s * t * t, t * t * t]
+        add(k0 * from.x + k1 * x1 + k2 * x2 + k3 * x, k0 * from.y + k1 * y1 + k2 * y2 + k3 * y)
+      }
+    }
+    add(command.x, command.y)
+    from = command
+  }
+  return minX <= maxX ? { minX, minY, maxX, maxY } : null
+}
+
+/** Where along a cubic one of its coordinates stops growing or shrinking, between its ends. */
+function turns(p0: number, p1: number, p2: number, p3: number): number[] {
+  // Inside the box of its ends, neither handle can take it out.
+  const [low, high] = [Math.min(p0, p3), Math.max(p0, p3)]
+  if (p1 >= low && p1 <= high && p2 >= low && p2 <= high) return []
+  // Its slope over 3: a t² + 2 b t + c.
+  const a = p3 - p0 + 3 * (p1 - p2)
+  const b = p0 - 2 * p1 + p2
+  const c = p1 - p0
+  const root = Math.sqrt(b * b - a * c)
+  // The two roots, in the form that holds when `a` is close to 0.
+  const q = b > 0 ? -b - root : -b + root
+  return [q / a, c / q].filter((t) => t > 0 && t < 1)
 }
 
 /** At most this many strips are measured by `filledArea`. */

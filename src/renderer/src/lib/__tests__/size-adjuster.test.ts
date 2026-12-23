@@ -17,7 +17,9 @@ globalThis.ResizeObserver = class ResizeObserver {
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { KonvaEngine } from '@/layout-engine/konva-engine'
 import type { LayoutShape } from '@/layout-engine/types'
-import { shapeSize } from '../shape-size'
+import { CURVE_TOLERANCE } from '../curve-segments'
+import { shapeToPocketOutline } from '../pocket-vertices'
+import { MAX_OUTLINE_SIZE, shapeSize } from '../shape-size'
 import { sizeAdjuster, sizeValue, staysEllipse } from '../size-adjuster'
 
 const base = {
@@ -46,6 +48,149 @@ describe('sizeAdjuster', () => {
   afterEach(() => {
     engine.dispose()
     container.remove()
+  })
+
+  it.each<[string, LayoutShape]>([
+    [
+      'polygon',
+      {
+        ...base,
+        id: 's',
+        type: 'polygon',
+        rotation: 30,
+        points: [
+          { x: -5, y: -10 },
+          { x: 5, y: -10 },
+          { x: 0, y: 10 }
+        ]
+      }
+    ],
+    ['path', { ...base, id: 's', type: 'svgPath', rotation: 30, pathData: 'M-5 -10H5V10H-5Z' }]
+  ])('sizes a %s, on the canvas too, as one change', (_, shape) => {
+    engine.addShape(shape)
+    const start = engine.getShapeBounds('s')!
+    const updates: string[] = []
+    engine.on('shapeUpdated', () => updates.push('shapeUpdated'))
+    const adjuster = sizeAdjuster(engine)
+    for (const width of [0.1, 7.3, 30]) adjuster.adjust(['s'], 'width', width, 'typed')
+    expect(updates).toEqual([])
+    adjuster.commit('width')
+    expect(updates).toEqual(['shapeUpdated'])
+
+    expect(sizeValue(engine.getShape('s')!, 'width')).toBeCloseTo(30)
+    expect(sizeValue(engine.getShape('s')!, 'height')).toBeCloseTo(20)
+    const grown = engine.getShapeBounds('s')!
+    expect(grown.maxX - grown.minX).toBeGreaterThan(start.maxX - start.minX + 10)
+    // What is saved is what is shown.
+    const saved = engine.toSnapshot()
+    engine.loadSnapshot(JSON.parse(JSON.stringify(saved)) as typeof saved)
+    const reopened = engine.getShapeBounds('s')!
+    expect(reopened.minX).toBeCloseTo(grown.minX)
+    expect(reopened.maxY).toBeCloseTo(grown.maxY)
+  })
+
+  it('makes no change of a polygon or path that ends at the size it began', () => {
+    const points = [
+      { x: -3.3, y: -10.1 },
+      { x: 3.3, y: -10.1 },
+      { x: 0, y: 10.1 }
+    ]
+    engine.addShape({ ...base, id: 'polygon', type: 'polygon', points })
+    engine.addShape({
+      ...base,
+      id: 'path',
+      type: 'svgPath',
+      pathData: 'M-3.3 -7H3.3V7H-3.3Z',
+      scaleX: 1.7,
+      scaleY: 1.1
+    })
+    let updates = 0
+    engine.on('shapeUpdated', () => updates++)
+    const adjuster = sizeAdjuster(engine)
+    for (const id of ['polygon', 'path']) {
+      const start = sizeValue(engine.getShape(id)!, 'width')
+      for (const width of [start + 1, 0.1, 13.7, start]) adjuster.adjust([id], 'width', width)
+      adjuster.commit('width')
+    }
+    expect(updates).toBe(0)
+    expect(engine.getShape('polygon')).toMatchObject({ points })
+    expect(engine.getShape('path')).toMatchObject({ scaleX: 1.7, scaleY: 1.1 })
+  })
+
+  it('goes back to what was saved when the first size is typed again', () => {
+    const points = [
+      { x: 4.1, y: -10.3 },
+      { x: 24.1, y: -10.3 },
+      { x: 11.7, y: 10.7 }
+    ]
+    engine.addShape({ ...base, id: 'polygon', type: 'polygon', x: 12.345, rotation: 30, points })
+    // As an import leaves one: around its center, to a ten-thousandth of a mm.
+    const pathData = 'M-10 -5C-10 5.0001 10 5.0001 10 -5Z'
+    const [x, y] = [Math.PI * 9, Math.SQRT2]
+    engine.addShape({ ...base, id: 'path', type: 'svgPath', x, y, rotation: 30, pathData })
+    const saved = JSON.stringify(engine.toSnapshot())
+    const adjuster = sizeAdjuster(engine)
+    const type = (id: string, width: number): void => {
+      adjuster.adjust([id], 'width', width, 'typed')
+      adjuster.commit('width')
+    }
+    for (const id of ['polygon', 'path']) {
+      type(id, 33.3)
+      expect(JSON.stringify(engine.toSnapshot())).not.toBe(saved)
+      type(id, 0.1)
+      type(id, 20)
+      expect(JSON.stringify(engine.toSnapshot())).toBe(saved)
+    }
+  })
+
+  it('keeps the center of a polygon where it is, wherever its points are', () => {
+    const points = [
+      { x: 0, y: 0 },
+      { x: 20, y: 0 },
+      { x: 20, y: 10 }
+    ]
+    engine.addShape({ ...base, id: 's', type: 'polygon', x: 50, y: 60, points })
+    const adjuster = sizeAdjuster(engine)
+    adjuster.adjust(['s'], 'width', 40, 'typed')
+    const expected = { minX: 30, minY: 55, maxX: 70, maxY: 65 }
+    expect(engine.getShapeBounds('s')).toEqual(expected)
+    adjuster.commit('width')
+    const snapshot = engine.toSnapshot()
+    engine.loadSnapshot(snapshot)
+    expect(engine.getShapeBounds('s')).toEqual(expected)
+  })
+
+  it.each([
+    ['a small curve', 'M-0.5 0C-0.5 0.6667 0.5 0.6667 0.5 0Z', 100],
+    ['one made as large as it can be', 'M-0.5 0C-0.5 0.6667 0.5 0.6667 0.5 0Z', 1e9]
+  ])('cuts %s to the size typed', (_, pathData, typed) => {
+    engine.addShape({ ...base, id: 's', type: 'svgPath', pathData })
+    const adjuster = sizeAdjuster(engine)
+    for (const key of ['height', 'width'] as const) {
+      adjuster.adjust(['s'], key, typed, 'typed')
+      adjuster.commit(key)
+    }
+    const size = Math.min(typed, MAX_OUTLINE_SIZE)
+    const shape = engine.getShape('s')!
+    expect(sizeValue(shape, 'height')).toBeCloseTo(size, 6)
+    const { vertices } = shapeToPocketOutline(shape)!
+    const ys = [...vertices].filter((_, i) => i % 2 === 1)
+    expect(Math.max(...ys) - Math.min(...ys)).toBeGreaterThan(size - 2 * CURVE_TOLERANCE)
+    const bounds = engine.getShapeBounds('s')!
+    expect(bounds.maxY - bounds.minY).toBeCloseTo(size, 6)
+  })
+
+  it('shows a path at the scale it is given', () => {
+    engine.addShape({
+      ...base,
+      id: 's',
+      type: 'svgPath',
+      pathData: 'M-5 -5H5V5H-5Z',
+      scaleX: 3
+    })
+    engine.updateShape('s', { scaleX: 1 })
+    expect(engine.getShape('s')).not.toHaveProperty('scaleX')
+    expect(engine.getShapeBounds('s')).toEqual({ minX: -5, minY: -5, maxX: 5, maxY: 5 })
   })
 
   it('records an open adjustment when another field starts one', () => {

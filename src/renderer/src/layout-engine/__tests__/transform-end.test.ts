@@ -45,6 +45,19 @@ const shapeBase = {
   groupId: null
 }
 
+/** A square 10 wide, drawn as a path. */
+function makePath(scale: { scaleX?: number; scaleY?: number } = {}): LayoutShape {
+  return {
+    ...shapeBase,
+    ...scale,
+    id: 'path',
+    type: 'svgPath',
+    x: 200,
+    y: 40,
+    pathData: 'M-5 -5H5V5H-5Z'
+  }
+}
+
 /** A rectangle outside the bin, to its right. */
 function makeRect(id: string, x: number): LayoutShape {
   return { ...shapeBase, id, type: 'rect', x, y: 40, width: 10, height: 10 } as LayoutShape
@@ -409,5 +422,20 @@ describe('the end of a transform', () => {
     expect(polygon.rotation).toBe(45)
     expect(polygon.points.map((p) => p.x)).toEqual([-10, 10, 0])
     expect(snapshot()).toBe(saved)
+  })
+
+  it('gives a path its own size back when it is resized to it', () => {
+    engine.addShape(makePath({ scaleX: 2, scaleY: 3 }))
+    engine.select(['path'])
+    grab()
+    node('path').scale({ x: 1, y: 1 })
+    letGo()
+    expect(engine.getShape('path')).toEqual(makePath())
+    expect(engine.toSnapshot().shapes).toEqual([makePath()])
+  })
+
+  it('leaves the scale off a path that never had one', () => {
+    engine.addShape(makePath())
+    expect(engine.getShape('path')).toEqual(makePath())
   })
 })

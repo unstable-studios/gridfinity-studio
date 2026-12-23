@@ -54,7 +54,7 @@ cuts?: { x: number[]; y: number[] }
 
 SVG import (#702) took the format from 0.8.0 to 0.9.0, and pocket edges (#502) to 0.10.0, so this
 takes the next version, 0.11.0. An app that reads 0.10.0 would accept the new field, since only
-`metadata` being an object is checked (`src/shared/validation/project-validator.ts:353`), and then
+`metadata` being an object is checked (`src/shared/validation/project-validator.ts:336`), and then
 export one uncut bin. So the version has to rise. Every file saved after that is 0.11.0, whether or
 not it has a split bin.
 

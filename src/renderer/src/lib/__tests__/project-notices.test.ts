@@ -1,9 +1,18 @@
-import { describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { toast } from '@unstable-studios/ui'
-import { notifyDividersRemoved, notifyOpenFailed } from '../project-notices'
+import {
+  notifyDividersRemoved,
+  notifyImported,
+  notifyOpenFailed,
+  notifySvgNotImported
+} from '../project-notices'
 import { formatValidationErrors } from '../../../../shared/validation/project-validator'
 
-vi.mock('@unstable-studios/ui', () => ({ toast: { error: vi.fn(), info: vi.fn() } }))
+vi.mock('@unstable-studios/ui', () => ({
+  toast: { error: vi.fn(), info: vi.fn(), success: vi.fn() }
+}))
+
+beforeEach(() => vi.clearAllMocks())
 
 describe('notifyOpenFailed', () => {
   it('says a file over the limits is sound, what to change, and the first limit passed', () => {
@@ -42,6 +51,98 @@ describe('notifyDividersRemoved', () => {
     expect(toast.info).toHaveBeenLastCalledWith(
       title,
       expect.objectContaining({ description: expect.stringContaining('beside a cut') })
+    )
+  })
+})
+
+describe('notifyImported', () => {
+  const outline = { pathData: 'M0 0H9V9Z', x: 0, y: 0 }
+
+  const sized = {
+    outlines: [outline],
+    width: 120.46,
+    height: 80,
+    holes: 0,
+    leftOut: {},
+    notApplied: {},
+    closestEnds: null,
+    assumedUnit: null
+  }
+
+  it('says how many outlines came in, and how large', () => {
+    notifyImported('wrench.svg', { ...sized, holes: 2 })
+    expect(toast.success).toHaveBeenCalledWith(
+      'Imported wrench.svg',
+      expect.objectContaining({
+        description: '1 outline, 120.5 × 80 mm. 2 inner outlines became holes.'
+      })
+    )
+    expect(toast.info).not.toHaveBeenCalled()
+  })
+
+  it('says which unit was used for a file with no size', () => {
+    notifyImported('wrench.svg', { ...sized, assumedUnit: 'pt' })
+    expect(toast.info).toHaveBeenCalledWith(
+      'Imported wrench.svg',
+      expect.objectContaining({
+        description:
+          '1 outline, 120.5 × 80 mm. The file is from Illustrator and has no size, so 1 unit was read as 1 pt (0.35 mm).'
+      })
+    )
+    notifyImported('wrench.svg', { ...sized, assumedUnit: 'px-as-pt' })
+    expect(toast.info).toHaveBeenLastCalledWith(
+      'Imported wrench.svg',
+      expect.objectContaining({
+        description:
+          '1 outline, 120.5 × 80 mm. The file is from Illustrator, which writes points as px, so 1 px was read as 1 pt (0.35 mm).'
+      })
+    )
+  })
+
+  it('lists what was left out, and stays until it is dismissed', () => {
+    notifyImported('wrench.svg', {
+      outlines: [outline, outline],
+      width: 10,
+      height: 10,
+      holes: 0,
+      leftOut: { line: 1, text: 3, image: 2 },
+      notApplied: { clip: 2, style: 3 },
+      closestEnds: 40,
+      assumedUnit: 'px'
+    })
+    expect(toast.info).toHaveBeenCalledWith('Imported wrench.svg', {
+      description:
+        '2 outlines, 10 × 10 mm. The file has no size, so 1 unit was read as 1 px (0.26 mm). Left out: text, 2 images, and 1 open line. Not applied: clipping and 3 style rules.',
+      id: 'imported',
+      duration: Infinity
+    })
+  })
+})
+
+describe('notifySvgNotImported', () => {
+  it.each([
+    ['too-complex', 'It has too many shapes or points.'],
+    ['too-slow', 'It takes too long to read.'],
+    ['too-large', 'It is more than 5 m in size.']
+  ] as const)('says why a file is refused: %s', (problem, why) => {
+    notifySvgNotImported('map.svg', problem)
+    expect(toast.error).toHaveBeenLastCalledWith(
+      'Couldn’t import map.svg',
+      expect.objectContaining({ description: expect.stringContaining(why) as string })
+    )
+  })
+
+  it('says what a file with no closed outlines had instead, and what to do', () => {
+    notifySvgNotImported('label.svg', 'no-outlines', {
+      leftOut: { text: 1, line: 2 },
+      closestEnds: 0.31
+    })
+    expect(toast.error).toHaveBeenLastCalledWith(
+      'Couldn’t import label.svg',
+      expect.objectContaining({
+        description:
+          'It has no closed outlines. Left out: text and 2 open lines. The closest line ends are 0.3 mm apart. Up to 0.05 mm is joined. Convert text to paths and close open lines, then import it again.'
+      })
     )
   })
 })

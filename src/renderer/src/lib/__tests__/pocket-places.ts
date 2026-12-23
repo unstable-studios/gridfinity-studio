@@ -4,7 +4,7 @@ type Point = [number, number, number]
 
 /**
  * The points of a baked bin in a pocket's box, from the pocket's position: the pocket's own
- * outline at its top and its floor. The bin has no others there.
+ * outline at its top and its floor, and those of its edge. The bin has no others there.
  */
 type PointsIn = (pocket: PocketSpec) => Point[]
 
@@ -28,8 +28,8 @@ function pointsByPocket(mesh: CSGMesh): PointsIn {
   }
 
   return (pocket) => {
-    const { vertices, posX, posY, zTop, depth } = pocket
-    const reach = Math.max(0, pocket.clearance) + SLACK
+    const { vertices, posX, posY, zTop, depth, edge } = pocket
+    const reach = Math.max(0, pocket.clearance) + (edge?.size ?? 0) + SLACK
     const [min, max] = [
       [Infinity, Infinity],
       [-Infinity, -Infinity]

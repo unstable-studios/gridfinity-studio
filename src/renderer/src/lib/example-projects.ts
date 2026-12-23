@@ -4,6 +4,7 @@
  */
 import { createEmptyProject } from '../../../shared/types/project'
 import type { LayoutGroupData, LayoutShapeData, ProjectData } from '../../../shared/types/project'
+import { SHAPE_STYLE } from './shape-style'
 
 export interface ExampleProject {
   id: string
@@ -13,18 +14,12 @@ export interface ExampleProject {
   build: () => ProjectData
 }
 
-// The looks the app gives a bin and a shape when they are drawn.
+// The look the app gives a bin when it is drawn.
 const BIN_STYLE = {
   fill: 'rgba(96, 165, 250, 0.05)',
   stroke: '#60a5fa',
   strokeWidth: 1,
   cornerRadius: 4
-}
-const SHAPE_STYLE = {
-  rotation: 0,
-  fill: 'rgba(168, 85, 247, 0.12)',
-  stroke: '#a855f7',
-  strokeWidth: 1
 }
 const POCKET = { clearance: 0.25 }
 
