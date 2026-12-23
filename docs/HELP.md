@@ -144,6 +144,15 @@ Switch to **Preview** to see the bins in 3D, with the stacking lip, feet, and ma
 
 The sidebar lists each bin and says when it is ready. Warnings about pockets that could not be cut, or that leave a thin wall, are listed below.
 
+### Print plates
+
+Choose **Plates** at the top of the sidebar to see the checked bins laid out on your print bed, on as many plates as they need. The sidebar gives the number of plates and lists what is on each. **Layout** goes back to the bins as they are in Design. The plates never change the project.
+
+- Choose a printer first, in **Edit > Preferences…**, under **Printer**.
+- **Margin** is kept free along each edge of the bed, and **Gap** between two bins. Both start at 2 mm, and are kept on this computer, for every project.
+- Bins are turned a quarter turn when that saves a plate, or when they fit no other way. The list says which are turned.
+- A bin too large for a plate is named, with the margin it would fit with if there is one. **Split in Design** goes to the bin, to [split it](#print-bed).
+
 ## Export
 
 In Preview, choose **Export** in the top bar, then **Export 3MF…** or **Export STL…**.
@@ -152,6 +161,9 @@ With more than one bin:
 
 - Uncheck a bin in the sidebar to leave it out, or click the bin in the 3D view. A bin that is left out is shown gray and see-through.
 - Choose **File per bin** to save each bin as its own file in a folder.
+- Choose **File per plate** to save each [print plate](#print-plates) as its own file in a folder. A bin too large for a plate is left out and named.
+
+While **Plates** shows, Export saves a file per plate, with the bins where Preview shows them.
 
 ## Project settings
 
