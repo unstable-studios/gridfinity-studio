@@ -99,3 +99,69 @@ test('a pocket on Auto stops above a screw hole, and what that changes is said',
   await expect(page.getByText(uneven)).toBeVisible({ timeout: 30_000 })
   expect(app.errors).toEqual([])
 })
+
+test('a split that takes a pocket off Auto says so, and undo puts it back', async () => {
+  app = await StudioApp.launch()
+  const { page } = app
+  const properties = page.getByRole('region', { name: 'Properties' })
+  const file = join(app.dir, 'split.gfstudio')
+
+  await page.getByRole('button', { name: 'New project' }).click()
+  await page.getByRole('button', { name: '2×2', exact: true }).first().click()
+  await app.expectBinCount(1)
+  await page.keyboard.press('Escape')
+  await app.menu('Edit', /^Preferences/)
+  await page.getByRole('tab', { name: 'Gridfinity' }).click()
+  await page.getByRole('tabpanel').getByRole('switch').nth(1).click()
+  await page.keyboard.press('Escape')
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+
+  const from = { x: 820, y: 180 }
+  const to = { x: 880, y: 230 }
+  await app.selectTool('Rectangle')
+  await app.drag(from, to)
+  await app.expectShapeCount(1)
+  const { layoutSnapshot } = await app.save(file)
+  const toPage = mappingFromDrawnRect(layoutSnapshot.shapes[0], from, to)
+  await page.keyboard.press('Delete')
+  await app.expectShapeCount(0)
+
+  // Across the middle, where the cut goes, and over the holes on its right only.
+  const [bin] = layoutSnapshot.groups
+  const center = { x: bin.x + bin.width / 2, y: bin.y - bin.height / 2 }
+  await app.selectTool('Rectangle')
+  await app.drag(
+    toPage({ x: center.x - 4, y: center.y - 12 }),
+    toPage({ x: center.x + 14, y: center.y + 12 })
+  )
+  await app.expectShapeCount(1)
+  const depths = async (): Promise<unknown[]> =>
+    (await app.save(file)).layoutSnapshot.shapes.map((shape) => shape.metadata?.pocket?.depth)
+  expect(await depths()).toEqual([undefined])
+
+  const split = async (): Promise<void> => {
+    await page.getByRole('button', { name: /^Bin 1/ }).click()
+    await page.getByRole('button', { name: 'Place cuts', exact: true }).click()
+    await page.getByRole('button', { name: 'Split into 2 pieces', exact: true }).click()
+    await app.expectBinCount(2)
+  }
+  await split()
+  const toast = page.locator('[data-sonner-toast]')
+  await expect(toast.getByText(/^.+ is no longer on Auto depth$/)).toBeVisible()
+  await expect(toast.getByText(/no longer follow the bin’s height/)).toBeVisible()
+  expect(await depths()).toEqual([14, 14])
+
+  await app.menu('Edit', /^Undo/)
+  await app.expectBinCount(1)
+  expect(await depths()).toEqual([undefined])
+
+  // Set back as the notice says.
+  await split()
+  const parts = page.locator('aside').getByRole('button', { name: /^Rectangle \d/ })
+  await expect(parts).toHaveCount(2)
+  await parts.first().click()
+  await parts.last().click({ modifiers: ['Shift'] })
+  await properties.getByRole('switch', { name: 'Auto' }).click()
+  expect(await depths()).toEqual([undefined, undefined])
+  expect(app.errors).toEqual([])
+})
