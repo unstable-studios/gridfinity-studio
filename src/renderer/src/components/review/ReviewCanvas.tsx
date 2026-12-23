@@ -90,6 +90,8 @@ function sceneBounds(placements: BinPlacement[]): Bounds3 | null {
 interface ReviewCanvasProps {
   bakeResults: Map<string, BakeResult>
   baseUnit: number
+  /** Whether Preview is showing. The scene is drawn only then. */
+  shown: boolean
 }
 
 /** Which bins are left out of the export, and how a click changes that. */
@@ -368,6 +370,8 @@ function BakedMeshPreview({
     }
     return geo
   }, [mesh.positions, mesh.indices, mesh.normals, mesh.colors, hasColors])
+  // Passed to the meshes as a prop, so nothing else frees it on the GPU.
+  useEffect(() => () => geometry.dispose(), [geometry])
 
   return (
     <group
@@ -439,7 +443,8 @@ function EmptyState({ color }: { color: string }): React.JSX.Element {
 
 export default function ReviewCanvas({
   bakeResults,
-  baseUnit
+  baseUnit,
+  shown
 }: ReviewCanvasProps): React.JSX.Element {
   const { debugColors, wireframe } = useReviewPrefs()
   const { resolvedTheme } = useTheme()
@@ -470,6 +475,9 @@ export default function ReviewCanvas({
       }}
     >
       <Canvas
+        // Hidden, the canvas has nothing to pace it: without a GPU, frames queue up faster than
+        // they are drawn, and the window then waits for all of them.
+        frameloop={shown ? 'always' : 'never'}
         shadows={{ type: THREE.PCFShadowMap }}
         camera={{ position: [60, 60, 100], fov: 50, near: 0.1, far: CAMERA_FAR }}
         dpr={[1, 1.75]}

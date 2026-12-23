@@ -144,7 +144,7 @@ export default function Viewport(): React.JSX.Element {
         </div>
       </EditContextMenu>
       <div className={mode === 'review' ? 'h-full' : 'hidden'}>
-        <ReviewCanvas bakeResults={bakeResults} baseUnit={baseUnit} />
+        <ReviewCanvas bakeResults={bakeResults} baseUnit={baseUnit} shown={mode === 'review'} />
       </div>
       <HintCard />
     </div>
