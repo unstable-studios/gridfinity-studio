@@ -180,9 +180,18 @@ export default function PropertiesSidebar(): React.JSX.Element | null {
         }
       })
     }
+    // A press outside the panel gives it up too, even when that ends an edit: the text field is
+    // replaced then, and would otherwise count as taken away.
+    const onPointerDown = (e: PointerEvent): void => {
+      if (e.target instanceof Node && !panelRef.current?.contains(e.target)) {
+        focusRef.current.inside = false
+      }
+    }
     document.addEventListener('focusin', onFocusIn)
     document.addEventListener('focusout', onFocusOut)
+    document.addEventListener('pointerdown', onPointerDown, true)
     return () => {
+      document.removeEventListener('pointerdown', onPointerDown, true)
       document.removeEventListener('focusin', onFocusIn)
       document.removeEventListener('focusout', onFocusOut)
     }
