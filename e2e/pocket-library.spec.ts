@@ -34,7 +34,7 @@ test('add a pocket from the library, fill a bin, undo each, and export what Desi
   const { page } = app
   const file = join(app.dir, 'library.gfstudio')
   await page.getByRole('button', { name: 'New project' }).click()
-  await page.getByRole('button', { name: '2×2', exact: true }).first().click()
+  await page.getByRole('button', { name: '1×1', exact: true }).first().click()
   await app.expectBinCount(1)
 
   // The bin's right-click menu opens the section, with the keyboard on the item.
@@ -63,13 +63,17 @@ test('add a pocket from the library, fill a bin, undo each, and export what Desi
   await app.menu('Edit', /^Undo/)
   await app.expectShapeCount(0)
 
-  // Fill: the button says how many, and they are one pocket and one pattern.
+  // Fill: the button says how many, and they are one pocket and one pattern. Spaced wide, so
+  // there are few to draw: CI draws Preview in software.
   await row.click()
   await sidebar.getByRole('radio', { name: 'Fill bin' }).click()
-  const fill = sidebar.getByRole('button', { name: /^Add \d+ pockets$/ })
-  const count = Number(/\d+/.exec((await fill.textContent())!)![0])
-  expect(count).toBeGreaterThan(9)
-  await fill.click()
+  await expect(sidebar.getByRole('button', { name: 'Add 16 pockets', exact: true })).toBeVisible()
+  await sidebar.getByRole('button', { name: /^Minimum spacing, / }).click()
+  const spacing = sidebar.getByRole('textbox', { name: 'Minimum spacing', exact: true })
+  await spacing.fill('4')
+  await spacing.press('Enter')
+  const count = 9
+  await sidebar.getByRole('button', { name: `Add ${count} pockets`, exact: true }).click()
   await app.expectShapeCount(1)
   await expect(sidebar.getByRole('status')).toHaveText('This bin has pockets. Use One or Grid.')
   saved = (await app.save(file)) as LibraryProject
