@@ -122,8 +122,9 @@ export function useEditCommands(): EditCommands {
       // A shape pasted on its own joins the bin its center lands in, the same rule a dragged
       // shape follows. One landing in a bin that can't hold it refuses the whole paste, as a
       // drop of a selection is refused, before anything is added. The exception is a shape
-      // copied lying loose on a hollow bin copied with it: it is pasted the same way. A divider
-      // pasted on its own goes in the hollow bin its center lands in, and in no other place.
+      // copied lying loose on a bin copied with it: it is pasted the same way, loose on the
+      // bin's copy. A divider pasted on its own goes in the hollow bin its center lands in, and
+      // in no other place.
       const groups = [...engine.getAllGroups(), ...plan.groups]
       const landing = new Map<string, LayoutGroup | null>()
       for (const shape of plan.shapes) {
@@ -135,8 +136,9 @@ export function useEditCommands(): EditCommands {
             notifyDividersRefused(false, groups.some(isHollowBin))
             return
           }
+        } else if (bin && plan.liesOn.get(shape.id) === bin.id) {
+          continue
         } else if (bin && !canHoldPockets(bin)) {
-          if (plan.liesOn.get(shape.id) === bin.id) continue
           notifyPocketsRefused(storedName(bin.metadata) ?? 'the bin', false)
           return
         }

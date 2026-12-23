@@ -191,5 +191,15 @@ test('dividers drawn in a hollow bin are saved and exported as walls', async () 
   expect((stl - empty) / expected).toBeLessThan(1.05)
   expect(threeMf / stl, '3MF volume').toBeCloseTo(1, 3)
 
+  // ── Back in Design, a divider can still be edited ─────────────────────────
+  await page.getByRole('radio', { name: 'Design', exact: true }).click()
+  await page.getByRole('button', { name: /^Divider 1/ }).click()
+  await expect(thickness()).toHaveAccessibleName('Thickness, 0.95mm')
+  await thickness().click()
+  await properties.getByRole('textbox', { name: 'Thickness' }).fill('3')
+  await properties.getByRole('textbox', { name: 'Thickness' }).press('Enter')
+  await expect(thickness()).toHaveAccessibleName('Thickness, 3.00mm')
+  expect(await topStep()).toBe('Resize Divider 1')
+
   expect(app.errors, 'no renderer errors').toEqual([])
 })
