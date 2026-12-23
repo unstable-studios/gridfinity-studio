@@ -101,6 +101,35 @@ describe('the limits', () => {
     expect(narrower).toMatchObject({ x: position - 10, widthUnits: 3 })
   })
 
+  it('leave a plate at one of them at least one cell and at most the most', () => {
+    // With a unit like this one, whole cells from the far edge come out a rounding error off.
+    const unit = 25.4
+    for (let units = 1; units <= cells; units++) {
+      for (const at of [position, -position]) {
+        const there = plate({ x: at, y: at, widthUnits: units, depthUnits: units })
+        for (const by of [-1, 1]) {
+          const to = {
+            x: at + by * unit,
+            y: at + by * unit,
+            widthUnits: units - by,
+            depthUnits: units + by
+          }
+          const next = resizedBaseplate(there, to, unit)
+          for (const [now, wanted] of [
+            [next.widthUnits, units - by],
+            [next.depthUnits, units + by]
+          ]) {
+            expect(now, `${units} cells at ${at}`).toBeGreaterThanOrEqual(1)
+            expect(now, `${units} cells at ${at}`).toBeLessThanOrEqual(cells)
+            // As it was, or as asked: never a step the other way.
+            expect([units, wanted]).toContain(now)
+          }
+          expect(Math.max(Math.abs(next.x), Math.abs(next.y))).toBeLessThanOrEqual(position)
+        }
+      }
+    }
+  })
+
   it('stop a move by whole cells, for all that move together', () => {
     const plates = [plate({ x: 10 }), plate({ x: 210, y: -30 })]
     const far = shiftWithinLimits(plates, 1e308, -Infinity, 40)
