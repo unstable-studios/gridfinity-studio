@@ -97,8 +97,14 @@ export default function Viewport(): React.JSX.Element {
     if (changed) useUndoRedo.getState().reset()
   }, [engine, baseUnit])
 
-  // The right-click menu belongs to the Select tool. A drawing tool keeps its own clicks.
-  const canUseMenu = mode === 'layout' && (activeTool === 'select' || activeTool === null)
+  // Baseplate mode lasts as long as its tool (spec 014).
+  const baseplates = mode === 'layout' && activeTool === 'baseplate'
+  useEffect(() => engine?.setBaseplateMode(baseplates), [engine, baseplates])
+
+  // The right-click menu belongs to the Select tool and baseplate mode. A drawing tool keeps
+  // its own clicks.
+  const canUseMenu =
+    mode === 'layout' && (activeTool === 'select' || activeTool === null || baseplates)
   // Where the last right-click on the canvas was, for the menu's "Add bin here".
   const [menuPoint, setMenuPoint] = useState<{ x: number; y: number } | null>(null)
   /** The menu acts on the selection, so a right-click first selects what is under it. */

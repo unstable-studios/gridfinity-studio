@@ -6,13 +6,15 @@
 import { limitBinUnits } from '../bin-limits'
 import { BASE_PROFILE_HEIGHT, FLOOR_THICKNESS } from '../gridfinity-dimensions'
 import type { FillRule } from '../svg-path'
+import { DEFAULT_BASEPLATE_SETTINGS } from '../baseplates'
+import type { BaseplateSettings, DrawerData, LayoutBaseplateData } from '../baseplates'
 
 /**
  * Schema version for project file format. It is not the app's version: raise it only when
  * the format changes in a way an older app would misread. Raising it needs a step in
  * `validation/migrations.ts`, so files written before the change still open.
  */
-export const CURRENT_SCHEMA_VERSION = '0.10.0'
+export const CURRENT_SCHEMA_VERSION = '0.11.0'
 
 /**
  * Global settings for the project
@@ -211,10 +213,16 @@ export interface LayoutSnapshotData {
   shapes: LayoutShapeData[]
   groups: LayoutGroupData[]
   patterns: LayoutPatternData[]
+  /** Under the bins. Which bins stand on one is worked out, not stored (spec 014). */
+  baseplates: LayoutBaseplateData[]
+  /** Absent when the project has none set. */
+  drawer?: DrawerData
   gridConfig: {
     size: number
     enabled: boolean
     visible: boolean
+    /** A corner of the grid, on the canvas. Kept, but the grid is still drawn from 0, 0. */
+    origin: { x: number; y: number }
   }
 }
 
@@ -224,6 +232,7 @@ export interface ProjectData {
   schemaVersion: string
   settings: GlobalSettings
   gridfinity: GridfinityConfig
+  baseplates: BaseplateSettings
   layoutSnapshot: LayoutSnapshotData
 }
 
@@ -285,12 +294,19 @@ export function createEmptyProject(
     // A full copy: the hole settings are objects, and a project must not share them with
     // the settings every other new project starts from.
     gridfinity: structuredClone(gridfinity),
+    baseplates: { ...DEFAULT_BASEPLATE_SETTINGS },
     layoutSnapshot: {
       version: '1.0.0',
       shapes: [],
       groups: [],
       patterns: [],
-      gridConfig: { size: gridfinity.baseUnit, enabled: true, visible: true }
+      baseplates: [],
+      gridConfig: {
+        size: gridfinity.baseUnit,
+        enabled: true,
+        visible: true,
+        origin: { x: 0, y: 0 }
+      }
     }
   }
 }

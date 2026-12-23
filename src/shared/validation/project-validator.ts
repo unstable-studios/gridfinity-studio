@@ -20,6 +20,7 @@ import {
   type PatternLimitBreach
 } from '../patterns'
 import { parsePath } from '../svg-path'
+import { validateBaseplate, validateDrawer } from '../baseplates'
 
 export interface ValidationError {
   field: string
@@ -53,13 +54,14 @@ export class ProjectValidator {
     // A field that is present is checked even when it holds nothing: `null` is not settings.
     if ('settings' in project) this.validateSettings(project.settings, errors)
     if ('gridfinity' in project) this.validateGridfinity(project.gridfinity, errors)
+    if ('baseplates' in project) this.validateBaseplateSettings(project.baseplates, errors)
     if ('layoutSnapshot' in project) validateLayout(project.layoutSnapshot, errors)
 
     return { valid: errors.length === 0, errors }
   }
 
   private static validateRequired(project: Partial<ProjectData>, errors: ValidationError[]): void {
-    const required = ['schemaVersion', 'settings', 'gridfinity', 'layoutSnapshot']
+    const required = ['schemaVersion', 'settings', 'gridfinity', 'baseplates', 'layoutSnapshot']
 
     for (const field of required) {
       if (!(field in project)) {
@@ -158,6 +160,22 @@ export class ProjectValidator {
     this.validateHolesConfig(c.screwHoles, 'screwHoles', errors)
     // Optional: files from before bins had defaults do not have it.
     if (c.newBin !== undefined) this.validateNewBin(c.newBin, errors)
+  }
+
+  private static validateBaseplateSettings(settings: unknown, errors: ValidationError[]): void {
+    if (!isRecord(settings)) {
+      errors.push({
+        field: 'baseplates',
+        message: 'Baseplate settings must be an object',
+        value: settings
+      })
+    } else if (typeof settings.moveContents !== 'boolean') {
+      errors.push({
+        field: 'baseplates.moveContents',
+        message: 'moveContents must be a boolean',
+        value: settings.moveContents
+      })
+    }
   }
 
   private static validateNewBin(newBin: unknown, errors: ValidationError[]): void {
@@ -298,6 +316,10 @@ function validateLayout(layout: unknown, all: ValidationError[]): void {
         add(`gridConfig.${flag}`, `${flag} must be true or false`, grid[flag])
       }
     }
+    const origin = grid.origin
+    if (!isRecord(origin) || !isLength(origin.x) || !isLength(origin.y)) {
+      add('gridConfig.origin', 'origin must be { x, y } numbers', origin)
+    }
   }
 
   const shapes = Array.isArray(layout.shapes) ? layout.shapes : null
@@ -306,8 +328,11 @@ function validateLayout(layout: unknown, all: ValidationError[]): void {
   if (!shapes) add('shapes', 'shapes must be a list', layout.shapes)
   if (!groups) add('groups', 'groups must be a list', layout.groups)
   if (!patterns) add('patterns', 'patterns must be a list', layout.patterns)
+  if (!Array.isArray(layout.baseplates)) {
+    add('baseplates', 'baseplates must be a list', layout.baseplates)
+  }
 
-  // Bins, shapes and patterns share one set of ids: the canvas looks them up by id.
+  // Bins, shapes, patterns and baseplates share one set of ids: the canvas looks them up by id.
   const seen = new Set<string>()
   const checkId = (field: string, id: unknown): id is string => {
     if (typeof id !== 'string' || id === '') {
@@ -428,6 +453,16 @@ function validateLayout(layout: unknown, all: ValidationError[]): void {
     checkId(field, pattern.id)
     validatePattern(field, pattern, add)
   })
+
+  if (Array.isArray(layout.baseplates)) {
+    layout.baseplates.forEach((plate: unknown, i) => {
+      const field = `baseplates[${i}]`
+      if (!isRecord(plate)) return add(field, 'A baseplate must be an object', plate)
+      checkId(field, plate.id)
+      validateBaseplate(field, plate, add)
+    })
+  }
+  if (layout.drawer !== undefined) validateDrawer('drawer', layout.drawer, add)
 
   // The limits are counted over the whole layout, so only once every part of it can be read.
   if (errors.length === 0 && shapes && groups && patterns) {

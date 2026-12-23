@@ -23,7 +23,9 @@ test('base unit is locked while the project has bins', async () => {
 
   await openGridfinitySettings()
   await expect(baseUnit).toBeEnabled()
-  await expect(page.getByText('Remove all bins to change the base unit.')).toHaveCount(0)
+  await expect(
+    page.getByText('Remove all bins and baseplates to change the base unit.')
+  ).toHaveCount(0)
   await page.keyboard.press('Escape')
 
   await page.getByRole('button', { name: '2×2', exact: true }).first().click()
@@ -31,7 +33,9 @@ test('base unit is locked while the project has bins', async () => {
 
   await openGridfinitySettings()
   await expect(baseUnit).toBeDisabled()
-  await expect(page.getByText('Remove all bins to change the base unit.')).toBeVisible()
+  await expect(
+    page.getByText('Remove all bins and baseplates to change the base unit.')
+  ).toBeVisible()
   await expect(baseUnit).toHaveValue('42')
   await page.getByRole('button', { name: 'Reset to defaults' }).click()
   await expect(baseUnit).toHaveValue('42')

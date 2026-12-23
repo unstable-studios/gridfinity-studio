@@ -286,7 +286,8 @@ describe('ProjectValidator', () => {
       const broken = withLayout([], [], { gridConfig: { size: 0, enabled: true, visible: 'yes' } })
       expect(fields(broken)).toEqual([
         'layoutSnapshot.gridConfig.size',
-        'layoutSnapshot.gridConfig.visible'
+        'layoutSnapshot.gridConfig.visible',
+        'layoutSnapshot.gridConfig.origin'
       ])
     })
 

@@ -49,8 +49,7 @@ test('auto-arrange packs bins with no gaps, into the smallest area or a drawer',
   const { page } = app
   const file = join(app.dir, 'auto-arrange.gfstudio')
   const row = (name: string): ReturnType<typeof page.getByRole> =>
-    // A row's name runs on into its size: "Bin 12×2 (3u)".
-    page.getByRole('button', { name: new RegExp(`^${name}\\d+×\\d+ \\(`) })
+    page.getByRole('button', { name: new RegExp(`^${name} \\d+×\\d+ \\(`) })
   const named = (saved: SavedProject, name: string): SavedGroup =>
     saved.layoutSnapshot.groups.find((g) => g.metadata?.name === name)!
   const dialog = page.getByRole('dialog', { name: 'Auto-arrange bins' })

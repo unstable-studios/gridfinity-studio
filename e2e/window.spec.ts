@@ -10,7 +10,7 @@ test.afterEach(async () => {
 
 // A page wider than the window can scroll, which moves the canvas out from under the pointer.
 // 1280px is the default width and 800px the narrowest the app allows.
-for (const width of [1280, 1256, 1240, 1100, 1000, 800]) {
+for (const width of [1280, 1256, 1220, 1100, 1000, 800]) {
   test(`the top bar fits a window ${width}px wide`, async () => {
     app = await StudioApp.launch()
     const { page } = app
@@ -38,7 +38,7 @@ for (const width of [1280, 1256, 1240, 1100, 1000, 800]) {
         expect(box.x + box.width, 'inside the window').toBeLessThanOrEqual(width)
       }
     }
-    await fits(app.tool('Divider'))
+    await fits(app.tool('Baseplate'))
     // The tools' names show wherever there is room for them.
     const name = (await app.tool('Rectangle').getByText('Rectangle').boundingBox())!
     if (width >= 1256) expect(name.width, 'the name shows').toBeGreaterThan(20)

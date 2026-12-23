@@ -272,6 +272,7 @@ describe('Patterns in the engine', () => {
       shapes: [socket()],
       groups: [],
       patterns: [row('p', 'socket')],
+      baseplates: [],
       gridConfig: engine.getGridConfig()
     }
 

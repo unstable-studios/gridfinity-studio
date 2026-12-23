@@ -163,7 +163,7 @@ function renamed(
 }
 
 /** "Bin 1" becomes "Bin 1 copy". A name that already says so is left alone. */
-function copyName(name: unknown): string | undefined {
+export function copyName(name: unknown): string | undefined {
   if (typeof name !== 'string' || name === '') return undefined
   return / copy$/.test(name) ? name : `${name} copy`
 }

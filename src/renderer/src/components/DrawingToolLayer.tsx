@@ -2,7 +2,8 @@
  * Transparent DOM overlay that captures pointer events when a drawing tool
  * is active (bin, rectangle, circle, polygon, divider). Converts screen coordinates to
  * engine world coordinates and drives tool-specific state machines. The divider tool has its
- * own layer, `DividerToolLayer`.
+ * own layer, `DividerToolLayer`, and so does the baseplate tool, `BaseplateToolLayer`, which
+ * leaves the canvas its clicks and drags.
  *
  * Mounted on top of the engine canvas in layout mode only.
  */
@@ -26,6 +27,7 @@ import { boxFromDrag, type DrawOptions, type Point } from '@/lib/draw-box'
 import { binFromDrag, binOverlaps, type DrawnBin } from '@/lib/draw-bin'
 import { addBin } from '@/lib/new-bin'
 import DividerToolLayer from './DividerToolLayer'
+import BaseplateToolLayer from './BaseplateToolLayer'
 import { reachesCanvas } from '@/lib/canvas-keys'
 import { refusesNewPockets } from '@/lib/pattern-edits'
 import { SHAPE_STYLE } from '@/lib/shape-style'
@@ -488,6 +490,7 @@ export default function DrawingToolLayer(): React.JSX.Element | null {
 
   if (!activeTool || activeTool === 'select' || !engine) return null
   if (activeTool === 'divider') return <DividerToolLayer engine={engine} />
+  if (activeTool === 'baseplate') return <BaseplateToolLayer />
 
   return (
     <div

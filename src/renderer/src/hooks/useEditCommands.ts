@@ -34,6 +34,7 @@ import { outermostFinder } from '@/lib/pattern-tree'
 import { overBinLimits } from '../../../shared/bin-limits'
 import { expandPattern, indexPatterns } from '../../../shared/patterns'
 import { useAppMode } from './useAppMode'
+import { clearBaseplateClipboard, useBaseplateCommands } from './useBaseplateCommands'
 import { useProject } from './useProject'
 
 interface ClipboardState {
@@ -145,13 +146,14 @@ function refusesLargeCopies(engine: LayoutEngine, largeBins: readonly string[]):
 }
 
 /**
- * Cut, copy, paste and the other edit commands for bins and shapes. They work in Design
- * only. Use `useEditShortcuts` in the one place that should also listen for the keys.
+ * Cut, copy, paste and the other edit commands for bins and shapes, or for baseplates in
+ * baseplate mode. They work in Design only. Use `useEditShortcuts` in the one place that should also listen for the keys.
  */
 export function useEditCommands(): EditCommands {
   const engine = useLayoutEngine()
   const { selectedIds, tick } = useEngineState()
-  const { mode } = useAppMode()
+  const { mode, activeTool } = useAppMode()
+  const baseplates = useBaseplateCommands()
   const baseUnit = useProject((s) => s.project?.gridfinity.baseUnit ?? 42)
   const hasContent = useClipboard((s) => s.content !== null)
   const designing = mode === 'layout' && engine !== null
@@ -354,6 +356,7 @@ export function useEditCommands(): EditCommands {
   const unlockReason = unlockProblem(designing ? engine.getPatterns() : [], selectedIds)
   const offersUnlock = unlockReason === null || unlockReason === UNLOCK_OUTER_TEXT
 
+  if (activeTool === 'baseplate') return baseplates
   return {
     canCopy,
     canPaste,
@@ -400,7 +403,7 @@ export function useEditShortcuts(): EditCommands {
   const engine = useLayoutEngine()
   const { mode } = useAppMode()
   const designing = mode === 'layout' && engine !== null
-  const { copy, cut, paste, selectAll } = commands
+  const { copy, cut, paste, canPaste, selectAll } = commands
 
   // What was copied belongs to the project it came from. Another project can have a
   // different grid, where a pasted bin would not fit. This lives here, in the one hook that
@@ -411,6 +414,11 @@ export function useEditShortcuts(): EditCommands {
     useClipboard.setState({ content: null, nextOffset: 0, largeBins: [] })
     useRenaming.setState({ id: null })
   }, [projectKey])
+
+  // Cutting the last baseplate lets the base unit change, and one cut before would then be
+  // pasted off the grid.
+  const baseUnit = useProject((s) => s.project?.gridfinity.baseUnit)
+  useEffect(clearBaseplateClipboard, [projectKey, baseUnit])
 
   useEffect(() => {
     if (!designing) return
@@ -427,7 +435,7 @@ export function useEditShortcuts(): EditCommands {
       const commands: Record<EditCommand, [enabled: boolean, run: () => void]> = {
         copy: [engine.getSelectedIds().length > 0, copy],
         cut: [engine.getSelectedIds().length > 0, cut],
-        paste: [useClipboard.getState().content !== null, paste],
+        paste: [canPaste, paste],
         selectAll: [true, selectAll]
       }
       const [enabled, run] = commands[name]
@@ -438,7 +446,7 @@ export function useEditShortcuts(): EditCommands {
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [designing, engine, copy, cut, paste, selectAll])
+  }, [designing, engine, copy, cut, paste, canPaste, selectAll])
 
   return commands
 }

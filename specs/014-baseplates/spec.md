@@ -2,15 +2,14 @@
 
 **Feature Branch**: `014-baseplates` (built in several PRs, see [Delivery](#delivery))
 **Created**: 2026-11-28
-**Status**: Draft, for agreement on #601
+**Status**: Agreed on 2026-12-22. Step 1 of [Delivery](#delivery) is built; the rest is not.
 **Input**: #601 "Generate baseplates", and the direction on it: modular and extensible, magnets
 and screw holes to start; baseplates handled like artboards in Illustrator, in their own mode;
 moving, copying or deleting a baseplate optionally takes its contents, set per project; drawer
 bounds shown in baseplate mode, with alignment of the baseplates inside them; export like bins;
 cut by print bed size.
 
-The decisions still open are listed under [Open questions](#open-questions). Everything else
-is a proposal that holds unless one of them changes it.
+The five questions this spec started with are answered under [Decisions](#decisions).
 
 ## What a baseplate is
 
@@ -36,23 +35,33 @@ centroid rule as pockets in bins (`containment.ts`).
 A Baseplate tool joins the toolbar. Choosing it enters baseplate mode, like the artboard tool:
 
 - Bins and pockets are dimmed and cannot be selected or moved. Baseplates can.
-- Dragging on empty canvas draws a new baseplate, snapped to whole cells.
-- A baseplate can be selected (click, rubber band, shift-click), moved, resized from its
-  handles (whole cells only), copied, pasted and deleted, with the usual shortcuts and menus.
-- The sidebar shows the selected baseplate's name, size in cells, padding and features.
+- Dragging on empty canvas, or over a bin that is on no baseplate, draws a new baseplate,
+  snapped to whole cells. A plain drag can't also be the rubber band, so that is Shift+drag, as
+  it already is over bins.
+- A baseplate can be selected (click, Shift+drag, shift-click), moved by whole cells, resized
+  from its handles (whole cells only), copied, pasted and deleted, with the usual shortcuts and
+  menus. Clicking a bin that is on a baseplate selects the baseplate under it.
+- A copy goes to the right of the baseplates, at least one cell clear of them. **Paste here**
+  is refused where the copy would overlap another baseplate.
+- The left sidebar has a size picker that adds a baseplate, and lists them. The properties show
+  the selected baseplate's name and size in cells, and from the steps that build them its
+  features (step 2) and padding (step 4).
 - Escape or the Select tool leaves baseplate mode.
+- The project's base unit can't be changed while it has baseplates, as with bins.
 
 Outside baseplate mode baseplates are drawn under everything else, outlined with their cell
 grid, and cannot be selected, so they never get in the way of bins.
 
-Every change is one undo step, named in History ("Add baseplate", "Move baseplate and 3 bins").
+Every change is one undo step, named in History ("Add Baseplate 1", "Move Baseplate 1", and from step 3 "Move Baseplate 1
+and 3 bins").
 
 **Acceptance**:
 
 1. **Given** an empty project, **When** the person chooses the Baseplate tool and drags out a
    rectangle 3 × 2 cells, **Then** a 3 × 2 baseplate appears, is listed in the sidebar and is
    selected.
-2. **Given** baseplate mode, **When** the person clicks a bin, **Then** nothing is selected.
+2. **Given** baseplate mode, **When** the person clicks a bin that is on no baseplate,
+   **Then** nothing is selected.
 3. **Given** a baseplate, **When** the person leaves baseplate mode and clicks on it,
    **Then** it is not selected and a bin drawn there lands on top of it.
 
@@ -62,7 +71,7 @@ A checkbox in baseplate mode, "Move contents with baseplate", saved with the pro
 default (Illustrator's "Move/Copy Artwork with Artboard").
 
 - When it is on, moving a baseplate moves the bins on it, with their pockets; copying a
-  baseplate copies them too; deleting a baseplate deletes them too (see question 5).
+  baseplate copies them too. Deleting a baseplate leaves its bins ([decision 5](#decisions)).
 - When it is off, only the baseplate changes.
 - Which bins are "on" it is decided when the gesture starts, so a bin is not picked up or
   dropped halfway through a drag.
@@ -123,13 +132,13 @@ the canvas as bins are (#584), and offers "Split for print bed". Splitting:
 - The app proposes the fewest cuts that fit the bed, spread so the pieces are as even as
   possible. The cuts are drawn on the baseplate and can be dragged to another cell boundary;
   a cut that would make a piece too large for the bed is refused.
-- Adds an interlocking joint at each cut (see question 1).
+- Adds an interlocking joint at each cut: jigsaw tabs in the base ([decision 1](#decisions)).
 - Keeps the baseplate as one item on the canvas; the cuts are a setting of it, saved with the
   project, so the file opens the same on another computer whose bed is different. Changing the
   bed later marks baseplates whose pieces no longer fit.
 - Is one undo step.
 
-The cut logic is shared with splitting bins (#585), as far as their answers allow.
+The cut logic is shared with splitting bins (#585, `lib/split-bin.ts`).
 
 **Acceptance**:
 
@@ -155,8 +164,7 @@ The cut logic is shared with splitting bins (#585), as far as their answers allo
 
 ### Data model
 
-New in the project file (the next schema version, with a migration from the one before that adds
-the empty parts; 0.6.0 is taken by hollow bins):
+New in the project file, as format 0.11.0. The migration from 0.10.0 adds the empty parts:
 
 ```ts
 // layoutSnapshot.baseplates — engine-agnostic, like groups
@@ -182,20 +190,52 @@ interface DrawerData {
   clearance: number
 }
 
+// layoutSnapshot.gridConfig.origin — a corner of the canvas grid (decision 2). In the snapshot
+// for the same reason. 0, 0 until step 4.
+type GridOrigin = { x: number; y: number }
+
 // project.baseplates — project-wide baseplate preferences, not part of undo
 interface BaseplateSettings {
   moveContents: boolean // default true
 }
 ```
 
-If question 2 is answered A, the grid origin goes in `layoutSnapshot.gridConfig` for the same
-reason.
+The features of the first version, each at most once on a baseplate. Lengths are in mm and above 0:
+
+```ts
+type BaseplateFeature =
+  | { type: 'magnetHoles'; diameter: number; depth: number }
+  | {
+      type: 'drawerScrewHoles'
+      diameter: number
+      headDiameter: number
+      cells: 'all' | 'alternate'
+    }
+  | { type: 'binScrewHoles'; diameter: number }
+```
 
 - The validator checks baseplates as it checks groups (unique ids, numbers, known feature
-  types). An unknown feature type makes the file invalid: a new feature module raises the
+  types), and the ids are unique across bins, shapes, patterns and baseplates. An unknown feature type makes the file invalid: a new feature module raises the
   schema version (with a migration that has nothing to convert), because an older app that
   ignored the feature would export a different plate. An older app then refuses the file as
   `too-new`, which is what the format already does.
+- A baseplate has limits, well past what anyone could build. A file past one is refused with the
+  field named, and nothing in the app makes a baseplate past one: typing, drawing, resizing and
+  moving stop at them, and a new or pasted baseplate goes as near as they allow, even onto
+  another. They are `BASEPLATE_LIMITS` in `src/shared/baseplates.ts`. Raising one needs a new
+  format version, and lowering one would refuse files people have saved.
+
+  | Limit           | Value                 | Why                                                         |
+  | --------------- | --------------------- | ----------------------------------------------------------- |
+  | Cells on a side | 100                   | 4.2 m at 42 mm: longer than a workbench, in one baseplate   |
+  | `x` and `y`     | 100,000 mm either way | 100 m: more than 20 of the largest baseplates in a row      |
+  | Padding a side  | 1,000 mm              | Padding fills what is left of a drawer, mostly under a cell |
+
+- **Steps 4 and 5 raise the format version**, each with a migration that has nothing to convert:
+  step 4 for the grid's origin and the drawer, step 5 for cuts. The app before step 4 draws the
+  grid from 0, 0 whatever the origin is, and the app before step 5 would export a split baseplate
+  whole. With the version raised, those apps refuse the file and say to update. Until then the app
+  writes no origin but 0, 0, no drawer and no cuts, so only a file changed by hand has them.
 - The whole new format (baseplates with padding, features and cuts, the drawer and the
   preference) is defined, validated and saved from the first PR, even before the controls that
   set each part exist, so no release in between drops a part it does not know yet.
@@ -243,13 +283,17 @@ interface BaseplateFeatureModule<Settings> {
 }
 ```
 
-Magnet holes and screw holes are the first two modules. A weighted base, a lightweight plate,
+Magnet holes and the two kinds of screw holes are the first modules. Until step 2 adds the
+modules, their stored fields are checked by the `FEATURE_FIELDS` list in
+`src/shared/baseplates.ts`, which the modules' `validate` then replaces. A weighted base, a lightweight plate,
 a different joint or a label tab are later modules, each added as one module. Joints follow the
 same pattern (`BaseplateJointModule`), so a second kind of joint can be added later.
 
 - **Magnet holes**: at the four corners of each cell, 8 mm in from its edges (as on bins);
   diameter and depth default to the project's magnet settings (6.5 × 2.4 mm).
-- **Screw holes**: see question 4 for which kind.
+- **Drawer screw holes**: a countersunk hole in the middle of each cell, or of every other one,
+  to screw the plate to the drawer.
+- **Bin screw holes**: M3 holes under each bin's screw positions, so bins can be screwed down.
 
 Features that share a place need no rule between them: the builder joins the plate and every
 module's `add`, then subtracts every module's `cut`, so a cut always wins over an addition. Bin screw holes sit at the
@@ -283,44 +327,31 @@ refuses every file a newer one saves, even one that does not use the new feature
 
 One PR per step, each usable on its own and passing `pnpm verify`:
 
-1. The schema version and migration (the whole format, see Data model), baseplates in the engine and
-   snapshot, baseplate mode: draw, select, move, resize, copy, delete, sidebar. No 3D yet.
+1. **Built.** The schema version and migration (the whole format, see Data model), baseplates in
+   the engine and snapshot, baseplate mode: draw, select, move, resize, copy, delete, sidebar. No
+   3D yet, so the sidebar says that baseplates can't be previewed or exported, in baseplate mode
+   and in Preview. Step 2 removes that notice.
 2. Geometry: plain plate, magnet holes, screw holes; preview and export.
 3. "Move contents with baseplate".
-4. Drawer bounds, alignment, Fill drawer, Pad to drawer.
-5. Split for print bed and the joint (with #585's cut logic).
+4. Drawer bounds, alignment, Fill drawer, Pad to drawer. Raises the format version (see Data model).
+5. Split for print bed and the joint (with #585's cut logic). Raises the format version.
 6. Move the builder to replicad when #224 lands.
 
-## Open questions
+## Decisions
 
-1. **Joint between split pieces.** The plate is thin (4.65 mm, and the cell walls come to a
-   point at the top), so where the joint goes matters.
-   - **A. Jigsaw tabs in the base** (recommended): tabs and sockets cut through the solid
-     layer under the profile along each cut. Prints in place, no extra parts. Needs a base
-     layer, so a split plate gets one (about 2.5 mm) even without magnets.
-   - **B. Separate clips**: dovetail or butterfly slots in the underside of both pieces, and
-     small keys exported alongside. Works on thinner plates; more parts to print and fit.
-   - **C. Both**, chosen per baseplate (the joint is a module either way; this decides what is
-     built first).
-2. **The grid when a baseplate is aligned off the grid.** Centering in a drawer usually puts the
-   plate a fraction of a cell off the canvas grid, and bins must snap to the plate's cells.
-   - **A. The canvas grid follows** (recommended): the canvas grid gets an origin, and aligning
-     moves it with the baseplates, so bins keep snapping to one grid that matches the plates.
-     All baseplates in the project share it, which suits one drawer.
-   - **B. Each baseplate has its own grid**: bins snap to the cells of the baseplate under them.
-     Supports plates with different offsets in one project; snapping gets harder to predict.
-   - **C. Baseplates stay on the canvas grid**, and aligning moves the drawer outline instead.
-     Simplest, but the drawer is no longer where it was drawn.
-3. **How many drawers per project.**
-   - **A. One** (recommended for now): one outline, set in baseplate mode.
-   - **B. Several**, each a named outline that can be drawn, with baseplates aligned inside
-     the one they are in. Fits a project per cabinet; more to build.
-4. **What "screw holes" means on a baseplate.**
-   - **A. Holes to screw the plate to the drawer**: a countersunk hole in the middle of each
-     cell (or every other cell).
-   - **B. Holes for bins' screws**: M3 holes under each bin's screw positions, so bins can be
-     screwed down.
-   - **C. Both**, as two features (recommended, since each is small once the module exists).
-5. **Deleting a baseplate with "Move contents" on**: delete its bins too (as the checkbox reads
-   for move and copy, and undoable), or leave the bins and only take them along for move and
-   copy (as Illustrator does when deleting an artboard)?
+Answered on #601 on 2026-12-22. The options not taken are kept short, for the reasons.
+
+1. **Joint between split pieces: jigsaw tabs in the base.** Tabs and sockets cut through the
+   solid layer under the profile along each cut. They print in place with no extra parts. The
+   plate is thin (4.65 mm, and the cell walls come to a point at the top), so a split plate gets
+   a base layer of about 2.5 mm even without magnets. Not taken: separate dovetail or butterfly
+   clips, which are more parts to print and fit. The joint is a module, so they can come later.
+2. **A baseplate aligned off the grid: the canvas grid follows.** Centering in a drawer usually
+   puts the plate a fraction of a cell off the grid. The grid gets an origin, and aligning moves
+   it with the baseplates, so bins keep snapping to one grid that matches the plates. All
+   baseplates in a project share it. Not taken: a grid for each baseplate, whose snapping is
+   harder to predict.
+3. **Drawers per project: one for now**, set in baseplate mode.
+4. **Screw holes: both kinds, as two features**, `drawerScrewHoles` and `binScrewHoles`.
+5. **Deleting a baseplate leaves its bins**, also with "Move contents with baseplate" on, as
+   Illustrator does when an artboard is deleted. The checkbox covers move and copy.

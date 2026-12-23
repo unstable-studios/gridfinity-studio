@@ -9,9 +9,9 @@
 // ─── Hit-Test Results ────────────────────────────────────────────────────────
 
 export interface HitResult {
-  /** Whether this is a standalone shape, a bin group or a pattern */
-  type: 'shape' | 'group' | 'pattern'
-  /** The shape, group or pattern ID */
+  /** Whether this is a standalone shape, a bin group, a pattern or a baseplate */
+  type: 'shape' | 'group' | 'pattern' | 'baseplate'
+  /** The shape, group, pattern or baseplate ID */
   id: string
 }
 

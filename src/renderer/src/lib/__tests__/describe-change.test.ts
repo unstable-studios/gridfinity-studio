@@ -1,7 +1,13 @@
 import { describe, it, expect } from 'vitest'
 import { describeChange } from '../describe-change'
 import { withPocketEdge } from '../pocket-edge'
-import type { LayoutGroup, LayoutPattern, LayoutShape, LayoutSnapshot } from '@/layout-engine/types'
+import type {
+  LayoutBaseplate,
+  LayoutGroup,
+  LayoutPattern,
+  LayoutShape,
+  LayoutSnapshot
+} from '@/layout-engine/types'
 
 const style = { fill: '', stroke: '', strokeWidth: 1 }
 
@@ -44,7 +50,8 @@ function layout(groups: LayoutGroup[] = [], shapes: LayoutShape[] = []): LayoutS
     groups,
     shapes,
     patterns: [],
-    gridConfig: { size: 42, enabled: true, visible: true }
+    baseplates: [],
+    gridConfig: { size: 42, enabled: true, visible: true, origin: { x: 0, y: 0 } }
   }
 }
 
@@ -298,5 +305,44 @@ describe('describeChange', () => {
       const after = withPatterns([rect('s', { x: 40 })], [row('p', 's')])
       expect(describeChange(before, after)).toBe('Move rectangle')
     })
+  })
+})
+
+describe('describeChange for baseplates', () => {
+  const plate = (id: string, patch: Partial<LayoutBaseplate> = {}): LayoutBaseplate => ({
+    id,
+    name: `Baseplate ${id}`,
+    x: 0,
+    y: 0,
+    widthUnits: 3,
+    depthUnits: 2,
+    padding: { left: 0, right: 0, front: 0, back: 0 },
+    features: [],
+    ...patch
+  })
+  const on = (...baseplates: LayoutBaseplate[]): LayoutSnapshot => ({ ...layout(), baseplates })
+
+  it('names what was done to one', () => {
+    const before = on(plate('1'))
+    expect(describeChange(on(), before)).toBe('Add Baseplate 1')
+    expect(describeChange(before, on())).toBe('Delete Baseplate 1')
+    expect(describeChange(before, on(plate('1', { x: 42 })))).toBe('Move Baseplate 1')
+    expect(describeChange(before, on(plate('1', { x: 42, widthUnits: 2 })))).toBe(
+      'Resize Baseplate 1'
+    )
+    expect(describeChange(before, on(plate('1', { name: 'Drawer' })))).toBe('Rename Drawer')
+    expect(
+      describeChange(before, on(plate('1', { features: [{ type: 'binScrewHoles', diameter: 3 }] })))
+    ).toBe('Change Baseplate 1')
+    expect(describeChange(on(), on(plate('1', { name: undefined })))).toBe('Add baseplate')
+  })
+
+  it('counts several', () => {
+    const before = on(plate('1'), plate('2'), plate('3'))
+    expect(describeChange(on(), before)).toBe('Add 3 baseplates')
+    expect(describeChange(before, on(plate('3')))).toBe('Delete 2 baseplates')
+    expect(
+      describeChange(before, on(plate('1', { y: 42 }), plate('2', { y: 42 }), plate('3')))
+    ).toBe('Move 2 baseplates')
   })
 })

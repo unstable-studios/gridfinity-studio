@@ -6,6 +6,7 @@ import type {
   LayoutGroup,
   LayoutSnapshot,
   LayoutPattern,
+  LayoutBaseplate,
   GridConfig,
   ViewportState,
   ViewportInsets,
@@ -46,6 +47,8 @@ import {
 import type { Inside, SnapTargets } from '../../../shared/dividers'
 import { polygonBboxCenter } from './polygon-center'
 import { konvaShapeBounds } from './konva-shape-bounds'
+import { KonvaBaseplates } from './konva-baseplates'
+import type { DrawerData } from '../../../shared/baseplates'
 import { KonvaPatternRenderer, PATTERN_COPY, PATTERN_NODE } from './konva-pattern-renderer'
 import {
   PATTERN_LIMITS,
@@ -91,6 +94,9 @@ const ONE_SHAPE_EVENTS = new Set<keyof EngineEventMap>([
   'shapeUpdated',
   'shapeAdjusting'
 ])
+
+/** How faint bins and shapes are while baseplates are worked on. */
+const DIMMED_OPACITY = 0.35
 
 const ZERO_EXTENT = { width: 0, height: 0 }
 
@@ -222,7 +228,21 @@ export class KonvaEngine implements LayoutEngine {
   private konvaMap = new Map<string, Konva.Shape>()
   private groupMap = new Map<string, LayoutGroup>()
   private rendererMap = new Map<string, KonvaGroupRenderer>()
-  private gridConfig: GridConfig = { size: 42, enabled: true, visible: true }
+  private gridConfig: GridConfig = {
+    size: 42,
+    enabled: true,
+    visible: true,
+    origin: { x: 0, y: 0 }
+  }
+  private baseplates = new KonvaBaseplates({
+    getGridConfig: () => this.gridConfig,
+    onChanged: (ids) => this.emit('baseplatesChanged', { ids }),
+    onSelected: (ids) => this.emit('selectionChanged', { ids })
+  })
+  /** Whether baseplates are worked on instead of bins and shapes: see `setBaseplateMode`. */
+  private baseplateMode = false
+  /** Held for the snapshot: nothing sets or draws it yet (spec 014, step 4). */
+  private drawer: DrawerData | undefined
   private patterns: LayoutPattern[] = []
   private patternRenderer = new KonvaPatternRenderer({
     layout: () => this.patternLayout(),
@@ -281,6 +301,7 @@ export class KonvaEngine implements LayoutEngine {
     this.mainLayer = new Konva.Layer()
 
     this.stage.add(this.gridLayer)
+    this.stage.add(this.baseplates.layer)
     this.stage.add(this.mainLayer)
 
     // Create transformer
@@ -353,6 +374,7 @@ export class KonvaEngine implements LayoutEngine {
     if (this.disposed) return
     this.disposed = true
     this.emitter.all.clear()
+    window.removeEventListener('mouseup', this.endInteraction, true)
     this.resizeObserver?.disconnect()
     this.resizeObserver = null
 
@@ -1395,6 +1417,44 @@ export class KonvaEngine implements LayoutEngine {
     return group.id
   }
 
+  // ─── Baseplates ─────────────────────────────────────────────────────────────
+
+  addBaseplate(plate: LayoutBaseplate): void {
+    if (this.disposed) return
+    this.baseplates.add(plate)
+    this.emit('baseplatesChanged', { ids: [plate.id] })
+  }
+
+  updateBaseplate(id: string, patch: Partial<Omit<LayoutBaseplate, 'id'>>): void {
+    if (this.disposed) return
+    if (this.baseplates.update(id, patch)) this.emit('baseplatesChanged', { ids: [id] })
+  }
+
+  removeBaseplate(id: string): void {
+    if (this.disposed) return
+    if (this.baseplates.remove(id)) this.emit('baseplatesChanged', { ids: [id] })
+  }
+
+  getBaseplate(id: string): LayoutBaseplate | undefined {
+    return this.baseplates.get(id)
+  }
+
+  getAllBaseplates(): LayoutBaseplate[] {
+    return this.baseplates.getAll()
+  }
+
+  setBaseplateMode(on: boolean): void {
+    if (this.disposed || !this.mainLayer || on === this.baseplateMode) return
+    this.clearSelection()
+    this.baseplateMode = on
+    this.baseplates.setActive(on)
+    // Bins and shapes take no pointer events then, so a press goes through to a plate.
+    this.mainLayer.listening(!on)
+    this.mainLayer.opacity(on ? DIMMED_OPACITY : 1)
+    if (!on) this.mainLayer.moveToTop()
+    this.stage?.batchDraw()
+  }
+
   setGroupDecorations(groupId: string, decorations: GroupDecoration[]): void {
     if (this.disposed) return
     const renderer = this.rendererMap.get(groupId)
@@ -2229,6 +2289,11 @@ export class KonvaEngine implements LayoutEngine {
 
   select(ids: string[]): void {
     if (this.disposed || !this.transformer) return
+    if (this.baseplateMode) {
+      this.baseplates.select(ids)
+      this.emit('selectionChanged', { ids: this.baseplates.selectedIds() })
+      return
+    }
 
     const nodes = this.nodesFor(ids)
 
@@ -2315,15 +2380,14 @@ export class KonvaEngine implements LayoutEngine {
 
   addToSelection(ids: string[]): void {
     if (this.disposed || !this.transformer) return
-    const currentNodes = this.transformer.nodes()
-    const currentIds = currentNodes.map((n) => n.id())
+    const currentIds = this.getSelectedIds()
     const merged = [...new Set([...currentIds, ...ids])]
     this.select(merged)
   }
 
   removeFromSelection(ids: string[]): void {
     if (this.disposed || !this.transformer) return
-    const currentIds = this.transformer.nodes().map((n) => n.id())
+    const currentIds = this.getSelectedIds()
     const remaining = currentIds.filter((id) => !ids.includes(id))
     this.select(remaining)
   }
@@ -2332,12 +2396,14 @@ export class KonvaEngine implements LayoutEngine {
     if (this.disposed || !this.transformer) return
     this.patternRenderer.showSources([])
     this.transformer.nodes([])
+    this.baseplates.select([])
     this.mainLayer?.batchDraw()
     this.emit('selectionChanged', { ids: [] })
   }
 
   getSelectedIds(): string[] {
     if (!this.transformer) return []
+    if (this.baseplateMode) return this.baseplates.selectedIds()
     return this.transformer.nodes().map((n) => n.id())
   }
 
@@ -2410,12 +2476,13 @@ export class KonvaEngine implements LayoutEngine {
   // ─── Grid ───────────────────────────────────────────────────────────────────
 
   setGridConfig(config: Partial<GridConfig>): void {
-    Object.assign(this.gridConfig, config)
+    Object.assign(this.gridConfig, structuredClone(config))
     this.redrawGrid()
+    this.baseplates.redraw()
   }
 
   getGridConfig(): GridConfig {
-    return { ...this.gridConfig }
+    return structuredClone(this.gridConfig)
   }
 
   setWallInset(mm: number): void {
@@ -2651,6 +2718,8 @@ export class KonvaEngine implements LayoutEngine {
       groups: this.getAllGroups(),
       // A preview is drawn, never saved or recorded.
       patterns: structuredClone(this.patterns.filter((p) => !this.previewPatternIds.has(p.id))),
+      baseplates: this.baseplates.getAll(),
+      ...(this.drawer && { drawer: structuredClone(this.drawer) }),
       gridConfig: this.getGridConfig()
     }
   }
@@ -2686,6 +2755,12 @@ export class KonvaEngine implements LayoutEngine {
     }
 
     this.setGridConfig(snapshot.gridConfig)
+    const plates = [...this.baseplates.getAll(), ...snapshot.baseplates]
+    this.baseplates.setAll(snapshot.baseplates)
+    this.drawer = structuredClone(snapshot.drawer)
+    if (plates.length > 0) {
+      this.emit('baseplatesChanged', { ids: [...new Set(plates.map((plate) => plate.id))] })
+    }
     this.patterns = structuredClone(snapshot.patterns)
     this.previewPatternIds.clear()
 
@@ -2721,6 +2796,7 @@ export class KonvaEngine implements LayoutEngine {
       'meshImport',
       'divider',
       'group',
+      'baseplate',
       'selection'
     ])
   }
@@ -2762,6 +2838,7 @@ export class KonvaEngine implements LayoutEngine {
       renderer.konvaGroup.draggable(enabled)
     }
     this.patternRenderer.setDraggable(enabled)
+    this.baseplates.setDragEnabled(enabled)
   }
 
   objectAt(worldX: number, worldY: number): HitResult | null {
@@ -2773,6 +2850,10 @@ export class KonvaEngine implements LayoutEngine {
 
     const node = this.stage.getIntersection({ x: screenX, y: screenY })
     if (!node) return null
+    if (this.baseplateMode) {
+      const id = this.baseplates.idOf(node)
+      return id === null ? null : { type: 'baseplate', id }
+    }
 
     // Walk up to find a tagged node or Transformer
     let current: Konva.Node | null = node
@@ -2822,6 +2903,9 @@ export class KonvaEngine implements LayoutEngine {
 
   objectsInRect(rect: { x: number; y: number; width: number; height: number }): HitResult[] {
     if (!this.stage) return []
+    if (this.baseplateMode) {
+      return this.baseplates.inRect(rect).map((id) => ({ type: 'baseplate', id }))
+    }
     const scale = this.stage.scaleX()
     const pos = this.stage.position()
 
@@ -2899,7 +2983,9 @@ export class KonvaEngine implements LayoutEngine {
   private rubberBandRect: Konva.Rect | null = null
 
   showRubberBand(rect: { x: number; y: number; width: number; height: number }): void {
-    if (!this.mainLayer) return
+    // In the layer worked on: the other one is dimmed.
+    const layer = this.baseplateMode ? this.baseplates.layer : this.mainLayer
+    if (!layer) return
     if (!this.rubberBandRect) {
       this.rubberBandRect = new Konva.Rect({
         fill: 'rgba(100, 150, 255, 0.1)',
@@ -2908,7 +2994,7 @@ export class KonvaEngine implements LayoutEngine {
         dash: [4, 4],
         listening: false
       })
-      this.mainLayer.add(this.rubberBandRect)
+      layer.add(this.rubberBandRect)
     }
     this.rubberBandRect.setAttrs({
       x: rect.x,
@@ -2917,14 +3003,15 @@ export class KonvaEngine implements LayoutEngine {
       height: rect.height,
       visible: true
     })
-    this.mainLayer.batchDraw()
+    layer.batchDraw()
   }
 
   hideRubberBand(): void {
     if (!this.rubberBandRect) return
+    const layer = this.rubberBandRect.getLayer()
     this.rubberBandRect.destroy()
     this.rubberBandRect = null
-    this.mainLayer?.batchDraw()
+    layer?.batchDraw()
   }
 
   // ─── Private: Viewport centering ────────────────────────────────────────────
@@ -3030,9 +3117,12 @@ export class KonvaEngine implements LayoutEngine {
     this.stage.on('contextmenu', () => {
       this.interacting = false
     })
-    this.stage.on('mouseup', () => {
-      this.interacting = false
-    })
+    // On the window: a drag can be let go of over a panel or outside the window.
+    window.addEventListener('mouseup', this.endInteraction, true)
+  }
+
+  private readonly endInteraction = (): void => {
+    this.interacting = false
   }
 
   // ─── Private: Pan & Zoom ────────────────────────────────────────────────────

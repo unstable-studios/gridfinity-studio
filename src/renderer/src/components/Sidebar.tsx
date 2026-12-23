@@ -5,8 +5,12 @@ import { allCheckedState } from '@/lib/export-plan'
 import { GridPicker } from '@/components/ui/grid-picker'
 import { shapeTypeLabel } from '@/lib/shape-labels'
 import { selectionAfterClick } from '@/lib/list-selection'
+import { RENAME_ROW_CLASS, listRowClass } from '@/lib/list-row'
+import { BASEPLATES_NOT_EXPORTED } from '@/lib/baseplates'
 import NameField from './NameField'
 import EditContextMenu from './EditContextMenu'
+import BaseplateSidebar from './BaseplateSidebar'
+import { FieldNote } from './FieldNote'
 import PlatesPanel from './PlatesPanel'
 import PocketLibraryFields from './PocketLibraryFields'
 import { useRenaming } from '@/hooks/useEditCommands'
@@ -41,7 +45,7 @@ import { DEFAULT_GRIDFINITY_CONFIG, newBinDefaults } from '../../../shared/types
 import { tooLargeToBuild } from '../../../shared/bin-limits'
 
 export default function Sidebar(): React.JSX.Element {
-  const { mode } = useAppMode()
+  const { mode, activeTool } = useAppMode()
   const { sidebarRef } = useLayoutEngineContext()
 
   return (
@@ -50,15 +54,19 @@ export default function Sidebar(): React.JSX.Element {
       // The right padding is 8px less than the left: `panel-scroll` keeps 8px for the scrollbar.
       className="absolute top-3 left-3 bottom-3 z-30 w-64 rounded-xl border border-zinc-300/60 bg-white/90 py-4 pl-4 pr-2 shadow-lg backdrop-blur-xl dark:border-zinc-700/60 dark:bg-zinc-900/90 panel-scroll"
     >
-      {mode === 'layout' ? <LayoutSidebar /> : <PreviewSidebar />}
+      <ProjectNameHeader />
+      {mode === 'review' ? (
+        <PreviewSidebar />
+      ) : activeTool === 'baseplate' ? (
+        <BaseplateSidebar />
+      ) : (
+        <LayoutSidebar />
+      )}
     </aside>
   )
 }
 
 // ─── Layout Sidebar ─────────────────────────────────────────
-
-/** A row while its name is being typed: the same size as the row it replaces. */
-const RENAME_ROW_CLASS = 'px-2 py-1 text-xs'
 
 /** "leaves a thin wall" -> "Leaves a thin wall." */
 function sentence(text: string): string {
@@ -68,15 +76,6 @@ function sentence(text: string): string {
 /** A row's indent for its depth in the tree. */
 function treeIndent(depth: number): React.CSSProperties | undefined {
   return depth === 0 ? undefined : { paddingLeft: `${0.5 + depth * 0.75}rem` }
-}
-
-/** A row in the bin or shape list. `select-none` keeps a Shift-click from selecting text. */
-function listRowClass(isSelected: boolean): string {
-  return `w-full select-none rounded px-2 py-1 text-left text-xs transition-colors ${
-    isSelected
-      ? 'bg-blue-600 text-white'
-      : 'text-zinc-600 hover:bg-zinc-200 hover:text-zinc-900 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-zinc-200'
-  }`
 }
 
 function LayoutSidebar(): React.JSX.Element {
@@ -182,8 +181,6 @@ function LayoutSidebar(): React.JSX.Element {
 
   return (
     <div className="space-y-4">
-      <ProjectNameHeader />
-
       {/* Bin creation */}
       <SidebarSection
         title="Add bin"
@@ -242,8 +239,8 @@ function LayoutSidebar(): React.JSX.Element {
                         <span aria-hidden="true">⚠</span>
                         <span className="sr-only">, {sentence(TOO_BIG_TEXT)}</span>
                       </span>
-                    )}
-                    <span className="ml-2 opacity-60">
+                    )}{' '}
+                    <span className="ml-1 opacity-60">
                       {meta.widthUnits}×{meta.depthUnits} ({meta.heightUnits}u
                       {meta.hollow === true && ', hollow'})
                     </span>
@@ -289,8 +286,8 @@ function LayoutSidebar(): React.JSX.Element {
                   >
                     <span className="font-medium">
                       {storedName(shape.metadata) ?? shapeTypeLabel(shape.type)}
-                    </span>
-                    <span className="ml-2 opacity-60">{shapeTypeLabel(shape.type)}</span>
+                    </span>{' '}
+                    <span className="ml-1 opacity-60">{shapeTypeLabel(shape.type)}</span>
                     {wallIssues.has(shape.id) && (
                       <span
                         className={`float-right pl-2 ${isSelected ? 'text-white' : 'text-amber-700 dark:text-amber-400'}`}
@@ -322,8 +319,8 @@ function LayoutSidebar(): React.JSX.Element {
                           onClick={(e) => handleRowClick(pattern.id, e)}
                           onContextMenu={() => selectForMenu(pattern.id)}
                         >
-                          <span className="font-medium">{patternLabel(pattern)}</span>
-                          <span className="ml-2 opacity-60">{patternCounts(pattern)}</span>
+                          <span className="font-medium">{patternLabel(pattern)}</span>{' '}
+                          <span className="ml-1 opacity-60">{patternCounts(pattern)}</span>
                           {issueText && (
                             <span
                               className={`float-right pl-2 ${patternSelected ? 'text-white' : 'text-amber-700 dark:text-amber-400'}`}
@@ -355,6 +352,9 @@ function PreviewSidebar(): React.JSX.Element {
   const bakeStatus = useProject((s) => s.bakeStatus)
   const { bins, chosen, setChecked, setAllChecked, view, plates } = useExport()
   const checkedIds = new Set(chosen.map((bin) => bin.id))
+  const engine = useLayoutEngine()
+  useEngineState()
+  const baseplateCount = engine?.getAllBaseplates().length ?? 0
 
   const totalBins = bins.length
   const tooLarge = tooLargeText(chosen)
@@ -378,8 +378,6 @@ function PreviewSidebar(): React.JSX.Element {
 
   return (
     <div className="space-y-4">
-      <ProjectNameHeader />
-
       {totalBins > 0 && <PlatesPanel />}
 
       <SidebarSection title={`Bins (${totalBins})`}>
@@ -437,6 +435,12 @@ function PreviewSidebar(): React.JSX.Element {
           </div>
         )}
       </SidebarSection>
+
+      {baseplateCount > 0 && (
+        <SidebarSection title={`Baseplates (${baseplateCount})`}>
+          <FieldNote>{BASEPLATES_NOT_EXPORTED}</FieldNote>
+        </SidebarSection>
+      )}
 
       {tooLarge && <p className="text-[10px] text-red-700 dark:text-red-400">{tooLarge}</p>}
 

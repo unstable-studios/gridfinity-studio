@@ -149,7 +149,8 @@ export function LayoutEngineProvider({
       value={{
         engine,
         containerRef,
-        sidebarRef
+        sidebarRef,
+        gestureRef
       }}
     >
       {children}

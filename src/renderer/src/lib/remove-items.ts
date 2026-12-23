@@ -4,7 +4,8 @@ import { patternRoot } from '../../../shared/patterns'
 /**
  * Remove bins, shapes and patterns as one undo step. A bin goes with everything in it:
  * removing only the bin would leave its shapes lying on the canvas. A pattern, at any level,
- * goes with its root source and so with every pattern around it (spec 015).
+ * goes with its root source and so with every pattern around it (spec 015). What stands on a
+ * baseplate stays when it goes (spec 014).
  */
 export function removeItems(engine: LayoutEngine, ids: string[]): void {
   const doomed = new Set(ids)
@@ -24,6 +25,7 @@ export function removeItems(engine: LayoutEngine, ids: string[]): void {
     }
     for (const id of doomed) {
       if (engine.getGroup(id)) engine.removeGroup(id)
+      else engine.removeBaseplate(id)
     }
   })
 }

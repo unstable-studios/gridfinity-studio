@@ -62,7 +62,8 @@ describe('Layout snapshot persistence', () => {
           ]
         }
       ],
-      gridConfig: { size: 42, enabled: true, visible: true }
+      baseplates: [],
+      gridConfig: { size: 42, enabled: true, visible: true, origin: { x: 0, y: 0 } }
     }
 
     project.layoutSnapshot = snapshot
@@ -84,7 +85,8 @@ describe('Layout snapshot persistence', () => {
     expect(loaded.layoutSnapshot!.gridConfig).toEqual({
       size: 42,
       enabled: true,
-      visible: true
+      visible: true,
+      origin: { x: 0, y: 0 }
     })
   })
 })

@@ -94,6 +94,16 @@ describe('importSvg', () => {
     )
   })
 
+  it('leaves baseplate mode to select the outlines, but only once there are some', async () => {
+    engine.setBaseplateMode(true)
+    const leaves = vi.spyOn(engine, 'setBaseplateMode')
+    expect(await importFile(file('<text>M20</text>'))).toBe(false)
+    expect(leaves).not.toHaveBeenCalled()
+    expect(await importFile(file(PAIR))).toBe(true)
+    expect(leaves).toHaveBeenCalledWith(false)
+    expect(engine.getSelectedIds()).toEqual(engine.getAllShapes().map((shape) => shape.id))
+  })
+
   it('puts them in the middle of the bin selected, as pockets', async () => {
     const binId = addBin(engine, { x: 0, y: 0, widthUnits: 2, depthUnits: 1 }, U, DEFAULT_NEW_BIN)
     engine.select([binId])

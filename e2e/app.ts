@@ -43,9 +43,18 @@ export interface SavedGroup {
   }
 }
 
+export interface SavedBaseplate {
+  id: string
+  name?: string
+  x: number
+  y: number
+  widthUnits: number
+  depthUnits: number
+}
+
 export interface SavedProject {
   schemaVersion?: string
-  layoutSnapshot: { shapes: SavedShape[]; groups: SavedGroup[] }
+  layoutSnapshot: { shapes: SavedShape[]; groups: SavedGroup[]; baseplates: SavedBaseplate[] }
   gridfinity?: { tolerance: number }
 }
 
@@ -238,14 +247,16 @@ export class StudioApp {
   }
 
   /** A tool in the toolbar. "Bin" is also an option elsewhere, so the toolbar is named. */
-  tool(name: 'Select' | 'Bin' | 'Rectangle' | 'Ellipse' | 'Polygon' | 'Divider'): Locator {
+  tool(
+    name: 'Select' | 'Bin' | 'Rectangle' | 'Ellipse' | 'Polygon' | 'Divider' | 'Baseplate'
+  ): Locator {
     return this.page
       .getByRole('radiogroup', { name: 'Tools' })
       .getByRole('radio', { name, exact: true })
   }
 
   async selectTool(
-    name: 'Select' | 'Bin' | 'Rectangle' | 'Ellipse' | 'Polygon' | 'Divider'
+    name: 'Select' | 'Bin' | 'Rectangle' | 'Ellipse' | 'Polygon' | 'Divider' | 'Baseplate'
   ): Promise<void> {
     await this.tool(name).click()
   }

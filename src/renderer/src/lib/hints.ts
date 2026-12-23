@@ -53,6 +53,13 @@ const DESIGN_HINTS: Record<NonNullable<ActiveTool>, HintEntry> = {
       SNAP_SHORTCUT,
       { keys: 'Esc', does: 'cancel' }
     ]
+  },
+  baseplate: {
+    text: 'Drag to draw a baseplate. Drag a baseplate to move it.',
+    shortcuts: [
+      { keys: 'Shift+drag', does: 'select' },
+      { keys: 'Esc', does: 'back to bins' }
+    ]
   }
 }
 

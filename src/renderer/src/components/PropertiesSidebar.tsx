@@ -7,6 +7,7 @@ import type { NumericChange } from '@/components/ui/numeric-input'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import ArrangeControls from './ArrangeControls'
 import NameField from './NameField'
+import BaseplateProperties from './BaseplateProperties'
 import { FieldNote } from './FieldNote'
 import { SidebarSection } from './Sidebar'
 import { SplitControls } from './SplitControls'
@@ -52,7 +53,7 @@ import {
 } from '@/layout-engine'
 import type { BinMetadata, LayoutEngine, LayoutGroup, LayoutShape } from '@/layout-engine'
 import { isDivider } from '@/layout-engine/types'
-import type { LayoutPattern } from '@/layout-engine/types'
+import type { LayoutBaseplate, LayoutPattern } from '@/layout-engine/types'
 import { computeDefaultPocketDepth, DEFAULT_GRIDFINITY_CONFIG } from '../../../shared/types/project'
 import {
   BIN_AREA_LIMIT_TEXT,
@@ -137,16 +138,20 @@ export default function PropertiesSidebar(): React.JSX.Element | null {
   const { sidebarRef } = useLayoutEngineContext()
   const { selectedIds, tick } = useEngineState()
 
-  const { bins, shapes } = useMemo(() => {
+  const { bins, shapes, baseplates } = useMemo(() => {
     const picked = {
       bins: [] as Bin[],
-      shapes: [] as LayoutShape[]
+      shapes: [] as LayoutShape[],
+      // Selected only in baseplate mode, where nothing else can be.
+      baseplates: [] as LayoutBaseplate[]
     }
     for (const id of selectedIds) {
       const group = engine?.getGroup(id)
       if (group && isBinGroup(group)) picked.bins.push(group)
       const shape = engine?.getShape(id)
       if (shape) picked.shapes.push(shape)
+      const plate = engine?.getBaseplate(id)
+      if (plate) picked.baseplates.push(plate)
     }
     return picked
     // Re-read the items on any change to them (tick).
@@ -155,7 +160,9 @@ export default function PropertiesSidebar(): React.JSX.Element | null {
   // A selected pattern is the selection's only item: it can't be selected with others.
   const pattern = selectedIds.length === 1 ? engine?.getPattern(selectedIds[0]) : undefined
   const open =
-    mode === 'layout' && engine !== null && (bins.length + shapes.length > 0 || !!pattern)
+    mode === 'layout' &&
+    engine !== null &&
+    (bins.length + shapes.length + baseplates.length > 0 || !!pattern)
 
   const panelRef = useRef<HTMLElement>(null)
   const focusRef = useRef<{ inside: boolean; index: number; before: HTMLElement | null }>({
@@ -249,6 +256,8 @@ export default function PropertiesSidebar(): React.JSX.Element | null {
     >
       {pattern ? (
         <PatternPanel key={pattern.id} engine={engine} pattern={pattern} />
+      ) : baseplates.length > 0 ? (
+        <BaseplateProperties key={selectedIds.join(' ')} engine={engine} baseplates={baseplates} />
       ) : (
         <Properties
           // Fields keep what is being typed for the items it was typed for, never others.

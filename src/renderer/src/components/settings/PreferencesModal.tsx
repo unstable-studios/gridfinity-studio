@@ -251,7 +251,8 @@ function GridfinityTab(): React.JSX.Element {
   const engine = useLayoutEngine()
   // Re-read the engine whenever it changes so the lock follows the canvas.
   useEngineState()
-  const hasBins = (engine?.getAllGroups() ?? []).some(isBinGroup)
+  const baseUnitLocked =
+    (engine?.getAllGroups() ?? []).some(isBinGroup) || (engine?.getAllBaseplates() ?? []).length > 0
 
   if (!project) {
     return (
@@ -267,7 +268,11 @@ function GridfinityTab(): React.JSX.Element {
 
   return (
     <div className="space-y-4">
-      <GridfinitySettings config={project.gridfinity} onChange={handleChange} hasBins={hasBins} />
+      <GridfinitySettings
+        config={project.gridfinity}
+        onChange={handleChange}
+        baseUnitLocked={baseUnitLocked}
+      />
       <NewProjectDefaults config={project.gridfinity} />
     </div>
   )

@@ -278,7 +278,7 @@ test('unlock a pattern into separate pockets, undo it, and reopen the file', asy
   const [made] = (await savePatterns(file)).patterns
   const pitch = made.axes[0].spacing.value
   await app.menu('Edit', /^Unlock pattern/)
-  await expect(selectedRows).toHaveText([/^Rectangle 1R/, /^Rectangle 1 2/, /^Rectangle 1 3/])
+  await expect(selectedRows).toHaveText([/^Rectangle 1 R/, /^Rectangle 1 2/, /^Rectangle 1 3/])
   let saved = await savePatterns(file)
   expect(saved.patterns).toEqual([])
   expect(saved.shapes).toHaveLength(3)
@@ -289,7 +289,7 @@ test('unlock a pattern into separate pockets, undo it, and reopen the file', asy
   expect(saved.shapes[0].id, 'the source is still itself').toBe(shape.id)
 
   // The source is on its own now: a new size is only its own.
-  await selectedRows.filter({ hasText: /^Rectangle 1R/ }).click()
+  await selectedRows.filter({ hasText: /^Rectangle 1 R/ }).click()
   const width = Math.round(shape.width!) + 2
   await setField(page.getByRole('region', { name: 'Properties' }), 'Width', width)
   saved = await savePatterns(file)
