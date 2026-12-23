@@ -356,13 +356,28 @@ export function notifyPocketsLeftOut(
 
 /**
  * Splitting a bin removed the dividers that lay along a cut, where the pieces' own walls are
- * now. `names` are their stored names, undefined for one with none; they are named only when
- * every one has a name.
+ * now (`whole`), or a part of a divider too short to keep beside one (`parts`). Both are the
+ * dividers' stored names, undefined for one with none; they are named only when every one in
+ * the list has a name.
  */
-export function notifyDividersRemoved(names: ReadonlyArray<string | undefined>): void {
-  const one = names.length === 1
-  const named = names.every((name) => name !== undefined)
-  const who = named ? namesList(names as string[]) : one ? 'A divider' : `${names.length} dividers`
+export function notifyDividersRemoved(
+  whole: ReadonlyArray<string | undefined>,
+  parts: ReadonlyArray<string | undefined>
+): void {
+  const list = (names: ReadonlyArray<string | undefined>, a: 'A' | 'a'): string =>
+    names.every((name) => name !== undefined)
+      ? namesList(names as string[])
+      : names.length === 1
+        ? `${a} divider`
+        : `${names.length} dividers`
+  const one = whole.length + parts.length === 1
+  const s = parts.length === 1 ? '' : 's'
+  const who =
+    whole.length === 0
+      ? `Part${s} of ${list(parts, 'a')}`
+      : parts.length === 0
+        ? list(whole, 'A')
+        : `${list(whole, 'A')} and part${s} of ${list(parts, 'a')}`
   toast.info(`${who} ${one ? 'was' : 'were'} removed`, {
     description: `There’s no room for ${one ? 'it' : 'them'} beside a cut. To keep ${one ? 'it' : 'them'}, choose Edit > Undo and cut the bin somewhere else.`,
     id: 'dividers-removed'

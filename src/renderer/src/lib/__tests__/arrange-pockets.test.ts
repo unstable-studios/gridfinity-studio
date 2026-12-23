@@ -322,6 +322,48 @@ describe('arrangeBinPockets', () => {
     expect(box('c')[0], 'past the last copy').toBeGreaterThan(130)
   })
 
+  it('puts a pocket with no room past one hanging over the edge of another bin', () => {
+    engine.createGroup(bin('b', 1, 1))
+    add(rect('big', 21, 179, 60, 60), 'b')
+    // Another bin well below, with a pocket reaching up level with the first bin.
+    engine.createGroup({ ...bin('low', 1, 1), x: 84, y: 326 })
+    add(rect('over', 105, 250, 20, 90), 'low')
+    expect(box('over').map(Math.round)).toEqual([95, 205, 115, 295])
+    arrangeBinPockets(engine, 'b', false, 0.25)
+    expect(engine.getShape('big')!.groupId).toBeNull()
+    expect(box('big')[0], 'past the pocket').toBeCloseTo(115 + pocketGap(0.5))
+    expect(engine.getShape('over')!.groupId).toBe('low')
+  })
+
+  it('puts a pocket with no room past the pockets of a patterned bin’s copies', () => {
+    engine.createGroup(bin('b', 1, 1))
+    add(rect('big', 21, 179, 60, 60), 'b')
+    // Far to the left, with a pocket over its right edge. Its copy is 7 grid units, 294 mm, further right.
+    engine.createGroup({ ...bin('far', 1, 1), x: -200 })
+    add(rect('over', -160, 179, 20, 20), 'far')
+    expect(engine.addPattern({ ...row('p', 'far', 2, 7), groupId: null })).toBe(true)
+    arrangeBinPockets(engine, 'b', false, 0.25)
+    expect(box('over')[2]).toBeCloseTo(-150)
+    expect(box('big')[0], 'past the copy’s pocket').toBeCloseTo(-150 + 294 + pocketGap(0.5))
+  })
+
+  it('finds room past a full layout of bins with pockets over their edges', () => {
+    engine.createGroup(bin('b', 1, 1))
+    for (const id of ['p0', 'p1', 'p2']) add(rect(id, 21, 179, 60, 60), 'b')
+    // Bins side by side, each with a pocket over its right edge, into the next one.
+    for (let i = 1; i <= 40; i++) {
+      engine.createGroup({ ...bin(`n${i}`, 1, 1), x: 42 * i })
+      add(rect(`over${i}`, 42 * i + 35, 179, 30.1, 20), `n${i}`)
+    }
+    expect(arrangeBinPockets(engine, 'b', false, 0.25)!.left).toHaveLength(3)
+    const lefts = ['p0', 'p1', 'p2'].map((id) => box(id)[0])
+    const gap = pocketGap(0.5)
+    // The last pocket ends 8.05 mm past the last bin.
+    expect(lefts[0]).toBeCloseTo(box('over40')[2] + gap)
+    expect(lefts[1]).toBeCloseTo(lefts[0] + 60 + gap)
+    expect(lefts[2]).toBeCloseTo(lefts[1] + 60 + gap)
+  })
+
   it('turns a long pocket to fit only when rotation is allowed', () => {
     engine.createGroup(bin('b', 1, 2))
     add(rect('long', 21, 160, 60, 10), 'b')
