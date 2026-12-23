@@ -98,3 +98,56 @@ test('add a pocket from the library, fill a bin, undo each, and export what Desi
   saved = (await app.save(file)) as LibraryProject
   expect(saved.layoutSnapshot.patterns).toEqual([])
 })
+
+test('Backspace and Delete on a list or number field leave the selection', async () => {
+  app = await StudioApp.launch()
+  const { page } = app
+  await page.getByRole('button', { name: 'New project' }).click()
+  await app.selectTool('Rectangle')
+  await app.drag({ x: 820, y: 180 }, { x: 880, y: 230 })
+  await app.expectShapeCount(1)
+  await app.selectTool('Select')
+  await page.getByRole('button', { name: '1×1', exact: true }).first().click()
+  await app.expectBinCount(1)
+  const row = page.locator('aside [data-bin-row]')
+  const item = page.getByRole('combobox', { name: 'Item' })
+  /** Press both keys, and find the bin still there and selected. */
+  const pressBoth = async (): Promise<void> => {
+    for (const key of ['Backspace', 'Delete']) {
+      await page.keyboard.press(key)
+      await expect(row).toHaveAttribute('aria-pressed', 'true')
+    }
+  }
+
+  // The list keeps the focus once an item is picked.
+  await row.click({ button: 'right' })
+  await page.getByRole('menuitem', { name: 'Add pocket from library…' }).click()
+  await item.click()
+  await page.getByRole('option', { name: 'AA', exact: true }).click()
+  await expect(item).toBeFocused()
+  await pressBoth()
+
+  // A click on the canvas takes the keyboard from it: Delete removes what was clicked.
+  await page.mouse.click(850, 205)
+  await page.keyboard.press('Delete')
+  await app.expectShapeCount(0)
+
+  // Enter leaves the focus on a number field.
+  await row.click()
+  const spacing = page.locator('aside').getByRole('button', { name: /^Minimum spacing, / })
+  await page.locator('aside').getByRole('radio', { name: 'Fill bin' }).click()
+  await spacing.click()
+  await page.keyboard.press('Enter')
+  await expect(spacing).toBeFocused()
+  await pressBoth()
+
+  // A button leaves the keys to the canvas, so a click in the sidebar and Delete still work.
+  await page.locator('aside').getByRole('radio', { name: 'One', exact: true }).click()
+  await page.keyboard.press('Delete')
+  await app.expectBinCount(0)
+  await app.menu('Edit', /^Undo/)
+  await app.expectBinCount(1)
+  await row.click()
+  await page.keyboard.press('Backspace')
+  await app.expectBinCount(0)
+})
