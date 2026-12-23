@@ -33,21 +33,23 @@ jobs:
       sha: ${{ steps.plan.outputs.sha }}
       signed: ${{ steps.plan.outputs.signed }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
-          ref: ${{ github.event.release.tag_name || inputs.ref || github.sha }}
+          # The full name, since a branch with the tag's name would be taken first.
+          ref: ${{ github.event_name == 'release' && format('refs/tags/{0}', github.event.release.tag_name) || inputs.ref || github.sha }}
       # The signing key and Apple's API key go only to code that is on main: a release, or a
       # manual run started from main for a commit that is on it. Anything else is built unsigned.
       - name: Choose
         id: plan
         shell: bash
         run: |
+          # Full ref names: a tag named `origin/main` would be taken before the branch.
           sha=$(git rev-parse HEAD)
           signed=false
           if [ "$GITHUB_EVENT_NAME" = "release" ]; then
             signed=true
-          elif [ "$GITHUB_REF" = "refs/heads/main" ] && git merge-base --is-ancestor "$sha" origin/main; then
+          elif [ "$GITHUB_REF" = "refs/heads/main" ] && git merge-base --is-ancestor "$sha" refs/remotes/origin/main; then
             signed=true
           fi
           { echo "sha=$sha"; echo "signed=$signed"; } >> "$GITHUB_OUTPUT"
@@ -94,6 +96,9 @@ jobs:
     name: Build installers
     needs: plan
     runs-on: ${{ matrix.os }}
+    # Neither read nor write. A manual run started from main can build code nobody has reviewed,
+    # which could otherwise leave something in main's cache for a signed build to pick up.
+    cache-mode: none
     strategy:
       fail-fast: false
       matrix:
@@ -101,20 +106,17 @@ jobs:
 
     steps:
       - name: Checkout
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
           ref: ${{ needs.plan.outputs.sha }}
 
-      - uses: pnpm/action-setup@v6
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
 
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: ${{ env.NODE_VERSION }}
           registry-url: https://npm.pkg.github.com
-          # Not for code that isn't on main: a run started from main would leave it in the cache
-          # that signed builds read.
-          cache: ${{ needs.plan.outputs.signed == 'true' && 'pnpm' || '' }}
 
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
@@ -182,7 +184,7 @@ jobs:
       # binaries. if-no-files-found: warn because each runner only produces
       # the artifacts for its own platform.
       - name: Upload dist artifacts
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: dist-${{ matrix.os }}
           path: |
@@ -227,13 +229,13 @@ jobs:
       # download lands files directly in the workflow workspace — patterns
       # below match files in cwd, not under dist/.
       - name: Download artifacts
-        uses: actions/download-artifact@v8
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           pattern: dist-*
           merge-multiple: true
 
       - name: Upload Release Asset
-        uses: softprops/action-gh-release@v3
+        uses: softprops/action-gh-release@b8fc24e13ab96efed5a0dd7ec0e96411a26065e3 # v3.1.0
         with:
           files: |
             *-setup.exe
