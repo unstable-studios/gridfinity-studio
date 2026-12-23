@@ -130,6 +130,9 @@ test('a pocket gets a chamfer or fillet around its top, down to the exported fil
   await height.press('Enter')
   const tooDeep = /cuts into the base\. Max depth 1\.0 mm\.$/
   await expect(properties.getByText(tooDeep)).toBeVisible()
+  await expect(properties.getByRole('button', { name: 'Height, 1u' })).toHaveAccessibleDescription(
+    tooDeep
+  )
   expect((await pocket()).metadata?.pocket?.depth, 'the depth is kept').toBe(6)
   await page.getByRole('radio', { name: 'Preview', exact: true }).click()
   await expect(page.getByText(tooDeep)).toBeVisible({ timeout: 30_000 })

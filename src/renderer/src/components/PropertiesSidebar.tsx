@@ -19,7 +19,7 @@ import { canPlaceCuts } from '@/lib/split-cuts'
 import { shapeTypeLabel } from '@/lib/shape-labels'
 import { storedName } from '@/lib/item-name'
 import { shapeWallIssue, wallIssueText } from '@/lib/wall-clearance'
-import { binFloorWarnings, floorIssue, floorIssueText } from '@/lib/pocket-floor'
+import { binFloorWarnings, floorFix, floorIssue, floorIssueText } from '@/lib/pocket-floor'
 import { TOO_BIG_TEXT, bedSizeText, binTooBig } from '@/lib/print-bed'
 import { removeItems } from '@/lib/remove-items'
 import { updateBin } from '@/lib/bin-update'
@@ -492,12 +492,18 @@ function BinFields({
     })
     if (how === 'typed') unitsStart.current = null
   }
-  const unitsField = (label: string, name: string, key: UnitsKey): React.JSX.Element => {
+  const unitsField = (
+    label: string,
+    name: string,
+    key: UnitsKey,
+    describedBy?: string
+  ): React.JSX.Element => {
     const units = shared(bins.map((bin) => bin.metadata[key]))
     return (
       <NumericInput
         label={label}
         ariaLabel={name}
+        describedBy={describedBy}
         value={units.value}
         mixed={units.mixed}
         disabled={disabled}
@@ -532,6 +538,7 @@ function BinFields({
       : 'magnet holes'
   const hollowNote = hollowLockReason(bins.length, withPockets, withDividers, tooLow, holes)
   const hollowNoteId = useId()
+  const tooDeepId = useId()
   // A set depth is kept when the bin is made lower.
   const tooDeep = disabled
     ? []
@@ -554,16 +561,20 @@ function BinFields({
       <div className="grid grid-cols-3 gap-1">
         {unitsField('W', 'Width', 'widthUnits')}
         {unitsField('D', 'Depth', 'depthUnits')}
-        {unitsField('H', 'Height', 'heightUnits')}
+        {unitsField('H', 'Height', 'heightUnits', tooDeep.length > 0 ? tooDeepId : undefined)}
       </div>
-      {tooDeep.slice(0, MAX_DEPTH_WARNINGS).map((warning, index) => (
-        <div key={index} className={WARNING_CLASS}>
-          <span aria-hidden="true">⚠</span>
-          <span>{warning}</span>
+      {tooDeep.length > 0 && (
+        <div id={tooDeepId} className="space-y-1">
+          {tooDeep.slice(0, MAX_DEPTH_WARNINGS).map((warning, index) => (
+            <div key={index} className={WARNING_CLASS}>
+              <span aria-hidden="true">⚠</span>
+              <span>{warning}</span>
+            </div>
+          ))}
+          {tooDeep.length > MAX_DEPTH_WARNINGS && (
+            <FieldNote>{tooDeep.length - MAX_DEPTH_WARNINGS} more in Preview.</FieldNote>
+          )}
         </div>
-      ))}
-      {tooDeep.length > MAX_DEPTH_WARNINGS && (
-        <FieldNote>{tooDeep.length - MAX_DEPTH_WARNINGS} more in Preview.</FieldNote>
       )}
       <label className="flex items-center justify-between">
         <span className="text-zinc-400">Stacking lip</span>
@@ -811,14 +822,13 @@ function DepthFields({
   const single = pockets.length === 1 ? pockets[0] : null
   const singleMax = single ? maxDepth(single) : undefined
   // A set depth is kept in a bin made lower, or moved to a lower one.
-  const issues = pockets.map((shape) => {
+  const heightOf = (shape: LayoutShape): Parameters<typeof floorFix>[0] => {
     const bin = engine.getGroup(shape.groupId!) as Bin
-    const { heightUnits } = bin.metadata
-    return floorIssue(
-      { heightUnits, unitHeight },
-      storedPocketDepth(shape.metadata) ?? maxDepth(shape)
-    )
-  })
+    return { heightUnits: bin.metadata.heightUnits, unitHeight }
+  }
+  const issues = pockets.map((shape) =>
+    floorIssue(heightOf(shape), storedPocketDepth(shape.metadata) ?? maxDepth(shape))
+  )
   const issue = (['no-floor', 'cuts-base'] as const).find((each) => issues.includes(each))
   const nearMax = pockets.some((shape) => {
     const stored = storedPocketDepth(shape.metadata)
@@ -864,10 +874,12 @@ function DepthFields({
         <div className={WARNING_CLASS}>
           <span aria-hidden="true">⚠</span>
           <span>
-            {single && singleMax !== undefined
-              ? `${issue ? sentence(floorIssueText(issue)) : 'Leaves a thin floor.'} Max ${singleMax.toFixed(1)} mm.`
-              : issue
-                ? `Some pockets ${floorIssueText(issue, 2)}.`
+            {issue
+              ? single
+                ? `${sentence(floorIssueText(issue))} ${floorFix(heightOf(single))}`
+                : `Some pockets ${floorIssueText(issue, 2)}. Make them shallower or their bin taller.`
+              : singleMax !== undefined
+                ? `Leaves a thin floor. Max ${singleMax.toFixed(1)} mm.`
                 : 'Leaves a thin floor in some pockets.'}
           </span>
         </div>

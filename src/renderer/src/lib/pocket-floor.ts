@@ -46,15 +46,18 @@ export function floorIssueText(issue: FloorIssue, count = 1): string {
   return issue === 'cuts-base' ? `${cut} into the base` : `${cut} through the bottom`
 }
 
+/** What to do about it. Even the least depth is too much for a bin hardly taller than its base. */
+export function floorFix(bin: BinHeight): string {
+  const max = computeDefaultPocketDepth(bin.heightUnits, bin.unitHeight)
+  return floorIssue(bin, max) ? 'Make the bin taller.' : `Max depth ${max.toFixed(1)} mm.`
+}
+
 /** One warning per kind of issue in a bin, naming the pockets. The bin is named if it has a name. */
 export function floorWarnings(
   bin: BinHeight & { name?: string },
   pockets: ReadonlyArray<{ name?: string; depth: number }>
 ): string[] {
   const where = bin.name ? `${bin.name}: ` : ''
-  const max = computeDefaultPocketDepth(bin.heightUnits, bin.unitHeight)
-  // Even the least depth is too much for a bin hardly taller than its base.
-  const fix = floorIssue(bin, max) ? 'Make the bin taller.' : `Max depth ${max.toFixed(1)} mm.`
   // The copies of a pattern share a name.
   const names = new Map<FloorIssue, Set<string>>()
   for (const { name = 'A shape', depth } of pockets) {
@@ -64,7 +67,7 @@ export function floorWarnings(
   return (['no-floor', 'cuts-base', 'thin-floor'] as const).flatMap((issue) => {
     const found = [...(names.get(issue) ?? [])]
     if (found.length === 0) return []
-    return [`${where}${listed(found)} ${floorIssueText(issue, found.length)}. ${fix}`]
+    return [`${where}${listed(found)} ${floorIssueText(issue, found.length)}. ${floorFix(bin)}`]
   })
 }
 
