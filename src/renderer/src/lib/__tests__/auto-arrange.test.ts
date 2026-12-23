@@ -158,11 +158,12 @@ describe('planAutoArrange', () => {
       return bin(`b${i}`, (i % 10) * 4, Math.floor(i / 10) * 4 + 3, w, d)
     })
     const ids = groups.map((g) => g.id)
-    // Each place tried is checked against the rectangles already placed with one `every`.
-    const checks = vi.spyOn(Array.prototype, 'every')
+    // Each place tried is checked against the rectangles already placed with one `find`,
+    // or one `every`.
+    const checks = [vi.spyOn(Array.prototype, 'find'), vi.spyOn(Array.prototype, 'every')]
     const plan = planAutoArrange(groups, ids, { kind: 'smallest' }, true, U)
-    const tried = checks.mock.calls.length
-    checks.mockRestore()
+    const tried = checks.reduce((sum, check) => sum + check.mock.calls.length, 0)
+    for (const check of checks) check.mockRestore()
     expect(tried).toBeGreaterThan(0)
     expect(tried).toBeLessThan(500_000)
     expect(plan.left).toEqual([])

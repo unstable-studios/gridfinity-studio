@@ -333,6 +333,30 @@ export function notifyBinsLeftOut(
   })
 }
 
+/**
+ * Bins too large for a print plate were left out of an export by plate. `names` are their
+ * names, undefined for a bin with none.
+ */
+export function notifyNotOnPlates(
+  names: ReadonlyArray<string | undefined>,
+  smallerMarginHelps: boolean
+): void {
+  const one = names.length === 1
+  const named = names.every((name) => name !== undefined)
+  const who = named ? namesList(names as string[]) : one ? 'A bin' : `${names.length} bins`
+  toast.warning(`${who} ${one ? 'wasn’t' : 'weren’t'} exported`, {
+    description:
+      `Too large for a plate. Split ${one ? 'it' : 'them'} in Design` +
+      (smallerMarginHelps ? ', or set a smaller margin.' : '.'),
+    ...untilDismissed('not-on-plates')
+  })
+}
+
+/** A new export is starting, so what the last one left out no longer holds. */
+export function dismissNotOnPlates(): void {
+  toast.dismiss('not-on-plates')
+}
+
 /** Auto-arrange found places, but the engine refused them: a bin was in the way. */
 export function notifyArrangeBlocked(): void {
   toast.error('Couldn’t arrange the bins', {

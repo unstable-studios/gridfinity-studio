@@ -100,6 +100,46 @@ describe('pack', () => {
     expect(placed.get('c')).toMatchObject({ x: 0, y: 7 })
     for (const rect of placed.values()) expect(rect.x + rect.width).toBeLessThanOrEqual(22)
   })
+
+  it('puts each item in the lowest, then leftmost, place it can rest', () => {
+    let state = 3
+    const next = (below: number): number => (state = (state * 48271) % 2147483647) % below
+    for (let run = 0; run < 200; run++) {
+      const [width, height, gap] = [60 + next(80), 60 + next(80), next(4)]
+      const items = Array.from({ length: 12 }, (_, i) =>
+        item(`${i}`, 5 + next(6) * 7.5, 5 + next(6) * 7.5)
+      )
+      const result = pack(items, { width, height, gap })
+      const placed = [...rects(items, result).values()]
+      expectApart(rects(items, result), gap)
+      /** Every place `size` could rest beside `others`, trying each far side with each other. */
+      const free = (size: PackItem, others: PackRect[]): PackRect[] =>
+        [0, ...others.map((r) => r.y + r.height + gap)].flatMap((y) =>
+          [0, ...others.map((r) => r.x + r.width + gap)]
+            .map((x) => ({ x, y, width: size.width, height: size.height }))
+            .filter(
+              (r) =>
+                r.x + r.width <= width + 1e-6 &&
+                r.y + r.height <= height + 1e-6 &&
+                !others.some((other) => overlaps(r, other, gap))
+            )
+        )
+      placed.forEach((rect, i) => {
+        const size = { id: '', width: rect.width, height: rect.height }
+        for (const { x, y } of free(size, placed.slice(0, i))) {
+          expect(y > rect.y - 1e-6 && (y > rect.y + 1e-6 || x > rect.x - 1e-6)).toBe(true)
+        }
+      })
+      for (const id of result.unplaced) {
+        expect(
+          free(
+            items.find((i) => i.id === id)!,
+            placed
+          )
+        ).toEqual([])
+      }
+    }
+  })
 })
 
 describe('packSmallest', () => {
