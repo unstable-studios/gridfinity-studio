@@ -151,3 +151,34 @@ test('Backspace and Delete on a list or number field leave the selection', async
   await page.keyboard.press('Backspace')
   await app.expectBinCount(0)
 })
+
+test('Delete removes a shape clicked while a number is being typed', async () => {
+  app = await StudioApp.launch()
+  const { page } = app
+  await page.getByRole('button', { name: 'New project' }).click()
+  for (const x of [640, 740, 840]) {
+    await app.selectTool('Rectangle')
+    await app.drag({ x, y: 180 }, { x: x + 60, y: 230 })
+  }
+  await app.expectShapeCount(3)
+  await app.selectTool('Select')
+  const row = (name: string): Locator => page.getByRole('button', { name: new RegExp(`^${name}`) })
+  const typeWidth = async (): Promise<void> => {
+    await row('Rectangle 1').click()
+    await page.getByRole('button', { name: /^Width, / }).click()
+    await page.keyboard.type('20')
+  }
+
+  // On the canvas, then in the sidebar.
+  await typeWidth()
+  await page.mouse.click(870, 205)
+  await expect(row('Rectangle 3')).toHaveAttribute('aria-pressed', 'true')
+  await page.keyboard.press('Delete')
+  await app.expectShapeCount(2)
+  await typeWidth()
+  await row('Rectangle 2').click()
+  await expect(row('Rectangle 2')).toHaveAttribute('aria-pressed', 'true')
+  await page.keyboard.press('Delete')
+  await app.expectShapeCount(1)
+  await expect(row('Rectangle 1')).toBeVisible()
+})
