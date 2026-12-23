@@ -11,6 +11,8 @@ import {
   settingsFromAxes,
   sourceExtent,
   switchMeasure,
+  toList,
+  toPitch,
   type AxisName,
   type AxisSettings,
   type PatternMeasure,
@@ -19,10 +21,11 @@ import {
 import { engineExpandOptions, enginePatternLayout, patternAdjuster } from '@/lib/pattern-edits'
 import { patternWarningText, type PatternWarning } from '@/lib/pattern-warnings'
 import type { Extent } from '../../../shared/patterns'
+import PatternSpacingList from './PatternSpacingList'
 
 const AXIS_LABEL: Record<AxisName, string> = { x: 'X', y: 'Y' }
 
-/** Count, spacing and measure for one axis of a pattern. */
+/** Count and spacing for one axis of a pattern: a pitch for every copy, or a list of them. */
 export function PatternAxisFields({
   name,
   axis,
@@ -41,8 +44,29 @@ export function PatternAxisFields({
   const label = AXIS_LABEL[name]
   return (
     <div role="group" aria-label={label} className="space-y-1">
-      <p className="text-zinc-500 font-medium">{label}</p>
+      <div className="flex items-center justify-between">
+        <p className="text-zinc-500 font-medium">{label}</p>
+        <ToggleGroup
+          type="single"
+          aria-label={`Spacing mode ${label}`}
+          value={axis.list ? 'list' : 'pitch'}
+          onValueChange={(value) => {
+            if (!value) return
+            onChange(value === 'list' ? toList(axis) : toPitch(axis))
+            onCommit?.()
+          }}
+        >
+          <ToggleGroupItem value="pitch" className="px-2 py-0.5">
+            Pitch
+          </ToggleGroupItem>
+          <ToggleGroupItem value="list" className="px-2 py-0.5">
+            List
+          </ToggleGroupItem>
+        </ToggleGroup>
+      </div>
       <NumericInput
+        // A list's count is its number of rows.
+        disabled={axis.list !== undefined}
         label="Count"
         ariaLabel={`Count ${label}`}
         value={axis.count}
@@ -54,6 +78,44 @@ export function PatternAxisFields({
         onChange={(count) => onChange({ ...axis, count })}
         onCommit={onCommit}
       />
+      {axis.list ? (
+        <PatternSpacingList
+          name={label}
+          axis={axis}
+          list={axis.list}
+          length={length}
+          onChange={onChange}
+          onCommit={onCommit}
+        />
+      ) : (
+        <PitchFields
+          label={label}
+          axis={axis}
+          length={length}
+          onChange={onChange}
+          onCommit={onCommit}
+        />
+      )}
+    </div>
+  )
+}
+
+/** One spacing for every copy along an axis, and what it measures. */
+function PitchFields({
+  label,
+  axis,
+  length,
+  onChange,
+  onCommit
+}: {
+  label: string
+  axis: AxisSettings
+  length: number
+  onChange: (axis: AxisSettings) => void
+  onCommit?: () => void
+}): React.JSX.Element {
+  return (
+    <>
       <NumericInput
         label="Spacing"
         ariaLabel={`Spacing ${label}`}
@@ -83,7 +145,7 @@ export function PatternAxisFields({
           Gap
         </ToggleGroupItem>
       </ToggleGroup>
-    </div>
+    </>
   )
 }
 
@@ -130,13 +192,16 @@ export function PatternNote({ id, text }: { id?: string; text: string }): React.
 }
 
 /**
- * The pattern's settings, with the spacing and measure last set for an axis with one copy.
- * That axis is not stored, so without this its fields would go back to the defaults.
+ * The pattern's settings, with the spacing last set for an axis with one copy. That axis is
+ * not stored, so without this its fields would go back to the defaults.
  */
 function withIdleAxes(stored: PatternSettings, idle: PatternSettings | null): PatternSettings {
   if (!idle) return stored
-  const axis = (name: AxisName): AxisSettings =>
-    stored[name].count === 1 ? { ...idle[name], count: 1 } : stored[name]
+  const axis = (name: AxisName): AxisSettings => {
+    if (stored[name].count > 1) return stored[name]
+    const { list, ...rest } = idle[name]
+    return { ...rest, count: 1, ...(list && { list: { ...list, values: [0] } }) }
+  }
   return { x: axis('x'), y: axis('y') }
 }
 
@@ -192,7 +257,7 @@ export function PatternProperties({
           onCommit={adjuster.commit}
         />
       ) : (
-        <p className="text-zinc-500">List spacing can’t be edited here yet.</p>
+        <p className="text-zinc-500">Spacing along another direction can’t be edited here.</p>
       )}
       <div role="status">{problem && <PatternNote text={problem} />}</div>
       {warnings.map((warning) => (
