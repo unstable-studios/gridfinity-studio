@@ -23,9 +23,12 @@ import { addBin, nextBinName } from '../new-bin'
 import { autoCuts, clipToBox, pieceNames, splitBin } from '../split-bin'
 import { MAX_NAME_LENGTH } from '../item-name'
 import { DEFAULT_NEW_BIN } from '../../../../shared/types/project'
-import { notifyPocketLimit } from '../project-notices'
+import { notifyDividersRemoved, notifyPocketLimit } from '../project-notices'
 
-vi.mock('../project-notices', () => ({ notifyPocketLimit: vi.fn() }))
+vi.mock('../project-notices', () => ({
+  notifyDividersRemoved: vi.fn(),
+  notifyPocketLimit: vi.fn()
+}))
 
 const U = 42
 const GRID = { baseUnit: U, tolerance: 0.25 }
@@ -284,6 +287,7 @@ describe('splitBin', () => {
   })
 
   it('cuts a divider that crosses a cut, and keeps one that does not', () => {
+    vi.mocked(notifyDividersRemoved).mockClear()
     const binId = addBin(engine, { x: 0, y: 0, widthUnits: 4, depthUnits: 2 }, U, DEFAULT_NEW_BIN)
     const bin = engine.getGroup(binId)!
     engine.updateGroup(binId, { metadata: { ...bin.metadata, hollow: true } })
@@ -320,6 +324,43 @@ describe('splitBin', () => {
     expect(lengths(right)).toEqual([24.55])
     expect(engine.getShape('left')!.groupId).toBe(left)
     expect(engine.getShape('across')).toBeUndefined()
+    expect(notifyDividersRemoved).not.toHaveBeenCalled()
+  })
+
+  it('removes a divider there is no room for beside a cut, and says which', () => {
+    vi.mocked(notifyDividersRemoved).mockClear()
+    const binId = addBin(engine, { x: 0, y: 0, widthUnits: 4, depthUnits: 2 }, U, DEFAULT_NEW_BIN)
+    const bin = engine.getGroup(binId)!
+    engine.updateGroup(binId, { metadata: { ...bin.metadata, hollow: true } })
+    /** A divider from front to back, `x` mm from the bin's left edge. */
+    const divider = (id: string, x: number, name?: string): void => {
+      engine.addShape({
+        id,
+        type: 'divider',
+        x: bin.x + x,
+        y: bin.y - bin.height / 2,
+        rotation: 90,
+        length: 40,
+        thickness: 1,
+        fill: '#000',
+        stroke: '#000',
+        strokeWidth: 1,
+        groupId: null,
+        ...(name && { metadata: { name } })
+      })
+      engine.addToGroup(id, binId)
+    }
+    // The cut is at 84 mm, and the inside of each piece starts 1.45 mm from it.
+    divider('on', 84, 'Divider 1')
+    divider('beside', 85)
+    divider('clear', 86)
+
+    const pieces = splitBin(engine, binId, { x: [2], y: [] }, U)
+    expect(engine.getAllShapes().map(({ id, groupId }) => [id, groupId])).toEqual([
+      ['clear', pieces[1]]
+    ])
+    expect(notifyDividersRemoved).toHaveBeenCalledOnce()
+    expect(notifyDividersRemoved).toHaveBeenCalledWith(['Divider 1', undefined])
   })
 
   it('leaves a bin with no cuts alone', () => {

@@ -222,6 +222,21 @@ export function notifyPocketsLeftOut(
 }
 
 /**
+ * Splitting a bin removed the dividers that lay along a cut, where the pieces' own walls are
+ * now. `names` are their stored names, undefined for one with none; they are named only when
+ * every one has a name.
+ */
+export function notifyDividersRemoved(names: ReadonlyArray<string | undefined>): void {
+  const one = names.length === 1
+  const named = names.every((name) => name !== undefined)
+  const who = named ? namesList(names as string[]) : one ? 'A divider' : `${names.length} dividers`
+  toast.info(`${who} ${one ? 'was' : 'were'} removed`, {
+    description: `There’s no room for ${one ? 'it' : 'them'} beside a cut. To keep ${one ? 'it' : 'them'}, choose Edit > Undo and cut the bin somewhere else.`,
+    id: 'dividers-removed'
+  })
+}
+
+/**
  * Dividers were kept out of where they were put: a divider goes in a hollow bin. `moved` as
  * for `notifyPocketsRefused`; `anyHollow` whether the layout has a hollow bin to put one in.
  */

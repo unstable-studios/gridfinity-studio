@@ -19,8 +19,8 @@ describe('pattern tree', () => {
   it('lists a nested pattern under its source, outermost first', () => {
     const layout = {
       shapes: [
-        { id: 'socket', groupId: null },
-        { id: 'loose', groupId: null }
+        { id: 'socket', type: 'rect', groupId: null },
+        { id: 'loose', type: 'rect', groupId: null }
       ],
       groups: [],
       patterns: [pattern('inner', 'socket', [3]), pattern('outer', 'inner', [2])]

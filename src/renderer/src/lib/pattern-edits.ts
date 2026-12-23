@@ -61,7 +61,7 @@ export function refusesNewPockets(
   const layout = enginePatternLayout(engine)
   const after = {
     ...layout,
-    shapes: [...layout.shapes, ...pockets],
+    shapes: [...layout.shapes, ...pockets.map((pocket) => ({ ...pocket, type: 'pocket' }))],
     groups: [...layout.groups, ...bins]
   }
   return refusesPocketCount(engine, after, 'added')

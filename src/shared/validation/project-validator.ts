@@ -587,8 +587,8 @@ export function repairLayout(layout: LayoutSnapshotData): LayoutSnapshotData {
 /**
  * Put a layout's patterns back in step with its shapes and bins (spec 015), in this order:
  * 1. Of two patterns that repeat the same item, the first is kept.
- * 2. A pattern whose source chain loops, or ends at an id that names no shape or bin, is
- *    dropped, along with every pattern that repeats it.
+ * 2. A pattern whose source chain loops, or ends at a divider or at an id that names no shape
+ *    or bin, is dropped, along with every pattern that repeats it.
  * 3. Every pattern is in its root source's bin: the shape's `groupId`, or null for a bin.
  * 4. Innermost first, an item group a pattern's source is in moves to the pattern, unless the
  *    pattern is in one already, and the source's is cleared. Today only patterns carry

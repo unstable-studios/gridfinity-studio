@@ -42,7 +42,7 @@ function pattern(
 
 function layoutOf(
   patterns: LayoutPatternData[],
-  shapes: PatternLayout['shapes'] = [{ id: 'socket', groupId: 'bin' }],
+  shapes: PatternLayout['shapes'] = [{ id: 'socket', type: 'rect', groupId: 'bin' }],
   groups: PatternLayout['groups'] = [{ id: 'bin', width: 84, height: 42 }]
 ): PatternLayout {
   return { shapes, groups, patterns }
@@ -217,9 +217,9 @@ describe('layoutInstanceCount', () => {
 
   it('counts each pocket in no pattern once, in a bin or loose', () => {
     const shapes = [
-      { id: 'socket', groupId: 'bin' },
-      { id: 'loose', groupId: null },
-      { id: 'other', groupId: 'bin' }
+      { id: 'socket', type: 'rect', groupId: 'bin' },
+      { id: 'loose', type: 'rect', groupId: null },
+      { id: 'other', type: 'rect', groupId: 'bin' }
     ]
     const row = pattern('row', 'socket', [axis(X, 4, pitch(15))], 'bin')
     expect(layoutInstanceCount(layoutOf([row], shapes))).toBe(6)
@@ -227,9 +227,9 @@ describe('layoutInstanceCount', () => {
 
   it('counts a bin’s pockets once per copy of the bin, nested bin patterns multiplied', () => {
     const shapes = [
-      { id: 'socket', groupId: 'bin' },
-      { id: 'other', groupId: 'bin' },
-      { id: 'elsewhere', groupId: 'two' }
+      { id: 'socket', type: 'rect', groupId: 'bin' },
+      { id: 'other', type: 'rect', groupId: 'bin' },
+      { id: 'elsewhere', type: 'rect', groupId: 'two' }
     ]
     const groups = [
       { id: 'bin', width: 42, height: 42 },
@@ -245,6 +245,20 @@ describe('layoutInstanceCount', () => {
   it('counts an array by its values, so repair setting count cannot change it', () => {
     const row = pattern('row', 'socket', [axis(X, 99, array([0, 10, 20]))], 'bin')
     expect(layoutInstanceCount(layoutOf([row]))).toBe(3)
+  })
+
+  it('counts pockets only: no divider, and no pattern of one', () => {
+    const shapes = [
+      { id: 'socket', type: 'rect', groupId: 'bin' },
+      { id: 'wall', type: 'divider', groupId: 'two' }
+    ]
+    const groups = [
+      { id: 'bin', width: 42, height: 42 },
+      { id: 'two', width: 42, height: 42 }
+    ]
+    const walls = pattern('walls', 'wall', [axis(X, 100, pitch(15))], 'two')
+    const bins = pattern('bins', 'two', [axis(X, 5, pitch(1))])
+    expect(layoutInstanceCount(layoutOf([walls, bins], shapes, groups))).toBe(1)
   })
 
   it('leaves out patterns dropped on open', () => {
@@ -281,8 +295,8 @@ describe('patternLimitBreaches', () => {
 
   it('names a layout holding more pockets than the limit', () => {
     const shapes = [
-      { id: 'socket', groupId: 'bin' },
-      { id: 'loose', groupId: null }
+      { id: 'socket', type: 'rect', groupId: 'bin' },
+      { id: 'loose', type: 'rect', groupId: null }
     ]
     const row = pattern('row', 'socket', [axis(X, 100, pitch(15)), axis(Y, 100, pitch(15))])
     const bins = pattern('bins', 'bin', [axis(X, 5, pitch(2))])

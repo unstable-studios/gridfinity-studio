@@ -144,10 +144,12 @@ export function useEditCommands(): EditCommands {
       }
       // Counted where each pocket lands, with the pasted bins: a pocket in a patterned bin
       // counts once for each copy of the bin.
-      const added = plan.shapes.map((shape) => ({
-        id: shape.id,
-        groupId: plan.shapeGroup.get(shape.id) ?? landing.get(shape.id)?.id ?? null
-      }))
+      const added = plan.shapes
+        .filter((shape) => !isDivider(shape))
+        .map((shape) => ({
+          id: shape.id,
+          groupId: plan.shapeGroup.get(shape.id) ?? landing.get(shape.id)?.id ?? null
+        }))
       if (refusesNewPockets(engine, added, plan.groups)) return
       const pasted: string[] = plan.groups.map((g) => g.id)
       engine.batch(() => {
