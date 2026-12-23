@@ -79,6 +79,24 @@ export interface ShapeAABB {
   maxY: number
 }
 
+/** A box moved by an offset. */
+export function movedBox(box: ShapeAABB, dx: number, dy: number): ShapeAABB {
+  return { minX: box.minX + dx, minY: box.minY + dy, maxX: box.maxX + dx, maxY: box.maxY + dy }
+}
+
+/** Whether a box is over a group, more than touching its edge: a pocket there cuts the bin. */
+export function isOverGroup(
+  box: ShapeAABB,
+  group: Pick<LayoutGroup, 'x' | 'y' | 'width' | 'height'>
+): boolean {
+  return (
+    box.minX < group.x + group.width - EDGE_TOLERANCE &&
+    box.maxX > group.x + EDGE_TOLERANCE &&
+    box.minY < group.y - EDGE_TOLERANCE &&
+    box.maxY > group.y - group.height + EDGE_TOLERANCE
+  )
+}
+
 /** The center of the box around a shape: what decides the bin a shape is in. */
 export function boxCenter(box: ShapeAABB): { x: number; y: number } {
   return { x: (box.minX + box.maxX) / 2, y: (box.minY + box.maxY) / 2 }
