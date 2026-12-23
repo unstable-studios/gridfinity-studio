@@ -91,4 +91,16 @@ describe('refusesNewPockets', () => {
 
     expect(refusesNewPockets(holding, pasted, [bin('copy')])).toBe(false)
   })
+
+  it('counts every copy in a pasted pattern', () => {
+    const ids = ['a', 'b', 'c', 'd']
+    const holding = engineWith(
+      ids.map((id) => pocket(id)),
+      ids.map(grid)
+    )
+
+    // 40,000, and 10,000 more: at the limit, then one past it.
+    expect(refusesNewPockets(holding, [pocket('e')], [], [grid('e')])).toBe(false)
+    expect(refusesNewPockets(holding, [pocket('e'), pocket('f')], [], [grid('e')])).toBe(true)
+  })
 })

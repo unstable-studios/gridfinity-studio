@@ -48,21 +48,23 @@ export interface AddedPocket {
 }
 
 /**
- * Whether adding these pockets, and these new bins, would take the layout past its pocket
+ * Whether adding these pockets, new bins and patterns would take the layout past its pocket
  * limit, every pattern copy counted: a pocket in a bin that is patterned itself counts once
  * for each copy of the bin. Says so when it would, and nothing is to be added.
  */
 export function refusesNewPockets(
   engine: LayoutEngine,
   pockets: readonly AddedPocket[],
-  bins: readonly LayoutGroup[] = []
+  bins: readonly LayoutGroup[] = [],
+  patterns: readonly LayoutPattern[] = []
 ): boolean {
   if (pockets.length === 0) return false
   const layout = enginePatternLayout(engine)
   const after = {
     ...layout,
     shapes: [...layout.shapes, ...pockets.map((pocket) => ({ ...pocket, type: 'pocket' }))],
-    groups: [...layout.groups, ...bins]
+    groups: [...layout.groups, ...bins],
+    patterns: [...layout.patterns, ...patterns]
   }
   return refusesPocketCount(engine, after, 'added')
 }

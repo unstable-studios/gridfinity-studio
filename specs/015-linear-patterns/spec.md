@@ -196,9 +196,12 @@ does for groups:
 - Copying, cutting or duplicating a selected pattern copies its source and the pattern, and for
   a nested pattern every pattern in its source chain. The paste or duplicate is a new pattern
   with a new id, and its `sourceId` names the new copy of the source. A pocket pattern pasted
-  into a bin joins that bin, as copied pockets do today.
+  into a bin joins that bin, as copied pockets do today: the bin under the center of the box
+  around all its copies, as when it is dragged. Pasted beside the original, its pocket and any
+  named level get "copy" after their names. A paste after a cut keeps them.
+- A selected inner level is copied with what it repeats, without the patterns around it.
 - Copying a bin copies the pocket patterns inside it the same way: new ids, `sourceId`
-  remapped to the copied pockets.
+  remapped to the copied pockets. Names stay, as those of the bin's pockets do.
 - Copying the source on its own copies only the source. Its copy is an ordinary item, not a
   pattern's source.
 
