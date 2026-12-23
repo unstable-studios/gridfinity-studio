@@ -656,15 +656,17 @@ function computeCreaseNormals(positions: Float32Array, indices: Uint32Array): CS
     faceNormals[f * 3 + 2] = nz
   }
 
-  // Step 2: Build vertex → face adjacency
+  // Step 2: Build vertex → face adjacency. The faces around vertex v are
+  // vertFaces[firstFace[v]] up to vertFaces[firstFace[v + 1]]: one list for the whole mesh,
+  // since a list per vertex takes gigabytes in a bin with thousands of pockets.
   const vertCount = positions.length / 3
-  const vertFaces: number[][] = new Array(vertCount)
-  for (let i = 0; i < vertCount; i++) vertFaces[i] = []
-
-  for (let f = 0; f < triCount; f++) {
-    vertFaces[indices[f * 3]].push(f)
-    vertFaces[indices[f * 3 + 1]].push(f)
-    vertFaces[indices[f * 3 + 2]].push(f)
+  const firstFace = new Uint32Array(vertCount + 1)
+  for (const v of indices) firstFace[v + 1]++
+  for (let v = 0; v < vertCount; v++) firstFace[v + 1] += firstFace[v]
+  const vertFaces = new Uint32Array(indices.length)
+  const nextPlace = firstFace.slice(0, vertCount)
+  for (let i = 0; i < indices.length; i++) {
+    vertFaces[nextPlace[indices[i]]++] = Math.floor(i / 3)
   }
 
   // Step 3: For each vertex-in-face, average normals of compatible adjacent faces
@@ -693,7 +695,8 @@ function computeCreaseNormals(positions: Float32Array, indices: Uint32Array): CS
       let nx = 0
       let ny = 0
       let nz = 0
-      for (const adjFace of vertFaces[srcIdx]) {
+      for (let i = firstFace[srcIdx]; i < firstFace[srcIdx + 1]; i++) {
+        const adjFace = vertFaces[i]
         const afx = faceNormals[adjFace * 3]
         const afy = faceNormals[adjFace * 3 + 1]
         const afz = faceNormals[adjFace * 3 + 2]
@@ -759,14 +762,18 @@ function collapseZeroLengthEdges(positions: Float32Array, indices: Uint32Array):
     }
   }
 
-  const kept: number[] = []
+  const kept = new Uint32Array(indices.length)
+  let count = 0
   for (let t = 0; t < indices.length; t += 3) {
     const a = find(indices[t])
     const b = find(indices[t + 1])
     const c = find(indices[t + 2])
-    if (a !== b && b !== c && c !== a) kept.push(a, b, c)
+    if (a === b || b === c || c === a) continue
+    kept[count++] = a
+    kept[count++] = b
+    kept[count++] = c
   }
-  return new Uint32Array(kept)
+  return kept.slice(0, count)
 }
 
 /** A triangle lower than this over its longest side has no area, in mm. */
@@ -786,50 +793,74 @@ const MAX_FLIP_ROUNDS = 16
  *             x                          x
  */
 function flipFlatTriangles(positions: Float32Array, indices: Uint32Array): Uint32Array {
-  const tris = Array.from(indices)
-  const point = (v: number): [number, number, number] => [
-    positions[v * 3],
-    positions[v * 3 + 1],
-    positions[v * 3 + 2]
-  ]
-  const distance = (a: number, b: number): number => {
-    const [ax, ay, az] = point(a)
-    const [bx, by, bz] = point(b)
-    return Math.hypot(ax - bx, ay - by, az - bz)
+  const tris = indices.slice()
+  const vertCount = positions.length / 3
+  const squaredDistance = (a: number, b: number): number => {
+    const x = positions[a * 3] - positions[b * 3]
+    const y = positions[a * 3 + 1] - positions[b * 3 + 1]
+    const z = positions[a * 3 + 2] - positions[b * 3 + 2]
+    return x * x + y * y + z * z
   }
   /** For a flat triangle, which corner (0 to 2) starts its longest side. Otherwise -1. */
   const longestSideIfFlat = (t: number): number => {
-    const sides = [0, 1, 2].map((e) => distance(tris[t + e], tris[t + ((e + 1) % 3)]))
-    const longest = sides.indexOf(Math.max(...sides))
-    const [a, b, c] = [point(tris[t]), point(tris[t + 1]), point(tris[t + 2])]
-    const u = [b[0] - a[0], b[1] - a[1], b[2] - a[2]]
-    const v = [c[0] - a[0], c[1] - a[1], c[2] - a[2]]
-    const twiceArea = Math.hypot(
-      u[1] * v[2] - u[2] * v[1],
-      u[2] * v[0] - u[0] * v[2],
-      u[0] * v[1] - u[1] * v[0]
-    )
-    return twiceArea < FLAT_HEIGHT * sides[longest] ? longest : -1
+    const [a, b, c] = [tris[t], tris[t + 1], tris[t + 2]]
+    const ab = squaredDistance(a, b)
+    const bc = squaredDistance(b, c)
+    const ca = squaredDistance(c, a)
+    const longest = Math.max(ab, bc, ca)
+    const ux = positions[b * 3] - positions[a * 3]
+    const uy = positions[b * 3 + 1] - positions[a * 3 + 1]
+    const uz = positions[b * 3 + 2] - positions[a * 3 + 2]
+    const vx = positions[c * 3] - positions[a * 3]
+    const vy = positions[c * 3 + 1] - positions[a * 3 + 1]
+    const vz = positions[c * 3 + 2] - positions[a * 3 + 2]
+    const nx = uy * vz - uz * vy
+    const ny = uz * vx - ux * vz
+    const nz = ux * vy - uy * vx
+    // Twice the area is the longest side times the height over it. Both sides are squared.
+    if (nx * nx + ny * ny + nz * nz >= FLAT_HEIGHT * FLAT_HEIGHT * longest) return -1
+    return longest === ab ? 0 : longest === bc ? 1 : 2
+  }
+  /** One number for the side running from one corner to another. */
+  const sideKey = (from: number, to: number): number => from * vertCount + to
+  const setTriangle = (t: number, a: number, b: number, c: number): void => {
+    tris[t] = a
+    tris[t + 1] = b
+    tris[t + 2] = c
   }
 
   for (let round = 0; round < MAX_FLIP_ROUNDS; round++) {
-    // Each side of a triangle, as "from>to", to the triangle and corner it starts at.
-    const sideOf = new Map<string, number>()
+    // Nearly every triangle has area, so only the sides across from a flat one are looked up.
+    const flat: Array<{ t: number; side: number }> = []
+    /** Each side wanted, to the triangle and corner it starts at. -1 until it is found. */
+    const sideOf = new Map<number, number>()
+    const startsWanted = new Uint8Array(vertCount)
     for (let t = 0; t < tris.length; t += 3) {
-      for (let e = 0; e < 3; e++) sideOf.set(`${tris[t + e]}>${tris[t + ((e + 1) % 3)]}`, t + e)
+      const side = longestSideIfFlat(t)
+      if (side === -1) continue
+      flat.push({ t, side })
+      const v = tris[t + ((side + 1) % 3)]
+      sideOf.set(sideKey(v, tris[t + side]), -1)
+      startsWanted[v] = 1
+    }
+    if (flat.length === 0) break
+    for (let t = 0; t < tris.length; t += 3) {
+      for (let e = 0; e < 3; e++) {
+        if (!startsWanted[tris[t + e]]) continue
+        const key = sideKey(tris[t + e], tris[t + ((e + 1) % 3)])
+        if (sideOf.has(key)) sideOf.set(key, t + e)
+      }
     }
 
     const changed = new Set<number>()
-    for (let t = 0; t < tris.length; t += 3) {
+    for (const { t, side } of flat) {
       if (changed.has(t)) continue
-      const side = longestSideIfFlat(t)
-      if (side === -1) continue
       const u = tris[t + side]
       const v = tris[t + ((side + 1) % 3)]
       const w = tris[t + ((side + 2) % 3)]
       // The triangle on the other side of the long side runs along it the other way.
-      const across = sideOf.get(`${v}>${u}`)
-      if (across === undefined) continue
+      const across = sideOf.get(sideKey(v, u)) ?? -1
+      if (across === -1) continue
       const n = across - (across % 3)
       if (changed.has(n) || n === t) continue
       // Several corners in one line make flat triangles side by side. Splitting one flat
@@ -837,13 +868,13 @@ function flipFlatTriangles(positions: Float32Array, indices: Uint32Array): Uint3
       // neighbor has area. The rest follow in later rounds.
       if (longestSideIfFlat(n) !== -1) continue
       const x = tris[n + ((across - n + 2) % 3)]
-      tris.splice(t, 3, w, u, x)
-      tris.splice(n, 3, v, w, x)
+      setTriangle(t, w, u, x)
+      setTriangle(n, v, w, x)
       changed.add(t).add(n)
     }
     if (changed.size === 0) break
   }
-  return new Uint32Array(tris)
+  return tris
 }
 
 // ─── Main Entry Point ────────────────────────────────────────────
