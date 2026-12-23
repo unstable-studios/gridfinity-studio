@@ -200,10 +200,10 @@ export function notifyArrangeBlocked(): void {
 }
 
 /**
- * Arranging a bin's pockets in rows had no room for some of them, and left them where they
- * were, where the others may now be. `names` are their stored names, undefined for one with
- * none; they are named only when every one has a name. `offerRotation` says to allow rotation,
- * for when turning would fit more of them.
+ * Arranging a bin's pockets in rows had no room for some of them, and put them loose beside
+ * the bin. `names` are their stored names, undefined for one with none; they are named only
+ * when every one has a name. `offerRotation` says to allow rotation, for when turning would fit
+ * more of them.
  */
 export function notifyPocketsLeftOut(
   names: ReadonlyArray<string | undefined>,

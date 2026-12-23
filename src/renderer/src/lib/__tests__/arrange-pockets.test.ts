@@ -219,10 +219,14 @@ describe('arrangeBinPockets', () => {
   it('turns a long pocket to fit only when rotation is allowed', () => {
     engine.createGroup(bin('b', 1, 2))
     add(rect('long', 21, 160, 60, 10), 'b')
+    const before = engine.toSnapshot()
     expect(arrangeBinPockets(engine, 'b', false, 0.25)).toEqual({
       left: [undefined],
       rotationWouldHelp: true
     })
+    // It was put beside the bin, so the bin has no pockets to arrange until that is undone.
+    expect(arrangeBinPockets(engine, 'b', true, 0.25)).toBeNull()
+    engine.loadSnapshot(before)
     expect(arrangeBinPockets(engine, 'b', true, 0.25)!.left).toEqual([])
     const [minX, minY, maxX, maxY] = box('long')
     expect(maxX - minX).toBeCloseTo(10)
