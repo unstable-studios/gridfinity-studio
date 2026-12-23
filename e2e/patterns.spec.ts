@@ -295,3 +295,60 @@ test('Preview and both exports cut every copy of a pattern, nested ones included
   expect(await previewAndExport(), 'the reopened file cuts the same').toEqual(grid)
   expect(app.errors, 'no renderer errors after reopening').toEqual([])
 })
+
+test('auto-arrange rotates a bin with the pattern in it', async () => {
+  app = await StudioApp.launch()
+  const { page } = app
+  const file = join(app.dir, 'rotated.gfstudio')
+
+  // A 1×4 bin, found on screen through a loose rectangle.
+  await page.getByRole('button', { name: 'New project' }).click()
+  await page.getByRole('button', { name: '1×4', exact: true }).first().click()
+  await app.expectBinCount(1)
+  const looseFrom = { x: 820, y: 180 }
+  const looseTo = { x: 880, y: 230 }
+  await app.selectTool('Rectangle')
+  await app.drag(looseFrom, looseTo)
+  await app.expectShapeCount(1)
+  let saved = await savePatterns(file)
+  const toScreen = mappingFromDrawnRect(saved.shapes[0], looseFrom, looseTo)
+  const bin = saved.groups[0]
+
+  // A pocket near its lower left, repeated two across and three up.
+  await app.selectTool('Rectangle')
+  await app.drag(
+    toScreen({ x: bin.x + 4, y: bin.y - 14 }),
+    toScreen({ x: bin.x + 14, y: bin.y - 4 })
+  )
+  await app.expectShapeCount(2)
+  await pattern({ x: 2, y: 3 })
+  const [before] = (await savePatterns(file)).patterns
+
+  // The bin only fits a drawer 4 units wide and 1 deep rotated.
+  await app.menu('Arrange', 'Auto-arrange bins…')
+  const dialog = page.getByRole('dialog', { name: 'Auto-arrange bins' })
+  await dialog.getByText('Drawer', { exact: true }).click()
+  await setField(dialog, 'Drawer width', 4 * 42)
+  await setField(dialog, 'Drawer depth', 42)
+  await dialog.getByRole('checkbox', { name: 'Allow rotation' }).check()
+  await dialog.getByRole('button', { name: 'Arrange', exact: true }).click()
+  await expect(dialog).toHaveCount(0)
+
+  // Clockwise: what ran right runs down, and what ran up runs right.
+  saved = await savePatterns(file)
+  expect([saved.groups[0].width, saved.groups[0].height]).toEqual([4 * 42, 42])
+  expect(saved.patterns[0].axes).toEqual([
+    { ...before.axes[0], direction: { x: 0, y: -1 } },
+    { ...before.axes[1], direction: { x: 1, y: 0 } }
+  ])
+  // The fields still show it, and still change it.
+  await expect(page.getByRole('button', { name: 'Count X, 3', exact: true })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Count Y, 2', exact: true })).toBeVisible()
+  await setField(page.locator('body'), 'Count X', 4)
+  const changed = (await savePatterns(file)).patterns[0].axes
+  expect(changed.map((axis) => [axis.direction, axis.count])).toEqual([
+    [{ x: 1, y: 0 }, 4],
+    [{ x: 0, y: -1 }, 2]
+  ])
+  expect(app.errors, 'no renderer errors').toEqual([])
+})

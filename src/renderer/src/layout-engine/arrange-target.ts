@@ -5,6 +5,7 @@ import type { AlignMode, ArrangeBox } from './arrange'
 import { isBinGroup, isDivider } from './types'
 import type { LayoutGroup } from './types'
 import { DEFAULT_CLEARANCE } from '../lib/bin-params'
+import { wholeShapeBounds } from '../lib/pattern-bounds'
 import { safeInset } from '../lib/wall-clearance'
 
 export interface ArrangeTarget {
@@ -13,6 +14,7 @@ export interface ArrangeTarget {
    * of the one bin selected.
    */
   kind: 'shapes' | 'shapeInBin' | 'binPockets'
+  /** The box around each shape, all its copies included when it is patterned. */
   boxes: ArrangeBox[]
   /**
    * What the shapes align to. Absent means the box that encloses them. In a bin, it is the
@@ -77,12 +79,9 @@ export function arrangeTarget(
     if (bin) return binPocketsTarget(engine, bin, tolerance)
   }
 
-  const boxes: ArrangeBox[] = []
-  for (const id of selectedIds) {
-    const bounds = engine.getShapeBounds(id)
-    if (!bounds) return null
-    boxes.push({ id, ...bounds })
-  }
+  const bounds = wholeShapeBounds(engine, selectedIds)
+  if (selectedIds.some((id) => !bounds.has(id))) return null
+  const boxes: ArrangeBox[] = selectedIds.map((id) => ({ id, ...bounds.get(id)! }))
 
   if (boxes.length >= 2) {
     return {
@@ -114,11 +113,14 @@ function binPocketsTarget(
 ): ArrangeTarget | null {
   if (!isBinGroup(bin)) return null
   // A hollow bin's dividers are walls, not pockets: they are not packed or spaced.
-  const boxes: ArrangeBox[] = bin.childIds.flatMap((id) => {
+  const pockets = bin.childIds.filter((id) => {
     const shape = engine.getShape(id)
-    const bounds = shape && !isDivider(shape) ? engine.getShapeBounds(id) : undefined
-    return bounds ? [{ id, ...bounds }] : []
+    return shape && !isDivider(shape)
   })
+  const boxes: ArrangeBox[] = [...wholeShapeBounds(engine, pockets)].map(([id, bounds]) => ({
+    id,
+    ...bounds
+  }))
   if (boxes.length === 0) return null
   return {
     kind: 'binPockets',

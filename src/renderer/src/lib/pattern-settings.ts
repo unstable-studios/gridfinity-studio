@@ -23,6 +23,8 @@ export interface AxisSettings {
   count: number
   spacing: number
   measure: PatternMeasure
+  /** Set when the copies run left or down, as a quarter turn of their bin can leave them. */
+  reversed?: true
 }
 
 /** X along +X (right) and Y along +Y (up), in the frame shown to the person. */
@@ -37,6 +39,15 @@ const DIRECTIONS: Record<AxisName, { x: number; y: number }> = {
   x: { x: 1, y: 0 },
   y: { x: 0, y: 1 }
 }
+
+/** The same axis, run the other way. `0 -` keeps a zero +0. */
+const opposite = ({ x, y }: { x: number; y: number }): { x: number; y: number } => ({
+  x: 0 - x,
+  y: 0 - y
+})
+
+const sameDirection = (a: { x: number; y: number }, b: { x: number; y: number }): boolean =>
+  a.x === b.x && a.y === b.y
 
 /** The space left between copies by the default spacing, in mm. */
 const DEFAULT_GAP = 5
@@ -71,7 +82,7 @@ export function axesFromSettings(settings: PatternSettings): PatternAxis[] {
   return (['x', 'y'] as const)
     .filter((name) => settings[name].count > 1)
     .map((name) => ({
-      direction: { ...DIRECTIONS[name] },
+      direction: settings[name].reversed ? opposite(DIRECTIONS[name]) : { ...DIRECTIONS[name] },
       count: settings[name].count,
       spacing: { mode: 'pitch', value: settings[name].spacing, measure: settings[name].measure }
     }))
@@ -88,13 +99,15 @@ export function settingsFromAxes(axes: PatternAxis[], extent: Extent): PatternSe
   for (const axis of axes) {
     const name = (['x', 'y'] as const).find(
       (candidate) =>
-        axis.direction.x === DIRECTIONS[candidate].x && axis.direction.y === DIRECTIONS[candidate].y
+        sameDirection(axis.direction, DIRECTIONS[candidate]) ||
+        sameDirection(axis.direction, opposite(DIRECTIONS[candidate]))
     )
     if (!name || axis.spacing.mode !== 'pitch') return null
     settings[name] = {
       count: axis.count,
       spacing: axis.spacing.value,
-      measure: axis.spacing.measure
+      measure: axis.spacing.measure,
+      ...(sameDirection(axis.direction, DIRECTIONS[name]) ? {} : { reversed: true as const })
     }
   }
   return settings

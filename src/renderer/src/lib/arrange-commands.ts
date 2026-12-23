@@ -194,7 +194,9 @@ export function runArrangeCommand(
   const command = arrangeCommands(target).find((c) => c.id === id)
   if (!target || !command || !canRun(command)) return
   const moves = movesFor(target, command.action)
-  if (moves.length > 0) engine.translateShapes(moves)
+  // Arranged in their bin, pockets stay in it.
+  const keepBins = target.kind !== 'shapes'
+  if (moves.length > 0) engine.translateShapes(moves, { keepBins })
 }
 
 /**

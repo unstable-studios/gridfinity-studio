@@ -1,15 +1,17 @@
 /**
  * Arranging a bin's pockets (#600): into rows with equal gaps, inside the margin that keeps
  * the bin's wall and stacking lip whole (#620, `arrangeTarget`'s frame). With rotation
- * allowed, a pocket may turn a quarter turn to fit. Pockets that don't fit are left where
- * they are. One undo step.
+ * allowed, a pocket may turn a quarter turn to fit. A patterned pocket is arranged, and
+ * turned, as a whole with its copies. Pockets that don't fit are left where they are. One
+ * undo step.
  */
 import type { LayoutEngine } from '@/layout-engine/interface'
 import type { ShapeAABB } from '@/layout-engine/containment'
 import { arrangeTarget, largestClearance } from '@/layout-engine/arrange-target'
-import { quarterTurnRotation } from '@/layout-engine/quarter-turn'
+import { quarterTurnAxes, quarterTurnRotation } from '@/layout-engine/quarter-turn'
 import type { LayoutShape } from '@/layout-engine/types'
 import { storedName } from './item-name'
+import { patternsOfShape, wholeShapeBounds } from './pattern-bounds'
 import { withStepName } from './step-name'
 import { packRows } from './pack'
 import { WALL_THICKNESS } from '../../../shared/gridfinity-dimensions'
@@ -100,11 +102,19 @@ export function arrangeBinPockets(
     engine.batch(() => {
       for (const { id, turned } of plan.placements) {
         const shape = engine.getShape(id)
-        if (turned && shape) engine.updateShape(id, turnedPatch(shape))
+        if (!turned || !shape) continue
+        engine.updateShape(id, turnedPatch(shape))
+        for (const pattern of patternsOfShape(engine, id)) {
+          engine.updatePattern(pattern.id, { axes: quarterTurnAxes(pattern.axes) })
+        }
       }
       // Measured after turning: a shape that turns about its corner moves its box too.
+      const placed = wholeShapeBounds(
+        engine,
+        plan.placements.map(({ id }) => id)
+      )
       const moves = plan.placements.flatMap(({ id, minX, maxY }) => {
-        const bounds = engine.getShapeBounds(id)
+        const bounds = placed.get(id)
         return bounds ? [{ id, dx: minX - bounds.minX, dy: maxY - bounds.maxY }] : []
       })
       if (moves.length > 0) engine.translateShapes(moves)

@@ -12,12 +12,7 @@ export interface PackItem {
   id: string
   width: number
   height: number
-  /** Never turned, even with `allowRotation`. */
-  upright?: boolean
 }
-
-/** Whether an item may be turned a quarter turn. */
-const turns = (item: PackItem, allowRotation: boolean): boolean => allowRotation && !item.upright
 
 /** A rectangle in the frame, by its lower-left corner. */
 export interface PackRect {
@@ -97,7 +92,7 @@ function firstFit(
 /** Tallest first, then widest; with rotation, by the longer side, then the shorter. */
 function packingOrder(items: readonly PackItem[], allowRotation: boolean): PackItem[] {
   const key = (item: PackItem): [number, number] =>
-    turns(item, allowRotation)
+    allowRotation
       ? [Math.max(item.width, item.height), Math.min(item.width, item.height)]
       : [item.height, item.width]
   return [...items].sort((a, b) => {
@@ -124,7 +119,7 @@ export function pack(items: readonly PackItem[], options: PackOptions): PackResu
     const sizes: Array<{ width: number; height: number; turned: boolean }> = [
       { width: item.width, height: item.height, turned: false }
     ]
-    if (turns(item, allowRotation) && item.width !== item.height) {
+    if (allowRotation && item.width !== item.height) {
       sizes.push({ width: item.height, height: item.width, turned: true })
     }
     let best: (PackRect & { turned: boolean }) | null = null
@@ -172,14 +167,11 @@ export function packSmallest(
   const allowRotation = options.allowRotation ?? false
   if (items.length === 0) return { placed: [], unplaced: [], width: 0, height: 0 }
   const narrowest = Math.max(
-    ...items.map((item) =>
-      turns(item, allowRotation) ? Math.min(item.width, item.height) : item.width
-    )
+    ...items.map((item) => (allowRotation ? Math.min(item.width, item.height) : item.width))
   )
   const widest =
     items.reduce(
-      (sum, item) =>
-        sum + (turns(item, allowRotation) ? Math.max(item.width, item.height) : item.width),
+      (sum, item) => sum + (allowRotation ? Math.max(item.width, item.height) : item.width),
       0
     ) +
     gap * (items.length - 1)
@@ -251,7 +243,7 @@ export function packRows(
 
   for (const item of packingOrder(items, allowRotation)) {
     const sizes = [{ width: item.width, height: item.height, turned: false }]
-    if (turns(item, allowRotation) && item.width !== item.height) {
+    if (allowRotation && item.width !== item.height) {
       sizes.push({ width: item.height, height: item.width, turned: true })
     }
     let placed = false

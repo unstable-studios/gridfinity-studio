@@ -100,6 +100,15 @@ describe('pattern settings', () => {
     expect(settings.y).toEqual({ count: 1, spacing: 25, measure: 'center' })
   })
 
+  it('shows an axis that runs left or down as X or Y, and keeps its direction', () => {
+    // As a quarter turn of its bin leaves a pattern along X: down, along -Y.
+    const down: PatternAxis = { ...pitch('y', 3), direction: { x: 0, y: -1 } }
+    const settings = settingsFromAxes([down], { width: 10, height: 10 })!
+    expect(settings.y).toMatchObject({ count: 3, spacing: 15, measure: 'center' })
+    settings.y = { ...settings.y, count: 4 }
+    expect(axesFromSettings(settings)).toEqual([{ ...down, count: 4 }])
+  })
+
   it('leaves out an axis with one copy', () => {
     const settings = defaultPatternSettings({ width: 10, height: 10 })
     expect(axesFromSettings(settings)).toEqual([
