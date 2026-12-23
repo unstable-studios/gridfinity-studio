@@ -872,7 +872,7 @@ function DepthFields({
     const auto = autoPocketDepth(height, room?.autoFloorZ ?? highest)
     const depth = stored ?? auto
     const issue = room && floorIssue(height, depth, room.under)
-    const lowest = room ? Math.max(room.autoFloorZ, room.under.floorZ) : highest
+    const lowest = room?.autoFloorZ ?? highest
     return { height, lowest, stored, auto, depth, issue }
   })
   const auto = shared(cuts.map(({ stored }) => stored === null))

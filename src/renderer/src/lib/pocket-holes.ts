@@ -4,10 +4,10 @@
 import { tooLargeToBuild } from '../../../shared/bin-limits'
 import { FLOOR_THICKNESS, MAGNET_HOLE_OFFSET } from '../../../shared/gridfinity-dimensions'
 import { computeDefaultPocketDepth } from '../../../shared/types/project'
+import type { PocketEdge } from '../../../shared/types/project'
 import type { CSGBinParams, PocketSpec } from '../../../shared/types/worker'
 import { pocketOutlines } from './bin-csg-builder'
 import { edgeProfile } from './edge-band'
-import { MIN_EDGE_SIZE, MIN_WALL_BELOW } from './fit-edges'
 import { hollowFloorZ } from './hollow-room'
 
 type BinWithHoles = Pick<
@@ -36,12 +36,14 @@ export interface HolesUnder {
 
 export const NO_HOLES: HolesUnder = { floorZ: STANDARD_FLOOR_Z, opens: false }
 
+/** Whether a hole reaches high enough to raise the floor above it. */
+const raisesFloor = (hole: BinWithHoles['screwHoles']): boolean =>
+  hole.enabled && hole.depth + FLOOR_THICKNESS > STANDARD_FLOOR_Z
+
 /**
  * The lowest a pocket's floor can be: as in a hollow bin, but raised only over the holes that
- * the pocket is over, going by its outline as it is cut. It is raised as well for a hole beside
- * the pocket that the edge around its top would leave less than that floor above: the edge
- * always ends above the pocket's own floor. In a bin too large to build, which can have holes
- * without number, it is not worked out: the floor is one that clears them all.
+ * the pocket is over, going by its outline as it is cut. In a bin too large to build, which can
+ * have holes without number, it is not worked out: the floor is one that clears them all.
  */
 export function holesUnder(pocket: PocketSpec, bin: BinWithHoles): HolesUnder {
   const highest = hollowFloorZ(bin)
@@ -50,29 +52,55 @@ export function holesUnder(pocket: PocketSpec, bin: BinWithHoles): HolesUnder {
   if (!outlines) return NO_HOLES
   let opens = false
   const under = (hole: BinWithHoles['screwHoles']): BinWithHoles['screwHoles'] => {
-    /** Whether the pocket, or its edge where it is cut below height `z`, is over a hole. */
-    const cutsBelow = (z: number): boolean => {
-      const reach = hole.diameter / 2 + Math.max(0, pocket.clearance) + edgeReach(pocket, z) - NEAR
-      return overAnyHole(outlines, reach, bin, pocket.fillRule === 'evenodd').over
-    }
-    const matters = hole.enabled && hole.depth + FLOOR_THICKNESS > STANDARD_FLOOR_Z
-    const enabled = matters && cutsBelow(hole.depth + FLOOR_THICKNESS)
-    const reachesIt = pocket.zTop - pocket.depth <= hole.depth + 1e-6
-    if (enabled && reachesIt && (!pocket.edge || cutsBelow(hole.depth))) opens = true
+    const enabled = raisesFloor(hole) && isOver(pocket, outlines, hole, bin)
+    if (enabled && pocket.zTop - pocket.depth <= hole.depth + 1e-6) opens = true
     return { ...hole, enabled }
   }
   const [magnetHoles, screwHoles] = [under(bin.magnetHoles), under(bin.screwHoles)]
   return { floorZ: hollowFloorZ({ ...bin, magnetHoles, screwHoles }), opens }
 }
 
-/** How far out from the pocket's walls the edge around its top is cut below height `z`. */
-function edgeReach({ edge, depth, zTop }: PocketSpec, z: number): number {
-  const size = Math.min(edge?.size ?? 0, depth - MIN_WALL_BELOW)
-  const below = zTop - z
-  if (!edge || size < MIN_EDGE_SIZE || below >= size) return 0
-  const face = edgeProfile({ ...edge, size })
+/**
+ * Tells whether an edge of a size around a pocket's top leaves the standard floor above the
+ * holes beside the pocket, or all there is in a bin with less. Null when any size does. Holes
+ * that the pocket itself is over are left to its depth: an edge ends above the pocket's floor.
+ */
+export function edgeClearsHoles(
+  pocket: PocketSpec,
+  bin: BinWithHoles
+): ((size: number) => boolean) | null {
+  const { edge, zTop } = pocket
+  if (!edge || hollowFloorZ(bin) <= STANDARD_FLOOR_Z || tooLargeToBuild(bin)) return null
+  const outlines = pocketOutlines(pocket)
+  if (!outlines) return null
+  const beside = [bin.magnetHoles, bin.screwHoles].filter(
+    (hole) => raisesFloor(hole) && !isOver(pocket, outlines, hole, bin)
+  )
+  if (beside.length === 0) return null
+  return (size) =>
+    beside.every((hole) => {
+      const below = Math.max(0, zTop - hole.depth - FLOOR_THICKNESS)
+      return !isOver(pocket, outlines, hole, bin, edgeReach({ ...edge, size }, below))
+    })
+}
+
+/** Whether a pocket as it is cut, grown by `more`, is over any hole of a kind. */
+function isOver(
+  pocket: PocketSpec,
+  outlines: Outlines,
+  hole: BinWithHoles['screwHoles'],
+  bin: BinWithHoles,
+  more = 0
+): boolean {
+  const reach = hole.diameter / 2 + Math.max(0, pocket.clearance) + more - NEAR
+  return overAnyHole(outlines, reach, bin, pocket.fillRule === 'evenodd').over
+}
+
+/** How far out from the pocket's walls an edge is cut deeper than `below` from the top. */
+function edgeReach(edge: PocketEdge, below: number): number {
+  if (below >= edge.size) return 0
+  const face = edgeProfile(edge)
   const next = face.findIndex((step) => step.below <= below)
-  if (next === -1) return size
   const [from, to] = [face[next - 1], face[next]]
   return from.out + ((from.below - below) / (from.below - to.below)) * (to.out - from.out)
 }

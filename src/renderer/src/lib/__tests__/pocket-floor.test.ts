@@ -7,7 +7,6 @@ import {
   computeDefaultPocketDepth,
   DEFAULT_GRIDFINITY_CONFIG
 } from '../../../../shared/types/project'
-import type { PocketEdge } from '../../../../shared/types/project'
 import type { BinMetadata, LayoutGroup, LayoutShape } from '../../layout-engine/types'
 
 vi.mock('../pocket-vertices', async (original) => {
@@ -140,19 +139,6 @@ describe('binFloorWarnings', () => {
     expect(warnings([over('Cup', null)], 1)).toEqual([
       'Bin 1: Cup goes only 0.1 mm deep over a hole. Make the bin taller.'
     ])
-  })
-
-  it('names a set depth whose edge comes too close to a hole beside the pocket', () => {
-    const { screwHoles } = DEFAULT_GRIDFINITY_CONFIG
-    const config = { ...DEFAULT_GRIDFINITY_CONFIG, screwHoles: { ...screwHoles, enabled: true } }
-    // Its cut side is 0.1 mm from the hole at (8, 8).
-    const beside = (edge?: PocketEdge): LayoutShape =>
-      ({ ...shape('Slot', 15), x: 19.85, y: 8, metadata: { name: 'Slot', pocket: { clearance: 0.25, depth: 15, edge } } }) as LayoutShape // prettier-ignore
-    expect(binFloorWarnings(bin(3), [beside()], config, false)).toEqual([])
-    // It leaves a thin floor there, and does not open the hole.
-    expect(binFloorWarnings(bin(3), [beside({ style: 'chamfer', size: 15 })], config, false)).toEqual([
-      'Slot leaves a floor thinner than 1 mm. Max depth 14.0 mm.'
-    ]) // prettier-ignore
   })
 
   it('reads each outline once until its pocket, the bin or the settings change', () => {

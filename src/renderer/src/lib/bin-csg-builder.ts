@@ -17,6 +17,7 @@ import type { BandMesh, Outline, Point as Point2 } from './edge-band'
 import { MIN_LAND, fitEdges } from './fit-edges'
 import type { EdgeLimit, PocketCuts } from './fit-edges'
 import { hasRoomInside, hollowFloorZ } from './hollow-room'
+import { edgeClearsHoles } from './pocket-holes'
 import { planStamps, stampCells, stampFrom } from './stamped-pockets'
 import type { IndexedMesh, Stamp, StampPlan } from './stamped-pockets'
 import {
@@ -885,6 +886,7 @@ function pocketCuts(params: CSGBinParams, M: ManifoldModule): PocketCuts {
   return {
     outlinesOf: (pocket) => outlinesInPlace(pocket, M),
     losesTop: (own, others, size) => losesTop(own, others, size, M),
+    clearsHoles: (pocket) => edgeClearsHoles(pocket, params),
     canFollow: (own, edge) => own.every((outline) => bandMesh(outline, edge, 0, 1, M) !== null),
     stopOf: (pocket, index) => {
       const cs = cutOutline(pocket, M)

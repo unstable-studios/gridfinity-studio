@@ -10,6 +10,7 @@ import type { GridfinityConfig, PocketEdge } from '../../../../shared/types/proj
 import type { CSGBinParams } from '../../../../shared/types/worker'
 import { buildBinCSG } from '../bin-csg-builder'
 import { buildBinParams } from '../bin-params'
+import { edgeWarnings } from '../fit-edges'
 import { binPocketShapes } from '../pattern-pockets'
 import { holesUnder, overAnyHole } from '../pocket-holes'
 
@@ -165,30 +166,39 @@ describe('a pocket on Auto depth', () => {
     expect(depthOf({ x: 8, y: 8 }, config({ screw: 6, magnet: 5.5 }))).toBe(OVER_SCREW)
   })
 
-  it('leaves 1 mm above a hole beside it, under the edge around its top', () => {
-    // A bin of 2 × 2 units whose hole at (8, 8) ends `gap` from the pocket's cut side.
-    const beside = (gap: number, edge?: PocketEdge, over = {}): LayoutShape =>
-      shape({ x: 8 + 1.5 + gap + 0.25 + 5, y: 8, width: 10, height: 10, ...over }, { edge })
-    const cases: Array<[number, number, PocketEdge]> = [
+  it('keeps its depth beside a hole, and its edge is cut smaller to leave 1 mm above it', () => {
+    // A pocket whose cut side is `gap` from the hole at (8, 8).
+    const beside = (gap: number, edge?: PocketEdge, pocket = {}): LayoutShape =>
+      shape({ x: 8 + 1.5 + gap + 0.25 + 5, y: 8, width: 10, height: 10 }, { edge, ...pocket })
+    const cases: Array<[number, number, PocketEdge, object?]> = [
+      [1, 0.1, { style: 'chamfer', size: 0.3 }],
+      [1, 0.3, { style: 'fillet', size: 0.9 }],
       [2, 0.1, { style: 'chamfer', size: 8 }],
-      [2, 0.1, { style: 'fillet', size: 8 }],
-      [2, 0.8, { style: 'chamfer', size: 8 }],
-      [3, 0.1, { style: 'chamfer', size: 10 }],
-      [3, 0.5, { style: 'fillet', size: 10 }],
-      [1, 0.1, { style: 'chamfer', size: 0.9 }],
-      [1, 0.1, { style: 'fillet', size: 0.9 }]
+      [2, 0.03, { style: 'fillet', size: 8 }],
+      [2, 0.5, { style: 'chamfer', size: 8 }],
+      [3, 0.1, { style: 'chamfer', size: 10 }, { depth: 15 }],
+      [3, 0.1, { style: 'chamfer', size: 15 }],
+      [3, 0.03, { style: 'fillet', size: 15 }, { depth: 15 }]
     ]
-    for (const [heightUnits, gap, edge] of cases) {
-      const params = buildBinParams(bin(heightUnits), [beside(gap, edge)], SCREWS)
+    for (const [heightUnits, gap, edge, set] of cases) {
+      const params = buildBinParams(bin(heightUnits), [beside(gap, edge, set)], SCREWS)
+      const plain = buildBinParams(bin(heightUnits), [beside(gap, undefined, set)], SCREWS)
+      expect(params.pockets[0].depth).toBe(plain.pockets[0].depth)
       // The solid has Y the other way up from the canvas.
       expect(leastAbove(params, 8, -8, 1.5) - 6).toBeGreaterThan(0.995)
+      const { edgeLimits } = buildBinCSG(params, manifold)
+      if (edge.size === 10) {
+        // It ends high above the hole.
+        expect(edgeLimits).toEqual([])
+        continue
+      }
+      expect(edgeLimits).toMatchObject([{ issue: 'hole', wanted: edge }])
+      expect(edgeLimits[0].size).toBeGreaterThanOrEqual(0.1)
     }
-    // Without the edge, or with one that ends high above the hole, it keeps its depth.
-    const depth = (each: LayoutShape): number => buildBinParams(bin(), [each], SCREWS).pockets[0].depth // prettier-ignore
-    expect(depth(beside(0.1))).toBe(STANDARD)
-    expect(depth(beside(0.1, { style: 'chamfer', size: 10 }))).toBe(STANDARD)
-    expect(depth(beside(0.1, { style: 'chamfer', size: 15 }))).toBe(OVER_SCREW)
-    expect(depth(beside(1.2, { style: 'chamfer', size: 15 }))).toBe(STANDARD)
+    const small = buildBinParams(bin(1), [beside(0.1, { style: 'chamfer', size: 0.3 })], SCREWS)
+    expect(edgeWarnings(small, buildBinCSG(small, manifold).edgeLimits)).toEqual([
+      'Bin 1: Slot is too close to a hole for its 0.3 mm chamfer. The top edge is cut at 0.1 mm.'
+    ])
   })
 
   it('tells when copies, or pockets that overlap, are cut to different depths', () => {

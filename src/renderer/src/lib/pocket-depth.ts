@@ -74,15 +74,11 @@ export function shapeRoom(
 }
 
 function findRoom(bin: Bin, shape: LayoutShape, config: GridfinityConfig): ShapeRoom | null {
-  // With any depth set, so the one on Auto isn't worked out here as well.
-  const metadata = withPocketDepth(shape.metadata, MIN_POCKET_DEPTH)
-  const params = buildBinParams(bin, [{ ...shape, metadata }], config)
+  const params = buildBinParams(bin, [shape], config)
   const [pocket] = params.pockets
   if (!pocket) return null
-  const standard = autoPocketDepth(params, STANDARD_FLOOR_Z)
-  const autoFloorZ = holesUnder({ ...pocket, depth: standard }, params).floorZ
-  const depth = storedPocketDepth(shape.metadata) ?? autoPocketDepth(params, autoFloorZ)
-  return { autoFloorZ, under: holesUnder({ ...pocket, depth }, params) }
+  const under = holesUnder(pocket, params)
+  return { autoFloorZ: under.floorZ, under }
 }
 
 /** Whether two values hold the same. The engine gives a new copy of a shape each time. */
