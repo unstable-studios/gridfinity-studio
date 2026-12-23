@@ -8,10 +8,10 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   MAX_DRAWING_OUTLINES,
   MAX_DRAWING_POINTS,
-  MAX_STEPS,
   readSvg,
   StepBudget,
-  type SvgDrawing
+  type SvgDrawing,
+  type SvgReading
 } from '../svg-drawing'
 import { flattenPath, parsePath } from '../../../../shared/svg-path'
 
@@ -316,8 +316,7 @@ describe('files that are not sound', () => {
   })
 })
 
-// These count what is read, not how long it takes: the time limit is only for a busy machine.
-describe('files made to take long', { timeout: 30_000 }, () => {
+describe('files made to take long', () => {
   afterEach(() => vi.restoreAllMocks())
 
   /** How many times each attribute is read from the file. */
@@ -326,7 +325,18 @@ describe('files made to take long', { timeout: 30_000 }, () => {
     return (name) => read.mock.calls.filter(([asked]) => asked === name).length
   }
 
-  const LONG_PATH = `M0 0${'L1 1L2 0'.repeat(12_500)}`
+  /** Reads a drawing within `limit` steps: how many it took, and what came of it. */
+  function readWithin(limit: number, body: string): { steps: number; reading: SvgReading } {
+    const budget = new StepBudget(limit)
+    const text = `<svg xmlns="http://www.w3.org/2000/svg">${body}</svg>`
+    return { reading: readSvg(text, budget), steps: budget.used }
+  }
+  const stepsFor = (body: string): number => {
+    const { steps, reading } = readWithin(Infinity, body)
+    expect(reading.ok).toBe(true)
+    return steps
+  }
+  const TOO_COMPLEX = { ok: false, problem: 'too-complex' }
 
   // Tried again from every space, two million of them would not end.
   it.each([
@@ -346,93 +356,83 @@ describe('files made to take long', { timeout: 30_000 }, () => {
     })
   })
 
+  const used = (what: string, times: number): string =>
+    `<defs>${what}</defs>${'<use href="#a"/>'.repeat(times)}`
+
   it('does not read a hidden shape, however often it is used', () => {
     const reads = countReads()
-    const uses = '<use href="#a"/>'.repeat(2000)
-    const { leftOut } = drawing(
-      `<defs><path id="a" display="none" d="${LONG_PATH}"/></defs>${uses}`
-    )
-    expect(leftOut).toEqual({ hidden: 2000 })
+    const path = `<path id="a" display="none" d="M0 0${'L1 1L2 0'.repeat(1_000)}"/>`
+    const { reading } = readWithin(Infinity, used(path, 200))
+    expect(reading).toMatchObject({ drawing: { leftOut: { hidden: 200 } } })
     expect(reads('d')).toBe(0)
   })
 
   it.each([
-    ['can’t be read', `${LONG_PATH}x`],
-    ['encloses nothing', `M0 0${'L9 9L0 0'.repeat(4_000)}`]
-  ])('stops when what is used over and over %s', (_, d) => {
-    const reads = countReads()
-    const uses = '<use href="#a"/>'.repeat(2000)
-    expect(read(`<defs><path id="a" d="${d}"/></defs>${uses}`)).toEqual({
-      ok: false,
-      problem: 'too-complex'
-    })
-    // At most 100,000 characters each.
-    expect(reads('d')).toBeLessThanOrEqual(MAX_STEPS / 100_000)
-  })
+    ['can’t be read', `M0 0${'L1 1L2 0'.repeat(125)}x`, 1_000],
+    ['encloses nothing', `M0 0${'L9 9L0 0'.repeat(125)}`, 250 * 200]
+  ])('counts a shape each time it is used when it %s', (_, d, each) => {
+    const path = `<path id="a" d="${d}"/>`
+    const more = stepsFor(used(path, 30)) - stepsFor(used(path, 10))
+    expect(more).toBeGreaterThanOrEqual(20 * each)
 
-  /** The steps it takes to read a drawing, and whether all of it was. */
-  function stepsFor(body: string): { steps: number; whole: boolean } {
-    const budget = new StepBudget()
-    const { ok } = readSvg(`<svg xmlns="http://www.w3.org/2000/svg">${body}</svg>`, budget)
-    return { steps: budget.used, whole: ok }
-  }
+    const reads = countReads()
+    expect(readWithin(20 * each, used(path, 100)).reading).toEqual(TOO_COMPLEX)
+    expect(reads('d')).toBeLessThanOrEqual(20)
+  })
 
   it('counts the whole file before it is parsed', () => {
     const parse = vi.spyOn(DOMParser.prototype, 'parseFromString')
-    expect(stepsFor(`<!--${'-x'.repeat(MAX_STEPS / 2)}-->`).whole).toBe(false)
+    expect(readWithin(999, `<!--${'x'.repeat(1_000)}-->`).reading).toEqual(TOO_COMPLEX)
     expect(parse).not.toHaveBeenCalled()
   })
 
   it('counts a large style sheet: its text, and a step for each rule kept', () => {
-    const count = 50_000
+    const count = 5_000
     const sheet = Array.from({ length: count }, (_, i) => `.a${i}{fill:red}`).join('')
-    const { steps, whole } = stepsFor(`<style>${sheet}</style>`)
-    expect(whole).toBe(true)
     // Once as part of the file and once as a style sheet.
-    expect(steps).toBeGreaterThan(2 * sheet.length + count)
-    expect(steps).toBeLessThan(2 * sheet.length + count + 1_000)
+    const expected = 2 * sheet.length + count
+    const steps = stepsFor(`<style>${sheet}</style>`)
+    expect(steps).toBeGreaterThan(expected)
+    expect(steps).toBeLessThan(expected + 200)
+    // Stopped before the sheet is taken apart.
+    const split = vi.spyOn(String.prototype, 'split')
+    expect(readWithin(sheet.length + 500, `<style>${sheet}</style>`).reading).toEqual(TOO_COMPLEX)
+    expect(split).not.toHaveBeenCalledWith('/*')
   })
 
   it('reads the text of style sheets inside each other once', () => {
-    const depth = 100
-    const text = `.a{fill:red}${' '.repeat(10_000)}`
-    const body = `<style>${text}`.repeat(depth) + '</style>'.repeat(depth)
-    const { steps, whole } = stepsFor(body)
-    expect(whole).toBe(true)
-    expect(steps).toBeLessThan(2 * body.length + 10_000)
+    const depth = 50
+    const body = `<style>.a{fill:red}${' '.repeat(1_000)}`.repeat(depth) + '</style>'.repeat(depth)
+    expect(stepsFor(body)).toBeLessThan(2 * body.length + 1_000)
   })
 
   it('counts each rule for each element it is on', () => {
     const steps = (rules: number, shapes: number): number =>
       stepsFor(
         `<style>${'.a{fill:red}'.repeat(rules)}</style>${'<rect class="a"/>'.repeat(shapes)}`
-      ).steps
+      )
     const matches = steps(200, 100) - steps(200, 0) - (steps(0, 100) - steps(0, 0))
     expect(matches).toBeGreaterThanOrEqual(200 * 100 * 10)
-    expect(
-      stepsFor(
-        `<style>${'.a{fill:red}'.repeat(5_000)}</style>${'<rect class="a"/>'.repeat(10_000)}`
-      ).whole
-    ).toBe(false)
   })
 
-  it('counts what is gone through to find an attribute or a child', () => {
-    const uses = '<use href="#a"/>'.repeat(2_000)
-    const attributes = Array.from({ length: 5_000 }, (_, i) => `a${i}=""`).join(' ')
-    expect(stepsFor(`<defs><g id="a" ${attributes}/></defs>${uses}`).whole).toBe(false)
-    const comments = '<!---->'.repeat(50_000)
-    expect(stepsFor(`<defs><g id="a">${comments}</g></defs>${uses}`).whole).toBe(false)
-    const skipped = '<foreignObject/>'.repeat(40_000)
-    expect(stepsFor(`<defs><switch id="a">${skipped}</switch></defs>${uses}`).whole).toBe(false)
+  it.each([
+    ['attributes', `<g id="a" ${Array.from({ length: 300 }, (_, i) => `a${i}=""`).join(' ')}/>`],
+    ['comments', `<g id="a">${'<!---->'.repeat(300)}</g>`],
+    [
+      'parts of a switch it passes over',
+      `<switch id="a">${'<foreignObject/>'.repeat(300)}</switch>`
+    ]
+  ])('counts the %s of an element each time it is used', (_, element) => {
+    const more = stepsFor(used(element, 30)) - stepsFor(used(element, 10))
+    expect(more).toBeGreaterThanOrEqual(20 * 300)
   })
 
   it('refuses a path too long to save or to take in at once', () => {
-    const complex = { ok: false, problem: 'too-complex' }
     const points = Array.from({ length: 130_000 }, (_, i) => `L${i / 1000} ${i % 2}`).join('')
-    expect(read(`<path d="M0 0${points}"/>`)).toEqual(complex)
+    expect(read(`<path d="M0 0${points}"/>`)).toEqual(TOO_COMPLEX)
     // Few points, since most repeat the one before, but as many commands as can be saved.
     const part = `M0 0L9 0L9 9${'L9 9'.repeat(99_997)}`
-    expect(read(`<path d="${part}${part}"/>`)).toEqual(complex)
+    expect(read(`<path d="${part}${part}"/>`)).toEqual(TOO_COMPLEX)
   })
 })
 

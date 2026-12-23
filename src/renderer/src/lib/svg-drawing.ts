@@ -86,9 +86,9 @@ const MAX_ELEMENTS = 50_000
  * A step is about a character gone through: of the file, of its style sheets, and of an
  * attribute each time it is read. A file of the largest size, read once, is within it.
  */
-export const MAX_STEPS = 40_000_000
+const MAX_STEPS = 40_000_000
 /** Finding what a point adds to the area enclosed. */
-const STEPS_PER_POINT = 100
+const STEPS_PER_POINT = 200
 /** Putting one style rule on one element. */
 const STEPS_PER_RULE = 10
 /** The deepest elements can be inside each other. */
@@ -110,13 +110,18 @@ const SVG_NAMESPACE = 'http://www.w3.org/2000/svg'
 
 class TooComplex extends Error {}
 
-/** Counts the work of reading a file, and ends it at `MAX_STEPS`. Work is counted first. */
+/** Counts the work of reading a file, each part before it is done, and ends it at `limit`. */
 export class StepBudget {
   used = 0
+  private readonly limit: number
+
+  constructor(limit = MAX_STEPS) {
+    this.limit = limit
+  }
 
   spend(steps: number): void {
     this.used += steps
-    if (this.used > MAX_STEPS) throw new TooComplex()
+    if (this.used > this.limit) throw new TooComplex()
   }
 
   /** Read an attribute. Finding it goes through the others the element has. */
