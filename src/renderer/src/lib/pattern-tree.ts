@@ -20,6 +20,19 @@ export function patternLevelsByRoot(layout: PatternLayout): Map<string, LayoutPa
   return byRoot
 }
 
+/**
+ * Finds the outermost pattern around an item, by the item's id: the id a click on it selects.
+ * An item in no pattern is its own.
+ */
+export function outermostFinder(patterns: readonly LayoutPatternData[]): (id: string) => string {
+  const around = new Map(patterns.map((pattern) => [pattern.sourceId, pattern.id]))
+  return (id) => {
+    let at = id
+    for (let outer = around.get(at); outer !== undefined; outer = around.get(at)) at = outer
+    return at
+  }
+}
+
 /** A pattern's row label: its name, or "Pattern". */
 export function patternLabel(pattern: LayoutPatternData): string {
   return pattern.name?.trim() || 'Pattern'

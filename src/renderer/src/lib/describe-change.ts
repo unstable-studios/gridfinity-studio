@@ -183,8 +183,12 @@ export function describeChange(
   if (removedPatterns.length > 0 && removed === 0 && addedShapes.length > 0) {
     return `Unlock ${patternsPhrase(removedPatterns)}`
   }
-  if (added === 0 && removed === 0 && removedPatterns.length === 0 && addedPatterns.length > 0) {
-    return `Add ${patternsPhrase(addedPatterns)}`
+  // Made from what was there, or pasted with the shapes it repeats and nothing else.
+  if (addedBins.length === 0 && removed === 0 && removedPatterns.length === 0) {
+    const addedRoots = new Set(addedPatterns.map((pattern) => patternRoot(pattern, after)?.id))
+    if (addedPatterns.length > 0 && addedShapes.every((shape) => addedRoots.has(shape.id))) {
+      return `Add ${patternsPhrase(addedPatterns)}`
+    }
   }
   if (isSplit(removedBins, addedBins)) return `Split ${binName(removedBins[0])}`
   if (isJoin(removedBins, addedBins)) return `Join ${joinedPhrase(removedBins)}`
