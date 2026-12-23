@@ -127,7 +127,7 @@ Conventional commits are **strictly enforced** by commitlint in CI and Husky pre
 
 `dependencies` holds only the packages the main and preload processes import (`electron-updater`, `electron-log`, `@electron-toolkit/*`). electron-builder packs everything listed there into the installers. Everything the renderer uses goes under `devDependencies`: electron-vite bundles it into `out/renderer`. `runtime-dependencies.test.ts` fails when the two lists drift.
 
-Renovate keeps dependencies current (`renovate.json`): update PRs wait until a release is 3 days old, so they pass pnpm's release-age check (pnpm refuses a release under a day old). Security fixes open at once, so one for a release under a day old fails CI until the next day. The lockfile is refreshed weekly, which is what updates indirect dependencies. Dependabot alerts stay on as the list Renovate's security PRs come from. Dependabot opens no PRs.
+Renovate keeps dependencies current (`renovate.json`): update PRs wait until a release is 3 days old, so they pass pnpm's release-age check (pnpm refuses a release under a day old, except our own packages). Security fixes open at once, so one for a release under a day old fails CI until the next day. The lockfile is refreshed weekly, which is what updates indirect dependencies. Dependabot alerts stay on as the list Renovate's security PRs come from. Dependabot opens no PRs. `overrides` in `pnpm-workspace.yaml` replaces packages with known security problems that electron-builder and electron-updater still ask for; before changing one, check that packaging works and that a packaged app finds an update.
 
 ## App Name and Icon
 

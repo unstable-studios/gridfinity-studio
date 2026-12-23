@@ -6,3 +6,12 @@ allowBuilds:
 autoInstallPeers: false
 minimumReleaseAgeExclude:
   - '@unstable-studios/*'
+# electron-builder 26 and electron-updater 6 ask for versions with known security problems, and
+# their next major versions are still alphas. Remove a line once its parent asks for a fixed one.
+overrides:
+  '@electron/rebuild@4>node-gyp': ^13.2.0
+  '@electron/universal@2>minimatch': ^11.0.21
+  'app-builder-lib@26>minimatch': ^11.0.21
+  'app-builder-lib@26>semver': ^7.8.6
+  'app-builder-lib@26>tar': ^8.1.10
+  'electron-updater@6>semver': ^7.8.6
