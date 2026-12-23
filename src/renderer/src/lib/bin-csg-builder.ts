@@ -744,14 +744,34 @@ function outlinesInPlace(pocket: PocketSpec, M: ManifoldModule): Outline[] | nul
  */
 function pointsIn32Bits(cs: CrossSection): Outline[] {
   return pointsOf(cs)
-    .map((outline) => {
+    .flatMap((outline) => {
       const rounded = outline.map(([x, y]): Point2 => [Math.fround(x), Math.fround(y)])
-      return rounded.filter(([x, y], i) => {
-        const [lastX, lastY] = rounded[(i + rounded.length - 1) % rounded.length]
-        return x !== lastX || y !== lastY
-      })
+      return loopsOf(
+        rounded.filter(([x, y], i) => {
+          const [lastX, lastY] = rounded[(i + rounded.length - 1) % rounded.length]
+          return x !== lastX || y !== lastY
+        })
+      )
     })
     .filter((outline) => outline.length >= 3)
+}
+
+/** An outline cut apart where it comes back to one of its points: an edge goes around each part. */
+function loopsOf(outline: Outline): Outline[] {
+  const loops: Outline[] = []
+  const path: Outline = []
+  const at = new Map<string, number>()
+  for (const point of outline) {
+    const start = at.get(point.join())
+    if (start !== undefined) {
+      const loop = path.splice(start)
+      for (const each of loop) at.delete(each.join())
+      loops.push(loop)
+    }
+    at.set(point.join(), path.length)
+    path.push(point)
+  }
+  return [...loops, path]
 }
 
 /**
@@ -779,7 +799,7 @@ function edgeStop(
   { size }: PocketEdge,
   params: CSGBinParams,
   M: ManifoldModule
-): { issue: 'lip' | 'wall'; within: CrossSection } | null {
+): { issue: 'lip' | 'wall'; within: CrossSection; lost: CrossSection } | null {
   const inset = params.hasLip ? LIP_INSET : WALL_THICKNESS
   // Most pockets are nowhere near, and need no more than this.
   if (insetOfOutline(params, pocket) - Math.max(0, pocket.clearance) >= inset + size) return null
@@ -817,7 +837,7 @@ function edgeStop(
   const bin = outlineOf([roundedRectPolygon(hw, hd, OUTER_CORNER_RADIUS)], M)
   const lost = keep(keep(keep(reach.intersect(bin)).subtract(cs)).subtract(within))
   if (lost.area() < 1e-3) return null
-  return { issue: params.hasLip ? 'lip' : 'wall', within }
+  return { issue: params.hasLip ? 'lip' : 'wall', within, lost }
 }
 
 /**
@@ -854,15 +874,50 @@ function openingsAt(outlines: Outline[], axis: number, side: number, outside: nu
 
 /** What `fitEdges` needs to know of the pockets as they are cut. */
 function pocketCuts(params: CSGBinParams, M: ManifoldModule): PocketCuts {
+  let reach: ReturnType<typeof reachOf>[] | null = null
   return {
     outlinesOf: (pocket) => outlinesInPlace(pocket, M),
     losesTop: (own, others, size) => losesTop(own, others, size, M),
     canFollow: (own, edge) => own.every((outline) => bandMesh(outline, edge, 0, 1, M) !== null),
-    stopOf: (pocket) => {
+    stopOf: (pocket, index) => {
       const cs = cutOutline(pocket, M)
-      return (cs && pocket.edge && edgeStop(cs, pocket, pocket.edge, params, M)?.issue) ?? null
+      const stop = cs && pocket.edge && edgeStop(cs, pocket, pocket.edge, params, M)
+      if (!stop) return null
+      reach ??= params.pockets.map(reachOf)
+      return isOpen(stop.lost, params.pockets, reach, index, M) ? null : stop.issue
     }
   }
+}
+
+/** The box a pocket is cut within. */
+function reachOf({ vertices, clearance, posX, posY }: PocketSpec): { min: Point2; max: Point2 } {
+  const [min, max]: [Point2, Point2] = [[Infinity, Infinity], [-Infinity, -Infinity]] // prettier-ignore
+  for (let i = 0; i < vertices.length; i++) {
+    const at = vertices[i] + (i % 2 === 0 ? posX : posY)
+    min[i % 2] = Math.min(min[i % 2], at - clearance)
+    max[i % 2] = Math.max(max[i % 2], at + clearance)
+  }
+  return { min, max }
+}
+
+/** Whether the pockets other than the one at `index` have taken all of `area` already. */
+function isOpen(
+  area: CrossSection,
+  pockets: readonly PocketSpec[],
+  reach: ReadonlyArray<{ min: Point2; max: Point2 }>,
+  index: number,
+  M: ManifoldModule
+): boolean {
+  const { min, max } = area.bounds()
+  const isNear = (i: number): boolean =>
+    [0, 1].every((axis) => reach[i].min[axis] < max[axis] && reach[i].max[axis] > min[axis])
+  let left = area
+  for (const [i, pocket] of pockets.entries()) {
+    if (i === index || !isNear(i)) continue
+    const cs = cutOutline(pocket, M)
+    if (cs) left = keep(left.subtract(cs))
+  }
+  return left.area() < 1e-3
 }
 
 /**

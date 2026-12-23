@@ -239,6 +239,15 @@ describe('an edge at the side of the bin', () => {
     }
   })
 
+  it('does not say so where another pocket has taken all it would cut there', () => {
+    const edged = pocket(rect(20, 20), { clearance: 0, posX: 28, edge: chamfer(1.5) })
+    const issues = (other: PocketSpec): string[] =>
+      buildBinCSG(binParams({ pockets: [edged, other] }), manifold).edgeLimits.map(({ issue }) => issue) // prettier-ignore
+    // One runs along the whole side near the lip, the other along half of it.
+    expect(issues(pocket(rect(3, 26), { clearance: 0, posX: 38.7 }))).toEqual([])
+    expect(issues(pocket(rect(3, 13), { clearance: 0, posX: 38.7, posY: 6.5 }))).toEqual(['lip'])
+  })
+
   it('stops at the wall of a bin with no lip, and in its corner', () => {
     const outline = pocket(rect(20, 20), { posX: 30, posY: 30, edge: fillet(2) })
     const params = binParams({ hasLip: false, pockets: [outline] })
@@ -441,6 +450,35 @@ describe('an edge with too little room', () => {
     asSet(expectSound([jagged(nick, chamfer(3.8))]))
     const { edgeLimits } = expectSound([jagged(nick, chamfer(3.8)), beside])
     expect(edgeLimits).toMatchObject([{ pocket: 0, issue: 'tight' }])
+  })
+
+  // A tongue of material 1.5 mm wide and long. An edge of 4 mm takes it for the point of a corner,
+  // where one of 1.8 mm has to leave it a flat top.
+  const TONGUED = [-15, -6, 15, -6, 15, 6, 0.75, 6, 0.75, 4.5, -0.75, 4.5, -0.75, 6, -15, 6]
+  const beside = pocket(rect(30, 10), { posY: -15.5, edge: chamfer(4) })
+  const shallow = pocket(rect(20, 10), { posY: -10, depth: 1.9 })
+
+  it.each([
+    ['a neighbor', 0.25, 1.8, [beside], [0.3, 3.3]],
+    ['a shallow opening', 0.25, 1.8, [shallow], [0.3]],
+    ['a turn too tight', 0, 0.74, [], [0.55]]
+  ])('is the same as one set to the size %s leaves it', (_, clearance, left, others, sizes) => {
+    const bake = (size: number): CSGMeshResult => {
+      const edged = pocket(TONGUED, { clearance, edge: chamfer(size) })
+      return buildBinCSG(binParams({ pockets: [edged, ...others] }), manifold)
+    }
+    const [asLarge, asLeft] = [bake(4), bake(left)]
+    for (const { edgeLimits } of [asLarge, asLeft]) {
+      expect(edgeLimits[0]).toMatchObject({ pocket: 0, issue: 'thin' })
+      expect(edgeLimits.map(({ size }) => size)).toEqual(sizes)
+    }
+    expect(asLarge.positions).toEqual(asLeft.positions)
+    expect(asLarge.indices).toEqual(asLeft.indices)
+  })
+
+  it('goes around both sides of an outline that touches itself at one point', () => {
+    const pinched = pocket([-12, -8, 0, 0, 12, -8, 12, 8, 0, 0, -12, 8], { clearance: 0, edge: chamfer(1) }) // prettier-ignore
+    asSet(expectAsReference(binParams({ pockets: [pinched] })))
   })
 
   it('has room where two circles overlap', () => {
