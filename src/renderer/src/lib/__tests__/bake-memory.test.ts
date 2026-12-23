@@ -131,6 +131,21 @@ describe('a bake', () => {
     expect(Number.isFinite(mesh.positions[0])).toBe(true)
   })
 
+  it('frees what it made for many copies of a pocket', async () => {
+    const { module, made } = await recordingModule()
+    const [pocket] = params.pockets
+    const vertices = new Float32Array([-1, -1, 1, -1, 1, 1, -1, 1])
+    const pockets = Array.from({ length: 40 }, (_, i) => ({
+      ...pocket,
+      vertices,
+      posX: ((i % 10) - 4.5) * 4,
+      posY: (Math.floor(i / 10) - 1.5) * 4
+    }))
+    buildBinCSG({ ...params, pockets }, module)
+    expect(made.length).toBeGreaterThan(80)
+    expect(made.filter((item) => !item.isDeleted())).toHaveLength(0)
+  })
+
   it('frees what it made when it fails part-way', async () => {
     const { module, made } = await recordingModule()
     // Cutting the lip groove fails: the feet, the trunk and the groove are made by then.
