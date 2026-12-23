@@ -113,15 +113,21 @@ function listText<Kind extends string>(
   return parts.length === 0 ? '' : ` ${heading}: ${namesList(parts)}.`
 }
 
+/** What a file with no size of its own was read at. */
+const ASSUMED = {
+  px: ' The file has no size, so 1 unit was read as 1 px (0.26 mm).',
+  pt: ' The file is from Illustrator and has no size, so 1 unit was read as 1 pt (0.35 mm).'
+}
+
 /**
  * An SVG file's outlines were added. Its size is given, since the units in a file are easily
  * not the ones meant.
  */
 export function notifyImported(file: string, drawing: SvgDrawing): void {
-  const { outlines, width, height, leftOut, notApplied, hasSize } = drawing
+  const { outlines, width, height, leftOut, notApplied, assumedUnit } = drawing
   const mm = (value: number): string => value.toLocaleString('en-US', { maximumFractionDigits: 1 })
   const count = outlines.length === 1 ? '1 outline' : `${outlines.length} outlines`
-  const unsized = hasSize ? '' : ' The file has no size, so 1 unit was read as 1 px (0.26 mm).'
+  const unsized = assumedUnit ? ASSUMED[assumedUnit] : ''
   const left = leftOutText(leftOut) + listText('Not applied', NOT_APPLIED, notApplied)
   const description = `${count}, ${mm(width)} × ${mm(height)} mm.${unsized}${left}`
   // Something to act on stays until it has been read.

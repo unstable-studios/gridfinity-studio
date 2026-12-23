@@ -54,9 +54,29 @@ describe('units', () => {
   it('takes a unit as a pixel, and says so, when the file has no size', () => {
     const unsized = drawing(SQUARE, 'viewBox="0 0 100 100"')
     expect(unsized.width).toBeCloseTo(30 * PX)
-    expect(unsized.hasSize).toBe(false)
-    expect(drawing(SQUARE, 'width="100%" viewBox="0 0 100 100"').hasSize).toBe(false)
-    expect(drawing(SQUARE).hasSize).toBe(true)
+    expect(unsized.assumedUnit).toBe('px')
+    expect(drawing(SQUARE, 'width="100%" viewBox="0 0 100 100"').assumedUnit).toBe('px')
+    expect(drawing(SQUARE).assumedUnit).toBeNull()
+  })
+
+  it('takes a unit as a point when the file says it is from Illustrator and has no size', () => {
+    const from = (before: string, size = ''): SvgDrawing => {
+      const reading = readSvg(
+        `${before}<svg xmlns="http://www.w3.org/2000/svg" ${size} viewBox="0 0 300 300"><rect width="283.46" height="72"/></svg>`
+      )
+      if (!reading.ok) throw new Error(reading.problem)
+      return reading.drawing
+    }
+    const generator =
+      '<?xml version="1.0" encoding="utf-8"?>\n<!-- Generator: Adobe Illustrator 27.0.0, SVG Export Plug-In . SVG Version: 6.00 Build 0)  -->\n'
+    // 10 cm in Illustrator is 283.46 of its units.
+    const drawn = from(generator)
+    expect(drawn.width).toBeCloseTo(100, 2)
+    expect(drawn.height).toBeCloseTo(25.4, 5)
+    expect(drawn.assumedUnit).toBe('pt')
+    // The file's own size comes first, and naming Illustrator elsewhere is not enough.
+    expect(from(generator, 'width="300mm" height="300mm"')).toMatchObject({ assumedUnit: null })
+    expect(from('<!-- Not from Adobe Illustrator -->')).toMatchObject({ assumedUnit: 'px' })
   })
 
   it('keeps proportions as the file asks', () => {

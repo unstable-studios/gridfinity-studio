@@ -54,21 +54,33 @@ describe('notifyDividersRemoved', () => {
 describe('notifyImported', () => {
   const outline = { pathData: 'M0 0H9V9Z', x: 0, y: 0 }
 
+  const sized = {
+    outlines: [outline],
+    width: 120.46,
+    height: 80,
+    leftOut: {},
+    notApplied: {},
+    assumedUnit: null
+  }
+
   it('says how many outlines came in, and how large', () => {
-    const drawing = {
-      outlines: [outline],
-      width: 120.46,
-      height: 80,
-      leftOut: {},
-      notApplied: {},
-      hasSize: true
-    }
-    notifyImported('wrench.svg', drawing)
+    notifyImported('wrench.svg', sized)
     expect(toast.success).toHaveBeenCalledWith(
       'Imported wrench.svg',
       expect.objectContaining({ description: '1 outline, 120.5 × 80 mm.' })
     )
     expect(toast.info).not.toHaveBeenCalled()
+  })
+
+  it('says which unit was used for a file with no size', () => {
+    notifyImported('wrench.svg', { ...sized, assumedUnit: 'pt' })
+    expect(toast.info).toHaveBeenCalledWith(
+      'Imported wrench.svg',
+      expect.objectContaining({
+        description:
+          '1 outline, 120.5 × 80 mm. The file is from Illustrator and has no size, so 1 unit was read as 1 pt (0.35 mm).'
+      })
+    )
   })
 
   it('lists what was left out, and stays until it is dismissed', () => {
@@ -78,7 +90,7 @@ describe('notifyImported', () => {
       height: 10,
       leftOut: { line: 1, text: 3, image: 2 },
       notApplied: { clip: 2, style: 3 },
-      hasSize: false
+      assumedUnit: 'px'
     })
     expect(toast.info).toHaveBeenCalledWith('Imported wrench.svg', {
       description:
