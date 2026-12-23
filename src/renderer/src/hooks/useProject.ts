@@ -10,6 +10,7 @@
  */
 
 import { create } from 'zustand'
+import { overBinLimits } from '../../../shared/bin-limits'
 import { CURRENT_SCHEMA_VERSION, createEmptyProject } from '../../../shared/types/project'
 import { repairProject } from '../../../shared/validation/project-validator'
 import { loadNewProjectDefaults } from '@/lib/new-project-defaults'
@@ -24,10 +25,12 @@ import type { BatchExportFile, ExportFormat } from '../../../shared/types/export
 import { downloadBlob } from '../lib/download-blob'
 import type { ExampleProject } from '../lib/example-projects'
 import { fileName } from '../lib/file-errors'
+import { storedName } from '../lib/item-name'
 import {
   notifyExported,
   notifyExportFailed,
   notifyOpenFailed,
+  notifyOverBinLimits,
   notifySaveFailed
 } from '../lib/project-notices'
 
@@ -250,6 +253,13 @@ const useProjectStore = create<ProjectState>()((set, get) => {
             bakeResults: new Map(),
             bakeStatus: new Map()
           })
+          // From before bins had a size limit: opened as it is, and said so.
+          const large = project.layoutSnapshot.groups.filter(({ metadata }) =>
+            overBinLimits(metadata)
+          )
+          if (large.length > 0) {
+            notifyOverBinLimits(large.map((group) => storedName(group.metadata) ?? 'Bin'))
+          }
           return true
         } else {
           if (result.reason !== 'cancelled') notifyOpenFailed(result.reason, result.error)

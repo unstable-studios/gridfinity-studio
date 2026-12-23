@@ -76,6 +76,8 @@ export interface AnchoredResizeResult {
  * Coordinate convention: lower-left corner (x, y) where y is the
  * largest y in screen coords. Bin extends rightward (+x) by width
  * and upward (-y) by height.
+ *
+ * `largest` is as far as the new size goes; the anchored edges stay put there too.
  */
 export function computeEdgeAnchor(
   original: Bounds,
@@ -83,13 +85,12 @@ export function computeEdgeAnchor(
   scaleY: number,
   centroidX: number,
   centroidY: number,
-  gridSize: number
+  gridSize: number,
+  largest: { width: number; height: number } = { width: Infinity, height: Infinity }
 ): AnchoredResizeResult {
-  const { width: newW, height: newH } = quantizeResize(
-    original.width * scaleX,
-    original.height * scaleY,
-    gridSize
-  )
+  const quantized = quantizeResize(original.width * scaleX, original.height * scaleY, gridSize)
+  const newW = Math.min(quantized.width, largest.width)
+  const newH = Math.min(quantized.height, largest.height)
 
   // Original edges (lower-left convention)
   const origLeft = original.x

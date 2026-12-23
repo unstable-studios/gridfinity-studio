@@ -109,6 +109,22 @@ describe('placeForNewBin', () => {
     })
   })
 
+  it('looks at each bin a few times, however far apart they are', () => {
+    // A thousand bins with a gap between each that is too small, a layout 200,000 units wide.
+    let looks = 0
+    const wide = Array.from({ length: 1000 }, (_, i) => {
+      const { x, ...rest } = bin(i * 200, 0, 100, 100)
+      return {
+        ...rest,
+        get x() {
+          if (++looks > 100_000) throw new Error('Looked at the bins too many times')
+          return x
+        }
+      }
+    })
+    expect(placeForNewBin(wide, 100, 100, UNIT)).toEqual({ x: 0, y: 101 * UNIT })
+  })
+
   it('works with a base unit that is not a whole number', () => {
     const unit = 41.3
     const placed: Array<{ x: number; y: number; width: number; height: number }> = []

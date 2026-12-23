@@ -23,7 +23,7 @@ import type { Point } from '@/lib/draw-box'
 import { menuTarget, placeBeside } from '@/lib/menu-target'
 import { addBin } from '@/lib/new-bin'
 import { planWrapSelection, wrapSelection } from '@/lib/wrap-in-bins'
-import { notifyShapesMovedForBins } from '@/lib/project-notices'
+import { notifyBinTooLarge, notifyShapesMovedForBins } from '@/lib/project-notices'
 import { updateBin } from '@/lib/bin-update'
 import { depthChoices, moveIntoBin, sizeSteps, takeOutOfBins } from '@/lib/menu-actions'
 import { withPocketDepth } from '@/lib/pocket-depth'
@@ -344,9 +344,12 @@ function MenuItems({
             const moved = plan?.bins.filter((bin) => bin.dx !== 0 || bin.dy !== 0) ?? []
             const count = moved.reduce((sum, bin) => sum + bin.members.length, 0)
             if (count > 0) notifyShapesMovedForBins(count)
+            const wrapped = plan?.bins.reduce((sum, bin) => sum + bin.members.length, 0) ?? 0
+            const left = (plan?.ids.length ?? 0) - wrapped
+            if (left > 0) notifyBinTooLarge(left)
           }}
         >
-          {wrapCount === 1 ? 'Put in a bin' : `Put in ${wrapCount} bins`}
+          {wrapCount <= 1 ? 'Put in a bin' : `Put in ${wrapCount} bins`}
         </ContextMenuItem>
       )}
 

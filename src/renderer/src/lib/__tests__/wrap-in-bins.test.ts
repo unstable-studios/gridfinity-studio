@@ -118,6 +118,13 @@ describe('planWrap', () => {
     expect(bins[0]).toMatchObject({ widthUnits: 1, depthUnits: 1, dx: 0, dy: 0 })
   })
 
+  it('leaves out shapes that would need a bin past the size limit', () => {
+    const items = [item(box(10, -30, 10)), item(box(300, -100, 101 * UNIT, 20))]
+    expect(planWrap(items, [], OPTIONS).map((bin) => bin.members)).toEqual([[0]])
+    // So large that one more grid unit changes nothing.
+    expect(planWrap([item(box(1e300, 0, 1e290, 10))], [], OPTIONS)).toEqual([])
+  })
+
   it('gives shapes far apart a bin each, sized to them', () => {
     const items = [
       item(box(10, -30, 10)),

@@ -3,6 +3,7 @@
  * Single source of truth for Gridfinity Studio projects
  */
 
+import { limitBinUnits } from '../bin-limits'
 import { BASE_PROFILE_HEIGHT, FLOOR_THICKNESS } from '../gridfinity-dimensions'
 import type { FillRule } from '../svg-path'
 
@@ -56,7 +57,8 @@ export const DEFAULT_NEW_BIN: NewBinDefaults = { heightUnits: 3, hasLip: true }
 
 /** What a bin added to a project with these settings starts with. */
 export function newBinDefaults(config: Pick<GridfinityConfig, 'newBin'>): NewBinDefaults {
-  return config.newBin ?? DEFAULT_NEW_BIN
+  const newBin = config.newBin ?? DEFAULT_NEW_BIN
+  return { ...newBin, heightUnits: limitBinUnits('heightUnits', newBin.heightUnits) }
 }
 
 /**

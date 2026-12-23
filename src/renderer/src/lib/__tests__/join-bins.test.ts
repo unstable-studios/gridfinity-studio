@@ -106,6 +106,14 @@ describe('joining bins', () => {
     return plan
   }
 
+  it('makes no bin past the size limit', () => {
+    engine.createGroup(bin('a', 0, 0))
+    engine.createGroup(bin('b', 99, 0))
+    engine.createGroup(bin('c', 0, 100))
+    expect(planJoin(engine, ['a', 'b'], U)?.kind).toBe('join')
+    expect(planJoin(engine, ['a', 'c'], U)).toEqual({ kind: 'tooLarge' })
+  })
+
   it('covers the box around bins that are apart, filling the gap and corners', () => {
     // An L: a 2×1 at the origin and a 1×1 two squares up and three across.
     engine.createGroup(bin('a', 0, 0, 2, 1, { name: 'Bin 1' }))

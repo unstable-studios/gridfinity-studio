@@ -1,9 +1,11 @@
-import { useMemo } from 'react'
+import { useId, useMemo } from 'react'
 import { Button } from '@unstable-studios/ui'
 import { Switch } from '@/components/ui/switch'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { FieldNote } from '@/components/FieldNote'
+import { BIN_HEIGHT_LIMIT_TEXT, BIN_LIMITS, limitBinUnits } from '../../../../shared/bin-limits'
 import type { GridfinityConfig, TolerancePreset } from '../../../../shared/types/project'
 import {
   DEFAULT_GRIDFINITY_CONFIG,
@@ -54,8 +56,13 @@ export default function GridfinitySettings({
   function updateNewBinHeight(raw: string): void {
     const value = Math.round(parseFloat(raw))
     if (!isNaN(value) && value >= 1)
-      onChange({ ...config, newBin: { ...newBin, heightUnits: value } })
+      onChange({
+        ...config,
+        newBin: { ...newBin, heightUnits: limitBinUnits('heightUnits', value) }
+      })
   }
+  const heightNoteId = useId()
+  const heightAtLimit = newBin.heightUnits >= BIN_LIMITS.heightUnits
 
   function handleReset(): void {
     const defaults = structuredClone(DEFAULT_GRIDFINITY_CONFIG)
@@ -153,9 +160,14 @@ export default function GridfinitySettings({
             value={newBin.heightUnits}
             suffix="units"
             min={1}
+            max={BIN_LIMITS.heightUnits}
+            describedBy={heightAtLimit ? heightNoteId : undefined}
             onChange={updateNewBinHeight}
           />
         </div>
+        {heightAtLimit && (
+          <FieldNote id={heightNoteId}>A bin can be up to {BIN_HEIGHT_LIMIT_TEXT} high.</FieldNote>
+        )}
         <ToggleRow
           label="Stacking lip"
           checked={newBin.hasLip}
@@ -181,7 +193,9 @@ function NumberField({
   suffix,
   step = 1,
   min,
+  max,
   disabled,
+  describedBy,
   onChange
 }: {
   label: string
@@ -189,7 +203,10 @@ function NumberField({
   suffix?: string
   step?: number
   min?: number
+  max?: number
   disabled?: boolean
+  /** The id of a note about the field. */
+  describedBy?: string
   onChange: (raw: string) => void
 }): React.JSX.Element {
   return (
@@ -201,6 +218,8 @@ function NumberField({
           aria-label={label}
           step={step}
           min={min}
+          max={max}
+          aria-describedby={describedBy}
           value={value}
           disabled={disabled}
           onChange={(e) => onChange(e.target.value)}

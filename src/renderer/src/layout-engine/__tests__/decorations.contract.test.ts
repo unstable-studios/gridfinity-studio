@@ -325,3 +325,14 @@ describe('computeBinArtwork coordinate invariants', () => {
     expect(artwork.circles).toHaveLength(3 * 2 * 4 * 2)
   })
 })
+
+describe('computeBinArtwork', () => {
+  it('draws no holes in a bin with more cells than the largest there can be', () => {
+    const holes = (widthUnits: number, depthUnits: number): number =>
+      computeBinArtwork({ widthUnits, depthUnits, heightUnits: 3, hasLip: true }, DEFAULT_CONFIG)
+        .circles.length
+    expect(holes(100, 100)).toBe(80_000)
+    expect(holes(150, 2)).toBe(2400)
+    expect(holes(101, 100)).toBe(0)
+  })
+})

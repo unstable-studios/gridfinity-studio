@@ -7,6 +7,7 @@ import type { BinMetadata, LayoutGroup } from '@/layout-engine/types'
 import { storedName } from './item-name'
 import { notifyBinMoved, notifyResizeBlocked } from './project-notices'
 import { planResize } from './resize-plan'
+import { BIN_LIMITS, limitBinUnits, type BinSizeKey } from '../../../shared/bin-limits'
 
 /**
  * Apply `patch` to a bin, and say so if it had to move or could not be done.
@@ -16,6 +17,8 @@ import { planResize } from './resize-plan'
  * goes to the nearest place the new size fits (see `planResize`), with its pockets, and a
  * notice says it moved. With no room nearby nothing changes, and a notice names the bin in
  * the way. Either way it is one change, so one step to undo.
+ *
+ * A size past the limit is brought back to it (`limitBinUnits`).
  */
 export function updateBin(
   engine: LayoutEngine,
@@ -27,6 +30,9 @@ export function updateBin(
   if (!group || !isBinGroup(group)) return
 
   const metadata: BinMetadata = { ...group.metadata, ...patch }
+  for (const key of Object.keys(BIN_LIMITS) as BinSizeKey[]) {
+    metadata[key] = limitBinUnits(key, metadata[key], group.metadata[key])
+  }
   const groupPatch: Partial<LayoutGroup> = { metadata }
   let moved = false
   if (patch.widthUnits !== undefined || patch.depthUnits !== undefined) {

@@ -4,6 +4,7 @@
  * started it. Rendered by the <Toaster /> in App.
  */
 import { toast } from '@unstable-studios/ui'
+import { BIN_AREA_LIMIT_TEXT, BIN_HEIGHT_LIMIT_TEXT } from '../../../shared/bin-limits'
 import type { FailureReason } from '../../../shared/types/results'
 import { describeFileError } from './file-errors'
 import { JOIN_GAP } from './join-lines'
@@ -249,6 +250,39 @@ export function notifyJoinBlocked(blocker: string): void {
     description: `${blocker} is in the way. Move it or select it too, then join again.`,
     id: 'join-blocked'
   })
+}
+
+/** The joined bin would be past the size limit. */
+export function notifyJoinTooLarge(): void {
+  toast.error('Couldn’t join the bins', {
+    description: `The joined bin would be larger than ${BIN_AREA_LIMIT_TEXT}. Move the bins closer together or select fewer, then join again.`,
+    id: 'join-too-large'
+  })
+}
+
+/** `count` shapes were not put in a bin: it would be past the size limit. */
+export function notifyBinTooLarge(count: number): void {
+  const one = count === 1
+  toast.error(`Couldn’t put ${one ? 'a shape' : `${count} shapes`} in a bin`, {
+    description: `The bin would be larger than ${BIN_AREA_LIMIT_TEXT}. Make the ${one ? 'shape smaller' : 'shapes smaller or move them farther apart'}, then try again.`,
+    id: 'bin-too-large'
+  })
+}
+
+/**
+ * A project just opened has bins past the size limit, from before there was one. `names` has
+ * the name of each, or "Bin".
+ */
+export function notifyOverBinLimits(names: string[]): void {
+  toast.warning(
+    names.length === 1
+      ? `${names[0]} is over the size limit`
+      : `${names.length} bins are over the size limit`,
+    {
+      description: `The most is ${BIN_AREA_LIMIT_TEXT}, ${BIN_HEIGHT_LIMIT_TEXT} high. A larger bin keeps its size, and can be made smaller but not larger.`,
+      ...untilDismissed('over-bin-limits')
+    }
+  )
 }
 
 /** Bins with dividers and bins with pockets can't be joined: `divided` and `pocketed` name one of each. */

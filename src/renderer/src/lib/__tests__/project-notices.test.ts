@@ -2,9 +2,11 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { toast } from '@unstable-studios/ui'
 import {
   notifyDividersRemoved,
+  notifyBinTooLarge,
   notifyImported,
   notifyNotOnPlates,
   notifyOpenFailed,
+  notifyOverBinLimits,
   notifySvgNotImported
 } from '../project-notices'
 import { formatValidationErrors } from '../../../../shared/validation/project-validator'
@@ -33,6 +35,38 @@ describe('notifyOpenFailed', () => {
         'Its patterns go past what Gridfinity Studio can open. Change them in the file to fit, then open it again. Details: patterns[0]: A pattern is nested 5 deep. The most is 4.',
       id: 'open-failed',
       duration: Infinity
+    })
+  })
+})
+
+describe('bins past the size limit', () => {
+  it('says which bins are, and what happens to them', () => {
+    const description =
+      'The most is 100 × 100 units, 1,000 units high. A larger bin keeps its size, and can be made smaller but not larger.'
+    notifyOverBinLimits(['Tray'])
+    expect(toast.warning).toHaveBeenLastCalledWith(
+      'Tray is over the size limit',
+      expect.objectContaining({ description })
+    )
+    notifyOverBinLimits(['Tray', 'Bin'])
+    expect(toast.warning).toHaveBeenLastCalledWith(
+      '2 bins are over the size limit',
+      expect.objectContaining({ description })
+    )
+  })
+
+  it('says how many shapes got no bin', () => {
+    notifyBinTooLarge(1)
+    expect(toast.error).toHaveBeenLastCalledWith('Couldn’t put a shape in a bin', {
+      description:
+        'The bin would be larger than 100 × 100 units. Make the shape smaller, then try again.',
+      id: 'bin-too-large'
+    })
+    notifyBinTooLarge(2)
+    expect(toast.error).toHaveBeenLastCalledWith('Couldn’t put 2 shapes in a bin', {
+      description:
+        'The bin would be larger than 100 × 100 units. Make the shapes smaller or move them farther apart, then try again.',
+      id: 'bin-too-large'
     })
   })
 })

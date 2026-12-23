@@ -7,6 +7,7 @@ import type { ShapeAABB } from '@/layout-engine/containment'
 import type { LayoutEngine } from '@/layout-engine/interface'
 import { addBin } from './new-bin'
 import { DEFAULT_CLEARANCE } from './bin-params'
+import { BIN_LIMITS } from '../../../shared/bin-limits'
 import type { GridfinityConfig } from '../../../shared/types/project'
 import { newBinDefaults } from '../../../shared/types/project'
 import {
@@ -102,14 +103,14 @@ export function wallMargin(tolerance: number, clearance: number): number {
 
 /**
  * The fewest grid units that reach from `low` to `high`, and the grid line to start on,
- * nearest to centered.
+ * nearest to centered. It stops once that is past the largest bin there is.
  */
 function span(low: number, high: number, unit: number): { units: number; start: number } {
   let units = Math.max(1, Math.ceil((high - low) / unit - EPSILON))
   for (;;) {
     const first = Math.ceil((high - units * unit) / unit - EPSILON)
     const last = Math.floor(low / unit + EPSILON)
-    if (first <= last) {
+    if (first <= last || units > Math.max(BIN_LIMITS.widthUnits, BIN_LIMITS.depthUnits)) {
       const centered = (low + high - units * unit) / 2 / unit
       const start = Math.min(last, Math.max(first, Math.round(centered))) * unit
       // Math.round gives -0 just left of zero. Positions are saved, so keep them plain.
@@ -207,6 +208,9 @@ function asBinBox(box: ShapeAABB): BinBox {
  * shapes are stays there. The rest, which would land on a bin in `existing`, then move with
  * their shapes to the nearest free place on the grid: off every bin, old and new, and off
  * the shapes in `others` (loose shapes that are not being put in bins).
+ *
+ * A cluster that would need a bin past the size limit is left out: no bin has its shapes as
+ * `members`.
  */
 export function planWrap(
   items: WrapItem[],
@@ -240,7 +244,15 @@ export function planWrap(
   // In the order the shapes were given. New bins no longer overlap each other, so a bin fits
   // where it is unless an existing bin is in the way. Those that fit are placed first, so a
   // bin that has to move cannot take the place of one that did not.
-  clusters.sort((a, b) => a[0] - b[0])
+  clusters = clusters
+    .filter((members) => {
+      const { width, height } = binAround(items, members, options)
+      return (
+        Math.round(width / unit) <= BIN_LIMITS.widthUnits &&
+        Math.round(height / unit) <= BIN_LIMITS.depthUnits
+      )
+    })
+    .sort((a, b) => a[0] - b[0])
   const boxes = clusters.map((members) => binAround(items, members, options))
   const fits = boxes.map((box) => existing.every((other) => !binsOverlap(box, other)))
   const taken: BinBox[] = [...existing, ...boxes.filter((_, i) => fits[i]), ...others.map(asBinBox)]
@@ -274,7 +286,10 @@ function looseItems(engine: LayoutEngine, ids: string[]): Array<WrapItem & { id:
 
 export interface WrapSelectionPlan {
   bins: PlannedBin[]
-  /** The loose shapes the plan is for: `members` index into this. */
+  /**
+   * The loose shapes the plan is for: `members` index into this. Those in no bin's `members`
+   * would need one past the size limit, and stay loose.
+   */
   ids: string[]
 }
 
@@ -320,7 +335,7 @@ export function wrapSelection(
   config: Pick<GridfinityConfig, 'baseUnit' | 'tolerance' | 'newBin'>
 ): WrapSelectionPlan | null {
   const plan = planWrapSelection(engine, ids, config)
-  if (!plan) return null
+  if (!plan || plan.bins.length === 0) return plan
   const created: string[] = []
   engine.batch(() => {
     for (const bin of plan.bins) {

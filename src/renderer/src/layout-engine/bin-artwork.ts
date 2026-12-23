@@ -9,6 +9,7 @@
  * (matching how the engine positions children within groups).
  */
 
+import { BIN_LIMITS } from '../../../shared/bin-limits'
 import type { GridfinityConfig } from '../../../shared/types/project'
 import type { BinMetadata } from './types'
 import { LIP_INSET, MAGNET_HOLE_OFFSET as HOLE_OFFSET } from '../../../shared/gridfinity-dimensions'
@@ -39,6 +40,9 @@ export interface BinArtwork {
 /**
  * Compute artwork for a bin group.
  *
+ * A bin with more cells than the largest one that can be made, from an older file, gets no
+ * hole circles: a million of them would freeze the app.
+ *
  * @param meta - Bin metadata (widthUnits, depthUnits, hasLip)
  * @param config - Global gridfinity config (baseUnit, hole settings)
  * @returns Artwork shapes in group-local coordinates (origin at centroid)
@@ -52,7 +56,9 @@ export function computeBinArtwork(meta: BinMetadata, config: GridfinityConfig): 
 
   // Hole positions: four corners of each grid cell, offset from cell edges.
   // Coordinates relative to centroid (0,0 = center of bin).
-  for (let gx = 0; gx < meta.widthUnits; gx++) {
+  const drawHoles =
+    meta.widthUnits * meta.depthUnits <= BIN_LIMITS.widthUnits * BIN_LIMITS.depthUnits
+  for (let gx = 0; drawHoles && gx < meta.widthUnits; gx++) {
     for (let gy = 0; gy < meta.depthUnits; gy++) {
       const cellLeft = gx * baseUnit - widthMm / 2
       const cellBottom = gy * baseUnit - depthMm / 2

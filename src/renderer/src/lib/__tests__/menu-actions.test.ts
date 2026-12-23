@@ -24,6 +24,13 @@ const box = (id: string, minX: number, minY: number, maxX: number, maxY: number)
 })
 
 describe('sizeSteps', () => {
+  it('offers no step up from the size limit', () => {
+    const enabled = sizeSteps({ widthUnits: 100, depthUnits: 99, heightUnits: 1000, hasLip: true })
+      .filter((step) => step.enabled)
+      .map((step) => step.label)
+    expect(enabled).toEqual(['Remove a column', 'Add a row', 'Remove a row', 'Shorter'])
+  })
+
   const steps = (widthUnits: number, depthUnits: number, heightUnits: number) =>
     sizeSteps({ widthUnits, depthUnits, heightUnits, hasLip: true })
 

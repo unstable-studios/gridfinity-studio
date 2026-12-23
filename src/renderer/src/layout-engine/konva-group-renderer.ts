@@ -3,6 +3,7 @@ import type { GroupRenderer } from './group-renderer'
 import type { LayoutGroup, GroupDecoration, GridConfig } from './types'
 import { checkGroupCollision } from './collision'
 import { snapLowerLeft, computeEdgeAnchor } from './input-math'
+import { BIN_LIMITS } from '../../../shared/bin-limits'
 
 /**
  * Dependencies injected from the KonvaEngine.
@@ -391,7 +392,8 @@ export class KonvaGroupRenderer implements GroupRenderer {
         sy,
         centroidX,
         centroidY,
-        gridConfig.enabled ? gs : 1
+        gridConfig.enabled ? gs : 1,
+        this.largestSize(orig)
       )
       const finalX = anchored.x
       const finalY = anchored.y
@@ -469,6 +471,18 @@ export class KonvaGroupRenderer implements GroupRenderer {
     })
   }
 
+  /**
+   * How large a handle can make the bin, in mm: the size limit, or the size it had (`from`)
+   * when that is past it.
+   */
+  private largestSize(from: { width: number; height: number }): { width: number; height: number } {
+    const unit = this.deps.getGridConfig().size
+    return {
+      width: Math.max(BIN_LIMITS.widthUnits * unit, from.width),
+      height: Math.max(BIN_LIMITS.depthUnits * unit, from.height)
+    }
+  }
+
   private refreshTransformerIfSelected(): void {
     const transformer = this.deps.getTransformer()
     if (!transformer) return
@@ -518,7 +532,15 @@ export class KonvaGroupRenderer implements GroupRenderer {
     const cy = this.konvaGroup.y()
 
     // Edge-anchor + grid quantization using shared math
-    const overlayAnchored = computeEdgeAnchor(orig, sx, sy, cx, cy, gridConfig.enabled ? gs : 1)
+    const overlayAnchored = computeEdgeAnchor(
+      orig,
+      sx,
+      sy,
+      cx,
+      cy,
+      gridConfig.enabled ? gs : 1,
+      this.largestSize(orig)
+    )
     const snapW = overlayAnchored.width
     const snapH = overlayAnchored.height
     const overlayLeft = overlayAnchored.x
