@@ -137,10 +137,8 @@ function pocketMetadata(
   bin: (LayoutGroup & { metadata: BinMetadata }) | null
 ): Record<string, unknown> | undefined {
   if (!bin) return undefined
-  // Newly drawn shapes start in "auto" mode (depth === undefined). The bake
-  // loop falls back to computeDefaultPocketDepth via `?? computeDefault…`,
-  // so the produced geometry is identical, but the sidebar can distinguish
-  // a true user override from the historical default.
+  // Newly drawn shapes start in "auto" mode (depth === undefined):
+  // `buildBinParams` works out how deep they are cut.
   return {
     pocket: {
       clearance: 0.25

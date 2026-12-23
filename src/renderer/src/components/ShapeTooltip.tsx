@@ -6,12 +6,13 @@
  * in-progress interaction (drag/resize) — the user is busy and a tooltip
  * would be noise.
  */
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useLayoutEngineContext, useEngineState, isBinGroup } from '@/layout-engine'
 import { useAppMode } from '@/hooks/useAppMode'
 import { useProject } from '@/hooks/useProject'
 import { shapeTypeLabel } from '@/lib/shape-labels'
-import { computeDefaultPocketDepth, DEFAULT_GRIDFINITY_CONFIG } from '../../../shared/types/project'
+import { shapeAutoDepth } from '@/lib/pocket-depth'
+import { DEFAULT_GRIDFINITY_CONFIG } from '../../../shared/types/project'
 
 interface HoverState {
   shapeId: string
@@ -23,9 +24,7 @@ export default function ShapeTooltip(): React.JSX.Element | null {
   const { engine, containerRef } = useLayoutEngineContext()
   const { tick } = useEngineState()
   const { activeTool } = useAppMode()
-  const unitHeight = useProject(
-    (s) => s.project?.gridfinity.unitHeight ?? DEFAULT_GRIDFINITY_CONFIG.unitHeight
-  )
+  const gridfinity = useProject((s) => s.project?.gridfinity) ?? DEFAULT_GRIDFINITY_CONFIG
   const [hover, setHover] = useState<HoverState | null>(null)
 
   useEffect(() => {
@@ -62,6 +61,15 @@ export default function ShapeTooltip(): React.JSX.Element | null {
     }
   }, [engine, containerRef, activeTool])
 
+  const hoverId = hover?.shapeId
+  // Worked out once for a shape and not at every move of the pointer over it.
+  const autoDepth = useMemo(() => {
+    void tick
+    const shape = hoverId ? engine?.getShape(hoverId) : undefined
+    const bin = shape?.groupId ? engine?.getGroup(shape.groupId) : undefined
+    return shape && bin && isBinGroup(bin) ? shapeAutoDepth(bin, shape, gridfinity) : null
+  }, [engine, hoverId, gridfinity, tick])
+
   if (!hover || !engine) return null
   if (activeTool && activeTool !== 'select') return null
   // Re-read on every tick so depth/name edits surface even if the mouse
@@ -79,8 +87,7 @@ export default function ShapeTooltip(): React.JSX.Element | null {
     const bin = engine.getGroup(shape.groupId)
     if (bin && isBinGroup(bin)) {
       if (depthVal === null || depthVal === undefined) {
-        const auto = computeDefaultPocketDepth(bin.metadata.heightUnits, unitHeight)
-        depthLabel = `Auto (${auto} mm)`
+        depthLabel = `Auto (${autoDepth} mm)`
       } else {
         depthLabel = `${depthVal} mm`
       }

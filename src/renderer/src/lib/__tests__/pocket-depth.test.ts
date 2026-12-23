@@ -80,7 +80,7 @@ describe('depthAdjuster', () => {
 
   it('gives a typed depth to every pocket as one undo step', () => {
     const { engine, steps } = fakeEngine([pocket('a', 4), pocket('b', 9)])
-    const adjuster = depthAdjuster(engine, deepest)
+    const adjuster = depthAdjuster(engine, deepest, deepest)
     adjuster.adjust(['a', 'b'], 6, 'typed')
     adjuster.commit()
     expect(storedPocketDepth(engine.getShape('a')!.metadata)).toBe(6)
@@ -90,7 +90,7 @@ describe('depthAdjuster', () => {
 
   it('moves each pocket by the same step and keeps each within its own bin', () => {
     const { engine } = fakeEngine([pocket('a', 4), pocket('b', 9)])
-    const adjuster = depthAdjuster(engine, deepest)
+    const adjuster = depthAdjuster(engine, deepest, deepest)
     // A scrub from the first pocket's 4 mm to 8 mm: b would go to 13, past its bin's 12.
     for (const depth of [5, 6, 7, 8]) adjuster.adjust(['a', 'b'], depth, 'stepped')
     adjuster.commit()
@@ -100,7 +100,7 @@ describe('depthAdjuster', () => {
 
   it('records nothing for an adjustment that ends where it began', () => {
     const { engine, steps } = fakeEngine([pocket('a', 4)])
-    const adjuster = depthAdjuster(engine, deepest)
+    const adjuster = depthAdjuster(engine, deepest, deepest)
     adjuster.adjust(['a'], 5)
     adjuster.adjust(['a'], 4)
     adjuster.commit()
@@ -109,16 +109,26 @@ describe('depthAdjuster', () => {
 
   it('turns Auto off for every pocket at its own deepest, as one undo step', () => {
     const { engine, steps } = fakeEngine([pocket('a'), pocket('b'), pocket('c', 3)])
-    depthAdjuster(engine, deepest).setAuto(['a', 'b', 'c'], false)
+    depthAdjuster(engine, deepest, deepest).setAuto(['a', 'b', 'c'], false)
     expect(storedPocketDepth(engine.getShape('a')!.metadata)).toBe(20)
     expect(storedPocketDepth(engine.getShape('b')!.metadata)).toBe(12)
     expect(storedPocketDepth(engine.getShape('c')!.metadata), 'a set depth is kept').toBe(3)
     expect(steps).toEqual([['a', 'b']])
   })
 
+  it('starts from the depth on Auto, less over a hole, and lets a deeper one be set', () => {
+    const { engine } = fakeEngine([pocket('a')])
+    const adjuster = depthAdjuster(engine, deepest, () => 19)
+    adjuster.setAuto(['a'], false)
+    expect(storedPocketDepth(engine.getShape('a')!.metadata)).toBe(19)
+    adjuster.adjust(['a'], 25, 'typed')
+    adjuster.commit()
+    expect(storedPocketDepth(engine.getShape('a')!.metadata)).toBe(20)
+  })
+
   it('turns Auto on for every pocket as one undo step', () => {
     const { engine, steps } = fakeEngine([pocket('a', 4), pocket('b', 9)])
-    depthAdjuster(engine, deepest).setAuto(['a', 'b'], true)
+    depthAdjuster(engine, deepest, deepest).setAuto(['a', 'b'], true)
     expect(storedPocketDepth(engine.getShape('a')!.metadata)).toBeNull()
     expect(storedPocketDepth(engine.getShape('b')!.metadata)).toBeNull()
     expect(steps).toEqual([['a', 'b']])

@@ -3,12 +3,14 @@
  */
 import { isDivider } from '@/layout-engine/types'
 import type { LayoutGroup, LayoutShape, BinMetadata } from '@/layout-engine/types'
+import { autoPocketDepth, holesUnder } from './pocket-holes'
+import { copySourceId } from './pattern-pockets'
 import { shapeToPocketOutline } from './pocket-vertices'
 import { storedName } from './item-name'
 import type { CSGBinParams, DividerSpec, PocketSpec } from '../../../shared/types/worker'
 import { dividerEnds } from '../../../shared/dividers'
-import type { GridfinityConfig, PocketConfig } from '../../../shared/types/project'
 import { computeDefaultPocketDepth } from '../../../shared/types/project'
+import type { GridfinityConfig, PocketConfig } from '../../../shared/types/project'
 
 /** How much bigger than drawn a pocket is cut, in mm, when the shape does not say. */
 export const DEFAULT_CLEARANCE = 0.25
@@ -26,7 +28,13 @@ export function buildBinParams(
   childShapes: LayoutShape[],
   config: GridfinityConfig
 ): CSGBinParams {
-  const totalH = bin.metadata.heightUnits * config.unitHeight
+  const { widthUnits, depthUnits, heightUnits } = bin.metadata
+  const size = { ...config, widthUnits, depthUnits, heightUnits }
+  const totalH = heightUnits * config.unitHeight
+  const standardDepth = computeDefaultPocketDepth(heightUnits, config.unitHeight)
+  /** For each patterned shape, how deep the first of its copies is. */
+  const depthOfCopies = new Map<string, number>()
+  let unevenCopies = false
   const pockets: PocketSpec[] = []
   const dividers: DividerSpec[] = []
   const hollow = bin.metadata.hollow === true
@@ -43,15 +51,14 @@ export function buildBinParams(
     if (!outline) continue
 
     const meta = shape.metadata as ShapePocketMetadata | undefined
-    const depth =
-      meta?.pocket?.depth ?? computeDefaultPocketDepth(bin.metadata.heightUnits, config.unitHeight)
+    const setDepth = meta?.pocket?.depth ?? undefined
     const clearance = meta?.pocket?.clearance ?? DEFAULT_CLEARANCE
     const edge = meta?.pocket?.edge
 
-    pockets.push({
+    const pocket: PocketSpec = {
       name: storedName(shape.metadata),
       ...outline,
-      depth,
+      depth: setDepth ?? standardDepth,
       clearance,
       ...(edge && { edge }),
       // The CSG builder works in math y-up (positive cy = "back" of the bin
@@ -63,14 +70,23 @@ export function buildBinParams(
       posX: shape.x,
       posY: -shape.y,
       zTop: totalH
-    })
+    }
+    if (setDepth === undefined) {
+      pocket.depth = autoPocketDepth(size, holesUnder(pocket, size).floorZ)
+      if (pocket.depth < standardDepth) pocket.raised = true
+      const source = copySourceId(shape.id)
+      const others = depthOfCopies.get(source)
+      if (others === undefined) depthOfCopies.set(source, pocket.depth)
+      else if (others !== pocket.depth) unevenCopies = true
+    }
+    pockets.push(pocket)
   }
 
   return {
     name: storedName(bin.metadata),
-    widthUnits: bin.metadata.widthUnits,
-    depthUnits: bin.metadata.depthUnits,
-    heightUnits: bin.metadata.heightUnits,
+    widthUnits,
+    depthUnits,
+    heightUnits,
     baseUnit: config.baseUnit,
     unitHeight: config.unitHeight,
     tolerance: config.tolerance,
@@ -79,6 +95,7 @@ export function buildBinParams(
     magnetHoles: config.magnetHoles,
     screwHoles: config.screwHoles,
     pockets,
+    ...(unevenCopies && { unevenCopies }),
     dividers
   }
 }
