@@ -95,7 +95,7 @@ export function movesBeside(
       maxY: bin.minY + height + gap
     })
     // Ends: x only grows, and past every obstacle nothing is in the way.
-    for (let hit = taken.filter((t) => overlaps(at(x), t)); hit.length > 0; ) {
+    for (let hit = taken.filter((t) => overlaps(at(x), t)); hit.length > 0;) {
       x = Math.max(...hit.map((t) => t.maxX)) + gap
       hit = taken.filter((t) => overlaps(at(x), t))
     }

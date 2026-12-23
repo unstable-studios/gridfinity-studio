@@ -445,6 +445,9 @@ test('arrange a bin’s pockets in rows, putting one with no room beside the bin
   await app.menu('Arrange', 'Arrange pockets in rows')
   const bigName = big.metadata?.name ?? 'A pocket'
   await expect(page.getByText(`${bigName} doesn’t fit in the rows`)).toBeVisible()
+  await expect(
+    page.getByText('Undo, then make the bin larger or the pockets smaller, and arrange again.')
+  ).toBeVisible()
   await page.getByRole('button', { name: 'History', exact: true }).click()
   await expect(
     page.getByRole('region', { name: 'History' }).locator('ol button').first()
@@ -457,6 +460,13 @@ test('arrange a bin’s pockets in rows, putting one with no room beside the bin
   expect(outside.width, 'the same size').toBe(big.width)
   expect(outside.x, 'right of the bin').toBeGreaterThan(bin.x + bin.width)
   expect(saved.layoutSnapshot.groups[0].childIds).not.toContain(big.id)
+
+  // Undo, as the notice says to, puts it back in the bin where it was.
+  await app.menu('Edit', /^Undo/)
+  saved = await app.save(file)
+  const back = saved.layoutSnapshot.shapes.find((s) => s.id === big.id)!
+  expect([back.groupId, back.x, back.y], 'back in the bin').toEqual([bin.id, big.x, big.y])
+  expect(saved.layoutSnapshot.groups[0].childIds).toContain(big.id)
 
   expect(app.errors).toEqual([])
 })
