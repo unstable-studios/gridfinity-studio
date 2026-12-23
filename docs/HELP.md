@@ -87,6 +87,8 @@ Select a pocket and choose **Edit > Pattern…**, or **Pattern…** in the right
 
 - **Count** is how many copies there are along that axis, the pocket included. A count of 1 makes no copies along it.
 - **Spacing** is in mm, to the right along X and up along Y. With **Center to center** it is the distance between the centers of neighboring copies. With **Gap** it is the space between their edges, so 0 puts them edge to edge.
+- **List** places the copies one by one instead, for spacing that isn't even. Each copy has a row: with **From source** its distance from the pocket, center to center, and with **Gap** the space between it and the copy before. The first row is the pocket itself and stays at 0. **Add copy** adds a row, ✕ removes one, and **Count** shows how many there are. **Pitch** goes back to even spacing, from the second row. X can use one and Y the other.
+- Switching to **List**, or switching what the values measure, keeps the copies where they are.
 - **Create** adds the pattern, and one **Undo** takes it away. **Cancel** leaves everything as it was.
 - Click any copy to select the whole pattern. Its name, counts and spacing are under **Pattern properties**, and each change there is one step to undo.
 - Double-click to step in: to the pattern it repeats, if it repeats one, and then to the pocket. Change that pocket's size, depth or name and every copy follows. **Esc** steps back out one level.

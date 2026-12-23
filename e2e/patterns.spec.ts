@@ -11,7 +11,7 @@ interface SavedPattern {
   axes: Array<{
     direction: { x: number; y: number }
     count: number
-    spacing: { mode: string; value: number; measure: string }
+    spacing: { mode: string; value: number; values?: number[]; measure: string }
   }>
 }
 
@@ -190,6 +190,73 @@ test('pattern a pattern, step in level by level, undo only the outer one', async
   expect(saved.shapes).toHaveLength(1)
 
   expect(app.errors, 'no renderer errors').toEqual([])
+})
+
+test('place copies by a list, in the dialog and in properties, and reopen the file', async () => {
+  app = await StudioApp.launch()
+  const { page } = app
+  const file = join(app.dir, 'list.gfstudio')
+  const { shape, toScreen } = await drawSource(file)
+
+  await app.menu('Edit', /^Pattern…/)
+  const dialog = page.getByRole('dialog', { name: 'Pattern' })
+  const modeX = dialog.getByRole('radiogroup', { name: 'Spacing mode X' })
+  await modeX.getByRole('radio', { name: 'List', exact: true }).click()
+  const rows = dialog.getByRole('list', { name: 'Copies X' }).getByRole('listitem')
+  await expect(rows).toHaveCount(2)
+  await expect(dialog.getByRole('button', { name: 'Offset X 1, 0.0mm' })).toBeDisabled()
+  await setField(dialog, 'Offset X 2', 40)
+  await dialog.getByRole('button', { name: 'Add copy X', exact: true }).click()
+  await setField(dialog, 'Offset X 3', 100)
+  // The count follows the rows, and can't be typed.
+  await expect(dialog.getByRole('button', { name: 'Count X, 3', exact: true })).toBeDisabled()
+  await dialog.getByRole('button', { name: 'Create', exact: true }).click()
+  let [made] = (await savePatterns(file)).patterns
+  expect(made.axes).toEqual([
+    {
+      direction: { x: 1, y: 0 },
+      count: 3,
+      spacing: { mode: 'array', values: [0, 40, 100], measure: 'offset' }
+    }
+  ])
+
+  // The third copy is where its row says: a click there takes the pattern.
+  const selectedRows = page.locator('aside button[aria-pressed="true"]')
+  await page.mouse.click(emptyCanvas.x, emptyCanvas.y)
+  await expect(selectedRows).toHaveCount(0)
+  const third = toScreen({ x: shape.x + 100, y: shape.y })
+  await page.mouse.click(third.x, third.y)
+  await expect(selectedRows).toHaveText(/^Pattern/)
+
+  // In properties each change is one step. Gaps keep the copies where they are.
+  const properties = page.getByRole('region', { name: 'Properties' })
+  await properties
+    .getByRole('radiogroup', { name: 'Measure X' })
+    .getByRole('radio', { name: 'Gap', exact: true })
+    .click()
+  ;[made] = (await savePatterns(file)).patterns
+  expect(made.axes[0].spacing.measure).toBe('gap')
+  const [, near, far] = made.axes[0].spacing.values!
+  expect(near).toBeCloseTo(40 - shape.width!, 3)
+  expect(far).toBeCloseTo(60 - shape.width!, 3)
+  await properties.getByRole('button', { name: 'Remove copy 2 X', exact: true }).click()
+  expect((await savePatterns(file)).patterns[0].axes[0]).toMatchObject({ count: 2 })
+  await app.menu('Edit', /^Undo/)
+  expect((await savePatterns(file)).patterns).toEqual([made])
+  expect(app.errors, 'no renderer errors').toEqual([])
+
+  await app.close()
+  app = await StudioApp.launch()
+  await app.stubOpenDialog(file)
+  await app.page.getByRole('button', { name: 'Open project' }).click()
+  await app.expectShapeCount(1)
+  await app.page
+    .locator('aside')
+    .getByRole('button', { name: /^Pattern/ })
+    .click()
+  const reopened = app.page.getByRole('region', { name: 'Properties' })
+  await expect(reopened.getByRole('button', { name: /^Gap X 3, / })).toBeVisible()
+  expect(app.errors, 'no renderer errors after reopening').toEqual([])
 })
 
 test('unlock a pattern into separate pockets, undo it, and reopen the file', async () => {
