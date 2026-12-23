@@ -270,7 +270,7 @@ function settle(
 }
 
 /** The largest size up to `wanted` that fits, to a hundredth. 0 when none does. */
-function roomFor(wanted: number, fits: (size: number) => boolean): number {
+export function roomFor(wanted: number, fits: (size: number) => boolean): number {
   if (wanted <= 0 || fits(wanted)) return wanted
   let [most, tooLarge] = [0, Math.ceil(wanted * 100)]
   while (tooLarge - most > 1) {

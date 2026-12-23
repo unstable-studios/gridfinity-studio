@@ -146,7 +146,8 @@ function addPattern(id: string, sourceId: string, axes: PatternAxis[], name?: st
   expect(engine.addPattern(pattern), `${id} is a pattern`).toBe(true)
 }
 
-const split = (cuts: SplitCuts): string[] => splitBin(engine, 'bin', cuts, U, newId)
+const split = (cuts: SplitCuts, using = config): string[] =>
+  splitBin(engine, 'bin', cuts, using, newId)
 
 /** What a bin is cut with, copies included, as each one's outline and place on the canvas. */
 function cutsIn(binId: string): LayoutShape[] {
@@ -396,10 +397,10 @@ describe('splitting a bin with patterns', () => {
 
 // ─── The solids ─────────────────────────────────────────────────────────────
 
-function solidOf(binId: string, shapes?: LayoutShape[]): Solid {
+function solidOf(binId: string, shapes?: LayoutShape[], using = config): Solid {
   const bin = engine.getGroup(binId) as Bin
   const cut = shapes ?? binPocketShapes(binId, engine.toSnapshot(), engineExpandOptions(engine))
-  return solidFrom(buildBinCSG(buildBinParams(bin, cut, config), M), M)
+  return solidFrom(buildBinCSG(buildBinParams(bin, cut, using), M), M)
 }
 
 /** How much two solids differ by, in mm³. */
@@ -579,6 +580,155 @@ describe('the solids of a split bin', () => {
         engine.loadSnapshot({ ...start, shapes: [], groups: [], patterns: [] })
       }
       report(`split solids with edges: ${worst} mm³ off`)
+    },
+    120_000 * RUNS
+  )
+})
+
+describe('splitting a bin with screw holes', () => {
+  const withHoles = (depth: number): typeof config => ({
+    ...config,
+    screwHoles: { enabled: true, diameter: 3, depth }
+  })
+  let holes = withHoles(6)
+  beforeEach(() => {
+    holes = withHoles(6)
+  })
+
+  /** How far each piece is from what the bin before the split was cut to there, in mm³. */
+  function offBy(cuts: SplitCuts): { pieces: string[]; off: number[] } {
+    const bin = engine.getGroup('bin')!
+    const taken = solidOf('bin', [], holes).subtract(solidOf('bin', undefined, holes))
+    const pieces = split(cuts, holes)
+    const off = pieces.map((id) => {
+      const piece = engine.getGroup(id)!
+      const there = taken.translate([
+        bin.x + bin.width / 2 - (piece.x + piece.width / 2),
+        piece.y - piece.height / 2 - (bin.y - bin.height / 2),
+        0
+      ])
+      return difference(solidOf(id, undefined, holes), solidOf(id, [], holes).subtract(there))
+    })
+    return { pieces, off }
+  }
+
+  /** The material missing from the `floor` mm above every screw hole of a bin, in mm³. */
+  function missingOverHoles(id: string, floor: number): number {
+    const { widthUnits, depthUnits } = (engine.getGroup(id) as Bin).metadata
+    const solid = solidOf(id, undefined, holes)
+    let missing = 0
+    for (let i = 0; i < widthUnits; i++) {
+      for (let j = 0; j < depthUnits; j++) {
+        for (const x of [8, U - 8]) {
+          for (const y of [8, U - 8]) {
+            const over = M.Manifold.cylinder(floor - 0.002, 1.49, 1.49, 32).translate([
+              (i - widthUnits / 2) * U + x,
+              (j - depthUnits / 2) * U + y,
+              6.001
+            ])
+            missing += over.subtract(solid as never).volume()
+          }
+        }
+      }
+    }
+    return missing
+  }
+
+  const pocketsLeft = (): unknown[] => engine.getAllShapes().map((s) => s.metadata?.pocket)
+  const onAuto = (pocket: Record<string, unknown> = {}): Record<string, unknown> => ({
+    metadata: { name: 'Socket', pocket: { clearance: 0.25, ...pocket } }
+  })
+
+  it('keeps one floor for a pocket on Auto that is over a hole in one piece only', () => {
+    addBin(2, 1)
+    // A hole is 8 mm right of the cut, and none is within reach on the left.
+    addSocket(4, 13, { width: 14, ...onAuto() })
+    const { pieces, off } = offBy({ x: [1], y: [] })
+    expect(Math.max(...off)).toBeLessThan(0.05)
+    expect(pocketsLeft()).toEqual([
+      { clearance: 0.25, depth: 14 },
+      { clearance: 0.25, depth: 14 }
+    ])
+    for (const id of pieces) expect(missingOverHoles(id, 1)).toBeLessThan(0.001)
+  })
+
+  it('leaves the parts on Auto when each is cut as deep as the whole', () => {
+    addBin(2, 1)
+    addSocket(0, 0, onAuto())
+    expect(Math.max(...offBy({ x: [1], y: [] }).off)).toBeLessThan(0.05)
+    expect(pocketsLeft()).toEqual([{ clearance: 0.25 }, { clearance: 0.25 }])
+  })
+
+  it('keeps an edge as small in every piece as a hole beside the pocket made it', () => {
+    holes = withHoles(10)
+    addBin(2, 2)
+    // Its chamfer would leave less than 1 mm above a hole beside it, on the right only.
+    const edge = { style: 'chamfer', size: 14 }
+    addSocket(6, 17, { width: 14, ...onAuto({ edge }) })
+    expect(Math.max(...offBy({ x: [1], y: [] }).off)).toBeLessThan(0.5)
+    const sizes = (pocketsLeft() as Array<{ edge: { size: number } }>).map((p) => p.edge.size)
+    expect(sizes[0]).toBeLessThan(14)
+    expect(sizes[1]).toBe(sizes[0])
+  })
+
+  it(
+    'cuts the pieces as the bin was, with 1 mm left over every hole, in random bins',
+    async () => {
+      let worst = 0
+      for (let seed = 2001; seed <= 2000 + 4 * RUNS; seed++) {
+        // Its solids are never freed here, so it starts afresh before it is full.
+        if (seed % 5 === 0) await loadManifold()
+        const random = randomFrom(seed)
+        const cuts = addRandomBin(random, 0, false)
+        // Every third bin is 1 unit tall, where the pocket keeps 0.1 mm of depth.
+        const low = seed % 3 === 0
+        const { metadata } = engine.getGroup('bin') as Bin
+        if (low) engine.updateGroup('bin', { metadata: { ...metadata, heightUnits: 1 } })
+        for (const { id, metadata: meta } of engine.getAllShapes()) {
+          engine.updateShape(id, { metadata: { ...meta, pocket: { clearance: 0 } } })
+        }
+        const { pieces, off } = offBy(cuts)
+        worst = Math.max(worst, ...off)
+        expect(Math.max(...off), `seed ${seed}`).toBeLessThan(0.1)
+        for (const id of pieces) {
+          expect(missingOverHoles(id, low ? 0.9 : 1), `seed ${seed}, ${id}`).toBeLessThan(0.001)
+        }
+        engine.loadSnapshot({ ...engine.toSnapshot(), shapes: [], groups: [], patterns: [] })
+      }
+      report(`split solids on Auto over holes: ${worst} mm³ off`)
+    },
+    120_000 * RUNS
+  )
+
+  it(
+    'cuts the edge of a pocket across a cut as in the bin, in random bins',
+    async () => {
+      let [worst, limited] = [0, 0]
+      for (let seed = 3001; seed <= 3000 + 6 * RUNS; seed++) {
+        if (seed % 10 === 0) await loadManifold()
+        const random = randomFrom(seed)
+        const between = (low: number, high: number): number => low + random() * (high - low)
+        holes = withHoles(10)
+        addBin(2, 2)
+        const edge = { style: random() < 0.5 ? 'chamfer' : 'fillet', size: between(11, 14.9) }
+        const width = between(8, 24)
+        // Across the cut, with more of it on one side, and close to the holes 8 mm from there.
+        addSocket(between(-1, 1) * (width / 2 - 1), between(12, 17), {
+          width,
+          height: 6,
+          ...onAuto({ edge })
+        })
+        const cut = solidOf('bin', [], holes).volume() - solidOf('bin', undefined, holes).volume()
+        // The facets of a rounded corner fall a little differently, so by share of the cut.
+        const off = Math.max(...offBy({ x: [1], y: [] }).off) / cut
+        worst = Math.max(worst, off)
+        const [left] = pocketsLeft() as Array<{ edge?: { size: number } }>
+        if (left.edge?.size !== edge.size) limited++
+        expect(off, `seed ${seed}`).toBeLessThan(0.001)
+        engine.loadSnapshot({ ...engine.toSnapshot(), shapes: [], groups: [], patterns: [] })
+      }
+      expect(limited).toBeGreaterThan(0)
+      report(`split edges: ${worst * 100}% off, ${limited} of ${6 * RUNS} cut smaller`)
     },
     120_000 * RUNS
   )

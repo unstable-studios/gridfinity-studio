@@ -28,6 +28,7 @@ import { enginePatternLayout, refusesPocketCount } from './pattern-edits'
 import type { PrintBed } from './print-bed'
 import { patternLevelsByRoot } from './pattern-tree'
 import { notifyDividersRemoved, notifyPatternsUnlocked, notifyPocketLimit } from './project-notices'
+import { partsMetadata } from './split-depth'
 import { splitPattern, withoutGaps } from './split-patterns'
 import type { SplitPocket } from './split-patterns'
 import {
@@ -366,11 +367,12 @@ export function splitBin(
   engine: LayoutEngine,
   binId: string,
   cuts: SplitCuts,
-  baseUnit: number,
+  gridfinity: GridfinityConfig,
   newId: () => string = () => crypto.randomUUID()
 ): string[] {
   const bin = engine.getGroup(binId)
   if (!bin || !isBinGroup(bin)) return []
+  const { baseUnit } = gridfinity
   const { widthUnits, depthUnits } = bin.metadata
   const xs = [0, ...cuts.x.filter((c) => c > 0 && c < widthUnits), widthUnits]
   const ys = [0, ...cuts.y.filter((c) => c > 0 && c < depthUnits), depthUnits]
@@ -386,7 +388,7 @@ export function splitBin(
     new Set(others.map((group) => storedName(group.metadata)).filter((n) => n !== undefined))
   )
 
-  const pieces: Array<{ group: LayoutGroup; box: Box }> = []
+  const pieces: Array<{ group: LayoutGroup & { metadata: BinMetadata }; box: Box }> = []
   for (let j = 0; j < ys.length - 1; j++) {
     for (let i = 0; i < xs.length - 1; i++) {
       const width = (xs[i + 1] - xs[i]) * baseUnit
@@ -568,6 +570,8 @@ export function splitBin(
     }
 
     // It crosses a cut: one part in each piece it reaches.
+    const first = placed.length
+    const partsIn: typeof pieces = []
     for (const piece of reached) {
       const parts = outlines
         .map((outline) => clipToBox(outline, piece.box))
@@ -578,6 +582,7 @@ export function splitBin(
           ? filledArea(parts, shape.fillRule ?? 'nonzero')
           : parts.reduce((sum, outline) => sum + area(outline), 0)
       if (covered < MIN_PART_AREA) continue
+      partsIn.push(piece)
       const box = bounds(parts.flat())
       const partCenter = { x: (box.left + box.right) / 2, y: (box.top + box.bottom) / 2 }
       const base = {
@@ -611,6 +616,12 @@ export function splitBin(
         placed.push({ shape: { ...base, type: 'polygon', points }, pieceId: piece.group.id })
       }
     }
+    const parts = placed.slice(first).map(({ shape: part }, i) => {
+      const { x, y } = centerOf(partsIn[i].group)
+      return { shape: { ...part, x: part.x - x, y: part.y - y }, bin: partsIn[i].group }
+    })
+    const metadata = partsMetadata({ shape, bin }, parts, gridfinity)
+    for (const part of placed.slice(first)) part.shape.metadata = metadata
   }
 
   pieces.forEach(({ group }, i) => {
