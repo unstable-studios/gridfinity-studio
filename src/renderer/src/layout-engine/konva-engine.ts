@@ -18,8 +18,15 @@ import { checkGroupCollision, wouldOverlapAnotherGroup } from './collision'
 import { quarterTurnShape, quarterTurnSize } from './quarter-turn'
 import type { HitResult } from './input-action-handler'
 import { largestFirst } from './stacking'
-import { boxCenter, findContainingBinGroup, groupContainsPoint } from './containment'
+import {
+  boxCenter,
+  findContainingBinGroup,
+  groupContainsPoint,
+  isOverGroup,
+  movedBox
+} from './containment'
 import type { ShapeAABB } from './containment'
+import { boundsOf } from './arrange'
 import type { ShapeMove } from './arrange'
 import { isBinGroup, isDivider } from './types'
 import { canHold, canHoldPockets, isHollowBin } from './bin-contents'
@@ -40,6 +47,7 @@ import { konvaShapeBounds } from './konva-shape-bounds'
 import { KonvaPatternRenderer, PATTERN_COPY, PATTERN_NODE } from './konva-pattern-renderer'
 import {
   PATTERN_LIMITS,
+  expandPattern,
   layoutInstanceCount,
   livePatterns,
   settledChains,
@@ -807,15 +815,11 @@ export class KonvaEngine implements LayoutEngine {
         // Bins are neither rotated nor scaled, so a world-space offset is the
         // same offset in a bin's local coordinates.
         node.position({ x: node.x() + dx, y: node.y() + dy })
-        this.patternRenderer.follow(id)
       }
       // A move that would put a shape in a bin that can't hold it moves nothing.
       const ids = [...moved.keys()]
       if (this.refuseShapes(ids, startBins) || this.refusesPocketLimit(ids)) {
-        for (const [id, start] of moved) {
-          this.konvaMap.get(id)?.position(start)
-          this.patternRenderer.follow(id)
-        }
+        for (const [id, start] of moved) this.konvaMap.get(id)?.position(start)
         this.mainLayer?.batchDraw()
         return
       }
@@ -1443,6 +1447,10 @@ export class KonvaEngine implements LayoutEngine {
         bin.childIds = [...bin.childIds, ...inBin.map((shape) => shape.id)]
         this.emitGroupChanged(bin.id)
       }
+      if (items.sourceLoose) {
+        const left = this.detachFromGroup(items.sourceLoose)
+        if (left) this.emitGroupChanged(left)
+      }
       if (items.patterns.length > 0) {
         this.setPatterns(
           [...this.patterns, ...items.patterns],
@@ -1594,10 +1602,26 @@ export class KonvaEngine implements LayoutEngine {
     return { type: id === chain[chain.length - 1] ? 'shape' : 'pattern', id }
   }
 
-  /** The center of the box around every copy in a pattern, the source's own place included. */
-  private patternCenter(group: Konva.Group): { x: number; y: number } {
-    const box = group.getClientRect({ relativeTo: this.mainLayer ?? undefined })
-    return { x: box.x + box.width / 2, y: box.y + box.height / 2 }
+  /**
+   * The box around each copy of the pattern on this root source, the source's own first, worked
+   * out from where and how big the source is now: while it is changed the copies drawn are
+   * behind. Null for a shape in no pattern.
+   */
+  private copyBoxes(rootId: string): ShapeAABB[] | null {
+    const outerId = this.outermostFor(rootId)
+    const pattern = outerId && this.patterns.find((p) => p.id === outerId)
+    const box = this.getShapeBounds(rootId)
+    if (!pattern || !box) return null
+    return expandPattern(pattern, this.idLayout(), this.expandOptions()).map(({ dx, dy }) =>
+      movedBox(box, dx, dy)
+    )
+  }
+
+  /** The bin under the middle of these copies, if one of them is over it and so cuts it. */
+  private binUnderMiddle(copies: ShapeAABB[]): LayoutGroup | null {
+    const middle = boxCenter(boundsOf(copies))
+    const bin = findContainingBinGroup(this.getAllGroups(), middle.x, middle.y)
+    return bin && copies.some((copy) => isOverGroup(copy, bin)) ? bin : null
   }
 
   private wirePatternGroup(group: Konva.Group, outerId: string): void {
@@ -1636,12 +1660,23 @@ export class KonvaEngine implements LayoutEngine {
     })
   }
 
-  /** The bin under the center of an outermost pattern's copies, if any. */
+  /**
+   * The bin an outermost pattern goes in where its group is now, if any: the one under the
+   * middle of its copies, or the one its source's center is in when no copy is over that.
+   */
   private patternBinUnder(outerId: string): LayoutGroup | null {
     const drawn = this.patternRenderer.outermost().find((o) => o.id === outerId)
-    if (!drawn) return null
-    const center = this.patternCenter(drawn.group)
-    return findContainingBinGroup(this.getAllGroups(), center.x, center.y)
+    const rest = this.patternRenderer.restingOffset(outerId)
+    const boxes = drawn && this.copyBoxes(drawn.rootId)
+    if (!drawn || !rest || !boxes) return null
+    // While the group is dragged the source stays where it was.
+    const copies = boxes.map((box) =>
+      movedBox(box, drawn.group.x() - rest.x, drawn.group.y() - rest.y)
+    )
+    const source = boxCenter(copies[0])
+    return (
+      this.binUnderMiddle(copies) ?? findContainingBinGroup(this.getAllGroups(), source.x, source.y)
+    )
   }
 
   /**
@@ -1666,7 +1701,8 @@ export class KonvaEngine implements LayoutEngine {
 
   /**
    * A pattern's group was dragged: move its root source by as much, and put the source in the
-   * bin under the pattern's center unless `keepBin`. The copies follow on the next draw.
+   * bin the pattern is over (`patternBinUnder`) unless `keepBin`. The copies follow on the
+   * next draw.
    */
   private commitPatternMove(outerId: string, keepBin: boolean): void {
     this.clearDropHighlight()
@@ -1680,11 +1716,10 @@ export class KonvaEngine implements LayoutEngine {
     const dy = drawn.group.y() - rest.y
     if (dx === 0 && dy === 0) return
 
-    const center = this.patternCenter(drawn.group)
+    const target = this.patternBinUnder(outerId)
     // The group and the root source are in the same parent.
     node.position({ x: node.x() + dx, y: node.y() + dy })
     if (!keepBin) {
-      const target = findContainingBinGroup(this.getAllGroups(), center.x, center.y)
       // As for a shape: a bin that can't hold pockets leaves the source loose.
       const targetId = target && canHoldPockets(target) ? target.id : null
       const currentId = data.groupId
@@ -1991,8 +2026,8 @@ export class KonvaEngine implements LayoutEngine {
 
   /**
    * The bin a shape's center is in, if any. The source of a pattern also stays in its own bin
-   * while the center of its copies is in it: a pattern wider than its bin is dropped by that
-   * center, and its source can be outside the bin.
+   * while that is the one under the middle of its copies: a pattern wider than its bin is
+   * dropped by its middle, and its source can be outside the bin.
    */
   private binUnder(shapeId: string): LayoutGroup | null {
     const bounds = this.getShapeBounds(shapeId)
@@ -2003,9 +2038,8 @@ export class KonvaEngine implements LayoutEngine {
     const ownId = this.shapeMap.get(shapeId)?.groupId
     const own = ownId ? this.getGroup(ownId) : undefined
     if (!own || !isBinGroup(own) || under?.id === ownId) return under
-    const drawn = this.patternRenderer.outermost().find((o) => o.rootId === shapeId)
-    const middle = drawn && this.patternCenter(drawn.group)
-    return middle && groupContainsPoint(own, middle.x, middle.y) ? own : under
+    const copies = this.copyBoxes(shapeId)
+    return copies && this.binUnderMiddle(copies)?.id === ownId ? own : under
   }
 
   /** The bin each of these shapes is over before a move, to tell what the move takes it to. */
