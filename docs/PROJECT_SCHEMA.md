@@ -1,6 +1,6 @@
 # Project file format
 
-A Gridfinity Studio project is one JSON file with the `.gfstudio` extension. This describes schema version `0.9.0`.
+A Gridfinity Studio project is one JSON file with the `.gfstudio` extension. This describes schema version `0.10.0`.
 
 The types in [`src/shared/types/project.ts`](../src/shared/types/project.ts) are the source of truth. If this document and the types disagree, the types are right.
 
@@ -8,9 +8,10 @@ The types in [`src/shared/types/project.ts`](../src/shared/types/project.ts) are
 
 ```typescript
 interface ProjectData {
-  schemaVersion: string // "0.9.0"
+  schemaVersion: string // "0.10.0"
   settings: GlobalSettings
   gridfinity: GridfinityConfig
+  baseplates: BaseplateSettings
   layoutSnapshot: LayoutSnapshotData
 }
 ```
@@ -42,9 +43,17 @@ Settings for every bin in the project.
 | `screwHoles`  | object | off, 3 × 6    | `enabled`, `diameter`, `depth`.                                                                                                                            |
 | `newBin`      | object | 3 high, lip   | Optional. What a bin added to the project starts with: `heightUnits` (a whole number, 1 or more) and `hasLip`. Bins already in the project keep their own. |
 
+## `baseplates`
+
+Choices about baseplates that hold for the whole project. The baseplates themselves are in the layout.
+
+| Field          | Type    | Default | Notes                                                                                           |
+| -------------- | ------- | ------- | ----------------------------------------------------------------------------------------------- |
+| `moveContents` | boolean | true    | Moving or copying a baseplate takes the bins on it along. Kept, but the app doesn't use it yet. |
+
 ## `layoutSnapshot`
 
-The 2D layout: bins, the shapes drawn in and around them, the patterns that repeat them, and the grid. It holds nothing specific to the canvas library.
+The 2D layout: bins, the shapes drawn in and around them, the patterns that repeat them, the baseplates under them, and the grid. It holds nothing specific to the canvas library.
 
 ```typescript
 interface LayoutSnapshotData {
@@ -52,11 +61,18 @@ interface LayoutSnapshotData {
   shapes: LayoutShapeData[]
   groups: LayoutGroupData[]
   patterns: LayoutPatternData[]
-  gridConfig: { size: number; enabled: boolean; visible: boolean }
+  baseplates: LayoutBaseplateData[]
+  drawer?: DrawerData
+  gridConfig: {
+    size: number
+    enabled: boolean
+    visible: boolean
+    origin: { x: number; y: number }
+  }
 }
 ```
 
-`gridConfig.size` is the grid the canvas draws and snaps bins to. The app writes it equal to `gridfinity.baseUnit`, and on open uses `gridfinity.baseUnit` when the two differ.
+`gridConfig.size` is the grid the canvas draws and snaps bins to. The app writes it equal to `gridfinity.baseUnit`, and on open uses `gridfinity.baseUnit` when the two differ. `gridConfig.origin` is where a corner of the grid is. The app keeps it, but doesn't move the grid by it yet, and writes 0, 0.
 
 ### Coordinates
 
@@ -167,13 +183,37 @@ When a file is opened, patterns are put back in step, in this order:
 5. An array axis's `count` is set to its number of values, and `values[0]` to 0.
 6. A pattern of bins' spacing is rounded to whole units, and to at least 1 where it must be above 0.
 
+### Baseplates
+
+A baseplate is the grid bins stand on: a plate of whole cells, `gridfinity.baseUnit` in size, drawn under the bins. Bins aren't tied to it. The types are in [`src/shared/baseplates.ts`](../src/shared/baseplates.ts), and the design in [spec 014](../specs/014-baseplates/spec.md).
+
+| Field                      | Type     | Notes                                                                                                                          |
+| -------------------------- | -------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| `id`                       | string   | Unique across bins, shapes, patterns and baseplates.                                                                           |
+| `name`                     | string   | Optional. Shown in the sidebar.                                                                                                |
+| `x`, `y`                   | number   | The lower-left corner of the cells, as for a bin. The padding is outside it.                                                   |
+| `widthUnits`, `depthUnits` | number   | Size in cells. Whole numbers, 1 or more.                                                                                       |
+| `padding`                  | object   | `{ left, right, front, back }`: solid frame outside the cells, in mm, 0 or more.                                               |
+| `features`                 | object[] | What is cut into the plate, at most one of each type, below.                                                                   |
+| `cuts`                     | object   | Optional. `{ x, y }`: where the plate is split, as lists of whole cells from its left and front edges, in order and inside it. |
+
+| Feature `type`     | Fields                              | What it is                                                                                  |
+| ------------------ | ----------------------------------- | ------------------------------------------------------------------------------------------- |
+| `magnetHoles`      | `diameter`, `depth`                 | Holes for magnets at the corners of each cell.                                              |
+| `drawerScrewHoles` | `diameter`, `headDiameter`, `cells` | Countersunk holes that screw the plate to a drawer, in `"all"` cells or `"alternate"` ones. |
+| `binScrewHoles`    | `diameter`                          | Holes under the screws of the bins on the plate.                                            |
+
+`drawer` is the drawer the baseplates go in, absent when none is set: `{ x, y, width, depth, clearance }` in mm, with `x`, `y` its lower-left corner and `clearance` what is left free on every side.
+
+The app adds baseplates and changes their name, place and size. It has no controls yet for `padding`, `features`, `cuts` and `drawer`: it writes a new baseplate with no padding and no features, and keeps what a file has. It doesn't preview or export baseplates yet.
+
 ## Example
 
 A 2×1 bin with one rectangular pocket in the middle of its left half.
 
 ```json
 {
-  "schemaVersion": "0.9.0",
+  "schemaVersion": "0.10.0",
   "settings": {
     "name": "Workbench drawer",
     "description": "",
@@ -190,6 +230,7 @@ A 2×1 bin with one rectangular pocket in the middle of its left half.
     "magnetHoles": { "enabled": true, "diameter": 6.5, "depth": 2.4 },
     "screwHoles": { "enabled": false, "diameter": 3, "depth": 6 }
   },
+  "baseplates": { "moveContents": true },
   "layoutSnapshot": {
     "version": "1.0.0",
     "shapes": [
@@ -233,7 +274,8 @@ A 2×1 bin with one rectangular pocket in the middle of its left half.
       }
     ],
     "patterns": [],
-    "gridConfig": { "size": 42, "enabled": true, "visible": true }
+    "baseplates": [],
+    "gridConfig": { "size": 42, "enabled": true, "visible": true, "origin": { "x": 0, "y": 0 } }
   }
 }
 ```
@@ -244,17 +286,19 @@ The bin's lower-left corner is at (0, 0), so it covers x from 0 to 84 and y from
 
 [`project-validator.ts`](../src/shared/validation/project-validator.ts) runs when a file is opened and again before it is saved. It checks:
 
-- The four top-level fields exist.
+- The five top-level fields exist.
 - `schemaVersion` is three numbers, such as `0.5.0`.
 - `settings`: a name, two dates as text, and a known unit.
 - `gridfinity`: the four numbers, with `baseUnit`, `gridSpacing` and `unitHeight` greater than 0, both hole settings, and `newBin` if it is there.
-- `layoutSnapshot`: `version` is text, `gridConfig` has a size greater than 0 and its two switches, and `shapes`, `groups` and `patterns` are lists.
-- Every bin, shape and pattern has an id, and no id is used twice across them.
+- `baseplates`: `moveContents` is `true` or `false`.
+- `layoutSnapshot`: `version` is text, `gridConfig` has a size greater than 0, its two switches and its origin, and `shapes`, `groups`, `patterns` and `baseplates` are lists.
+- Every bin, shape, pattern and baseplate has an id, and no id is used twice across them.
 - Positions, sizes and rotations are numbers. A shape has a known `type` and the fields that type needs.
 - A bin's `hollow`, if it is there, is `true` or `false`.
 - A pattern's `sourceId` is an id, `groupId` an id or null, `itemGroupId` an id, null or absent. It has at least one axis, each with a direction, a whole `count` of 1 or more, and spacing the app writes: no value below 0, a center pitch and every offset after the first above 0. The first array value must be a number; its sign is not checked.
 - Patterns stay within the nesting limits: no source chain more than 4 patterns deep, no outermost pattern holding more than 10,000 copies, and no more than 50,000 pockets in the layout, every copy counted. Dividers don't count.
 - A divider's `length` and `thickness` are numbers.
+- A baseplate's fields are as [Baseplates](#baseplates-1) describes, and so are the drawer's if there is one. A feature of a type the app doesn't know makes the file invalid: the plate would come out different from what the file says.
 - A path's `pathData` can be read, its `fillRule`, if it is there, is one of the two, and `scaleX` and `scaleY`, if they are there, are numbers.
 
 A file that fails is not opened. The notice gives the first problem found, and the console has the rest. A file whose only problem is a nesting limit is called over the limits, not damaged.
@@ -279,7 +323,7 @@ A file's `schemaVersion` decides what happens when it is opened.
 | Older than `0.5.0`     | Not opened. The notice says it was made with an early version                                                                      |
 | Newer than the app     | Not opened. The notice says to update the app                                                                                      |
 
-`0.5.0` is the first format with a `layoutSnapshot`. Earlier ones kept bins and entities in their own lists. `0.6.0` added `hollow` to bin `metadata`; a `0.5.0` bin has none and opens solid, as it was. `0.7.0` adds `patterns`; an older file opens with none. `0.8.0` adds dividers, shapes of type `divider` in hollow bins; a `0.7.0` file has none and opens as it was. `0.9.0` cuts `svgPath` shapes into bins and gives them a `fillRule`; the app made none before, so a `0.8.0` file opens as it was.
+`0.5.0` is the first format with a `layoutSnapshot`. Earlier ones kept bins and entities in their own lists. `0.6.0` added `hollow` to bin `metadata`; a `0.5.0` bin has none and opens solid, as it was. `0.7.0` adds `patterns`; an older file opens with none. `0.8.0` adds dividers, shapes of type `divider` in hollow bins; a `0.7.0` file has none and opens as it was. `0.9.0` cuts `svgPath` shapes into bins and gives them a `fillRule`; the app made none before, so a `0.8.0` file opens as it was. `0.10.0` adds baseplates, with the grid's `origin`, the `drawer` and the `baseplates` settings; an older file opens with none, and its grid at 0, 0.
 
 ### Changing the format
 

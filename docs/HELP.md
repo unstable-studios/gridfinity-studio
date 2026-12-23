@@ -121,6 +121,20 @@ Select a pocket and choose **Edit > Pattern…**, or **Pattern…** in the right
 - Preview and the 3MF and STL exports cut every copy, nested patterns included. A copy cuts the part of it that is over the bin, even when its center is outside the bin, as the copies drawn there show. A copy wholly outside the bin cuts nothing.
 - Bins can't be patterned yet.
 
+## Add baseplates
+
+A baseplate is the grid that bins stand on. Baseplates can be laid out in Design, but can't be previewed or exported yet.
+
+Choose the **Baseplate** tool, the last one in the top bar. While it is on, bins and pockets are dimmed and can't be selected or moved. Choose **Select**, or press **Esc**, to go back to them. With any other tool, baseplates lie under the bins and can't be selected.
+
+- Drag on the canvas to draw a baseplate, or pick a size under **Add baseplate** in the sidebar. Baseplates snap to the grid.
+- Click a baseplate to select it, on the canvas or in the sidebar. **Shift+click** adds to the selection, and **Shift+drag** selects every baseplate it touches.
+- Drag a baseplate to move it, and drag its handles to resize it. Its properties have its name, width and depth. A bin on it stays where it is.
+- Cut, copy, paste, duplicate, rename and delete work as for bins, from the keyboard, the **Edit** menu and the right-click menu. A copy goes to the right of the other baseplates. Deleting a baseplate leaves its bins.
+- Baseplates can overlap, but two that do are marked with a warning.
+
+Each change is one step for **Edit > Undo**.
+
 ## Preview
 
 Switch to **Preview** to see the bins in 3D, with the stacking lip, feet, and magnet and screw holes. Drag to orbit, scroll to zoom, and drag with the right button to pan.
@@ -138,7 +152,7 @@ With more than one bin:
 
 ## Project settings
 
-Tolerance, unit height, and magnet and screw holes are set per project in **Edit > Preferences…**, under **Gridfinity**. The base unit can be changed there only while the project has no bins. Changing it clears the undo history, so Undo starts again from that point.
+Tolerance, unit height, and magnet and screw holes are set per project in **Edit > Preferences…**, under **Gridfinity**. The base unit can be changed there only while the project has no bins or baseplates. Changing it clears the undo history, so Undo starts again from that point.
 
 **New bins** sets the height and stacking lip a bin starts with. Bins already in the project keep their own.
 
