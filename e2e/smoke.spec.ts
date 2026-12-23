@@ -23,7 +23,8 @@ test.afterEach(async ({}, testInfo) => {
 // eslint-disable-next-line no-empty-pattern
 test('design a bin with a pocket, export it, and reopen the project', async ({}, testInfo) => {
   const { page } = app
-  const projectPath = join(app.dir, 'smoke.gfstudio')
+  // Not in app.dir: closing the app removes that, and the project is reopened afterwards.
+  const projectPath = testInfo.outputPath('smoke.gfstudio')
 
   // ── New project, one bin ────────────────────────────────────────────────
   await page.getByRole('button', { name: 'New project' }).click()

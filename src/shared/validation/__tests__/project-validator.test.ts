@@ -336,6 +336,25 @@ describe('ProjectValidator', () => {
       ])
     })
 
+    it('rejects a path whose data, fill rule or scale can’t be used', () => {
+      const path = (id: string, fields: object): LayoutShapeData =>
+        rect({ id, type: 'svgPath', pathData: 'M0 0H10V10Z', ...fields })
+      const shapes = [
+        path('a', {}),
+        path('b', { fillRule: 'evenodd', scaleX: 2, scaleY: 0.5 }),
+        path('c', { pathData: 'M0 0 L' }),
+        path('d', { pathData: `M0 0${'h1'.repeat(200_000)}` }),
+        path('e', { fillRule: 'positive' }),
+        path('f', { scaleX: null })
+      ]
+      expect(fields(withLayout(shapes, [bin()]))).toEqual([
+        'layoutSnapshot.shapes[2].pathData',
+        'layoutSnapshot.shapes[3].pathData',
+        'layoutSnapshot.shapes[4].fillRule',
+        'layoutSnapshot.shapes[5].scaleX'
+      ])
+    })
+
     it('rejects entries that are not objects', () => {
       expect(fields(withLayout([null, 'shape'], [[]]))).toEqual([
         'layoutSnapshot.groups[0]',

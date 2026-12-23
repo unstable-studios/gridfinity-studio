@@ -19,7 +19,7 @@ import type { LayoutGroup, LayoutPattern, LayoutShape } from '@/layout-engine/ty
 import { createLayoutEngine } from '@/layout-engine/create-engine'
 import { arrangeTarget } from '@/layout-engine/arrange-target'
 import { UndoRedoStack } from '@/layout-engine/undo-redo-stack'
-import { arrangeBinPockets, planPocketRows, pocketGap } from '../arrange-pockets'
+import { arrangeBinPockets, movesBeside, planPocketRows, pocketGap } from '../arrange-pockets'
 import {
   COPIES_DONT_FIT_TEXT,
   arrangeCommands,
@@ -66,6 +66,64 @@ function bin(id: string, w: number, d: number, hasLip = false): LayoutGroup {
     metadata: { widthUnits: w, depthUnits: d, heightUnits: 3, hasLip }
   }
 }
+
+describe('movesBeside', () => {
+  const bin = { minX: 0, minY: 100, maxX: 42, maxY: 142 }
+
+  it('lines the boxes up right of the bin, level with its top, past anything in the way', () => {
+    const boxes = [
+      { id: 'a', minX: 10, minY: 120, maxX: 20, maxY: 130 },
+      { id: 'b', minX: 5, minY: 110, maxX: 25, maxY: 115 }
+    ]
+    const obstacles = [{ minX: 44, minY: 90, maxX: 60, maxY: 105 }]
+    const moves = movesBeside(bin, boxes, obstacles, 2)
+    // a goes 2 past the obstacle at 60; b 2 past a.
+    expect(moves).toEqual([
+      { id: 'a', dx: 62 - 10, dy: 100 - 120 },
+      { id: 'b', dx: 74 - 5, dy: 100 - 110 }
+    ])
+  })
+
+  it('moves on past an edge whose gap rounds down, without looping', () => {
+    // 62.6 + 1.45 − 1.45 is a hair less than 62.6, so a test that takes the gap off again
+    // finds the shape still in the way.
+    const right = 52.6 + 10
+    expect(right + 1.45 - 1.45, 'rounds down').toBeLessThan(right)
+    const box = { id: 'a', minX: 0, minY: 100, maxX: 60, maxY: 160 }
+    const obstacle = { minX: 42.6, minY: 100, maxX: right, maxY: 120 }
+    const [move] = movesBeside(bin, [box], [obstacle], 1.45)
+    expect(move.dx).toBeCloseTo(right + 1.45)
+  })
+
+  it('ends for any right edge, and clears every box in the way', () => {
+    for (let i = 0; i < 2000; i++) {
+      const gap = [0, 0.95, 1.45, 1.95][i % 4]
+      const obstacles = [0, 1, 2].map((k) => {
+        const minX = 43 + k * 25 + i * 0.0137
+        return { minX, minY: 100, maxX: minX + 20 + i / 300, maxY: 120 }
+      })
+      const boxes = [30, 7].map((size, k) => ({
+        id: `p${k}`,
+        minX: i / 7,
+        minY: 0,
+        maxX: i / 7 + size,
+        maxY: size
+      }))
+      const placed = movesBeside(bin, boxes, obstacles, gap).map(({ dx, dy }, k) => ({
+        minX: boxes[k].minX + dx,
+        maxX: boxes[k].maxX + dx,
+        minY: boxes[k].minY + dy
+      }))
+      for (const p of placed) {
+        expect(p.minX - bin.maxX).toBeGreaterThan(gap - 1e-9)
+        for (const o of obstacles) {
+          expect(Math.max(p.minX - o.maxX, o.minX - p.maxX)).toBeGreaterThan(gap - 1e-9)
+        }
+      }
+      expect(placed[1].minX - placed[0].maxX).toBeGreaterThan(gap - 1e-9)
+    }
+  })
+})
 
 describe('planPocketRows', () => {
   const frame = { minX: 10, minY: 100, maxX: 70, maxY: 130 }
@@ -122,6 +180,25 @@ describe('arrangeBinPockets', () => {
     return [b.minX, b.minY, b.maxX, b.maxY]
   }
 
+  /** `count` copies of a pocket or a pattern along X, `pitch` apart. */
+  const row = (id: string, sourceId: string, count: number, pitch: number): LayoutPattern => ({
+    id,
+    sourceId,
+    groupId: null,
+    axes: [
+      {
+        direction: { x: 1, y: 0 },
+        count,
+        spacing: { mode: 'pitch', value: pitch, measure: 'center' }
+      }
+    ]
+  })
+  /** The box around a pocket and all its copies. */
+  const whole = (id: string): [number, number, number, number] => {
+    const b = wholeShapeBounds(engine, [id]).get(id)!
+    return [b.minX, b.minY, b.maxX, b.maxY]
+  }
+
   it('packs pockets into rows inside the margin, with equal gaps, as one change', () => {
     engine.createGroup(bin('b', 2, 1))
     add(rect('p1', 20, 180, 20, 10), 'b')
@@ -154,27 +231,108 @@ describe('arrangeBinPockets', () => {
     expect(stepName(), 'and only that step').toBeNull()
   })
 
-  it('leaves a pocket with no room where it was, and names it', () => {
+  it('puts a pocket with no room loose beside the bin, past a shape, and names it', () => {
     // 38.6 mm inside the margin: two rows of 15 fit, a third doesn't.
     engine.createGroup(bin('b', 1, 1))
     add(rect('a', 21, 165, 30, 15), 'b')
     add(rect('b2', 21, 180, 30, 15), 'b')
     add({ ...rect('c', 21, 190, 30, 15), metadata: { name: 'Screws', pocket: {} } }, 'b')
-    const before = box('c')
+    // A loose shape just right of the bin, level with its top: in the way of the first spot.
+    engine.addShape(rect('loose', 60, 168, 20, 20))
     expect(arrangeBinPockets(engine, 'b', false, 0.25)).toEqual({
       left: ['Screws'],
       rotationWouldHelp: false
     })
-    expect(box('c')).toEqual(before)
+    expect(engine.getShape('c')!.groupId, 'out of the bin').toBeNull()
+    expect(engine.getGroup('b')!.childIds.sort()).toEqual(['a', 'b2'])
+    const [minX, minY] = box('c')
+    expect(minY, 'level with the top of the bin').toBeCloseTo(158)
+    expect(minX, 'past the loose shape').toBeGreaterThan(box('loose')[2])
+    // Nothing overlaps: not the bin, not the loose shape, not the pockets.
+    for (const other of ['a', 'b2', 'loose']) {
+      const [ox0, oy0, ox1, oy1] = box(other)
+      const [x0, y0, x1, y1] = box('c')
+      expect(x0 >= ox1 || ox0 >= x1 || y0 >= oy1 || oy0 >= y1, `clear of ${other}`).toBe(true)
+    }
+    expect(minX).toBeGreaterThanOrEqual(42)
+  })
+
+  it('puts a pocket beside a shape whose right edge rounds down, without looping', () => {
+    engine.createGroup(bin('b', 1, 1))
+    add({ ...rect('big', 21, 179, 60, 60), metadata: { pocket: { clearance: 0.25 } } }, 'b')
+    engine.addShape(rect('loose', 52.6, 168, 20, 20))
+    expect(arrangeBinPockets(engine, 'b', false, 0.25)!.left).toHaveLength(1)
+    expect(box('big')[0]).toBeCloseTo(62.6 + pocketGap(0.25))
+  })
+
+  it('puts a pattern with no room and another pocket beside the bin, clear of each other', () => {
+    engine.createGroup(bin('b', 1, 1))
+    add(rect('row', 10, 190, 20, 10), 'b')
+    add(rect('big', 21, 179, 60, 60), 'b')
+    // 65 mm wide with its copy, more than the bin holds, so it can't stay in the rows.
+    engine.addPattern(row('p', 'row', 2, 45))
+    expect(arrangeBinPockets(engine, 'b', false, 0.25)!.left).toHaveLength(2)
+    expect(engine.getShape('row')!.groupId).toBeNull()
+    expect(engine.getPattern('p')!.groupId).toBeNull()
+    expect(engine.getShape('big')!.groupId).toBeNull()
+    expect(whole('row')[0]).toBeCloseTo(42 + pocketGap(0.5))
+    expect(whole('row')[2] - whole('row')[0]).toBeCloseTo(65)
+    expect(box('big')[0], 'past the copy').toBeCloseTo(whole('row')[2] + pocketGap(0.5))
+  })
+
+  it('turns a pattern into the rows, and puts a pocket with no room clear of it', () => {
+    engine.createGroup(bin('b', 1, 2))
+    add(rect('row', 10, 150, 10, 10), 'b')
+    add(rect('big', 21, 160, 60, 60), 'b')
+    // 58 mm along X, turned to run up the 84 mm of the bin.
+    engine.addPattern(row('p', 'row', 4, 16))
+    expect(arrangeBinPockets(engine, 'b', true, 0.25)!.left).toHaveLength(1)
+    expect(engine.getPattern('p')!.axes[0].direction).toEqual({ x: 0, y: -1 })
+    expect(engine.getShape('row')!.groupId).toBe('b')
+    const frame = arrangeTarget(engine, ['b'], 0.25)!.frame!
+    expect(whole('row')[1]).toBeGreaterThanOrEqual(frame.minY)
+    expect(whole('row')[3]).toBeLessThanOrEqual(frame.maxY)
+    expect(engine.getShape('big')!.groupId).toBeNull()
+    expect(box('big')[0]).toBeCloseTo(42 + pocketGap(0.5))
+  })
+
+  it('puts a pocket with no room past the copies of a pattern in its path', () => {
+    engine.createGroup(bin('b', 1, 1))
+    add(rect('a', 21, 165, 30, 15), 'b')
+    add(rect('b2', 21, 180, 30, 15), 'b')
+    add(rect('c', 21, 190, 30, 15), 'b')
+    // A loose shape at 50..70 with copies at 80..100 and 110..130: too close for c between.
+    engine.addShape(rect('loose', 60, 168, 20, 20))
+    expect(
+      engine.addPattern({
+        id: 'p',
+        sourceId: 'loose',
+        groupId: null,
+        axes: [
+          {
+            direction: { x: 1, y: 0 },
+            count: 3,
+            spacing: { mode: 'pitch', value: 30, measure: 'center' }
+          }
+        ]
+      })
+    ).toBe(true)
+    arrangeBinPockets(engine, 'b', false, 0.25)
+    expect(engine.getShape('c')!.groupId).toBeNull()
+    expect(box('c')[0], 'past the last copy').toBeGreaterThan(130)
   })
 
   it('turns a long pocket to fit only when rotation is allowed', () => {
     engine.createGroup(bin('b', 1, 2))
     add(rect('long', 21, 160, 60, 10), 'b')
+    const before = engine.toSnapshot()
     expect(arrangeBinPockets(engine, 'b', false, 0.25)).toEqual({
       left: [undefined],
       rotationWouldHelp: true
     })
+    // It was put beside the bin, so the bin has no pockets to arrange until that is undone.
+    expect(arrangeBinPockets(engine, 'b', true, 0.25)).toBeNull()
+    engine.loadSnapshot(before)
     expect(arrangeBinPockets(engine, 'b', true, 0.25)!.left).toEqual([])
     const [minX, minY, maxX, maxY] = box('long')
     expect(maxX - minX).toBeCloseTo(10)
@@ -204,25 +362,6 @@ describe('arrangeBinPockets', () => {
     expect(engine.getShape('poly')!.groupId).toBe('b')
   })
 
-  /** `count` copies of a pocket or a pattern along X, `pitch` apart. */
-  const row = (id: string, sourceId: string, count: number, pitch: number): LayoutPattern => ({
-    id,
-    sourceId,
-    groupId: null,
-    axes: [
-      {
-        direction: { x: 1, y: 0 },
-        count,
-        spacing: { mode: 'pitch', value: pitch, measure: 'center' }
-      }
-    ]
-  })
-  /** The box around a pocket and all its copies. */
-  const whole = (id: string): [number, number, number, number] => {
-    const b = wholeShapeBounds(engine, [id]).get(id)!
-    return [b.minX, b.minY, b.maxX, b.maxY]
-  }
-
   it('packs a patterned pocket by the box around all its copies', () => {
     engine.createGroup(bin('b', 2, 2))
     add(rect('a', 20, 150, 10, 10), 'b')
@@ -239,13 +378,18 @@ describe('arrangeBinPockets', () => {
     expect(ax1 <= cx0 || cx1 <= ax0 || ay1 <= cy0 || cy1 <= ay0, 'clear of the other').toBe(true)
   })
 
-  it('leaves out a patterned pocket whose copies have no room, and names it', () => {
+  it('puts a patterned pocket with no room beside the bin with its copies, and names it', () => {
     engine.createGroup(bin('b', 1, 1))
     add({ ...rect('a', 10, 170, 10, 10), metadata: { name: 'Sockets', pocket: {} } }, 'b')
     engine.addPattern(row('p', 'a', 4, 15))
-    const before = whole('a')
+    // Loose copies in its path, the last ending at 160.
+    engine.addShape(rect('loose', 70, 165, 20, 20))
+    engine.addPattern(row('q', 'loose', 3, 40))
     expect(arrangeBinPockets(engine, 'b', false, 0.25)!.left).toEqual(['Sockets'])
-    expect(whole('a')).toEqual(before)
+    expect(engine.getShape('a')!.groupId).toBeNull()
+    expect(whole('a')[0], 'past every loose copy').toBeGreaterThan(160)
+    expect(whole('a')[1], 'level with the top of the bin').toBeCloseTo(158)
+    expect(whole('a')[2] - whole('a')[0]).toBeCloseTo(55)
   })
 
   it('turns a patterned pocket with every level of its pattern', () => {

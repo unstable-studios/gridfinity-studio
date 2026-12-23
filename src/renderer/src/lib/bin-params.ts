@@ -3,7 +3,7 @@
  */
 import { isDivider } from '@/layout-engine/types'
 import type { LayoutGroup, LayoutShape, BinMetadata } from '@/layout-engine/types'
-import { shapeToPocketVertices } from './pocket-vertices'
+import { shapeToPocketOutline } from './pocket-vertices'
 import { storedName } from './item-name'
 import type { CSGBinParams, DividerSpec, PocketSpec } from '../../../shared/types/worker'
 import { dividerEnds } from '../../../shared/dividers'
@@ -39,8 +39,8 @@ export function buildBinParams(
       dividers.push({ ax: a.x, ay: -a.y, bx: b.x, by: -b.y, thickness: shape.thickness })
       continue
     }
-    const verts = shapeToPocketVertices(shape)
-    if (!verts) continue
+    const outline = shapeToPocketOutline(shape)
+    if (!outline) continue
 
     const meta = shape.metadata as ShapePocketMetadata | undefined
     const depth =
@@ -49,7 +49,7 @@ export function buildBinParams(
 
     pockets.push({
       name: storedName(shape.metadata),
-      vertices: verts,
+      ...outline,
       depth,
       clearance,
       // The CSG builder works in math y-up (positive cy = "back" of the bin
@@ -57,7 +57,7 @@ export function buildBinParams(
       // convention (small y = "top of design"). Flip the Y sign at the
       // boundary so a shape drawn at the top of the design lands at the
       // back of the bin in 3D, not the front. Vertex Y is normalized
-      // separately in shapeToPocketVertices.
+      // separately in shapeToPocketOutline.
       posX: shape.x,
       posY: -shape.y,
       zTop: totalH

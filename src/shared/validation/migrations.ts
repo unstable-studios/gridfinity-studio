@@ -59,7 +59,13 @@ export const MIGRATIONS: Record<string, Migration> = {
    * so it reads the same: only the version changes. An app that reads 0.7.0 would refuse a
    * divider, a shape type it does not know, which is why the version is raised.
    */
-  '0.7.0': { to: '0.8.0', migrate: (project) => project }
+  '0.7.0': { to: '0.8.0', migrate: (project) => project },
+  /**
+   * 0.9.0 cuts path shapes, and gives them a `fillRule`. No earlier version of the app made
+   * one, so a 0.8.0 project reads the same: only the version changes. An app that reads 0.8.0
+   * would draw a path and print the bin without its pocket, which is why the version is raised.
+   */
+  '0.8.0': { to: '0.9.0', migrate: (project) => project }
 }
 
 export type UpToDate =

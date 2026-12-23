@@ -111,6 +111,17 @@ describe('getShapeBounds of turned shapes', () => {
     expect(b.maxY).toBeCloseTo(100 + 5 * S, 6)
   })
 
+  it('a turned path has the box around its outline, curves included', () => {
+    // A disc of radius 20 around the path's origin: turned, its box stays 40 wide.
+    const pathData = 'M20 0A20 20 0 0 1 -20 0A20 20 0 0 1 20 0Z'
+    engine.addShape({ ...base, id: 'p', type: 'svgPath', x: 100, y: 100, rotation: 45, pathData })
+    const b = engine.getShapeBounds('p')!
+    expect(b.minX).toBeCloseTo(80, 1)
+    expect(b.maxX).toBeCloseTo(120, 1)
+    expect(b.minY).toBeCloseTo(80, 1)
+    expect(b.maxY).toBeCloseTo(120, 1)
+  })
+
   it('a turned ellipse has the box around its outline', () => {
     engine.addShape(circle('e', 100, 100, 45, 30, 10))
     // Each half-side is √((30² + 10²) / 2), not (30 + 10) / √2.

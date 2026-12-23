@@ -46,7 +46,7 @@ import { AutoArrangeDialog } from './AutoArrangeDialog'
 import AboutDialog from './AboutDialog'
 import JoinBinsDialog from './JoinBinsDialog'
 import PatternDialog from './PatternDialog'
-import PatternItemLabel from './PatternItemLabel'
+import ReasonedItemLabel from './ReasonedItemLabel'
 import {
   SquareDashedIcon,
   BoxIcon,
@@ -78,6 +78,9 @@ export default function Navbar(): React.JSX.Element {
 
   useWindowTitle()
 
+  // The bar fits every window from the 800px minimum up, so the page never scrolls. As the window
+  // narrows, the tools' names go first (below 1280px), then the app's name (below 1024px), then
+  // Design and Preview (below 860px). Their icons stay, with the name as a tooltip.
   // Cmd+, shortcut for preferences
   useEffect(() => {
     const handler = (e: KeyboardEvent): void => {
@@ -293,7 +296,10 @@ function AppMenubar({
             </MenubarItem>
             <MenubarSeparator />
             <MenubarItem disabled={!edit.canPattern} onSelect={edit.pattern}>
-              <PatternItemLabel reason={edit.patternReason} />
+              <ReasonedItemLabel label="Pattern…" reason={edit.patternReason} />
+            </MenubarItem>
+            <MenubarItem disabled={edit.unlockReason !== null} onSelect={edit.unlock}>
+              <ReasonedItemLabel label="Unlock pattern" reason={edit.unlockReason} />
             </MenubarItem>
             <MenubarSeparator />
             <MenubarItem onSelect={onOpenPreferences}>
@@ -395,13 +401,13 @@ function ViewModeToggle() {
         }
       }}
     >
-      <ToggleGroupItem value="layout" className="gap-1.5">
+      <ToggleGroupItem value="layout" title="Design" className="gap-1.5">
         <SquareDashedIcon className="size-3.5" />
-        Design
+        <span className="max-[860px]:sr-only">Design</span>
       </ToggleGroupItem>
-      <ToggleGroupItem value="review" className="gap-1.5">
+      <ToggleGroupItem value="review" title="Preview" className="gap-1.5">
         <BoxIcon className="size-3.5" />
-        Preview
+        <span className="max-[860px]:sr-only">Preview</span>
       </ToggleGroupItem>
     </ToggleGroup>
   )
@@ -456,12 +462,12 @@ function ToolBar() {
           key={tool.id}
           value={tool.id}
           aria-disabled={unavailable(tool.id) ? true : undefined}
-          title={unavailable(tool.id)}
+          title={unavailable(tool.id) ?? tool.label}
           // Closer together than the mode switch, so the bar fits the default 1280px window.
           className="gap-1.5 px-2 aria-disabled:opacity-50 aria-disabled:cursor-not-allowed data-[state=on]:bg-blue-600 data-[state=on]:text-white dark:data-[state=on]:bg-blue-600 dark:data-[state=on]:text-white"
         >
           <tool.icon className="size-3.5" />
-          {tool.label}
+          <span className="max-xl:sr-only">{tool.label}</span>
         </ToggleGroupItem>
       ))}
     </ToggleGroup>
