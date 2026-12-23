@@ -30,8 +30,9 @@ export interface LayoutEngine {
    * value being scrubbed): the shape updates for live feedback and nothing is
    * recorded. Finish the adjustment with a call that is not transient.
    *
-   * This never reassigns the shape's bin. Use `translateShapes` for a
-   * finished move.
+   * This never puts the shape in the bin it is now over: use `translateShapes`
+   * for a finished move. A new size can take a pattern's source to another bin,
+   * as `updatePattern` can.
    */
   updateShape(id: string, patch: Partial<LayoutShape>, options?: { transient?: boolean }): void
   removeShape(id: string): void
@@ -44,7 +45,8 @@ export interface LayoutEngine {
   /**
    * Move shapes by world-space offsets as one change. A shape whose center
    * lands in a different bin, or outside every bin, is reassigned. A pattern's source
-   * stays in its bin while the middle of its copies is in it and a copy is over it.
+   * stays in its bin while the middle of its copies is in it and a copy is over it, and goes
+   * to the solid bin there when its own center is in none.
    */
   translateShapes(moves: ShapeMove[]): void
 
@@ -96,7 +98,11 @@ export interface LayoutEngine {
    * until it is removed and added again without `transient`.
    */
   addPattern(pattern: LayoutPattern, options?: { transient?: boolean }): boolean
-  /** Change a pattern. Refused, with false, on the same grounds as `addPattern`. */
+  /**
+   * Change a pattern. Refused, with false, on the same grounds as `addPattern`. When none of
+   * its copies is over its bin any more, it goes to another bin they are over, in the same
+   * change, and stays in its bin when there is none that can take it.
+   */
   updatePattern(
     id: string,
     patch: Partial<Omit<LayoutPattern, 'id'>>,

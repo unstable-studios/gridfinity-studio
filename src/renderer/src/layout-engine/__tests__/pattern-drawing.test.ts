@@ -17,6 +17,14 @@ import Konva from 'konva'
 import { KonvaEngine } from '../konva-engine'
 import { PATTERN_COPY, type KonvaPatternRenderer } from '../konva-pattern-renderer'
 import type { LayoutGroup, LayoutPattern, LayoutShape } from '../types'
+import { positionAdjuster, shownPosition, type PositionView } from '@/lib/position-adjuster'
+import { binForCopies, binsUnderCopies, movedBox } from '../containment'
+import { axisCount, expandPattern } from '../../../../shared/patterns'
+import {
+  engineExpandOptions,
+  enginePatternLayout,
+  enginePatternWarnings
+} from '@/lib/pattern-edits'
 import { moveIntoBin, takeOutOfBins } from '@/lib/menu-actions'
 
 /**
@@ -341,15 +349,375 @@ describe('drawing and dragging patterns', () => {
     engine.select(['s'])
     const { transformer } = internals()
     transformer.fire('transformstart')
-    internals().konvaMap.get('s')!.scaleX(0.4)
+    internals().konvaMap.get('s')!.scaleX(0.1)
     transformer.fire('transformend')
-    // Copies at 250 to 322 now, their middle at 286.
-    expect(engine.getShape('s')).toMatchObject({ width: 8, groupId: 'left' })
+    // Copies at 250 to 298 now, all short of the bin at 300.
+    expect(engine.getShape('s')).toMatchObject({ width: 2, groupId: 'left' })
     engine.translateShapes([{ id: 's', dx: 1, dy: 0 }])
     expect(engine.getShape('s')!.groupId).toBe('left')
   })
 
-  it('never belongs to a bin that none of its copies touch, whatever is moved or resized', () => {
+  describe('a pattern whose source is outside its bin', () => {
+    const inBin = (): Array<string | null> => [
+      engine.getShape('s')!.groupId,
+      engine.getPattern('p')!.groupId
+    ]
+    const spaced = (value: number): Pick<LayoutPattern, 'axes'> => ({
+      axes: [
+        {
+          direction: { x: 1, y: 0 },
+          count: 3,
+          spacing: { mode: 'pitch', value, measure: 'center' }
+        }
+      ]
+    })
+
+    // The bin at 300 to 384. Copies at 280, 310 and 340: only the last two cut it.
+    beforeEach(() => {
+      engine.createGroup(bin())
+      engine.addShape(socket('s', 0))
+      engine.addPattern({ ...pattern('p', 's', 'x'), ...spaced(30) })
+      drag(['p'], 280, 42)
+      expect(inBin()).toEqual(['bin', 'bin'])
+    })
+
+    it('stays in the bin, marked, when no other bin is under its copies', () => {
+      const [start] = [engine.getShape('s')!]
+      for (const change of [
+        () => engine.updatePattern('p', spaced(120)),
+        () => engine.updatePattern('p', { axes: [{ ...spaced(5).axes[0], count: 2 }] }),
+        () => {
+          engine.updatePattern('p', { axes: [{ ...spaced(25).axes[0], count: 2 }] })
+          // Copies at 280 and 305: 8 wide they still cut, and moved together they don't.
+          engine.updatePattern('p', { axes: [{ ...spaced(10).axes[0], count: 2 }] })
+          engine.updateShape('s', { width: 8 } as Partial<LayoutShape>)
+        }
+      ]) {
+        change()
+        expect(inBin()).toEqual(['bin', 'bin'])
+        expect(enginePatternWarnings(engine).get('p')).toContain('outside-bin')
+        engine.updatePattern('p', spaced(30))
+        engine.updateShape('s', { width: 20 } as Partial<LayoutShape>)
+        expect(engine.getShape('s')).toEqual(start)
+      }
+    })
+
+    it('stays in the bin when its handles make it too narrow to reach it', () => {
+      engine.updateShape('s', { width: 44 } as Partial<LayoutShape>)
+      engine.updatePattern('p', spaced(120))
+      // 44 wide, the copies at 280 and 400 reach in from each side. Half that, none does.
+      engine.select(['s'])
+      internals().transformer.fire('transformstart')
+      internals().konvaMap.get('s')!.scaleX(0.5)
+      internals().transformer.fire('transformend')
+      expect(engine.getShape('s')).toMatchObject({ width: 22, groupId: 'bin' })
+    })
+
+    it('goes to another bin in the change that takes its copies off its own', () => {
+      engine.createGroup({ ...bin(), id: 'left', x: 216 })
+      const seen: Array<string | null> = []
+      engine.on('patternsChanged', () => seen.push(engine.getShape('s')!.groupId))
+      const revision = engine.getRevision()
+      engine.updatePattern('p', spaced(120))
+      const { minX, maxX } = engine.getShapeBounds('s')!
+      expect((minX + maxX) / 2, 'it stays in place').toBeCloseTo(280)
+      expect(seen, 'the first event has the new bin').toEqual(['left'])
+      expect(engine.getRevision()).toBe(revision + 1)
+    })
+
+    it('keeps the bin a copy still cuts, whichever bin it was in before', () => {
+      // Copies at 280, 480 and 680: one is over bin b. At 130 apart, 410 is over no bin, and
+      // 540 is still over b.
+      engine.createGroup({ ...bin(), id: 'b', x: 468 })
+      engine.updatePattern('p', spaced(200))
+      expect(inBin()).toEqual(['b', 'b'])
+      engine.updatePattern('p', spaced(130))
+      expect(inBin()).toEqual(['b', 'b'])
+    })
+
+    it('goes to a bin that only an outer copy is over, the one with the most copies first', () => {
+      const start = engine.toSnapshot()
+      // Copies at 280, 410, 540, 670, 800 and 930: none over the bin, their middle at 605.
+      const binWith = (...others: Array<[string, number, number]>): string | null => {
+        engine.loadSnapshot(start)
+        for (const [id, x, units] of others) {
+          engine.createGroup({ ...bin(), id, x, width: 42 * units })
+        }
+        engine.updatePattern('p', { axes: [{ ...spaced(130).axes[0], count: 6 }] })
+        return engine.getShape('s')!.groupId
+      }
+      expect(binWith(['outer', 930, 1])).toBe('outer')
+      expect(binWith(['one', 510, 1], ['two', 804, 4])).toBe('two')
+      expect(binWith(['right', 930, 1], ['left', 510, 1]), 'the leftmost of equals').toBe('left')
+      expect(binWith(['two', 804, 4], ['middle', 594, 2]), 'the one in the middle').toBe('middle')
+    })
+
+    it('stays in the bin when its handles leave its pocket over a hollow one', () => {
+      // Copies at 290, 350 and on, 60 apart: the second cuts the bin, whatever the size.
+      const left = { ...bin(), id: 'left', x: 216 }
+      engine.createGroup({ ...left, metadata: { ...left.metadata, hollow: true } })
+      for (const spacing of [60, 120]) {
+        engine.updatePattern('p', { axes: [{ ...spaced(spacing).axes[0], count: 5 }] })
+        engine.select(['s'])
+        internals().transformer.fire('transformstart')
+        internals().konvaMap.get('s')!.scaleX(0.9)
+        internals().transformer.fire('transformend')
+        expect(inBin()).toEqual(['bin', 'bin'])
+      }
+      expect(engine.getShape('s'), 'and is resized').toMatchObject({ width: 20 * 0.9 * 0.9 })
+    })
+
+    it('can be loose once its pattern is removed, when it is over no bin', () => {
+      const start = engine.toSnapshot()
+      engine.removePattern('p')
+      expect(engine.getShape('s')!.groupId).toBeNull()
+
+      engine.loadSnapshot(start)
+      engine.createGroup({ ...bin(), id: 'left', x: 216 })
+      engine.removePattern('p')
+      expect(engine.getShape('s')!.groupId).toBe('left')
+    })
+
+    it('goes to the bin its source is over, or the one under the middle of its copies', () => {
+      engine.createGroup({ ...bin(), id: 'left', x: 216 })
+      engine.updatePattern('p', spaced(120))
+      expect(inBin()).toEqual(['left', 'left'])
+
+      // Copies at 280, 455 and 630. The middle one is over a bin of its own.
+      engine.createGroup({ ...bin(), id: 'right', x: 426 })
+      engine.addToGroup('s', 'bin')
+      engine.updatePattern('p', spaced(175))
+      expect(inBin()).toEqual(['right', 'right'])
+    })
+
+    it('keeps its bin until an adjustment is finished', () => {
+      engine.updatePattern('p', spaced(120), { transient: true })
+      expect(inBin()).toEqual(['bin', 'bin'])
+      engine.updatePattern('p', spaced(30), { transient: true })
+      engine.updatePattern('p', spaced(30))
+      expect(inBin()).toEqual(['bin', 'bin'])
+    })
+
+    it('stays in the bin, with no notice, when the other bin is hollow', () => {
+      const left = { ...bin(), id: 'left', x: 216 }
+      engine.createGroup({ ...left, metadata: { ...left.metadata, hollow: true } })
+      const refused = vi.fn()
+      engine.on('shapesRefused', refused)
+      engine.updatePattern('p', spaced(120))
+      expect(inBin()).toEqual(['bin', 'bin'])
+      expect(refused).not.toHaveBeenCalled()
+    })
+
+    it('stays as a file has it until it is changed itself', () => {
+      const file = engine.toSnapshot()
+      Object.assign(file.patterns[0], spaced(120))
+      engine.loadSnapshot(file)
+      // Another bin is under its source: it goes there only when what decides that changes.
+      engine.createGroup({ ...bin(), id: 'left', x: 216 })
+      engine.addShape(socket('other', 0, 200))
+      engine.updateShape('other', { width: 12 } as Partial<LayoutShape>)
+      engine.updateShape('s', { metadata: { name: 'Socket', pocket: { depth: 5 } } })
+      engine.updateShape('s', { fill: '#ffffff' })
+      engine.updatePattern('p', { name: 'Row' })
+      expect(inBin()).toEqual(['bin', 'bin'])
+      engine.updatePattern('p', spaced(121))
+      expect(inBin()).toEqual(['left', 'left'])
+    })
+
+    it('stays in the bin when the bin is rotated, though a file has it in the wrong one', () => {
+      const file = engine.toSnapshot()
+      Object.assign(file.patterns[0], spaced(120))
+      engine.loadSnapshot(file)
+      // Turned, its source is above or below the bin, over one of these.
+      engine.createGroup({ ...bin(), id: 'above', y: 0 })
+      engine.createGroup({ ...bin(), id: 'below', y: 168 })
+      engine.placeGroups([{ id: 'bin', x: 300, y: 84, turn: true }])
+      expect(inBin()).toEqual(['bin', 'bin'])
+    })
+  })
+
+  describe('moving a pattern’s source that is over no bin', () => {
+    const binOf = (): string | null => engine.getShape('s')!.groupId
+    const spaced = (value: number): Pick<LayoutPattern, 'axes'> => ({
+      axes: [
+        {
+          direction: { x: 1, y: 0 },
+          count: 3,
+          spacing: { mode: 'pitch', value, measure: 'center' }
+        }
+      ]
+    })
+    const dragSource = (dx: number): void => {
+      engine.select(['s'])
+      const node = internals().konvaMap.get('s')!
+      node.fire('dragstart')
+      node.x(node.x() + dx)
+      node.fire('dragmove')
+      node.fire('dragend')
+    }
+
+    // Copies at 290, 340 and 390, in bin b: a spacing of 110 took them there from the bin at
+    // 300 to 384, and one is still over it. Their middle is over the first bin.
+    beforeEach(() => {
+      engine.createGroup(bin())
+      engine.createGroup({ ...bin(), id: 'b', x: 384 })
+      engine.addShape({ ...socket('s', 290, 42), width: 10, height: 10 } as LayoutShape)
+      engine.addPattern({ ...pattern('p', 's', 'x'), ...spaced(50) })
+      engine.addToGroup('s', 'bin')
+      engine.updatePattern('p', spaced(110))
+      engine.updatePattern('p', spaced(50))
+      expect(binOf()).toBe('b')
+    })
+
+    it.each([
+      ['nudged', () => engine.translateShapes([{ id: 's', dx: 1, dy: 0 }])],
+      ['dragged', () => dragSource(1)],
+      ['dragged with its copies', () => drag(['p'], 1, 0)],
+      [
+        'given a position',
+        () => {
+          const view = (): PositionView => ({ frame: 'canvas', point: 'center' })
+          const adjuster = positionAdjuster(engine, view)
+          const { x } = shownPosition(engine, engine.getShape('s')!, view())
+          adjuster.adjust(['s'], 'x', x + 1, 'typed')
+          adjuster.commit('x')
+        }
+      ]
+    ])('goes to the bin under the middle of its copies: %s', (_, move) => {
+      move()
+      expect(engine.getShapeBounds('s')!.minX).toBeCloseTo(286)
+      expect(binOf()).toBe('bin')
+    })
+
+    it('leaves its bin, as a pocket with no pattern does, once its middle is off every bin', () => {
+      engine.addShape(socket('plain', 310, 42))
+      engine.addToGroup('plain', 'bin')
+      // The plain pocket still reaches 9 mm into the bin, and the last copy is still over it.
+      engine.translateShapes([
+        { id: 'plain', dx: -11, dy: 0 },
+        { id: 's', dx: -45, dy: 0 }
+      ])
+      expect(engine.getShape('plain')!.groupId).toBeNull()
+      expect(binOf()).toBeNull()
+    })
+
+    it('goes to the bin under the middle of its copies though it is over a hollow one', () => {
+      const left = { ...bin(), id: 'left', x: 216 }
+      engine.createGroup({ ...left, metadata: { ...left.metadata, hollow: true } })
+      engine.translateShapes([{ id: 's', dx: 1, dy: 0 }])
+      expect(binOf()).toBe('bin')
+    })
+
+    it('is taken out of its bin though the middle of its copies is over a hollow one', () => {
+      const refused = vi.fn()
+      engine.on('shapesRefused', refused)
+      engine.removeGroup('bin')
+      engine.createGroup({ ...bin(), metadata: { ...bin().metadata, hollow: true } })
+      // Taken out to the right of the bins, at 483, its copies are at 373 and 263.
+      const [axis] = spaced(110).axes
+      engine.updatePattern('p', { axes: [{ ...axis, direction: { x: -1, y: 0 } }] })
+      expect(binOf()).toBe('b')
+      const box = { id: 's', ...engine.getShapeBounds('s')! }
+      takeOutOfBins(engine, [box], engine.getAllGroups())
+      expect(binOf()).toBeNull()
+      expect(engine.getShapeBounds('s')!.minX).toBeCloseTo(478)
+      expect(refused).not.toHaveBeenCalled()
+    })
+  })
+
+  it('is loose after a move only when its middle and its source are off every bin with room', () => {
+    let seed = 1
+    const random = (below: number): number => (seed = (seed * 48271) % 2147483647) % below
+    const hollow = { ...bin().metadata, hollow: true }
+    engine.createGroup(bin())
+    engine.createGroup({ ...bin(), id: 'left', x: 216 })
+    engine.createGroup({ ...bin(), id: 'right', x: 384 })
+    engine.createGroup({ ...bin(), id: 'hollow', x: 468, metadata: hollow })
+    engine.addShape(socket('s', 342, 42))
+    engine.addToGroup('s', 'bin')
+    engine.addPattern(pattern('p', 's', 'x'))
+    const moves = [
+      (dx: number) => engine.translateShapes([{ id: 's', dx, dy: 0 }]),
+      (dx: number) => drag(['p'], dx, 0),
+      (dx: number) => {
+        engine.select(['s'])
+        const node = internals().konvaMap.get('s')!
+        node.fire('dragstart')
+        node.x(node.x() + dx)
+        node.fire('dragend')
+      }
+    ]
+    let loose = 0
+    for (let round = 0; round < 60; round++) {
+      const [axis] = pattern('p', 's', 'x', 2 + random(4)).axes
+      const direction = { x: random(2) ? 1 : -1, y: 0 }
+      const spacing = { mode: 'pitch', value: 30 + random(120), measure: 'center' } as const
+      engine.updatePattern('p', { axes: [{ ...axis, direction, spacing }] })
+      const from = engine.getShapeBounds('s')!.minX
+      const move = random(moves.length)
+      moves[move](random(3) ? random(5) - 2 : random(201) - 100)
+
+      const box = engine.getShapeBounds('s')!
+      // A move that was refused put a loose pocket back as it was.
+      const moved = Math.abs(box.minX - from) > 1e-6
+      if (moved && engine.getShape('s')!.groupId === null) {
+        loose++
+        const copies = expandPattern(
+          engine.getPattern('p')!,
+          enginePatternLayout(engine),
+          engineExpandOptions(engine)
+        ).map(({ dx, dy }) => movedBox(box, dx, dy))
+        const solid = engine.getAllGroups().filter((group) => group.id !== 'hollow')
+        expect(binForCopies(solid, copies), `round ${round}, move ${move}`).toBeNull()
+      }
+      // Back near the bins, loose or not.
+      if (box.minX < 150 || box.minX > 600) drag(['p'], 342 - box.minX, 0)
+    }
+    expect(loose, 'the check ran').toBeGreaterThan(3)
+  })
+
+  it('ends in the same bin whether or not the file was reopened before a change', () => {
+    let seed = 5
+    const random = (below: number): number => (seed = (seed * 48271) % 2147483647) % below
+    const binOf = (): string | null => engine.getShape('s')!.groupId
+    engine.createGroup(bin())
+    engine.createGroup({ ...bin(), id: 'left', x: 216 })
+    engine.createGroup({ ...bin(), id: 'right', x: 384 })
+    engine.addShape(socket('s', 342, 42))
+    engine.addToGroup('s', 'bin')
+    engine.addPattern(pattern('p', 's', 'x'))
+    const randomChange = (): (() => void) => {
+      const [axis] = pattern('p', 's', 'x', 2 + random(2)).axes
+      const direction = { x: random(2) ? 1 : -1, y: 0 }
+      const spacing = { mode: 'pitch', value: 30 + random(120), measure: 'center' } as const
+      const width = 4 + random(60)
+      return random(4)
+        ? () => void engine.updatePattern('p', { axes: [{ ...axis, direction, spacing }] })
+        : () => engine.updateShape('s', { width } as Partial<LayoutShape>)
+    }
+    let changedBins = 0
+    for (let round = 0; round < 15; round++) {
+      // Dropped by its middle in the middle bin, then changed twice.
+      const from = internals()
+        .patternRenderer.node('p')!
+        .getClientRect({ relativeTo: internals().mainLayer })
+      drag(['p'], 342 - from.x - from.width / 2, 0)
+      const before = binOf()
+      randomChange()()
+      if (binOf() !== before) changedBins++
+      const saved = JSON.stringify(engine.toSnapshot())
+      const change = randomChange()
+      change()
+      const open = binOf()
+      engine.loadSnapshot(JSON.parse(saved))
+      change()
+      expect(binOf(), `round ${round}`).toBe(open)
+      if (before) expect(open, `round ${round}`).not.toBeNull()
+    }
+    expect(changedBins, 'the check ran').toBeGreaterThan(1)
+  })
+
+  it('never belongs to a bin its copies miss while another would take it', () => {
     let seed = 1
     const random = (below: number): number => (seed = (seed * 48271) % 2147483647) % below
     const drawnCopies = (): Konva.Node[] => internals().mainLayer.find(`.${PATTERN_COPY}`)
@@ -379,6 +747,13 @@ describe('drawing and dragging patterns', () => {
       })
       if (random(2)) engine.addPattern(pattern('q', 'p', 'y', 2))
       const outer = engine.getPattern('q') ? 'q' : 'p'
+      // Dropped by its middle at the middle of a bin, which can leave the source outside it.
+      const center = (): void => {
+        const from = internals()
+          .patternRenderer.node(outer)!
+          .getClientRect({ relativeTo: internals().mainLayer })
+        drag([outer], 342 - from.x - from.width / 2, 42 - from.y - from.height / 2)
+      }
       const act = [
         () => engine.translateShapes([{ id: 's', dx: random(101) - 50, dy: random(41) - 20 }]),
         () => drag([outer], random(201) - 100, random(41) - 20),
@@ -400,12 +775,29 @@ describe('drawing and dragging patterns', () => {
         () => {
           const id = ['bin', 'left', 'apart'][random(3)]
           engine.updateGroup(id, { width: 42 * (1 + random(3)) })
-        }
+        },
+        () => {
+          const [axis] = engine.getPattern('p')!.axes
+          const spacing = { mode: 'pitch', value: 10 + random(150), measure: 'center' } as const
+          engine.updatePattern('p', { axes: [{ ...axis, count: axisCount(axis), spacing }] })
+        },
+        () => {
+          const [axis] = engine.getPattern('p')!.axes
+          const spacing = { mode: 'pitch', value: 40 + random(60), measure: 'gap' } as const
+          engine.updatePattern('p', { axes: [{ ...axis, count: 2 + random(4), spacing }] })
+        },
+        () => engine.updateShape('s', { width: 4 + random(40) } as Partial<LayoutShape>)
       ]
+      const changes = new Set([3, 5, 6, 7])
       for (let step = 0; step < 6; step++) {
+        if (random(2)) center()
         const which = random(act.length)
+        const held = engine.getShape('s')!.groupId
         act[which]()
         const shape = engine.getShape('s') as Extract<LayoutShape, { type: 'rect' }>
+        const where = `round ${round}, step ${step}, action ${which}`
+        // Changing the pattern or its pocket's size never leaves it in no bin.
+        if (held && changes.has(which)) expect(shape.groupId, where).not.toBeNull()
         if (!shape.groupId) continue
         inBins++
         const holder = engine.getGroup(shape.groupId)!
@@ -418,7 +810,18 @@ describe('drawing and dragging patterns', () => {
             at.y - shape.height / 2 < holder.y
           )
         })
-        expect(touching, `round ${round}, step ${step}, action ${which}`).toBe(true)
+        // It is only kept in a bin it doesn't cut when no other bin would take it.
+        if (changes.has(which) && !touching) {
+          const boxes = expandPattern(
+            engine.getPattern(outer)!,
+            enginePatternLayout(engine),
+            engineExpandOptions(engine)
+          ).map(({ dx, dy }) => movedBox(engine.getShapeBounds('s')!, dx, dy))
+          expect(binsUnderCopies(engine.getAllGroups(), boxes), where).toEqual([])
+          center()
+          continue
+        }
+        expect(touching, where).toBe(true)
       }
     }
     expect(inBins, 'the check ran').toBeGreaterThan(40)

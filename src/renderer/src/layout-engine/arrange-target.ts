@@ -44,18 +44,13 @@ export function largestClearance(engine: LayoutEngine, shapeIds: readonly string
 }
 
 /**
- * The inside of `bin` that `shapeIds` can take: its grid footprint, less the tolerance that
- * makes the bin smaller than its grid squares and the inset that keeps the wall and the lip
- * whole. The pocket with the largest clearance sets the inset, so it holds for all of them.
+ * The inside of `bin` that pockets with this clearance can take: its grid footprint, less the
+ * tolerance that makes the bin smaller than its grid squares and the inset that keeps the wall
+ * and the lip whole. For several pockets, the largest clearance holds for all of them.
  */
-function binFrame(
-  engine: LayoutEngine,
-  bin: LayoutGroup,
-  shapeIds: string[],
-  tolerance: number
-): ShapeAABB {
+export function binFrame(bin: LayoutGroup, clearance: number, tolerance: number): ShapeAABB {
   const hasLip = isBinGroup(bin) && bin.metadata.hasLip
-  const inset = Math.max(0, tolerance) + safeInset(hasLip, largestClearance(engine, shapeIds))
+  const inset = Math.max(0, tolerance) + safeInset(hasLip, clearance)
   return {
     minX: bin.x + inset,
     minY: bin.y - bin.height + inset,
@@ -103,7 +98,7 @@ export function arrangeTarget(
       kind: 'shapeInBin',
       boxes,
       patterned,
-      frame: binFrame(engine, bin, [boxes[0].id], tolerance),
+      frame: binFrame(bin, largestClearance(engine, [boxes[0].id]), tolerance),
       modes: ['centerX', 'centerY'],
       canDistribute: false
     }
@@ -132,9 +127,11 @@ function binPocketsTarget(
     boxes,
     patterned: patternedShapes(engine, pockets).length > 0,
     frame: binFrame(
-      engine,
       bin,
-      boxes.map((b) => b.id),
+      largestClearance(
+        engine,
+        boxes.map((b) => b.id)
+      ),
       tolerance
     ),
     modes: ['centerX', 'centerY'],

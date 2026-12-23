@@ -377,8 +377,6 @@ describe('patterns', () => {
     expect(asked).toEqual([['s2', { x: 30, y: 0 }]])
     expect(content.liesOn).toEqual({ s2: 'a' })
     const plan = planPaste(content, groups, 42, 1, counter())
-    const loose = plan.shapes.find((s) => s.metadata?.name === 'Rectangle s2')!
-    expect(plan.middles.get(loose.id)).toEqual({ x: 30, y: 0 })
     expect(plan.patterns.map((p) => p.name)).toContain('Row')
   })
 

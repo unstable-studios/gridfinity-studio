@@ -232,6 +232,18 @@ export function describeChange(
     const kind = commonKind(changedBins.map((change) => change.kind))
     return `${kind} ${binsPhrase(changedBins.map((change) => change.bin))}`
   }
+  // A changed pattern takes its source out of a bin its copies have left: still that change.
+  const axesChanged = after.patterns.filter(
+    (pattern) => !same(patternsBefore.get(pattern.id)?.axes, pattern.axes)
+  )
+  const sources = new Set(axesChanged.map((pattern) => patternRoot(pattern, after)?.id))
+  const followed = ({ shape, kind }: { shape: LayoutShape; kind: Kind }): boolean =>
+    kind === 'Move' &&
+    sources.has(shape.id) &&
+    shapesBefore.get(shape.id)!.groupId !== shape.groupId
+  if (changedShapes.length > 0 && changedShapes.every(followed)) {
+    return `Change ${patternsPhrase(axesChanged)}`
+  }
   if (changedShapes.length > 0) {
     const edges = changedShapes.every(({ shape }) =>
       onlyEdgeChanged(shapesBefore.get(shape.id)!, shape)
