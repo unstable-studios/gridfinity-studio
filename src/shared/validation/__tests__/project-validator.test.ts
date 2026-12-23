@@ -356,6 +356,23 @@ describe('ProjectValidator', () => {
       ])
     })
 
+    it('takes a chamfer or a fillet around a pocket, and rejects any other edge', () => {
+      const edges = [
+        { style: 'chamfer', size: 1 },
+        { style: 'fillet', size: 0.4 },
+        { style: 'bevel', size: 1 },
+        { style: 'chamfer' },
+        { style: 'fillet', size: 0 },
+        null
+      ]
+      const shapes = edges.map((edge, i) =>
+        rect({ id: `${i}`, metadata: { pocket: { clearance: 0.25, edge } } })
+      )
+      expect(fields(withLayout(shapes, [bin()]))).toEqual(
+        [2, 3, 4, 5].map((i) => `layoutSnapshot.shapes[${i}].metadata.pocket.edge`)
+      )
+    })
+
     it('rejects entries that are not objects', () => {
       expect(fields(withLayout([null, 'shape'], [[]]))).toEqual([
         'layoutSnapshot.groups[0]',

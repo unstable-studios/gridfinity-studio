@@ -180,7 +180,7 @@ These define exactly how each Required verb works, based on patterns from Tinker
 
 ### Delete (V8)
 
-- **Delete/Backspace key**: Removes selected entities.
+- **Delete/Backspace key**: Removes selected entities, except while a text field, number field or drop-down list has the focus.
 - **Single undo step**: Each delete is one Cmd+Z to restore.
 - **No confirmation dialog**: Undo is the safety net.
 

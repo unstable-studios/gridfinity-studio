@@ -3,13 +3,14 @@ import { toast } from '@unstable-studios/ui'
 import {
   notifyDividersRemoved,
   notifyImported,
+  notifyNotOnPlates,
   notifyOpenFailed,
   notifySvgNotImported
 } from '../project-notices'
 import { formatValidationErrors } from '../../../../shared/validation/project-validator'
 
 vi.mock('@unstable-studios/ui', () => ({
-  toast: { error: vi.fn(), info: vi.fn(), success: vi.fn() }
+  toast: { error: vi.fn(), info: vi.fn(), success: vi.fn(), warning: vi.fn() }
 }))
 
 beforeEach(() => vi.clearAllMocks())
@@ -52,6 +53,37 @@ describe('notifyDividersRemoved', () => {
       title,
       expect.objectContaining({ description: expect.stringContaining('beside a cut') })
     )
+  })
+})
+
+describe('notifyNotOnPlates', () => {
+  it.each<[Array<string | undefined>, number, string, string]>([
+    [['Tray'], 0, 'Tray wasn’t exported', 'Too large for a plate. Split it in Design.'],
+    [
+      ['Tray', 'Bin 2'],
+      2,
+      'Tray and Bin 2 weren’t exported',
+      'Too large for a plate. Set a smaller margin.'
+    ],
+    [
+      ['Tray', 'Bin 2'],
+      1,
+      'Tray and Bin 2 weren’t exported',
+      'Too large for a plate. Set a smaller margin for some, and split the rest in Design.'
+    ],
+    [
+      ['Tray', undefined],
+      0,
+      '2 bins weren’t exported',
+      'Too large for a plate. Split them in Design.'
+    ]
+  ])('names %j', (names, fitSmallerMargin, title, description) => {
+    notifyNotOnPlates(names, fitSmallerMargin)
+    expect(toast.warning).toHaveBeenCalledWith(title, {
+      description,
+      id: 'not-on-plates',
+      duration: Infinity
+    })
   })
 })
 

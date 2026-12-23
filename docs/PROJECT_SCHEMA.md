@@ -1,6 +1,6 @@
 # Project file format
 
-A Gridfinity Studio project is one JSON file with the `.gfstudio` extension. This describes schema version `0.10.0`.
+A Gridfinity Studio project is one JSON file with the `.gfstudio` extension. This describes schema version `0.11.0`.
 
 The types in [`src/shared/types/project.ts`](../src/shared/types/project.ts) are the source of truth. If this document and the types disagree, the types are right.
 
@@ -8,7 +8,7 @@ The types in [`src/shared/types/project.ts`](../src/shared/types/project.ts) are
 
 ```typescript
 interface ProjectData {
-  schemaVersion: string // "0.10.0"
+  schemaVersion: string // "0.11.0"
   settings: GlobalSettings
   gridfinity: GridfinityConfig
   baseplates: BaseplateSettings
@@ -136,11 +136,12 @@ A divider is stored as its line. `x`, `y` is the middle of the line, from the ce
 
 Shape `metadata`:
 
-| Field              | Type   | Notes                                                                                                               |
-| ------------------ | ------ | ------------------------------------------------------------------------------------------------------------------- |
-| `name`             | string | Optional. Shown in the sidebar.                                                                                     |
-| `pocket.depth`     | number | Optional. How deep the pocket is cut from the top of the bin. When absent, the pocket goes down to the bin's floor. |
-| `pocket.clearance` | number | Optional. Extra room around the shape. 0.25 when absent, and what a shape drawn in a bin is given.                  |
+| Field              | Type   | Notes                                                                                                                                                                                                                                                                     |
+| ------------------ | ------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `name`             | string | Optional. Shown in the sidebar.                                                                                                                                                                                                                                           |
+| `pocket.depth`     | number | Optional. How deep the pocket is cut from the top of the bin. When absent, the pocket goes down to the bin's floor.                                                                                                                                                       |
+| `pocket.clearance` | number | Optional. Extra room around the shape. 0.25 when absent, and what a shape drawn in a bin is given.                                                                                                                                                                        |
+| `pocket.edge`      | object | Optional. The edge around the pocket's top: `style`, `"chamfer"` or `"fillet"`, and `size`, in mm, how far it reaches out from the pocket and down its walls. When absent, the edge is sharp. It is stored as it was set; when a pocket has less room, it is cut smaller. |
 
 ### Patterns
 
@@ -213,7 +214,7 @@ A 2×1 bin with one rectangular pocket in the middle of its left half.
 
 ```json
 {
-  "schemaVersion": "0.10.0",
+  "schemaVersion": "0.11.0",
   "settings": {
     "name": "Workbench drawer",
     "description": "",
@@ -323,7 +324,7 @@ A file's `schemaVersion` decides what happens when it is opened.
 | Older than `0.5.0`     | Not opened. The notice says it was made with an early version                                                                      |
 | Newer than the app     | Not opened. The notice says to update the app                                                                                      |
 
-`0.5.0` is the first format with a `layoutSnapshot`. Earlier ones kept bins and entities in their own lists. `0.6.0` added `hollow` to bin `metadata`; a `0.5.0` bin has none and opens solid, as it was. `0.7.0` adds `patterns`; an older file opens with none. `0.8.0` adds dividers, shapes of type `divider` in hollow bins; a `0.7.0` file has none and opens as it was. `0.9.0` cuts `svgPath` shapes into bins and gives them a `fillRule`; the app made none before, so a `0.8.0` file opens as it was. `0.10.0` adds baseplates, with the grid's `origin`, the `drawer` and the `baseplates` settings; an older file opens with none, and its grid at 0, 0.
+`0.5.0` is the first format with a `layoutSnapshot`. Earlier ones kept bins and entities in their own lists. `0.6.0` added `hollow` to bin `metadata`; a `0.5.0` bin has none and opens solid, as it was. `0.7.0` adds `patterns`; an older file opens with none. `0.8.0` adds dividers, shapes of type `divider` in hollow bins; a `0.7.0` file has none and opens as it was. `0.9.0` cuts `svgPath` shapes into bins and gives them a `fillRule`; the app made none before, so a `0.8.0` file opens as it was. `0.10.0` adds `edge` to a shape's `metadata.pocket`; a `0.9.0` pocket has none and stays sharp. `0.11.0` adds baseplates, with the grid's `origin`, the `drawer` and the `baseplates` settings; an older file opens with none, and its grid at 0, 0.
 
 ### Changing the format
 

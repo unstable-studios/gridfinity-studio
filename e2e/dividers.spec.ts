@@ -155,7 +155,7 @@ test('dividers drawn in a hollow bin are saved and exported as walls', async () 
 
   // ── The saved file has both dividers in the bin, at the new version ───────
   saved = await app.save(file)
-  expect(saved.schemaVersion).toBe('0.10.0')
+  expect(saved.schemaVersion).toBe('0.11.0')
   const dividers = saved.layoutSnapshot.shapes.filter((shape) => shape.type === 'divider')
   expect(dividers.map((shape) => shape.metadata?.name)).toEqual(['Divider 1', 'Divider 2'])
   const [across, back] = dividers

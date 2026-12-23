@@ -3,6 +3,7 @@
  */
 import type { LayoutEngine, LayoutShape } from '@/layout-engine'
 import type { NumericChange } from '@/components/ui/numeric-input'
+import { DEFAULT_CLEARANCE } from './bin-params'
 import { editedValue } from './selection-fields'
 
 /**
@@ -13,10 +14,11 @@ export function withPocketDepth(
   metadata: Record<string, unknown> | undefined,
   depth: number | null
 ): Record<string, unknown> {
-  const pocket = (metadata?.pocket as { clearance?: number } | undefined) ?? {}
+  const pocket = { ...(metadata?.pocket as { depth?: number } | undefined) }
+  delete pocket.depth
   return {
     ...metadata,
-    pocket: { clearance: pocket.clearance ?? 0.25, ...(depth === null ? {} : { depth }) }
+    pocket: { clearance: DEFAULT_CLEARANCE, ...pocket, ...(depth === null ? {} : { depth }) }
   }
 }
 

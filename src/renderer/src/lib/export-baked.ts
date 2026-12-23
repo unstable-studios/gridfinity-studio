@@ -9,6 +9,7 @@ import * as THREE from 'three'
 import { exportSTL as exportSTLBlob } from './stl-io'
 import { export3MF as export3MFBlob, SOLID_VERTEX } from './threemf-writer'
 import type { BakeResult } from '@/hooks/useProject'
+import type { PlacedPart } from './print-plates'
 
 /**
  * Position of a baked bin in the 2D editor (same coords used to place its
@@ -21,6 +22,19 @@ export interface BinPlacement {
   cx: number
   /** Editor centroid y — shifts mesh on the Z axis (3D depth). */
   cy: number
+  /** Turned 90° counterclockwise, seen from above, before it is placed. */
+  turned?: boolean
+}
+
+/** `vectors` turned 90° counterclockwise around the upright axis. */
+function quarterTurn(vectors: Float32Array): Float32Array {
+  const out = new Float32Array(vectors.length)
+  for (let i = 0; i < vectors.length; i += 3) {
+    out[i] = -vectors[i + 1]
+    out[i + 1] = vectors[i]
+    out[i + 2] = vectors[i + 2]
+  }
+  return out
 }
 
 /**
@@ -53,6 +67,7 @@ export function combineBakedMeshes(
     // Editor +y is screen-down; in the 3D scene we map that to +Z (away).
     // Match the same mapping here so STL/3MF positions match Preview.
     const dz = place?.cy ?? 0
+    const turned = place?.turned ?? false
 
     const shifted = new Float32Array(positions.length)
     for (let i = 0; i < positions.length; i += 3) {
@@ -61,12 +76,12 @@ export function combineBakedMeshes(
       // same baked-frame translation: +cx on X, -cy on Y (since the export
       // STL is in the CSG/Manifold frame, not the Three.js post-rotation
       // frame). dz is the editor y; in CSG frame that's the Y axis.
-      shifted[i] = positions[i] + dx
-      shifted[i + 1] = positions[i + 1] - dz
+      shifted[i] = (turned ? -positions[i + 1] : positions[i]) + dx
+      shifted[i + 1] = (turned ? positions[i] : positions[i + 1]) - dz
       shifted[i + 2] = positions[i + 2]
     }
     positionsList.push(shifted)
-    normalsList.push(normals)
+    normalsList.push(turned ? quarterTurn(normals) : normals)
 
     const reindexed = new Uint32Array(indices.length)
     for (let i = 0; i < indices.length; i++) {
@@ -145,6 +160,14 @@ export async function build3MFArrayBuffer(
   if (!geo) return null
   const blob = await export3MFBlob(geo, modelName)
   return blobToArrayBuffer(blob)
+}
+
+/**
+ * Placements for the parts of one print plate, with the bed's front-left corner at 0, 0.
+ * A plate's y goes toward the back, so it is the editor's turned around.
+ */
+export function placementsFromPlate(parts: readonly PlacedPart[]): Map<string, BinPlacement> {
+  return new Map(parts.map(({ id, x, y, turned }) => [id, { cx: x, cy: -y, turned }]))
 }
 
 /**

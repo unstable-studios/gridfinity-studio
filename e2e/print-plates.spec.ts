@@ -1,0 +1,282 @@
+import { mkdir, readdir } from 'node:fs/promises'
+import { join } from 'node:path'
+import { expect, test } from '@playwright/test'
+import JSZip from 'jszip'
+import { StudioApp, readWhenComplete } from './app'
+
+let app: StudioApp
+
+// Playwright requires the fixtures argument to be an object pattern.
+// eslint-disable-next-line no-empty-pattern
+test.afterEach(async ({}, testInfo) => {
+  if (testInfo.status !== testInfo.expectedStatus) {
+    await testInfo.attach('window', { body: await app.page.screenshot(), contentType: 'image/png' })
+  }
+  await app.close()
+})
+
+interface Box {
+  minX: number
+  maxX: number
+  minY: number
+  maxY: number
+}
+
+/** The box around each bin in a 3MF file: triangles that share vertices are one bin. */
+async function binsInFile(path: string): Promise<Box[]> {
+  return readWhenComplete(path, async (bytes) => {
+    const xml = await (await JSZip.loadAsync(bytes)).file('3D/3dmodel.model')!.async('string')
+    const vertices = [...xml.matchAll(/<vertex x="([^"]+)" y="([^"]+)"/g)].map((m) => [
+      Number(m[1]),
+      Number(m[2])
+    ])
+    const parent = vertices.map((_, i) => i)
+    const find = (i: number): number => {
+      while (parent[i] !== i) {
+        parent[i] = parent[parent[i]]
+        i = parent[i]
+      }
+      return i
+    }
+    for (const m of xml.matchAll(/<triangle v1="(\d+)" v2="(\d+)" v3="(\d+)"/g)) {
+      parent[find(Number(m[1]))] = find(Number(m[2]))
+      parent[find(Number(m[2]))] = find(Number(m[3]))
+    }
+    const boxes = new Map<number, Box>()
+    vertices.forEach(([x, y], i) => {
+      const box = boxes.get(find(i)) ?? { minX: x, maxX: x, minY: y, maxY: y }
+      boxes.set(find(i), {
+        minX: Math.min(box.minX, x),
+        maxX: Math.max(box.maxX, x),
+        minY: Math.min(box.minY, y),
+        maxY: Math.max(box.maxY, y)
+      })
+    })
+    return [...boxes.values()]
+  })
+}
+
+test('the plates shown are the plates exported, and the project stays as it was', async () => {
+  app = await StudioApp.launch()
+  const { page } = app
+  const mode = (name: 'Design' | 'Preview'): Promise<void> =>
+    page.getByRole('radio', { name, exact: true }).click()
+  const plates = page.getByRole('list', { name: 'Plates' })
+
+  await page.getByRole('button', { name: 'New project' }).click()
+  const sizes = ['5×2', '4×1', '4×1', '1×4', '1×4', '1×4', '1×4', '1×4']
+  for (const [i, size] of sizes.entries()) {
+    await page.getByRole('button', { name: size, exact: true }).first().click()
+    await app.expectBinCount(i + 1)
+  }
+  const file = join(app.dir, 'kit.gfstudio')
+  const before = await app.save(file)
+
+  // With no print bed there are no plates, and nothing to export by plate.
+  await mode('Preview')
+  await expect(page.getByText(/\bReady$/)).toHaveCount(sizes.length, { timeout: 30_000 })
+  await page.getByRole('radio', { name: 'Plates', exact: true }).click()
+  await expect(page.getByText(/^Choose a printer in Edit > Preferences…/)).toBeVisible()
+  await app.openExport()
+  await expect(page.getByRole('button', { name: 'Export 3MF…' })).toBeDisabled()
+  await page.keyboard.press('Escape')
+
+  await app.menu('Edit', /^Preferences/)
+  await page.getByRole('tab', { name: 'Printer' }).click()
+  await page.getByRole('combobox', { name: 'Print bed' }).click()
+  await page.getByRole('option', { name: 'Bambu Lab A1 mini', exact: true }).click()
+  // The list is closed, so Escape closes Preferences.
+  await expect(page.getByRole('combobox', { name: 'Print bed' })).toHaveText('Bambu Lab A1 mini')
+  await page.keyboard.press('Escape')
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+
+  // Seven bars of 4 units, four to a 180 mm bed when they all lie the same way.
+  await expect(page.getByText('Plates (2)', { exact: true })).toBeVisible()
+  await expect(plates.getByText(/^Plate \d$/)).toHaveCount(2)
+  const shown = [4, 3]
+  for (const [i, count] of shown.entries()) {
+    await expect(plates.locator('> li').nth(i).getByRole('listitem')).toHaveCount(count)
+  }
+  await expect(plates.getByText(/turned 90°$/).first()).toBeVisible()
+  // Bin 1 is 209 mm long, which no plate takes. It is named, with the way to split it.
+  const leftOut = page.getByRole('list', { name: 'Not on a plate' })
+  await expect(leftOut.getByText('Bin 1 is larger than the print bed.')).toBeVisible()
+  // The 3D view shows the plates, not the layout. Only its middle, clear of the panels.
+  const { width, height } =
+    page.viewportSize() ?? (await page.evaluate(() => ({ width: innerWidth, height: innerHeight })))
+  const middle = { x: width * 0.4, y: height * 0.25, width: width * 0.5, height: height * 0.5 }
+  const platesDrawn = await page.screenshot({ clip: middle })
+  await page.getByRole('radio', { name: 'Layout', exact: true }).click()
+  await expect
+    .poll(async () => (await page.screenshot({ clip: middle })).equals(platesDrawn))
+    .toBe(false)
+  await page.getByRole('radio', { name: 'Plates', exact: true }).click()
+
+  // Export saves what shows, a file for each plate, with nothing else to choose.
+  const folder = join(app.dir, 'plates')
+  await mkdir(folder)
+  await app.stubOpenDialog(folder)
+  await app.openExport()
+  await expect(page.getByRole('radio', { name: 'One file' })).toHaveCount(0)
+  await expect(page.getByText('8 of 8 bins, 2 plates')).toBeVisible()
+  await app.exportAs('3MF')
+  await expect(page.getByText('Exported 2 files to plates')).toBeVisible()
+  await expect(page.getByText('Bin 1 wasn’t exported')).toBeVisible()
+  expect((await readdir(folder)).sort()).toEqual(['kit - plate 1.3mf', 'kit - plate 2.3mf'])
+
+  // Read back: as many bins on each as shown, inside the 2 mm margin and 2 mm apart.
+  for (const [i, count] of shown.entries()) {
+    const boxes = await binsInFile(join(folder, `kit - plate ${i + 1}.3mf`))
+    expect(boxes).toHaveLength(count)
+    boxes.forEach((a, n) => {
+      expect(Math.min(a.minX, a.minY)).toBeGreaterThan(1.99)
+      expect(Math.max(a.maxX, a.maxY)).toBeLessThan(178.01)
+      expect([a.maxX - a.minX, a.maxY - a.minY].map(Math.round).sort()).toEqual([167, 41])
+      for (const b of boxes.slice(n + 1)) {
+        expect(
+          Math.max(b.minX - a.maxX, a.minX - b.maxX, b.minY - a.maxY, a.minY - b.maxY)
+        ).toBeGreaterThan(1.99)
+      }
+    })
+  }
+
+  // More room between bins needs another plate, set from the keyboard and kept after a reload.
+  await page.getByRole('button', { name: 'Plate gap' }).focus()
+  await page.keyboard.press('Enter')
+  await page.keyboard.press('ControlOrMeta+a')
+  await page.keyboard.type('12')
+  await page.keyboard.press('Enter')
+  await expect(page.getByText('Plates (3)', { exact: true })).toBeVisible()
+
+  // An unchecked bin is on no plate, and is not named as too large for one.
+  await page.getByRole('checkbox', { name: 'Export Bin 1' }).click()
+  await expect(leftOut).toHaveCount(0)
+  await expect(plates.getByText(/^Bin 8\b/)).toHaveCount(1)
+  await page.getByRole('checkbox', { name: 'Export Bin 8' }).click()
+  await expect(plates.getByText(/^Bin 8\b/)).toHaveCount(0)
+
+  // A new export takes back the notice about the last one.
+  await app.stubDialogsCancelled()
+  await app.exportAs('3MF')
+  await expect(page.getByText('Bin 1 wasn’t exported')).toHaveCount(0)
+
+  // Back in Design everything is as it was: nothing unsaved, the same layout, the same history.
+  await page.getByRole('radio', { name: 'Layout', exact: true }).click()
+  await mode('Design')
+  await expect(page.getByText('Unsaved', { exact: true })).toHaveCount(0)
+  expect((await app.save(file)).layoutSnapshot).toEqual(before.layoutSnapshot)
+  await app.menu('Edit', /^Undo/)
+  await app.expectBinCount(sizes.length - 1)
+  await app.menu('Edit', /^Redo/)
+  await app.expectBinCount(sizes.length)
+
+  // From the plates, a bin that is too large is one click from being split.
+  await mode('Preview')
+  await page.getByRole('radio', { name: 'Plates', exact: true }).click()
+  await page.getByRole('button', { name: 'Split Bin 1 in Design' }).click()
+  await page.getByRole('button', { name: 'Split into 2 pieces that fit' }).click()
+  await app.expectBinCount(sizes.length + 1)
+  await mode('Preview')
+  await expect(page.getByRole('radio', { name: 'Plates', exact: true })).toBeChecked()
+  await expect(leftOut).toHaveCount(0)
+
+  expect(app.errors, 'no renderer errors').toEqual([])
+})
+
+test('the plates change no other export, and one bin has a plate too', async () => {
+  app = await StudioApp.launch()
+  const { page } = app
+  const show = (name: 'Design' | 'Preview' | 'Layout' | 'Plates'): Promise<void> =>
+    page.getByRole('radio', { name, exact: true }).click()
+  const files = (name: string): ReturnType<typeof page.getByRole> =>
+    page.getByRole('radio', { name, exact: true })
+
+  // A bed 180 mm square, as if chosen before.
+  await page.evaluate(() =>
+    localStorage.setItem('gfstudio:printBed', JSON.stringify({ width: 180, depth: 180 }))
+  )
+  await page.reload()
+
+  // One bin: a file with it in the middle of the bed.
+  await page.getByRole('button', { name: 'New project' }).click()
+  await page.getByRole('button', { name: '1×2', exact: true }).first().click()
+  await app.expectBinCount(1)
+  await app.save(join(app.dir, 'kit.gfstudio'))
+  await show('Preview')
+  await show('Plates')
+  await expect(page.getByText(/\bReady$/)).toHaveCount(1, { timeout: 30_000 })
+  await expect(page.getByText('Plates (1)', { exact: true })).toBeVisible()
+  const plate = join(app.dir, 'plate.3mf')
+  await app.stubSaveDialog(plate)
+  await app.exportAs('3MF')
+  const [box] = await binsInFile(plate)
+  expect(await app.lastSaveDialogDefault()).toBe('kit - plate 1.3mf')
+  expect((box.minX + box.maxX) / 2).toBeCloseTo(90, 2)
+  expect((box.minY + box.maxY) / 2).toBeCloseTo(90, 2)
+
+  // The layout keeps its own choice of files: having looked at the plates does not change it.
+  await show('Design')
+  await page.getByRole('button', { name: '1×1', exact: true }).first().click()
+  await app.expectBinCount(2)
+  await show('Preview')
+  await show('Layout')
+  await expect(page.getByText(/\bReady$/)).toHaveCount(2, { timeout: 30_000 })
+  await app.openExport()
+  await expect(files('One file')).toBeChecked()
+  await expect(page.getByText('2 of 2 bins', { exact: true })).toBeVisible()
+  // Plates can be exported from the layout too.
+  await files('File per plate').click()
+  await expect(page.getByText('2 of 2 bins, 1 plate', { exact: true })).toBeVisible()
+  await page.keyboard.press('Escape')
+
+  // A bin exported on its own from Design is that bin, not a plate.
+  await show('Plates')
+  await show('Design')
+  await page.getByRole('button', { name: /^Bin 1/ }).click({ button: 'right' })
+  await page.getByRole('menuitem', { name: /^Export/ }).click()
+  await expect(files('Layout')).toBeChecked()
+  await expect(files('One file')).toBeChecked()
+  await expect(page.getByText(/\bReady$/)).toHaveCount(2, { timeout: 30_000 })
+  const one = join(app.dir, 'one.3mf')
+  await app.stubSaveDialog(one)
+  await app.exportAs('3MF')
+  expect(await binsInFile(one)).toHaveLength(1)
+  expect(await app.lastSaveDialogDefault()).toBe('Bin 1.3mf')
+
+  expect(app.errors, 'no renderer errors').toEqual([])
+})
+
+test('a bin that fits the bed but not its margin is offered a smaller margin', async () => {
+  app = await StudioApp.launch()
+  const { page } = app
+  await page.evaluate(() =>
+    localStorage.setItem('gfstudio:printBed', JSON.stringify({ width: 250, depth: 210 }))
+  )
+  await page.reload()
+  await page.getByRole('button', { name: 'New project' }).click()
+  for (const [i, size] of ['5×5', '5×5', '5×6'].entries()) {
+    await page.getByRole('button', { name: size, exact: true }).first().click()
+    await app.expectBinCount(i + 1)
+  }
+  await page.getByRole('radio', { name: 'Preview', exact: true }).click()
+  await page.getByRole('radio', { name: 'Plates', exact: true }).click()
+  await expect(page.getByText(/\bReady$/)).toHaveCount(3, { timeout: 30_000 })
+
+  // Bins 1 and 2 are 209 mm of 210, so they fit no plate at 2 mm.
+  const leftOut = page.getByRole('list', { name: 'Not on a plate' })
+  await expect(page.getByText('Plates (0)', { exact: true })).toBeVisible()
+  const setMargin = leftOut.getByRole('button', { name: 'Set margin to 0.5 mm' })
+  await expect(setMargin).toHaveCount(2)
+  // Bin 3 is 251 mm long, so no margin helps it.
+  await expect(leftOut.getByRole('button', { name: /^Split/ })).toHaveText(['Split in Design'])
+  await expect(leftOut.getByRole('button', { name: 'Split Bin 3 in Design' })).toBeVisible()
+
+  await setMargin.first().focus()
+  await page.keyboard.press('Enter')
+  await expect(page.getByText('Plates (2)', { exact: true })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Plate margin' })).toHaveText(/0\.5/)
+  await expect(setMargin).toHaveCount(0)
+  await expect(leftOut.getByRole('listitem')).toHaveCount(1)
+
+  expect(app.errors, 'no renderer errors').toEqual([])
+})

@@ -17,7 +17,7 @@ import DrawingToolLayer from './DrawingToolLayer'
 import SplitCutsLayer from './SplitCutsLayer'
 import EditContextMenu from './EditContextMenu'
 import { removeItems } from '@/lib/remove-items'
-import { reachesCanvas } from '@/lib/canvas-keys'
+import { onValueField, reachesCanvas } from '@/lib/canvas-keys'
 import ShapeTooltip from './ShapeTooltip'
 import HintCard from './HintCard'
 import HistoryPanel from './HistoryPanel'
@@ -49,7 +49,7 @@ function LayoutViewport(): React.JSX.Element {
         if (selecting && !e.defaultPrevented && engine.stepOut()) e.preventDefault()
         return
       }
-      if (e.key === 'Delete' || e.key === 'Backspace') {
+      if ((e.key === 'Delete' || e.key === 'Backspace') && !onValueField(e.target)) {
         e.preventDefault()
         removeItems(engine, engine.getSelectedIds())
       }

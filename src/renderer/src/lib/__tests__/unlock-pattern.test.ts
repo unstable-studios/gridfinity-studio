@@ -65,7 +65,10 @@ function socket(patch: Record<string, unknown> = {}): LayoutShape {
     stroke: '#000000',
     strokeWidth: 1,
     groupId: 'bin',
-    metadata: { name: 'Socket', pocket: { depth: 6, clearance: 0.1 } },
+    metadata: {
+      name: 'Socket',
+      pocket: { depth: 6, clearance: 0.1, edge: { style: 'chamfer', size: 0.8 } }
+    },
     ...patch
   } as LayoutShape
 }

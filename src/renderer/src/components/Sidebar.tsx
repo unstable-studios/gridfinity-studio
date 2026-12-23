@@ -11,6 +11,7 @@ import NameField from './NameField'
 import EditContextMenu from './EditContextMenu'
 import BaseplateSidebar from './BaseplateSidebar'
 import { FieldNote } from './FieldNote'
+import PlatesPanel from './PlatesPanel'
 import PocketLibraryFields from './PocketLibraryFields'
 import { useRenaming } from '@/hooks/useEditCommands'
 import { storedName } from '@/lib/item-name'
@@ -347,7 +348,7 @@ function LayoutSidebar(): React.JSX.Element {
 function PreviewSidebar(): React.JSX.Element {
   const bakeResults = useProject((s) => s.bakeResults)
   const bakeStatus = useProject((s) => s.bakeStatus)
-  const { bins, chosen, setChecked, setAllChecked } = useExport()
+  const { bins, chosen, setChecked, setAllChecked, view, plates } = useExport()
   const checkedIds = new Set(chosen.map((bin) => bin.id))
   const engine = useLayoutEngine()
   useEngineState()
@@ -357,19 +358,23 @@ function PreviewSidebar(): React.JSX.Element {
   const anyError = chosen.some((b) => bakeStatus.get(b.id) === 'error')
   const gridfinity = useProject((s) => s.project?.gridfinity) ?? DEFAULT_GRIDFINITY_CONFIG
   const printBed = usePrintBed()
+  // The plates name the bins that don't fit themselves.
+  const platesShown = view === 'plates' && plates !== null
   const warnings = useMemo(
     () =>
       chosen.flatMap((bin) => [
-        ...(binTooBig(bin.metadata, gridfinity, printBed)
+        ...(!platesShown && binTooBig(bin.metadata, gridfinity, printBed)
           ? [`${storedName(bin.metadata) ?? 'Bin'} is ${TOO_BIG_TEXT}.`]
           : []),
         ...(bakeResults.get(bin.id)?.warnings ?? [])
       ]),
-    [bakeResults, chosen, gridfinity, printBed]
+    [bakeResults, chosen, gridfinity, platesShown, printBed]
   )
 
   return (
     <div className="space-y-4">
+      {totalBins > 0 && <PlatesPanel />}
+
       <SidebarSection title={`Bins (${totalBins})`}>
         {totalBins === 0 ? (
           <p className="text-xs text-zinc-500">No bins yet. Add one in Design.</p>

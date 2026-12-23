@@ -50,16 +50,17 @@ For A, a bin's `metadata` gains one optional field, in the shape Split already u
 cuts?: { x: number[]; y: number[] }
 ```
 
-### File format: 0.10.0 to 0.11.0
+### File format: 0.11.0 to 0.12.0
 
-SVG import (#702) took the format to 0.9.0 and baseplates (#601) to 0.10.0, so this takes the
-next version, 0.11.0. An app that reads 0.10.0 would accept the new field, since only `metadata` being an object is
-checked (`src/shared/validation/project-validator.ts:334`), and then export one uncut bin. So the
-version has to rise. Every file saved after that is 0.11.0, whether or not it has a split bin.
+SVG import (#702) took the format from 0.8.0 to 0.9.0, pocket edges (#502) to 0.10.0 and baseplates
+(#601) to 0.11.0, so this takes the next version, 0.12.0. An app that reads 0.11.0 would accept the
+new field, since only `metadata` being an object is checked
+(`src/shared/validation/project-validator.ts`), and then export one uncut bin. So the version has to
+rise. Every file saved after that is 0.12.0, whether or not it has a split bin.
 
 - **Files saved before this** open unchanged. The migration step changes only the version.
 - **Bins already split** are separate bins with nothing linking them, and stay so.
-- **Older apps**, from 1.17.1 up to and including the release with baseplates, refuse a 0.11.0 file
+- **Older apps**, from 1.17.1 up to and including the release with baseplates, refuse a 0.12.0 file
   and say to update. 1.17.0 and earlier only log a warning, so they would open a split bin as one
   uncut bin (from reading their code).
 - **On open**, cuts that are off the grid, outside the bin or repeated are dropped.
@@ -161,13 +162,13 @@ step 4 replaces it, and no file can hold a cut before then.
    `feat/pattern-break`, and the divider rule. It can start once questions 2 and 6 are answered.
    Closes #676.
 2. **Handle cuts on a bin.** The field, with checks and repair on open; resize, turn and join.
-   Nothing visible, and the format stays 0.10.0, so this build refuses a later file with cuts instead
+   Nothing visible, and the format stays 0.11.0, so this build refuses a later file with cuts instead
    of exporting one uncut bin.
 3. **Build and export pieces.** Outlines and dividers cut with the code Split uses, results per
    piece, Preview rows, checkboxes and picking (also with one split bin), names, files, **Export this
    bin…**, and the wall check for pieces.
 4. **Split keeps one bin, and Release split makes separate bins.** Both in one change, with format
-   0.11.0 and its migration. Cut lines, dragging, the cut list, lip guides, the bed mark, wall
+   0.12.0 and its migration. Cut lines, dragging, the cut list, lip guides, the bed mark, wall
    warnings in Design and undo names. Removes the split mode. Updates `docs/HELP.md` and
    `docs/PROJECT_SCHEMA.md`.
 

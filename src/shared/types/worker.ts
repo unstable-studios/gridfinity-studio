@@ -4,6 +4,7 @@
  * The geometry worker builds each bin's solid off the main thread.
  */
 import type { FillRule } from '../svg-path'
+import type { PocketEdge } from './project'
 
 // ─── Mesh transfer format ─────────────────────────────────────────
 
@@ -42,6 +43,8 @@ export interface PocketSpec {
   fillRule?: FillRule
   depth: number
   clearance: number
+  /** The edge around its top. Absent means sharp. */
+  edge?: PocketEdge
   posX: number
   posY: number
   zTop: number

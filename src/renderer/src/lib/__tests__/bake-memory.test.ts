@@ -146,6 +146,22 @@ describe('a bake', () => {
     expect(made.filter((item) => !item.isDeleted())).toHaveLength(0)
   })
 
+  it('frees what it made for the edges around pockets', async () => {
+    const { module, made } = await recordingModule()
+    const [pocket] = params.pockets
+    const edge = { style: 'fillet', size: 2 } as const
+    // One that ends at the lip, one with walls too close for a single ring, one cut smaller.
+    const tight = new Float32Array([-6, -4, 6, -4, 6, 4, 0.6, 4, 0, 3.4, -0.6, 4, -6, 4])
+    const pockets = [
+      { ...pocket, posX: -29, edge },
+      { ...pocket, vertices: tight, edge },
+      { ...pocket, vertices: tight, posX: 14, edge }
+    ]
+    const { edgeLimits } = buildBinCSG({ ...params, pockets }, module)
+    expect(new Set(edgeLimits.map(({ issue }) => issue))).toEqual(new Set(['lip', 'pocket']))
+    expect(made.filter((item) => !item.isDeleted())).toHaveLength(0)
+  })
+
   it('frees what it made when it fails part-way', async () => {
     const { module, made } = await recordingModule()
     // Cutting the lip groove fails: the feet, the trunk and the groove are made by then.

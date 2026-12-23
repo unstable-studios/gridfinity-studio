@@ -35,15 +35,15 @@ function withLayout(layout: Record<string, unknown>): ProjectData {
 const errorsOf = (project: unknown): Array<{ field: string; message: string }> =>
   validateProject(project).errors.map(({ field, message }) => ({ field, message }))
 
-describe('a project of format 0.9.0', () => {
-  /** A project as 0.9.0 wrote it: none of the parts 0.10.0 adds. */
+describe('a project of format 0.10.0', () => {
+  /** A project as 0.10.0 wrote it: none of the parts 0.11.0 adds. */
   function old(): Record<string, unknown> {
     const project = structuredClone(createEmptyProject()) as unknown as Record<string, unknown>
     const layout = project.layoutSnapshot as Record<string, unknown>
     delete project.baseplates
     delete layout.baseplates
     delete (layout.gridConfig as Record<string, unknown>).origin
-    return { ...project, schemaVersion: '0.9.0' }
+    return { ...project, schemaVersion: '0.10.0' }
   }
 
   it('opens with no baseplates, the grid at the canvas origin and contents set to move', () => {

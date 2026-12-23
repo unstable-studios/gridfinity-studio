@@ -25,9 +25,13 @@ Choose **Rectangle**, **Ellipse** or **Polygon** and draw inside a bin. Each poc
 - **Ctrl** (Command on a Mac) snaps to 1 mm.
 - With the **Polygon** tool, click to add points. Click the first point or press **Enter** to finish, and **Esc** to cancel.
 
-Select a pocket to set its depth, size and position in its properties. A pocket drawn too close to the wall or the stacking lip is marked with a warning.
+Select a pocket to set its depth, top edge, size and position in its properties. A pocket drawn too close to the wall or the stacking lip is marked with a warning.
 
 - **W** and **H** are a rectangle's or an ellipse's width and height in mm, and **Ø** a circle's diameter. With a circle selected together with other shapes, its W and H are its diameter, and changing one makes it an ellipse. They are the pocket's own size, before it is turned: a pocket turned 90° keeps its W and H. A resize keeps the pocket's center in place, so with a corner or side picked as the reference point, its X and Y change with the size.
+- **Top edge** is **Sharp**, a 45° **Chamfer** or a round **Fillet**. Its size, from 0.2 to 10 mm, is how far it reaches out from the pocket and down its walls. It starts where the pocket is cut, clearance included. Several selected pockets can be given the same edge at once.
+- An edge that doesn't fit is cut smaller, or left sharp when less than 0.1 mm fits, and a warning in Preview gives the size. It leaves at least 0.1 mm of straight wall above the pocket's floor, and above the floor of a shallower pocket it opens into. It leaves 0.4 mm of flat top to the next pocket, and on material that the pocket goes around, alone or together with pockets it touches. The tip of a corner, and what sticks out less than about the edge's own width, can still lose its flat top. An edge that can't follow a tight curve or a jagged notch is cut smaller too. The size set is kept, so the edge grows back when there is room.
+- An edge that reaches the stacking lip ends at it. In a bin without a lip it ends 0.95 mm from the outside, except where the pocket itself is open at the side. Preview warns about both.
+- The top edge shows in Preview and in the exported file. Design draws the pocket without it. The edge is always at the top of the bin, so a pocket inside a shallower one gets none at its own rim.
 - **R** rounds a rectangle's corners, from 0 to half its shorter side. Preview and the exported file are rounded the same way.
 - W and H of a polygon or path are those of the box around it, before it is turned. Changing one stretches the shape that way and leaves its center where it is. Each can be up to 5,000 mm.
 - **X** and **Y** are in mm from the lower left, Y up: from the canvas origin, or with **Relative to** set to **Bin**, from the bin's lower-left corner.
@@ -126,7 +130,7 @@ Select a pocket and choose **Edit > Pattern…**, or **Pattern…** in the right
 - Switching to **List**, or switching what the values measure, keeps the copies where they are. The exception is a list switched to **Gap**: a gap can't be below 0, so a copy that overlaps the one before it, or comes before it, moves to that copy's edge, and the copies after it can move too.
 - **Create** adds the pattern, and one **Undo** takes it away. **Cancel** leaves everything as it was.
 - Click any copy to select the whole pattern. Its name, counts and spacing are under **Pattern properties**, and each change there is one step to undo.
-- Double-click to step in: to the pattern it repeats, if it repeats one, and then to the pocket. Change that pocket's size, depth or name and every copy follows. **Esc** steps back out one level.
+- Double-click to step in: to the pattern it repeats, if it repeats one, and then to the pocket. Change that pocket's size, depth, top edge or name and every copy follows. Where some copies have less room for the edge, only those are cut smaller. **Esc** steps back out one level.
 - Pattern a pocket that is already in a pattern, or a pattern itself, and the whole pattern is repeated: a row of 4 patterned 3 times up makes 12 pockets.
 - **Arrange** treats a pocket and all its copies as one: centering, spacing and rows go by the box around them. Copies that don't fit inside the bin's walls can't be centered.
 - A pattern whose copies reach outside the bin, or overlap each other, is marked with a warning. It is kept as it is.
@@ -156,7 +160,16 @@ Each change is one step for **Edit > Undo**.
 
 Switch to **Preview** to see the bins in 3D, with the stacking lip, feet, and magnet and screw holes. Drag to orbit, scroll to zoom, and drag with the right button to pan.
 
-The sidebar lists each bin and says when it is ready. Warnings about pockets that could not be cut, or that leave a thin wall, are listed below.
+The sidebar lists each bin and says when it is ready. Warnings about pockets that could not be cut, that leave a thin wall, or whose top edge is cut smaller are listed below.
+
+### Print plates
+
+Choose **Plates** at the top of the sidebar to see the checked bins laid out on your print bed, on as many plates as they need. The sidebar gives the number of plates and lists what is on each. **Layout** goes back to the bins as they are in Design. The plates never change the project.
+
+- Choose a printer first, in **Edit > Preferences…**, under **Printer**.
+- **Margin** is kept free along each edge of the bed, and **Gap** between two bins. Both start at 2 mm, and are kept on this computer, for every project.
+- Bins are turned a quarter turn when that saves a plate, or when they fit no other way. The list says which are turned.
+- A bin too large for a plate is named. If it fits with a smaller margin, **Set margin to…** sets that one. If not, **Split in Design** goes to the bin, to [split it](#print-bed).
 
 ## Export
 
@@ -166,6 +179,9 @@ With more than one bin:
 
 - Uncheck a bin in the sidebar to leave it out, or click the bin in the 3D view. A bin that is left out is shown gray and see-through.
 - Choose **File per bin** to save each bin as its own file in a folder.
+- Choose **File per plate** to save each [print plate](#print-plates) as its own file in a folder. A bin too large for a plate is left out and named.
+
+While **Plates** shows, Export saves a file per plate, with the bins where Preview shows them.
 
 ## Project settings
 

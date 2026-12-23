@@ -258,7 +258,8 @@ describe('the steps the app ships with', () => {
 
   it.each([
     ['0.7.0', 'it has no dividers'],
-    ['0.8.0', 'its paths, if any, were put there by hand']
+    ['0.8.0', 'its paths, if any, were put there by hand'],
+    ['0.9.0', 'its pockets have sharp edges']
   ])('opens a %s project as it was: %s', (schemaVersion) => {
     const project = createEmptyProject()
     const old = { ...project, schemaVersion }

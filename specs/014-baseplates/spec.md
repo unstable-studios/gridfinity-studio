@@ -164,7 +164,7 @@ The cut logic is shared with splitting bins (#585, `lib/split-bin.ts`).
 
 ### Data model
 
-New in the project file, as format 0.10.0. The migration from 0.9.0 adds the empty parts:
+New in the project file, as format 0.11.0. The migration from 0.10.0 adds the empty parts:
 
 ```ts
 // layoutSnapshot.baseplates — engine-agnostic, like groups
