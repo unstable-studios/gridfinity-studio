@@ -109,6 +109,11 @@ describe('pattern settings', () => {
     expect(axesFromSettings(settings)).toEqual([{ ...down, count: 4 }])
   })
 
+  it('shows no fields for two axes along the same line, as an edit would drop one', () => {
+    const left: PatternAxis = { ...pitch('x', 3), direction: { x: -1, y: 0 } }
+    expect(settingsFromAxes([pitch('x', 2), left], { width: 10, height: 10 })).toBeNull()
+  })
+
   it('leaves out an axis with one copy', () => {
     const settings = defaultPatternSettings({ width: 10, height: 10 })
     expect(axesFromSettings(settings)).toEqual([

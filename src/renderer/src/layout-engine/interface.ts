@@ -43,11 +43,9 @@ export interface LayoutEngine {
   looseShapeBounds(shape: LayoutShape): ShapeAABB
   /**
    * Move shapes by world-space offsets as one change. A shape whose center
-   * lands in a different bin, or outside every bin, is reassigned, unless `keepBins` keeps
-   * every shape in the bin it is in: for arranging a bin's own pockets, where the source of a
-   * pattern too big for the bin can end up outside it.
+   * lands in a different bin, or outside every bin, is reassigned.
    */
-  translateShapes(moves: ShapeMove[], options?: { keepBins?: boolean }): void
+  translateShapes(moves: ShapeMove[]): void
 
   // ─── Group Operations ───────────────────────────────────────────────────────
   /** Add a group. A hollow bin given pockets is added solid, keeping them. */

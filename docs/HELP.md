@@ -91,7 +91,7 @@ Select a pocket and choose **Edit > Pattern…**, or **Pattern…** in the right
 - Click any copy to select the whole pattern. Its name, counts and spacing are under **Pattern properties**, and each change there is one step to undo.
 - Double-click to step in: to the pattern it repeats, if it repeats one, and then to the pocket. Change that pocket's size, depth or name and every copy follows. **Esc** steps back out one level.
 - Pattern a pocket that is already in a pattern, or a pattern itself, and the whole pattern is repeated: a row of 4 patterned 3 times up makes 12 pockets.
-- **Arrange** treats a pocket and all its copies as one: centering, spacing and rows go by the box around them.
+- **Arrange** treats a pocket and all its copies as one: centering, spacing and rows go by the box around them. Copies that don't fit inside the bin's walls can't be centered.
 - A pattern whose copies reach outside the bin, or overlap each other, is marked with a warning. It is kept as it is.
 - **Delete** on a pattern removes it together with the pocket it repeats.
 - A pattern holds at most 10,000 copies and nests at most 4 levels deep, and a layout holds at most 50,000 pockets.

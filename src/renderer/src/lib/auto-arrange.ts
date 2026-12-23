@@ -8,7 +8,7 @@
 import type { ShapeAABB } from '@/layout-engine/containment'
 import type { GroupPlacement, LayoutGroup } from '@/layout-engine/types'
 import { isBinGroup } from '@/layout-engine/types'
-import { pack, packSmallest } from './pack'
+import { TakenCells, pack, packSmallest } from './pack'
 import type { PackItem, PackRect, PackResult } from './pack'
 
 /** What the bins are packed into: the smallest rectangle, or a size in mm. */
@@ -75,21 +75,13 @@ export function planAutoArrange(
       height: Math.ceil(bottom + group.height / unit - NEAR) - y
     }
   }
-  // Each set of cells once: a pattern can have thousands of copies, many over the same cells.
-  const looseCells = new Map<string, PackRect>()
-  for (const box of looseShapes) {
-    const cells = inFrame({
-      x: box.minX,
-      y: box.maxY,
-      width: box.maxX - box.minX,
-      height: box.maxY - box.minY
-    })
-    looseCells.set(`${cells.x},${cells.y},${cells.width},${cells.height}`, cells)
-  }
-  const others = [
-    ...groups.filter((group) => !binIds.includes(group.id)).map(inFrame),
-    ...looseCells.values()
-  ]
+  const others = groups.filter((group) => !binIds.includes(group.id)).map(inFrame)
+  // As cells, not one by one: a pattern can have thousands of copies.
+  const cells = new TakenCells(
+    looseShapes.map((box) =>
+      inFrame({ x: box.minX, y: box.maxY, width: box.maxX - box.minX, height: box.maxY - box.minY })
+    )
+  )
   // Whole cells, as `inFrame` counts them: a joined bin can be off the grid's size.
   const itemOf = (bin: LayoutGroup): PackItem => ({
     id: bin.id,
@@ -116,7 +108,7 @@ export function planAutoArrange(
     for (;;) {
       const keptOut = packing.filter((bin) => left.has(bin.id)).map(inFrame)
       const items = packing.filter((bin) => !left.has(bin.id)).map(itemOf)
-      const options = { allowRotation, obstacles: [...obstacles, ...keptOut] }
+      const options = { allowRotation, obstacles: [...obstacles, ...keptOut], cells }
       const result = region ? pack(items, { ...options, ...region }) : packSmallest(items, options)
       if (result.unplaced.length === 0) {
         return { placed: result.placed, left: packing.filter((bin) => left.has(bin.id)) }

@@ -5,7 +5,7 @@ import type { AlignMode, ArrangeBox } from './arrange'
 import { isBinGroup, isDivider } from './types'
 import type { LayoutGroup } from './types'
 import { DEFAULT_CLEARANCE } from '../lib/bin-params'
-import { wholeShapeBounds } from '../lib/pattern-bounds'
+import { patternedShapes, wholeShapeBounds } from '../lib/pattern-bounds'
 import { safeInset } from '../lib/wall-clearance'
 
 export interface ArrangeTarget {
@@ -16,6 +16,8 @@ export interface ArrangeTarget {
   kind: 'shapes' | 'shapeInBin' | 'binPockets'
   /** The box around each shape, all its copies included when it is patterned. */
   boxes: ArrangeBox[]
+  /** Whether any of the shapes is patterned, so its box holds copies too. */
+  patterned: boolean
   /**
    * What the shapes align to. Absent means the box that encloses them. In a bin, it is the
    * part of the bin pockets can take while leaving the wall, and the stacking lip if the bin
@@ -83,10 +85,12 @@ export function arrangeTarget(
   if (selectedIds.some((id) => !bounds.has(id))) return null
   const boxes: ArrangeBox[] = selectedIds.map((id) => ({ id, ...bounds.get(id)! }))
 
+  const patterned = patternedShapes(engine, selectedIds).length > 0
   if (boxes.length >= 2) {
     return {
       kind: 'shapes',
       boxes,
+      patterned,
       modes: [...ALIGN_MODES],
       canDistribute: boxes.length >= 3
     }
@@ -98,6 +102,7 @@ export function arrangeTarget(
     return {
       kind: 'shapeInBin',
       boxes,
+      patterned,
       frame: binFrame(engine, bin, [boxes[0].id], tolerance),
       modes: ['centerX', 'centerY'],
       canDistribute: false
@@ -125,6 +130,7 @@ function binPocketsTarget(
   return {
     kind: 'binPockets',
     boxes,
+    patterned: patternedShapes(engine, pockets).length > 0,
     frame: binFrame(
       engine,
       bin,

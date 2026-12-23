@@ -90,19 +90,21 @@ export function axesFromSettings(settings: PatternSettings): PatternAxis[] {
 
 /**
  * The settings a pattern's axes show as, or null when they can't be shown as X and Y pitch
- * fields: an array axis, or one along another direction. An axis the pattern leaves out
+ * fields: an array axis, one along another direction, or two along X or along Y. An axis the pattern leaves out
  * shows one copy, spaced for a source of `extent`.
  */
 export function settingsFromAxes(axes: PatternAxis[], extent: Extent): PatternSettings | null {
   const settings = defaultPatternSettings(extent)
   settings.x.count = 1
+  const shown = new Set<AxisName>()
   for (const axis of axes) {
     const name = (['x', 'y'] as const).find(
       (candidate) =>
         sameDirection(axis.direction, DIRECTIONS[candidate]) ||
         sameDirection(axis.direction, opposite(DIRECTIONS[candidate]))
     )
-    if (!name || axis.spacing.mode !== 'pitch') return null
+    if (!name || shown.has(name) || axis.spacing.mode !== 'pitch') return null
+    shown.add(name)
     settings[name] = {
       count: axis.count,
       spacing: axis.spacing.value,

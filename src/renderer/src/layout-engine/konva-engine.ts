@@ -782,7 +782,7 @@ export class KonvaEngine implements LayoutEngine {
     return konvaShapeBounds(node, this.mainLayer)
   }
 
-  translateShapes(moves: ShapeMove[], options?: { keepBins?: boolean }): void {
+  translateShapes(moves: ShapeMove[]): void {
     if (this.disposed) return
     this.batch(() => {
       const moving = moves.filter(({ dx, dy }) => dx !== 0 || dy !== 0)
@@ -798,17 +798,14 @@ export class KonvaEngine implements LayoutEngine {
       }
       // A move that would put a shape in a bin that can't hold it moves nothing.
       const ids = [...moved.keys()]
-      if (
-        !options?.keepBins &&
-        (this.refuseShapes(ids, startBins) || this.refusesPocketLimit(ids))
-      ) {
+      if (this.refuseShapes(ids, startBins) || this.refusesPocketLimit(ids)) {
         for (const [id, start] of moved) this.konvaMap.get(id)?.position(start)
         this.mainLayer?.batchDraw()
         return
       }
       // Reassign after every shape is in place, then report final positions. A divider
       // stays inside the walls of the bin it ends up in.
-      if (!options?.keepBins) for (const id of moved.keys()) this.reassignByCentroid(id)
+      for (const id of moved.keys()) this.reassignByCentroid(id)
       for (const id of moved.keys()) this.fitDivider(id, 'moved')
       for (const id of moved.keys()) {
         const node = this.konvaMap.get(id)

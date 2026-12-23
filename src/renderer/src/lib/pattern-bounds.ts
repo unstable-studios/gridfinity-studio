@@ -44,6 +44,13 @@ export function patternsOfShape(engine: LayoutEngine, shapeId: string): LayoutPa
   return rootedPatterns(engine).byRoot.get(shapeId)?.levels ?? []
 }
 
+/** Those of these shapes that a pattern repeats. */
+export function patternedShapes(engine: LayoutEngine, shapeIds: readonly string[]): string[] {
+  if (engine.getPatterns().length === 0) return []
+  const { byRoot } = rootedPatterns(engine)
+  return shapeIds.filter((id) => byRoot.has(id))
+}
+
 /**
  * The box around each of these shapes on the canvas, all its copies included when it is
  * patterned, by its id. An id that names no shape is left out.
