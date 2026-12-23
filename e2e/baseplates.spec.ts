@@ -54,7 +54,6 @@ test('baseplates are drawn, moved, resized, copied and deleted in their own mode
 
   // ── Baseplate mode: bins can't be selected ─────────────────────────────────
   await app.selectTool('Baseplate')
-  await expect(page.getByText('Baseplates can’t be previewed or exported yet.')).toBeVisible()
   await expect(page.getByText(/^Bins \(\d+\)$/)).toHaveCount(0)
   await page.mouse.click(binAt.x, binAt.y)
   await expect(properties).toHaveCount(0)
@@ -151,12 +150,6 @@ test('baseplates are drawn, moved, resized, copied and deleted in their own mode
   await page.mouse.click(cell(2, 1).x, cell(2, 1).y)
   await app.expectBinCount(2)
 
-  // ── Preview says it isn't there ────────────────────────────────────────────
-  await page.getByRole('radio', { name: 'Preview', exact: true }).click()
-  await expect(page.getByText('Baseplates (1)', { exact: true })).toBeVisible()
-  await expect(page.getByText('Baseplates can’t be previewed or exported yet.')).toBeVisible()
-  await page.getByRole('radio', { name: 'Design', exact: true }).click()
-
   // ── Deleted, it leaves its bins, and one undo brings it back ───────────────
   const whole = (await app.save(file)).layoutSnapshot
   await app.selectTool('Baseplate')
@@ -177,6 +170,210 @@ test('baseplates are drawn, moved, resized, copied and deleted in their own mode
   await app.menu('File', 'Open project…')
   await expect(row('Top drawer')).toContainText('4×2')
   await expect(page.getByText('Unsaved', { exact: true })).toHaveCount(0)
+  expect(app.errors, 'no renderer errors').toEqual([])
+})
+
+interface Part {
+  name: string
+  /** Edges that are not used once in each direction. A closed solid has none. */
+  open: number
+  min: number[]
+  max: number[]
+}
+
+/** The objects in a 3MF file. */
+async function partsInFile(path: string): Promise<Part[]> {
+  return readWhenComplete(path, async (bytes) => {
+    const xml = await (await JSZip.loadAsync(bytes)).file('3D/3dmodel.model')!.async('string')
+    return [...xml.matchAll(/<object [^>]*name="([^"]*)">(.*?)<\/object>/gs)].map(
+      ([, name, mesh]) => {
+        const part: Part = { name, open: 0, min: [1e9, 1e9, 1e9], max: [-1e9, -1e9, -1e9] }
+        for (const m of mesh.matchAll(/<vertex x="([^"]+)" y="([^"]+)" z="([^"]+)"/g)) {
+          const at = m.slice(1, 4).map(Number)
+          part.min = part.min.map((value, axis) => Math.min(value, at[axis]))
+          part.max = part.max.map((value, axis) => Math.max(value, at[axis]))
+        }
+        const edges = new Map<string, number>()
+        for (const m of mesh.matchAll(/<triangle v1="(\d+)" v2="(\d+)" v3="(\d+)"/g)) {
+          const [a, b, c] = m.slice(1, 4)
+          for (const edge of [`${a}>${b}`, `${b}>${c}`, `${c}>${a}`]) {
+            edges.set(edge, (edges.get(edge) ?? 0) + 1)
+          }
+        }
+        for (const [edge, count] of edges) {
+          const [from, to] = edge.split('>')
+          if (count !== 1 || edges.get(`${to}>${from}`) !== 1) part.open++
+        }
+        return part
+      }
+    )
+  })
+}
+
+// eslint-disable-next-line no-empty-pattern
+test('a baseplate with holes is previewed with its bin on it, and each exports', async ({}, testInfo) => {
+  // Five exports with the 3D view on, which CI draws without a graphics card.
+  test.slow()
+  app = await StudioApp.launch()
+  const { page } = app
+  const mode = (name: 'Design' | 'Preview'): Promise<void> =>
+    page.getByRole('radio', { name, exact: true }).click()
+  const exported = (name: string): ReturnType<typeof page.getByRole> =>
+    page.getByRole('checkbox', { name: `Export ${name}`, exact: true })
+  const save3MF = async (name: string): Promise<Part[]> => {
+    const path = join(app.dir, name)
+    await app.stubSaveDialog(path)
+    await app.exportAs('3MF')
+    return partsInFile(path)
+  }
+  /** Sizes and heights, to 0.01 mm. */
+  const box = ({ min, max }: Part): number[] =>
+    [max[0] - min[0], max[1] - min[1], min[2], max[2]].map((n) => Math.round(n * 100) / 100)
+
+  // A bed 180 mm square, as if chosen before.
+  await page.evaluate(() =>
+    localStorage.setItem('gfstudio:printBed', JSON.stringify({ width: 180, depth: 180 }))
+  )
+  await page.reload()
+  await page.getByRole('button', { name: 'New project' }).click()
+  await page.getByRole('button', { name: '1×1', exact: true }).first().click()
+  await app.expectBinCount(1)
+  const looseFrom = { x: 860, y: 140 }
+  const looseTo = { x: 900, y: 170 }
+  await app.selectTool('Rectangle')
+  await app.drag(looseFrom, looseTo)
+  await app.expectShapeCount(1)
+  const file = join(app.dir, 'kit.gfstudio')
+  const { shapes, groups } = (await app.save(file)).layoutSnapshot
+  const toScreen = mappingFromDrawnRect(shapes[0], looseFrom, looseTo)
+  const cell = (right: number, up: number): Point =>
+    toScreen({ x: groups[0].x + (right + 0.5) * CELL, y: groups[0].y - (up + 0.5) * CELL })
+
+  // ── Three cells by two under the bin, with magnets and screws ──────────────
+  await app.selectTool('Baseplate')
+  await app.drag(cell(0, 0), cell(2, 1))
+  const properties = page.getByRole('region', { name: 'Properties' })
+  await properties.getByRole('checkbox', { name: 'Magnet holes' }).click()
+  await properties.getByRole('checkbox', { name: 'Bin screw holes' }).click()
+  await properties.getByRole('checkbox', { name: 'Drawer screw holes' }).click()
+  await properties.getByRole('radio', { name: 'Every other' }).click()
+  await expect(properties.getByText('A solid magnet blocks the screw in its corner.')).toBeVisible()
+  await properties.screenshot({ path: testInfo.outputPath('features.png') })
+  const saved = await app.save(file)
+  expect(saved.layoutSnapshot.baseplates[0]).toMatchObject({
+    features: [
+      { type: 'magnetHoles', diameter: 6.5, depth: 2.4 },
+      { type: 'drawerScrewHoles', diameter: 3.4, headDiameter: 8, cells: 'alternate' },
+      { type: 'binScrewHoles', diameter: 3.4 }
+    ]
+  })
+
+  // ── Both in Preview, the bin in the sockets ────────────────────────────────
+  await mode('Preview')
+  await expect(page.getByText(/\bReady$/)).toHaveCount(2, { timeout: 30_000 })
+  await expect(page.getByText('Baseplates (1)', { exact: true })).toBeVisible()
+  await expect(exported('Bin 1')).toBeChecked()
+  await expect(exported('Baseplate 1')).toBeChecked()
+  // For a person to look at.
+  await page.screenshot({ path: testInfo.outputPath('baseplate-preview.png') })
+
+  // ── In one file they are where Preview shows them ──────────────────────────
+  await app.openExport()
+  await expect(page.getByText(/^This file shows bins in place on their baseplates\./)).toBeVisible()
+  await page.keyboard.press('Escape')
+  const both = await save3MF('both.3mf')
+  expect(await app.lastSaveDialogDefault()).toBe('kit.3mf')
+  await expect(page.getByText('Bins are in place on their baseplates')).toBeVisible()
+  expect(both.map(({ name, open }) => [name, open])).toEqual([
+    ['Bin 1', 0],
+    ['Baseplate 1', 0]
+  ])
+  // A 3.4 mm recess for a screw's head, 1 mm over it and a 2.4 mm magnet, then the 4.65 mm of
+  // the sockets.
+  expect(box(both[0])).toEqual([41, 41, 6.8, 32.2])
+  expect(box(both[1])).toEqual([126, 84, 0, 11.45])
+
+  // ── Each on its own, named after itself and standing on the ground ─────────
+  await exported('Bin 1').click()
+  await app.openExport()
+  await expect(page.getByText('1 of 2 items')).toBeVisible()
+  await expect(page.getByText(/^This file shows bins in place/)).toHaveCount(0)
+  await page.keyboard.press('Escape')
+  const plate = await save3MF('plate.3mf')
+  expect(plate.map(({ name, open }) => [name, open])).toEqual([['Baseplate 1', 0]])
+  expect(plate.map(box)).toEqual([[126, 84, 0, 11.45]])
+  await exported('Bin 1').click()
+  await exported('Baseplate 1').click()
+  expect((await save3MF('bin.3mf')).map(box)).toEqual([[41, 41, 0, 25.4]])
+  await exported('Baseplate 1').click()
+
+  const folder = join(app.dir, 'parts')
+  await mkdir(folder)
+  await app.stubOpenDialog(folder)
+  await app.openExport()
+  await page.getByRole('radio', { name: 'File per item' }).click()
+  await app.exportAs('STL')
+  await expect(page.getByText('Exported 2 files to parts')).toBeVisible()
+  expect((await readdir(folder)).sort()).toEqual(['Baseplate 1.stl', 'Bin 1.stl'])
+
+  // ── Side by side on a print plate ──────────────────────────────────────────
+  await page.getByRole('radio', { name: 'Plates', exact: true }).click()
+  await expect(page.getByText('Plates (1)', { exact: true })).toBeVisible()
+  const plates = page.getByRole('list', { name: 'Plates' })
+  await expect(plates.getByText(/^Baseplate 1/)).toBeVisible()
+  const onPlate = await save3MF('plates.3mf')
+  expect(onPlate.map((part) => part.name)).toEqual(['Baseplate 1', 'Bin 1'])
+  expect(onPlate.map((part) => part.min[2])).toEqual([0, 0])
+
+  expect(app.errors, 'no renderer errors').toEqual([])
+})
+
+test('a project of only a baseplate previews, reopens with its features, and says when it is too large', async () => {
+  app = await StudioApp.launch()
+  const { page } = app
+  const mode = (name: 'Design' | 'Preview'): Promise<void> =>
+    page.getByRole('radio', { name, exact: true }).click()
+  await page.getByRole('button', { name: 'New project' }).click()
+  await app.selectTool('Baseplate')
+  await page.getByRole('button', { name: '3×2', exact: true }).first().click()
+  const properties = page.getByRole('region', { name: 'Properties' })
+  await properties.getByRole('checkbox', { name: 'Magnet holes' }).click()
+  await properties.getByRole('checkbox', { name: 'Drawer screw holes' }).click()
+  const file = join(app.dir, 'kit.gfstudio')
+  const saved = await app.save(file)
+  expect(saved.layoutSnapshot.baseplates[0]).toMatchObject({
+    features: [{ type: 'magnetHoles' }, { type: 'drawerScrewHoles', cells: 'all' }]
+  })
+
+  await app.menu('File', 'New project')
+  await page.getByRole('button', { name: 'Create' }).click()
+  await app.stubOpenDialog(file)
+  await app.menu('File', 'Open project…')
+  await expect(page.getByText('Unsaved', { exact: true })).toHaveCount(0)
+  await mode('Preview')
+  await expect(page.getByText(/\bReady$/)).toHaveCount(1, { timeout: 30_000 })
+  // With one item there is nothing to choose.
+  await expect(page.getByRole('checkbox')).toHaveCount(0)
+  expect((await app.save(file)).layoutSnapshot).toEqual(saved.layoutSnapshot)
+
+  // ── Too large to build: said, with what to do, and nothing hangs ───────────
+  await mode('Design')
+  await app.selectTool('Baseplate')
+  await page
+    .locator('aside')
+    .getByRole('button', { name: /^Baseplate 1/ })
+    .click()
+  for (const side of [/^Width/, /^Depth/]) {
+    await properties.getByRole('button', { name: side }).click()
+    await page.keyboard.type('100')
+    await page.keyboard.press('Enter')
+  }
+  await mode('Preview')
+  await expect(page.getByText('⚠ Too large')).toBeVisible({ timeout: 30_000 })
+  await expect(
+    page.getByText('Baseplate 1 is too large to build. Make it smaller in Design.')
+  ).toBeVisible()
+
   expect(app.errors, 'no renderer errors').toEqual([])
 })
 
@@ -323,7 +520,7 @@ test('baseplates change nothing about the bins over them, whatever is cut in tho
   expect((await app.save(files.both)).layoutSnapshot).toEqual(withBaseplates.layoutSnapshot)
   await app.selectTool('Select')
 
-  // ── The same plates and the same files as without baseplates ───────────────
+  // ── With the baseplates left out, the same plates and files as without them ──────────────
   await app.menu('Edit', /^Preferences/)
   await page.getByRole('tab', { name: 'Printer' }).click()
   await page.getByRole('combobox', { name: 'Print bed' }).click()
@@ -336,7 +533,9 @@ test('baseplates change nothing about the bins over them, whatever is cut in tho
     await mode('Design')
     await open(files[name])
     await mode('Preview')
-    await expect(page.getByText(/\bReady$/)).toHaveCount(4, { timeout: 30_000 })
+    const items = name === 'both' ? 8 : 4
+    await expect(page.getByText(/\bReady$/)).toHaveCount(items, { timeout: 60_000 })
+    if (name === 'both') await page.getByRole('checkbox', { name: 'All baseplates' }).click()
     await page.getByRole('radio', { name: 'Layout', exact: true }).click()
     const stl = join(app.dir, `${name}.stl`)
     await app.stubSaveDialog(stl)

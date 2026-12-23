@@ -21,6 +21,8 @@ export interface CanvasThemeColors {
   reviewFog: string
   /** Bin mesh color in preview mode */
   meshColor: string
+  /** Baseplate mesh color in preview mode */
+  baseplateColor: string
   /** Empty state wireframe color */
   emptyState: string
 }
@@ -38,6 +40,7 @@ export const DEFAULT_THEME_CONFIG: ThemeConfig = {
     reviewFloor: '#0c0f17',
     reviewFog: '#0a0c12',
     meshColor: '#4f9ef8',
+    baseplateColor: '#2dd4bf',
     emptyState: '#2a2d3a'
   },
   light: {
@@ -47,6 +50,7 @@ export const DEFAULT_THEME_CONFIG: ThemeConfig = {
     reviewFloor: '#d4d7dd',
     reviewFog: '#e8eaed',
     meshColor: '#3b82f6',
+    baseplateColor: '#14b8a6',
     emptyState: '#c8cad0'
   }
 }

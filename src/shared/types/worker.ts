@@ -1,14 +1,15 @@
 /**
  * Worker message types for the geometry Web Worker.
  *
- * The geometry worker builds each bin's solid off the main thread.
+ * The geometry worker builds each bin's and baseplate's solid off the main thread.
  */
+import type { BaseplateFeature, BaseplatePadding } from '../baseplates'
 import type { FillRule } from '../svg-path'
 import type { PocketEdge } from './project'
 
 // ─── Mesh transfer format ─────────────────────────────────────────
 
-/** A baked bin, as it crosses from the worker. */
+/** A baked bin or baseplate, as it crosses from the worker. */
 export interface BakedMesh {
   positions: Float32Array
   indices: Uint32Array
@@ -74,8 +75,20 @@ export interface CSGBinParams {
   dividers?: DividerSpec[]
 }
 
+/** What the worker needs to build a baseplate (spec 014). Lengths are in mm. */
+export interface CSGBaseplateParams {
+  /** The baseplate's name, to say which one a warning is about. */
+  name: string
+  widthUnits: number
+  depthUnits: number
+  baseUnit: number
+  padding: BaseplatePadding
+  features: BaseplateFeature[]
+}
+
 export type WorkerRequest =
   | { type: 'init' }
+  | { type: 'bake-baseplate'; id: string; plate: CSGBaseplateParams }
   | {
       type: 'bake-pockets'
       id: string
@@ -87,7 +100,7 @@ export type WorkerRequest =
 export type WorkerResponse =
   | { type: 'init'; success: boolean; error?: string }
   | ({
-      type: 'bake-pockets'
+      type: 'baked'
       id: string
       warnings: string[]
     } & BakedMesh)

@@ -25,6 +25,29 @@ export const LIP_PROFILE: ReadonlyArray<ProfileStep> = [
   [2.6, 4.4] // 45° chamfer
 ]
 
+/**
+ * The socket of a baseplate that a foot stands in, from its bottom up: how far it has opened
+ * since its bottom, and how high. At the top it is as wide as the grid square, so the walls
+ * between squares come to a point there. It is 0.25 mm wider than a foot of the specification
+ * (41.5 mm in a 42 mm square), measured square to every face.
+ *
+ * From "Enlarged Baseplate" in the Gridfinity Design Reference v5 on
+ * https://gridfinity.xyz/specification/, read on 2026-12-23. The same numbers are in
+ * https://github.com/kennetek/gridfinity-rebuilt-openscad (src/core/gridfinity-baseplate.scad).
+ */
+export const BASEPLATE_PROFILE: ReadonlyArray<ProfileStep> = [
+  [0, 0],
+  [0.7, 0.7], // 45° chamfer
+  [0.7, 2.5], // vertical wall, 1.8 mm tall
+  [2.85, 4.65] // 45° chamfer
+]
+
+/** Height of the baseplate profile. */
+export const BASEPLATE_PROFILE_HEIGHT = 4.65
+
+/** Radius of a baseplate's outer corners, and of its sockets' at the top ("8.0⌀" there). */
+export const BASEPLATE_CORNER_RADIUS = 4
+
 /** Height of the foot profile. */
 export const BASE_PROFILE_HEIGHT = 4.95
 

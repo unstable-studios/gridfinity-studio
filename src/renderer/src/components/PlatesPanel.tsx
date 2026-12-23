@@ -4,13 +4,11 @@ import { useAppMode } from '@/hooks/useAppMode'
 import { useExport } from '@/hooks/useExport'
 import { setPlateSpacing, usePlateSpacing } from '@/hooks/usePlateSpacing'
 import { useBedChoice } from '@/hooks/usePrintBed'
-import { useProject } from '@/hooks/useProject'
 import { useLayoutEngine } from '@/layout-engine'
-import { storedName } from '@/lib/item-name'
-import { PRINTERS, TOO_BIG_TEXT, bedSizeText, binTooBig } from '@/lib/print-bed'
+import { itemLabel, itemNoun } from '@/lib/export-items'
+import { PRINTERS, TOO_BIG_TEXT, bedSizeText, fitsBed } from '@/lib/print-bed'
 import { NO_BED_TEXT, PLATE_SPACING_LIMITS, platesCount } from '@/lib/print-plates'
 import type { PlatePlan, PlateSpacing } from '@/lib/print-plates'
-import { DEFAULT_GRIDFINITY_CONFIG } from '../../../shared/types/project'
 import { SidebarSection } from './Sidebar'
 
 const LINK_STYLE =
@@ -18,10 +16,10 @@ const LINK_STYLE =
 
 /** In Preview's sidebar: the switch between the layout and the plates, and what is on each. */
 export default function PlatesPanel(): React.JSX.Element {
-  const { bins, chosen, view, setView, plates } = useExport()
+  const { items, chosen, view, setView, plates } = useExport()
   const bed = useBedChoice()
   const spacing = usePlateSpacing()
-  const names = new Map(bins.map((bin) => [bin.id, storedName(bin.metadata) ?? 'Bin']))
+  const names = new Map(items.map((item) => [item.id, itemLabel(item)]))
   const printer = PRINTERS.find(({ id }) => id === bed?.printer)?.name
 
   const spacingField = (label: string, field: keyof PlateSpacing): React.JSX.Element => (
@@ -72,11 +70,11 @@ export default function PlatesPanel(): React.JSX.Element {
               {spacingField('Margin', 'margin')}
               {spacingField('Gap', 'gap')}
             </div>
-            {/* Says the new count when the spacing or the checked bins change. */}
+            {/* Says the new count when the spacing or what is checked change. */}
             <p role="status" className="sr-only">
               {platesCount(plates)}
             </p>
-            {chosen.length === 0 && <p>No bins checked.</p>}
+            {chosen.length === 0 && <p>No {itemNoun(items, 2)} checked.</p>}
             <NotOnPlates plan={plates} />
             <ol aria-label="Plates" className="space-y-1">
               {plates.plates.map((plate, i) => (
@@ -100,12 +98,14 @@ export default function PlatesPanel(): React.JSX.Element {
   )
 }
 
-/** The checked bins that are on no plate: why, and a margin they fit with or the way to split them. */
+/**
+ * What is checked and on no plate: why, and a margin it fits with or, for a bin, the way to
+ * split it.
+ */
 export function NotOnPlates({ plan }: { plan: PlatePlan }): React.JSX.Element | null {
   const engine = useLayoutEngine()
   const { setMode } = useAppMode()
   const { chosen } = useExport()
-  const gridfinity = useProject((s) => s.project?.gridfinity) ?? DEFAULT_GRIDFINITY_CONFIG
   if (plan.unplaced.length === 0) return null
 
   return (
@@ -114,12 +114,12 @@ export function NotOnPlates({ plan }: { plan: PlatePlan }): React.JSX.Element | 
       className="space-y-1 text-[10px] text-amber-700 dark:text-amber-500"
     >
       {plan.unplaced.map(({ id, fitsMargin }) => {
-        const bin = chosen.find((candidate) => candidate.id === id)
-        if (!bin) return null
-        const name = storedName(bin.metadata) ?? 'Bin'
+        const item = chosen.find((candidate) => candidate.id === id)
+        if (!item) return null
+        const name = itemLabel(item)
         const why =
           fitsMargin === null
-            ? binTooBig(bin.metadata, gridfinity, plan.bed)
+            ? !fitsBed(item.footprint, plan.bed)
               ? `is ${TOO_BIG_TEXT}`
               : 'fits the print bed only at an angle'
             : fitsMargin === 0
@@ -128,7 +128,15 @@ export function NotOnPlates({ plan }: { plan: PlatePlan }): React.JSX.Element | 
         return (
           <li key={id}>
             {name} {why}.{' '}
-            {fitsMargin === null ? (
+            {fitsMargin !== null ? (
+              <button
+                type="button"
+                className={LINK_STYLE}
+                onClick={() => setPlateSpacing({ margin: fitsMargin })}
+              >
+                Set margin to {fitsMargin} mm
+              </button>
+            ) : item.kind === 'bin' ? (
               <button
                 type="button"
                 aria-label={`Split ${name} in Design`}
@@ -141,13 +149,8 @@ export function NotOnPlates({ plan }: { plan: PlatePlan }): React.JSX.Element | 
                 Split in Design
               </button>
             ) : (
-              <button
-                type="button"
-                className={LINK_STYLE}
-                onClick={() => setPlateSpacing({ margin: fitsMargin })}
-              >
-                Set margin to {fitsMargin} mm
-              </button>
+              // Baseplates can't be split yet (spec 014, step 5).
+              'Make it smaller in Design.'
             )}
           </li>
         )

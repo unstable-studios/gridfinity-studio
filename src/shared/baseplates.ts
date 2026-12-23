@@ -3,6 +3,7 @@
  * rules about them that hold on the canvas and in a file alike.
  */
 
+import { BASEPLATE_FEATURES } from './baseplate-features'
 import { FILE_LIMITS, numberText } from './file-limits'
 
 /** Solid frame outside the cells on each side, in mm. */
@@ -91,6 +92,12 @@ export const BASEPLATE_LIMITS = {
   /** Padding on each side, and a drawer's clearance, in mm. */
   padding: 1_000
 } as const
+
+/**
+ * The smallest base unit a baseplate is built for, in mm. The socket's profile takes 5.7 mm of
+ * a cell, so below this nothing is left of the opening.
+ */
+export const BASEPLATE_LEAST_UNIT = 6
 
 // ─── On the canvas ──────────────────────────────────────────────────
 
@@ -189,7 +196,10 @@ function resizedAlong(
   const limit = BASEPLATE_LIMITS.position
   const wanted = clamp(to, 1, BASEPLATE_LIMITS.cells)
   if (edge === null) return { units: wanted, corner }
-  const next = clamp(wanted, Math.ceil((-limit - edge) / unit), Math.floor((limit - edge) / unit))
+  // The size it has is within the limits, though rounding can put a corner at one just past it.
+  const least = Math.min(units, Math.ceil((-limit - edge) / unit))
+  const most = Math.max(units, Math.floor((limit - edge) / unit))
+  const next = clamp(wanted, least, most)
   const moved = edge + next * unit
   return next === units || Math.abs(moved) > limit
     ? { units, corner }
@@ -251,19 +261,6 @@ const isNumber = (value: unknown): value is number =>
   typeof value === 'number' && Number.isFinite(value)
 
 const isWhole = (value: unknown): value is number => Number.isInteger(value)
-
-/** What each type of feature must have beyond its `type`: lengths above 0, and choices. */
-const FEATURE_FIELDS: Record<
-  BaseplateFeature['type'],
-  { lengths: string[]; choices?: Record<string, readonly string[]> }
-> = {
-  magnetHoles: { lengths: ['diameter', 'depth'] },
-  drawerScrewHoles: {
-    lengths: ['diameter', 'headDiameter'],
-    choices: { cells: ['all', 'alternate'] }
-  },
-  binScrewHoles: { lengths: ['diameter'] }
-}
 
 /** ", not 1e-9" to end a message about a number, nothing for what isn't one. */
 const found = (value: unknown): string =>
@@ -346,26 +343,30 @@ function validateFeature(
 ): void {
   if (!isRecord(feature)) return add(field, 'A feature must be an object', feature)
   const type = feature.type
-  if (typeof type !== 'string' || !Object.hasOwn(FEATURE_FIELDS, type)) {
+  const module = BASEPLATE_FEATURES.find((known) => known.type === type)
+  if (!module) {
     // Not ignored: the plate would come out without what the file says it has.
-    add(`${field}.type`, `type must be one of: ${Object.keys(FEATURE_FIELDS).join(', ')}`, type)
+    const known = BASEPLATE_FEATURES.map((one) => one.type).join(', ')
+    add(`${field}.type`, `type must be one of: ${known}`, type)
     return
   }
   if (types.has(type)) add(`${field}.type`, `The baseplate has ${type} twice`, type)
   types.add(type)
 
-  const { lengths, choices = {} } = FEATURE_FIELDS[type as BaseplateFeature['type']]
-  for (const name of lengths) {
-    const length = feature[name]
-    const { most } = FILE_LIMITS.hole
-    if (!isNumber(length) || length <= 0 || length > most) {
-      const range = `greater than 0, at most ${numberText(most)}`
-      add(`${field}.${name}`, `${name} must be a number ${range}${found(length)}`, length)
+  for (const setting of module.fields) {
+    const name = setting.key
+    const value = feature[name]
+    if (setting.kind === 'choice') {
+      const allowed = setting.options.map((option) => option.value)
+      if (!allowed.includes(value as string)) {
+        add(`${field}.${name}`, `${name} must be one of: ${allowed.join(', ')}`, value)
+      }
+      continue
     }
-  }
-  for (const [name, allowed] of Object.entries(choices)) {
-    if (!allowed.includes(feature[name] as string)) {
-      add(`${field}.${name}`, `${name} must be one of: ${allowed.join(', ')}`, feature[name])
+    const { most } = FILE_LIMITS.hole
+    if (!isNumber(value) || value <= 0 || value > most) {
+      const range = `greater than 0, at most ${numberText(most)}`
+      add(`${field}.${name}`, `${name} must be a number ${range}${found(value)}`, value)
     }
   }
 }

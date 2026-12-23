@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest'
 import Module from 'manifold-3d'
 import { buildBinCSG } from '../bin-csg-builder'
 import type { CSGBinParams } from '../bin-csg-builder'
+import { buildBaseplateCSG } from '../baseplate-csg-builder'
 
 /**
  * The geometry worker keeps one Manifold module for as long as the app is open, and every
@@ -159,6 +160,27 @@ describe('a bake', () => {
     ]
     const { edgeLimits } = buildBinCSG({ ...params, pockets }, module)
     expect(new Set(edgeLimits.map(({ issue }) => issue))).toEqual(new Set(['lip', 'pocket']))
+    expect(made.filter((item) => !item.isDeleted())).toHaveLength(0)
+  })
+
+  it('frees what it made for a baseplate', async () => {
+    const { module, made } = await recordingModule()
+    const mesh = buildBaseplateCSG(
+      {
+        name: 'Baseplate 1',
+        widthUnits: 3,
+        depthUnits: 2,
+        baseUnit: 42,
+        padding: { left: 0, right: 0, front: 0, back: 0 },
+        features: [
+          { type: 'magnetHoles', diameter: 6.5, depth: 2.4 },
+          { type: 'drawerScrewHoles', diameter: 3.4, headDiameter: 8, cells: 'alternate' }
+        ]
+      },
+      module
+    )
+    expect(mesh.indices.length).toBeGreaterThan(0)
+    expect(made.length).toBeGreaterThan(20)
     expect(made.filter((item) => !item.isDeleted())).toHaveLength(0)
   })
 

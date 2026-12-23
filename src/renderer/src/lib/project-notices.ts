@@ -7,6 +7,8 @@ import { toast } from '@unstable-studios/ui'
 import { BIN_AREA_LIMIT_TEXT, BIN_HEIGHT_LIMIT_TEXT } from '../../../shared/bin-limits'
 import { numberText } from '../../../shared/file-limits'
 import type { FailureReason } from '../../../shared/types/results'
+import { itemNoun } from './export-items'
+import type { ExportItem } from './export-items'
 import { describeFileError } from './file-errors'
 import { JOIN_GAP } from './join-lines'
 import type { LimitedDefault } from './new-project-defaults'
@@ -79,6 +81,27 @@ export function notifyExportFailed(detail: string | undefined, written?: string)
   toast.error('Couldn’t export', {
     description: (written ? `Wrote ${written} files. ` : '') + describeFileError(detail),
     ...untilDismissed('export-failed')
+  })
+}
+
+/** There is not enough room to make a file. `several` is whether it was to hold several items. */
+export function notifyExportTooLarge(several: boolean): void {
+  toast.error('Couldn’t export', {
+    description: several
+      ? 'Too large for one file. Choose File per item, or check fewer items.'
+      : 'Too large for a file. Make it smaller in Design, or split it.',
+    ...untilDismissed('export-failed')
+  })
+}
+
+/** Said where bins and the baseplates under them go into one file. */
+export const BINS_IN_PLACE_TEXT =
+  'This file shows bins in place on their baseplates. To print them, choose File per plate.'
+
+/** The same, about a file that has just been written. */
+export function notifyBinsInPlace(): void {
+  toast.info('Bins are in place on their baseplates', {
+    description: 'To print them, choose File per plate in Export.'
   })
 }
 
@@ -390,22 +413,28 @@ export function notifyBinsLeftOut(
 }
 
 /**
- * Bins too large for a print plate were left out of an export by plate. `names` are their
- * names, undefined for a bin with none. `fitSmallerMargin` is how many of them fit with one.
+ * Bins and baseplates too large for a print plate were left out of an export by plate.
+ * `fitSmallerMargin` is how many of them fit with one.
  */
 export function notifyNotOnPlates(
-  names: ReadonlyArray<string | undefined>,
+  items: ReadonlyArray<Pick<ExportItem, 'kind' | 'name'>>,
   fitSmallerMargin: number
 ): void {
-  const one = names.length === 1
-  const named = names.every((name) => name !== undefined)
-  const who = named ? namesList(names as string[]) : one ? 'A bin' : `${names.length} bins`
+  const one = items.length === 1
+  const names = items.flatMap(({ name }) => name ?? [])
+  const noun = itemNoun(items)
+  const who =
+    names.length === items.length ? namesList(names) : one ? `A ${noun}` : `${items.length} ${noun}`
+  // Baseplates can't be split yet (spec 014, step 5).
+  const splits = items.every((item) => item.kind === 'bin')
   const advice =
     fitSmallerMargin === 0
-      ? `Split ${one ? 'it' : 'them'} in Design.`
-      : fitSmallerMargin === names.length
+      ? splits
+        ? `Split ${one ? 'it' : 'them'} in Design.`
+        : `Make ${one ? 'it' : 'them'} smaller in Design.`
+      : fitSmallerMargin === items.length
         ? 'Set a smaller margin.'
-        : 'Set a smaller margin for some, and split the rest in Design.'
+        : `Set a smaller margin for some, and ${splits ? 'split the rest' : 'make the rest smaller'} in Design.`
   toast.warning(`${who} ${one ? 'wasn’t' : 'weren’t'} exported`, {
     description: `Too large for a plate. ${advice}`,
     ...untilDismissed('not-on-plates')

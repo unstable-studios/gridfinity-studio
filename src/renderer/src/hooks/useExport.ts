@@ -1,11 +1,10 @@
 /**
- * Exporting the baked bins: which ones, whether they are ready, and writing the file.
+ * Exporting the baked bins and baseplates: which ones, whether they are ready, and writing the file.
  * The top bar and the File menu both export through this, so they always agree.
  */
 import { useCallback, useEffect, useMemo } from 'react'
 import { create } from 'zustand'
 import { useLayoutEngine, useEngineState, isBinGroup } from '@/layout-engine'
-import type { BinMetadata, LayoutGroup } from '@/layout-engine'
 import { useAppMode } from './useAppMode'
 import { useProject } from './useProject'
 import { useProjectName } from './useProjectName'
@@ -14,29 +13,33 @@ import { usePrintBed } from './usePrintBed'
 import {
   buildSTLArrayBuffer,
   build3MFArrayBuffer,
-  placementsFromGroups,
+  placementsFromItems,
   placementsFromPlate
 } from '@/lib/export-baked'
-import type { BinPlacement } from '@/lib/export-baked'
-import { checkedBins, exportTitle } from '@/lib/export-plan'
-import { storedName } from '@/lib/item-name'
-import { binFootprint } from '@/lib/print-bed'
+import type { MeshPlacement } from '@/lib/export-baked'
+import { exportItems, hasBinsInPlace, itemLabel } from '@/lib/export-items'
+import type { ExportItem, ItemKind } from '@/lib/export-items'
+import { checkedItems, exportTitle, itemTitle } from '@/lib/export-plan'
 import { planPlates } from '@/lib/print-plates'
 import type { PlatePlan } from '@/lib/print-plates'
-import { dismissNotOnPlates, notifyNotOnPlates } from '@/lib/project-notices'
+import {
+  dismissNotOnPlates,
+  notifyBinsInPlace,
+  notifyExportFailed,
+  notifyExportTooLarge,
+  notifyNotOnPlates
+} from '@/lib/project-notices'
 import { DEFAULT_GRIDFINITY_CONFIG } from '../../../shared/types/project'
 import type { BatchExportFile, ExportFormat } from '../../../shared/types/export'
 
-/** One file holding every exported bin, a file for each, or a file for each print plate. */
-export type ExportFiles = 'one' | 'perBin' | 'perPlate'
+/** One file holding all that is exported, a file for each item, or one for each print plate. */
+export type ExportFiles = 'one' | 'perItem' | 'perPlate'
 
-/** What Preview shows: the bins where they are in Design, or laid out on print plates. */
+/** What Preview shows: everything where it is in Design, or laid out on print plates. */
 export type PreviewView = 'layout' | 'plates'
 
-type Bin = LayoutGroup & { metadata: BinMetadata }
-
 /**
- * What the person asked for. Bins are checked until unchecked, so a new bin starts checked.
+ * What the person asked for. Items are checked until unchecked, so a new one starts checked.
  * `useExportChoiceReset` checks them all again.
  */
 const useExportOptions = create<{
@@ -83,23 +86,24 @@ export function exportOnly(binId: string): void {
 }
 
 export interface ExportCommands {
-  /** Every bin in the project. */
-  bins: Bin[]
-  /** The checked bins: what an export would hold now. */
-  chosen: Bin[]
-  setChecked: (binId: string, checked: boolean) => void
-  setAllChecked: (checked: boolean) => void
-  /** `perPlate` while the plates show. Otherwise the choice, with more than one bin to choose. */
+  /** Every bin in the project, then every baseplate. */
+  items: ExportItem[]
+  /** The checked ones: what an export would hold now. */
+  chosen: ExportItem[]
+  setChecked: (id: string, checked: boolean) => void
+  /** Check or uncheck every bin, or every baseplate. */
+  setAllChecked: (kind: ItemKind, checked: boolean) => void
+  /** `perPlate` while the plates show. Otherwise the choice, with more than one item to choose. */
   files: ExportFiles
   setFiles: (files: ExportFiles) => void
   view: PreviewView
   setView: (view: PreviewView) => void
   /**
-   * The chosen bins on print plates, as they are shown and exported. Null when `files` is not
+   * The chosen items on print plates, as they are shown and exported. Null when `files` is not
    * `perPlate`, and when no print bed is chosen.
    */
   plates: PlatePlan | null
-  /** Whether every chosen bin has been built, in Preview, and no export is under way. */
+  /** Whether every chosen item has been built, in Preview, and no export is under way. */
   canExport: boolean
   exportAs: (format: ExportFormat) => Promise<void>
 }
@@ -122,57 +126,74 @@ export function useExport(): ExportCommands {
   const spacing = usePlateSpacing()
   const gridfinity = useProject((s) => s.project?.gridfinity) ?? DEFAULT_GRIDFINITY_CONFIG
 
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  const bins = useMemo(() => (engine?.getAllGroups() ?? []).filter(isBinGroup), [engine, tick])
-  // With one bin there is nothing to choose, and no checkbox is shown.
+  const items = useMemo(
+    () =>
+      engine
+        ? exportItems(
+            engine.getAllGroups().filter(isBinGroup),
+            engine.getAllBaseplates(),
+            gridfinity
+          )
+        : [],
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [engine, tick, gridfinity]
+  )
+  // With one item there is nothing to choose, and no checkbox is shown.
   const chosen = useMemo(
-    () => (bins.length > 1 ? checkedBins(bins, unchecked) : bins),
-    [bins, unchecked]
+    () => (items.length > 1 ? checkedItems(items, unchecked) : items),
+    [items, unchecked]
   )
   // What is exported from the plates is what they show, so there is nothing to choose there.
-  const files: ExportFiles = view === 'plates' ? 'perPlate' : bins.length > 1 ? wantedFiles : 'one'
+  const files: ExportFiles = view === 'plates' ? 'perPlate' : items.length > 1 ? wantedFiles : 'one'
 
   const usesPlates = mode === 'review' && files === 'perPlate'
   const plates = useMemo(
     () =>
       usesPlates && bed
         ? planPlates(
-            chosen.map((bin) => ({ id: bin.id, ...binFootprint(bin.metadata, gridfinity) })),
+            chosen.map(({ id, footprint }) => ({ id, ...footprint })),
             bed,
             spacing
           )
         : null,
-    [usesPlates, bed, chosen, gridfinity, spacing]
+    [usesPlates, bed, chosen, spacing]
   )
 
-  // Bins are only built in Preview. In Design the last build can be out of date.
+  // Nothing is built outside Preview. In Design the last build can be out of date.
   const canExport =
     mode === 'review' &&
     !exporting &&
     chosen.length > 0 &&
-    chosen.every((b) => bakeStatus.get(b.id) === 'ready') &&
+    chosen.every(({ id }) => bakeStatus.get(id) === 'ready') &&
     (files !== 'perPlate' || (plates !== null && plates.plates.length > 0))
 
   const exportAs = useCallback(
     async (format: ExportFormat) => {
-      /** One file holding `binsInFile`. Without `placements`, a bin sits at the origin. */
+      /** One file holding `inFile`. Without `placements`, an item sits at the origin. */
       const build = async (
-        binsInFile: Bin[],
+        inFile: ExportItem[],
         title: string,
-        placements?: Map<string, BinPlacement>
-      ): Promise<ArrayBuffer | null> => {
+        placements?: Map<string, MeshPlacement>
+      ): Promise<ArrayBuffer> => {
         const meshes = new Map(
-          binsInFile.flatMap((bin) => {
-            const baked = bakeResults.get(bin.id)
-            return baked ? [[bin.id, baked] as const] : []
+          inFile.map((item) => {
+            const baked = bakeResults.get(item.id)
+            // Never a file with something missing from it.
+            if (!baked) throw new Error(`${itemLabel(item)} has not been built`)
+            return [item.id, baked]
           })
         )
-        return format === 'stl'
+        // With a baseplate in it, a 3MF file has an object for each item. Bins alone are one.
+        const objectNames = inFile.some((item) => item.kind === 'baseplate')
+          ? new Map(inFile.map((item) => [item.id, itemLabel(item)]))
+          : undefined
+        const data = await (format === 'stl'
           ? buildSTLArrayBuffer(meshes, placements)
-          : build3MFArrayBuffer(meshes, title, placements)
+          : build3MFArrayBuffer(meshes, title, placements, objectNames))
+        if (!data) throw new Error('Nothing to export')
+        return data
       }
       const save = format === 'stl' ? exportSTL : export3MF
-      const binName = (bin: Bin): string => storedName(bin.metadata) ?? 'Bin'
 
       /** A single file needs no folder: it goes through the ordinary save dialog. */
       const saveAll = async (built: BatchExportFile[]): Promise<boolean> => {
@@ -180,11 +201,11 @@ export function useExport(): ExportCommands {
         return built.length > 1 && exportBatch(built, format)
       }
 
-      if (files === 'perBin') {
+      if (files === 'perItem') {
         const built: BatchExportFile[] = []
-        for (const bin of chosen) {
-          const data = await build([bin], binName(bin))
-          if (data) built.push({ name: binName(bin), data })
+        for (const item of chosen) {
+          const name = itemTitle(projectName, item)
+          built.push({ name, data: await build([item], name) })
         }
         await saveAll(built)
         return
@@ -192,44 +213,44 @@ export function useExport(): ExportCommands {
 
       if (files === 'perPlate') {
         if (!plates) return
-        const byId = new Map(chosen.map((bin) => [bin.id, bin]))
+        const byId = new Map(chosen.map((item) => [item.id, item]))
         const built: BatchExportFile[] = []
         for (const [i, plate] of plates.plates.entries()) {
           const name = `${projectName} - plate ${i + 1}`
           const onPlate = plate.flatMap(({ id }) => byId.get(id) ?? [])
-          const data = await build(onPlate, name, placementsFromPlate(plate))
-          if (data) built.push({ name, data })
+          built.push({ name, data: await build(onPlate, name, placementsFromPlate(plate)) })
         }
         // Said again once the files are there: the File menu exports without showing it.
         if ((await saveAll(built)) && plates.unplaced.length > 0) {
           notifyNotOnPlates(
-            plates.unplaced.map(({ id }) => storedName(byId.get(id)?.metadata)),
+            plates.unplaced.flatMap(({ id }) => byId.get(id) ?? []),
             plates.unplaced.filter(({ fitsMargin }) => fitsMargin !== null).length
           )
         }
         return
       }
 
-      const title = exportTitle(
-        projectName,
-        bins,
-        chosen.map((bin) => ({ id: bin.id, name: storedName(bin.metadata) }))
-      )
-      const data = await build(chosen, title, placementsFromGroups(chosen))
-      if (data) await save(data, `${title}.${format}`)
+      const title = exportTitle(projectName, items, chosen)
+      const data = await build(chosen, title, placementsFromItems(chosen))
+      // Said again once the file is there: the File menu exports without showing it.
+      if ((await save(data, `${title}.${format}`)) && hasBinsInPlace(chosen)) notifyBinsInPlace()
     },
-    [bakeResults, bins, chosen, export3MF, exportBatch, exportSTL, files, plates, projectName]
+    [bakeResults, items, chosen, export3MF, exportBatch, exportSTL, files, plates, projectName]
   )
 
   return {
-    bins,
+    items,
     chosen,
-    setChecked: (binId, checked) =>
+    setChecked: (id, checked) =>
       useExportOptions.setState((s) => ({
-        unchecked: checked ? s.unchecked.filter((id) => id !== binId) : [...s.unchecked, binId]
+        unchecked: checked ? s.unchecked.filter((other) => other !== id) : [...s.unchecked, id]
       })),
-    setAllChecked: (checked) =>
-      useExportOptions.setState({ unchecked: checked ? [] : bins.map((bin) => bin.id) }),
+    setAllChecked: (kind, checked) =>
+      useExportOptions.setState((s) => {
+        const ids = items.filter((item) => item.kind === kind).map((item) => item.id)
+        const others = s.unchecked.filter((id) => !ids.includes(id))
+        return { unchecked: checked ? others : [...others, ...ids] }
+      }),
     files,
     setFiles: (next) => useExportOptions.setState({ files: next }),
     view,
@@ -243,6 +264,11 @@ export function useExport(): ExportCommands {
       dismissNotOnPlates()
       try {
         await exportAs(format)
+      } catch (err) {
+        // The files that are written say so themselves. This is one that couldn't be made.
+        if (err instanceof RangeError)
+          notifyExportTooLarge(files !== 'perItem' && chosen.length > 1)
+        else notifyExportFailed(err instanceof Error ? err.message : undefined)
       } finally {
         useExportOptions.setState({ exporting: false })
       }
@@ -251,8 +277,8 @@ export function useExport(): ExportCommands {
 }
 
 /**
- * Check every bin again when the person leaves Preview or the project changes. A bin is then
- * only ever left out by a choice made with the bins in view, never by one left over from
+ * Check everything again when the person leaves Preview or the project changes. An item is then
+ * only ever left out by a choice made with them in view, never by one left over from
  * earlier that would quietly export part of a project. Mount once.
  */
 export function useExportChoiceReset(): void {
@@ -263,7 +289,9 @@ export function useExportChoiceReset(): void {
     // The one exception: a bin asked for on its own, on the way into Preview.
     const only = mode === 'review' ? useExportOptions.getState().onlyNext : null
     const others = only
-      ? (engine?.getAllGroups() ?? []).map((group) => group.id).filter((id) => id !== only)
+      ? [...(engine?.getAllGroups() ?? []), ...(engine?.getAllBaseplates() ?? [])]
+          .map(({ id }) => id)
+          .filter((id) => id !== only)
       : []
     useExportOptions.setState({ unchecked: others, menuOpen: only !== null, onlyNext: null })
   }, [engine, mode, projectKey])

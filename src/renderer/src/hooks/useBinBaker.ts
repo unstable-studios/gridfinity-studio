@@ -1,8 +1,8 @@
 /**
  * Bake loop: watches the LayoutEngine for changes, converts each bin + its
- * child shapes, pattern copies included, into CSG params, dispatches `bakePockets` to the geometry
- * worker, and stores the resulting mesh in `useProject.bakeResults` keyed by
- * bin id. The Preview canvas reads from `bakeResults` and renders.
+ * child shapes, pattern copies included, and each baseplate into CSG params, sends them to the
+ * geometry worker, and stores the resulting mesh in `useProject.bakeResults` keyed by the id of
+ * the bin or baseplate. The Preview canvas reads from `bakeResults` and renders.
  *
  * Mounted once at the App level inside LayoutEngineProvider.
  *
@@ -16,9 +16,10 @@
  *   export. It is not tried again until the next edit.
  * - An edit drops every 'ready' status at once, in Design too, and a bake running at the
  *   time ends not ready, so Export waits for a bake of the layout as it is.
- * - A bin with too many grid cells is not built, and is an error from the start.
- * - Cleans up results when bins are deleted, and ignores a bake that was
- *   still running for a deleted bin.
+ * - A bin or baseplate that can't be built (`build-limit.ts`) is not sent, and is an error from
+ *   the start.
+ * - Cleans up results when bins and baseplates are deleted, and ignores a bake that was
+ *   still running for a deleted one.
  * - `enabled` gates new bakes — caller passes `mode === 'review'` so we don't
  *   burn CPU baking while the user is editing in Layout mode.
  */
@@ -26,13 +27,14 @@ import { useEffect, useRef } from 'react'
 import { useLayoutEngine, useEngineState } from '@/layout-engine'
 import { isBinGroup } from '@/layout-engine/types'
 import { useGeometryWorker } from './useGeometryWorker'
-import type { BakePocketsResult } from '@/lib/geometry-builds'
+import type { BakeOutput } from '@/lib/geometry-builds'
 import { BakeEdits, BakeQueue } from '@/lib/bake-queue'
 import { buildBinParams } from '@/lib/bin-params'
+import { buildBaseplateParams } from '@/lib/baseplate-params'
+import { cannotBuild } from '@/lib/build-limit'
 import { binPocketShapes } from '@/lib/pattern-pockets'
 import { engineExpandOptions } from '@/lib/pattern-edits'
 import { useProject } from './useProject'
-import { tooLargeToBuild } from '../../../shared/bin-limits'
 import { DEFAULT_GRIDFINITY_CONFIG } from '../../../shared/types/project'
 
 const DEBOUNCE_MS = 200
@@ -43,33 +45,40 @@ const DEBOUNCE_MS = 200
 export function useBinBaker(enabled: boolean): void {
   const engine = useLayoutEngine()
   const { tick } = useEngineState()
-  const { ready, bakePockets } = useGeometryWorker()
+  const { ready, bakePockets, bakeBaseplate } = useGeometryWorker()
   const gridfinity = useProject((s) => s.project?.gridfinity)
 
-  // Bin IDs we've previously baked, to detect deletions.
-  const lastSeenBinIdsRef = useRef<Set<string>>(new Set())
-  const queueRef = useRef<BakeQueue<BakePocketsResult> | null>(null)
+  // The ids we've previously baked, to detect deletions.
+  const lastSeenIdsRef = useRef<Set<string>>(new Set())
+  const queueRef = useRef<BakeQueue<BakeOutput> | null>(null)
   const editsRef = useRef(new BakeEdits())
 
   useEffect(() => {
     if (!engine) return
-    queueRef.current = new BakeQueue<BakePocketsResult>({
+    queueRef.current = new BakeQueue<BakeOutput>({
       // Reads the engine and settings when the bake starts: a queued bake can
       // start long after the edit that requested it.
-      bake: (binId) => {
-        const bin = engine.getGroup(binId)
-        if (!bin || !isBinGroup(bin)) return null
-        if (tooLargeToBuild(bin.metadata)) {
+      bake: (id) => {
+        const config = useProject.getState().project?.gridfinity ?? DEFAULT_GRIDFINITY_CONFIG
+        const plate = engine.getBaseplate(id)
+        const bin = engine.getGroup(id)
+        const size = plate ?? (bin && isBinGroup(bin) ? bin.metadata : null)
+        if (!size) return null
+        if (cannotBuild(plate ? 'baseplate' : 'bin', size, config.baseUnit)) {
           const { setBakeResult, setBakeStatus } = useProject.getState()
-          setBakeResult(binId, null)
-          setBakeStatus(binId, 'error')
+          setBakeResult(id, null)
+          setBakeStatus(id, 'error')
           return null
         }
+        if (plate) {
+          editsRef.current.start(id)
+          return bakeBaseplate(buildBaseplateParams(plate, config.baseUnit))
+        }
+        if (!bin || !isBinGroup(bin)) return null
         // Every copy of a pocket pattern is cut as a pocket of its own (spec 015), from the
         // layout as it is saved: a preview in the Pattern dialog is not cut.
-        const childShapes = binPocketShapes(binId, engine.toSnapshot(), engineExpandOptions(engine))
-        const config = useProject.getState().project?.gridfinity ?? DEFAULT_GRIDFINITY_CONFIG
-        editsRef.current.start(binId)
+        const childShapes = binPocketShapes(id, engine.toSnapshot(), engineExpandOptions(engine))
+        editsRef.current.start(id)
         return bakePockets(buildBinParams(bin, childShapes, config))
       },
       onStart: (binId) => useProject.getState().setBakeStatus(binId, 'baking'),
@@ -86,10 +95,10 @@ export function useBinBaker(enabled: boolean): void {
     return () => {
       queueRef.current = null
     }
-  }, [engine, bakePockets])
+  }, [engine, bakePockets, bakeBaseplate])
 
-  // The last mesh of each bin is out of date once the layout or the settings change. Its
-  // status goes until the bin is baked again (the mesh stays, for Preview to show), and a
+  // The last mesh of each is out of date once the layout or the settings change. Its
+  // status goes until it is baked again (the mesh stays, for Preview to show), and a
   // bake already running when the change came is not ready when it ends.
   useEffect(() => {
     if (!engine) return
@@ -106,24 +115,28 @@ export function useBinBaker(enabled: boolean): void {
     const handle = setTimeout(() => {
       const queue = queueRef.current
       if (!queue) return
-      const liveBinIds = new Set<string>()
+      const liveIds = new Set<string>()
       for (const group of engine.getAllGroups()) {
         if (!isBinGroup(group)) continue
-        liveBinIds.add(group.id)
+        liveIds.add(group.id)
         queue.request(group.id)
       }
+      for (const { id } of engine.getAllBaseplates()) {
+        liveIds.add(id)
+        queue.request(id)
+      }
 
-      // Drop bake state for bins that no longer exist
+      // Drop bake state for what no longer exists
       const { setBakeResult, setBakeStatus } = useProject.getState()
-      for (const id of lastSeenBinIdsRef.current) {
-        if (!liveBinIds.has(id)) {
+      for (const id of lastSeenIdsRef.current) {
+        if (!liveIds.has(id)) {
           queue.forget(id)
           editsRef.current.forget(id)
           setBakeResult(id, null)
           setBakeStatus(id, null)
         }
       }
-      lastSeenBinIdsRef.current = liveBinIds
+      lastSeenIdsRef.current = liveIds
     }, DEBOUNCE_MS)
 
     return () => clearTimeout(handle)

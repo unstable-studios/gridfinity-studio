@@ -6,22 +6,22 @@ import { GridPicker } from '@/components/ui/grid-picker'
 import { shapeTypeLabel } from '@/lib/shape-labels'
 import { selectionAfterClick } from '@/lib/list-selection'
 import { RENAME_ROW_CLASS, listRowClass } from '@/lib/list-row'
-import { BASEPLATES_NOT_EXPORTED } from '@/lib/baseplates'
 import NameField from './NameField'
 import EditContextMenu from './EditContextMenu'
 import BaseplateSidebar from './BaseplateSidebar'
-import { FieldNote } from './FieldNote'
 import PlatesPanel from './PlatesPanel'
 import PocketLibraryFields from './PocketLibraryFields'
 import { useRenaming } from '@/hooks/useEditCommands'
 import { storedName } from '@/lib/item-name'
-import { tooLargeText } from '@/lib/build-limit'
+import { cannotBuild, cannotBuildText } from '@/lib/build-limit'
+import { itemLabel, itemNoun } from '@/lib/export-items'
+import type { ExportItem } from '@/lib/export-items'
 import { patternCounts, patternLabel, patternLevelsByRoot } from '@/lib/pattern-tree'
 import { enginePatternWarnings } from '@/lib/pattern-edits'
 import { patternWarningText } from '@/lib/pattern-warnings'
 import { shapeWallIssue, wallIssueText, type WallIssue } from '@/lib/wall-clearance'
 import { usePrintBed } from '@/hooks/usePrintBed'
-import { TOO_BIG_TEXT, binTooBig, tooBigBinIds } from '@/lib/print-bed'
+import { TOO_BIG_TEXT, fitsBed, tooBigBinIds } from '@/lib/print-bed'
 import { addBin, placeForNewBin } from '@/lib/new-bin'
 import {
   addBinSection,
@@ -42,7 +42,6 @@ import {
 import type { BinMetadata } from '@/layout-engine'
 import { useExport } from '@/hooks/useExport'
 import { DEFAULT_GRIDFINITY_CONFIG, newBinDefaults } from '../../../shared/types/project'
-import { tooLargeToBuild } from '../../../shared/bin-limits'
 
 export default function Sidebar(): React.JSX.Element {
   const { mode, activeTool } = useAppMode()
@@ -350,103 +349,54 @@ function LayoutSidebar(): React.JSX.Element {
 function PreviewSidebar(): React.JSX.Element {
   const bakeResults = useProject((s) => s.bakeResults)
   const bakeStatus = useProject((s) => s.bakeStatus)
-  const { bins, chosen, setChecked, setAllChecked, view, plates } = useExport()
-  const checkedIds = new Set(chosen.map((bin) => bin.id))
-  const engine = useLayoutEngine()
-  useEngineState()
-  const baseplateCount = engine?.getAllBaseplates().length ?? 0
+  const { items, chosen, view, plates } = useExport()
+  const { baseUnit } = useProject((s) => s.project?.gridfinity) ?? DEFAULT_GRIDFINITY_CONFIG
+  const bins = items.filter((item) => item.kind === 'bin')
+  const baseplates = items.filter((item) => item.kind === 'baseplate')
 
-  const totalBins = bins.length
-  const tooLarge = tooLargeText(chosen)
+  const cannot = cannotBuildText(chosen, baseUnit)
   const anyError = chosen.some(
-    (b) => bakeStatus.get(b.id) === 'error' && !tooLargeToBuild(b.metadata)
+    (item) => bakeStatus.get(item.id) === 'error' && !cannotBuild(item.kind, item, baseUnit)
   )
-  const gridfinity = useProject((s) => s.project?.gridfinity) ?? DEFAULT_GRIDFINITY_CONFIG
   const printBed = usePrintBed()
-  // The plates name the bins that don't fit themselves.
+  // The plates name what doesn't fit themselves.
   const platesShown = view === 'plates' && plates !== null
   const warnings = useMemo(
     () =>
-      chosen.flatMap((bin) => [
-        ...(!platesShown && binTooBig(bin.metadata, gridfinity, printBed)
-          ? [`${storedName(bin.metadata) ?? 'Bin'} is ${TOO_BIG_TEXT}.`]
+      chosen.flatMap((item) => [
+        ...(!platesShown && printBed && !fitsBed(item.footprint, printBed)
+          ? [`${itemLabel(item)} is ${TOO_BIG_TEXT}.`]
           : []),
-        ...(bakeResults.get(bin.id)?.warnings ?? [])
+        ...(bakeResults.get(item.id)?.warnings ?? [])
       ]),
-    [bakeResults, chosen, gridfinity, platesShown, printBed]
+    [bakeResults, chosen, platesShown, printBed]
   )
 
   return (
     <div className="space-y-4">
-      {totalBins > 0 && <PlatesPanel />}
+      {items.length > 0 && <PlatesPanel />}
 
-      <SidebarSection title={`Bins (${totalBins})`}>
-        {totalBins === 0 ? (
-          <p className="text-xs text-zinc-500">No bins yet. Add one in Design.</p>
-        ) : (
-          <div className="space-y-1">
-            {totalBins > 1 && (
-              <label className="flex select-none items-center gap-2 px-2 py-1 text-xs text-zinc-600 dark:text-zinc-400">
-                <Checkbox
-                  checked={allCheckedState(chosen.length, totalBins)}
-                  onCheckedChange={(checked) => setAllChecked(checked === true)}
-                />
-                All bins
-              </label>
-            )}
-            {bins.map((bin) => {
-              const status = bakeStatus.get(bin.id) ?? 'baking'
-              const meta = bin.metadata as BinMetadata
-              const name = storedName(meta) ?? 'Bin'
-              const pip =
-                status === 'ready'
-                  ? { color: 'text-emerald-700 dark:text-emerald-500', label: '● Ready' }
-                  : status === 'error'
-                    ? {
-                        color: 'text-red-700 dark:text-red-400',
-                        label: tooLargeToBuild(meta) ? '⚠ Too large' : '⚠ Failed'
-                      }
-                    : {
-                        color: 'text-amber-700 dark:text-amber-500 animate-pulse',
-                        label: '◌ Building…'
-                      }
-              return (
-                <label
-                  key={bin.id}
-                  className="flex w-full select-none items-center gap-2 rounded-md bg-zinc-100/60 px-2 py-1.5 text-zinc-800 transition-colors hover:bg-zinc-200 dark:bg-zinc-800/60 dark:text-zinc-200 dark:hover:bg-zinc-800"
-                >
-                  {totalBins > 1 && (
-                    <Checkbox
-                      aria-label={`Export ${name}`}
-                      checked={checkedIds.has(bin.id)}
-                      onCheckedChange={(checked) => setChecked(bin.id, checked === true)}
-                    />
-                  )}
-                  <div className="min-w-0 flex-1">
-                    <p className="truncate text-xs font-medium">{name}</p>
-                    <p className="text-[10px] text-zinc-500">
-                      {meta.widthUnits}×{meta.depthUnits} ({meta.heightUnits}u)
-                    </p>
-                  </div>
-                  <span className={`text-[10px] ${pip.color}`}>{pip.label}</span>
-                </label>
-              )
-            })}
-          </div>
-        )}
-      </SidebarSection>
-
-      {baseplateCount > 0 && (
-        <SidebarSection title={`Baseplates (${baseplateCount})`}>
-          <FieldNote>{BASEPLATES_NOT_EXPORTED}</FieldNote>
+      {(bins.length > 0 || baseplates.length === 0) && (
+        <SidebarSection title={`Bins (${bins.length})`}>
+          {bins.length === 0 ? (
+            <p className="text-xs text-zinc-500">No bins yet. Add one in Design.</p>
+          ) : (
+            <ExportList items={bins} />
+          )}
         </SidebarSection>
       )}
 
-      {tooLarge && <p className="text-[10px] text-red-700 dark:text-red-400">{tooLarge}</p>}
+      {baseplates.length > 0 && (
+        <SidebarSection title={`Baseplates (${baseplates.length})`}>
+          <ExportList items={baseplates} />
+        </SidebarSection>
+      )}
+
+      {cannot && <p className="text-[10px] text-red-700 dark:text-red-400">{cannot}</p>}
 
       {anyError && (
         <p className="text-[10px] text-red-700 dark:text-red-400">
-          Couldn’t build one or more bins. Edit them in Design to try again.
+          Couldn’t build one or more {itemNoun(items, 2)}. Edit them in Design to try again.
         </p>
       )}
 
@@ -457,6 +407,71 @@ function PreviewSidebar(): React.JSX.Element {
           ))}
         </ul>
       )}
+    </div>
+  )
+}
+
+/** The bins, or the baseplates: how each build is going, and a checkbox to export it. */
+function ExportList({ items }: { items: ExportItem[] }): React.JSX.Element {
+  const bakeStatus = useProject((s) => s.bakeStatus)
+  const { baseUnit } = useProject((s) => s.project?.gridfinity) ?? DEFAULT_GRIDFINITY_CONFIG
+  const { items: all, chosen, setChecked, setAllChecked } = useExport()
+  const checkedIds = new Set(chosen.map((item) => item.id))
+  const { kind } = items[0]
+  const checked = items.filter((item) => checkedIds.has(item.id)).length
+
+  return (
+    <div className="space-y-1">
+      {items.length > 1 && (
+        <label className="flex select-none items-center gap-2 px-2 py-1 text-xs text-zinc-600 dark:text-zinc-400">
+          <Checkbox
+            checked={allCheckedState(checked, items.length)}
+            onCheckedChange={(to) => setAllChecked(kind, to === true)}
+          />
+          All {itemNoun(items)}
+        </label>
+      )}
+      {items.map((item) => {
+        const status = bakeStatus.get(item.id) ?? 'baking'
+        const name = itemLabel(item)
+        const pip =
+          status === 'ready'
+            ? { color: 'text-emerald-700 dark:text-emerald-500', label: '● Ready' }
+            : status === 'error'
+              ? {
+                  color: 'text-red-700 dark:text-red-400',
+                  label:
+                    cannotBuild(item.kind, item, baseUnit) === 'too-large'
+                      ? '⚠ Too large'
+                      : '⚠ Failed'
+                }
+              : {
+                  color: 'text-amber-700 dark:text-amber-500 animate-pulse',
+                  label: '◌ Building…'
+                }
+        return (
+          <label
+            key={item.id}
+            className="flex w-full select-none items-center gap-2 rounded-md bg-zinc-100/60 px-2 py-1.5 text-zinc-800 transition-colors hover:bg-zinc-200 dark:bg-zinc-800/60 dark:text-zinc-200 dark:hover:bg-zinc-800"
+          >
+            {all.length > 1 && (
+              <Checkbox
+                aria-label={`Export ${name}`}
+                checked={checkedIds.has(item.id)}
+                onCheckedChange={(to) => setChecked(item.id, to === true)}
+              />
+            )}
+            <div className="min-w-0 flex-1">
+              <p className="truncate text-xs font-medium">{name}</p>
+              <p className="text-[10px] text-zinc-500">
+                {item.widthUnits}×{item.depthUnits}
+                {item.heightUnits !== undefined && ` (${item.heightUnits}u)`}
+              </p>
+            </div>
+            <span className={`text-[10px] ${pip.color}`}>{pip.label}</span>
+          </label>
+        )
+      })}
     </div>
   )
 }

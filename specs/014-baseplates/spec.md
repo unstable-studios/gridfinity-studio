@@ -2,7 +2,7 @@
 
 **Feature Branch**: `014-baseplates` (built in several PRs, see [Delivery](#delivery))
 **Created**: 2026-11-28
-**Status**: Agreed on 2026-12-22. Step 1 of [Delivery](#delivery) is built; the rest is not.
+**Status**: Agreed on 2026-12-22. Steps 1 and 2 of [Delivery](#delivery) are built; the rest is not.
 **Input**: #601 "Generate baseplates", and the direction on it: modular and extensible, magnets
 and screw holes to start; baseplates handled like artboards in Illustrator, in their own mode;
 moving, copying or deleting a baseplate optionally takes its contents, set per project; drawer
@@ -118,7 +118,7 @@ A split baseplate exports as its pieces, plus any loose joint parts.
 
 1. **Given** a baseplate with magnet holes and a bin on it, **When** the person opens the
    preview, **Then** both are shown, the bin in the plate's sockets, and the magnet holes are
-   visible from below.
+   visible in the sockets.
 2. **Given** the baseplate checked and the bin unchecked, **When** the person exports 3MF,
    **Then** the file holds only the baseplate, and it is watertight.
 
@@ -254,14 +254,21 @@ type BaseplateFeature =
 
 ### Geometry
 
-- Cells follow the published Gridfinity baseplate profile (0.7 mm 45° chamfer, 1.8 mm
-  vertical, 2.15 mm 45° chamfer, 4.65 mm in all, at 42 mm pitch). This is its own profile, not
-  derived from the bin foot in `BASE_PROFILE` (steps 0.8 / 1.8 / 2.35 mm high, 4.95 mm tall),
-  which differs from it. The numbers go in `gridfinity-dimensions.ts` as
-  `BASEPLATE_PROFILE`, next to the bin's, and are checked against the spec when built.
-- A plain plate is the profile alone. A feature can ask for a solid layer under the profile
-  (magnets need their depth plus a floor); the plate's base is the thickest any feature asks
-  for.
+- Cells follow the published Gridfinity baseplate profile: 0.7 mm at 45°, 1.8 mm vertical and
+  2.15 mm at 45°, 4.65 mm in all, at 42 mm pitch, with an outer corner of 4 mm radius. A bin has
+  0.25 mm around it. The numbers are those of the Gridfinity Design Reference on
+  <https://gridfinity.xyz/specification/>, and
+  [gridfinity-rebuilt-openscad](https://github.com/kennetek/gridfinity-rebuilt-openscad) has the
+  same (both read on 2026-12-23). They are `BASEPLATE_PROFILE` in `gridfinity-dimensions.ts`, next
+  to the bin foot's `BASE_PROFILE` and not derived from it (steps 0.8 / 1.8 / 2.35 mm high, 4.95 mm
+  tall). Tests put a bin of the specification and the app's own in built plates, at base units of
+  42, 25.4 and 50 mm.
+- A base unit under 6 mm leaves no room for a socket. Such a baseplate isn't built, and the app
+  says why.
+- A plain plate is the profile alone, open at the bottom. A feature can ask for a solid layer
+  under the profile (magnets need their depth, and a screw's head its recess). What
+  is cut from above and from below in the same place adds up, with 1 mm between.
+- A baseplate is refused, not built, past the same `BUILD_CELL_LIMIT` as a bin (1,024 cells).
 - Built in the geometry worker with Manifold, as bins are, by a `buildBaseplateCSG` behind the
   same interface the bin builder uses, from 2D profiles and extrusions, so it moves to replicad
   with the bins when #224 lands. A baseplate bakes and caches like a bin.
@@ -271,34 +278,52 @@ type BaseplateFeature =
 Each feature is a module registered in one list, holding everything about it:
 
 ```ts
-interface BaseplateFeatureModule<Settings> {
+interface BaseplateFeatureModule<Feature> {
   type: string // stored in the file, never renamed
   label: string
-  defaults(project: GridfinityConfig): Settings
-  validate(raw: unknown): Settings | null
-  Editor: React.ComponentType<{ value: Settings; onChange(next: Settings): void }>
-  baseThickness(settings: Settings): number // solid needed under the profile
-  add?(cells: CellGrid, settings: Settings): Solid // material added, in the worker
-  cut?(cells: CellGrid, settings: Settings): Solid // material removed, in the worker
+  defaults(project: GridfinityConfig): Feature
+  fields: FeatureField[] // each setting: a length with its range, or a choice
+  place: 'corners' | 'middle' // where its holes are in a cell
+  depth(feature: Feature): { above: number; below: number } // how deep it cuts into the base
+  cut(feature: Feature, base: number): HolePart[] // one hole, from the bottom up
+  isIn?(feature: Feature, column: number, row: number): boolean // absent: in every cell
 }
 ```
 
-Magnet holes and the two kinds of screw holes are the first modules. Until step 2 adds the
-modules, their stored fields are checked by the `FEATURE_FIELDS` list in
-`src/shared/baseplates.ts`, which the modules' `validate` then replaces. A weighted base, a lightweight plate,
+A module is plain data and arithmetic, in `src/shared/baseplate-features.ts`, because three places
+go by the list: the file check in the main process and the properties read `fields`, and the
+geometry worker reads `cut`, which gives how
+wide a hole is at each height. The
+builder makes one cell's holes and copies them, which keeps a large plate quick. A feature that
+adds material gets an `add` of the same kind when the first one needs it.
+
+Magnet holes and the two kinds of screw holes are the first modules. A weighted base, a lightweight plate,
 a different joint or a label tab are later modules, each added as one module. Joints follow the
 same pattern (`BaseplateJointModule`), so a second kind of joint can be added later.
 
-- **Magnet holes**: at the four corners of each cell, 8 mm in from its edges (as on bins);
-  diameter and depth default to the project's magnet settings (6.5 × 2.4 mm).
-- **Drawer screw holes**: a countersunk hole in the middle of each cell, or of every other one,
-  to screw the plate to the drawer.
-- **Bin screw holes**: M3 holes under each bin's screw positions, so bins can be screwed down.
+- **Magnet holes**: at the four corners of each cell, 8 mm in from its edges (as on bins), open
+  to the socket with 1 mm under the magnet, so nothing is between it and the bin's; diameter and
+  depth default to the project's magnet settings (6.5 × 2.4 mm).
+- **Drawer screw holes**: a hole with a 90° countersink in the middle of each cell, or of every
+  other one, to screw the plate to the drawer. It starts at 3.4 mm, the normal fit for M3 in
+  [ASME B18.2.8](https://amesweb.info/screws/Metric-Clearance-Hole-Chart.aspx), and 8 mm at the
+  top, as in gridfinity-rebuilt-openscad.
+- **Bin screw holes**: M3 holes, 3.4 mm, under each bin's screw positions, so bins can be screwed
+  down from below. A recess takes the head of a cap screw, so the plate lies flat: as deep as the
+  hole is wide and 1.8 times as wide, 3.4 × 6.1 mm for M3, whose head is 3 × 5.5 mm
+  ([ISO 4762](https://www.roymech.co.uk/Useful_Tables/Screws/cap_screws.htm)). It follows from the
+  diameter, so the file doesn't have it.
 
-Features that share a place need no rule between them: the builder joins the plate and every
-module's `add`, then subtracts every module's `cut`, so a cut always wins over an addition. Bin screw holes sit at the
-magnet positions, so with both on, each corner gets the magnet pocket and the narrower screw
-hole through its floor, the usual Gridfinity design.
+With the sizes they start with, the base is 3.4 mm for magnets, 4.4 mm for bin screws, 3.3 mm for
+drawer screws, and 6.8 mm for magnets and bin screws together.
+
+Holes that would break into a socket's walls or each other, or leave a wall under 0.4 mm, are not
+cut (`baseplateCuts`). The properties and Preview say which and why. Where two features don't go
+together, the first in the list stays.
+
+Bin screw holes sit at the magnet positions, so with both on, each corner gets the magnet pocket
+and the narrower screw hole through its floor, the usual Gridfinity design. A solid magnet blocks
+the screw in its corner, which the properties say.
 
 Adding a feature module touches the registry and one more place: the schema version is raised
 with a migration that has nothing to convert (see Data model). The cost is that an older app
@@ -312,7 +337,15 @@ refuses every file a newer one saves, even one that does not use the new feature
   is "project - baseplate"; several baseplates and no bins are "project - N baseplates"; a piece
   of a split one is "<baseplate name, or project - baseplate> - piece 2 of 3"; a mix of bins
   and baseplates is "project - N items".
-- 3MF and STL writers are unchanged; they get more meshes.
+- A 3MF file with a baseplate in it has an object for each item, named after it. Bins alone are one
+  object, as before.
+- In one file a bin stands on the highest of the baseplates under it that are in the file too, and
+  otherwise on the ground. In line with the cells it sits in the sockets. A bin that isn't, or that
+  reaches over padding, rests on top. Export says that such a file shows bins in place, and to
+  print from print plates.
+- An export that can't be made says why and what to do.
+- Baseplates go on print plates with the bins. One too large for the bed is named; it can't be
+  split until step 5.
 
 ### Tests
 
@@ -328,10 +361,8 @@ refuses every file a newer one saves, even one that does not use the new feature
 One PR per step, each usable on its own and passing `pnpm verify`:
 
 1. **Built.** The schema version and migration (the whole format, see Data model), baseplates in
-   the engine and snapshot, baseplate mode: draw, select, move, resize, copy, delete, sidebar. No
-   3D yet, so the sidebar says that baseplates can't be previewed or exported, in baseplate mode
-   and in Preview. Step 2 removes that notice.
-2. Geometry: plain plate, magnet holes, screw holes; preview and export.
+   the engine and snapshot, baseplate mode: draw, select, move, resize, copy, delete, sidebar.
+2. **Built.** Geometry: plain plate, magnet holes, screw holes; preview and export.
 3. "Move contents with baseplate".
 4. Drawer bounds, alignment, Fill drawer, Pad to drawer. Raises the format version (see Data model).
 5. Split for print bed and the joint (with #585's cut logic). Raises the format version.
