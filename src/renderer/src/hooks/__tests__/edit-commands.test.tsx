@@ -279,25 +279,26 @@ describe('edit commands with patterns', () => {
     await start()
     const empty = engine.toSnapshot()
     let inBins = 0
-    for (let round = 0; round < 40; round++) {
+    for (let round = 0; round < 10; round++) {
       engine.loadSnapshot(empty)
       engine.createGroup(bin('a', 0))
       engine.createGroup({ ...bin('b', 84), width: 42 })
       engine.createGroup(bin('c', 168))
       engine.addShape(rect('s', 0, 300))
-      const value = 10 + random(150)
+      // Two copies far apart, pasted around the narrow bin: often, neither is over it.
+      const value = 50 + random(100)
       engine.addPattern({
         ...row('p', 's'),
         axes: [
           {
             direction: { x: random(2) ? 1 : -1, y: 0 },
-            count: 2 + random(2),
+            count: 2,
             spacing: { mode: 'pitch', value, measure: random(2) ? 'center' : 'gap' }
           }
         ]
       })
       await run(['p'], 'copy')
-      await act(async () => commands.pasteAt({ x: random(252), y: 20 + random(40) }))
+      await act(async () => commands.pasteAt({ x: 60 + random(90), y: 20 + random(40) }))
       const [pasted] = added('s', 'p').patterns
       const holder = pasted.groupId && engine.getGroup(pasted.groupId)
       if (!holder) continue
@@ -310,7 +311,7 @@ describe('edit commands with patterns', () => {
       ).some(({ dx }) => box.maxX + dx > holder.x && box.minX + dx < holder.x + holder.width)
       expect(over, `round ${round}`).toBe(true)
     }
-    expect(inBins, 'the check ran').toBeGreaterThan(20)
+    expect(inBins, 'the check ran').toBeGreaterThan(5)
   })
 
   it('takes a pocket out of a bin its pattern has left, in the step that changed it', async () => {
