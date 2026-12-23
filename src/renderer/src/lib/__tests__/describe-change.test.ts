@@ -221,6 +221,17 @@ describe('describeChange', () => {
       expect(describeChange(before, after)).toBe('Add pattern')
     })
 
+    it('names a pasted pattern as a pattern, and more than that by its shapes', () => {
+      const before = withPatterns([rect('s')], [row('p', 's')])
+      const pasted = [row('p', 's'), row('inner', 't'), row('outer', 'inner')]
+      expect(describeChange(before, withPatterns([rect('s'), rect('t')], pasted))).toBe(
+        'Add pattern'
+      )
+      expect(describeChange(before, withPatterns([rect('s'), rect('t'), rect('u')], pasted))).toBe(
+        'Add 2 shapes'
+      )
+    })
+
     it('names a change to a pattern’s counts or name', () => {
       const before = withPatterns([rect('s')], [row('p', 's')])
       expect(describeChange(before, withPatterns([rect('s')], [row('p', 's', 5)]))).toBe(

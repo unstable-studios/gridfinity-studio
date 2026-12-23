@@ -1,8 +1,14 @@
 /**
- * What copy and paste do to bins and shapes, worked out on plain data. The hook
+ * What copy and paste do to bins, shapes and patterns, worked out on plain data. The hook
  * `useEditCommands` applies the result to the layout engine.
  */
-import type { LayoutGroup, LayoutShape } from '@/layout-engine/types'
+import type { LayoutGroup, LayoutPattern, LayoutShape } from '@/layout-engine/types'
+import {
+  indexPatterns,
+  patternLevels,
+  sourceChain,
+  type ExpandOptions
+} from '../../../shared/patterns'
 
 /** How far a pasted shape lands from the one it was copied from, in mm. */
 export const PASTE_OFFSET = 10
@@ -17,37 +23,88 @@ export interface ClipboardContent {
   shapes: LayoutShape[]
   /** For each shape copied on its own lying over a copied bin: shape id to that bin's id. */
   liesOn: Record<string, string>
+  /** Copied patterns, each after the shape or pattern it repeats. Their sources are copied too. */
+  patterns: LayoutPattern[]
+  /**
+   * For each shape whose pattern was copied on its own: how far the middle of all the copies
+   * is from the shape. A pattern is placed by that middle, as a shape is by its center.
+   */
+  middles: Record<string, Point>
 }
 
+interface Point {
+  x: number
+  y: number
+}
+
+const AT_CENTER: Point = { x: 0, y: 0 }
+
 /** Center of a group on the canvas. Its x and y are the lower-left corner. */
-function centerOf(group: LayoutGroup): { x: number; y: number } {
+function centerOf(group: LayoutGroup): Point {
   return { x: group.x + group.width / 2, y: group.y - group.height / 2 }
 }
 
+/** The patterns in the layout, and what working out their copies needs. */
+export interface CopiedFrom {
+  patterns: LayoutPattern[]
+  options: ExpandOptions
+}
+
 /**
- * What a copy of the selection holds: each selected bin with everything in it, and each
- * selected shape that is not already inside one of those bins. Null when that is nothing.
+ * What a copy of the selection holds: each selected bin with everything in it, its patterns
+ * included, each selected shape that is not already inside one of those bins, and each
+ * selected pattern with the patterns it repeats and the shape at the end. A shape selected on
+ * its own is copied without the pattern of it. Null when that is nothing.
  *
  * `shapes` are as the engine reports them: a shape in a bin has x and y relative to the
- * center of its bin. `binUnder` gives the bin a shape's center is over, if any.
+ * center of its bin. `binUnder` gives the bin under a point, given from a shape's center.
  */
 export function copySelection(
   groups: LayoutGroup[],
   shapes: LayoutShape[],
   selectedIds: string[],
-  binUnder: (shapeId: string) => string | null
+  binUnder: (shapeId: string, fromCenter: Point) => string | null,
+  from?: CopiedFrom
 ): ClipboardContent | null {
   const selected = new Set(selectedIds)
   const groupById = new Map(groups.map((g) => [g.id, g]))
   const copiedGroups = groups.filter((g) => selected.has(g.id))
   const copiedGroupIds = new Set(copiedGroups.map((g) => g.id))
 
+  const shapeById = new Map(shapes.map((s) => [s.id, s]))
+  const patterns = new Map<string, LayoutPattern>()
+  const middles: Record<string, Point> = {}
+  if (from) {
+    const layout = { shapes, groups, patterns: from.patterns }
+    const index = indexPatterns(layout)
+    // Levels copied on their own, by the shape at the end of each chain.
+    const depths = new Map<string, number>()
+    for (const pattern of from.patterns) {
+      const chain = sourceChain(pattern, layout, index)
+      const source = shapeById.get(chain.root?.id ?? '')
+      if (!source) continue
+      const inCopiedGroup = source.groupId !== null && copiedGroupIds.has(source.groupId)
+      if (!inCopiedGroup && !selected.has(pattern.id)) continue
+      for (const level of chain.patterns.reverse()) patterns.set(level.id, level)
+      // With two levels of one pattern selected, the outer one holds the inner.
+      if (inCopiedGroup || (depths.get(source.id) ?? 0) >= chain.patterns.length) continue
+      depths.set(source.id, chain.patterns.length)
+      middles[source.id] = { ...AT_CENTER }
+      for (const { offsets } of patternLevels(pattern, layout, from.options, index)) {
+        middles[source.id].x += middleOf(offsets.map(({ dx }) => dx))
+        middles[source.id].y += middleOf(offsets.map(({ dy }) => dy))
+      }
+    }
+  }
+
   const copiedShapes: LayoutShape[] = []
   const liesOn: Record<string, string> = {}
   for (const shape of shapes) {
     const inCopiedGroup = shape.groupId !== null && copiedGroupIds.has(shape.groupId)
-    if (!inCopiedGroup && !selected.has(shape.id)) continue
-    const under = inCopiedGroup || shape.groupId !== null ? null : binUnder(shape.id)
+    const middle = middles[shape.id]
+    if (!inCopiedGroup && !middle && !selected.has(shape.id)) continue
+    const under =
+      inCopiedGroup || shape.groupId !== null ? null : binUnder(shape.id, middle ?? AT_CENTER)
     if (under !== null && copiedGroupIds.has(under)) liesOn[shape.id] = under
     const parent = shape.groupId === null ? undefined : groupById.get(shape.groupId)
     const origin = parent ? centerOf(parent) : { x: 0, y: 0 }
@@ -60,7 +117,17 @@ export function copySelection(
   }
 
   if (copiedGroups.length === 0 && copiedShapes.length === 0) return null
-  return { groups: copiedGroups.map((g) => structuredClone(g)), shapes: copiedShapes, liesOn }
+  return {
+    groups: copiedGroups.map((g) => structuredClone(g)),
+    shapes: copiedShapes,
+    liesOn,
+    patterns: [...patterns.values()].map((p) => structuredClone(p)),
+    middles
+  }
+}
+
+function middleOf(values: number[]): number {
+  return (Math.min(...values) + Math.max(...values)) / 2
 }
 
 export interface PastePlan {
@@ -72,6 +139,10 @@ export interface PastePlan {
   shapeGroup: Map<string, string>
   /** For each new shape copied lying loose over a copied bin: shape id to that bin's copy. */
   liesOn: Map<string, string>
+  /** New patterns of the new shapes, with new ids, each after what it repeats. */
+  patterns: LayoutPattern[]
+  /** `ClipboardContent.middles`, by the new shapes' ids. */
+  middles: Map<string, Point>
 }
 
 /** Whether two groups cover any of the same area. Touching edges do not count. */
@@ -106,7 +177,8 @@ function copyName(name: unknown): string | undefined {
  * free, as after a cut. Otherwise they go to the right of every bin on the canvas, one grid
  * unit clear, so a pasted bin never lands on another. Shapes copied on their own land a
  * little down and to the right of where they were, further with each paste of the same copy,
- * unless they were lying over a copied bin: those keep their place on its copy.
+ * unless they were lying over a copied bin: those keep their place on its copy. A pattern goes
+ * with its shape.
  *
  * `pasteCount` is how many paste offsets to apply: 0 for the first paste after a cut, which
  * lands in place, and 1 or more for copies.
@@ -137,16 +209,11 @@ export function planPaste(
   return place(content, { x: binShift, y: 0 }, { x: looseShift, y: looseShift }, nameFor, newId)
 }
 
-interface Shift {
-  x: number
-  y: number
-}
-
-/** New bins and shapes from `content`, moved by the given amounts. */
+/** New bins, shapes and patterns from `content`, moved by the given amounts. */
 function place(
   content: ClipboardContent,
-  binShift: Shift,
-  looseShift: Shift,
+  binShift: Point,
+  looseShift: Point,
   nameFor: (name: unknown) => string | undefined,
   newId: () => string
 ): PastePlan {
@@ -167,6 +234,9 @@ function place(
 
   const shapeGroup = new Map<string, string>()
   const liesOn = new Map<string, string>()
+  const middles = new Map<string, Point>()
+  // The new id of each copied shape and pattern, and whether it was copied with a bin.
+  const placed = new Map<string, { id: string; withBin: boolean }>()
   const shapes = content.shapes.map((shape) => {
     const id = newId()
     const groupId = shape.groupId === null ? undefined : newGroupId.get(shape.groupId)
@@ -176,6 +246,9 @@ function place(
     // A shape pasted along with its bin, in it or lying loose on it, keeps its name and its
     // place on the bin. One pasted beside the original gets a name that tells them apart.
     const withBin = groupId !== undefined || under !== undefined
+    placed.set(shape.id, { id, withBin })
+    const middle = content.middles[shape.id]
+    if (middle) middles.set(id, middle)
     const keptName = typeof shape.metadata?.name === 'string' ? shape.metadata.name : undefined
     const metadata = renamed(shape.metadata, withBin ? keptName : nameFor(keptName))
     const shift = withBin ? binShift : looseShift
@@ -189,7 +262,21 @@ function place(
     }
   })
 
-  return { groups, shapes, shapeGroup, liesOn }
+  // A pattern is named as its shape is. It follows its source, so that has its new id by now.
+  const patterns = content.patterns.map((pattern) => {
+    const source = placed.get(pattern.sourceId)!
+    const id = newId()
+    placed.set(pattern.id, { id, withBin: source.withBin })
+    return {
+      ...structuredClone(pattern),
+      id,
+      sourceId: source.id,
+      groupId: null,
+      name: source.withBin ? pattern.name : nameFor(pattern.name)
+    }
+  })
+
+  return { groups, shapes, shapeGroup, liesOn, patterns, middles }
 }
 
 /**
@@ -203,18 +290,18 @@ export function planPasteAt(
   content: ClipboardContent,
   existingGroups: LayoutGroup[],
   baseUnit: number,
-  point: { x: number; y: number },
+  point: Point,
   asCopy: boolean,
   newId: () => string
 ): PastePlan | null {
-  // The box around the copied bins, and around the middles of the copied shapes.
+  // The box around the copied bins, and around the middles of the copied shapes and patterns.
   const xs = [
     ...content.groups.flatMap((g) => [g.x, g.x + g.width]),
-    ...content.shapes.map((s) => s.x)
+    ...content.shapes.map((s) => s.x + (content.middles[s.id]?.x ?? 0))
   ]
   const ys = [
     ...content.groups.flatMap((g) => [g.y - g.height, g.y]),
-    ...content.shapes.map((s) => s.y)
+    ...content.shapes.map((s) => s.y + (content.middles[s.id]?.y ?? 0))
   ]
   if (xs.length === 0) return null
   const middle = {
