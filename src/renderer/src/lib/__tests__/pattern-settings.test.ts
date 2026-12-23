@@ -211,7 +211,7 @@ describe('patternLimitHint', () => {
   it('refuses more than 10,000 copies in one pattern, giving the limit', () => {
     const big = pattern('p', 'socket', [pitch('x', 101), pitch('y', 100)])
     expect(patternLimitHint(layout(), big)).toBe(
-      'A pattern holds at most 10,000 copies. Lower a count.'
+      'A pattern holds at most 10,000 copies. Use fewer copies.'
     )
     const fits = pattern('p', 'socket', [pitch('x', 100), pitch('y', 100)])
     expect(patternLimitHint(layout(), fits)).toBeNull()
@@ -238,7 +238,7 @@ describe('patternLimitHint', () => {
     expect(patternLimitHint(many, others[2])).toBeNull()
     // A fifth pattern of 10,000, with two loose pockets besides: 50,002.
     expect(patternLimitHint(many, others[3])).toBe(
-      'A layout holds at most 50,000 pockets. Lower a count.'
+      'A layout holds at most 50,000 pockets. Use fewer copies.'
     )
   })
 

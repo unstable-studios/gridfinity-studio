@@ -267,8 +267,9 @@ export const NO_DIVIDER_PATTERNS_TEXT = 'Dividers can’t be patterned yet.'
 export function limitText(breach: PatternLimitBreach): string {
   const max = breach.max.toLocaleString('en-US')
   if (breach.limit === 'depth') return `Patterns nest at most ${max} levels deep.`
-  if (breach.limit === 'instances') return `A pattern holds at most ${max} copies. Lower a count.`
-  return `A layout holds at most ${max} pockets. Lower a count.`
+  if (breach.limit === 'instances')
+    return `A pattern holds at most ${max} copies. Use fewer copies.`
+  return `A layout holds at most ${max} pockets. Use fewer copies.`
 }
 
 /**

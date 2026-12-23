@@ -45,22 +45,41 @@ export default function PatternSpacingList({
 }): React.JSX.Element {
   const scrollRef = useRef<HTMLDivElement>(null)
   const [scrollTop, setScrollTop] = useState(0)
-  const showLast = useRef(false)
+  const addRef = useRef<HTMLButtonElement>(null)
+  // What to do once the list has this many rows. A change that is refused never gets there.
+  const afterChange = useRef<{ rows: number; run: () => void } | null>(null)
   const rows = list.values.length
   const first = Math.max(0, Math.floor(scrollTop / ROW) - SPARE)
   const last = Math.min(rows, first + IN_VIEW + 2 * SPARE)
   const label = list.measure === 'offset' ? 'Offset' : 'Gap'
 
-  // A copy just added is shown.
   useLayoutEffect(() => {
-    if (!showLast.current) return
-    showLast.current = false
-    scrollRef.current?.scrollTo({ top: rows * ROW })
+    const after = afterChange.current
+    afterChange.current = null
+    if (after?.rows === rows) after.run()
   }, [rows])
 
   const change = (next: AxisSettings): void => {
     onChange(next)
     onCommit?.()
+  }
+
+  const add = (): void => {
+    const run = (): void => scrollRef.current?.scrollTo({ top: (rows + 1) * ROW })
+    afterChange.current = { rows: rows + 1, run }
+    change(addListCopy(axis, length))
+  }
+
+  const remove = (at: number): void => {
+    // The next row takes the place of the one removed, and the keyboard with it. After the
+    // last row, the keyboard goes to the row before, or to Add copy when only the source is left.
+    const run = (): void => {
+      const buttons = scrollRef.current?.querySelectorAll<HTMLElement>('[data-remove]')
+      const last = buttons?.[buttons.length - 1] ?? addRef.current
+      last?.focus()
+    }
+    afterChange.current = at === rows - 1 ? { rows: rows - 1, run } : null
+    change(removeListCopy(axis, at))
   }
 
   return (
@@ -115,15 +134,18 @@ export default function PatternSpacingList({
                   min={at === 0 ? 0 : minListValue(list.measure)}
                   // The source: it is where it is.
                   disabled={at === 0}
+                  // The wheel scrolls the list.
+                  wheelSteps={false}
                   onChange={(next) => onChange(setListValue(axis, at, next))}
                   onCommit={onCommit}
                 />
                 {at > 0 && (
                   <button
                     type="button"
+                    data-remove
                     aria-label={`Remove copy ${at + 1} ${name}`}
                     className="rounded p-0.5 text-zinc-500 hover:bg-zinc-200 hover:text-zinc-900 dark:hover:bg-zinc-800 dark:hover:text-zinc-200"
-                    onClick={() => change(removeListCopy(axis, at))}
+                    onClick={() => remove(at)}
                   >
                     <XIcon aria-hidden className="size-3" />
                   </button>
@@ -134,14 +156,12 @@ export default function PatternSpacingList({
         </div>
       </div>
       <Button
+        ref={addRef}
         size="sm"
         variant="outline"
         className="w-full text-xs"
         aria-label={`Add copy ${name}`}
-        onClick={() => {
-          showLast.current = true
-          change(addListCopy(axis, length))
-        }}
+        onClick={add}
       >
         Add copy
       </Button>
