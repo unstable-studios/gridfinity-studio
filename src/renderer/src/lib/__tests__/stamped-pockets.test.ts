@@ -118,6 +118,15 @@ describe('cutting many copies of a pocket', () => {
       { vertices: new Float32Array([-2, -2, 2, 2, 2, -2, -2, 2]) },
       {}
     ],
+    [
+      'rings, whose middles are left standing',
+      {
+        vertices: new Float32Array([...circle(2), ...circle(1)]),
+        starts: [64],
+        fillRule: 'evenodd'
+      },
+      {}
+    ],
     ['pockets as deep as they go', { depth: 15.1 }, {}]
   ])('makes the solid that cutting each one makes: %s', (_name, more, bin) => {
     const pockets = grid(6, 6, more)
@@ -226,6 +235,15 @@ describe('planStamps', () => {
       vertices: i % 2 === 0 ? square : notched
     }))
     expect(planStamps(binParams({ pockets })).map((plan) => plan.copies.length)).toEqual([41, 40])
+
+    const rings = { vertices: new Float32Array([...circle(2), ...circle(1)]), starts: [64] }
+    const filled = grid(9, 6, rings).map((pocket, i) => ({
+      ...pocket,
+      ...(i % 2 === 0 && { fillRule: 'evenodd' as const })
+    }))
+    expect(planStamps(binParams({ pockets: filled })).map((plan) => plan.copies.length)).toEqual([
+      41, 40
+    ])
   })
 
   it('leaves out copies that touch another pocket', () => {

@@ -27,6 +27,7 @@ import {
   OUTER_CORNER_RADIUS,
   WALL_THICKNESS
 } from '../../../shared/gridfinity-dimensions'
+import type { FillRule } from '../../../shared/svg-path'
 
 /** Points closer to the outline than this are dropped after an offset, in mm. */
 const OFFSET_CLEANUP = 1e-5
@@ -67,7 +68,12 @@ export interface DividerSpec {
 export interface PocketSpec {
   /** The shape's name, to say which one could not be cut. */
   name?: string
+  /** Every outline's points, one outline after another. */
   vertices: Float32Array
+  /** The point each outline after the first starts at. Absent when there is only one. */
+  starts?: number[]
+  /** What the outlines enclose where they overlap. Absent means `nonzero`. */
+  fillRule?: FillRule
   depth: number
   clearance: number
   posX: number
@@ -128,8 +134,11 @@ function keep<T extends Disposable>(made: T): T {
  */
 const FILL_NON_ZERO = 1
 
+/** And for "EvenOdd": inside is what an odd number of outlines go around. */
+const FILL_EVEN_ODD = 0
+
 /**
- * An outline from one polygon's points.
+ * An outline from the points of one polygon or several.
  *
  * manifold-3d 3.5.5's own `new CrossSection(polygons)` puts each polygon's points in a list
  * on its heap and frees only a copy of that list. The lists are made here instead and
@@ -137,20 +146,27 @@ const FILL_NON_ZERO = 1
  * what is underneath, this falls back to `new CrossSection`, and the test that counts what
  * a bake leaves behind says so.
  */
-function outlineOf(polygon: Array<[number, number]>, M: ManifoldModule): CrossSection {
+function outlineOf(
+  outlines: Array<Array<[number, number]>>,
+  M: ManifoldModule,
+  fillRule: FillRule = 'nonzero'
+): CrossSection {
   const Underneath = Object.getPrototypeOf(M.CrossSection.prototype ?? null)?.constructor
   const usable =
     typeof M.Vector_vec2 === 'function' &&
     typeof M.Vector2_vec2 === 'function' &&
     typeof Underneath === 'function' &&
     Underneath !== Object
-  if (!usable) return keep(new M.CrossSection([polygon], 'NonZero'))
+  const evenOdd = fillRule === 'evenodd'
+  if (!usable) return keep(new M.CrossSection(outlines, evenOdd ? 'EvenOdd' : 'NonZero'))
 
-  const points = keep(new M.Vector_vec2())
-  for (const [x, y] of polygon) points.push_back({ x, y })
   const polygons = keep(new M.Vector2_vec2())
-  polygons.push_back(points)
-  return keep(new Underneath(polygons, FILL_NON_ZERO))
+  for (const outline of outlines) {
+    const points = keep(new M.Vector_vec2())
+    for (const [x, y] of outline) points.push_back({ x, y })
+    polygons.push_back(points)
+  }
+  return keep(new Underneath(polygons, evenOdd ? FILL_EVEN_ODD : FILL_NON_ZERO))
 }
 
 /**
@@ -291,7 +307,7 @@ function buildTrunk(params: CSGBinParams, M: ManifoldModule): Manifold {
   // groove and the pockets are placed from `totalH`, so the height itself is not changed
   // here: only a bin that would end below the top of its base is brought up to it.
   const topZ = Math.max(hasLip ? totalH + LIP_HEIGHT : totalH, BASE_HEIGHT)
-  const outline = outlineOf(roundedRectPolygon(hw, hd, OUTER_CORNER_RADIUS), M)
+  const outline = outlineOf([roundedRectPolygon(hw, hd, OUTER_CORNER_RADIUS)], M)
   const prism = extrudeOutline(outline, topZ - BASE_PROFILE_HEIGHT, M)
   return keep(prism.translate([0, 0, BASE_PROFILE_HEIGHT]))
 }
@@ -534,21 +550,21 @@ function subtractHoles(bin: Manifold, params: CSGBinParams, M: ManifoldModule): 
 const MIN_POCKET_AREA = 1e-6
 
 /**
- * A pocket's points in the bin, or null when they cannot make an outline: fewer than three,
- * or one that is not a number.
+ * A pocket's outlines in the bin, leaving out any with fewer than three points. Null when
+ * that is all of them, or a point is not a number.
  */
-export function pocketPoints(pocket: PocketSpec): Array<[number, number]> | null {
-  const count = Math.floor(pocket.vertices.length / 2)
-  if (count < 3) return null
-
-  const points: Array<[number, number]> = []
-  for (let i = 0; i < count; i++) {
+export function pocketOutlines(pocket: PocketSpec): Array<Array<[number, number]>> | null {
+  const starts = new Set(pocket.starts)
+  const outlines: Array<Array<[number, number]>> = [[]]
+  for (let i = 0; i < Math.floor(pocket.vertices.length / 2); i++) {
     const x = pocket.posX + pocket.vertices[i * 2]
     const y = pocket.posY + pocket.vertices[i * 2 + 1]
     if (!Number.isFinite(x) || !Number.isFinite(y)) return null
-    points.push([x, y])
+    if (starts.has(i)) outlines.push([])
+    outlines[outlines.length - 1].push([x, y])
   }
-  return points
+  const usable = outlines.filter((outline) => outline.length >= 3)
+  return usable.length > 0 ? usable : null
 }
 
 interface PlannedStamp {
@@ -562,11 +578,11 @@ function pocketCutter(
   params: CSGBinParams,
   M: ManifoldModule
 ): Manifold | null {
-  const points = pocketPoints(pocket)
+  const outlines = pocketOutlines(pocket)
   const hasDepth = pocket.depth > 0 && Number.isFinite(pocket.depth) && Number.isFinite(pocket.zTop)
-  if (!points || !hasDepth) return null
+  if (!outlines || !hasDepth) return null
 
-  let cs = outlineOf(points, M)
+  let cs = outlineOf(outlines, M, pocket.fillRule)
   // What Manifold made of the outline is what counts, not what the points look like.
   if (cs.isEmpty() || cs.area() < MIN_POCKET_AREA) return null
 

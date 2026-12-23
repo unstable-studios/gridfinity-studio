@@ -1,3 +1,4 @@
+import type { FillRule } from '../../../shared/svg-path'
 import type { LayoutPatternData } from '../../../shared/types/project'
 
 // ─── Shape Types (discriminated union) ──────────────────────────────────────
@@ -35,10 +36,16 @@ export interface PolygonShape extends BaseShape {
   points: { x: number; y: number }[]
 }
 
+/**
+ * One or more outlines, such as one drawn elsewhere and imported. `x`, `y` is the path's
+ * origin: the center of the box around it, for a path the app made.
+ */
 export interface SvgPathShape extends BaseShape {
   type: 'svgPath'
+  /** SVG path data, in mm. Every outline is closed. */
   pathData: string
-  viewBox?: { width: number; height: number }
+  /** What the outlines enclose where they overlap. Absent means `nonzero`. */
+  fillRule?: FillRule
 }
 
 export interface MeshImportShape extends BaseShape {
