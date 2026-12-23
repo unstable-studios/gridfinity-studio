@@ -169,7 +169,10 @@ export type PatternSpacing =
   | { mode: 'array'; values: number[]; measure: 'offset' | 'gap' }
 
 export interface PatternAxis {
-  /** Unit direction in the frame shown to the person (Y up): {1,0} is X, {0,1} is Y. */
+  /**
+   * Unit direction in the frame shown to the person (Y up): {1,0} is X, {0,1} is Y. Turning
+   * the bin can leave {-1,0} or {0,-1}: X or Y, run the other way.
+   */
   direction: { x: number; y: number }
   /** Copies along this axis, the source included. For an array, `values.length`. */
   count: number

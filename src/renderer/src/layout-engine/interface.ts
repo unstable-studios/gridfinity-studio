@@ -64,7 +64,8 @@ export interface LayoutEngine {
    * Move groups, and turn them a quarter turn, as one change. Each lands with its lower-left
    * corner at the placement's x and y, as given: callers snap to the grid. A turned group
    * swaps its width and height, a bin its width and depth units too, and its shapes turn
-   * with it about its center, keeping their place in it. A rectangle or ellipse swaps its
+   * with it about its center, keeping their place in it, and the axes of their patterns. A
+   * rectangle or ellipse swaps its
    * width and height instead of turning, so its angle stays as it was. Shapes stay in the
    * groups they were in, and a loose shape a group lands on stays loose, as on a drag.
    *

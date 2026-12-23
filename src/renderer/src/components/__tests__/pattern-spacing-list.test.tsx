@@ -4,7 +4,7 @@
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import type { Root } from 'react-dom/client'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { AxisSettings } from '@/lib/pattern-settings'
 import PatternSpacingList from '../PatternSpacingList'
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
@@ -66,5 +66,49 @@ describe('PatternSpacingList', () => {
     })
     expect(button('Offset X 10000, 119988.0mm')).not.toBeNull()
     expect(rows().length).toBeLessThan(40)
+  })
+
+  it('leaves the wheel to the list, and a value alone when it is only opened', async () => {
+    await show([0, 12.339746, 40])
+
+    const wheel = new WheelEvent('wheel', { deltaY: 100, bubbles: true, cancelable: true })
+    await act(async () => button('Offset X 2, 12.3mm')?.dispatchEvent(wheel))
+    expect(wheel.defaultPrevented).toBe(false)
+
+    await act(async () => button('Offset X 2, 12.3mm')?.click())
+    await act(async () => container.querySelector('input')?.blur())
+    expect(container.querySelector('input')).toBeNull()
+    expect(changed).toBeNull()
+  })
+
+  it('scrolls to an added copy, but not after an add that was refused', async () => {
+    const scrollTo = vi.fn()
+    await show([0, 12, 40])
+    container.querySelector('[role="list"]')!.scrollTo = scrollTo
+
+    await act(async () => button('Add copy X')?.click())
+    await show([0, 12, 40, 68])
+    expect(scrollTo).toHaveBeenCalledTimes(1)
+
+    // Refused: the rows stay as they were. Then a row is removed.
+    await act(async () => button('Add copy X')?.click())
+    await show([0, 12, 40, 68])
+    await act(async () => button('Remove copy 3 X')?.click())
+    await show([0, 12, 68])
+    expect(scrollTo).toHaveBeenCalledTimes(1)
+  })
+
+  it('keeps the keyboard in the list when the last row is removed', async () => {
+    const remove = async (label: string, left: number[]): Promise<void> => {
+      button(label)?.focus()
+      await act(async () => button(label)?.click())
+      await show(left)
+    }
+    await show([0, 12, 40])
+
+    await remove('Remove copy 3 X', [0, 12])
+    expect(document.activeElement).toBe(button('Remove copy 2 X'))
+    await remove('Remove copy 2 X', [0])
+    expect(document.activeElement).toBe(button('Add copy X'))
   })
 })

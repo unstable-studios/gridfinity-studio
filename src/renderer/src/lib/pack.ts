@@ -12,12 +12,7 @@ export interface PackItem {
   id: string
   width: number
   height: number
-  /** Never turned, even with `allowRotation`. */
-  upright?: boolean
 }
-
-/** Whether an item may be turned a quarter turn. */
-const turns = (item: PackItem, allowRotation: boolean): boolean => allowRotation && !item.upright
 
 /** A rectangle in the frame, by its lower-left corner. */
 export interface PackRect {
@@ -25,6 +20,70 @@ export interface PackRect {
   y: number
   width: number
   height: number
+}
+
+/** Sizes closer than this are equal: positions are sums of sizes and gaps. */
+const NEAR = 1e-6
+
+/**
+ * Cells of a whole-number frame that are taken, for obstacles by the thousand: however many
+ * rectangles are added, a place is checked against its own rows only. Cells left of or below
+ * the frame are left out, as nothing is packed there.
+ */
+export class TakenCells {
+  /** By row, the runs of taken cells as [from, to), in order and apart. */
+  private rows = new Map<number, Array<[number, number]>>()
+  /** Where the taken cells end: the right of each run, and the top of each row's rectangles. */
+  readonly rights: number[]
+  readonly tops: number[]
+
+  constructor(rects: Iterable<PackRect>) {
+    const tops = new Set<number>()
+    for (const rect of rects) {
+      const from = Math.max(0, rect.x)
+      const to = rect.x + rect.width
+      const top = rect.y + rect.height
+      if (to <= from || top <= 0) continue
+      tops.add(top)
+      for (let y = Math.max(0, rect.y); y < top; y++) {
+        const row = this.rows.get(y)
+        if (row) row.push([from, to])
+        else this.rows.set(y, [[from, to]])
+      }
+    }
+    const rights = new Set<number>()
+    for (const [y, runs] of this.rows) {
+      const merged: Array<[number, number]> = []
+      for (const [from, to] of runs.sort((a, b) => a[0] - b[0])) {
+        const last = merged[merged.length - 1]
+        if (last && from <= last[1]) last[1] = Math.max(last[1], to)
+        else merged.push([from, to])
+      }
+      this.rows.set(y, merged)
+      for (const [, to] of merged) rights.add(to)
+    }
+    this.rights = [...rights]
+    this.tops = [...tops]
+  }
+
+  /** How far right `rect` must start to clear a run it is on, or null when it is on none. */
+  blockedUntil(rect: PackRect): number | null {
+    for (let y = Math.floor(rect.y + NEAR); y < rect.y + rect.height - NEAR; y++) {
+      const runs = this.rows.get(y)
+      if (!runs) continue
+      // The first run ending past the left of `rect`.
+      let low = 0
+      let high = runs.length
+      while (low < high) {
+        const middle = (low + high) >> 1
+        if (runs[middle][1] > rect.x + NEAR) high = middle
+        else low = middle + 1
+      }
+      const run = runs[low]
+      if (run && run[0] < rect.x + rect.width - NEAR) return run[1]
+    }
+    return null
+  }
 }
 
 export interface PackOptions {
@@ -37,6 +96,8 @@ export interface PackOptions {
   allowRotation?: boolean
   /** Places items keep clear of, such as bins that are not being arranged. */
   obstacles?: readonly PackRect[]
+  /** More places to keep clear of, by whole cells. `gap` is not kept from them. */
+  cells?: TakenCells
 }
 
 /** Where an item went: its lower-left corner, and whether it was turned. */
@@ -55,9 +116,6 @@ export interface PackResult {
   width: number
   height: number
 }
-
-/** Sizes closer than this are equal: positions are sums of sizes and gaps. */
-const NEAR = 1e-6
 
 function apart(a: PackRect, b: PackRect, gap: number): boolean {
   return (
@@ -81,13 +139,21 @@ function firstFit(
   size: { width: number; height: number },
   taken: readonly PackRect[],
   gap: number,
-  region: { width: number; height: number }
+  region: { width: number; height: number },
+  cells?: TakenCells
 ): PackRect | null {
   for (const y of ys) {
     if (y + size.height > region.height + NEAR) break
+    let from = 0
     for (const x of xs) {
       if (x + size.width > region.width + NEAR) break
+      if (x < from - NEAR) continue
       const rect = { x, y, width: size.width, height: size.height }
+      const until = cells?.blockedUntil(rect) ?? null
+      if (until !== null) {
+        from = until
+        continue
+      }
       if (taken.every((other) => apart(rect, other, gap))) return rect
     }
   }
@@ -97,7 +163,7 @@ function firstFit(
 /** Tallest first, then widest; with rotation, by the longer side, then the shorter. */
 function packingOrder(items: readonly PackItem[], allowRotation: boolean): PackItem[] {
   const key = (item: PackItem): [number, number] =>
-    turns(item, allowRotation)
+    allowRotation
       ? [Math.max(item.width, item.height), Math.min(item.width, item.height)]
       : [item.height, item.width]
   return [...items].sort((a, b) => {
@@ -112,6 +178,7 @@ export function pack(items: readonly PackItem[], options: PackOptions): PackResu
   const gap = options.gap ?? 0
   const allowRotation = options.allowRotation ?? false
   const obstacles = options.obstacles ?? []
+  const cells = options.cells
   const taken: PackRect[] = [...obstacles]
   const placed: Packed[] = []
   const left = new Set<string>()
@@ -119,17 +186,17 @@ export function pack(items: readonly PackItem[], options: PackOptions): PackResu
   for (const item of packingOrder(items, allowRotation)) {
     // Every place an item can rest against: the region's edges, or another item's far side.
     // Lowest first, then leftmost, so the first place that fits is the best for its size.
-    const xs = candidates(taken.map((r) => r.x + r.width + gap))
-    const ys = candidates(taken.map((r) => r.y + r.height + gap))
+    const xs = candidates([...(cells?.rights ?? []), ...taken.map((r) => r.x + r.width + gap)])
+    const ys = candidates([...(cells?.tops ?? []), ...taken.map((r) => r.y + r.height + gap)])
     const sizes: Array<{ width: number; height: number; turned: boolean }> = [
       { width: item.width, height: item.height, turned: false }
     ]
-    if (turns(item, allowRotation) && item.width !== item.height) {
+    if (allowRotation && item.width !== item.height) {
       sizes.push({ width: item.height, height: item.width, turned: true })
     }
     let best: (PackRect & { turned: boolean }) | null = null
     for (const size of sizes) {
-      const found = firstFit(xs, ys, size, taken, gap, options)
+      const found = firstFit(xs, ys, size, taken, gap, options, cells)
       if (
         found &&
         (!best || found.y < best.y - NEAR || (found.y <= best.y + NEAR && found.x < best.x - NEAR))
@@ -172,14 +239,11 @@ export function packSmallest(
   const allowRotation = options.allowRotation ?? false
   if (items.length === 0) return { placed: [], unplaced: [], width: 0, height: 0 }
   const narrowest = Math.max(
-    ...items.map((item) =>
-      turns(item, allowRotation) ? Math.min(item.width, item.height) : item.width
-    )
+    ...items.map((item) => (allowRotation ? Math.min(item.width, item.height) : item.width))
   )
   const widest =
     items.reduce(
-      (sum, item) =>
-        sum + (turns(item, allowRotation) ? Math.max(item.width, item.height) : item.width),
+      (sum, item) => sum + (allowRotation ? Math.max(item.width, item.height) : item.width),
       0
     ) +
     gap * (items.length - 1)
@@ -251,7 +315,7 @@ export function packRows(
 
   for (const item of packingOrder(items, allowRotation)) {
     const sizes = [{ width: item.width, height: item.height, turned: false }]
-    if (turns(item, allowRotation) && item.width !== item.height) {
+    if (allowRotation && item.width !== item.height) {
       sizes.push({ width: item.height, height: item.width, turned: true })
     }
     let placed = false

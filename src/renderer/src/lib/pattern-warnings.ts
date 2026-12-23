@@ -2,7 +2,12 @@
  * Warnings on a pattern of pockets (spec 015, Warnings): copies that reach outside their bin,
  * and copies that overlap each other. Neither is refused; the sidebar marks the pattern.
  */
-import { expandPattern, type ExpandOptions, type PatternLayout } from '../../../shared/patterns'
+import {
+  expandPattern,
+  type ExpandOptions,
+  type PatternIndex,
+  type PatternLayout
+} from '../../../shared/patterns'
 import type { LayoutPatternData } from '../../../shared/types/project'
 
 /** A box on the canvas, in world units with Y down, as `getShapeBounds` gives it. */
@@ -29,16 +34,18 @@ const NEAR = 1e-6
 /**
  * What is wrong with a pattern's copies, if anything: `outside-bin` when a copy reaches past
  * its bin's outline, `overlap` when two copies' boxes overlap. `rootBox` is the box around
- * the pattern's root source on the canvas, and `bin` the bin the pattern is in, if any.
+ * the pattern's root source on the canvas, and `bin` the bin the pattern is in, if any. Give
+ * the layout's `index` when checking many patterns.
  */
 export function patternWarnings(
   pattern: LayoutPatternData,
   layout: PatternLayout,
   options: ExpandOptions,
   rootBox: Box,
-  bin: BinOutline | null
+  bin: BinOutline | null,
+  index?: PatternIndex
 ): PatternWarning[] {
-  const copies = expandPattern(pattern, layout, options)
+  const copies = expandPattern(pattern, layout, options, index)
   const warnings: PatternWarning[] = []
   if (bin && copies.some((copy) => outside(rootBox, copy, bin))) warnings.push('outside-bin')
   if (overlaps(rootBox, copies)) warnings.push('overlap')
