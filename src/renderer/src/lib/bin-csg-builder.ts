@@ -729,8 +729,7 @@ function bandMesh(
   zEnd: number,
   M: ManifoldModule
 ): BandMesh | null {
-  const band = bandAround(outline, edge, zTop, zEnd)
-  return band && goesAroundOnce(band.loop, M) ? band.mesh : null
+  return bandAround(outline, edge, zTop, zEnd, (loop) => goesAroundOnce(loop, M))
 }
 
 /** What a pocket with an edge is cut to, from its own position, or null when it cuts nothing. */

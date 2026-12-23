@@ -412,6 +412,35 @@ describe('an edge with too little room', () => {
     }
   })
 
+  // Material around a slit or a nick that some edges can be carried around, and others not.
+  const slit = [1.3208948, 10, 1.8570441, 9.4154091, -0.3158275, 9.9492168, 0.9838574, 9.6225539, 0.8044307, 9.5038357, -0.3079046, 9.6372652, -0.4104723, 9.2867146, -1.5917666, 9.8319941, -1.3208948, 10] // prettier-ignore
+  const nick = [0.55, 10, 0.53, 9.495, -0.27, 9.847, -0.114, 9.993, -0.55, 10]
+  const fold = [0.4872431, 10, 0.2886984, 8.6946087, 0.2804891, 9.4410801, 0.2888041, 9.9925928, 0.0426391, 9.4737482, -0.153613, 9.6525126, 0.0604461, 8.8566036, -0.2227844, 9.5134287, -0.48014, 8.6733036, -0.4872431, 10] // prettier-ignore
+  const jagged = (part: number[], edge: PocketEdge): PocketSpec =>
+    pocket([-20, -10, 20, -10, 20, 10, ...part, -20, 10], { clearance: 0, edge })
+  const expectSound = (pockets: PocketSpec[]): CSGMeshResult => {
+    const baked = buildBinCSG(binParams({ hasLip: false, pockets }), manifold)
+    expect({ ...flaws(baked), sheets: sheets(baked) }).toEqual({ openEdges: 0, flat: 0, sheets: 0 }) // prettier-ignore
+    return baked
+  }
+
+  it('leaves no sheets in a slit narrower than its back leans', () => {
+    asSet(expectSound([jagged(slit, chamfer(3.9))]))
+  })
+
+  it('is cut smaller where it would fold back over itself', () => {
+    const { edgeLimits } = expectSound([jagged(fold, chamfer(4.23))])
+    expect(edgeLimits).toMatchObject([{ issue: 'tight' }])
+  })
+
+  it('can be carried around at the size something else limits it to', () => {
+    // 3.34 mm away: less than the edge needs, and a size at which it can't pass the nick.
+    const beside = pocket(rect(40, 5), { clearance: 0, posY: -15.84 })
+    asSet(expectSound([jagged(nick, chamfer(3.8))]))
+    const { edgeLimits } = expectSound([jagged(nick, chamfer(3.8)), beside])
+    expect(edgeLimits).toMatchObject([{ pocket: 0, issue: 'tight' }])
+  })
+
   it('has room where two circles overlap', () => {
     const circles = [-7.25, 7.25].map((posX) => pocket(circle(8), { posX, clearance: 0, edge: chamfer(1) })) // prettier-ignore
     expect(limitsOf(circles)).toEqual([])

@@ -83,7 +83,7 @@ export function fitEdges(
       'tight'
     )
     const walls = wallsOf(outlines)
-    return { walls, outlines, box: boxOf(walls), own, depth: pocket.depth }
+    return { walls, outlines, box: boxOf(walls), own, style, depth: pocket.depth }
   })
   const shapeAt = (index: number): (typeof shapes)[number] => shapes[kindOf[index] ?? -1] ?? null
   const fits = pockets.map((_, index): Room => ({ size: 0, issue: null, ...shapeAt(index)?.own }))
@@ -159,6 +159,18 @@ export function fitEdges(
     lower(fit, room, 'thin')
   }
 
+  // Around a jagged notch an edge can fit at one size and not at a smaller one, so a size that
+  // something else has lowered is tried again.
+  const followed = new Map<string, number>()
+  const roomToFollow = (index: number, size: number): number => {
+    const { outlines, style } = shapeAt(index)!
+    const key = [kindOf[index], size].join()
+    const room =
+      followed.get(key) ?? roomFor(size, (each) => cuts.canFollow(outlines, { style, size: each }))
+    followed.set(key, room)
+    return room
+  }
+
   const limits: EdgeLimit[] = []
   const fitted = pockets.map((pocket, index): PocketSpec => {
     const wanted = pocket.edge
@@ -166,11 +178,13 @@ export function fitEdges(
     const sharp = { ...pocket }
     delete sharp.edge
     if (!shapeAt(index)) return sharp
-    const { size: room, issue } = fits[index]
+    const fit = fits[index]
     // Down to the hundredth a notice shows it to, so what it says is what is cut. Outlines are
     // in 32 bits, so room that is just a hundredth can come out a hair less.
-    const down = issue ? Math.floor(room * 100 + 0.01) / 100 : room
-    const size = down < MIN_EDGE_SIZE ? 0 : down
+    if (fit.issue) fit.size = Math.floor(fit.size * 100 + 0.01) / 100
+    if (fit.issue) lower(fit, roomToFollow(index, fit.size), 'tight')
+    const { issue } = fit
+    const size = fit.size < MIN_EDGE_SIZE ? 0 : fit.size
     if (issue) limits.push({ pocket: index, issue, wanted, size })
     if (size === 0) return sharp
     const cut = { ...pocket, edge: { ...wanted, size } }

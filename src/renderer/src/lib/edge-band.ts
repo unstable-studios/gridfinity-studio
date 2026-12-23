@@ -116,6 +116,12 @@ function turned([x, y]: Point, angle: number): Point {
  */
 const BACK = 0.05
 
+/**
+ * The most a face of the edge may turn back over another, seen from above, in mm². Joining
+ * walls that run out together turns some back by far less, which leaves no trace in a cut.
+ */
+const MAX_FOLD = 1e-4
+
 /** Walls that run out this close together on the way out do so at once, in mm. */
 const TOGETHER = 1e-3
 
@@ -160,15 +166,16 @@ function cornerOf(a: Face, b: Face): Point | null {
  *     │ │        │      a corner of three walls seen from above: the one in the
  *    ╱   ╲      ╱ ╲     middle runs out, and the other two go on to meet
  *
- * Null when no ring can go that far. `loop` is the band's outline at its full reach. The caller
- * has to check that it does not cross itself, which no wall can tell on its own.
+ * Null when no ring can go that far. `isSimple` tells whether an outline nowhere crosses itself,
+ * which no wall can tell on its own.
  */
 export function bandAround(
   outline: Outline,
   edge: PocketEdge,
   zTop: number,
-  zEnd: number
-): { mesh: BandMesh; loop: Outline } | null {
+  zEnd: number,
+  isSimple: (outline: Outline) => boolean
+): BandMesh | null {
   const step = roundStep(edge.size)
   const corners = cornersOf(outline)
   const positions: number[] = []
@@ -230,8 +237,8 @@ export function bandAround(
   }
 
   const loop = fronts.map(({ at }) => at)
-  if (!loop.flat().every(Number.isFinite)) return null
-  const lean = backOf(outline, corners)
+  if (!loop.flat().every(Number.isFinite) || !isSimple(loop)) return null
+  const lean = backOf(outline, corners, isSimple)
   if (lean === null) return null
 
   // Above the top the band goes straight up, clear of the bin, and back over the pocket.
@@ -246,16 +253,23 @@ export function bandAround(
   const add = (a: number, b: number, c: number): void => {
     if (a !== b && b !== c && c !== a) triangles.push(a, b, c)
   }
+  // Around an outline that crosses itself nowhere, faces that all go outward can't meet.
+  let folded = false
+  const addFace = (a: number, b: number, c: number): void => {
+    const [ax, ay, bx, by, cx, cy] = [a, b, c].flatMap((at) => positions.slice(3 * at, 3 * at + 2))
+    if ((bx - ax) * (cy - ay) - (by - ay) * (cx - ax) > 2 * MAX_FOLD) folded = true
+    add(a, b, c)
+  }
   ups.forEach((from, line) => {
     const nextLine = (line + 1) % ups.length
     const to = ups[nextLine]
     let [i, j] = [0, 0]
     while (i + 1 < from.length || j + 1 < to.length) {
       if (j + 1 < to.length && (i + 1 === from.length || to[j + 1][0] <= from[i + 1][0])) {
-        add(from[i][1], to[j][1], to[j + 1][1])
+        addFace(from[i][1], to[j][1], to[j + 1][1])
         j++
       } else {
-        add(from[i][1], to[j][1], from[i + 1][1])
+        addFace(from[i][1], to[j][1], from[i + 1][1])
         i++
       }
     }
@@ -270,10 +284,8 @@ export function bandAround(
       add(a[row], b[row + 1], a[row + 1])
     }
   })
-  return {
-    mesh: { vertProperties: new Float32Array(positions), triVerts: new Uint32Array(triangles) },
-    loop
-  }
+  if (folded) return null
+  return { vertProperties: new Float32Array(positions), triVerts: new Uint32Array(triangles) }
 }
 
 /** How far below the top the edge's face is, at a step of it. */
@@ -308,7 +320,11 @@ function joinFronts(fronts: Front[], over: boolean[]): Front[] | null {
 }
 
 /** The back of the band at its upper end, over the pocket, or null when there is no room. */
-function backOf(outline: Outline, corners: Corner[]): Outline | null {
+function backOf(
+  outline: Outline,
+  corners: Corner[],
+  isSimple: (outline: Outline) => boolean
+): Outline | null {
   for (let lean = BACK; lean >= BACK / 64; lean /= 2) {
     const back = outline.map(([x, y], i): Point => {
       const { before, after } = corners[i]
@@ -321,7 +337,8 @@ function backOf(outline: Outline, corners: Corner[]): Outline | null {
       const [ox, oy] = corners[i].after
       return (nextX - x) * -oy + (nextY - y) * ox > 1e-4
     })
-    if (fits) return back
+    // Two walls of a slit narrower than the lean would pass each other.
+    if (fits && isSimple(back)) return back
   }
   return null
 }
