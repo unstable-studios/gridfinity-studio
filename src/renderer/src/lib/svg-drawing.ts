@@ -13,7 +13,7 @@
  */
 import { DOMParser, Node, ParseError, type Document, type Element } from '@xmldom/xmldom'
 import { CURVE_TOLERANCE } from './curve-segments'
-import { boxAround } from './box-tree'
+import { boxAround, type Box } from './box-tree'
 import { JOIN_GAP, joinLines } from './join-lines'
 import { nestOutlines, type Paint, type PaintedOutline } from './nest-outlines'
 import {
@@ -44,13 +44,28 @@ export interface DrawingOutline {
  * - `line`: a line that joins no others into an outline, or one that encloses nothing. Lines
  *   that meet count as one.
  * - `overlap`: a hole that overlaps another. Cut together, what they share would be filled.
+ * - `crossing`: a hole that overlaps itself, or is in an outline that does. Cut together, what
+ *   is gone around twice would come out the wrong way.
+ * - `page`: a white background the size of the page, with the drawing on it.
+ * - `far`: a shape that reaches farther than `MAX_REACH`.
  * - `hidden`: drawn with no fill and no stroke, or not shown.
  * - `link`: a `<use>` of something in another file, or missing.
  * - `damaged`: a shape that can't be read, or whose transform can't.
  * - `group`: a group whose transform can't be read, with all that is in it.
  */
 export type LeftOutKind =
-  'text' | 'image' | 'object' | 'line' | 'overlap' | 'hidden' | 'link' | 'damaged' | 'group'
+  | 'text'
+  | 'image'
+  | 'object'
+  | 'line'
+  | 'overlap'
+  | 'crossing'
+  | 'page'
+  | 'far'
+  | 'hidden'
+  | 'link'
+  | 'damaged'
+  | 'group'
 
 /**
  * What is ignored, so that what is brought in may not look as it does in the file.
@@ -71,16 +86,22 @@ export interface SvgDrawing {
   notApplied: Partial<Record<NotAppliedKind, number>>
   /** How far apart the closest ends are of the lines left out, in mm. Null when not known. */
   closestEnds: number | null
-  /** What a unit was taken to be when the file has no size of its own. Null when it has one. */
-  assumedUnit: 'px' | 'pt' | null
+  /**
+   * What a unit was taken to be when the file's size doesn't say. Null when it does.
+   * - `px`, `pt`: it has no size.
+   * - `px-as-pt`: it has one in pixels that are points.
+   */
+  assumedUnit: 'px' | 'pt' | 'px-as-pt' | null
 }
 
 /**
  * - `not-svg`: not an SVG file, or not whole.
  * - `entities`: it defines entities, which are not expanded.
- * - `too-complex`: past one of the limits below.
+ * - `too-complex`: more shapes, points or elements than the limits below.
+ * - `too-slow`: more work to read than its size, or stopped for the time it took.
+ * - `too-large`: it reaches farther than `LARGE_REACH`, and can't be brought in for that.
  */
-export type SvgProblem = 'not-svg' | 'entities' | 'too-complex'
+export type SvgProblem = 'not-svg' | 'entities' | 'too-complex' | 'too-slow' | 'too-large'
 
 export type SvgReading = { ok: true; drawing: SvgDrawing } | { ok: false; problem: SvgProblem }
 
@@ -112,7 +133,7 @@ const PT = 25.4 / 72
 
 /**
  * The comment Illustrator writes ahead of the drawing. It works in points and writes them as
- * plain units, so its 10 cm is 283.46 of them:
+ * plain units or as pixels, so its 10 cm is 283.46 of them:
  * https://community.adobe.com/questions-652/incorrect-size-when-exporting-svg-file-772724
  */
 const ILLUSTRATOR = /^\s*Generator: Adobe Illustrator/
@@ -123,12 +144,22 @@ const MIN_AREA = 0.01
 const MAX_LINES = 20_000
 /** The farthest from the drawing's origin an outline can reach, in mm. */
 const MAX_REACH = 100_000
+/** A drawing that reaches farther than this, in mm, was likely not meant to be read in mm. */
+const LARGE_REACH = 5_000
 /** The largest coordinate read, in the file's units, before its transforms are applied. */
 const MAX_FILE_COORDINATE = 1e12
 
 const SVG_NAMESPACE = 'http://www.w3.org/2000/svg'
 
-class TooComplex extends Error {}
+/** Ends the reading of a file. */
+class Refused extends Error {
+  readonly problem: SvgProblem
+
+  constructor(problem: SvgProblem) {
+    super(problem)
+    this.problem = problem
+  }
+}
 
 /** Counts the work of reading a file, each part before it is done, and ends it at `limit`. */
 export class StepBudget {
@@ -141,7 +172,7 @@ export class StepBudget {
 
   spend(steps: number): void {
     this.used += steps
-    if (this.used > this.limit) throw new TooComplex()
+    if (this.used > this.limit) throw new Refused('too-slow')
   }
 
   /** Read an attribute. Finding it goes through the others the element has. */
@@ -163,12 +194,12 @@ export function readSvg(text: string, budget = new StepBudget()): SvgReading {
     const doc = parseXml(source)
     const root = doc?.documentElement
     if (!doc || root?.localName !== 'svg') return { ok: false, problem: 'not-svg' }
-    const inPoints = [...doc.childNodes].some(
+    const fromIllustrator = [...doc.childNodes].some(
       (node) => node.nodeType === Node.COMMENT_NODE && ILLUSTRATOR.test(node.nodeValue ?? '')
     )
-    return { ok: true, drawing: readDrawing(root, inPoints ? 'pt' : 'px', budget) }
+    return { ok: true, drawing: readDrawing(root, fromIllustrator, budget) }
   } catch (error) {
-    if (error instanceof TooComplex) return { ok: false, problem: 'too-complex' }
+    if (error instanceof Refused) return { ok: false, problem: error.problem }
     throw error
   }
 }
@@ -263,6 +294,9 @@ function withoutDoctype(text: string): string {
 // ─── Numbers ────────────────────────────────────────────────────────────────
 
 const LENGTH = /^([+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?)\s*(px|mm|cm|in|pt|pc|q|%)?$/i
+
+/** A length in pixels, or none. */
+const PIXELS = /^[\d\s.+\-e]*(?:px)?$/i
 
 /** CSS units in pixels: https://www.w3.org/TR/css-values-4/#absolute-lengths */
 const UNITS: Record<string, number> = {
@@ -391,20 +425,23 @@ interface View {
 
 /**
  * How an element that has its own `viewBox` fits it in `width` × `height`: the transform for
- * what is inside, and the size its percentages are of.
+ * what is inside, the size its percentages are of, and the part of its inside that it shows,
+ * when the file says.
  */
 function fitViewBox(
   el: Element,
   width: number | null,
   height: number | null,
   budget: StepBudget
-): { matrix: Matrix; view: View } {
+): { matrix: Matrix; view: View; shows: Box | null } {
   const box = (budget.read(el, 'viewBox') ?? '')
     .trim()
     .split(/[\s,]+/)
     .map(Number)
   if (box.length !== 4 || !box.every(Number.isFinite) || box[2] <= 0 || box[3] <= 0) {
-    return { matrix: IDENTITY, view: { width, height } }
+    const shows =
+      width === null || height === null ? null : { minX: 0, minY: 0, maxX: width, maxY: height }
+    return { matrix: IDENTITY, view: { width, height }, shows }
   }
   const [left, top, boxWidth, boxHeight] = box
   // With one side given the other keeps the proportions. With neither, a unit is a pixel.
@@ -426,7 +463,8 @@ function fitViewBox(
   }
   return {
     matrix: [scaleX, 0, 0, scaleY, spareX - left * scaleX, spareY - top * scaleY],
-    view: { width: boxWidth, height: boxHeight }
+    view: { width: boxWidth, height: boxHeight },
+    shows: { minX: left, minY: top, maxX: left + boxWidth, maxY: top + boxHeight }
   }
 }
 
@@ -690,6 +728,41 @@ function paintOf(fill: string, stroke: string): Paint {
 
 // ─── The drawing ────────────────────────────────────────────────────────────
 
+/** The farthest any corner is from the origin, along either axis. NaN when one is not a number. */
+function reachOf(path: readonly PathCommand[]): number {
+  return path.reduce(
+    (most, c) => (c.type === 'Z' ? most : Math.max(most, Math.abs(c.x), Math.abs(c.y))),
+    0
+  )
+}
+
+/** A box after a transform that keeps it upright, as a `viewBox` does. */
+function placedBox({ minX, minY, maxX, maxY }: Box, [a, , , d, e, f]: Matrix): Box {
+  return { minX: a * minX + e, minY: d * minY + f, maxX: a * maxX + e, maxY: d * maxY + f }
+}
+
+/**
+ * Whether the lowest shape of a drawing is only what the rest is drawn on, as drawing apps put
+ * a white one behind it: a plain rectangle over the whole page, with others on it.
+ */
+function isBackground(lowest: PaintedOutline, page: Box, all: readonly PaintedOutline[]): boolean {
+  const { box, area, paint, corners } = lowest
+  const covers =
+    box.minX <= page.minX + JOIN_GAP &&
+    box.minY <= page.minY + JOIN_GAP &&
+    box.maxX >= page.maxX - JOIN_GAP &&
+    box.maxY >= page.maxY - JOIN_GAP
+  const [width, height] = [box.maxX - box.minX, box.maxY - box.minY]
+  const isRectangle = corners.length === 1 && width * height - area < MIN_AREA
+  const isOnIt = (other: PaintedOutline): boolean =>
+    other !== lowest &&
+    other.box.minX < box.maxX &&
+    other.box.maxX > box.minX &&
+    other.box.minY < box.maxY &&
+    other.box.maxY > box.minY
+  return paint === 'white' && covers && isRectangle && all.some(isOnIt)
+}
+
 /** What an element takes from the ones around it. */
 interface Context {
   /** From the element's units to mm. */
@@ -704,9 +777,9 @@ interface Context {
   depth: number
 }
 
-function readDrawing(root: Element, unsizedUnit: 'px' | 'pt', budget: StepBudget): SvgDrawing {
+function readDrawing(root: Element, fromIllustrator: boolean, budget: StepBudget): SvgDrawing {
   const all = root.getElementsByTagName('*')
-  if (all.length > MAX_ELEMENTS) throw new TooComplex()
+  if (all.length > MAX_ELEMENTS) throw new Refused('too-complex')
   const byId = new Map<string, Element>()
   for (const el of all) {
     const id = budget.read(el, 'id')
@@ -724,9 +797,13 @@ function readDrawing(root: Element, unsizedUnit: 'px' | 'pt', budget: StepBudget
   }
   ignore('style', notFollowed)
   const found: Array<PaintedOutline & { path: PathCommand[] }> = []
+  /** The first of them, when it can be the page the rest is on. */
+  let lowest: PaintedOutline | undefined
   const loose: PathCommand[][] = []
   let points = 0
   let elements = 0
+  /** How far from the drawing's origin any of it is, in mm. */
+  let reach = 0
 
   const addShape = (el: Element, context: Context): void => {
     const filled = context.fill !== 'none'
@@ -736,23 +813,27 @@ function readDrawing(root: Element, unsizedUnit: 'px' | 'pt', budget: StepBudget
     if (!own) return leave('damaged')
     if (own.length === 0) return
     // Closing its parts can add a command for each, and it has to fit in a project.
-    if (own.length > MAX_PATH_COMMANDS / 2) throw new TooComplex()
+    if (own.length > MAX_PATH_COMMANDS / 2) throw new Refused('too-complex')
 
     const placed = transformPath(own, context.matrix)
-    const reach = (value: number): boolean => Math.abs(value) <= MAX_REACH
-    const within = placed.every((c) => c.type === 'Z' || (reach(c.x) && reach(c.y)))
-    if (!within) return leave('damaged')
+    const farthest = reachOf(placed)
+    if (!Number.isFinite(farthest)) return leave('damaged')
+    if (farthest > MAX_REACH) return leave('far')
+    reach = Math.max(reach, farthest)
     const { commands, lines } = closedParts(placed, filled, budget)
     for (const line of lines) loose.push(line)
-    if (loose.length > MAX_LINES) throw new TooComplex()
+    if (loose.length > MAX_LINES) throw new Refused('too-complex')
+    const isFirst = found.length === 0 && loose.length === 0
     if (commands.length > 0) {
       addOutline(commands, context.fillRule, paintOf(context.fill, context.stroke))
+      if (isFirst) lowest = found[0]
     }
   }
 
   const addOutline = (path: PathCommand[], fillRule: FillRule, paint: Paint): void => {
     const corners = flattenPath(path, CURVE_TOLERANCE, MAX_DRAWING_POINTS - points)
-    if (!corners) throw new TooComplex()
+    // The larger a curve, the more points it takes to follow it.
+    if (!corners) throw new Refused(reach > LARGE_REACH ? 'too-large' : 'too-complex')
     const count = corners.reduce((sum, outline) => sum + outline.length, 0)
     budget.spend(count * STEPS_PER_POINT)
     const area = filledArea(corners, fillRule)
@@ -803,7 +884,7 @@ function readDrawing(root: Element, unsizedUnit: 'px' | 'pt', budget: StepBudget
   /** `usedBy` is the `<use>` that shows the element, when one does. */
   function visit(el: Element, around: Context, usedBy?: Element): void {
     // A `<use>` can repeat what holds other `<use>`s, or itself: both limits end that.
-    if (++elements > MAX_ELEMENTS || around.depth > MAX_DEPTH) throw new TooComplex()
+    if (++elements > MAX_ELEMENTS || around.depth > MAX_DEPTH) throw new Refused('too-complex')
     if (el.namespaceURI !== null && el.namespaceURI !== SVG_NAMESPACE) return
     const name = el.localName ?? ''
     const kind = NOT_IMPORTED[name]
@@ -843,13 +924,20 @@ function readDrawing(root: Element, unsizedUnit: 'px' | 'pt', budget: StepBudget
     return length !== null && length > 0 ? length : null
   }
   const [width, height] = [size('width'), size('height')]
-  const { matrix, view } = fitViewBox(root, width, height, budget)
-  const assumedUnit = width === null && height === null ? unsizedUnit : null
-  const unit = assumedUnit === 'pt' ? PT : PX
+  const { matrix, view, shows } = fitViewBox(root, width, height, budget)
+  const inPixels = ['width', 'height'].every((name) =>
+    PIXELS.test((budget.read(root, name) ?? '').trim())
+  )
+  const assumedUnit = ((): SvgDrawing['assumedUnit'] => {
+    if (width === null && height === null) return fromIllustrator ? 'pt' : 'px'
+    return fromIllustrator && inPixels ? 'px-as-pt' : null
+  })()
+  const unit = assumedUnit === 'pt' || assumedUnit === 'px-as-pt' ? PT : PX
   const own = declarationsOf(root, rules, budget)
   if ((own.transform ?? budget.read(root, 'transform') ?? 'none') !== 'none') ignore('transform')
+  const toMm = multiply([unit, 0, 0, unit, 0, 0], matrix)
   visitChildren(root, {
-    matrix: multiply([unit, 0, 0, unit, 0, 0], matrix),
+    matrix: toMm,
     view,
     fill: own.fill ?? 'black',
     stroke: own.stroke ?? 'none',
@@ -862,13 +950,19 @@ function readDrawing(root: Element, unsizedUnit: 'px' | 'pt', budget: StepBudget
   const joined = joinLines(loose)
   for (const loop of joined.loops) addOutline(loop, 'nonzero', 'none')
   leave('line', joined.open)
-  const { nested, overlapping } = nestOutlines(found)
+  if (found.length === 0 && leftOut.far) throw new Refused('too-large')
+  if (lowest && shows && isBackground(lowest, placedBox(shows, toMm), found)) {
+    found.shift()
+    leave('page')
+  }
+  const { nested, overlapping, crossing } = nestOutlines(found)
   leave('overlap', overlapping)
-  if (nested.length > MAX_DRAWING_OUTLINES) throw new TooComplex()
+  leave('crossing', crossing)
+  if (nested.length > MAX_DRAWING_OUTLINES) throw new Refused('too-complex')
   // An outline and its holes are one path, which has to fit in a project.
   const parts = nested.flatMap(({ outline, holes }) => [outline, ...holes])
   const commands = parts.reduce((sum, { path }) => sum + path.length, 0)
-  if (commands > MAX_PATH_COMMANDS) throw new TooComplex()
+  if (commands > MAX_PATH_COMMANDS) throw new Refused('too-complex')
 
   const box = { minX: Infinity, minY: Infinity, maxX: -Infinity, maxY: -Infinity }
   for (const { outline: shape } of nested) {
