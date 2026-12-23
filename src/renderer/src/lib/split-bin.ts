@@ -12,7 +12,7 @@ import { isBinGroup, isDivider } from '@/layout-engine/types'
 import type { BaseShape, BinMetadata, LayoutGroup, LayoutShape } from '@/layout-engine/types'
 import type { GridfinityConfig } from '../../../shared/types/project'
 import { MAX_NAME_LENGTH, storedName } from './item-name'
-import { shapeToPocketVertices } from './pocket-vertices'
+import { shapeToPocketOutline } from './pocket-vertices'
 import { refusesPocketCount } from './pattern-edits'
 import type { PrintBed } from './print-bed'
 import {
@@ -21,6 +21,8 @@ import {
   dividerEnds,
   dividerFromEnds
 } from '../../../shared/dividers'
+import { filledArea, formatPath } from '../../../shared/svg-path'
+import type { PathCommand } from '../../../shared/svg-path'
 
 /**
  * Where a bin is cut, in grid units from its left and its bottom edge. `x` cuts run from
@@ -152,28 +154,49 @@ function centerOf(group: Pick<LayoutGroup, 'x' | 'y' | 'width' | 'height'>): Poi
   return { x: group.x + group.width / 2, y: group.y - group.height / 2 }
 }
 
-/** A shape's outline on the canvas (y down), or null when it has none to cut. */
-function canvasOutline(shape: LayoutShape, binCenter: Point): Point[] | null {
-  const vertices = shapeToPocketVertices(shape)
-  if (!vertices) return null
-  const outline: Point[] = []
-  // The outline is y-up around the shape's position; the canvas is y-down.
+/**
+ * A shape's outlines on the canvas (y down), or null when it has none to cut. Only a path can
+ * have more than one.
+ */
+function canvasOutlines(shape: LayoutShape, binCenter: Point): Point[][] | null {
+  const pocket = shapeToPocketOutline(shape)
+  if (!pocket || pocket.vertices.length === 0) return null
+  const { vertices, starts } = pocket
+  const outlines: Point[][] = [[]]
+  const starting = new Set(starts)
+  // The outlines are y-up around the shape's position; the canvas is y-down.
   for (let i = 0; i < vertices.length; i += 2) {
-    outline.push({
+    if (starting.has(i / 2)) outlines.push([])
+    outlines[outlines.length - 1].push({
       x: binCenter.x + shape.x + vertices[i],
       y: binCenter.y + shape.y - vertices[i + 1]
     })
   }
-  return outline
+  return outlines
 }
 
 function bounds(points: readonly Point[]): Box {
-  return {
-    left: Math.min(...points.map((p) => p.x)),
-    right: Math.max(...points.map((p) => p.x)),
-    top: Math.min(...points.map((p) => p.y)),
-    bottom: Math.max(...points.map((p) => p.y))
+  const box = { left: Infinity, right: -Infinity, top: Infinity, bottom: -Infinity }
+  for (const { x, y } of points) {
+    box.left = Math.min(box.left, x)
+    box.right = Math.max(box.right, x)
+    box.top = Math.min(box.top, y)
+    box.bottom = Math.max(box.bottom, y)
   }
+  return box
+}
+
+/** Path data for these outlines, measured from `origin`. */
+function pathOf(outlines: readonly Point[][], origin: Point): string {
+  const commands = outlines.flatMap((outline): PathCommand[] => [
+    ...outline.map((p, i) => ({
+      type: i === 0 ? ('M' as const) : ('L' as const),
+      x: p.x - origin.x,
+      y: p.y - origin.y
+    })),
+    { type: 'Z' }
+  ])
+  return formatPath(commands)
 }
 
 // ─── Splitting ──────────────────────────────────────────────────────────────
@@ -189,19 +212,25 @@ const VARIANTS = ['', ...'bcdefghijklmnopqrstuvwxyz']
  * A bin that is itself a piece is named afresh, not "Bin 1 (1 of 2) (1 of 2)". When a name is
  * already taken by another bin, as when one piece of a split is split again, the pieces are
  * "Bin 1b (1 of 2)" (or "Screws 2 (1 of 2)" for a name that does not end in a number) and so
- * on instead. Every name stays within the limit.
+ * on instead. A piece of "Bin 1b (1 of 2)" is "Bin 1c (1 of 2)" and so on. Every name stays
+ * within the limit.
  */
 export function pieceNames(name: string, total: number, taken: ReadonlySet<string>): string[] {
-  // A piece's own letter goes too, so a piece of "Bin 1b (1 of 2)" is "Bin 1c (1 of 2)". The
-  // letter is only taken for one of ours while pieces of the name without it are still about:
+  // A piece's own letter goes too, so a piece of "Bin 1b (1 of 2)" is "Bin 1c (1 of 2)", never
+  // "Bin 1bb". The app's own names ("Bin 1b") always lose it and take the next free letter after
+  // it. Any other name loses it only while pieces of the name without it are still about:
   // "Drawer 2b" may be what the bin was called.
   const unsplit = name.replace(PIECE_SUFFIX, '')
-  const lettered = PIECE_SUFFIX.test(name) ? unsplit.match(/^(.*\d)[b-z]$/) : null
+  const lettered = PIECE_SUFFIX.test(name) ? unsplit.match(/^(.*\d)([b-z])$/) : null
+  const ours = lettered !== null && /^Bin \d+$/.test(lettered[1])
   const stripped =
     lettered &&
-    [...taken].some((n) => PIECE_SUFFIX.test(n) && n.replace(PIECE_SUFFIX, '') === lettered[1])
+    (ours ||
+      [...taken].some((n) => PIECE_SUFFIX.test(n) && n.replace(PIECE_SUFFIX, '') === lettered[1]))
       ? lettered[1]
       : unsplit
+  // After the letter it had, for one of ours: the next set of pieces is "Bin 1c", not "Bin 1".
+  const after = ours && lettered ? VARIANTS.indexOf(lettered[2]) + 1 : 0
   const named = (variant: string): string[] => {
     const longest = ` (${total} of ${total})`.length + variant.length
     const base = Array.from(stripped)
@@ -211,7 +240,7 @@ export function pieceNames(name: string, total: number, taken: ReadonlySet<strin
     return Array.from({ length: total }, (_, i) => `${base}${variant} (${i + 1} of ${total})`)
   }
   // Letters only after a number: "Bin 1b", but "Screws 2", not "Screwsb".
-  for (const variant of /\d$/.test(stripped) ? VARIANTS : ['']) {
+  for (const variant of /\d$/.test(stripped) ? VARIANTS.slice(after) : ['']) {
     const names = named(variant)
     if (names.every((n) => !taken.has(n))) return names
   }
@@ -317,12 +346,12 @@ export function splitBin(
       }
       continue
     }
-    const outline = canvasOutline(shape, binCenter)
-    const whole = outline ? bounds(outline) : null
+    const outlines = canvasOutlines(shape, binCenter)
+    const whole = outlines ? bounds(outlines.flat()) : null
     const center = { x: binCenter.x + shape.x, y: binCenter.y + shape.y }
-    // A whole shape with no outline to test (an SVG path or imported mesh) goes to the piece
-    // the center of the box around it is in, as a drop decides. A path's stored position is
-    // its origin, which can lie outside what it draws.
+    // A whole shape with no outline to test (an imported mesh, or a path that can't be read)
+    // goes to the piece the center of the box around it is in, as a drop decides. A path's
+    // stored position is its origin, which can lie outside what it draws.
     const drawn = engine.getShapeBounds(shape.id)
     const middle = drawn ? boxCenter(drawn) : center
     const holder =
@@ -333,9 +362,9 @@ export function splitBin(
           whole.right <= p.box.right + EPSILON &&
           whole.top >= p.box.top - EPSILON &&
           whole.bottom <= p.box.bottom + EPSILON
-      ) ?? (outline ? undefined : pieces.find((p) => inside(middle, p.box)))
+      ) ?? (outlines ? undefined : pieces.find((p) => inside(middle, p.box)))
 
-    if (holder || !outline) {
+    if (holder || !outlines) {
       // Entirely in one piece, or nothing to cut (an imported mesh): it goes whole to the
       // piece its center is in.
       const piece = holder ?? pieces.find((p) => inside(middle, p.box)) ?? pieces[0]
@@ -345,9 +374,16 @@ export function splitBin(
 
     // It crosses a cut: one part in each piece it reaches.
     for (const piece of pieces) {
-      const part = clipToBox(outline, piece.box)
-      if (part.length < 3 || area(part) < MIN_PART_AREA) continue
-      const box = bounds(part)
+      const parts = outlines
+        .map((outline) => clipToBox(outline, piece.box))
+        .filter((outline) => outline.length >= 3)
+      // A piece can lie wholly in a path's hole, where the outlines leave nothing to cut.
+      const covered =
+        shape.type === 'svgPath'
+          ? filledArea(parts, shape.fillRule ?? 'nonzero')
+          : parts.reduce((sum, outline) => sum + area(outline), 0)
+      if (covered < MIN_PART_AREA) continue
+      const box = bounds(parts.flat())
       const partCenter = { x: (box.left + box.right) / 2, y: (box.top + box.bottom) / 2 }
       const base = {
         ...common(shape),
@@ -358,7 +394,7 @@ export function splitBin(
       }
       // A rect part stays a rect only with square corners: a rect's corners are all alike,
       // and the seam is square. Otherwise the part is the pocket's outline as Preview cuts it
-      // (`shapeToPocketVertices`), clipped straight at the seam, so the canvas and Preview
+      // (`shapeToPocketOutline`), clipped straight at the seam, so the canvas and Preview
       // agree on every corner.
       if (shape.type === 'rect' && !shape.rotation && !shape.cornerRadius) {
         const rect = {
@@ -368,8 +404,15 @@ export function splitBin(
           height: box.bottom - box.top
         }
         placed.push({ shape: rect, pieceId: piece.group.id })
+      } else if (shape.type === 'svgPath') {
+        const pathData = pathOf(parts, partCenter)
+        const { fillRule } = shape
+        placed.push({
+          shape: { ...base, type: 'svgPath', pathData, ...(fillRule && { fillRule }) },
+          pieceId: piece.group.id
+        })
       } else {
-        const points = part.map((p) => ({ x: p.x - partCenter.x, y: p.y - partCenter.y }))
+        const points = parts[0].map((p) => ({ x: p.x - partCenter.x, y: p.y - partCenter.y }))
         placed.push({ shape: { ...base, type: 'polygon', points }, pieceId: piece.group.id })
       }
     }

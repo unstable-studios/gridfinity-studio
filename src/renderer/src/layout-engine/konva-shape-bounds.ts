@@ -1,4 +1,6 @@
 import Konva from 'konva'
+import { CURVE_TOLERANCE } from '@/lib/curve-segments'
+import { flattenPath, parsePath } from '../../../shared/svg-path'
 import type { ShapeAABB } from './containment'
 
 /**
@@ -11,6 +13,29 @@ type Outline = { x: number; y: number; rx: number; ry: number }[]
 /** A corner radius as Konva draws it (`Util._cornerRadii`): none if unset, at most `max`. */
 function clampRadius(radius: number | undefined, max: number): number {
   return Math.min(Math.max(radius || 0, 0), max)
+}
+
+/** Every corner of the paths drawn so far, by their data: a box is asked for on each move. */
+const cornersByPath = new Map<string, Outline | null>()
+
+/** At most this many paths are kept. */
+const MAX_PATHS_KEPT = 1000
+
+/** Enough points for any path the app makes, whose curves are measured, not drawn, with them. */
+const MAX_BOUNDS_POINTS = 100_000
+
+/** A path's corners, its curves cut finely enough for its box. Null when it has none. */
+function pathCorners(data: string): Outline | null {
+  let corners = cornersByPath.get(data)
+  if (corners === undefined) {
+    const path = parsePath(data)
+    const outlines = path && flattenPath(path, CURVE_TOLERANCE, MAX_BOUNDS_POINTS)
+    const points = outlines?.flat().map(({ x, y }) => ({ x, y, rx: 0, ry: 0 })) ?? []
+    corners = points.length > 0 ? points : null
+    if (cornersByPath.size >= MAX_PATHS_KEPT) cornersByPath.clear()
+    cornersByPath.set(data, corners)
+  }
+  return corners
 }
 
 function outlineOf(node: Konva.Shape): Outline | null {
@@ -41,6 +66,7 @@ function outlineOf(node: Konva.Shape): Outline | null {
       { x: left + bl, y: bottom - bl, rx: bl, ry: bl }
     ]
   }
+  if (node instanceof Konva.Path) return pathCorners(node.data())
   if (node instanceof Konva.Line && node.tension() === 0) {
     const points = node.points()
     if (points.length < 2) return null
