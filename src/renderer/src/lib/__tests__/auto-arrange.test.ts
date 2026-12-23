@@ -145,7 +145,7 @@ describe('planAutoArrange', () => {
     }
   })
 
-  it('arranges a hundred bins of mixed sizes quickly', () => {
+  it('arranges a hundred bins of mixed sizes without trying every place', () => {
     const sizes = [
       [1, 1],
       [2, 1],
@@ -158,9 +158,13 @@ describe('planAutoArrange', () => {
       return bin(`b${i}`, (i % 10) * 4, Math.floor(i / 10) * 4 + 3, w, d)
     })
     const ids = groups.map((g) => g.id)
-    const started = performance.now()
+    // Each place tried is checked against the rectangles already placed with one `every`.
+    const checks = vi.spyOn(Array.prototype, 'every')
     const plan = planAutoArrange(groups, ids, { kind: 'smallest' }, true, U)
-    expect(performance.now() - started).toBeLessThan(2000)
+    const tried = checks.mock.calls.length
+    checks.mockRestore()
+    expect(tried).toBeGreaterThan(0)
+    expect(tried).toBeLessThan(500_000)
     expect(plan.left).toEqual([])
     expectNoOverlap(after(groups, plan.placements))
   })

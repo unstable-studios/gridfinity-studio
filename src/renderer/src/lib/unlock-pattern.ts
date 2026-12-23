@@ -21,6 +21,8 @@ export interface UnlockedItems {
   shapes: LayoutShape[]
   /** For a pattern of a pattern, the patterns that repeat those pockets, innermost first. */
   patterns: LayoutPattern[]
+  /** The source's id when it is wholly outside its bin, and so to be taken out of it. */
+  sourceLoose: string | null
   /** The item in each copy's place, the source first: a pocket, or an inner pattern. */
   ids: string[]
 }
@@ -55,8 +57,9 @@ function isOutside(box: ShapeAABB, dx: number, dy: number, bin: LayoutGroup): bo
  * row by row from 2. Where the source is a pattern, each place gets a pattern of its own.
  *
  * They stay in the source's bin, which is where their copies were cut, except one wholly
- * outside it: that cut nothing, so it becomes a loose pocket. `sourceBox` is the box around
- * the source as drawn on the canvas. Null for a pattern that is not of pockets.
+ * outside it, the source included: that cut nothing, so it becomes a loose pocket.
+ * `sourceBox` is the box around the source as drawn on the canvas. Null for a pattern that is
+ * not of pockets.
  */
 export function unlockedItems(
   pattern: LayoutPattern,
@@ -80,13 +83,20 @@ export function unlockedItems(
   const box = sourceBox(source.id)
   const sourceName = storedName(source.metadata) ?? shapeTypeLabel(source.type)
 
-  const items: UnlockedItems = { shapes: [], patterns: [], ids: [pattern.sourceId] }
+  const isLoose = (dx: number, dy: number): boolean =>
+    bin !== undefined &&
+    box !== undefined &&
+    within.every((at) => isOutside(box, dx + at.dx, dy + at.dy, bin))
+
+  const items: UnlockedItems = {
+    shapes: [],
+    patterns: [],
+    sourceLoose: isLoose(0, 0) ? source.id : null,
+    ids: [pattern.sourceId]
+  }
   for (const { copy, dx, dy } of unlocked.offsets) {
     if (copy === 0) continue
-    const loose =
-      bin !== undefined &&
-      box !== undefined &&
-      within.every((at) => isOutside(box, dx + at.dx, dy + at.dy, bin))
+    const loose = bin !== undefined && isLoose(dx, dy)
     // A pocket in a bin is stored from the bin's center, a loose one on the canvas.
     const center = loose ? { x: bin.x + bin.width / 2, y: bin.y - bin.height / 2 } : ORIGIN
     const groupId = loose ? null : source.groupId
