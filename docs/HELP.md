@@ -29,7 +29,7 @@ Select a pocket to set its depth, size and position in its properties. A pocket 
 
 - **W** and **H** are a rectangle's or an ellipse's width and height in mm, and **Ø** a circle's diameter. With a circle selected together with other shapes, its W and H are its diameter, and changing one makes it an ellipse. They are the pocket's own size, before it is turned: a pocket turned 90° keeps its W and H. A resize keeps the pocket's center in place, so with a corner or side picked as the reference point, its X and Y change with the size.
 - **R** rounds a rectangle's corners, from 0 to half its shorter side. Preview and the exported file are rounded the same way.
-- Polygons and paths have no size fields; resize them with the handles on the canvas.
+- W and H of a polygon or path are those of the box around it, before it is turned. Changing one stretches the shape that way and leaves its center where it is.
 - **X** and **Y** are in mm from the lower left, Y up: from the canvas origin, or with **Relative to** set to **Bin**, from the bin's lower-left corner.
 - The grid of nine points beside X and Y picks which point of the pocket they are: a corner, the middle of a side, or the center. For a turned pocket it is a point of the box around it. Type an X or Y and that point moves there. The choice applies to every pocket until you change it.
 
@@ -37,7 +37,7 @@ Select a pocket to set its depth, size and position in its properties. A pocket 
 
 Draw an outline in another app, save it as an SVG file, and choose **File > Import SVG…** in Design. Each closed shape in the drawing comes in as a pocket you can move, turn, resize, pattern and set the depth of like any other. They keep their arrangement and are selected, so they move together. With one bin selected the drawing goes in the middle of it, otherwise in the middle of the view. Each shape goes in the bin its center is in. **Edit > Undo** takes the whole import back in one step.
 
-- The notice gives the drawing's size in mm. If it is not the size you meant, set the units and page size in the drawing app and import it again, or resize it with the handles. A file with no size of its own is read at 96 units to the inch.
+- The notice gives the drawing's size in mm. If it is not the size you meant, set the units and page size in the drawing app and import it again, or select it and set its W and H. A file with no size of its own is read at 96 units to the inch.
 - Lines and arcs drawn one by one, as CAD programs save them, are joined into outlines where their ends are within 0.05 mm of each other. Where more than two lines meet, each area they enclose is a pocket of its own. A line that is part of no closed outline is left out, and the notice says how far apart the closest ends are when they nearly meet.
 - A hole is left standing in the pocket. It can be part of the same path as the outline around it, an unfilled outline inside another unfilled one, or a white shape on a colored one. The notice says how many inner outlines became holes. An outline inside a hole is a pocket again. To cut an inner outline instead of leaving it, take the outline around it out of the drawing, or fill both with the same color.
 - An outline follows the middle of its line, however thick the line is drawn. A pocket's clearance is added around it.

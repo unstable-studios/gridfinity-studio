@@ -9,13 +9,13 @@ import { FieldNote } from './FieldNote'
 
 /**
  * The size of one pocket or several: W and H and a corner radius for a rectangle, a diameter
- * for a circle, W and H for an ellipse. The size is the shape's own, before it is turned. A
+ * for a circle, W and H for an ellipse, polygon or path. The size is the shape's own, before it is turned. A
  * resize keeps each shape's center, so its X and Y stay as they are.
  *
  * Several shapes share W and H, and a circle among them shows its diameter as both. Only
  * circles share a diameter, and only rectangles a corner radius: with other shapes selected
- * too, R is shown disabled, as W and H are when polygons or paths are selected, which have no
- * size fields. The fields are keyed by the selection.
+ * too, R is shown disabled, as W and H are when something with no size of its own is selected:
+ * a mesh, or an outline that is only a line. The fields are keyed by the selection.
  */
 export function ShapeSizeFields({
   shapes,
@@ -43,7 +43,7 @@ export function ShapeSizeFields({
   const sized = shapes.filter((_, i) => sizes[i] !== null)
   if (sized.length === 0) return null
   const kinds = new Set(sizes.filter((size) => size !== null).map((size) => size.kind))
-  // Polygons and paths in the selection: the fields are theirs too, so they can't be used.
+  // The fields would be for all of the selection, so with some that have none they can't be used.
   const sizeDisabled = disabled || sized.length < shapes.length
   const showSizeNote = !disabled && sized.length < shapes.length
 

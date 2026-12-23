@@ -186,6 +186,17 @@ test('lines drawn one by one become one pocket with its hole', async () => {
       '1 outline, 60 × 40 mm. 1 inner outline became a hole. Left out: 1 hidden shape.'
     )
   ).toBeVisible()
+
+  // ── Sized by its fields ─────────────────────────────────────────────────
+  await page.getByRole('button', { name: 'Width, 60.0mm' }).click()
+  const width = page.getByRole('textbox', { name: 'Width' })
+  await width.fill('45')
+  await width.press('Enter')
+  await expect(page.getByRole('button', { name: 'Width, 45.0mm' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Height, 40.0mm' })).toBeVisible()
+  const saved = await app.save(join(app.dir, 'plate.gfstudio'))
+  expect(saved.layoutSnapshot.shapes[0]).toMatchObject({ scaleX: 0.75, scaleY: 1 })
+
   await page.getByRole('radio', { name: 'Preview', exact: true }).click()
   await expect(page.getByText(/\bReady$/)).toBeVisible({ timeout: 30_000 })
   expect(app.errors).toEqual([])

@@ -48,6 +48,86 @@ describe('sizeAdjuster', () => {
     container.remove()
   })
 
+  it.each<[string, LayoutShape]>([
+    [
+      'polygon',
+      {
+        ...base,
+        id: 's',
+        type: 'polygon',
+        rotation: 30,
+        points: [
+          { x: -5, y: -10 },
+          { x: 5, y: -10 },
+          { x: 0, y: 10 }
+        ]
+      }
+    ],
+    ['path', { ...base, id: 's', type: 'svgPath', rotation: 30, pathData: 'M-5 -10H5V10H-5Z' }]
+  ])('sizes a %s, on the canvas too, as one change', (_, shape) => {
+    engine.addShape(shape)
+    const start = engine.getShapeBounds('s')!
+    const updates: string[] = []
+    engine.on('shapeUpdated', () => updates.push('shapeUpdated'))
+    const adjuster = sizeAdjuster(engine)
+    for (const width of [0.1, 7.3, 30]) adjuster.adjust(['s'], 'width', width, 'typed')
+    expect(updates).toEqual([])
+    adjuster.commit('width')
+    expect(updates).toEqual(['shapeUpdated'])
+
+    expect(sizeValue(engine.getShape('s')!, 'width')).toBeCloseTo(30)
+    expect(sizeValue(engine.getShape('s')!, 'height')).toBeCloseTo(20)
+    const grown = engine.getShapeBounds('s')!
+    expect(grown.maxX - grown.minX).toBeGreaterThan(start.maxX - start.minX + 10)
+    // What is saved is what is shown.
+    const saved = engine.toSnapshot()
+    engine.loadSnapshot(JSON.parse(JSON.stringify(saved)) as typeof saved)
+    const reopened = engine.getShapeBounds('s')!
+    expect(reopened.minX).toBeCloseTo(grown.minX)
+    expect(reopened.maxY).toBeCloseTo(grown.maxY)
+  })
+
+  it('makes no change of a polygon or path that ends at the size it began', () => {
+    const points = [
+      { x: -3.3, y: -10.1 },
+      { x: 3.3, y: -10.1 },
+      { x: 0, y: 10.1 }
+    ]
+    engine.addShape({ ...base, id: 'polygon', type: 'polygon', points })
+    engine.addShape({
+      ...base,
+      id: 'path',
+      type: 'svgPath',
+      pathData: 'M-3.3 -7H3.3V7H-3.3Z',
+      scaleX: 1.7,
+      scaleY: 1.1
+    })
+    let updates = 0
+    engine.on('shapeUpdated', () => updates++)
+    const adjuster = sizeAdjuster(engine)
+    for (const id of ['polygon', 'path']) {
+      const start = sizeValue(engine.getShape(id)!, 'width')
+      for (const width of [start + 1, 0.1, 13.7, start]) adjuster.adjust([id], 'width', width)
+      adjuster.commit('width')
+    }
+    expect(updates).toBe(0)
+    expect(engine.getShape('polygon')).toMatchObject({ points })
+    expect(engine.getShape('path')).toMatchObject({ scaleX: 1.7, scaleY: 1.1 })
+  })
+
+  it('shows a path at the scale it is given', () => {
+    engine.addShape({
+      ...base,
+      id: 's',
+      type: 'svgPath',
+      pathData: 'M-5 -5H5V5H-5Z',
+      scaleX: 3
+    })
+    engine.updateShape('s', { scaleX: 1 })
+    expect(engine.getShape('s')).toMatchObject({ scaleX: 1 })
+    expect(engine.getShapeBounds('s')).toEqual({ minX: -5, minY: -5, maxX: 5, maxY: 5 })
+  })
+
   it('records an open adjustment when another field starts one', () => {
     engine.addShape({ ...base, id: 'r', type: 'rect', width: 40, height: 20, cornerRadius: 8 })
     const recorded: Array<Partial<LayoutShape>> = []
