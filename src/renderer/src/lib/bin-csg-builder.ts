@@ -27,6 +27,7 @@ import {
   OUTER_CORNER_RADIUS,
   WALL_THICKNESS
 } from '../../../shared/gridfinity-dimensions'
+import type { Point } from '../../../shared/dividers'
 import type { FillRule } from '../../../shared/svg-path'
 
 /** Points closer to the outline than this are dropped after an offset, in mm. */
@@ -418,8 +419,8 @@ function buildCavity(params: CSGBinParams, M: ManifoldModule): Manifold | null {
  * from inside the floor up to the top of the bin's walls, which is where a stacking lip
  * starts. They are cut off halfway into the outer wall, so an end that reaches a wall is
  * joined to it and nothing shows outside the bin, and at the far face of a thinner divider
- * they end on. An end a little short of a wall is taken on to it. Null when there are none to
- * add.
+ * they end on. An end a little short of a wall gets a foot to it (`wallFeet`). Null when there
+ * are none to add.
  */
 function buildDividers(params: CSGBinParams, M: ManifoldModule): Manifold | null {
   const { Manifold } = M
@@ -439,9 +440,8 @@ function buildDividers(params: CSGBinParams, M: ManifoldModule): Manifold | null
   const height = topZ - bottomZ
 
   const walls = dividers.map((d) => {
-    const [a, b] = endsAtWalls(d, hw, hd)
     const radius = d.thickness / 2
-    const end = (x: number, y: number): Manifold =>
+    const end = ({ x, y }: Point): Manifold =>
       keep(
         keep(Manifold.cylinder(height, radius, radius, circleSegments(radius))).translate([
           x,
@@ -449,7 +449,12 @@ function buildDividers(params: CSGBinParams, M: ManifoldModule): Manifold | null
           bottomZ
         ])
       )
-    let wall = keep(Manifold.hull([end(a.x, a.y), end(b.x, b.y)]))
+    const between = (from: Point, to: Point): Manifold => keep(Manifold.hull([end(from), end(to)]))
+    let wall = between({ x: d.ax, y: d.ay }, { x: d.bx, y: d.by })
+    const feet = wallFeet(d, hw, hd)
+    if (feet.length > 0) {
+      wall = keep(Manifold.union([wall, ...feet.map(([from, to]) => between(from, to))]))
+    }
     for (const face of farFaces(d, dividers)) {
       wall = keep(wall.trimByPlane([face.normal[0], face.normal[1], 0], face.offset))
     }
@@ -466,42 +471,39 @@ function buildDividers(params: CSGBinParams, M: ManifoldModule): Manifold | null
 const WALL_REACH = 1
 
 /**
- * The most an end is moved on, in mm, is this times the sine of the angle between the divider
- * and the wall: enough to join any end within `WALL_REACH` from 30° up, where it takes up to
- * 3 mm, and falling evenly to nothing for a divider that runs along the wall. Without it the
- * way to the wall grows without end as the angle narrows, and would close a gap left on purpose.
+ * A divider closer to a wall's direction than this only runs along it. The sine of 0.05°: below
+ * that the angle shows as 0 in the properties.
  */
-const JOIN_LIMIT = 6
+const ALONG_WALL = Math.sin((0.05 * Math.PI) / 180)
 
 /**
- * A divider's two ends, one that stops just short of a wall moved on along the divider to the
- * middle of that wall. An end is stored where the inside of the wall was when it was drawn, and
- * a smaller tolerance since then has moved the wall out. At a shallow angle it may stop short
- * of the wall (`JOIN_LIMIT`). `hw` and `hd` are half the bin's outside width and depth.
+ * The feet of a divider: from an end that stops just short of a wall the divider heads for,
+ * straight to the middle of that wall, so the two are joined. An end is stored where the inside
+ * of the wall was when it was drawn, and a smaller tolerance since then has moved the wall out.
+ * A foot goes straight across, not on along the divider: that way has no limit as the angle to
+ * the wall narrows. In a corner an end can have two. `hw` and `hd` are half the bin's outside
+ * width and depth.
  */
-export function endsAtWalls(
-  { ax, ay, bx, by }: DividerSpec,
-  hw: number,
-  hd: number
-): [{ x: number; y: number }, { x: number; y: number }] {
+function wallFeet({ ax, ay, bx, by }: DividerSpec, hw: number, hd: number): Array<[Point, Point]> {
   // A divider of no length heads for no wall.
   const length = Math.hypot(bx - ax, by - ay) || 1
-  const reaching = (x: number, y: number, dirX: number, dirY: number): { x: number; y: number } => {
-    const steps = [
-      { short: hw - WALL_THICKNESS - Math.abs(x), toward: dirX * Math.sign(x) },
-      { short: hd - WALL_THICKNESS - Math.abs(y), toward: dirY * Math.sign(y) }
-    ]
-      // One running along a wall does not head for it.
-      .filter(({ short, toward }) => short > 1e-6 && short <= WALL_REACH && toward > 0)
-      .map(({ short, toward }) =>
-        Math.min((short + WALL_THICKNESS / 2) / toward, JOIN_LIMIT * toward)
-      )
-    // Near two walls, the longer: what goes past the middle of the other is cut off.
-    const step = Math.max(0, ...steps)
-    return { x: x + dirX * step, y: y + dirY * step }
+  /** Whether an end at `at` across a wall, heading `toward` it, stops just short of its inside. */
+  const stopsShort = (at: number, toward: number, half: number): boolean => {
+    const short = half - WALL_THICKNESS - Math.abs(at)
+    return short > 1e-6 && short <= WALL_REACH && toward * Math.sign(at) > ALONG_WALL
+  }
+  const feetOf = (end: Point, toward: Point): Array<[Point, Point]> => {
+    const middle = (at: number, half: number): number => Math.sign(at) * (half - WALL_THICKNESS / 2)
+    const feet: Array<[Point, Point]> = []
+    if (stopsShort(end.x, toward.x, hw)) feet.push([end, { x: middle(end.x, hw), y: end.y }])
+    if (stopsShort(end.y, toward.y, hd)) feet.push([end, { x: end.x, y: middle(end.y, hd) }])
+    return feet
   }
   const [ux, uy] = [(bx - ax) / length, (by - ay) / length]
-  return [reaching(ax, ay, -ux, -uy), reaching(bx, by, ux, uy)]
+  return [
+    ...feetOf({ x: ax, y: ay }, { x: -ux, y: -uy }),
+    ...feetOf({ x: bx, y: by }, { x: ux, y: uy })
+  ]
 }
 
 /**
