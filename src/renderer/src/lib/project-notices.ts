@@ -6,7 +6,7 @@
 import { toast } from '@unstable-studios/ui'
 import type { FailureReason } from '../../../shared/types/results'
 import { describeFileError } from './file-errors'
-import type { LeftOutKind, SvgDrawing, SvgProblem } from './svg-drawing'
+import type { LeftOutKind, NotAppliedKind, SvgDrawing, SvgProblem } from './svg-drawing'
 
 /**
  * Failures stay until dismissed; they may need reading twice. Each kind has
@@ -71,8 +71,11 @@ export function notifyExported(what: string): void {
   toast.success(`Exported ${what}`)
 }
 
+/** How each kind is listed: one of it, and several. */
+type KindNames<Kind extends string> = Record<Kind, [one: string, several: string]>
+
 /** What was left out of an import, by how it is listed: one of it, and several. */
-const LEFT_OUT: Record<LeftOutKind, [one: string, several: string]> = {
+const LEFT_OUT: KindNames<LeftOutKind> = {
   text: ['text', 'text'],
   image: ['1 image', 'images'],
   object: ['1 embedded object', 'embedded objects'],
@@ -80,19 +83,34 @@ const LEFT_OUT: Record<LeftOutKind, [one: string, several: string]> = {
   hidden: ['1 hidden shape', 'hidden shapes'],
   link: ['1 linked shape', 'linked shapes'],
   damaged: ['1 unreadable shape', 'unreadable shapes'],
-  clip: ['clipping', 'clipping']
+  group: ['1 unreadable group', 'unreadable groups']
+}
+
+/** What an import ignored, though what it was on came in. */
+const NOT_APPLIED: KindNames<NotAppliedKind> = {
+  clip: ['clipping', 'clipping'],
+  style: ['1 style rule', 'style rules'],
+  transform: ['a transform of the whole drawing', 'a transform of the whole drawing']
 }
 
 /** " Left out: text and 2 images." Empty when nothing was. */
 function leftOutText(leftOut: SvgDrawing['leftOut']): string {
-  const parts = (Object.keys(LEFT_OUT) as LeftOutKind[]).flatMap((kind) => {
-    const count = leftOut[kind] ?? 0
+  return listText('Left out', LEFT_OUT, leftOut)
+}
+
+function listText<Kind extends string>(
+  heading: string,
+  names: KindNames<Kind>,
+  counts: Partial<Record<Kind, number>>
+): string {
+  const parts = (Object.keys(names) as Kind[]).flatMap((kind) => {
+    const count = counts[kind] ?? 0
     if (count === 0) return []
-    const [one, several] = LEFT_OUT[kind]
+    const [one, several] = names[kind]
     if (count === 1 || one === several) return [one]
     return [`${count.toLocaleString('en-US')} ${several}`]
   })
-  return parts.length === 0 ? '' : ` Left out: ${namesList(parts)}.`
+  return parts.length === 0 ? '' : ` ${heading}: ${namesList(parts)}.`
 }
 
 /**
@@ -100,11 +118,11 @@ function leftOutText(leftOut: SvgDrawing['leftOut']): string {
  * not the ones meant.
  */
 export function notifyImported(file: string, drawing: SvgDrawing): void {
-  const { outlines, width, height, leftOut, hasSize } = drawing
+  const { outlines, width, height, leftOut, notApplied, hasSize } = drawing
   const mm = (value: number): string => value.toLocaleString('en-US', { maximumFractionDigits: 1 })
   const count = outlines.length === 1 ? '1 outline' : `${outlines.length} outlines`
   const unsized = hasSize ? '' : ' The file has no size, so 1 unit was read as 1 px (0.26 mm).'
-  const left = leftOutText(leftOut)
+  const left = leftOutText(leftOut) + listText('Not applied', NOT_APPLIED, notApplied)
   const description = `${count}, ${mm(width)} × ${mm(height)} mm.${unsized}${left}`
   // Something to act on stays until it has been read.
   if (unsized || left) {
@@ -114,13 +132,15 @@ export function notifyImported(file: string, drawing: SvgDrawing): void {
   }
 }
 
-/** An SVG file was read, but nothing in it could be added. */
+/** Nothing in an SVG file could be added. */
 export function notifySvgNotImported(
   file: string,
-  problem: SvgProblem | 'no-outlines',
+  problem: SvgProblem | 'no-outlines' | 'unexpected',
   leftOut: SvgDrawing['leftOut'] = {}
 ): void {
   const description = {
+    unexpected:
+      'Something went wrong while importing it. Save it as a plain SVG, then import it again.',
     'not-svg': 'It isn’t an SVG file, or it is damaged.',
     entities:
       'It defines XML entities, which Gridfinity Studio doesn’t read. Save it as a plain SVG, then import it again.',

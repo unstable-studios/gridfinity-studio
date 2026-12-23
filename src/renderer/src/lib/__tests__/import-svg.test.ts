@@ -110,6 +110,16 @@ describe('importSvg', () => {
     expect(notifySvgNotImported).toHaveBeenCalledWith('b.svg', 'not-svg')
   })
 
+  it('says so when something goes wrong that was not foreseen', () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    vi.spyOn(engine, 'batch').mockImplementation(() => {
+      throw new RangeError('Maximum call stack size exceeded')
+    })
+    expect(importSvg(engine, file(PAIR), VIEW)).toBe(false)
+    expect(notifySvgNotImported).toHaveBeenCalledWith('wrench.svg', 'unexpected')
+    expect(notifyImported).not.toHaveBeenCalled()
+  })
+
   it('comes back the same from a saved project, resized and turned', () => {
     importSvg(
       engine,

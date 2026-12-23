@@ -41,6 +41,21 @@ export function outlineNames(path: string, count: number): string[] {
  */
 export function importSvg(engine: LayoutEngine, file: SvgFile, viewCenter: Point): boolean {
   const name = fileName(file.path)
+  try {
+    return readAndPlace(engine, file, name, viewCenter)
+  } catch (error) {
+    console.error(error)
+    notifySvgNotImported(name, 'unexpected')
+    return false
+  }
+}
+
+function readAndPlace(
+  engine: LayoutEngine,
+  file: SvgFile,
+  name: string,
+  viewCenter: Point
+): boolean {
   const reading = readSvg(file.text)
   if (!reading.ok) {
     notifySvgNotImported(name, reading.problem)

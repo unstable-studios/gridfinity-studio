@@ -4,7 +4,7 @@
  * Reading outlines out of SVG files: units, transforms, styles, what is left out, and files
  * made to do harm.
  */
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { MAX_DRAWING_OUTLINES, MAX_DRAWING_POINTS, readSvg, type SvgDrawing } from '../svg-drawing'
 import { flattenPath, parsePath } from '../../../../shared/svg-path'
 
@@ -228,7 +228,7 @@ describe('styles', () => {
 
 describe('what is not brought in', () => {
   it('counts each kind', () => {
-    const { outlines, leftOut } = drawing(`
+    const { outlines, leftOut, notApplied } = drawing(`
       <title>A tool</title><desc>Words</desc><script>throw 1</script>
       <linearGradient id="g"><stop/></linearGradient>
       <clipPath id="c"><rect width="1" height="1"/></clipPath>
@@ -238,7 +238,8 @@ describe('what is not brought in', () => {
       <use href="other.svg#a"/><use href="#missing"/>
       <rect width="10" height="10" clip-path="url(#c)"/>`)
     expect(outlines).toHaveLength(1)
-    expect(leftOut).toEqual({ text: 2, image: 1, object: 1, link: 2, clip: 1 })
+    expect(leftOut).toEqual({ text: 2, image: 1, object: 1, link: 2 })
+    expect(notApplied).toEqual({ clip: 1 })
   })
 
   it('reads past the private data drawing apps put in a switch', () => {
@@ -276,7 +277,6 @@ describe('files that are not sound', () => {
   })
 
   it('stops at a limit instead of running on', () => {
-    const started = performance.now()
     const complex = { ok: false, problem: 'too-complex' }
     // Each use repeats the one before ten times over, and one shows itself.
     const levels = Array.from(
@@ -298,7 +298,6 @@ describe('files that are not sound', () => {
       ok: true,
       drawing: { leftOut: { damaged: 1 } }
     })
-    expect(performance.now() - started).toBeLessThan(10_000)
   })
 
   it('leaves out numbers past any size', () => {
@@ -307,5 +306,117 @@ describe('files that are not sound', () => {
       <path d="M0 0L1e999 0L5 5z"/>`)
     expect(outlines).toEqual([])
     expect(leftOut).toEqual({ damaged: 3 })
+  })
+})
+
+// These count what is read, not how long it takes: the time limit is only for a busy machine.
+describe('files made to take long', { timeout: 30_000 }, () => {
+  afterEach(() => vi.restoreAllMocks())
+
+  /** How many times each attribute is read from the file. */
+  function countReads(): (name: string) => number {
+    const read = vi.spyOn(Element.prototype, 'getAttribute')
+    return (name) => read.mock.calls.filter(([asked]) => asked === name).length
+  }
+
+  const LONG_PATH = `M0 0${'L1 1L2 0'.repeat(12_500)}`
+
+  // Tried again from every space, two million of them would not end.
+  it.each([
+    ['a length', (gap: string) => `<rect width="1${gap}x" height="9"/>`],
+    ['a long number', () => `<rect width="${'1'.repeat(2_000_000)}x" height="9"/>`],
+    ['a transform', (gap: string) => `<rect width="9" height="9" transform="${gap}x"/>`],
+    [
+      'what a transform takes',
+      (gap: string) => `<rect width="9" height="9" transform="scale(1${gap}"/>`
+    ],
+    ['path data', (gap: string) => `<path d="M0 0${gap}x"/>`],
+    ['points', (gap: string) => `<polygon points="0 0${gap}x"/>`]
+  ])('goes through %s once', (_, body) => {
+    expect(drawing(body(' '.repeat(2_000_000)))).toMatchObject({
+      outlines: [],
+      leftOut: { damaged: 1 }
+    })
+  })
+
+  it('does not read a hidden shape, however often it is used', () => {
+    const reads = countReads()
+    const uses = '<use href="#a"/>'.repeat(2000)
+    const { leftOut } = drawing(
+      `<defs><path id="a" display="none" d="${LONG_PATH}"/></defs>${uses}`
+    )
+    expect(leftOut).toEqual({ hidden: 2000 })
+    expect(reads('d')).toBe(0)
+  })
+
+  it.each([
+    ['can’t be read', `${LONG_PATH}x`],
+    ['encloses nothing', `M0 0${'L9 9L0 0'.repeat(4_000)}`]
+  ])('stops when what is used over and over %s', (_, d) => {
+    const reads = countReads()
+    const uses = '<use href="#a"/>'.repeat(2000)
+    expect(read(`<defs><path id="a" d="${d}"/></defs>${uses}`)).toEqual({
+      ok: false,
+      problem: 'too-complex'
+    })
+    // At most 100,000 characters each, of the 20 million steps a drawing can take.
+    expect(reads('d')).toBeLessThanOrEqual(201)
+  })
+
+  it('stops when many rules are for one class used over and over', () => {
+    const rules = '.a{fill:red}'.repeat(5_000)
+    const shapes = '<rect class="a" width="0" height="0"/>'.repeat(10_000)
+    expect(read(`<style>${rules}</style>${shapes}`)).toMatchObject({ problem: 'too-complex' })
+  })
+
+  it('refuses a path too long to save or to take in at once', () => {
+    const complex = { ok: false, problem: 'too-complex' }
+    const points = Array.from({ length: 130_000 }, (_, i) => `L${i / 1000} ${i % 2}`).join('')
+    expect(read(`<path d="M0 0${points}"/>`)).toEqual(complex)
+    // Few points, since most repeat the one before, but as many commands as can be saved.
+    const part = `M0 0L9 0L9 9${'L9 9'.repeat(99_997)}`
+    expect(read(`<path d="${part}${part}"/>`)).toEqual(complex)
+  })
+})
+
+describe('what is not applied', () => {
+  it('names clipping, style rules it can’t follow and a transform of the whole drawing', () => {
+    const { outlines, leftOut, notApplied } = drawing(
+      `<style>g .k{fill:none} .a:hover{opacity:1} .a{fill:red}</style>${SQUARE.replace('/', ' clip-path="url(#c)"/')}`,
+      'width="100mm" height="100mm" viewBox="0 0 100 100" transform="scale(2)"'
+    )
+    expect(outlines).toHaveLength(1)
+    expect(leftOut).toEqual({})
+    expect(notApplied).toEqual({ clip: 1, style: 1, transform: 1 })
+  })
+
+  it('takes a later rule over an earlier one, declaration by declaration', () => {
+    const { outlines } = drawing(`
+      <style>.a{fill:none;stroke:red} .b{fill:red} .a{stroke:blue}</style>
+      <path class="a b" d="M0 0h10v10"/>`)
+    expect(outlines).toHaveLength(1)
+  })
+
+  it('turns a group about its transform origin', () => {
+    const at = (origin: string): [number, number] => {
+      const { outlines } = drawing(
+        `<rect width="2" height="2"/><g transform="rotate(180)" transform-origin="${origin}"><rect width="2" height="2"/></g>`
+      )
+      const [still, turned] = outlines
+      return [Math.round(turned.x - still.x), Math.round(turned.y - still.y)]
+    }
+    expect(at('10 20')).toEqual([18, 38])
+    expect(at('50% 10mm')).toEqual([98, 74])
+    expect(at('right')).toEqual([198, 98])
+    expect(at('top left')).toEqual([-2, -2])
+    const lost = drawing(
+      '<g transform="rotate(9)" transform-origin="what"><rect width="2" height="2"/></g>'
+    )
+    expect(lost).toMatchObject({ outlines: [], leftOut: { group: 1 } })
+  })
+
+  it('reads a drawing far from its origin', () => {
+    const far = 'width="200mm" height="200mm" viewBox="5000000 5000000 200 200"'
+    expect(size('<rect x="5000010" y="5000010" width="30" height="40"/>', far)).toEqual([30, 40])
   })
 })

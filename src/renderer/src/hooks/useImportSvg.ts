@@ -29,6 +29,8 @@ export function useImportSvg(): { canImport: boolean; importFile: () => Promise<
       )
       const center = engine.screenToWorld((covered + right - left) / 2, height / 2)
       if (importSvg(engine, result.data, center)) setActiveTool('select')
+    } catch (error) {
+      notifySvgNotRead(undefined, String(error))
     } finally {
       asking.current = false
     }

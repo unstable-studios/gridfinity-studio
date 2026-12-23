@@ -42,10 +42,11 @@ const END = /[\s,]*$/y
 const ARGUMENTS: Record<string, number> = { M: 2, L: 2, H: 1, V: 1, C: 6, S: 4, Q: 4, T: 2, A: 7 }
 
 /**
- * Read path data. Null when it is not path data, reaches too far out, or has more than
- * `MAX_PATH_COMMANDS` commands. Empty text is a path with nothing in it.
+ * Read path data. Null when it is not path data, reaches farther than `maxCoordinate` from the
+ * origin, or has more than `MAX_PATH_COMMANDS` commands. Empty text is a path with nothing in
+ * it.
  */
-export function parsePath(data: string): PathCommand[] | null {
+export function parsePath(data: string, maxCoordinate = MAX_COORDINATE): PathCommand[] | null {
   const out: PathCommand[] = []
   let at = 0
   const read = (pattern: RegExp): string | null => {
@@ -144,17 +145,17 @@ export function parsePath(data: string): PathCommand[] | null {
         }
       }
       // Written so that a number that is not one, or endless, fails it too.
-      if (!(Math.abs(x) <= MAX_COORDINATE && Math.abs(y) <= MAX_COORDINATE)) return null
+      if (!(Math.abs(x) <= maxCoordinate && Math.abs(y) <= maxCoordinate)) return null
       if (out.length > MAX_PATH_COMMANDS) return null
     }
   }
-  return out.every(withinReach) ? out : null
+  return out.every((command) => handlesWithin(command, maxCoordinate)) ? out : null
 }
 
-function withinReach(command: PathCommand): boolean {
+function handlesWithin(command: PathCommand, maxCoordinate: number): boolean {
   if (command.type !== 'C') return true
   const { x1, y1, x2, y2 } = command
-  return [x1, y1, x2, y2].every((value) => Math.abs(value) <= MAX_COORDINATE)
+  return [x1, y1, x2, y2].every((value) => Math.abs(value) <= maxCoordinate)
 }
 
 /** An eighth of a turn a piece: the cubic is then within 5 millionths of the radius of the arc. */

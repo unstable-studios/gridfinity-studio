@@ -41,7 +41,8 @@ Draw an outline in another app, save it as an SVG file, and choose **File > Impo
 - A hole is kept, and left standing in the pocket, when it is part of the same path as the outline around it. Two separate shapes are two pockets, so one inside the other is cut with it: combine them into one path first.
 - An outline follows the middle of its line, however thick the line is drawn. A pocket's clearance is added around it.
 - A filled shape left open is closed with a straight line. An open line with no fill is left out.
-- Text, images, hidden shapes and links to other files are left out, and the notice lists them. Convert text to paths to bring it in. Clips and masks are ignored: what they cover comes in whole.
+- Text, images, hidden shapes and links to other files are left out, and the notice lists them. Convert text to paths to bring it in.
+- Clips and masks, a transform of the whole drawing, and style rules for anything but one class, id or element are not applied, and the notice lists those too. What a clip or mask covers comes in whole.
 - Curves are cut to within 0.005 mm of the drawing.
 - A file can be up to 10 MB, with up to 500 shapes and 10,000 points once curves are cut into segments.
 

@@ -55,7 +55,14 @@ describe('notifyImported', () => {
   const outline = { pathData: 'M0 0H9V9Z', x: 0, y: 0 }
 
   it('says how many outlines came in, and how large', () => {
-    const drawing = { outlines: [outline], width: 120.46, height: 80, leftOut: {}, hasSize: true }
+    const drawing = {
+      outlines: [outline],
+      width: 120.46,
+      height: 80,
+      leftOut: {},
+      notApplied: {},
+      hasSize: true
+    }
     notifyImported('wrench.svg', drawing)
     expect(toast.success).toHaveBeenCalledWith(
       'Imported wrench.svg',
@@ -70,11 +77,12 @@ describe('notifyImported', () => {
       width: 10,
       height: 10,
       leftOut: { line: 1, text: 3, image: 2 },
+      notApplied: { clip: 2, style: 3 },
       hasSize: false
     })
     expect(toast.info).toHaveBeenCalledWith('Imported wrench.svg', {
       description:
-        '2 outlines, 10 × 10 mm. The file has no size, so 1 unit was read as 1 px (0.26 mm). Left out: text, 2 images, and 1 open line.',
+        '2 outlines, 10 × 10 mm. The file has no size, so 1 unit was read as 1 px (0.26 mm). Left out: text, 2 images, and 1 open line. Not applied: clipping and 3 style rules.',
       id: 'imported',
       duration: Infinity
     })
