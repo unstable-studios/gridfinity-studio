@@ -32,7 +32,7 @@ class FakeWorker {
     const none = new Float32Array(0)
     const indices = new Uint32Array(0)
     const mesh = { positions: none, normals: none, colors: none, indices, solidVertices: indices }
-    this.say({ type: 'bake-pockets', id: this.lastId(), warnings: [], ...mesh })
+    this.say({ type: 'baked', id: this.lastId(), warnings: [], ...mesh })
   }
   failBuild(): void {
     this.say({ type: 'error', id: this.lastId(), error: 'memory access out of bounds' })
@@ -47,7 +47,7 @@ describe('GeometryBuilds', () => {
   const ready = vi.fn()
   const results: string[] = []
   const build = (name: string): void => {
-    void builds.build(bin(name)).then(
+    void builds.build({ type: 'bake-pockets', binParams: bin(name) }).then(
       () => results.push(`${name} built`),
       () => results.push(`${name} failed`)
     )

@@ -151,7 +151,7 @@ Select a pocket and choose **Edit > Pattern…**, or **Pattern…** in the right
 
 ## Add baseplates
 
-A baseplate is the grid that bins stand on. Baseplates can be laid out in Design, but can't be previewed or exported yet.
+A baseplate is the grid that bins stand on. Lay it out in Design, then [preview](#preview) and [export](#export) it like a bin.
 
 Choose the **Baseplate** tool, the last one in the top bar. While it is on, bins and pockets are dimmed and can't be selected or moved. Choose **Select**, or press **Esc**, to go back to them. With any other tool, baseplates lie under the bins and can't be selected.
 
@@ -163,32 +163,43 @@ Choose the **Baseplate** tool, the last one in the top bar. While it is on, bins
 
 Each change is one step for **Edit > Undo**.
 
+### Magnet and screw holes
+
+A baseplate starts as an open grid. Select it and check what it needs under **Features**. The holes need solid plastic under the grid, so the baseplate gets thicker: with the sizes it starts with, by 3.4 mm for magnets, 3.3 mm for drawer screws or 1 mm for bin screws. With several, it gets the thickest of them.
+
+- **Magnet holes** are in the four corners of each cell, open at the bottom, with 1 mm of plastic over each magnet. They start with the project's magnet size.
+- **Drawer screw holes** go through the middle of each cell, or of every other one, to screw the baseplate to a drawer. They are countersunk and start at the size for M3 screws. For other screws, set **Diameter** and **Head diameter**.
+- **Bin screw holes** go through the four corners of each cell, to screw bins down from below. They start at 3.4 mm, for M3 screws. With magnet holes on, a screw head up to the size of the magnet hole fits in it, in place of the magnet. Any other head sticks out under the baseplate.
+
+Preview names holes that don't fit in a cell or are too close together.
+
 ## Preview
 
-Switch to **Preview** to see the bins in 3D, with the stacking lip, feet, and magnet and screw holes. Drag to orbit, scroll to zoom, and drag with the right button to pan.
+Switch to **Preview** to see the bins and baseplates in 3D, with the stacking lip, feet, and magnet and screw holes. A bin on a baseplate sits in it. One that isn't in line with the baseplate's cells rests on top. Drag to orbit, scroll to zoom, and drag with the right button to pan.
 
-The sidebar lists each bin and says when it is ready. Warnings about pockets that could not be cut, that leave a thin wall, or whose top edge is cut smaller are listed below.
+The sidebar lists each bin and baseplate and says when it is ready. One of more than 1,024 cells is too large to build. Warnings about pockets that could not be cut, that leave a thin wall, or whose top edge is cut smaller are listed below.
 
 ### Print plates
 
-Choose **Plates** at the top of the sidebar to see the checked bins laid out on your print bed, on as many plates as they need. The sidebar gives the number of plates and lists what is on each. **Layout** goes back to the bins as they are in Design. The plates never change the project.
+Choose **Plates** at the top of the sidebar to see the checked bins and baseplates laid out on your print bed, on as many plates as they need. The sidebar gives the number of plates and lists what is on each. **Layout** goes back to the bins as they are in Design. The plates never change the project.
 
 - Choose a printer first, in **Edit > Preferences…**, under **Printer**.
-- **Margin** is kept free along each edge of the bed, and **Gap** between two bins. Both start at 2 mm, and are kept on this computer, for every project.
-- Bins are turned a quarter turn when that saves a plate, or when they fit no other way. The list says which are turned.
-- A bin too large for a plate is named. If it fits with a smaller margin, **Set margin to…** sets that one. If not, **Split in Design** goes to the bin, to [split it](#print-bed).
+- **Margin** is kept free along each edge of the bed, and **Gap** between two items. Both start at 2 mm, and are kept on this computer, for every project.
+- Bins and baseplates are turned a quarter turn when that saves a plate, or when they fit no other way. The list says which are turned.
+- A bin too large for a plate is named. If it fits with a smaller margin, **Set margin to…** sets that one. If not, **Split in Design** goes to the bin, to [split it](#print-bed). A baseplate can't be split yet: make it smaller in Design.
 
 ## Export
 
 In Preview, choose **Export** in the top bar, then **Export 3MF…** or **Export STL…**.
 
-With more than one bin:
+With more than one bin or baseplate:
 
-- Uncheck a bin in the sidebar to leave it out, or click the bin in the 3D view. A bin that is left out is shown gray and see-through.
-- Choose **File per bin** to save each bin as its own file in a folder.
-- Choose **File per plate** to save each [print plate](#print-plates) as its own file in a folder. A bin too large for a plate is left out and named.
+- Uncheck one in the sidebar to leave it out, or click it in the 3D view. What is left out is shown gray and see-through.
+- Choose **File per bin** to save each bin as its own file in a folder. With baseplates in the project it is **File per item**.
+- In one file, bins sit in their baseplates as in Preview. To print them, choose **File per item** or **File per plate**.
+- Choose **File per plate** to save each [print plate](#print-plates) as its own file in a folder. A bin or baseplate too large for a plate is left out and named.
 
-While **Plates** shows, Export saves a file per plate, with the bins where Preview shows them.
+While **Plates** shows, Export saves a file per plate, with everything where Preview shows it.
 
 ## Project settings
 

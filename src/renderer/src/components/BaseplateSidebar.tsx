@@ -3,7 +3,6 @@ import { GridPicker } from '@/components/ui/grid-picker'
 import { useRenaming } from '@/hooks/useEditCommands'
 import { useEngineState, useLayoutEngine } from '@/layout-engine'
 import {
-  BASEPLATES_NOT_EXPORTED,
   BASEPLATE_OVERLAP_TEXT,
   addBaseplate,
   baseplateName,
@@ -13,7 +12,6 @@ import { RENAME_ROW_CLASS, listRowClass } from '@/lib/list-row'
 import { selectionAfterClick } from '@/lib/list-selection'
 import { overlappingBaseplates } from '../../../shared/baseplates'
 import EditContextMenu from './EditContextMenu'
-import { FieldNote } from './FieldNote'
 import NameField from './NameField'
 import { SidebarSection } from './Sidebar'
 
@@ -48,8 +46,6 @@ export default function BaseplateSidebar(): React.JSX.Element {
 
   return (
     <div className="space-y-4">
-      <FieldNote>{BASEPLATES_NOT_EXPORTED}</FieldNote>
-
       <SidebarSection title="Add baseplate">
         <GridPicker
           onChange={(widthUnits, depthUnits) => {

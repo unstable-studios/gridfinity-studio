@@ -24,7 +24,8 @@ import { LayoutEngineCtx } from '@/layout-engine/engine-context'
 import type { LayoutEngine } from '@/layout-engine'
 import { useProject } from '@/hooks/useProject'
 import { usePositionFrame } from '@/hooks/usePositionFrame'
-import { createEmptyProject } from '../../../../shared/types/project'
+import { BASEPLATE_FEATURES } from '../../../../shared/baseplate-features'
+import { DEFAULT_GRIDFINITY_CONFIG, createEmptyProject } from '../../../../shared/types/project'
 import type {
   GridfinityConfig,
   LayoutSnapshotData,
@@ -100,7 +101,7 @@ function fill(): void {
   const list: PatternSpacing = { mode: 'array', values: [0, 9, 20], measure: 'offset' }
   engine.addPattern({ id: 'pitch', sourceId: 'pitched', groupId: 'bin', axes: [{ direction, count: 2, spacing: pitch }] }) // prettier-ignore
   engine.addPattern({ id: 'list', sourceId: 'listed', groupId: 'bin', axes: [{ direction, count: 3, spacing: list }] }) // prettier-ignore
-  engine.addBaseplate({ id: 'plate', x: 0, y: 420, widthUnits: 4, depthUnits: 2, padding: { left: 0, right: 0, front: 0, back: 0 }, features: [] }) // prettier-ignore
+  engine.addBaseplate({ id: 'plate', x: 0, y: 420, widthUnits: 4, depthUnits: 2, padding: { left: 0, right: 0, front: 0, back: 0 }, features: BASEPLATE_FEATURES.map((module) => module.defaults(DEFAULT_GRIDFINITY_CONFIG)) }) // prettier-ignore
 }
 
 /** What is wrong with the project once it is written to a file and read again. */
@@ -175,7 +176,7 @@ describe('a number field in the properties', () => {
     ['a divider', ['wall'], ['X', 'Y', 'Length', 'Angle', 'Thickness']],
     ['a pattern', ['pitch'], ['Count X', 'Spacing X', 'Count Y', 'Spacing Y']],
     ['a pattern with a list', ['list'], ['Offset X 2', 'Offset X 3']],
-    ['a baseplate', ['plate'], ['Width', 'Depth']]
+    ['a baseplate', ['plate'], ['Width', 'Depth', 'Magnet holes: diameter', 'Magnet holes: depth', 'Drawer screw holes: diameter', 'Drawer screw holes: head diameter', 'Bin screw holes: diameter']] // prettier-ignore
   ])('of %s takes nothing that can’t be saved and opened', async (_, ids, names) => {
     for (const frame of ['canvas', 'bin'] as const) {
       usePositionFrame.getState().setFrame(frame)

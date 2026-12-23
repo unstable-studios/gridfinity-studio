@@ -1,23 +1,23 @@
-import type {
-  BakedMesh,
-  CSGBinParams,
-  WorkerRequest,
-  WorkerResponse
-} from '../../../shared/types/worker'
+import type { BakedMesh, WorkerRequest, WorkerResponse } from '../../../shared/types/worker'
 
-export interface BakePocketsResult extends BakedMesh {
+export interface BakeOutput extends BakedMesh {
   warnings: string[]
 }
 
+/** What to build: a bin or a baseplate. */
+export type BuildJob =
+  | Omit<Extract<WorkerRequest, { type: 'bake-pockets' }>, 'id'>
+  | Omit<Extract<WorkerRequest, { type: 'bake-baseplate' }>, 'id'>
+
 interface Build {
   id: string
-  binParams: CSGBinParams
-  resolve: (value: BakePocketsResult) => void
+  job: BuildJob
+  resolve: (value: BakeOutput) => void
   reject: (reason: Error) => void
 }
 
 /**
- * Builds bins in the geometry worker, one at a time.
+ * Builds bins and baseplates in the geometry worker, one at a time.
  *
  * A build that fails, for lack of memory above all, leaves the geometry module unable to build
  * anything after it, so the worker is replaced by a new one. Only the build that failed is
@@ -42,14 +42,14 @@ export class GeometryBuilds {
     this.start()
   }
 
-  /** Build a bin. The pockets' vertex arrays move to the worker: `binParams` is spent. */
-  build(binParams: CSGBinParams): Promise<BakePocketsResult> {
+  /** Build one. A bin's vertex arrays move to the worker: its `binParams` are spent. */
+  build(job: BuildJob): Promise<BakeOutput> {
     return new Promise((resolve, reject) => {
       if (this.disposed || (!this.worker && !this.hasLoaded)) {
         return reject(new Error('No geometry worker'))
       }
       if (!this.worker) this.start()
-      this.waiting.push({ id: crypto.randomUUID(), binParams, resolve, reject })
+      this.waiting.push({ id: crypto.randomUUID(), job, resolve, reject })
       this.next()
     })
   }
@@ -99,13 +99,12 @@ export class GeometryBuilds {
     const build = this.waiting.shift()
     if (!build) return
     this.current = build
-    const { id, binParams } = build
+    const { id, job } = build
     // Moved to the worker, not copied: a pattern can add thousands of pockets. The params are
     // built for this build alone, and no one reads them after.
-    const buffers = new Set(binParams.pockets.map((pocket) => pocket.vertices.buffer))
-    this.worker.postMessage({ type: 'bake-pockets', id, binParams } satisfies WorkerRequest, {
-      transfer: [...buffers]
-    })
+    const pockets = job.type === 'bake-pockets' ? job.binParams.pockets : []
+    const buffers = new Set(pockets.map((pocket) => pocket.vertices.buffer))
+    this.worker.postMessage({ ...job, id } satisfies WorkerRequest, { transfer: [...buffers] })
   }
 
   /** The build under way failed: go on with the rest in a new worker. */

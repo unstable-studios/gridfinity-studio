@@ -125,9 +125,9 @@ export interface CSGMeshResult extends CSGMesh {
 
 // ─── Manifold type aliases (avoid importing manifold-3d types) ───
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-type ManifoldModule = any
+export type ManifoldModule = any
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-type Manifold = any
+export type Manifold = any
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type CrossSection = any
 
@@ -145,8 +145,28 @@ interface Disposable {
  */
 let madeThisBake: Disposable[] | null = null
 
+/** Run a bake, then free everything it noted with `keep`. */
+export function freeingAll<T>(bake: () => T): T {
+  const made: Disposable[] = []
+  madeThisBake = made
+  try {
+    return bake()
+  } finally {
+    // Also when the bake threw: what was made up to then is still on Manifold's heap.
+    madeThisBake = null
+    for (const item of made) {
+      try {
+        item.delete()
+      } catch {
+        // Already freed. Carry on: one bad entry must not leave the rest behind, or hide
+        // the error the bake itself threw.
+      }
+    }
+  }
+}
+
 /** Note a solid or outline so it is freed when the bake ends. Returns it. */
-function keep<T extends Disposable>(made: T): T {
+export function keep<T extends Disposable>(made: T): T {
   if (!madeThisBake) throw new Error('keep() was called outside a bake: nothing would free this')
   madeThisBake.push(made)
   return made
@@ -171,7 +191,7 @@ const FILL_EVEN_ODD = 0
  * what is underneath, this falls back to `new CrossSection`, and the test that counts what
  * a bake leaves behind says so.
  */
-function outlineOf(
+export function outlineOf(
   outlines: Array<Array<[number, number]>>,
   M: ManifoldModule,
   fillRule: FillRule = 'nonzero'
@@ -204,7 +224,7 @@ function pointLists(outlines: Outline[], M: ManifoldModule): Disposable | null {
  * later version drops them, this falls back to `extrude`, and the test that counts what a
  * bake leaves behind says so.
  */
-function extrudeOutline(outline: CrossSection, height: number, M: ManifoldModule): Manifold {
+export function extrudeOutline(outline: CrossSection, height: number, M: ManifoldModule): Manifold {
   if (typeof M._Extrude !== 'function' || typeof outline._ToPolygons !== 'function') {
     return keep(M.Manifold.extrude(outline, height))
   }
@@ -1523,9 +1543,7 @@ function flipFlatTriangles(positions: Float32Array, indices: Uint32Array): Uint3
  * rounded corners get smooth shading.
  */
 export function buildBinCSG(asSet: CSGBinParams, manifoldModule: ManifoldModule): CSGMeshResult {
-  const made: Disposable[] = []
-  madeThisBake = made
-  try {
+  return freeingAll(() => {
     const { pockets, limits } = fitEdges(asSet, pocketCuts(asSet, manifoldModule))
     const params = { ...asSet, pockets }
     const stamps = planStamps(params).flatMap((plan): PlannedStamp[] => {
@@ -1545,18 +1563,7 @@ export function buildBinCSG(asSet: CSGBinParams, manifoldModule: ManifoldModule)
       edgeLimits: limits,
       unevenOverlap: overlapsUnevenly(params, manifoldModule)
     }
-  } finally {
-    // Also when the bake threw: what was made up to then is still on Manifold's heap.
-    madeThisBake = null
-    for (const item of made) {
-      try {
-        item.delete()
-      } catch {
-        // Already freed. Carry on: one bad entry must not leave the rest behind, or hide
-        // the error the bake itself threw.
-      }
-    }
-  }
+  })
 }
 
 /**
@@ -1604,7 +1611,7 @@ function buildSolid(
 }
 
 /** A solid's triangles, copied off Manifold's heap. */
-function trianglesOf(solid: Manifold): IndexedMesh {
+export function trianglesOf(solid: Manifold): IndexedMesh {
   const mesh = solid.getMesh()
   const numProp = mesh.numProp
   const vertCount = mesh.vertProperties.length / numProp
@@ -1619,7 +1626,7 @@ function trianglesOf(solid: Manifold): IndexedMesh {
 }
 
 /** A solid's triangles ready for Three.js: none without area, and with normals for shading. */
-function finishedMesh({ positions, indices }: IndexedMesh): CSGMesh {
+export function finishedMesh({ positions, indices }: IndexedMesh): CSGMesh {
   const cleaned = flipFlatTriangles(positions, collapseZeroLengthEdges(positions, indices))
   return computeCreaseNormals(positions, cleaned)
 }

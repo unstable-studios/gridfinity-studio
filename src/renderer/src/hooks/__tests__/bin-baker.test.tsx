@@ -10,13 +10,16 @@ import { createRoot } from 'react-dom/client'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { createLayoutEngine } from '@/layout-engine/create-engine'
 import { LayoutEngineCtx } from '@/layout-engine/engine-context'
-import type { CSGBinParams } from '../../../../shared/types/worker'
+import type { CSGBaseplateParams, CSGBinParams } from '../../../../shared/types/worker'
 import { useBinBaker } from '../useBinBaker'
 import { useProject } from '../useProject'
 
-const bakePockets = vi.hoisted(() => vi.fn())
+const { bakePockets, bakeBaseplate } = vi.hoisted(() => ({
+  bakePockets: vi.fn(),
+  bakeBaseplate: vi.fn()
+}))
 vi.mock('../useGeometryWorker', () => ({
-  useGeometryWorker: () => ({ ready: true, bakePockets })
+  useGeometryWorker: () => ({ ready: true, bakePockets, bakeBaseplate })
 }))
 
 globalThis.ResizeObserver = class ResizeObserver {
@@ -32,6 +35,7 @@ globalThis.ResizeObserver = class ResizeObserver {
 beforeEach(() => {
   vi.useFakeTimers()
   bakePockets.mockReset().mockResolvedValue({ warnings: [] })
+  bakeBaseplate.mockReset().mockResolvedValue({ warnings: [] })
 })
 afterEach(() => {
   vi.useRealTimers()
@@ -91,6 +95,49 @@ it('builds no bin with too many cells, and builds it once it is smaller', async 
   await act(async () => vi.advanceTimersByTimeAsync(1000))
   expect(built()).toContain('tray')
   expect(useProject.getState().bakeStatus.get('tray')).toBe('ready')
+  await act(async () => root.unmount())
+  engine.dispose()
+})
+
+it('builds each baseplate again when it changes, except one with too many cells', async () => {
+  const engine = createLayoutEngine()
+  engine.mount(document.body.appendChild(document.createElement('div')))
+  const add = (id: string, widthUnits: number, x: number): void =>
+    engine.addBaseplate({
+      id,
+      name: id,
+      x,
+      y: 0,
+      widthUnits,
+      depthUnits: 32,
+      padding: { left: 0, right: 0, front: 0, back: 0 },
+      features: []
+    })
+  add('floor', 33, 0)
+  add('drawer', 32, 5000)
+  const root = createRoot(document.createElement('div'))
+  await act(async () =>
+    root.render(
+      <LayoutEngineCtx.Provider value={{ engine } as never}>
+        <Baker />
+      </LayoutEngineCtx.Provider>
+    )
+  )
+  await act(async () => vi.advanceTimersByTimeAsync(1000))
+  const built = (): CSGBaseplateParams[] => bakeBaseplate.mock.calls.map(([plate]) => plate)
+  expect(built().map((plate) => plate.name)).toEqual(['drawer'])
+  const { bakeStatus } = useProject.getState()
+  expect(Object.fromEntries(bakeStatus)).toEqual({ floor: 'error', drawer: 'ready' })
+
+  const features = [{ type: 'binScrewHoles' as const, diameter: 3 }]
+  await act(async () => engine.updateBaseplate('drawer', { features }))
+  expect(useProject.getState().bakeStatus.has('drawer'), 'out of date at once').toBe(false)
+  await act(async () => vi.advanceTimersByTimeAsync(1000))
+  expect(built().at(-1)).toMatchObject({ name: 'drawer', baseUnit: 42, features })
+
+  await act(async () => engine.removeBaseplate('drawer'))
+  await act(async () => vi.advanceTimersByTimeAsync(1000))
+  expect(useProject.getState().bakeResults.has('drawer')).toBe(false)
   await act(async () => root.unmount())
   engine.dispose()
 })

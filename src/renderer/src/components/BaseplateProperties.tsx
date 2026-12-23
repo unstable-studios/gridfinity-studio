@@ -1,14 +1,26 @@
 import { useRef } from 'react'
 import { Button } from '@unstable-studios/ui'
+import { Checkbox } from '@/components/ui/checkbox'
 import { GridPicker } from '@/components/ui/grid-picker'
 import { NumericInput } from '@/components/ui/numeric-input'
 import type { NumericChange } from '@/components/ui/numeric-input'
+import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
+import { useProject } from '@/hooks/useProject'
 import type { LayoutEngine } from '@/layout-engine'
 import type { LayoutBaseplate } from '@/layout-engine/types'
-import { BASEPLATE_OVERLAP_TEXT, baseplateName, resizeBaseplate } from '@/lib/baseplates'
+import {
+  BASEPLATE_OVERLAP_TEXT,
+  baseplateName,
+  resizeBaseplate,
+  setFeatureField,
+  toggleFeature
+} from '@/lib/baseplates'
 import { removeItems } from '@/lib/remove-items'
 import { editedValue, shared } from '@/lib/selection-fields'
+import { BASEPLATE_FEATURES } from '../../../shared/baseplate-features'
+import type { BaseplateFeatureModule, FeatureField } from '../../../shared/baseplate-features'
 import { BASEPLATE_LIMITS, overlappingBaseplates } from '../../../shared/baseplates'
+import { DEFAULT_GRIDFINITY_CONFIG } from '../../../shared/types/project'
 import NameField from './NameField'
 import { SidebarSection } from './Sidebar'
 
@@ -108,6 +120,19 @@ export default function BaseplateProperties({
         </div>
       </SidebarSection>
 
+      <SidebarSection title="Features">
+        <div className="space-y-2">
+          {BASEPLATE_FEATURES.map((module) => (
+            <FeatureSettings
+              key={module.type}
+              engine={engine}
+              baseplates={baseplates}
+              module={module}
+            />
+          ))}
+        </div>
+      </SidebarSection>
+
       <Button
         variant="outline"
         className="w-full text-red-500 border-red-500/30 hover:bg-red-500/10"
@@ -120,6 +145,92 @@ export default function BaseplateProperties({
       >
         Delete selected
       </Button>
+    </div>
+  )
+}
+
+/** The checkbox for one feature and, once every selected baseplate has it, its settings. */
+function FeatureSettings({
+  engine,
+  baseplates,
+  module
+}: {
+  engine: LayoutEngine
+  baseplates: LayoutBaseplate[]
+  module: BaseplateFeatureModule
+}): React.JSX.Element {
+  const project = useProject((s) => s.project?.gridfinity) ?? DEFAULT_GRIDFINITY_CONFIG
+  const ids = baseplates.map((plate) => plate.id)
+  const own = baseplates.flatMap((plate) => plate.features.filter((f) => f.type === module.type))
+  const all = own.length === baseplates.length
+
+  // As for the size: a step moves each baseplate's by the same, from where the burst began.
+  const start = useRef<{ key: string; values: number[] } | null>(null)
+  const editLength = (key: string, values: number[], value: number, how: NumericChange): void => {
+    if (start.current?.key !== key) start.current = { key, values }
+    const from = start.current.values
+    setFeatureField(engine, ids, module.type, key, (i) => editedValue(how, value, from[i], from[0]))
+    if (how === 'typed') start.current = null
+  }
+
+  const fieldOf = (field: FeatureField): React.JSX.Element => {
+    const values = own.map((feature) => (feature as unknown as Record<string, unknown>)[field.key])
+    const name = `${module.label}: ${field.label.toLowerCase()}`
+    if (field.kind === 'choice') {
+      const { value, mixed } = shared(values as string[])
+      return (
+        <div key={field.key} className="flex items-center gap-2 text-xs">
+          <span className="text-zinc-500">{field.label}</span>
+          <ToggleGroup
+            type="single"
+            aria-label={name}
+            value={mixed ? '' : value}
+            onValueChange={(to) => {
+              if (to) setFeatureField(engine, ids, module.type, field.key, () => to)
+            }}
+          >
+            {field.options.map((option) => (
+              <ToggleGroupItem key={option.value} value={option.value} className="px-2 py-0.5">
+                {option.label}
+              </ToggleGroupItem>
+            ))}
+          </ToggleGroup>
+        </div>
+      )
+    }
+    const { value, mixed } = shared(values as number[])
+    return (
+      <NumericInput
+        key={field.key}
+        label={field.label}
+        ariaLabel={name}
+        value={value}
+        mixed={mixed}
+        suffix="mm"
+        step={0.1}
+        coarseStep={1}
+        fineStep={0.05}
+        precision={2}
+        min={field.range.least}
+        max={field.range.most}
+        onChange={(next, how) => editLength(field.key, values as number[], next, how)}
+        onCommit={() => {
+          start.current = null
+        }}
+      />
+    )
+  }
+
+  return (
+    <div className="space-y-1.5">
+      <label className="flex select-none items-center gap-2 text-xs">
+        <Checkbox
+          checked={all ? true : own.length > 0 ? 'indeterminate' : false}
+          onCheckedChange={(on) => toggleFeature(engine, ids, module.type, on === true, project)}
+        />
+        {module.label}
+      </label>
+      {all && <div className="space-y-1 pl-6">{module.fields.map(fieldOf)}</div>}
     </div>
   )
 }

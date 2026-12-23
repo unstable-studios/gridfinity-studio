@@ -6,10 +6,11 @@ import { useReviewPrefs } from '@/hooks/useReviewPrefs'
 import { useTheme } from '@unstable-studios/ui'
 import { resolveColors, type CanvasThemeColors } from '@/lib/theme-config'
 import type { BakeResult } from '@/hooks/useProject'
-import { useLayoutEngine, useLayoutEngineContext, useEngineState } from '@/layout-engine'
+import { useLayoutEngineContext } from '@/layout-engine'
 import { useExport, useExporting, useExportMenuOpen } from '@/hooks/useExport'
 import { boundsKey, frameBounds } from '@/lib/camera-framing'
 import type { Bounds3 } from '@/lib/camera-framing'
+import type { ExportItem } from '@/lib/export-items'
 import { partInScene, plateCorners } from '@/lib/print-plates'
 import type { PlatePlan } from '@/lib/print-plates'
 import { LEFT_OUT_OPACITY, glowIntensity, isClick, leftOutColor } from '@/lib/preview-pick'
@@ -24,10 +25,11 @@ interface BakedMeshData {
   normals: Float32Array
 }
 
-interface BinPlacement {
+interface ItemPlacement {
   id: string
+  kind: ExportItem['kind']
   mesh: BakedMeshData
-  /** Bin centroid in the scene (x, 0, z). */
+  /** Its middle in the scene, and how high it stands. */
   position: [number, number, number]
   rotation: [number, number, number]
   /** How far it reaches along the scene's x and z. */
@@ -92,8 +94,8 @@ function meshHeight(positions: Float32Array): number {
   return height
 }
 
-/** Bounding box of every placed bin and every bed, in scene coordinates. */
-function sceneBounds(placements: BinPlacement[], beds: Bed[]): Bounds3 | null {
+/** Bounding box of everything placed and every bed, in scene coordinates. */
+function sceneBounds(placements: ItemPlacement[], beds: Bed[]): Bounds3 | null {
   if (placements.length === 0 && beds.length === 0) return null
   const min: [number, number, number] = [Infinity, 0, Infinity]
   const max: [number, number, number] = [-Infinity, 0, -Infinity]
@@ -102,7 +104,7 @@ function sceneBounds(placements: BinPlacement[], beds: Bed[]): Bounds3 | null {
     max[0] = Math.max(max[0], position[0] + width / 2)
     min[2] = Math.min(min[2], position[2] - depth / 2)
     max[2] = Math.max(max[2], position[2] + depth / 2)
-    max[1] = Math.max(max[1], meshHeight(mesh.positions))
+    max[1] = Math.max(max[1], position[1] + meshHeight(mesh.positions))
   }
   for (const { x, z, width, depth } of beds) {
     min[0] = Math.min(min[0], x)
@@ -121,15 +123,16 @@ interface ReviewCanvasProps {
   shown: boolean
 }
 
-/** Which bins are left out of the export, and how a click changes that. */
+/** What is left out of the export, and how a click changes that. */
 interface ExportChoice {
-  /** Bins unchecked for export. */
+  /** Bins and baseplates unchecked for export. */
   leftOut: ReadonlySet<string>
-  /** Check or uncheck a bin. Absent when there is nothing to choose: one bin. */
-  onPick?: (binId: string) => void
+  /** Check or uncheck one. Absent when there is nothing to choose: only one item. */
+  onPick?: (id: string) => void
 }
 
 interface SceneProps extends ExportChoice {
+  items: ExportItem[]
   bakeResults: Map<string, BakeResult>
   baseUnit: number
   debugColors: boolean
@@ -140,6 +143,7 @@ interface SceneProps extends ExportChoice {
 }
 
 function ReviewScene({
+  items,
   bakeResults,
   debugColors,
   wireframe,
@@ -149,9 +153,7 @@ function ReviewScene({
   plates
 }: SceneProps): React.JSX.Element {
   const controlsRef = useRef<OrbitControlsImpl>(null)
-  const engine = useLayoutEngine()
   const { sidebarRef } = useLayoutEngineContext()
-  const { tick } = useEngineState()
   const camera = useThree((state) => state.camera)
   const size = useThree((state) => state.size)
   const gl = useThree((state) => state.gl)
@@ -164,41 +166,46 @@ function ReviewScene({
     [plates]
   )
 
-  // Each bin's mesh is centered on its own origin; place it at the bin's
-  // layout position so the 3D scene mirrors the 2D layout. Group positions
-  // are re-read from the engine (gated on `tick`) so a bin moved in Design
-  // shows in its new place on the next switch to Preview.
+  // Each mesh is centered on its own origin; place it at its layout position so the 3D scene
+  // mirrors the 2D layout, with a bin raised to stand in the baseplate under it.
   const placements = useMemo(() => {
-    const out: BinPlacement[] = []
+    const out: ItemPlacement[] = []
+    const kinds = new Map(items.map((item) => [item.id, item.kind]))
     if (plates) {
       plates.plates.forEach((parts, i) => {
         for (const part of parts) {
           const mesh = bakeResults.get(part.id)?.mesh
           // Only its height matters to the bounds: a part is inside its bed.
           if (mesh)
-            out.push({ id: part.id, mesh, ...partInScene(part, beds[i]), width: 0, depth: 0 })
+            out.push({
+              id: part.id,
+              kind: kinds.get(part.id) ?? 'bin',
+              mesh,
+              ...partInScene(part, beds[i]),
+              width: 0,
+              depth: 0
+            })
         }
       })
       return out
     }
-    for (const [binId, result] of bakeResults) {
-      const group = engine?.getGroup(binId)
-      if (!group) continue
-      // Editor lower-left (x, y) → centroid (x + w/2, y - h/2). Editor +y is
-      // screen-down; mapping it to +z keeps the arrangement (down in 2D =
+    for (const { id, kind, center, footprint, standsOn } of items) {
+      const mesh = bakeResults.get(id)?.mesh
+      if (!mesh) continue
+      // Editor +y is screen-down; mapping it to +z keeps the arrangement (down in 2D =
       // toward the viewer in 3D).
       out.push({
-        id: binId,
-        mesh: result.mesh,
-        position: [group.x + group.width / 2, 0, group.y - group.height / 2],
+        id,
+        kind,
+        mesh,
+        position: [center.x, standsOn?.lift ?? 0, center.y],
         rotation: UPRIGHT,
-        width: group.width,
-        depth: group.height
+        width: footprint.width,
+        depth: footprint.depth
       })
     }
     return out
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [bakeResults, engine, tick, plates, beds])
+  }, [bakeResults, items, plates, beds])
 
   const bounds = useMemo(() => sceneBounds(placements, beds), [placements, beds])
   const layoutKey = bounds ? boundsKey(bounds) : null
@@ -249,7 +256,7 @@ function ReviewScene({
     camera.updateProjectionMatrix()
   }, [camera, size.width, size.height, sidebarInset])
 
-  // Frame the bins whenever the layout changes. A camera the person orbited
+  // Frame everything whenever the layout changes. A camera the person orbited
   // to is kept for as long as the layout it was saved for is unchanged.
   useEffect(() => {
     const controls = controlsRef.current
@@ -310,12 +317,11 @@ function ReviewScene({
       />
 
       {bakeResults.size > 0 ? (
-        <BakedBins
+        <BakedItems
           placements={placements}
           debugColors={debugColors}
           wireframe={wireframe}
-          meshColor={colors.meshColor}
-          leftOutMeshColor={leftOutColor(colors.meshColor)}
+          itemColors={{ bin: colors.meshColor, baseplate: colors.baseplateColor }}
           leftOut={leftOut}
           onPick={onPick}
         />
@@ -406,32 +412,30 @@ function DrawOnChange(): null {
   return null
 }
 
-function BakedBins({
+function BakedItems({
   placements,
   debugColors,
   wireframe,
-  meshColor,
-  leftOutMeshColor,
+  itemColors,
   leftOut,
   onPick
 }: ExportChoice & {
-  placements: BinPlacement[]
+  placements: ItemPlacement[]
   debugColors: boolean
   wireframe: boolean
-  meshColor: string
-  leftOutMeshColor: string
+  itemColors: Record<ExportItem['kind'], string>
 }): React.JSX.Element {
   return (
     <>
-      {placements.map(({ id, mesh, position, rotation }) => (
+      {placements.map(({ id, kind, mesh, position, rotation }) => (
         <BakedMeshPreview
           key={id}
           mesh={mesh}
-          // A bin left out of the export is drawn gray and see-through, in one flat color.
+          // What is left out of the export is drawn gray and see-through, in one flat color.
           debugColors={debugColors && !leftOut.has(id)}
           wireframe={wireframe}
-          meshColor={leftOut.has(id) ? leftOutMeshColor : meshColor}
-          glowColor={meshColor}
+          meshColor={leftOut.has(id) ? leftOutColor(itemColors[kind]) : itemColors[kind]}
+          glowColor={itemColors[kind]}
           checked={!leftOut.has(id)}
           position={position}
           rotation={rotation}
@@ -577,23 +581,23 @@ export default function ReviewCanvas({
   const { debugColors, wireframe } = useReviewPrefs()
   const { resolvedTheme } = useTheme()
   const colors = resolveColors(resolvedTheme)
-  const { bins, chosen, setChecked, view, plates } = useExport()
+  const { items, chosen, setChecked, view, plates } = useExport()
   const shownPlates = view === 'plates' ? plates : null
 
   const leftOut = useMemo(() => {
-    const checked = new Set(chosen.map((bin) => bin.id))
-    return new Set(bins.filter((bin) => !checked.has(bin.id)).map((bin) => bin.id))
-  }, [bins, chosen])
-  // A press that closes the Export popover is only that: it does not also pick the bin under it.
+    const checked = new Set(chosen.map(({ id }) => id))
+    return new Set(items.filter(({ id }) => !checked.has(id)).map(({ id }) => id))
+  }, [items, chosen])
+  // A press that closes the Export popover is only that: it does not also pick what is under it.
   const [exportMenuOpen] = useExportMenuOpen()
   const exporting = useExporting()
   const pressedWithMenuOpen = useRef(false)
-  // With one bin there is nothing to choose, as in the sidebar, which shows no checkbox. A bin
+  // With one item there is nothing to choose, as in the sidebar, which shows no checkbox. One
   // unchecked on a plate would be gone from the view, with nothing to click to bring it back.
   const onPick =
-    bins.length > 1 && !shownPlates
-      ? (binId: string): void => {
-          if (!pressedWithMenuOpen.current) setChecked(binId, leftOut.has(binId))
+    items.length > 1 && !shownPlates
+      ? (id: string): void => {
+          if (!pressedWithMenuOpen.current) setChecked(id, leftOut.has(id))
         }
       : undefined
 
@@ -619,6 +623,7 @@ export default function ReviewCanvas({
         <Suspense fallback={null}>
           <color attach="background" args={[colors.reviewBg]} />
           <ReviewScene
+            items={items}
             bakeResults={bakeResults}
             baseUnit={baseUnit}
             debugColors={debugColors}

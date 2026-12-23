@@ -1,27 +1,29 @@
 /**
  * Bake-result → single THREE.BufferGeometry → STL/3MF Blob → IPC for save dialog.
  *
- * Combines every baked mesh into one geometry so a multi-bin project exports as
- * a single file. Bins are placed at their 2D layout positions so the export
- * matches what the user designed and what's shown in Preview.
+ * Combines every baked mesh into one geometry so a project of several bins and
+ * baseplates exports as a single file. They are placed at their 2D layout positions so the
+ * export matches what the user designed and what's shown in Preview.
  */
 import * as THREE from 'three'
 import { exportSTL as exportSTLBlob } from './stl-io'
 import { export3MF as export3MFBlob, SOLID_VERTEX } from './threemf-writer'
 import type { BakeResult } from '@/hooks/useProject'
+import type { ExportItem } from './export-items'
 import type { PlacedPart } from './print-plates'
 
 /**
- * Position of a baked bin in the 2D editor (same coords used to place its
+ * Position of a baked bin or baseplate in the 2D editor (same coords used to place its
  * mesh in the 3D Preview). When supplied, exported geometry preserves the
- * spatial layout. Without it, bins stack at (0, 0) which is wrong for any
- * multi-bin project.
+ * spatial layout. Without it, they stack at (0, 0) which is wrong for more than one.
  */
-export interface BinPlacement {
+export interface MeshPlacement {
   /** Editor centroid x — shifts mesh on the X axis. */
   cx: number
   /** Editor centroid y — shifts mesh on the Z axis (3D depth). */
   cy: number
+  /** How far it is raised, for a bin that stands in a baseplate. Absent means not at all. */
+  lift?: number
   /** Turned 90° counterclockwise, seen from above, before it is placed. */
   turned?: boolean
 }
@@ -42,13 +44,13 @@ function quarterTurn(vectors: Float32Array): Float32Array {
  * its layout position. The CSG builder centers each bin's mesh at its own
  * (0, 0), so we translate by the editor centroid to lay them out as designed.
  *
- * `placements`: per-bin centroid; missing entries fall back to (0, 0) which
- * is safe only for single-bin projects. Caller (Sidebar / Navbar) is expected
- * to supply this from the LayoutEngine for multi-bin layouts.
+ * `placements`: each item's centroid; missing entries fall back to (0, 0) which
+ * is safe only for a single item. Caller (Sidebar / Navbar) is expected
+ * to supply this from the LayoutEngine for more than one.
  */
 export function combineBakedMeshes(
   bakeResults: Map<string, BakeResult>,
-  placements?: Map<string, BinPlacement>
+  placements?: Map<string, MeshPlacement>
 ): THREE.BufferGeometry | null {
   const entries = [...bakeResults.entries()]
   if (entries.length === 0) return null
@@ -67,6 +69,7 @@ export function combineBakedMeshes(
     // Editor +y is screen-down; in the 3D scene we map that to +Z (away).
     // Match the same mapping here so STL/3MF positions match Preview.
     const dz = place?.cy ?? 0
+    const lift = place?.lift ?? 0
     const turned = place?.turned ?? false
 
     const shifted = new Float32Array(positions.length)
@@ -78,7 +81,7 @@ export function combineBakedMeshes(
       // frame). dz is the editor y; in CSG frame that's the Y axis.
       shifted[i] = (turned ? -positions[i + 1] : positions[i]) + dx
       shifted[i + 1] = (turned ? positions[i] : positions[i + 1]) - dz
-      shifted[i + 2] = positions[i + 2]
+      shifted[i + 2] = positions[i + 2] + lift
     }
     positionsList.push(shifted)
     normalsList.push(turned ? quarterTurn(normals) : normals)
@@ -139,7 +142,7 @@ async function blobToArrayBuffer(blob: Blob): Promise<ArrayBuffer> {
  */
 export async function buildSTLArrayBuffer(
   bakeResults: Map<string, BakeResult>,
-  placements?: Map<string, BinPlacement>
+  placements?: Map<string, MeshPlacement>
 ): Promise<ArrayBuffer | null> {
   const geo = combineBakedMeshes(bakeResults, placements)
   if (!geo) return null
@@ -154,7 +157,7 @@ export async function buildSTLArrayBuffer(
 export async function build3MFArrayBuffer(
   bakeResults: Map<string, BakeResult>,
   modelName: string,
-  placements?: Map<string, BinPlacement>
+  placements?: Map<string, MeshPlacement>
 ): Promise<ArrayBuffer | null> {
   const geo = combineBakedMeshes(bakeResults, placements)
   if (!geo) return null
@@ -166,20 +169,20 @@ export async function build3MFArrayBuffer(
  * Placements for the parts of one print plate, with the bed's front-left corner at 0, 0.
  * A plate's y goes toward the back, so it is the editor's turned around.
  */
-export function placementsFromPlate(parts: readonly PlacedPart[]): Map<string, BinPlacement> {
+export function placementsFromPlate(parts: readonly PlacedPart[]): Map<string, MeshPlacement> {
   return new Map(parts.map(({ id, x, y, turned }) => [id, { cx: x, cy: -y, turned }]))
 }
 
 /**
- * Helper: build a placements map from layout groups. Caller passes the
- * subset of groups that are bins (e.g. filtered with isBinGroup).
+ * Placements for one file, as Preview shows them. A bin is raised into its baseplate only when
+ * the baseplate is in the file too: on its own it stands on the ground, ready to print.
  */
-export function placementsFromGroups(
-  groups: Array<{ id: string; x: number; y: number; width: number; height: number }>
-): Map<string, BinPlacement> {
-  const out = new Map<string, BinPlacement>()
-  for (const g of groups) {
-    out.set(g.id, { cx: g.x + g.width / 2, cy: g.y - g.height / 2 })
-  }
-  return out
+export function placementsFromItems(items: readonly ExportItem[]): Map<string, MeshPlacement> {
+  const inFile = new Set(items.map((item) => item.id))
+  return new Map(
+    items.map(({ id, center, standsOn }) => {
+      const lift = standsOn && inFile.has(standsOn.id) ? standsOn.lift : 0
+      return [id, { cx: center.x, cy: center.y, lift }]
+    })
+  )
 }

@@ -195,9 +195,30 @@ describe('notifyNotOnPlates', () => {
       'Too large for a plate. Split them in Design.'
     ]
   ])('names %j', (names, fitSmallerMargin, title, description) => {
-    notifyNotOnPlates(names, fitSmallerMargin)
+    const bins = names.map((name) => ({ kind: 'bin' as const, name }))
+    notifyNotOnPlates(bins, fitSmallerMargin)
     expect(toast.warning).toHaveBeenCalledWith(title, {
       description,
+      id: 'not-on-plates',
+      duration: Infinity
+    })
+  })
+
+  it.each<[Array<'bin' | 'baseplate'>, number, string, string]>([
+    [['baseplate'], 0, 'A baseplate wasn’t', 'Make it smaller in Design.'],
+    [
+      ['bin', 'baseplate'],
+      1,
+      '2 items weren’t',
+      'Set a smaller margin for some, and make the rest smaller in Design.'
+    ]
+  ])('says how to fit %j, which can’t all be split', (kinds, fitSmaller, who, advice) => {
+    notifyNotOnPlates(
+      kinds.map((kind) => ({ kind })),
+      fitSmaller
+    )
+    expect(toast.warning).toHaveBeenCalledWith(`${who} exported`, {
+      description: `Too large for a plate. ${advice}`,
       id: 'not-on-plates',
       duration: Infinity
     })

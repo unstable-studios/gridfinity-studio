@@ -1,6 +1,7 @@
 /**
  * Adding, copying and pasting baseplates (spec 014).
  */
+import { groupContainsPoint } from '@/layout-engine/containment'
 import type { LayoutEngine } from '@/layout-engine/interface'
 import type { LayoutBaseplate } from '@/layout-engine/types'
 import {
@@ -11,7 +12,10 @@ import {
   resizedBaseplate,
   shiftWithinLimits
 } from '../../../shared/baseplates'
-import type { BaseplateRect } from '../../../shared/baseplates'
+import type { BaseplateFeature, BaseplateRect } from '../../../shared/baseplates'
+import { BASEPLATE_FEATURES, featureModule } from '../../../shared/baseplate-features'
+import { intoRange } from '../../../shared/file-limits'
+import type { GridfinityConfig } from '../../../shared/types/project'
 import { copyName } from './clipboard'
 import type { DrawnBin } from './draw-bin'
 import type { Point } from './draw-box'
@@ -20,13 +24,37 @@ import { placeForNewBin, type NewBin } from './new-bin'
 /** What the lists, menus and history call a baseplate with no name. */
 export const BASEPLATE_LABEL = 'Baseplate'
 
-/** Shown where someone would look for their baseplates in Preview or an export. */
-export const BASEPLATES_NOT_EXPORTED = 'Baseplates can’t be previewed or exported yet.'
-
 export const BASEPLATE_OVERLAP_TEXT = 'Overlaps another baseplate.'
 
 export function baseplateName(plate: LayoutBaseplate): string {
   return plate.name || BASEPLATE_LABEL
+}
+
+/**
+ * The baseplate a bin with its middle at `center` is on: the one whose cells hold it. Where
+ * several do, the one whose own middle is nearest, as for pockets in bins (`containment.ts`).
+ */
+export function baseplateUnder(
+  center: Point,
+  plates: readonly LayoutBaseplate[],
+  unit: number
+): LayoutBaseplate | null {
+  let best: { plate: LayoutBaseplate; distance: number } | null = null
+  for (const plate of plates) {
+    const cells = {
+      x: plate.x,
+      y: plate.y,
+      width: plate.widthUnits * unit,
+      height: plate.depthUnits * unit
+    }
+    if (!groupContainsPoint(cells, center.x, center.y)) continue
+    const distance = Math.hypot(
+      center.x - (cells.x + cells.width / 2),
+      center.y - (cells.y - cells.height / 2)
+    )
+    if (!best || distance < best.distance) best = { plate, distance }
+  }
+  return best?.plate ?? null
 }
 
 /** "Baseplate 4" when the highest numbered one is "Baseplate 3". */
@@ -113,6 +141,61 @@ export function resizeBaseplate(
   const next = resizedBaseplate(plate, { ...to, ...size }, engine.getGridConfig().size)
   // Named, so that cuts that are gone are taken away.
   engine.updateBaseplate(id, { ...next, cuts: next.cuts })
+}
+
+/**
+ * Give baseplates a feature, as a project's settings start it, or take it away. One undo step.
+ * One that has the feature already keeps it as it is.
+ */
+export function toggleFeature(
+  engine: LayoutEngine,
+  ids: readonly string[],
+  type: BaseplateFeature['type'],
+  on: boolean,
+  project: GridfinityConfig
+): void {
+  engine.batch(() => {
+    for (const id of ids) {
+      const features = engine.getBaseplate(id)?.features ?? []
+      const has = features.some((feature) => feature.type === type)
+      if (has === on) continue
+      const wanted = BASEPLATE_FEATURES.flatMap((module) => {
+        if (module.type === type) return on ? [module.defaults(project)] : []
+        return features.filter((feature) => feature.type === module.type)
+      })
+      engine.updateBaseplate(id, { features: wanted })
+    }
+  })
+}
+
+/**
+ * Change one setting of a feature on each of the baseplates that have it, as one change.
+ * `valueFor` gives the value for each of `ids` by its place there. A length stays in the range
+ * of its field.
+ */
+export function setFeatureField(
+  engine: LayoutEngine,
+  ids: readonly string[],
+  type: BaseplateFeature['type'],
+  key: string,
+  valueFor: (index: number) => number | string
+): void {
+  const field = featureModule(type).fields.find((one) => one.key === key)
+  engine.batch(() => {
+    ids.forEach((id, i) => {
+      const plate = engine.getBaseplate(id)
+      if (!plate) return
+      const wanted = valueFor(i)
+      const value =
+        typeof wanted === 'number' && field?.kind === 'length'
+          ? intoRange(wanted, field.range)
+          : wanted
+      const features = plate.features.map((feature) =>
+        feature.type === type ? ({ ...feature, [key]: value } as BaseplateFeature) : feature
+      )
+      engine.updateBaseplate(id, { features })
+    })
+  })
 }
 
 /** The box around several baseplates. */
