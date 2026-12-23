@@ -42,6 +42,8 @@ export interface PocketSpec {
   /** What the outlines enclose where they overlap. Absent means `nonzero`. */
   fillRule?: FillRule
   depth: number
+  /** On Auto and made shallower for a hole. Absent means not. It is cut the same either way. */
+  raised?: true
   clearance: number
   /** The edge around its top. Absent means sharp. */
   edge?: PocketEdge
@@ -66,6 +68,8 @@ export interface CSGBinParams {
   magnetHoles: { enabled: boolean; diameter: number; depth: number }
   screwHoles: { enabled: boolean; diameter: number; depth: number }
   pockets: PocketSpec[]
+  /** Copies of one pocket on Auto have different depths, for the holes under some. */
+  unevenCopies?: true
   /** Walls inside a hollow bin. None in a solid bin. */
   dividers?: DividerSpec[]
 }

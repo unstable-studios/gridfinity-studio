@@ -20,12 +20,19 @@ import { canPlaceCuts } from '@/lib/split-cuts'
 import { shapeTypeLabel } from '@/lib/shape-labels'
 import { storedName } from '@/lib/item-name'
 import { shapeWallIssue, wallIssueText } from '@/lib/wall-clearance'
-import { binFloorWarnings, floorFix, floorIssue, floorIssueText } from '@/lib/pocket-floor'
+import {
+  FLOOR_ISSUES,
+  binFloorWarnings,
+  floorFix,
+  floorIssue,
+  floorIssueText
+} from '@/lib/pocket-floor'
 import { TOO_BIG_TEXT, bedSizeText, binTooBig } from '@/lib/print-bed'
 import { removeItems } from '@/lib/remove-items'
 import { updateBin } from '@/lib/bin-update'
-import { depthAdjuster, storedPocketDepth } from '@/lib/pocket-depth'
+import { depthAdjuster, shapeAutoDepth, shapeRoom, storedPocketDepth } from '@/lib/pocket-depth'
 import { EDGE_SIZE, edgeAdjuster, storedPocketEdge, type EdgeStyle } from '@/lib/pocket-edge'
+import { autoPocketDepth } from '@/lib/pocket-holes'
 import { positionAdjuster, shownPosition } from '@/lib/position-adjuster'
 import {
   BINS_ONLY_NOTE,
@@ -55,6 +62,7 @@ import type { BinMetadata, LayoutEngine, LayoutGroup, LayoutShape } from '@/layo
 import { isDivider } from '@/layout-engine/types'
 import type { LayoutBaseplate, LayoutPattern } from '@/layout-engine/types'
 import { computeDefaultPocketDepth, DEFAULT_GRIDFINITY_CONFIG } from '../../../shared/types/project'
+import type { GridfinityConfig } from '../../../shared/types/project'
 import {
   BIN_AREA_LIMIT_TEXT,
   BIN_HEIGHT_LIMIT_TEXT,
@@ -62,7 +70,7 @@ import {
   limitBinUnits,
   type BinSizeKey
 } from '../../../shared/bin-limits'
-import { hasRoomInside } from '@/lib/hollow-room'
+import { hasRoomInside, hollowFloorZ } from '@/lib/hollow-room'
 
 type Bin = LayoutGroup & { metadata: BinMetadata }
 
@@ -821,18 +829,21 @@ function DepthFields({
   disabled: boolean
   noteId: string
 }): React.JSX.Element | null {
+  // Subscribed, so the fields follow a change of unit height or holes.
+  const gridfinity = useProject((s) => s.project?.gridfinity) ?? DEFAULT_GRIDFINITY_CONFIG
+  const config = (): GridfinityConfig =>
+    useProject.getState().project?.gridfinity ?? DEFAULT_GRIDFINITY_CONFIG
   const maxDepth = (shape: LayoutShape): number => {
     const bin = shape.groupId ? engine.getGroup(shape.groupId) : undefined
-    const unitHeight =
-      useProject.getState().project?.gridfinity.unitHeight ?? DEFAULT_GRIDFINITY_CONFIG.unitHeight
     return bin && isBinGroup(bin)
-      ? computeDefaultPocketDepth(bin.metadata.heightUnits, unitHeight)
+      ? computeDefaultPocketDepth(bin.metadata.heightUnits, config().unitHeight)
       : 0
   }
-  const [depths] = useState(() => depthAdjuster(engine, maxDepth))
-  // Subscribed, so the fields follow a change of unit height.
-  const unitHeight =
-    useProject((s) => s.project?.gridfinity.unitHeight) ?? DEFAULT_GRIDFINITY_CONFIG.unitHeight
+  const autoDepth = (shape: LayoutShape): number => {
+    const bin = shape.groupId ? engine.getGroup(shape.groupId) : undefined
+    return bin && isBinGroup(bin) ? shapeAutoDepth(bin, shape, config()) : 0
+  }
+  const [depths] = useState(() => depthAdjuster(engine, maxDepth, autoDepth))
 
   const pockets = shapes.filter((shape) => {
     const bin = shape.groupId ? engine.getGroup(shape.groupId) : undefined
@@ -843,24 +854,35 @@ function DepthFields({
   const off = disabled || reach === 'some'
   const depthNote = !disabled && reach === 'some'
 
-  const auto = shared(pockets.map((shape) => storedPocketDepth(shape.metadata) === null))
-  const depth = shared(pockets.map((shape) => storedPocketDepth(shape.metadata) ?? maxDepth(shape)))
-  const ids = pockets.map((shape) => shape.id)
-  const single = pockets.length === 1 ? pockets[0] : null
-  const singleMax = single ? maxDepth(single) : undefined
-  // A set depth is kept in a bin made lower, or moved to a lower one.
-  const heightOf = (shape: LayoutShape): Parameters<typeof floorFix>[0] => {
+  // A set depth is kept in a bin made lower, or moved to a lower one, and over a hole.
+  const cuts = pockets.map((shape) => {
     const bin = engine.getGroup(shape.groupId!) as Bin
-    return { heightUnits: bin.metadata.heightUnits, unitHeight }
-  }
-  const issues = pockets.map((shape) =>
-    floorIssue(heightOf(shape), storedPocketDepth(shape.metadata) ?? maxDepth(shape))
-  )
-  const issue = (['no-floor', 'cuts-base'] as const).find((each) => issues.includes(each))
-  const nearMax = pockets.some((shape) => {
+    const height = {
+      heightUnits: bin.metadata.heightUnits,
+      unitHeight: gridfinity.unitHeight
+    }
     const stored = storedPocketDepth(shape.metadata)
-    return stored !== null && stored >= maxDepth(shape) - DEPTH_WARN_MARGIN
+    // Which holes the pocket is over is worked out only when that can make a difference here.
+    const highest = hollowFloorZ({ ...gridfinity, ...height })
+    const least = autoPocketDepth(height, highest)
+    const clear =
+      floorIssue(height, stored ?? least, { floorZ: highest, opens: false }) === null &&
+      (stored === null || stored < least - DEPTH_WARN_MARGIN)
+    const room = clear ? null : shapeRoom(bin, shape, gridfinity)
+    const auto = autoPocketDepth(height, room?.autoFloorZ ?? highest)
+    const depth = stored ?? auto
+    const issue = room && floorIssue(height, depth, room.under)
+    const lowest = room?.autoFloorZ ?? highest
+    return { height, lowest, stored, auto, depth, issue }
   })
+  const auto = shared(cuts.map(({ stored }) => stored === null))
+  const depth = shared(cuts.map((cut) => cut.depth))
+  const ids = pockets.map((shape) => shape.id)
+  const single = cuts.length === 1 ? cuts[0] : null
+  const issue = FLOOR_ISSUES.find((each) => cuts.some((cut) => cut.issue === each))
+  const nearMax = cuts.some(
+    (cut) => cut.stored !== null && cut.stored >= cut.auto - DEPTH_WARN_MARGIN
+  )
 
   return (
     <div className="space-y-1">
@@ -892,7 +914,7 @@ function DepthFields({
           fineStep={0.1}
           precision={1}
           min={0.1}
-          max={singleMax}
+          max={single ? maxDepth(pockets[0]) : undefined}
           onChange={(v, how) => depths.adjust(ids, v, how)}
           onCommit={depths.commit}
         />
@@ -903,10 +925,10 @@ function DepthFields({
           <span>
             {issue
               ? single
-                ? `${sentence(floorIssueText(issue))} ${floorFix(heightOf(single))}`
-                : `Some pockets ${floorIssueText(issue, 2)}. Make them shallower or their bin taller.`
-              : singleMax !== undefined
-                ? `Leaves a thin floor. Max ${singleMax.toFixed(1)} mm.`
+                ? `${sentence(floorIssueText(issue))} ${floorFix(single.height, single.lowest)}`
+                : `Some pockets ${floorIssueText(issue, 2)}. ${issue === 'no-room' ? 'Make' : 'Make them shallower or'} their bin taller.`
+              : single
+                ? `Leaves a thin floor. Max ${single.auto.toFixed(1)} mm.`
                 : 'Leaves a thin floor in some pockets.'}
           </span>
         </div>

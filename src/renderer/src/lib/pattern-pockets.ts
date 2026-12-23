@@ -24,6 +24,11 @@ export interface PocketLayout extends PatternLayout {
   patterns: readonly LayoutPattern[]
 }
 
+/** The id of the shape that a pocket is a copy of, given the copy's own. Any other id as it is. */
+export function copySourceId(id: string): string {
+  return id.replace(/@[\d.]+$/, '')
+}
+
 /**
  * The shapes in a bin, then a copy of each patterned one for every other place its outermost
  * pattern puts it. A copy is its source moved by the copy's offset, under an id of its own,

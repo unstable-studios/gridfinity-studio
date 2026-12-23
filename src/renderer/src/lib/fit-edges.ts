@@ -22,10 +22,12 @@ export const MIN_EDGE_SIZE = 0.1
  * - `pocket`: another pocket is too close.
  * - `thin`: material beside the pocket, or between it and pockets it touches, is too thin.
  * - `opening`: it touches or is inside a pocket too shallow for the edge.
+ * - `hole`: it would leave too little above a magnet or screw hole beside the pocket.
  * - `tight`: its outline has turns the edge can't follow.
  * - `lip`, `wall`: the edge is cut at its size, but ends at the stacking lip or the wall.
  */
-export type EdgeIssue = 'shallow' | 'opening' | 'pocket' | 'thin' | 'tight' | 'lip' | 'wall'
+export type EdgeIssue =
+  'shallow' | 'opening' | 'pocket' | 'hole' | 'thin' | 'tight' | 'lip' | 'wall'
 
 /** A pocket whose edge is not cut as it is set. */
 export interface EdgeLimit {
@@ -51,6 +53,8 @@ export interface PocketCuts {
   losesTop(own: Outline[], others: Outline[], size: number): boolean
   /** Whether this edge can be carried all the way around `own`. */
   canFollow(own: Outline[], edge: PocketEdge): boolean
+  /** Tells whether an edge of a size stays clear of the holes beside a pocket. Null when any does. */
+  clearsHoles(pocket: PocketSpec): ((size: number) => boolean) | null
   /** Whether the edge of the pocket at this place in the bin has to end at the lip or the wall. */
   stopOf(pocket: PocketSpec, index: number): 'lip' | 'wall' | null
 }
@@ -79,6 +83,12 @@ export function fitEdges(
   const shapeAt = (index: number): (typeof shapes)[number] => shapes[kindOf[index] ?? -1] ?? null
   /** The most each pocket can use, whatever its neighbors leave it. */
   const most = pockets.map((_, index): Room => ({ size: 0, issue: null, ...shapeAt(index)?.own }))
+
+  // Not the same for all of a kind: only some copies are beside a hole.
+  for (const [index, room] of most.entries()) {
+    const clears = room.size > 0 ? cuts.clearsHoles(pockets[index]) : null
+    if (clears) lower(room, roomFor(room.size, clears), 'hole')
+  }
 
   // A pattern puts the same two shapes the same way apart thousands of times.
   const offset = (from: number, to: number): Point => [
@@ -441,6 +451,7 @@ const ISSUE_TEXT: Record<Exclude<EdgeIssue, 'lip' | 'wall'>, [one: string, sever
   shallow: ['is too shallow', 'are too shallow'],
   opening: ['opens into a pocket too shallow', 'open into pockets too shallow'],
   pocket: ['is too close to another pocket', 'are too close to other pockets'],
+  hole: ['is too close to a hole', 'are too close to holes'],
   tight: ['has curves too tight', 'have curves too tight'],
   thin: ['leaves a wall too thin', 'leave walls too thin']
 }
