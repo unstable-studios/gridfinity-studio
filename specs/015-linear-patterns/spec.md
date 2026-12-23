@@ -169,6 +169,11 @@ id, named after the source with its place in the pattern counted from 2: "Socket
 that group, as the 016 spec says. Unlocking a nested pattern is described under
 [Nesting](#nesting).
 
+The items stay in the source's bin, where their copies were cut, so Preview and the exports
+don't change. (Proposal) A copy wholly outside the bin cut nothing, so it becomes a loose pocket
+on the canvas. The items are selected afterwards, as pasted ones are. **Unlock pattern** is in
+the Edit menu and the context menu.
+
 **Acceptance**:
 
 1. **Given** a rect "Socket" patterned 3 × 1, **When** the person unlocks it, **Then** the

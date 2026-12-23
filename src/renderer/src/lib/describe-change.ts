@@ -168,7 +168,8 @@ export function describeChange(
   const added = addedBins.length + addedShapes.length
   const removed = removedBins.length + removedShapes.length
 
-  // Patterns (spec 015). Deleting one takes its root source with it, and nothing else.
+  // Patterns (spec 015). Deleting one takes its root source with it, and nothing else. An
+  // unlocked one gives way to a pocket, or a pattern, for each of its copies.
   const patternsBefore = new Map(before.patterns.map((pattern) => [pattern.id, pattern]))
   const patternIdsAfter = new Set(after.patterns.map((pattern) => pattern.id))
   const addedPatterns = after.patterns.filter((pattern) => !patternsBefore.has(pattern.id))
@@ -178,6 +179,9 @@ export function describeChange(
     if (removedPatterns.length > 0 && removedShapes.every((shape) => removedRoots.has(shape.id))) {
       return `Delete ${patternsPhrase(removedPatterns)}`
     }
+  }
+  if (removedPatterns.length > 0 && removed === 0 && addedShapes.length > 0) {
+    return `Unlock ${patternsPhrase(removedPatterns)}`
   }
   if (added === 0 && removed === 0 && removedPatterns.length === 0 && addedPatterns.length > 0) {
     return `Add ${patternsPhrase(addedPatterns)}`

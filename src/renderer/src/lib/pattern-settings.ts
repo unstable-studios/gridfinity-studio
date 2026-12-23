@@ -192,6 +192,21 @@ export function patternTarget(
   return { ok: true, sourceId: id }
 }
 
+export const SELECT_PATTERN_TEXT = 'Select one pattern.'
+export const UNLOCK_OUTER_TEXT = 'Unlock the outer pattern first.'
+
+/** Why the selection can't be unlocked: it must be one pattern, in no other. Null when it can. */
+export function unlockProblem(
+  patterns: readonly LayoutPatternData[],
+  selectedIds: string[]
+): string | null {
+  const [id] = selectedIds
+  if (selectedIds.length !== 1 || !patterns.some((pattern) => pattern.id === id)) {
+    return SELECT_PATTERN_TEXT
+  }
+  return patterns.some((pattern) => pattern.sourceId === id) ? UNLOCK_OUTER_TEXT : null
+}
+
 /**
  * The hint for the first limit the layout would pass with `pattern` added, or put in place
  * of the pattern with its id. Null when it stays within them all.

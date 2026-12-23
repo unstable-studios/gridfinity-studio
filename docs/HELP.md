@@ -93,6 +93,8 @@ Select a pocket and choose **Edit > Pattern…**, or **Pattern…** in the right
 - Double-click to step in: to the pattern it repeats, if it repeats one, and then to the pocket. Change that pocket's size, depth or name and every copy follows. **Esc** steps back out one level.
 - Pattern a pocket that is already in a pattern, or a pattern itself, and the whole pattern is repeated: a row of 4 patterned 3 times up makes 12 pockets.
 - A pattern whose copies reach outside the bin, or overlap each other, is marked with a warning. It is kept as it is.
+- **Edit > Unlock pattern**, also in the right-click menu, turns the copies into separate pockets in the same places. Each can then be moved, changed or deleted on its own, and the pattern is gone. One **Undo** brings it back. A copy wholly outside the bin becomes a pocket in no bin.
+- Unlocking a pattern of a pattern leaves a pattern in each place, separate from the others: a row of 4 patterned 3 times up becomes 3 rows of 4. Unlock the outer pattern first, then the ones inside it.
 - **Delete** on a pattern removes it together with the pocket it repeats.
 - A pattern holds at most 10,000 copies and nests at most 4 levels deep, and a layout holds at most 50,000 pockets.
 - Preview and the 3MF and STL exports cut every copy, nested patterns included. A copy cuts the part of it that is over the bin, even when its center is outside the bin, as the copies drawn there show. A copy wholly outside the bin cuts nothing.
