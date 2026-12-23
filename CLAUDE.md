@@ -159,7 +159,7 @@ Help > About lists the open-source packages the app is built with (`AboutDialog.
 
 - `e2e/app.ts` holds the helpers: launching with an isolated user-data directory, stubbing native file dialogs, tools, menus, and saving.
 - Tests find things on the canvas without test hooks: draw a shape, save, and derive the world→screen mapping from the saved geometry (`mappingFromDrawnRect`).
-- A failed run leaves a trace and screenshots in `e2e/.results/`; a passing run leaves `preview.png` of the 3D view. Look at it after visual changes.
+- A failed test leaves a trace, screenshots and the app's scratch directory (user data, saved projects, exports) in `e2e/.results/`, until the next run. A passing run leaves `preview.png` of the 3D view: look at it after visual changes.
 - When a change adds or alters a user flow, extend the smoke suite in the same change.
 
 ## Development Principles
