@@ -156,7 +156,7 @@ describe('pattern edits', () => {
     )
     expect(engine.getPattern('p')).toBeUndefined()
     expect(showPatternPreview(engine, 'p', row('p', 'socket', 10_001))).toBe(
-      'A pattern holds at most 10,000 copies. Lower a count.'
+      'A pattern holds at most 10,000 copies. Use fewer copies.'
     )
     expect(engine.getPattern('p')).toBeUndefined()
   })
@@ -232,7 +232,7 @@ describe('pattern edits', () => {
     const adjuster = patternAdjuster(engine)
 
     expect(adjuster.adjust('p', { axes: row('p', 'socket', 10_001).axes })).toBe(
-      'A pattern holds at most 10,000 copies. Lower a count.'
+      'A pattern holds at most 10,000 copies. Use fewer copies.'
     )
     expect(adjuster.adjust('p', { axes: [] })).toBe(NO_COPIES_TEXT)
     adjuster.commit()
@@ -259,7 +259,7 @@ describe('pattern edits', () => {
     expect(engine.toSnapshot().patterns[0].axes).toEqual(listed([0, 12, 40]))
     const tooMany = Array.from({ length: 10_001 }, (_, i) => i * 12)
     expect(adjuster.change('p', { axes: listed(tooMany) })).toBe(
-      'A pattern holds at most 10,000 copies. Lower a count.'
+      'A pattern holds at most 10,000 copies. Use fewer copies.'
     )
     expect(steps).toHaveLength(1)
 
