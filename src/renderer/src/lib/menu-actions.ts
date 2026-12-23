@@ -3,7 +3,9 @@
  * `EditContextMenu` offers them and applies the result to the layout engine.
  */
 import type { ShapeMove } from '@/layout-engine/arrange'
+import { boxCenter, groupContainsPoint } from '@/layout-engine/containment'
 import type { ShapeAABB } from '@/layout-engine/containment'
+import type { LayoutEngine } from '@/layout-engine/interface'
 import type { BinMetadata, LayoutGroup } from '@/layout-engine/types'
 import { PASTE_OFFSET } from './clipboard'
 
@@ -92,4 +94,29 @@ export function movesOutOfBins(boxes: Box[], bins: LayoutGroup[]): ShapeMove[] {
   const rightEdge = Math.max(...bins.map((bin) => bin.x + bin.width))
   const dx = rightEdge + PASTE_OFFSET - around(boxes).minX
   return boxes.map(({ id }) => ({ id, dx, dy: 0 }))
+}
+
+/**
+ * Move shapes into `bin` (`movesIntoBin`), as one change. A patterned pocket goes too, though
+ * the middle of its copies may still be in the bin it was in, which a plain move keeps it in.
+ */
+export function moveIntoBin(engine: LayoutEngine, boxes: Box[], bin: LayoutGroup): void {
+  engine.batch(() => {
+    engine.translateShapes(movesIntoBin(boxes, bin))
+    for (const { id } of boxes) {
+      const bounds = engine.getShapeBounds(id)
+      if (!bounds || engine.getShape(id)?.groupId === bin.id) continue
+      // Not there when the move was refused.
+      const { x, y } = boxCenter(bounds)
+      if (groupContainsPoint(bin, x, y)) engine.addToGroup(id, bin.id)
+    }
+  })
+}
+
+/** Take shapes out of every bin (`movesOutOfBins`), as one change, patterned ones too. */
+export function takeOutOfBins(engine: LayoutEngine, boxes: Box[], bins: LayoutGroup[]): void {
+  engine.batch(() => {
+    engine.translateShapes(movesOutOfBins(boxes, bins))
+    for (const { id } of boxes) if (engine.getShape(id)?.groupId) engine.removeFromGroup(id)
+  })
 }

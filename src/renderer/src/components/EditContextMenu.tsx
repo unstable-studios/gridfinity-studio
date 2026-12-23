@@ -24,7 +24,7 @@ import { addBin } from '@/lib/new-bin'
 import { planWrapSelection, wrapSelection } from '@/lib/wrap-in-bins'
 import { notifyShapesMovedForBins } from '@/lib/project-notices'
 import { updateBin } from '@/lib/bin-update'
-import { depthChoices, movesIntoBin, movesOutOfBins, sizeSteps } from '@/lib/menu-actions'
+import { depthChoices, moveIntoBin, sizeSteps, takeOutOfBins } from '@/lib/menu-actions'
 import { withPocketDepth } from '@/lib/pocket-depth'
 import { storedName } from '@/lib/item-name'
 import { useAppMode } from '@/hooks/useAppMode'
@@ -312,7 +312,7 @@ function MenuItems({
             {otherBins.map((bin) => (
               <ContextMenuItem
                 key={bin.id}
-                onSelect={() => engine.translateShapes(movesIntoBin(boxes(selectedIds), bin))}
+                onSelect={() => moveIntoBin(engine, boxes(selectedIds), bin)}
               >
                 {storedName(bin.metadata) ?? 'Bin'}
               </ContextMenuItem>
@@ -324,9 +324,7 @@ function MenuItems({
       {engine && pockets.length > 0 && (
         <ContextMenuItem
           onSelect={() =>
-            engine.translateShapes(
-              movesOutOfBins(boxes(pockets.map((pocket) => pocket.shape.id)), bins)
-            )
+            takeOutOfBins(engine, boxes(pockets.map((pocket) => pocket.shape.id)), bins)
           }
         >
           Take out of bin
