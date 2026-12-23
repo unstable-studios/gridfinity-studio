@@ -2,14 +2,16 @@
  * Reads the outlines out of an SVG file, in mm and as they are drawn: units, `viewBox`,
  * transforms and styles worked out.
  *
- * The file may come from anywhere. `DOMParser` makes a document that runs no script and loads
- * nothing (the page's content policy blocks its event handlers too), and it is only read, never
- * added to the page. Entities are refused rather than expanded, nothing outside the file is
- * followed, and how much is read is capped. Every pattern here can match a text in one way
- * only, so matching takes time in step with its length.
+ * The file may come from anywhere. It is read in a worker (`workers/svg-import.worker.ts`),
+ * which the window stops when it takes too long. A worker has no `DOMParser`, so the XML is
+ * parsed by xmldom, which only builds a tree: nothing in it runs or is loaded. XML that is not
+ * sound is refused, as a browser does. Entities are refused rather than expanded, nothing
+ * outside the file is followed, and how much is read is capped. Every pattern here can match a
+ * text in one way only, so matching takes time in step with its length.
  *
  * https://www.w3.org/TR/SVG2/
  */
+import { DOMParser, Node, ParseError, type Document, type Element } from '@xmldom/xmldom'
 import { CURVE_TOLERANCE } from './curve-segments'
 import {
   filledArea,
@@ -149,19 +151,95 @@ export function readSvg(text: string, budget = new StepBudget()): SvgReading {
     if (text.includes('<!ENTITY')) return { ok: false, problem: 'entities' }
     // The document type is the one other part that can name something outside the file.
     const source = withoutDoctype(text.trimStart())
-    const doc = new DOMParser().parseFromString(source, 'image/svg+xml')
-    const root = doc.documentElement
-    if (root?.localName !== 'svg' || doc.getElementsByTagName('parsererror').length > 0) {
-      return { ok: false, problem: 'not-svg' }
-    }
+    const doc = parseXml(source)
+    const root = doc?.documentElement
+    if (!doc || root?.localName !== 'svg') return { ok: false, problem: 'not-svg' }
     const inPoints = [...doc.childNodes].some(
-      (node) => node instanceof Comment && ILLUSTRATOR.test(node.data)
+      (node) => node.nodeType === Node.COMMENT_NODE && ILLUSTRATOR.test(node.nodeValue ?? '')
     )
     return { ok: true, drawing: readDrawing(root, inPoints ? 'pt' : 'px', budget) }
   } catch (error) {
     if (error instanceof TooComplex) return { ok: false, problem: 'too-complex' }
     throw error
   }
+}
+
+/** Null when the XML is not sound. */
+function parseXml(source: string): Document | null {
+  const parser = new DOMParser({
+    // Told of a problem it can read past, such as a value without quotes, it would go on and
+    // give what it made of the file. Even its warnings are of what browsers refuse.
+    onError: (_, message) => {
+      throw new Error(message)
+    }
+  })
+  try {
+    // All but one: this stands for text in an encoding that was not known, and is sound.
+    const doc = parser.parseFromString(source.replaceAll('\uFFFD', '?'), 'image/svg+xml')
+    return isStrict(source) ? doc : null
+  } catch (error) {
+    if (error instanceof ParseError) return null
+    throw error
+  }
+}
+
+/** Characters XML can't have: https://www.w3.org/TR/xml/#charsets */
+// eslint-disable-next-line no-control-regex
+const NOT_XML = /[\0-\x08\x0B\x0C\x0E-\x1F\uFFFE\uFFFF]/
+
+/** Comments, CDATA and processing instructions, where an `&` or a `<` is only that. */
+const VERBATIM = /<!--[\s\S]*?-->|<!\[CDATA\[[\s\S]*?\]\]>|<\?[\s\S]*?\?>/g
+
+/** A reference to a character, or an `&` that begins none. */
+const REFERENCE = /&(?:amp|lt|gt|quot|apos|#(\d+)|#x([\da-fA-F]+));|&/g
+
+// The rest of the file, a piece at a time: each is tried once at the place reached.
+const TEXT = /[^<]*/y
+const END_TAG = /<\/[^\s"'<>/=]+[ \t\r\n]*>/y
+const TAG_START = /<[^\s"'<>/=]+/y
+const ATTRIBUTE = /[ \t\r\n]+[^\s"'<>/=]+[ \t\r\n]*=[ \t\r\n]*(?:"[^"<]*"|'[^'<]*')/y
+const TAG_END = /[ \t\r\n]*(\/?)>/y
+
+/**
+ * Whether XML that was parsed is put together as strictly as a browser wants it. xmldom reads
+ * past some damage without a word: what is left of a broken CDATA section, an end tag too many,
+ * a stray `&` or `/`, and characters that are not allowed.
+ */
+function isStrict(source: string): boolean {
+  if (NOT_XML.test(source)) return false
+  // In place of each a tag that is closed at once, so what is around it stays apart.
+  const markup = source.replace(VERBATIM, '<_/>')
+  for (const [text, decimal, hex] of markup.matchAll(REFERENCE)) {
+    if (text === '&') return false
+    if (decimal === undefined && hex === undefined) continue
+    const code = decimal === undefined ? parseInt(hex, 16) : Number(decimal)
+    if (code > 0x10ffff || (code >= 0xd800 && code <= 0xdfff)) return false
+    if (NOT_XML.test(String.fromCodePoint(code))) return false
+  }
+
+  let at = 0
+  const read = (pattern: RegExp): RegExpExecArray | null => {
+    pattern.lastIndex = at
+    const match = pattern.exec(markup)
+    if (match) at = pattern.lastIndex
+    return match
+  }
+  let depth = 0
+  while (at < markup.length) {
+    const text = read(TEXT)?.[0] ?? ''
+    if (depth === 0 ? /[^ \t\r\n]/.test(text) : text.includes(']]>')) return false
+    if (at === markup.length) break
+    if (read(END_TAG)) depth--
+    else {
+      if (!read(TAG_START)) return false
+      while (read(ATTRIBUTE));
+      const end = read(TAG_END)
+      if (!end) return false
+      if (end[1] === '') depth++
+    }
+    if (depth < 0) return false
+  }
+  return true
 }
 
 function withoutDoctype(text: string): string {
@@ -454,7 +532,7 @@ function declarationsOf(el: Element, rules: StyleRules, budget: StepBudget): Dec
   }
   if (rules.size > 0) {
     const names = new Set((budget.read(el, 'class') ?? '').split(/\s+/))
-    const ofType = rules.get(el.localName) ?? []
+    const ofType = rules.get(el.localName ?? '') ?? []
     const ofClasses = [...names].map((name) => rules.get(`.${name}`) ?? [])
     const ofId = rules.get(`#${budget.read(el, 'id')}`) ?? []
     // Counted before they are put together, which is most of the work.
@@ -699,7 +777,7 @@ function readDrawing(root: Element, unsizedUnit: 'px' | 'pt', budget: StepBudget
     // A `<use>` can repeat what holds other `<use>`s, or itself: both limits end that.
     if (++elements > MAX_ELEMENTS || around.depth > MAX_DEPTH) throw new TooComplex()
     if (el.namespaceURI !== null && el.namespaceURI !== SVG_NAMESPACE) return
-    const name = el.localName
+    const name = el.localName ?? ''
     const kind = NOT_IMPORTED[name]
     const isViewport = name === 'svg' || (name === 'symbol' && usedBy !== undefined)
     const isShape = SHAPES.has(name)

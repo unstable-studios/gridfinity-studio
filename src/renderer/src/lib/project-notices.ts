@@ -138,6 +138,18 @@ export function notifyImported(file: string, drawing: SvgDrawing): void {
   }
 }
 
+/** An SVG file is still being read. Shown until `dismissImporting`, or until it is canceled. */
+export function notifyImporting(file: string, cancel: () => void): void {
+  toast.loading(`Importing ${file}…`, {
+    id: 'importing',
+    action: { label: 'Cancel', onClick: cancel }
+  })
+}
+
+export function dismissImporting(): void {
+  toast.dismiss('importing')
+}
+
 /** Nothing in an SVG file could be added. */
 export function notifySvgNotImported(
   file: string,

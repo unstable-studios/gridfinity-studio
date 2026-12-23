@@ -1,9 +1,8 @@
 /**
- * @vitest-environment jsdom
- *
  * Reading outlines out of SVG files: units, transforms, styles, what is left out, and files
- * made to do harm.
+ * made to do harm. There is no DOM here, as there is none in the worker that reads files.
  */
+import { DOMParser, Element } from '@xmldom/xmldom'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   MAX_DRAWING_OUTLINES,
@@ -283,6 +282,68 @@ describe('files that are not sound', () => {
     for (const text of ['', 'hello', '<html/>', '<svg', '<svg><g></svg>', '{"a":1}', '\0\0']) {
       expect(readSvg(text), JSON.stringify(text)).toEqual({ ok: false, problem: 'not-svg' })
     }
+  })
+
+  // xmldom reads past most of these with a warning or without a word.
+  it.each([
+    ['a value without quotes', `<svg><g id=a/>${SQUARE}</svg>`],
+    ['an attribute without a value', `<svg><g hidden/>${SQUARE}</svg>`],
+    ['no space between attributes', `<svg><g id="a"class="b"/>${SQUARE}</svg>`],
+    ['a quote left open', `<svg><g id="a/>${SQUARE}</svg>`],
+    ['more after the name in an end tag', `<svg><g></g x>${SQUARE}</svg>`],
+    ['an end tag missing', `<svg><g>${SQUARE}</svg>`],
+    ['the end of the file missing', `<svg>${SQUARE}<g>`],
+    ['a prefix that is not declared', `<svg><x:g/>${SQUARE}</svg>`],
+    ['an attribute prefix that is not declared', `<svg><g x:y="z"/>${SQUARE}</svg>`],
+    ['an attribute given twice', `<svg><g id="a" id="b"/>${SQUARE}</svg>`],
+    ['an entity that is not defined', `<svg><text>&nbsp;</text>${SQUARE}</svg>`],
+    ['a bare ampersand', `<svg><text>a & b</text>${SQUARE}</svg>`],
+    ['a control character', `<svg><text>a\u0001</text>${SQUARE}</svg>`],
+    ['a null character', `<svg><g id="\0"/>${SQUARE}</svg>`],
+    ['a control character by its number', `<svg><text>&#1;</text>${SQUARE}</svg>`],
+    ['a character past the last', `<svg><text>&#x110000;</text>${SQUARE}</svg>`],
+    ['half a character', `<svg><text>&#xD800;</text>${SQUARE}</svg>`],
+    ['a bare less-than sign in a value', `<svg><g id="<"/>${SQUARE}</svg>`],
+    ['a second root', `<svg>${SQUARE}</svg><svg/>`],
+    ['text after the root', `<svg>${SQUARE}</svg>text`],
+    ['an end tag too many', `<svg>${SQUARE}</svg></svg>`],
+    ['a slash apart from the end of its tag', `<svg><g / >${SQUARE}</svg>`],
+    ['two slashes', `<svg><g //>${SQUARE}</svg>`],
+    ['a space that is not one in XML', `<svg><g\u00A0id="a"/>${SQUARE}</svg>`],
+    ['a broken start of CDATA', `<svg><style>[CDATA[.a{fill:none}]]></style>${SQUARE}</svg>`],
+    ['a comment left open', `<svg>${SQUARE}<!-- </svg>`],
+    ['CDATA left open', `<svg>${SQUARE}<style><![CDATA[.a{}</style></svg>`]
+  ])('refuses one with %s, though its shapes could be read', (_, text) => {
+    expect(readSvg(text)).toEqual({ ok: false, problem: 'not-svg' })
+  })
+
+  it('reads one with an ampersand where it is only that, and characters by their number', () => {
+    const reading = readSvg(
+      `<?p a & b?><svg><!-- a & b --><style><![CDATA[/* a & b */ .a{fill:none;stroke:red}]]></style><text>&amp;&#38;&#x1F600;&#10;</text>${SQUARE}<path class="a" d="M0 0h9"/></svg>`
+    )
+    expect(reading).toMatchObject({ ok: true, drawing: { leftOut: { text: 1, line: 1 } } })
+  })
+
+  it('goes by namespaces, whatever their prefixes', () => {
+    const reading = readSvg(`
+      <s:svg xmlns:s="http://www.w3.org/2000/svg" xmlns:link="http://www.w3.org/1999/xlink">
+        <s:rect id="a" width="9" height="9"/><s:use xlink:href="#a" xmlns:xlink="http://www.w3.org/1999/xlink" x="20"/>
+        <rect xmlns="urn:other" width="9" height="9"/><o:g xmlns:o="urn:other"><s:rect width="9" height="9"/></o:g>
+      </s:svg>`)
+    expect(reading.ok && reading.drawing.outlines).toHaveLength(2)
+  })
+
+  it('reads style rules in CDATA, and around it', () => {
+    const { outlines, leftOut } = drawing(`
+      <style>.a{fill:none}<![CDATA[.b > .c{fill:none} .d{fill:none}]]>.e{fill:none}</style>
+      ${['a', 'b', 'd', 'e'].map((name, i) => `<path class="${name}" stroke="red" d="M${i * 20} 0h9v9"/>`).join('')}`)
+    expect(outlines).toHaveLength(1)
+    expect(leftOut).toEqual({ line: 3 })
+  })
+
+  it('reads one in an encoding that was not known', () => {
+    const reading = readSvg(`<svg><text>Schl\uFFFDssel</text>${SQUARE}</svg>`)
+    expect(reading).toMatchObject({ ok: true, drawing: { leftOut: { text: 1 } } })
   })
 
   it('reads one with a document type, a byte order mark or no namespace', () => {

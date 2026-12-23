@@ -37,6 +37,8 @@ Select a pocket to set its depth, size and position in its properties. A pocket 
 
 Draw an outline in another app, save it as an SVG file, and choose **File > Import SVG…** in Design. Each closed shape in the drawing comes in as a pocket you can move, turn, resize, pattern and set the depth of like any other. They keep their arrangement and are selected, so they move together. With one bin selected the drawing goes in the middle of it, otherwise in the middle of the view. Each shape goes in the bin its center is in. **Edit > Undo** takes the whole import back in one step.
 
+A drawing that takes a moment to read shows a notice with **Cancel**, and you can keep working meanwhile. One that takes longer than 5 seconds is stopped. A damaged file is refused whole, not read in part.
+
 - The notice gives the drawing's size in mm. If it is not the size you meant, set the units and page size in the drawing app and import it again, or resize it with the handles. A file with no size of its own is read at 96 units to the inch, or 72 if it says it is from Illustrator. The notice says which.
 - A hole is kept, and left standing in the pocket, when it is part of the same path as the outline around it. Two separate shapes are two pockets, so one inside the other is cut with it: combine them into one path first.
 - An outline follows the middle of its line, however thick the line is drawn. A pocket's clearance is added around it.

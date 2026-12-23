@@ -18,12 +18,24 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { KonvaEngine } from '@/layout-engine/konva-engine'
 import { importSvg, outlineNames } from '../import-svg'
 import { addBin } from '../new-bin'
-import { notifyImported, notifyPocketsRefused, notifySvgNotImported } from '../project-notices'
+import {
+  dismissImporting,
+  notifyImported,
+  notifyImporting,
+  notifyPocketsRefused,
+  notifySvgNotImported
+} from '../project-notices'
+import { readSvgInWorker } from '../read-svg-in-worker'
+import { readSvg, type SvgReading } from '../svg-drawing'
+import type { SvgFile } from '../../../../shared/types/import'
 import { createEmptyProject, DEFAULT_NEW_BIN } from '../../../../shared/types/project'
 import { validateProject } from '../../../../shared/validation/project-validator'
 
+vi.mock('../read-svg-in-worker', () => ({ readSvgInWorker: vi.fn() }))
 vi.mock('../project-notices', () => ({
+  dismissImporting: vi.fn(),
   notifyImported: vi.fn(),
+  notifyImporting: vi.fn(),
   notifyPocketLimit: vi.fn(),
   notifyPocketsRefused: vi.fn(),
   notifySvgNotImported: vi.fn()
@@ -46,6 +58,7 @@ describe('importSvg', () => {
 
   beforeEach(() => {
     vi.clearAllMocks()
+    vi.mocked(readSvgInWorker).mockImplementation((text) => Promise.resolve(readSvg(text)))
     container = document.createElement('div')
     document.body.appendChild(container)
     engine = new KonvaEngine()
@@ -57,9 +70,12 @@ describe('importSvg', () => {
     container.remove()
   })
 
-  it('adds the outlines loose in the middle of the view, as one change, and selects them', () => {
+  const importFile = (svg: SvgFile, controller = new AbortController()): Promise<boolean> =>
+    importSvg(engine, svg, VIEW, controller)
+
+  it('adds the outlines loose in the middle of the view, as one change, and selects them', async () => {
     const batches = vi.spyOn(engine, 'batch')
-    expect(importSvg(engine, file(PAIR), VIEW)).toBe(true)
+    expect(await importFile(file(PAIR))).toBe(true)
     const shapes = engine.getAllShapes()
     expect(shapes.map(({ x, y }) => [x, y])).toEqual([
       [285, 200],
@@ -78,10 +94,10 @@ describe('importSvg', () => {
     )
   })
 
-  it('puts them in the middle of the bin selected, as pockets', () => {
+  it('puts them in the middle of the bin selected, as pockets', async () => {
     const binId = addBin(engine, { x: 0, y: 0, widthUnits: 2, depthUnits: 1 }, U, DEFAULT_NEW_BIN)
     engine.select([binId])
-    expect(importSvg(engine, file(PAIR), VIEW)).toBe(true)
+    expect(await importFile(file(PAIR))).toBe(true)
     const shapes = engine.getAllShapes()
     // Measured from the center of the bin.
     expect(shapes.map(({ x, y }) => [Math.round(x), Math.round(y)])).toEqual([
@@ -92,39 +108,96 @@ describe('importSvg', () => {
     expect(shapes[0].metadata).toEqual({ name: 'wrench 1', pocket: { clearance: 0.25 } })
   })
 
-  it('adds nothing when any of it would be in a hollow bin', () => {
+  it('adds nothing when any of it would be in a hollow bin', async () => {
     const binId = addBin(engine, { x: 0, y: 0, widthUnits: 2, depthUnits: 1 }, U, DEFAULT_NEW_BIN)
     const { metadata } = engine.getGroup(binId)!
     engine.updateGroup(binId, { metadata: { ...metadata, hollow: true, name: 'Tray' } })
     engine.select([binId])
-    expect(importSvg(engine, file(PAIR), VIEW)).toBe(false)
+    expect(await importFile(file(PAIR))).toBe(false)
     expect(engine.getAllShapes()).toEqual([])
     expect(notifyPocketsRefused).toHaveBeenCalledWith('Tray', false)
     expect(notifyImported).not.toHaveBeenCalled()
   })
 
-  it('says why when there is nothing to add', () => {
-    expect(importSvg(engine, file('<text>Hi</text>'), VIEW)).toBe(false)
+  it('says why when there is nothing to add', async () => {
+    expect(await importFile(file('<text>Hi</text>'))).toBe(false)
     expect(notifySvgNotImported).toHaveBeenCalledWith('wrench.svg', 'no-outlines', { text: 1 })
-    expect(importSvg(engine, { path: 'C:\\a\\b.svg', text: 'no' }, VIEW)).toBe(false)
+    expect(await importFile({ path: 'C:\\a\\b.svg', text: 'no' })).toBe(false)
     expect(notifySvgNotImported).toHaveBeenCalledWith('b.svg', 'not-svg')
   })
 
-  it('says so when something goes wrong that was not foreseen', () => {
+  it('says so when something goes wrong that was not foreseen', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => {})
     vi.spyOn(engine, 'batch').mockImplementation(() => {
       throw new RangeError('Maximum call stack size exceeded')
     })
-    expect(importSvg(engine, file(PAIR), VIEW)).toBe(false)
+    expect(await importFile(file(PAIR))).toBe(false)
     expect(notifySvgNotImported).toHaveBeenCalledWith('wrench.svg', 'unexpected')
     expect(notifyImported).not.toHaveBeenCalled()
   })
 
-  it('comes back the same from a saved project, resized and turned', () => {
-    importSvg(
-      engine,
-      file('<path fill-rule="evenodd" d="M0 0h40v40h-40zM20 10a10 10 0 1 0 .1 0z"/>'),
-      VIEW
+  describe('while it is being read', () => {
+    /** An import whose file is not read until `finish` is called. */
+    function start(): {
+      controller: AbortController
+      finish: (reading: SvgReading) => void
+      imported: Promise<boolean>
+    } {
+      let finish!: (reading: SvgReading) => void
+      vi.mocked(readSvgInWorker).mockReturnValue(new Promise((resolve) => (finish = resolve)))
+      const controller = new AbortController()
+      return { controller, finish, imported: importFile(file(PAIR), controller) }
+    }
+
+    beforeEach(() => vi.useFakeTimers())
+    afterEach(() => vi.useRealTimers())
+
+    it('says so once it takes a while, and stops saying so when it is done', async () => {
+      const { finish, imported } = start()
+      await vi.advanceTimersByTimeAsync(299)
+      expect(notifyImporting).not.toHaveBeenCalled()
+      await vi.advanceTimersByTimeAsync(1)
+      expect(notifyImporting).toHaveBeenCalledWith('wrench.svg', expect.any(Function))
+      expect(dismissImporting).not.toHaveBeenCalled()
+      finish(readSvg(file(PAIR).text))
+      expect(await imported).toBe(true)
+      expect(dismissImporting).toHaveBeenCalledTimes(1)
+    })
+
+    it('says nothing of one that is quick', async () => {
+      const { finish, imported } = start()
+      finish(readSvg(file(PAIR).text))
+      expect(await imported).toBe(true)
+      await vi.advanceTimersByTimeAsync(1_000)
+      expect(notifyImporting).not.toHaveBeenCalled()
+    })
+
+    it('adds nothing and says nothing more when it is canceled', async () => {
+      const { controller, finish, imported } = start()
+      await vi.advanceTimersByTimeAsync(300)
+      const [, cancel] = vi.mocked(notifyImporting).mock.calls[0]
+      cancel()
+      expect(controller.signal.aborted).toBe(true)
+      // Even when it was read by then.
+      finish(readSvg(file(PAIR).text))
+      expect(await imported).toBe(false)
+      expect(engine.getAllShapes()).toEqual([])
+      expect(dismissImporting).toHaveBeenCalledTimes(1)
+      expect(notifyImported).not.toHaveBeenCalled()
+      expect(notifySvgNotImported).not.toHaveBeenCalled()
+    })
+
+    it('says why when it is stopped for taking too long', async () => {
+      const { finish, imported } = start()
+      finish({ ok: false, problem: 'too-complex' })
+      expect(await imported).toBe(false)
+      expect(notifySvgNotImported).toHaveBeenCalledWith('wrench.svg', 'too-complex')
+    })
+  })
+
+  it('comes back the same from a saved project, resized and turned', async () => {
+    await importFile(
+      file('<path fill-rule="evenodd" d="M0 0h40v40h-40zM20 10a10 10 0 1 0 .1 0z"/>')
     )
     const [shape] = engine.getAllShapes()
     const { id } = shape

@@ -131,8 +131,7 @@ test('an outline from an SVG file becomes a pocket, hole and all', async ({}, te
 
   expect(outside, 'nothing outside the file is loaded').toEqual([])
   expect(await page.evaluate(() => 'svgRan' in window), 'no script in it runs').toBe(false)
-  // Reading the file, Chromium reports that the app's content policy blocked its `onload`.
-  expect(app.errors.filter((error) => !error.includes('inline event handler'))).toEqual([])
+  expect(app.errors).toEqual([])
 
   // ── Reopen ──────────────────────────────────────────────────────────────
   await app.close()
@@ -169,5 +168,34 @@ test('a file that can’t be imported says why and changes nothing', async () =>
   await app.expectShapeCount(0)
   await page.getByRole('menuitem', { name: 'Edit', exact: true }).click()
   await expect(page.getByRole('menuitem', { name: /^Undo/ })).toBeDisabled()
+  expect(app.errors).toEqual([])
+})
+
+test('an import that takes long can be canceled, and the window works meanwhile', async () => {
+  const { page } = app
+  await page.getByRole('button', { name: 'New project' }).click()
+  // Far more work than its size: one long value, read again for each of many elements.
+  const slow = `<svg xmlns="http://www.w3.org/2000/svg"><style>.a{transform:${'translate(0)'.repeat(17_000)}}</style>${'<g class="a"/>'.repeat(40_000)}</svg>`
+
+  await importFile('slow.svg', slow)
+  const notice = page.getByText('Importing slow.svg…')
+  await expect(notice).toBeVisible()
+  await page.getByRole('radio', { name: 'Preview', exact: true }).click()
+  await page.getByRole('radio', { name: 'Design', exact: true }).click()
+  await expect(notice).toBeVisible()
+  await page.getByRole('button', { name: 'Cancel', exact: true }).click()
+  await expect(notice).toBeHidden()
+
+  // Leaving the project ends it too.
+  await importFile('slow.svg', slow)
+  await expect(notice).toBeVisible()
+  await app.menu('File', /^New project/)
+  await expect(notice).toBeHidden()
+  await page.getByRole('button', { name: 'New project' }).click()
+
+  // It is over: another file comes in at once.
+  await importFile('washer.svg', WASHER)
+  await app.expectShapeCount(1)
+  await expect(page.getByText('Couldn’t import slow.svg')).toBeHidden()
   expect(app.errors).toEqual([])
 })
