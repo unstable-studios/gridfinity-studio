@@ -34,6 +34,7 @@ function SelectContent({
   className,
   position = 'popper',
   onKeyDown,
+  children,
   ...props
 }: React.ComponentProps<typeof SelectPrimitive.Content>) {
   return (
@@ -54,7 +55,10 @@ function SelectContent({
           if (e.key === 'Enter') e.preventDefault()
         }}
         {...props}
-      />
+      >
+        {/* The arrow keys and typing find only the options in a viewport. */}
+        <SelectPrimitive.Viewport>{children}</SelectPrimitive.Viewport>
+      </SelectPrimitive.Content>
     </SelectPrimitive.Portal>
   )
 }
@@ -78,8 +82,22 @@ function SelectItem({
   )
 }
 
+function SelectGroup({ ...props }: React.ComponentProps<typeof SelectPrimitive.Group>) {
+  return <SelectPrimitive.Group data-slot="select-group" {...props} />
+}
+
+function SelectLabel({ className, ...props }: React.ComponentProps<typeof SelectPrimitive.Label>) {
+  return (
+    <SelectPrimitive.Label
+      data-slot="select-label"
+      className={cn('px-2 pt-1.5 pb-0.5 text-[10px] text-zinc-500 dark:text-zinc-400', className)}
+      {...props}
+    />
+  )
+}
+
 function SelectValue({ ...props }: React.ComponentProps<typeof SelectPrimitive.Value>) {
   return <SelectPrimitive.Value {...props} />
 }
 
-export { Select, SelectTrigger, SelectContent, SelectItem, SelectValue }
+export { Select, SelectTrigger, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectValue }
