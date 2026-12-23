@@ -22,12 +22,18 @@ import type {
 } from '@/layout-engine/types'
 import type { GridfinityConfig } from '../../../shared/types/project'
 import { MAX_NAME_LENGTH, storedName } from './item-name'
+import { storedPocketDepth } from './pocket-depth'
 import { pocketReach } from './pocket-reach'
 import { shapeToPocketOutline } from './pocket-vertices'
 import { enginePatternLayout, refusesPocketCount } from './pattern-edits'
 import type { PrintBed } from './print-bed'
 import { patternLevelsByRoot } from './pattern-tree'
-import { notifyDividersRemoved, notifyPatternsUnlocked, notifyPocketLimit } from './project-notices'
+import {
+  notifyAutoDepthsKept,
+  notifyDividersRemoved,
+  notifyPatternsUnlocked,
+  notifyPocketLimit
+} from './project-notices'
 import { partsMetadata } from './split-depth'
 import { splitPattern, withoutGaps } from './split-patterns'
 import type { SplitPocket } from './split-patterns'
@@ -442,6 +448,8 @@ export function splitBin(
   const removed: Array<string | undefined> = []
   /** The names of the dividers that lost a part too short to keep, and are in another piece. */
   const shortened: Array<string | undefined> = []
+  /** The names of the pockets on Auto whose parts were set to the depth they had. */
+  const offAuto: Array<string | undefined> = []
   const layout = enginePatternLayout(engine)
   const levelsByRoot = patternLevelsByRoot(layout)
   // A pattern of the bin repeats each piece at the same places, so its copies are split too.
@@ -621,6 +629,9 @@ export function splitBin(
       return { shape: { ...part, x: part.x - x, y: part.y - y }, bin: partsIn[i].group }
     })
     const metadata = partsMetadata({ shape, bin }, parts, gridfinity)
+    if (storedPocketDepth(shape.metadata) === null && storedPocketDepth(metadata) !== null) {
+      offAuto.push(storedName(shape.metadata))
+    }
     for (const part of placed.slice(first)) part.shape.metadata = metadata
   }
 
@@ -667,6 +678,7 @@ export function splitBin(
   )
   if (removed.length + shortened.length > 0) notifyDividersRemoved(removed, shortened)
   if (unlocked.length > 0) notifyPatternsUnlocked(unlocked, onlyPockets)
+  if (offAuto.length > 0) notifyAutoDepthsKept(offAuto)
   return pieces.map((p) => p.group.id)
 }
 

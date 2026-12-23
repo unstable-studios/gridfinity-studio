@@ -26,6 +26,7 @@ import { DEFAULT_GRIDFINITY_CONFIG, DEFAULT_NEW_BIN } from '../../../../shared/t
 import { notifyDividersRemoved, notifyPocketLimit } from '../project-notices'
 
 vi.mock('../project-notices', () => ({
+  notifyAutoDepthsKept: vi.fn(),
   notifyDividersRemoved: vi.fn(),
   notifyPocketLimit: vi.fn()
 }))
