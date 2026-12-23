@@ -177,3 +177,24 @@ export function binForCopies(groups: LayoutGroup[], copies: ShapeAABB[]): Layout
   const source = boxCenter(copies[0])
   return binUnderMiddle(groups, copies) ?? findContainingBinGroup(groups, source.x, source.y)
 }
+
+/**
+ * The bins a pattern's copies are over, the best first for one that has to leave its own: the
+ * bin the middle of the copies is in, then the ones the most copies are over. Of bins with as
+ * many, the leftmost comes first, and of those the one furthest up.
+ */
+export function binsUnderCopies(groups: LayoutGroup[], copies: ShapeAABB[]): LayoutGroup[] {
+  const middle = binUnderMiddle(groups, copies)
+  return groups
+    .filter(isBinGroup)
+    .map((bin) => ({ bin, over: copies.filter((copy) => isOverGroup(copy, bin)).length }))
+    .filter(({ over }) => over > 0)
+    .sort(
+      (a, b) =>
+        Number(b.bin.id === middle?.id) - Number(a.bin.id === middle?.id) ||
+        b.over - a.over ||
+        a.bin.x - b.bin.x ||
+        a.bin.y - b.bin.y
+    )
+    .map(({ bin }) => bin)
+}

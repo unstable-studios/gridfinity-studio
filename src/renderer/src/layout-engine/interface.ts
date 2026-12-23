@@ -100,7 +100,7 @@ export interface LayoutEngine {
   /**
    * Change a pattern. Refused, with false, on the same grounds as `addPattern`. When none of
    * its copies is over its bin any more, it goes to another bin they are over, in the same
-   * change, and stays in its bin when there is none. It goes back when a later change allows.
+   * change, and stays in its bin when there is none that can take it.
    */
   updatePattern(
     id: string,
