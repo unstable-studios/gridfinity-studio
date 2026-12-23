@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { beforeAll, describe, expect, it } from 'vitest'
 import Module from 'manifold-3d'
-import { buildBinCSG, pocketPoints } from '../bin-csg-builder'
+import { buildBinCSG, pocketOutlines } from '../bin-csg-builder'
 import type { CSGBinParams } from '../bin-csg-builder'
 import { shapeToPocketVertices } from '../pocket-vertices'
 import type { LayoutShape } from '@/layout-engine/types'
@@ -314,7 +314,7 @@ describe('a pocket with nothing to cut', () => {
   })
 })
 
-describe('pocketPoints', () => {
+describe('pocketOutlines', () => {
   const spec = (vertices: number[], posX = 0, posY = 0): CSGBinParams['pockets'][number] => ({
     vertices: new Float32Array(vertices),
     depth: 5,
@@ -325,16 +325,27 @@ describe('pocketPoints', () => {
   })
 
   it('moves the points to where the pocket is in the bin', () => {
-    expect(pocketPoints(spec([0, 0, 2, 0, 0, 2], 10, -4))).toEqual([
-      [10, -4],
-      [12, -4],
-      [10, -2]
+    expect(pocketOutlines(spec([0, 0, 2, 0, 0, 2], 10, -4))).toEqual([
+      [
+        [10, -4],
+        [12, -4],
+        [10, -2]
+      ]
+    ])
+  })
+
+  it('takes several outlines apart, without the ones that are no outline', () => {
+    const pocket = { ...spec([0, 0, 2, 0, 0, 2, 5, 5, 6, 6, 1, 1, 3, 1, 1, 3]), starts: [3, 5] }
+    const outlines = pocketOutlines(pocket)
+    expect(outlines?.map((outline) => outline[0])).toEqual([
+      [0, 0],
+      [1, 1]
     ])
   })
 
   it('has nothing for too few points or a point that is not a number', () => {
-    expect(pocketPoints(spec([0, 0, 1, 0]))).toBeNull()
-    expect(pocketPoints(spec([]))).toBeNull()
-    expect(pocketPoints(spec([0, 0, Infinity, 0, 0, 1]))).toBeNull()
+    expect(pocketOutlines(spec([0, 0, 1, 0]))).toBeNull()
+    expect(pocketOutlines(spec([]))).toBeNull()
+    expect(pocketOutlines(spec([0, 0, Infinity, 0, 0, 1]))).toBeNull()
   })
 })

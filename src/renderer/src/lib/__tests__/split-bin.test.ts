@@ -395,4 +395,30 @@ describe('the bin a shape is in, by the center of the box around it', () => {
 
     expect(engine.getShape('p')?.groupId).toBe(ids[1])
   })
+
+  it('cuts a path with its hole, and leaves a piece wholly in the hole without a part', () => {
+    const binId = addBin(engine, { x: 0, y: 0, widthUnits: 3, depthUnits: 1 }, U, DEFAULT_NEW_BIN)
+    // A frame 100 × 30 around the middle of the bin, 10 thick at its ends and open above and
+    // below in the middle piece: its hole is 80 wide and as tall as the frame.
+    engine.addShape({
+      ...style,
+      id: 'p',
+      type: 'svgPath',
+      x: 63,
+      y: -U / 2,
+      rotation: 0,
+      pathData: 'M-50 -15H50V15H-50ZM-40 -15V15H40V-15Z'
+    })
+    engine.addToGroup('p', binId)
+
+    const ids = splitBin(engine, binId, { x: [1, 2], y: [] }, U)
+
+    const parts = engine.getAllShapes()
+    expect(parts.map((part) => part.groupId).sort()).toEqual([ids[0], ids[2]].sort())
+    expect(parts.every((part) => part.type === 'svgPath')).toBe(true)
+    const left = engine.getShapeBounds(parts.find((part) => part.groupId === ids[0])!.id)!
+    expect(left.minX).toBeCloseTo(13)
+    expect(left.minY).toBeCloseTo(-U / 2 - 15)
+    expect(left.maxY).toBeCloseTo(-U / 2 + 15)
+  })
 })
