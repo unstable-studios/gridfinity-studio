@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { copySelection, PASTE_OFFSET, planPaste, planPasteAt } from '../clipboard'
-import type { LayoutGroup, LayoutShape } from '@/layout-engine/types'
+import type { LayoutGroup, LayoutPattern, LayoutShape } from '@/layout-engine/types'
+
+type BinUnder = Parameters<typeof copySelection>[3]
 
 /** No shape copied on its own lies over a bin. */
 const noBin = (): null => null
@@ -267,5 +269,106 @@ describe('planPasteAt', () => {
     const cut = planPasteAt(content, [], 42, { x: 5, y: 5 }, false, counter())!
     expect(copy.shapes[0].metadata?.name).toBe('Rectangle s copy')
     expect(cut.shapes[0].metadata?.name).toBe('Rectangle s')
+  })
+})
+
+describe('patterns', () => {
+  /** `count` copies along +X, 20 mm apart from center to center. */
+  function row(id: string, sourceId: string, count = 3, name?: string): LayoutPattern {
+    return {
+      id,
+      sourceId,
+      groupId: null,
+      axes: [
+        {
+          direction: { x: 1, y: 0 },
+          count,
+          spacing: { mode: 'pitch', value: 20, measure: 'center' }
+        }
+      ],
+      ...(name === undefined ? {} : { name })
+    }
+  }
+  const options = { baseUnit: 42, shapeExtent: () => ({ width: 10, height: 10 }) }
+  // Shape s1 is in bin a and s2 is loose, each in a pattern. The one of s2 is in another.
+  const groups = [bin('a', 0, { childIds: ['s1'] })]
+  const shapes = [rect('s1', 5, -3, 'a'), rect('s2', 300, 300)]
+  // The outer pattern is listed first, as a file may have it.
+  const patterns = [row('outer', 'inner', 2), row('inner', 's2', 3, 'Row'), row('p1', 's1')]
+  const copyOf = (selected: string[], under: BinUnder = noBin): ReturnType<typeof copySelection> =>
+    copySelection(groups, shapes, selected, under, { patterns, options })
+
+  it('are copied with their source and every pattern between, sources first', () => {
+    const content = copyOf(['outer'])!
+    expect(content.shapes.map((s) => s.id)).toEqual(['s2'])
+    expect(content.patterns.map((p) => p.id)).toEqual(['inner', 'outer'])
+  })
+
+  it('are copied from the selected level in', () => {
+    expect(copyOf(['inner'])!.patterns.map((p) => p.id)).toEqual(['inner'])
+  })
+
+  it('are copied with the bin they are in', () => {
+    const content = copyOf(['a'])!
+    expect(content.shapes.map((s) => s.id)).toEqual(['s1'])
+    expect(content.patterns.map((p) => p.id)).toEqual(['p1'])
+  })
+
+  it('stay behind when only the source is copied', () => {
+    expect(copyOf(['s2'])!.patterns).toEqual([])
+  })
+
+  it('are pasted as new patterns of the new copies', () => {
+    const content = copyOf(['outer', 'a'])!
+    expect(content.patterns.map((p) => p.id)).toEqual(['inner', 'outer', 'p1'])
+    const plan = planPaste(content, groups, 42, 1, counter())
+    const [inBin, loose] = plan.shapes
+    const [inner, outer, p1] = plan.patterns
+    expect(p1.sourceId).toBe(inBin.id)
+    expect(inner.sourceId).toBe(loose.id)
+    expect(outer.sourceId).toBe(inner.id)
+    const ids = [...plan.groups, ...plan.shapes, ...plan.patterns].map((item) => item.id)
+    expect(new Set(ids).size).toBe(6)
+    expect(ids.every((id) => /^n\d$/.test(id))).toBe(true)
+    // The originals are not touched.
+    expect(patterns[1].sourceId).toBe('s2')
+  })
+
+  it('are named as copies with their pocket, and keep their names after a cut', () => {
+    const content = copyOf(['outer'])!
+    const copied = planPaste(content, groups, 42, 1, counter())
+    expect(copied.shapes[0].metadata?.name).toBe('Rectangle s2 copy')
+    expect(copied.patterns.map((p) => p.name)).toEqual(['Row copy', undefined])
+    const cut = planPaste(content, groups, 42, 0, counter())
+    expect(cut.shapes[0]).toMatchObject({ x: 300, y: 300, metadata: { name: 'Rectangle s2' } })
+    expect(cut.patterns.map((p) => p.name)).toEqual(['Row', undefined])
+  })
+
+  it('keep their names in a pasted bin, as its pockets do', () => {
+    const content = copySelection(groups, shapes, ['a'], noBin, {
+      patterns: [row('p1', 's1', 3, 'Sockets')],
+      options
+    })!
+    expect(planPaste(content, groups, 42, 1, counter()).patterns[0].name).toBe('Sockets')
+  })
+
+  it('lie on a copied bin by the middle of all their copies', () => {
+    const asked: unknown[] = []
+    const content = copyOf(['a', 'outer'], (...args) => {
+      asked.push(args)
+      return 'a'
+    })!
+    // Copies at 0, 20 and 40, and again 20 further: the middle is 30 from the source.
+    expect(asked).toEqual([['s2', { x: 30, y: 0 }]])
+    expect(content.liesOn).toEqual({ s2: 'a' })
+    const plan = planPaste(content, groups, 42, 1, counter())
+    const loose = plan.shapes.find((s) => s.metadata?.name === 'Rectangle s2')!
+    expect(plan.middles.get(loose.id)).toEqual({ x: 30, y: 0 })
+    expect(plan.patterns.map((p) => p.name)).toContain('Row')
+  })
+
+  it('go with the middle of all their copies at the point', () => {
+    const plan = planPasteAt(copyOf(['outer'])!, [], 42, { x: 100, y: 50 }, true, counter())!
+    expect(plan.shapes[0]).toMatchObject({ x: 70, y: 50 })
   })
 })

@@ -195,7 +195,8 @@ test('pattern a pattern, step in level by level, undo only the outer one', async
 test('place copies by a list, in the dialog and in properties, and reopen the file', async () => {
   app = await StudioApp.launch()
   const { page } = app
-  const file = join(app.dir, 'list.gfstudio')
+  // Not in app.dir: closing the app removes that, and the file is reopened afterwards.
+  const file = test.info().outputPath('list.gfstudio')
   const { shape, toScreen } = await drawSource(file)
 
   await app.menu('Edit', /^Pattern…/)
@@ -262,7 +263,8 @@ test('place copies by a list, in the dialog and in properties, and reopen the fi
 test('unlock a pattern into separate pockets, undo it, and reopen the file', async () => {
   app = await StudioApp.launch()
   const { page } = app
-  const file = join(app.dir, 'unlocked.gfstudio')
+  // Not in app.dir: closing the app removes that, and the file is reopened afterwards.
+  const file = test.info().outputPath('unlocked.gfstudio')
   const selectedRows = page.locator('aside button[aria-pressed="true"]')
   const { shape } = await drawSource(file)
 
@@ -379,15 +381,15 @@ async function previewAndExport(): Promise<{ stl: number; threeMf: number }> {
   return { stl: await exportedTriangles('STL'), threeMf: await exportedTriangles('3MF') }
 }
 
-test('Preview and both exports cut every copy of a pattern, nested ones included', async () => {
-  // Three bakes, a dozen exports and a reopen.
-  test.slow()
-  app = await StudioApp.launch()
+/**
+ * Start a project with a 2×2 bin holding one 15 mm pocket, "Rectangle 2", which is left
+ * selected. The bin is found on screen through a loose rectangle, "Rectangle 1".
+ */
+async function drawBinWithPocket(file: string): Promise<{
+  bin: SavedProject['layoutSnapshot']['groups'][number]
+  toScreen: ReturnType<typeof mappingFromDrawnRect>
+}> {
   const { page } = app
-  // Not in app.dir: closing the app removes that, and the file is reopened afterwards.
-  const file = test.info().outputPath('cut.gfstudio')
-
-  // A 2×2 bin, found on screen through a loose rectangle (loose shapes are not exported).
   await page.getByRole('button', { name: 'New project' }).click()
   await page.getByRole('button', { name: '2×2', exact: true }).first().click()
   await app.expectBinCount(1)
@@ -396,11 +398,11 @@ test('Preview and both exports cut every copy of a pattern, nested ones included
   await app.selectTool('Rectangle')
   await app.drag(looseFrom, looseTo)
   await app.expectShapeCount(1)
-  let saved = (await app.save(file)) as PatternProject
-  const toScreen = mappingFromDrawnRect(saved.layoutSnapshot.shapes[0], looseFrom, looseTo)
-  const bin = saved.layoutSnapshot.groups[0]
+  const { layoutSnapshot } = await app.save(file)
+  const toScreen = mappingFromDrawnRect(layoutSnapshot.shapes[0], looseFrom, looseTo)
+  const bin = layoutSnapshot.groups[0]
 
-  // A 15 mm pocket 3 mm from the bin's left and front edges: copies go right and up from it,
+  // The pocket is 3 mm from the bin's left and front edges: copies go right and up from it,
   // about 20 mm apart, the default 5 mm gap. A copy sent the wrong way would end short of the
   // bin, wholly outside it, and cut nothing, so the counts below would not grow.
   await app.selectTool('Rectangle')
@@ -409,6 +411,19 @@ test('Preview and both exports cut every copy of a pattern, nested ones included
     toScreen({ x: bin.x + 18, y: bin.y - 3 })
   )
   await app.expectShapeCount(2)
+  return { bin, toScreen }
+}
+
+test('Preview and both exports cut every copy of a pattern, nested ones included', async () => {
+  // Three bakes, a dozen exports and a reopen.
+  test.slow()
+  app = await StudioApp.launch()
+  const { page } = app
+  // Not in app.dir: closing the app removes that, and the file is reopened afterwards.
+  const file = test.info().outputPath('cut.gfstudio')
+
+  // The loose rectangle is not exported.
+  const { bin, toScreen } = await drawBinWithPocket(file)
   const one = await previewAndExport()
 
   // A row of three.
@@ -436,7 +451,7 @@ test('Preview and both exports cut every copy of a pattern, nested ones included
 
   // The file keeps the two patterns and the one pocket, not the copies.
   await page.getByRole('radio', { name: 'Design', exact: true }).click()
-  saved = (await app.save(file)) as PatternProject
+  const saved = (await app.save(file)) as PatternProject
   expect(saved.layoutSnapshot.patterns).toHaveLength(2)
   expect(saved.layoutSnapshot.shapes.filter((s) => s.groupId === bin.id)).toHaveLength(1)
   expect(app.errors, 'no renderer errors').toEqual([])
@@ -448,5 +463,65 @@ test('Preview and both exports cut every copy of a pattern, nested ones included
   await app.page.getByRole('button', { name: 'Open project' }).click()
   await app.expectBinCount(1)
   expect(await previewAndExport(), 'the reopened file cuts the same').toEqual(grid)
+  expect(app.errors, 'no renderer errors after reopening').toEqual([])
+})
+
+test('cut, copy and paste a pattern, and a bin with one', async () => {
+  app = await StudioApp.launch()
+  const { page } = app
+  // Not in app.dir: closing the app removes that, and the file is reopened afterwards.
+  const file = test.info().outputPath('paste.gfstudio')
+  const selectedRows = page.locator('aside button[aria-pressed="true"]')
+  const { bin } = await drawBinWithPocket(file)
+  await pattern({ x: 3, y: 1 })
+  const before = await savePatterns(file)
+  const pocket = before.shapes.find((s) => s.groupId === bin.id)!
+
+  // Cut takes the pocket and its pattern, and a paste puts both back where they were.
+  await app.menu('Edit', /^Cut/)
+  await app.expectShapeCount(1)
+  expect((await savePatterns(file)).patterns).toEqual([])
+  await app.menu('Edit', /^Paste/)
+  await app.expectShapeCount(2)
+  await expect(selectedRows).toHaveText(/^Pattern/)
+  let saved = await savePatterns(file)
+  const back = saved.shapes.find((s) => s.groupId === bin.id)!
+  expect(back.x).toBeCloseTo(pocket.x, 3)
+  expect(back.y).toBeCloseTo(pocket.y, 3)
+  expect(saved.patterns).toHaveLength(1)
+  expect(saved.patterns[0]).toMatchObject({ sourceId: back.id, axes: before.patterns[0].axes })
+
+  // Copied and pasted, it is a second pattern in the bin, of a pocket of its own.
+  await app.menu('Edit', /^Copy/)
+  await app.menu('Edit', /^Paste/)
+  await app.expectShapeCount(3)
+  await expect(selectedRows).toHaveText(/^Pattern/)
+  saved = await savePatterns(file)
+  expect(saved.patterns).toHaveLength(2)
+  expect(new Set(saved.patterns.map((p) => p.sourceId)).size).toBe(2)
+  expect(saved.shapes.filter((s) => s.groupId === bin.id)).toHaveLength(2)
+
+  // The paste is one step.
+  await app.menu('Edit', /^Undo/)
+  await app.expectShapeCount(2)
+  expect((await savePatterns(file)).patterns).toHaveLength(1)
+
+  // The bin's copy has its own pattern, and a reopened file has both.
+  await page.getByRole('button', { name: /^Bin 1/ }).click()
+  await app.menu('Edit', /^Copy/)
+  await app.menu('Edit', /^Paste/)
+  await app.expectBinCount(2)
+  saved = await savePatterns(file)
+  expect(saved.patterns).toHaveLength(2)
+  const pasted = saved.shapes.find((s) => s.groupId !== null && s.groupId !== bin.id)!
+  expect(saved.patterns.map((p) => p.sourceId).sort()).toEqual([back.id, pasted.id].sort())
+  expect(app.errors, 'no renderer errors').toEqual([])
+
+  await app.close()
+  app = await StudioApp.launch()
+  await app.stubOpenDialog(file)
+  await app.page.getByRole('button', { name: 'Open project' }).click()
+  await app.expectBinCount(2)
+  expect((await savePatterns(file)).patterns).toEqual(saved.patterns)
   expect(app.errors, 'no renderer errors after reopening').toEqual([])
 })
