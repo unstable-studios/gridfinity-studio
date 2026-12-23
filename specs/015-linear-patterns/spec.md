@@ -556,7 +556,10 @@ center (the rule in `containment.ts`, applied to the pattern as a unit, the same
 of pockets uses, #94). Dropped with its center on no bin, the pattern leaves its bin and its
 root source becomes a loose pocket on the canvas, as a single pocket does today
 (`reassignByCentroid`); the pattern keeps its instances with it, and every level's `groupId`
-follows. Instances hanging over the edge get the usual warning. A center that lands on a copy
+follows. When no copy is over the bin under that center, the bin the source's center is in is
+used instead, so a pattern is never in a bin it doesn't cut (`binForCopies`). Any finished
+change to a pattern or its source that leaves no copy over its bin puts it where a drop would,
+in the same undo step. Instances hanging over the edge get the usual warning. A center that lands on a copy
 in a pattern of bins is refused (User Story 3).
 
 ### Undo

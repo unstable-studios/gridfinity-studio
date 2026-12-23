@@ -5,6 +5,7 @@
  * world-space point using the lower-left corner coordinate convention.
  */
 
+import { boundsOf } from './arrange'
 import type { LayoutGroup, BinMetadata } from './types'
 import { isBinGroup } from './types'
 
@@ -158,4 +159,21 @@ export function findBestBinForShape(
   }
 
   return bestByCentroid ?? bestByOverlap?.bin ?? null
+}
+
+/** The bin under the middle of a pattern's copies, if one of them is over it and so cuts it. */
+export function binUnderMiddle(groups: LayoutGroup[], copies: ShapeAABB[]): LayoutGroup | null {
+  const middle = boxCenter(boundsOf(copies))
+  const bin = findContainingBinGroup(groups, middle.x, middle.y)
+  return bin && copies.some((copy) => isOverGroup(copy, bin)) ? bin : null
+}
+
+/**
+ * The bin a pattern goes in, if any, from the boxes around its copies, the source's first: the
+ * one under the middle of them all, or the one the source's center is in when no copy is over
+ * that. Either way a copy cuts it.
+ */
+export function binForCopies(groups: LayoutGroup[], copies: ShapeAABB[]): LayoutGroup | null {
+  const source = boxCenter(copies[0])
+  return binUnderMiddle(groups, copies) ?? findContainingBinGroup(groups, source.x, source.y)
 }
