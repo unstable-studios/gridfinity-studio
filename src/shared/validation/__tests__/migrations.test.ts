@@ -256,9 +256,12 @@ describe('the steps the app ships with', () => {
     expect(repaired.layoutSnapshot.groups[0].metadata.hollow).toBe(true)
   })
 
-  it('opens a 0.7.0 project as it was: it has no dividers', () => {
+  it.each([
+    ['0.7.0', 'it has no dividers'],
+    ['0.8.0', 'its paths, if any, were put there by hand']
+  ])('opens a %s project as it was: %s', (schemaVersion) => {
     const project = createEmptyProject()
-    const old = { ...project, schemaVersion: '0.7.0' }
+    const old = { ...project, schemaVersion }
     const result = bringUpToDate(old)
     if (!result.ok) throw new Error(`not brought up to date: ${result.reason}`)
     const opened = result.project as typeof old

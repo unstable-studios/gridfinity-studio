@@ -18,6 +18,7 @@ import {
   patternLimitBreaches,
   type PatternLimitBreach
 } from '../patterns'
+import { parsePath } from '../svg-path'
 
 export interface ValidationError {
   field: string
@@ -372,6 +373,18 @@ function validateLayout(layout: unknown, all: ValidationError[]): void {
           Array.isArray(points) &&
           points.every((point) => isRecord(point) && isLength(point.x) && isLength(point.y))
         if (!valid) add(`${field}.points`, 'points must be a list of { x, y } numbers', points)
+      }
+      if (shape.type === 'svgPath') {
+        const { pathData, fillRule } = shape
+        if (typeof pathData === 'string' && parsePath(pathData) === null) {
+          add(`${field}.pathData`, 'pathData must be SVG path data', pathData)
+        }
+        if (fillRule !== undefined && fillRule !== 'nonzero' && fillRule !== 'evenodd') {
+          add(`${field}.fillRule`, 'fillRule must be nonzero or evenodd', fillRule)
+        }
+        for (const name of ['scaleX', 'scaleY']) {
+          if (shape[name] !== undefined) checkNumbers(field, shape, [name])
+        }
       }
     }
 

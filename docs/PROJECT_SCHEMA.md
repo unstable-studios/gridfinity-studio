@@ -1,6 +1,6 @@
 # Project file format
 
-A Gridfinity Studio project is one JSON file with the `.gfstudio` extension. This describes schema version `0.8.0`.
+A Gridfinity Studio project is one JSON file with the `.gfstudio` extension. This describes schema version `0.9.0`.
 
 The types in [`src/shared/types/project.ts`](../src/shared/types/project.ts) are the source of truth. If this document and the types disagree, the types are right.
 
@@ -8,7 +8,7 @@ The types in [`src/shared/types/project.ts`](../src/shared/types/project.ts) are
 
 ```typescript
 interface ProjectData {
-  schemaVersion: string // "0.8.0"
+  schemaVersion: string // "0.9.0"
   settings: GlobalSettings
   gridfinity: GridfinityConfig
   layoutSnapshot: LayoutSnapshotData
@@ -110,9 +110,11 @@ Fields by type:
 | `rect`       | `width`, `height`, optional `cornerRadius`               | The corner radius is drawn on the canvas but not cut. The app has no control for it.                                            |
 | `circle`     | `radiusX`, `radiusY`                                     | An ellipse. Equal radii make a circle.                                                                                          |
 | `polygon`    | `points`                                                 | `{ x, y }` pairs. The shape's `x`, `y` is the center of the box around the points. The points do not have to be centered on it. |
-| `svgPath`    | `pathData`, optional `viewBox`, `scaleX`, `scaleY`       | Not cut into bins yet.                                                                                                          |
+| `svgPath`    | `pathData`, optional `fillRule`, `scaleX`, `scaleY`      | One or more outlines. See below.                                                                                                |
 | `meshImport` | `meshRef`, optional `silhouettePath`, `scaleX`, `scaleY` | Not cut into bins yet.                                                                                                          |
 | `divider`    | `length`, `thickness`                                    | A wall in a hollow bin. See below.                                                                                              |
+
+A path's `pathData` is [SVG path data](https://www.w3.org/TR/SVG2/paths.html) in millimeters, Y down, around the shape's `x`, `y`, with at most 200,000 commands. Every outline in it is closed. `fillRule` says what they enclose where they overlap, as in SVG: `"nonzero"`, which is what it is when absent, or `"evenodd"`. An outline inside another can so be a hole, which is left standing in the pocket. `scaleX` and `scaleY` stretch the path before it is turned. When it is cut, its curves become straight segments no farther than 0.005 mm from them.
 
 A divider is stored as its line. `x`, `y` is the middle of the line, from the center of its bin; `rotation` is its angle; `length` runs from end to end of the line, in mm; and `thickness` is across, in mm, from 0.8 to 10. Each end is rounded, half the thickness past the end of the line. It is added to the bin from the floor to the top of the bin's walls, and cut off halfway into the outer wall. An end snapped to another divider is on that divider's center line; a divider that ends on a thinner one is cut off at the thinner one's far face.
 
@@ -171,7 +173,7 @@ A 2×1 bin with one rectangular pocket in the middle of its left half.
 
 ```json
 {
-  "schemaVersion": "0.8.0",
+  "schemaVersion": "0.9.0",
   "settings": {
     "name": "Workbench drawer",
     "description": "",
@@ -253,6 +255,7 @@ The bin's lower-left corner is at (0, 0), so it covers x from 0 to 84 and y from
 - A pattern's `sourceId` is an id, `groupId` an id or null, `itemGroupId` an id, null or absent. It has at least one axis, each with a direction, a whole `count` of 1 or more, and spacing the app writes: no value below 0, a center pitch and every offset after the first above 0. The first array value must be a number; its sign is not checked.
 - Patterns stay within the nesting limits: no source chain more than 4 patterns deep, no outermost pattern holding more than 10,000 copies, and no more than 50,000 pockets in the layout, every copy counted. Dividers don't count.
 - A divider's `length` and `thickness` are numbers.
+- A path's `pathData` can be read, its `fillRule`, if it is there, is one of the two, and `scaleX` and `scaleY`, if they are there, are numbers.
 
 A file that fails is not opened. The notice gives the first problem found, and the console has the rest. A file whose only problem is a nesting limit is called over the limits, not damaged.
 
@@ -276,7 +279,7 @@ A file's `schemaVersion` decides what happens when it is opened.
 | Older than `0.5.0`     | Not opened. The notice says it was made with an early version                                                                      |
 | Newer than the app     | Not opened. The notice says to update the app                                                                                      |
 
-`0.5.0` is the first format with a `layoutSnapshot`. Earlier ones kept bins and entities in their own lists. `0.6.0` added `hollow` to bin `metadata`; a `0.5.0` bin has none and opens solid, as it was. `0.7.0` adds `patterns`; an older file opens with none. `0.8.0` adds dividers, shapes of type `divider` in hollow bins; a `0.7.0` file has none and opens as it was.
+`0.5.0` is the first format with a `layoutSnapshot`. Earlier ones kept bins and entities in their own lists. `0.6.0` added `hollow` to bin `metadata`; a `0.5.0` bin has none and opens solid, as it was. `0.7.0` adds `patterns`; an older file opens with none. `0.8.0` adds dividers, shapes of type `divider` in hollow bins; a `0.7.0` file has none and opens as it was. `0.9.0` cuts `svgPath` shapes into bins and gives them a `fillRule`; the app made none before, so a `0.8.0` file opens as it was.
 
 ### Changing the format
 
