@@ -26,6 +26,7 @@ describe('arrangeCommands', () => {
   it('offers aligning and, from three shapes, distributing a selection', () => {
     const two: ArrangeTarget = {
       kind: 'shapes',
+      patterned: false,
       boxes: [box('a', 0, 10), box('b', 20, 10)],
       modes: ['left', 'centerX', 'right', 'top', 'centerY', 'bottom'],
       canDistribute: false
@@ -40,6 +41,7 @@ describe('arrangeCommands', () => {
   it('offers only centering for one pocket, named for its bin', () => {
     const commands = byId({
       kind: 'shapeInBin',
+      patterned: false,
       boxes: [box('a', 0, 10)],
       frame,
       modes: ['centerX', 'centerY'],
@@ -53,6 +55,7 @@ describe('arrangeCommands', () => {
   it('distributes a bin’s pockets only along a way they fit', () => {
     const commands = byId({
       kind: 'binPockets',
+      patterned: false,
       boxes: [box('a', 0, 40), box('b', 50, 40)],
       frame,
       modes: ['centerX', 'centerY'],

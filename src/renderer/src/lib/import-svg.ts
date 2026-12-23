@@ -12,10 +12,17 @@ import { DEFAULT_CLEARANCE } from './bin-params'
 import { fileName } from './file-errors'
 import { MAX_NAME_LENGTH, nameToStore, storedName } from './item-name'
 import { refusesNewPockets } from './pattern-edits'
-import { notifyImported, notifyPocketsRefused, notifySvgNotImported } from './project-notices'
+import {
+  dismissImporting,
+  notifyImported,
+  notifyImporting,
+  notifyPocketsRefused,
+  notifySvgNotImported
+} from './project-notices'
+import { readSvgInWorker } from './read-svg-in-worker'
 import { shapeTypeLabel } from './shape-labels'
 import { SHAPE_STYLE } from './shape-style'
-import { readSvg, type SvgDrawing } from './svg-drawing'
+import type { SvgDrawing, SvgReading } from './svg-drawing'
 
 interface Point {
   x: number
@@ -34,29 +41,46 @@ export function outlineNames(path: string, count: number): string[] {
   })
 }
 
+/** A file read sooner than this comes in without a notice that it is being read. */
+const NOTICE_AFTER_MS = 300
+
 /**
  * Read `file` and add its outlines, arranged as they are drawn, with the middle of the drawing
  * at the center of the one bin selected, or else at `viewCenter`. They are one step to undo.
  * Says what came of it. False when nothing was added.
+ *
+ * The window can be used meanwhile. `controller` stops the import, as Cancel in its notice does.
  */
-export function importSvg(engine: LayoutEngine, file: SvgFile, viewCenter: Point): boolean {
+export async function importSvg(
+  engine: LayoutEngine,
+  file: SvgFile,
+  viewCenter: Point,
+  controller: AbortController
+): Promise<boolean> {
   const name = fileName(file.path)
+  const notice = setTimeout(() => notifyImporting(name, () => controller.abort()), NOTICE_AFTER_MS)
   try {
-    return readAndPlace(engine, file, name, viewCenter)
+    const reading = await readSvgInWorker(file.text, controller.signal)
+    if (controller.signal.aborted) return false
+    return place(engine, reading, file.path, viewCenter)
   } catch (error) {
+    if (controller.signal.aborted) return false
     console.error(error)
     notifySvgNotImported(name, 'unexpected')
     return false
+  } finally {
+    clearTimeout(notice)
+    dismissImporting()
   }
 }
 
-function readAndPlace(
+function place(
   engine: LayoutEngine,
-  file: SvgFile,
-  name: string,
+  reading: SvgReading,
+  path: string,
   viewCenter: Point
 ): boolean {
-  const reading = readSvg(file.text)
+  const name = fileName(path)
   if (!reading.ok) {
     notifySvgNotImported(name, reading.problem)
     return false
@@ -66,7 +90,7 @@ function readAndPlace(
     notifySvgNotImported(name, 'no-outlines', drawing)
     return false
   }
-  if (!placeDrawing(engine, drawing, file.path, viewCenter)) return false
+  if (!placeDrawing(engine, drawing, path, viewCenter)) return false
   notifyImported(name, drawing)
   return true
 }

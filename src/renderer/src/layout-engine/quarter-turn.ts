@@ -8,6 +8,7 @@
  * (y, −x). Rotations grow by 90, the sign the rest of the app uses for clockwise.
  */
 import type { Point } from './position-frame'
+import type { PatternAxis } from '../../../shared/types/project'
 
 /** `point` turned a quarter turn clockwise about the origin, in the shown frame. */
 export function quarterTurnPoint(point: Point): Point {
@@ -26,6 +27,19 @@ export function quarterTurnStoredPoint(point: Point): Point {
 /** A rotation in degrees, a quarter turn clockwise further, in [0, 360). */
 export function quarterTurnRotation(rotation: number): number {
   return (((rotation + 90) % 360) + 360) % 360
+}
+
+/**
+ * A pattern's axes, turned with the item it repeats: each direction turns, in the shown
+ * frame, and its count and spacing stay. A gap is measured along the turned item, so it
+ * stays too.
+ */
+export function quarterTurnAxes(axes: readonly PatternAxis[]): PatternAxis[] {
+  return axes.map((axis) => {
+    const { x, y } = quarterTurnPoint(axis.direction)
+    // `+ 0` keeps a zero +0.
+    return { ...axis, direction: { x: x + 0, y: y + 0 } }
+  })
 }
 
 /** A box's size once turned a quarter turn: width and height swap. */
