@@ -1,7 +1,7 @@
-import { mkdir, mkdtemp, readFile, readdir, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { basename, join } from 'node:path'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { BrowserWindow } from 'electron'
 
 const dialog = vi.hoisted(() => ({ showOpenDialog: vi.fn(), showMessageBox: vi.fn() }))
@@ -107,6 +107,10 @@ describe('exportBatch', () => {
     dir = await mkdtemp(join(tmpdir(), 'gfstudio-batch-'))
     dialog.showOpenDialog.mockReset().mockResolvedValue({ canceled: false, filePaths: [dir] })
     dialog.showMessageBox.mockReset()
+  })
+
+  afterEach(async () => {
+    await rm(dir, { recursive: true, force: true })
   })
 
   it('writes one file per entry into the chosen folder', async () => {
