@@ -10,6 +10,13 @@ import { MAX_DRAWING_OUTLINES, readSvg, type DrawingOutline, type SvgDrawing } f
 import { filledArea, flattenPath, parsePath } from '../../../../shared/svg-path'
 import * as cad from './cad-svg-files'
 
+/**
+ * The time limit, in ms, for the tests that join thousands of lines and count each read of them.
+ * They take up to a second when nothing else runs, and ran past the usual 5 s in a busy full run.
+ * Only a safety net: what they check is counts, never time.
+ */
+const SLOW = 60_000
+
 function read(text: string): SvgDrawing {
   const reading = readSvg(text)
   if (!reading.ok) throw new Error(reading.problem)
@@ -207,39 +214,44 @@ describe('joining lines', () => {
     expect(areas(drawing)).toEqual([100])
   })
 
-  it('stops at a limit', () => {
+  it('stops at a limit', { timeout: SLOW }, () => {
     const many = (count: number): string =>
       `<path d="${Array.from({ length: count }, (_, i) => `M${i} 0V9`).join('')}"/>`
     expect(() => lines(many(20_001))).toThrow('too-complex')
     expect(lines(many(20_000)).outlines).toEqual([])
   })
 
-  it.each<[string, (i: number, count: number) => string]>([
-    ['between the same two points', (i) => `M0 0C${i} 9 ${i} 9 9 0`],
+  it.each<[string, (i: number, count: number) => string, lines?: number]>([
+    // Fewer: each of these is read a thousand times as it is.
+    ['between the same two points', (i) => `M0 0C${i} 9 ${i} 9 9 0`, 500],
     ['from one point', (i) => `M0 0L${Math.cos(i) * 99} ${Math.sin(i) * 99}`],
     ['in a chain', (i) => `M${i} 0L${i + 1} 0`],
     ['around one loop', (i, count) => `M${i} ${i % 2}L${(i + 1) % count} ${((i + 1) % count) % 2}`],
     ['in a grid', (i) => `M${i % 50} ${Math.floor(i / 100)}${i % 100 < 50 ? 'h1' : 'v1'}`]
-  ])('reads each of many lines %s only so many times', (_, line) => {
-    /** How many times the lines are read, for each line, to join this many. */
-    const readsEach = (count: number): number => {
-      let reads = 0
-      const counted = Array.from(
-        { length: count },
-        (_, i) =>
-          new Proxy(parsePath(line(i, count))!, {
-            get: (path, key) => {
-              reads++
-              return Reflect.get(path, key) as unknown
-            }
-          })
-      )
-      joinLines(counted)
-      return reads / count
+  ])(
+    'reads each of many lines %s only so many times',
+    { timeout: SLOW },
+    (_, line, few = 2_000) => {
+      /** How many times the lines are read, for each line, to join this many. */
+      const readsEach = (count: number): number => {
+        let reads = 0
+        const counted = Array.from(
+          { length: count },
+          (_, i) =>
+            new Proxy(parsePath(line(i, count))!, {
+              get: (path, key) => {
+                reads++
+                return Reflect.get(path, key) as unknown
+              }
+            })
+        )
+        joinLines(counted)
+        return reads / count
+      }
+      // Four times the lines would be four times the reads each, were every one compared.
+      expect(readsEach(few * 4)).toBeLessThan(readsEach(few) * 1.5)
     }
-    // Four times the lines would be four times the reads each, were every one compared.
-    expect(readsEach(8_000)).toBeLessThan(readsEach(2_000) * 1.5)
-  })
+  )
 })
 
 describe('holes drawn as outlines of their own', () => {
@@ -270,9 +282,70 @@ describe('holes drawn as outlines of their own', () => {
     const detail = lines(circle(40, 'fill="red"') + circle(20) + circle(10, 'fill="blue"'))
     expect(detail).toMatchObject({ holes: 0 })
     expect(detail.outlines).toHaveLength(3)
-    const page = lines('<rect width="200" height="200" fill="white" stroke="none"/>' + circle(20))
-    expect(page).toMatchObject({ holes: 0 })
+    const sheet = '<rect x="5" y="5" width="190" height="190" fill="white" stroke="none"/>'
+    const page = lines(sheet + circle(20))
+    expect(page).toMatchObject({ holes: 0, leftOut: {} })
     expect(page.outlines).toHaveLength(2)
+  })
+
+  describe('on a white background', () => {
+    const page = '<rect width="200" height="200" fill="white" stroke="none"/>'
+
+    it('leaves the background out', () => {
+      const drawing = lines(page + circle(40) + circle(20))
+      near(drawing, [ring(40, 20)])
+      expect(drawing).toMatchObject({ holes: 1, leftOut: { page: 1 } })
+      expect(drawing.width).toBeCloseTo(80, 1)
+      const joined = lines(page + square(10, 10, 20).join(''))
+      expect(areas(joined)).toEqual([400])
+      expect(joined.leftOut).toEqual({ page: 1 })
+    })
+
+    it('leaves it out of a file as Figma writes it', () => {
+      const drawing = read(
+        `<svg width="378" height="378" viewBox="0 0 378 378" fill="none" xmlns="http://www.w3.org/2000/svg"><g clip-path="url(#clip0_1_2)"><rect width="378" height="378" fill="white"/><circle cx="100" cy="100" r="50" fill="#D9D9D9"/></g><defs><clipPath id="clip0_1_2"><rect width="378" height="378" fill="white"/></clipPath></defs></svg>`
+      )
+      expect(drawing.outlines).toHaveLength(1)
+      expect(drawing.leftOut).toEqual({ page: 1 })
+    })
+
+    it.each<[string, string, count: number]>([
+      ['is all there is', page, 1],
+      ['has only an open line on it', page + '<path d="M9 9H50"/>', 1],
+      ['is on top of another shape', circle(20) + page, 2],
+      ['is on top of a line', square(10, 10, 20).join('') + page, 2],
+      [
+        'does not reach an edge',
+        '<rect width="199" height="200" fill="white" stroke="none"/>' + circle(20),
+        2
+      ],
+      [
+        'has round corners',
+        '<rect width="200" height="200" rx="9" fill="white" stroke="none"/>' + circle(20),
+        2
+      ],
+      [
+        'has a hole',
+        '<path fill-rule="evenodd" fill="white" stroke="none" d="M0 0h200v200h-200zM5 5h9v9h-9z"/>' +
+          circle(20),
+        2
+      ],
+      ['has a line around it', '<rect width="200" height="200" fill="white"/>' + circle(20), 1],
+      ['is not white', '<rect width="200" height="200" fill="#eee" stroke="none"/>' + circle(20), 2]
+    ])('keeps a page that %s', (_, body, count) => {
+      const drawing = lines(body)
+      expect(drawing.leftOut.page).toBeUndefined()
+      expect(drawing.outlines).toHaveLength(count)
+    })
+
+    it('keeps it when nothing is on the page, or the page has no size', () => {
+      const beside = lines(page + '<circle cx="250" cy="50" r="20"/>')
+      expect(beside.outlines).toHaveLength(2)
+      const unsized = read(
+        `<svg xmlns="http://www.w3.org/2000/svg"><rect width="200" height="200" fill="white"/>${circle(20)}</svg>`
+      )
+      expect(unsized.outlines).toHaveLength(2)
+    })
   })
 
   it('leaves outlines that cross or touch from outside as they are', () => {
@@ -378,6 +451,70 @@ describe('holes drawn as outlines of their own', () => {
     // Only touching, they are two holes.
     const [c, d] = [20, 50].map((x) => `<rect x="${x}" y="20" width="30" height="20"/>`)
     expect(lines(plate + c + d)).toMatchObject({ holes: 2, leftOut: {} })
+  })
+
+  describe('that cross themselves', () => {
+    const plate = '<rect x="10" y="10" width="80" height="80"/>'
+    /** Five points, drawn in one line that crosses itself around the middle. */
+    const star = (paint = ''): string => {
+      const points = Array.from({ length: 5 }, (_, i) => {
+        const angle = (i * 4 * Math.PI) / 5
+        return `${50 + 20 * Math.sin(angle)},${50 - 20 * Math.cos(angle)}`
+      })
+      return `<polygon points="${points.join(' ')}" ${paint}/>`
+    }
+
+    it('leaves out a hole whose middle would be cut', () => {
+      const drawing = lines(plate + star())
+      near(drawing, [6400])
+      expect(drawing).toMatchObject({ holes: 0, leftOut: { crossing: 1 } })
+      expect(lines(plate + star('fill="white"'), 'fill="black"')).toMatchObject({
+        holes: 0,
+        leftOut: { crossing: 1 }
+      })
+    })
+
+    it('keeps one whose middle is cut in the file', () => {
+      const drawing = lines(plate + star('fill-rule="evenodd"'))
+      expect(drawing).toMatchObject({ holes: 1, leftOut: {} })
+      const [{ pathData }] = lines(star('fill-rule="evenodd"')).outlines
+      const cut = filledArea(flattenPath(parsePath(pathData)!, 0.005, 100_000)!, 'evenodd')
+      near(drawing, [6400 - cut])
+    })
+
+    it('keeps one that crosses itself and covers nothing twice', () => {
+      const eight = lines(plate + '<path d="M30 30L70 70L70 30L30 70z"/>')
+      expect(eight).toMatchObject({ holes: 1, leftOut: {} })
+      near(eight, [6400 - 800])
+    })
+
+    it('leaves out the holes in an outline that overlaps itself, and makes no pocket of them', () => {
+      // Two squares in one path, 40 mm of each in the other.
+      const body = '<path d="M10 10h60v60h-60zM30 30h60v60h-60z"/>'
+      const drawing = lines(body + circle(5))
+      expect(drawing).toMatchObject({ holes: 0, leftOut: { crossing: 1 } })
+      near(drawing, [2 * 3600 - 1600])
+    })
+
+    it('finds a small overlap in an outline of many corners', () => {
+      // A disc of 3,000 corners, with a loop 2 mm across that is gone around twice.
+      const around = (n: number, r: number, turns: number, cx: number): string =>
+        Array.from({ length: n }, (_, i) => {
+          const angle = (i / n) * 2 * Math.PI * turns
+          return `${cx + r * Math.sin(angle)} ${50 - r * Math.cos(angle)}`
+        }).join('L')
+      const disc = `<path d="M${around(3_000, 40, 1, 50)}zM${around(60, 1, 2, 89.5)}z"/>`
+      expect(lines(disc + circle(5))).toMatchObject({ holes: 0, leftOut: { crossing: 1 } })
+    })
+
+    it('does not mind an end that runs past the start', () => {
+      const overrun = '<path d="M10 10H90V90H10V10.01L10.01 10H30"/>'
+      expect(lines(overrun + circle(20), 'fill="black"')).toMatchObject({ leftOut: {} })
+      expect(lines(overrun + circle(20, 'fill="white"'), 'fill="black"')).toMatchObject({
+        holes: 1,
+        leftOut: {}
+      })
+    })
   })
 
   it('counts a plate with many holes as one shape', () => {
