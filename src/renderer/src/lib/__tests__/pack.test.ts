@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { pack, packRows, packSmallest } from '../pack'
+import { TakenCells, pack, packRows, packSmallest } from '../pack'
 import type { PackItem, PackRect, PackResult } from '../pack'
 
 const item = (id: string, width: number, height: number): PackItem => ({ id, width, height })
@@ -70,6 +70,24 @@ describe('pack', () => {
     for (const rect of placed.values()) expect(overlaps(rect, obstacles[0])).toBe(false)
     expect(placed.get('a')).toMatchObject({ x: 1, y: 0 })
     expect(placed.get('b')).toMatchObject({ x: 0, y: 1 })
+  })
+
+  it('packs the same around taken cells as around the obstacles they came from', () => {
+    // Overlapping, touching, and partly or wholly off the frame.
+    const obstacles = [
+      { x: 0, y: 0, width: 2, height: 1 },
+      { x: 1, y: 0, width: 2, height: 3 },
+      { x: 5, y: 1, width: 1, height: 1 },
+      { x: -3, y: 2, width: 4, height: 2 },
+      { x: 4, y: -2, width: 1, height: 1 }
+    ]
+    const items = [item('a', 3, 2), item('b', 1, 1), item('c', 2, 1), item('d', 1, 3)]
+    for (const allowRotation of [false, true]) {
+      const options = { width: 7, height: 8, allowRotation }
+      expect(pack(items, { ...options, cells: new TakenCells(obstacles) })).toEqual(
+        pack(items, { ...options, obstacles })
+      )
+    }
   })
 
   it('keeps the gap between items and inside the region', () => {

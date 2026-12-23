@@ -36,6 +36,7 @@ function engineWith(group: LayoutGroup, shapes: RectShape[]): LayoutEngine {
   return {
     getGroup: (id: string) => (id === group.id ? group : undefined),
     getShape: (id: string) => shapes.find((s) => s.id === id),
+    getPatterns: () => [],
     getShapeBounds: (id: string) => {
       const s = shapes.find((shape) => shape.id === id)
       if (!s) return undefined
