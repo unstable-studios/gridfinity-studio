@@ -5,8 +5,12 @@ import { allCheckedState } from '@/lib/export-plan'
 import { GridPicker } from '@/components/ui/grid-picker'
 import { shapeTypeLabel } from '@/lib/shape-labels'
 import { selectionAfterClick } from '@/lib/list-selection'
+import { RENAME_ROW_CLASS, listRowClass } from '@/lib/list-row'
+import { BASEPLATES_NOT_EXPORTED } from '@/lib/baseplates'
 import NameField from './NameField'
 import EditContextMenu from './EditContextMenu'
+import BaseplateSidebar from './BaseplateSidebar'
+import { FieldNote } from './FieldNote'
 import { useRenaming } from '@/hooks/useEditCommands'
 import { storedName } from '@/lib/item-name'
 import { patternCounts, patternLabel, patternLevelsByRoot } from '@/lib/pattern-tree'
@@ -36,7 +40,7 @@ import { useExport } from '@/hooks/useExport'
 import { DEFAULT_GRIDFINITY_CONFIG, newBinDefaults } from '../../../shared/types/project'
 
 export default function Sidebar(): React.JSX.Element {
-  const { mode } = useAppMode()
+  const { mode, activeTool } = useAppMode()
   const { sidebarRef } = useLayoutEngineContext()
 
   return (
@@ -45,15 +49,19 @@ export default function Sidebar(): React.JSX.Element {
       // The right padding is 8px less than the left: `panel-scroll` keeps 8px for the scrollbar.
       className="absolute top-3 left-3 bottom-3 z-30 w-64 rounded-xl border border-zinc-300/60 bg-white/90 py-4 pl-4 pr-2 shadow-lg backdrop-blur-xl dark:border-zinc-700/60 dark:bg-zinc-900/90 panel-scroll"
     >
-      {mode === 'layout' ? <LayoutSidebar /> : <PreviewSidebar />}
+      <ProjectNameHeader />
+      {mode === 'review' ? (
+        <PreviewSidebar />
+      ) : activeTool === 'baseplate' ? (
+        <BaseplateSidebar />
+      ) : (
+        <LayoutSidebar />
+      )}
     </aside>
   )
 }
 
 // ─── Layout Sidebar ─────────────────────────────────────────
-
-/** A row while its name is being typed: the same size as the row it replaces. */
-const RENAME_ROW_CLASS = 'px-2 py-1 text-xs'
 
 /** "leaves a thin wall" -> "Leaves a thin wall." */
 function sentence(text: string): string {
@@ -63,15 +71,6 @@ function sentence(text: string): string {
 /** A row's indent for its depth in the tree. */
 function treeIndent(depth: number): React.CSSProperties | undefined {
   return depth === 0 ? undefined : { paddingLeft: `${0.5 + depth * 0.75}rem` }
-}
-
-/** A row in the bin or shape list. `select-none` keeps a Shift-click from selecting text. */
-function listRowClass(isSelected: boolean): string {
-  return `w-full select-none rounded px-2 py-1 text-left text-xs transition-colors ${
-    isSelected
-      ? 'bg-blue-600 text-white'
-      : 'text-zinc-600 hover:bg-zinc-200 hover:text-zinc-900 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-zinc-200'
-  }`
 }
 
 function LayoutSidebar(): React.JSX.Element {
@@ -175,8 +174,6 @@ function LayoutSidebar(): React.JSX.Element {
 
   return (
     <div className="space-y-4">
-      <ProjectNameHeader />
-
       {/* Bin creation */}
       <SidebarSection
         title="Add bin"
@@ -340,6 +337,9 @@ function PreviewSidebar(): React.JSX.Element {
   const bakeStatus = useProject((s) => s.bakeStatus)
   const { bins, chosen, setChecked, setAllChecked } = useExport()
   const checkedIds = new Set(chosen.map((bin) => bin.id))
+  const engine = useLayoutEngine()
+  useEngineState()
+  const baseplateCount = engine?.getAllBaseplates().length ?? 0
 
   const totalBins = bins.length
   const anyError = chosen.some((b) => bakeStatus.get(b.id) === 'error')
@@ -358,8 +358,6 @@ function PreviewSidebar(): React.JSX.Element {
 
   return (
     <div className="space-y-4">
-      <ProjectNameHeader />
-
       <SidebarSection title={`Bins (${totalBins})`}>
         {totalBins === 0 ? (
           <p className="text-xs text-zinc-500">No bins yet. Add one in Design.</p>
@@ -412,6 +410,12 @@ function PreviewSidebar(): React.JSX.Element {
           </div>
         )}
       </SidebarSection>
+
+      {baseplateCount > 0 && (
+        <SidebarSection title={`Baseplates (${baseplateCount})`}>
+          <FieldNote>{BASEPLATES_NOT_EXPORTED}</FieldNote>
+        </SidebarSection>
+      )}
 
       {anyError && (
         <p className="text-[10px] text-red-700 dark:text-red-400">

@@ -626,6 +626,7 @@ describe('LayoutEngine contract', () => {
 
       // Snapshot should only have known keys
       expect(Object.keys(snapshot).sort()).toEqual([
+        'baseplates',
         'gridConfig',
         'groups',
         'patterns',

@@ -2,7 +2,13 @@
  * What an edit did, in a few words, for the undo history: worked out from the layout before
  * and after it, so every way of making a change is named the same.
  */
-import type { LayoutGroup, LayoutPattern, LayoutShape, LayoutSnapshot } from '@/layout-engine/types'
+import type {
+  LayoutBaseplate,
+  LayoutGroup,
+  LayoutPattern,
+  LayoutShape,
+  LayoutSnapshot
+} from '@/layout-engine/types'
 import { patternRoot } from '../../../shared/patterns'
 import { storedName } from './item-name'
 import { shapeTypeLabel } from './shape-labels'
@@ -136,6 +142,38 @@ function patternsPhrase(patterns: LayoutPattern[]): string {
   return count <= 1 ? 'pattern' : `${count} patterns`
 }
 
+function baseplateChange(before: LayoutBaseplate, after: LayoutBaseplate): Kind | null {
+  if (before.widthUnits !== after.widthUnits || before.depthUnits !== after.depthUnits) {
+    return 'Resize'
+  }
+  if (before.x !== after.x || before.y !== after.y) return 'Move'
+  if (before.name !== after.name) return 'Rename'
+  return same(before, after) ? null : 'Change'
+}
+
+/** "Baseplate 2" for one, "3 baseplates" for several. */
+function baseplatesPhrase(plates: LayoutBaseplate[]): string {
+  return plates.length === 1 ? plates[0].name || 'baseplate' : `${plates.length} baseplates`
+}
+
+/** What was done to the baseplates (spec 014), or null when they are as they were. */
+function describeBaseplates(before: LayoutSnapshot, after: LayoutSnapshot): string | null {
+  const earlier = new Map(before.baseplates.map((plate) => [plate.id, plate]))
+  const idsAfter = new Set(after.baseplates.map((plate) => plate.id))
+  const added = after.baseplates.filter((plate) => !earlier.has(plate.id))
+  const removed = before.baseplates.filter((plate) => !idsAfter.has(plate.id))
+  if (added.length > 0 && removed.length > 0) return 'Replace baseplates'
+  if (added.length > 0) return `Add ${baseplatesPhrase(added)}`
+  if (removed.length > 0) return `Delete ${baseplatesPhrase(removed)}`
+  const changed = after.baseplates.flatMap((plate) => {
+    const kind = baseplateChange(earlier.get(plate.id)!, plate)
+    return kind ? [{ plate, kind }] : []
+  })
+  if (changed.length === 0) return null
+  const kind = commonKind(changed.map((change) => change.kind))
+  return `${kind} ${baseplatesPhrase(changed.map((change) => change.plate))}`
+}
+
 /**
  * One kind if every change is of that kind, otherwise "Change". Bins some of which were
  * rotated and the rest only moved were moved, as by auto-arrange.
@@ -155,6 +193,9 @@ export function describeChange(
   after: LayoutSnapshot,
   rotatedBins: ReadonlySet<string> = new Set()
 ): string {
+  const baseplates = describeBaseplates(before, after)
+  if (baseplates) return baseplates
+
   const binsBefore = new Map(before.groups.map((bin) => [bin.id, bin]))
   const binsAfter = new Map(after.groups.map((bin) => [bin.id, bin]))
   const shapesBefore = new Map(before.shapes.map((shape) => [shape.id, shape]))

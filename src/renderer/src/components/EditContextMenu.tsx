@@ -53,7 +53,8 @@ interface EditContextMenuProps {
 /**
  * The right-click menu for bins and shapes, on the canvas and in the sidebar lists. It acts
  * on the selection, so whatever it wraps selects the item under the pointer before it opens,
- * and what it offers depends on that: a bin, shapes, or empty canvas.
+ * and what it offers depends on that: a bin, shapes, or empty canvas. In baseplate mode it is
+ * for baseplates instead.
  */
 export default function EditContextMenu({
   children,
@@ -63,6 +64,7 @@ export default function EditContextMenu({
   // Rename puts the keyboard in a text field. The closing menu would take it straight back,
   // so the rename starts once the menu has closed.
   const afterClose = useRef<(() => void) | null>(null)
+  const Items = useAppMode().activeTool === 'baseplate' ? BaseplateMenuItems : MenuItems
 
   return (
     <ContextMenu>
@@ -82,7 +84,7 @@ export default function EditContextMenu({
           run()
         }}
       >
-        <MenuItems
+        <Items
           canvasPoint={canvasPoint}
           afterClose={(run) => {
             afterClose.current = run
@@ -93,14 +95,7 @@ export default function EditContextMenu({
   )
 }
 
-/**
- * The items, for what is selected now. Its own component so that it exists only while the
- * menu is open: it measures the layout, which must not happen on every pan and zoom.
- */
-function MenuItems({
-  canvasPoint,
-  afterClose
-}: {
+interface MenuItemsProps {
   canvasPoint?: Point | null
   /**
    * Run something once the menu has closed, in place of the keyboard going back to where
@@ -108,7 +103,64 @@ function MenuItems({
    * something that would close again when the keyboard moved.
    */
   afterClose: (run: () => void) => void
-}): React.JSX.Element {
+}
+
+/** The items in baseplate mode (spec 014). */
+function BaseplateMenuItems({ canvasPoint, afterClose }: MenuItemsProps): React.JSX.Element {
+  const edit = useEditCommands()
+  const engine = useLayoutEngine()
+
+  return (
+    <>
+      {canvasPoint && !edit.canCopy && (
+        <>
+          <ContextMenuItem
+            disabled={!edit.canPaste || !edit.canPasteAt(canvasPoint)}
+            onSelect={() => edit.pasteAt(canvasPoint)}
+          >
+            Paste here
+          </ContextMenuItem>
+          <ContextMenuSeparator />
+        </>
+      )}
+      {edit.canCopy && (
+        <>
+          <ContextMenuItem disabled={!edit.canRename} onSelect={() => afterClose(edit.rename)}>
+            Rename
+          </ContextMenuItem>
+          <ContextMenuSeparator />
+          <ContextMenuItem onSelect={edit.cut}>Cut</ContextMenuItem>
+          <ContextMenuItem onSelect={edit.copy}>Copy</ContextMenuItem>
+        </>
+      )}
+      <ContextMenuItem disabled={!edit.canPaste} onSelect={edit.paste}>
+        Paste
+      </ContextMenuItem>
+      {edit.canCopy && <ContextMenuItem onSelect={edit.duplicate}>Duplicate</ContextMenuItem>}
+      <ContextMenuSeparator />
+      <ContextMenuItem disabled={!edit.canSelectAll} onSelect={edit.selectAll}>
+        Select all
+      </ContextMenuItem>
+      {canvasPoint && !edit.canCopy && (
+        <ContextMenuItem onSelect={() => engine?.resetView()}>Reset view</ContextMenuItem>
+      )}
+      {edit.canCopy && (
+        <>
+          <ContextMenuSeparator />
+          <ContextMenuItem variant="destructive" onSelect={edit.remove}>
+            Delete
+          </ContextMenuItem>
+        </>
+      )}
+    </>
+  )
+}
+
+/**
+ * The items, for what is selected now. Its own component so that it exists only while the
+ * menu is open: it measures the layout, which must not happen on every pan and zoom.
+ */
+function MenuItems({ canvasPoint, afterClose }: MenuItemsProps): React.JSX.Element {
   const edit = useEditCommands()
   const joinCommand = useJoinCommand()
   const engine = useLayoutEngine()

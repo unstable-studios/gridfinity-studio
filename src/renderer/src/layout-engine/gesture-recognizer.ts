@@ -22,12 +22,20 @@ const DOUBLE_CLICK_MS = 400
 
 // ─── Gesture Mode ───────────────────────────────────────────────────────────
 
-type GestureMode = 'idle' | 'panning' | 'dragReady' | 'rubberBand'
+type GestureMode = 'idle' | 'panning' | 'dragReady' | 'rubberBand' | 'drawing'
+
+/** What a drag from empty canvas draws, while something does. Points are in world units. */
+export interface DrawHandler {
+  move(start: { x: number; y: number }, current: { x: number; y: number }): void
+  end(start: { x: number; y: number }, current: { x: number; y: number }): void
+  cancel(): void
+}
 
 // ─── GestureRecognizer ──────────────────────────────────────────────────────
 
 export class GestureRecognizer {
   private handler: InputActionHandler | null = null
+  private drawHandler: DrawHandler | null = null
   private container: HTMLDivElement | null = null
   private mode: GestureMode = 'idle'
 
@@ -78,6 +86,20 @@ export class GestureRecognizer {
     this.handler = handler
   }
 
+  /**
+   * Draw with a drag from empty canvas, or stop with null. Shift+drag is the rubber band
+   * then, and a drag on an item still moves it. Cancels any in-progress gesture.
+   */
+  setDrawHandler(handler: DrawHandler | null): void {
+    this.cancel()
+    this.drawHandler = handler
+  }
+
+  /** Whether a drag is drawing now. */
+  isDrawing(): boolean {
+    return this.mode === 'drawing'
+  }
+
   /** Remove all DOM listeners and reset state. */
   dispose(): void {
     this.cancel()
@@ -100,6 +122,10 @@ export class GestureRecognizer {
     }
     if (this.mode === 'rubberBand') {
       this.handler?.hideRubberBand()
+      this.handler?.setDragEnabled(true)
+    }
+    if (this.mode === 'drawing') {
+      this.drawHandler?.cancel()
       this.handler?.setDragEnabled(true)
     }
     if (this.activePointerId !== null) {
@@ -181,13 +207,18 @@ export class GestureRecognizer {
         const dist = Math.sqrt(dx * dx + dy * dy)
         if (dist >= DRAG_THRESHOLD) {
           if (this.startTargetId === null && !this.handler.isInteracting()) {
-            // Empty canvas drag (no engine interaction in progress) → rubber-band
-            // Suppress the engine's own drag handling while rubber-banding
+            // Empty canvas drag (no engine interaction in progress) → draw or rubber-band
+            // Suppress the engine's own drag handling meanwhile
             this.handler.setDragEnabled(false)
             this.activePointerId = e.pointerId
             this.container?.setPointerCapture(e.pointerId)
-            this.mode = 'rubberBand'
-            this.updateRubberBand(e)
+            if (this.drawHandler && !this.startShift) {
+              this.mode = 'drawing'
+              this.drawHandler.move(...this.dragPoints(e))
+            } else {
+              this.mode = 'rubberBand'
+              this.updateRubberBand(e)
+            }
             e.preventDefault()
             e.stopPropagation()
           } else {
@@ -197,6 +228,13 @@ export class GestureRecognizer {
             this.startTargetId = null
           }
         }
+        break
+      }
+
+      case 'drawing': {
+        this.drawHandler?.move(...this.dragPoints(e))
+        e.preventDefault()
+        e.stopPropagation()
         break
       }
 
@@ -262,9 +300,22 @@ export class GestureRecognizer {
         break
       }
 
+      case 'drawing': {
+        this.handler.setDragEnabled(true)
+        if (this.activePointerId !== null) {
+          this.container?.releasePointerCapture(this.activePointerId)
+          this.activePointerId = null
+        }
+        this.mode = 'idle'
+        this.drawHandler?.end(...this.dragPoints(e))
+        e.preventDefault()
+        e.stopPropagation()
+        break
+      }
+
       case 'rubberBand': {
         // Finalize rubber-band selection
-        const rect = this.computeRubberBandRect(e.clientX, e.clientY)
+        const rect = this.computeRubberBandRect(e)
         const hits = this.handler.objectsInRect(rect)
         if (hits.length > 0) {
           if (this.startShift) {
@@ -333,17 +384,23 @@ export class GestureRecognizer {
     return false
   }
 
-  /** Compute the world-space rubber-band rectangle. */
-  private computeRubberBandRect(
-    currentClientX: number,
-    currentClientY: number
-  ): { x: number; y: number; width: number; height: number } {
-    if (!this.handler) return { x: 0, y: 0, width: 0, height: 0 }
+  /** Where the drag started and where the pointer is, in world units. */
+  private dragPoints(e: PointerEvent): [{ x: number; y: number }, { x: number; y: number }] {
+    const toWorld = (clientX: number, clientY: number): { x: number; y: number } => {
+      const at = this.toContainerCoords(clientX, clientY)
+      return this.handler?.screenToWorld(at.x, at.y) ?? { x: 0, y: 0 }
+    }
+    return [toWorld(this.startScreenX, this.startScreenY), toWorld(e.clientX, e.clientY)]
+  }
 
-    const startSc = this.toContainerCoords(this.startScreenX, this.startScreenY)
-    const endSc = this.toContainerCoords(currentClientX, currentClientY)
-    const start = this.handler.screenToWorld(startSc.x, startSc.y)
-    const end = this.handler.screenToWorld(endSc.x, endSc.y)
+  /** Compute the world-space rubber-band rectangle. */
+  private computeRubberBandRect(e: PointerEvent): {
+    x: number
+    y: number
+    width: number
+    height: number
+  } {
+    const [start, end] = this.dragPoints(e)
 
     const x = Math.min(start.x, end.x)
     const y = Math.min(start.y, end.y)
@@ -355,7 +412,7 @@ export class GestureRecognizer {
 
   /** Update the rubber-band overlay. */
   private updateRubberBand(e: PointerEvent): void {
-    const rect = this.computeRubberBandRect(e.clientX, e.clientY)
+    const rect = this.computeRubberBandRect(e)
     this.handler?.showRubberBand(rect)
   }
 }

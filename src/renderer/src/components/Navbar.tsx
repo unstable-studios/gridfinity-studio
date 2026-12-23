@@ -56,7 +56,8 @@ import {
   SquareIcon,
   CircleIcon,
   PentagonIcon,
-  Columns2Icon
+  Columns2Icon,
+  Grid3x3Icon
 } from 'lucide-react'
 
 const GITHUB_REPO = 'https://github.com/unstable-studios/gridfinity-studio'
@@ -72,7 +73,12 @@ function useWindowTitle(): void {
 }
 
 /** What the top bar hides when it has no room, in this order, as attributes on the bar. */
-const HIDES = ['data-hide-tool-names', 'data-hide-app-name', 'data-hide-mode-names']
+const HIDES = [
+  'data-hide-baseplate-name',
+  'data-hide-tool-names',
+  'data-hide-app-name',
+  'data-hide-mode-names'
+]
 
 /**
  * Keeps the top bar inside the window whatever the font's width: hides names one kind at a time
@@ -104,8 +110,9 @@ function useBarFit(
 
 /**
  * The top bar. It fits every window from the 800px minimum up, so the page never scrolls. As the
- * window narrows, the tools' names go first, then the app's name, then Design and Preview, each
- * when the bar no longer fits with it (`useBarFit`). Their icons stay, with the name as a tooltip.
+ * window narrows, the Baseplate tool's name goes first, so the default window has room for the
+ * other tools' names; then those, then the app's name, then Design and Preview, each when the bar
+ * no longer fits with it (`useBarFit`). Their icons stay, with the name as a tooltip.
  */
 export default function Navbar(): React.JSX.Element {
   const [prefsOpen, setPrefsOpen] = useState(false)
@@ -191,7 +198,7 @@ function AppMenubar({
   const canUndo = useUndoRedo((s) => s.canUndo)
   const canRedo = useUndoRedo((s) => s.canRedo)
   const historyOpen = useUndoRedo((s) => s.historyOpen)
-  const { mode } = useAppMode()
+  const { mode, activeTool } = useAppMode()
   const edit = useEditShortcuts()
   const arrange = useArrangeShortcuts()
   const pocketRows = usePocketRows()
@@ -205,7 +212,12 @@ function AppMenubar({
   const engine = useLayoutEngine()
   const { tick } = useEngineState()
   void tick
-  const hasBins = engine !== null && engine.getAllGroups().some(isBinGroup)
+  // Bins can't be moved in baseplate mode.
+  const canAutoArrange =
+    mode === 'layout' &&
+    activeTool !== 'baseplate' &&
+    engine !== null &&
+    engine.getAllGroups().some(isBinGroup)
   const updateActions: Record<UpdateAction, () => void> = {
     check: checkForUpdates,
     install: installNow,
@@ -378,10 +390,7 @@ function AppMenubar({
                 {MOD_KEY}+{JOIN_KEY.label}
               </MenubarShortcut>
             </MenubarItem>
-            <MenubarItem
-              disabled={mode !== 'layout' || !hasBins}
-              onSelect={() => setAutoArrangeOpen(true)}
-            >
+            <MenubarItem disabled={!canAutoArrange} onSelect={() => setAutoArrangeOpen(true)}>
               Auto-arrange bins…
             </MenubarItem>
           </MenubarContent>
@@ -480,7 +489,8 @@ function ToolBar() {
     { id: 'rectangle' as const, label: 'Rectangle', icon: SquareIcon },
     { id: 'circle' as const, label: 'Ellipse', icon: CircleIcon },
     { id: 'polygon' as const, label: 'Polygon', icon: PentagonIcon },
-    { id: 'divider' as const, label: 'Divider', icon: Columns2Icon }
+    { id: 'divider' as const, label: 'Divider', icon: Columns2Icon },
+    { id: 'baseplate' as const, label: 'Baseplate', icon: Grid3x3Icon }
   ]
   // Offered, and kept where the keyboard can reach it, with the reason it can't be used yet.
   const unavailable = (id: string): string | undefined =>
@@ -505,10 +515,17 @@ function ToolBar() {
           aria-disabled={unavailable(tool.id) ? true : undefined}
           title={unavailable(tool.id) ?? tool.label}
           // Closer together than the mode switch, so the bar fits the default 1280px window.
-          className="gap-1.5 px-2 aria-disabled:opacity-50 aria-disabled:cursor-not-allowed data-[state=on]:bg-blue-600 data-[state=on]:text-white dark:data-[state=on]:bg-blue-600 dark:data-[state=on]:text-white"
+          className="gap-1 px-1.5 aria-disabled:opacity-50 aria-disabled:cursor-not-allowed data-[state=on]:bg-blue-600 data-[state=on]:text-white dark:data-[state=on]:bg-blue-600 dark:data-[state=on]:text-white"
         >
           <tool.icon className="size-3.5" />
-          <span className="group-data-hide-tool-names/bar:sr-only">{tool.label}</span>
+          <span
+            className={cn(
+              'group-data-hide-tool-names/bar:sr-only',
+              tool.id === 'baseplate' && 'group-data-hide-baseplate-name/bar:sr-only'
+            )}
+          >
+            {tool.label}
+          </span>
         </ToggleGroupItem>
       ))}
     </ToggleGroup>

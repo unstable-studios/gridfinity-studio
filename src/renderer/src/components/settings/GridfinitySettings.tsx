@@ -14,7 +14,8 @@ import {
 interface GridfinitySettingsProps {
   config: GridfinityConfig
   onChange: (config: GridfinityConfig) => void
-  hasBins?: boolean
+  /** Bins or baseplates are sized for the base unit, so it can't be changed. */
+  baseUnitLocked?: boolean
 }
 
 const PRESET_KEYS: TolerancePreset[] = ['tight', 'standard', 'loose']
@@ -29,7 +30,7 @@ function detectTolerancePreset(tolerance: number): TolerancePreset | 'custom' {
 export default function GridfinitySettings({
   config,
   onChange,
-  hasBins = false
+  baseUnitLocked = false
 }: GridfinitySettingsProps): React.JSX.Element {
   const activePreset = useMemo(() => detectTolerancePreset(config.tolerance), [config.tolerance])
 
@@ -59,9 +60,9 @@ export default function GridfinitySettings({
 
   function handleReset(): void {
     const defaults = structuredClone(DEFAULT_GRIDFINITY_CONFIG)
-    // Existing bins are sized for the current base unit, so it stays locked.
+    // Existing bins and baseplates are sized for the current base unit, so it stays locked.
     onChange(
-      hasBins
+      baseUnitLocked
         ? { ...defaults, baseUnit: config.baseUnit, gridSpacing: config.gridSpacing }
         : defaults
     )
@@ -75,7 +76,7 @@ export default function GridfinitySettings({
           label="Base unit"
           value={config.baseUnit}
           suffix="mm"
-          disabled={hasBins}
+          disabled={baseUnitLocked}
           onChange={(v) => updateNumber('baseUnit', v)}
         />
         <NumberField
@@ -85,7 +86,11 @@ export default function GridfinitySettings({
           onChange={(v) => updateNumber('unitHeight', v)}
         />
       </div>
-      {hasBins && <p className="text-xs text-zinc-500">Remove all bins to change the base unit.</p>}
+      {baseUnitLocked && (
+        <p className="text-xs text-zinc-500">
+          Remove all bins and baseplates to change the base unit.
+        </p>
+      )}
 
       {/* Tolerance with inline preset */}
       <div>

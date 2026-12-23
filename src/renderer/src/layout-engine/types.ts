@@ -1,5 +1,6 @@
 import type { FillRule } from '../../../shared/svg-path'
 import type { LayoutPatternData } from '../../../shared/types/project'
+import type { DrawerData, LayoutBaseplateData } from '../../../shared/baseplates'
 
 // ─── Shape Types (discriminated union) ──────────────────────────────────────
 
@@ -195,6 +196,8 @@ export interface GridConfig {
   size: number
   enabled: boolean
   visible: boolean
+  /** A corner of the grid. Kept, but the grid is still drawn from 0, 0 (spec 014, step 4). */
+  origin: { x: number; y: number }
 }
 
 // ─── Viewport ───────────────────────────────────────────────────────────────
@@ -210,6 +213,11 @@ export interface ViewportState {
 /** A linear pattern (spec 015). The file format defines it; the engine holds it as it is. */
 export type LayoutPattern = LayoutPatternData
 
+// ─── Baseplate ──────────────────────────────────────────────────────────────
+
+/** A baseplate (spec 014). The file format defines it; the engine holds it as it is. */
+export type LayoutBaseplate = LayoutBaseplateData
+
 // ─── Snapshot (serialization) ───────────────────────────────────────────────
 
 export interface LayoutSnapshot {
@@ -217,6 +225,8 @@ export interface LayoutSnapshot {
   shapes: LayoutShape[]
   groups: LayoutGroup[]
   patterns: LayoutPattern[]
+  baseplates: LayoutBaseplate[]
+  drawer?: DrawerData
   gridConfig: GridConfig
 }
 
@@ -268,6 +278,8 @@ export type EngineEventMap = {
   patternsChanged: { ids: string[] }
   /** A transient pattern change: drawn, but not recorded for undo or saved. */
   patternAdjusting: { ids: string[] }
+  /** Baseplates were added, changed or removed. Recorded for undo and saved with the project. */
+  baseplatesChanged: { ids: string[] }
   /**
    * Pockets were kept out of a patterned bin: the layout would have held more than `max`
    * pockets, every copy counted. A drop, move or transform that would have put them there was

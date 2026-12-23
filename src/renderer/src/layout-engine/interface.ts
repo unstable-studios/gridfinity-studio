@@ -8,7 +8,8 @@ import type {
   EngineEventMap,
   GroupDecoration,
   GroupPlacement,
-  LayoutPattern
+  LayoutPattern,
+  LayoutBaseplate
 } from './types'
 import type { HitResult } from './input-action-handler'
 import type { ShapeAABB } from './containment'
@@ -123,6 +124,22 @@ export interface LayoutEngine {
   stepIn(): boolean
   /** Select the level one out from the one item selected. Returns whether it changed. */
   stepOut(): boolean
+
+  // ─── Baseplates ─────────────────────────────────────────────────────────────
+  /** Add a baseplate (spec 014). It is drawn under every bin and shape. */
+  addBaseplate(plate: LayoutBaseplate): void
+  /** Change a baseplate. A patch that changes nothing is not a change. */
+  updateBaseplate(id: string, patch: Partial<Omit<LayoutBaseplate, 'id'>>): void
+  /** Remove a baseplate. What stands on it stays. */
+  removeBaseplate(id: string): void
+  getBaseplate(id: string): LayoutBaseplate | undefined
+  getAllBaseplates(): LayoutBaseplate[]
+  /**
+   * Work on the baseplates instead of the bins and shapes, or go back. While on, only
+   * baseplates can be hit, selected, moved and resized, and the rest is dimmed; while off,
+   * baseplates can't be. Changing it clears the selection. It is not part of a snapshot.
+   */
+  setBaseplateMode(on: boolean): void
 
   // ─── Group Decorations ─────────────────────────────────────────────────────
   /** Render non-interactive artwork within a group (replaces any existing decorations) */

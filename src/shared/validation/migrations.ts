@@ -16,6 +16,7 @@
  * Files from before `OLDEST_SUPPORTED_VERSION` are not opened. They kept bins and entities
  * in their own lists, and the app that wrote them was never released for general use.
  */
+import { DEFAULT_BASEPLATE_SETTINGS } from '../baseplates'
 import { CURRENT_SCHEMA_VERSION } from '../types/project'
 
 type RawProject = Record<string, unknown>
@@ -45,6 +46,28 @@ const addPatterns: Migration = {
   }
 }
 
+/**
+ * 0.10.0 adds baseplates (spec 014): a list of them and the grid's origin in the layout, and
+ * the project's choices about them. An older file has none, and its grid starts at 0, 0.
+ */
+const addBaseplates: Migration = {
+  to: '0.10.0',
+  migrate: (project) => {
+    const layout = project.layoutSnapshot
+    const settings = { baseplates: { ...DEFAULT_BASEPLATE_SETTINGS }, ...project }
+    if (!isRecord(layout)) return settings
+    const grid = layout.gridConfig
+    return {
+      ...settings,
+      layoutSnapshot: {
+        baseplates: [],
+        ...layout,
+        ...(isRecord(grid) && { gridConfig: { origin: { x: 0, y: 0 }, ...grid } })
+      }
+    }
+  }
+}
+
 /** Steps by the version they convert from. */
 export const MIGRATIONS: Record<string, Migration> = {
   /**
@@ -65,7 +88,8 @@ export const MIGRATIONS: Record<string, Migration> = {
    * one, so a 0.8.0 project reads the same: only the version changes. An app that reads 0.8.0
    * would draw a path and print the bin without its pocket, which is why the version is raised.
    */
-  '0.8.0': { to: '0.9.0', migrate: (project) => project }
+  '0.8.0': { to: '0.9.0', migrate: (project) => project },
+  '0.9.0': addBaseplates
 }
 
 export type UpToDate =
