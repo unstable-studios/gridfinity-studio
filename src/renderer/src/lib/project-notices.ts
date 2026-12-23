@@ -81,6 +81,7 @@ const LEFT_OUT: KindNames<LeftOutKind> = {
   image: ['1 image', 'images'],
   object: ['1 embedded object', 'embedded objects'],
   line: ['1 open line', 'open lines'],
+  overlap: ['1 hole that overlaps another', 'holes that overlap others'],
   hidden: ['1 hidden shape', 'hidden shapes'],
   link: ['1 linked shape', 'linked shapes'],
   damaged: ['1 unreadable shape', 'unreadable shapes'],

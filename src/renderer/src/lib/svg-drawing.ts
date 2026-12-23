@@ -11,6 +11,7 @@
  * https://www.w3.org/TR/SVG2/
  */
 import { CURVE_TOLERANCE } from './curve-segments'
+import { boxAround } from './box-tree'
 import { JOIN_GAP, joinLines } from './join-lines'
 import { nestOutlines, type Paint, type PaintedOutline } from './nest-outlines'
 import {
@@ -40,13 +41,14 @@ export interface DrawingOutline {
  * What an SVG can hold that is not brought in.
  * - `line`: a line that joins no others into an outline, or one that encloses nothing. Lines
  *   that meet count as one.
+ * - `overlap`: a hole that overlaps another. Cut together, what they share would be filled.
  * - `hidden`: drawn with no fill and no stroke, or not shown.
  * - `link`: a `<use>` of something in another file, or missing.
  * - `damaged`: a shape that can't be read, or whose transform can't.
  * - `group`: a group whose transform can't be read, with all that is in it.
  */
 export type LeftOutKind =
-  'text' | 'image' | 'object' | 'line' | 'hidden' | 'link' | 'damaged' | 'group'
+  'text' | 'image' | 'object' | 'line' | 'overlap' | 'hidden' | 'link' | 'damaged' | 'group'
 
 /**
  * What is ignored, so that what is brought in may not look as it does in the file.
@@ -678,14 +680,7 @@ function readDrawing(root: Element, unsizedUnit: 'px' | 'pt', budget: StepBudget
     const area = filledArea(corners, fillRule)
     if (area < MIN_AREA) return leave('line')
     points += count
-    const box = { minX: Infinity, minY: Infinity, maxX: -Infinity, maxY: -Infinity }
-    for (const { x, y } of corners.flat()) {
-      box.minX = Math.min(box.minX, x)
-      box.minY = Math.min(box.minY, y)
-      box.maxX = Math.max(box.maxX, x)
-      box.maxY = Math.max(box.maxY, y)
-    }
-    found.push({ path, corners, fillRule, paint, area, box })
+    found.push({ path, corners, fillRule, paint, area, box: boxAround(corners.flat()) })
   }
 
   const visitChildren = (el: Element, context: Context): void => {
@@ -789,10 +784,12 @@ function readDrawing(root: Element, unsizedUnit: 'px' | 'pt', budget: StepBudget
   const joined = joinLines(loose)
   for (const loop of joined.loops) addOutline(loop, 'nonzero', 'none')
   leave('line', joined.open)
-  const nested = nestOutlines(found)
+  const { nested, overlapping } = nestOutlines(found)
+  leave('overlap', overlapping)
   if (nested.length > MAX_DRAWING_OUTLINES) throw new TooComplex()
   // An outline and its holes are one path, which has to fit in a project.
-  const commands = found.reduce((sum, { path }) => sum + path.length, 0)
+  const parts = nested.flatMap(({ outline, holes }) => [outline, ...holes])
+  const commands = parts.reduce((sum, { path }) => sum + path.length, 0)
   if (commands > MAX_PATH_COMMANDS) throw new TooComplex()
 
   const box = { minX: Infinity, minY: Infinity, maxX: -Infinity, maxY: -Infinity }
@@ -818,7 +815,7 @@ function readDrawing(root: Element, unsizedUnit: 'px' | 'pt', budget: StepBudget
     }),
     width: found.length > 0 ? box.maxX - box.minX : 0,
     height: found.length > 0 ? box.maxY - box.minY : 0,
-    holes: found.length - nested.length,
+    holes: parts.length - nested.length,
     leftOut,
     notApplied,
     closestEnds: joined.closestEnds,
