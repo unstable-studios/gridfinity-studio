@@ -8,7 +8,7 @@ test.afterEach(async () => {
   await app.close()
 })
 
-test('a pocket on Auto stops above a screw hole, and a set depth into one is warned about', async () => {
+test('a pocket on Auto stops above a screw hole, and what that changes is said', async () => {
   app = await StudioApp.launch()
   const { page } = app
   const properties = page.getByRole('region', { name: 'Properties' })
@@ -69,5 +69,33 @@ test('a pocket on Auto stops above a screw hole, and a set depth into one is war
   await expect(page.getByText(/opens into a hole under it\. Max depth 14\.0 mm\.$/)).toBeVisible({
     timeout: 30_000
   })
+
+  // In a bin 1 unit high there is no room above the holes: the pocket's properties say so.
+  await page.getByRole('radio', { name: 'Design', exact: true }).click()
+  await page.mouse.click(middle.x, middle.y)
+  await properties.getByRole('switch', { name: 'Auto' }).click()
+  const setHeight = async (units: string): Promise<void> => {
+    await page.getByRole('button', { name: /^Bin 1/ }).click()
+    await properties.getByRole('button', { name: /^Height, \d+u$/ }).click()
+    const height = properties.getByRole('textbox', { name: 'Height', exact: true })
+    await height.fill(units)
+    await height.press('Enter')
+  }
+  await setHeight('1')
+  await page.mouse.click(middle.x, middle.y)
+  const noRoom = 'Goes only 0.1 mm deep over a hole. Make the bin taller.'
+  await expect(properties.getByText(noRoom)).toBeVisible()
+  await setHeight('3')
+
+  // A pocket between the holes, inside the first, goes deeper than it. Preview says so.
+  await app.selectTool('Rectangle')
+  await app.drag(
+    toPage({ x: center.x - 4, y: center.y - 4 }),
+    toPage({ x: center.x + 4, y: center.y + 4 })
+  )
+  await app.expectShapeCount(2)
+  await page.getByRole('radio', { name: 'Preview', exact: true }).click()
+  const uneven = 'Bin 1: Some pockets are shallower than others, to clear the holes under them.'
+  await expect(page.getByText(uneven)).toBeVisible({ timeout: 30_000 })
   expect(app.errors).toEqual([])
 })

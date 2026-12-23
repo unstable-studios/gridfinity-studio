@@ -34,6 +34,7 @@ import {
 } from '../../../shared/gridfinity-dimensions'
 import type { Point } from '../../../shared/dividers'
 import type { FillRule } from '../../../shared/svg-path'
+import { computeDefaultPocketDepth } from '../../../shared/types/project'
 import type { PocketEdge } from '../../../shared/types/project'
 
 /** Points closer to the outline than this are dropped after an offset, in mm. */
@@ -62,6 +63,8 @@ export interface CSGBinParams {
   magnetHoles: { enabled: boolean; diameter: number; depth: number }
   screwHoles: { enabled: boolean; diameter: number; depth: number }
   pockets: PocketSpec[]
+  /** Copies of one pocket on Auto have different depths, for the holes under some. */
+  unevenCopies?: true
   /** Walls inside a hollow bin. None in a solid bin. */
   dividers?: DividerSpec[]
 }
@@ -88,6 +91,8 @@ export interface PocketSpec {
   /** What the outlines enclose where they overlap. Absent means `nonzero`. */
   fillRule?: FillRule
   depth: number
+  /** On Auto and made shallower for a hole. Absent means not. It is cut the same either way. */
+  raised?: true
   clearance: number
   /** The edge around its top. Absent means sharp. */
   edge?: PocketEdge
@@ -113,6 +118,8 @@ export interface CSGMeshResult extends CSGMesh {
   skippedPockets: number[]
   /** The pockets whose top edge is not cut as it is set. */
   edgeLimits: EdgeLimit[]
+  /** Pockets on Auto that overlap have different depths, for the holes under some. */
+  unevenOverlap: boolean
 }
 
 // ─── Manifold type aliases (avoid importing manifold-3d types) ───
@@ -900,6 +907,37 @@ function reachOf({ vertices, clearance, posX, posY }: PocketSpec): { min: Point2
   return { min, max }
 }
 
+/** Whether a pocket made shallower for a hole overlaps one on Auto that is cut to another depth. */
+function overlapsUnevenly(params: CSGBinParams, M: ManifoldModule): boolean {
+  const { heightUnits, unitHeight, pockets } = params
+  if (!pockets.some((pocket) => pocket.raised)) return false
+  const standard = computeDefaultPocketDepth(heightUnits, unitHeight)
+  const onAuto = pockets
+    .filter((pocket) => pocket.raised || pocket.depth === standard)
+    .map((pocket) => ({ pocket, ...reachOf(pocket) }))
+    .sort((a, b) => a.min[0] - b.min[0])
+  const outlines = new Map<PocketSpec, CrossSection | null>()
+  const outlineOfPocket = (pocket: PocketSpec): CrossSection | null => {
+    const known = outlines.get(pocket)
+    if (known !== undefined) return known
+    const cs = cutOutline(pocket, M)
+    outlines.set(pocket, cs)
+    return cs
+  }
+  let open: typeof onAuto = []
+  for (const next of onAuto) {
+    open = open.filter(({ max }) => max[0] > next.min[0])
+    for (const other of open) {
+      if (other.pocket.depth === next.pocket.depth) continue
+      if (other.max[1] <= next.min[1] || other.min[1] >= next.max[1]) continue
+      const [a, b] = [outlineOfPocket(other.pocket), outlineOfPocket(next.pocket)]
+      if (a && b && keep(a.intersect(b)).area() > SPECK) return true
+    }
+    open.push(next)
+  }
+  return false
+}
+
 /** Whether the pockets other than the one at `index` have taken all of `area` already. */
 function isOpen(
   area: CrossSection,
@@ -1408,7 +1446,12 @@ export function buildBinCSG(asSet: CSGBinParams, manifoldModule: ManifoldModule)
       if (stamps.length > 0) ({ bin, skippedPockets } = buildSolid(params, [], manifoldModule))
       mesh = trianglesOf(bin)
     }
-    return { ...finishedMesh(mesh), skippedPockets, edgeLimits: limits }
+    return {
+      ...finishedMesh(mesh),
+      skippedPockets,
+      edgeLimits: limits,
+      unevenOverlap: overlapsUnevenly(params, manifoldModule)
+    }
   } finally {
     // Also when the bake threw: what was made up to then is still on Manifold's heap.
     madeThisBake = null

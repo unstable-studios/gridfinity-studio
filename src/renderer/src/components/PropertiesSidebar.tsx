@@ -20,11 +20,17 @@ import { canPlaceCuts } from '@/lib/split-cuts'
 import { shapeTypeLabel } from '@/lib/shape-labels'
 import { storedName } from '@/lib/item-name'
 import { shapeWallIssue, wallIssueText } from '@/lib/wall-clearance'
-import { binFloorWarnings, floorFix, floorIssue, floorIssueText } from '@/lib/pocket-floor'
+import {
+  FLOOR_ISSUES,
+  binFloorWarnings,
+  floorFix,
+  floorIssue,
+  floorIssueText
+} from '@/lib/pocket-floor'
 import { TOO_BIG_TEXT, bedSizeText, binTooBig } from '@/lib/print-bed'
 import { removeItems } from '@/lib/remove-items'
 import { updateBin } from '@/lib/bin-update'
-import { depthAdjuster, shapeAutoDepth, shapeFloorZ, storedPocketDepth } from '@/lib/pocket-depth'
+import { depthAdjuster, shapeAutoDepth, shapeRoom, storedPocketDepth } from '@/lib/pocket-depth'
 import { EDGE_SIZE, edgeAdjuster, storedPocketEdge, type EdgeStyle } from '@/lib/pocket-edge'
 import { autoPocketDepth } from '@/lib/pocket-holes'
 import { positionAdjuster, shownPosition } from '@/lib/position-adjuster'
@@ -62,7 +68,6 @@ import {
   BIN_HEIGHT_LIMIT_TEXT,
   BIN_LIMITS,
   limitBinUnits,
-  tooLargeToBuild,
   type BinSizeKey
 } from '../../../shared/bin-limits'
 import { hasRoomInside, hollowFloorZ } from '@/lib/hollow-room'
@@ -861,22 +866,20 @@ function DepthFields({
     const highest = hollowFloorZ({ ...gridfinity, ...height })
     const least = autoPocketDepth(height, highest)
     const clear =
-      floorIssue(height, stored ?? least, highest) === null &&
+      floorIssue(height, stored ?? least, { floorZ: highest, opens: false }) === null &&
       (stored === null || stored < least - DEPTH_WARN_MARGIN)
-    const lowest = clear ? highest : shapeFloorZ(bin, shape, gridfinity)
-    const auto = autoPocketDepth(height, lowest)
-    // In a bin too large to build that is not known, so nothing is said about a hole.
-    const floorZ = tooLargeToBuild(bin.metadata) ? undefined : lowest
+    const room = clear ? null : shapeRoom(bin, shape, gridfinity)
+    const auto = autoPocketDepth(height, room?.autoFloorZ ?? highest)
     const depth = stored ?? auto
-    return { height, lowest, stored, auto, depth, issue: floorIssue(height, depth, floorZ) }
+    const issue = room && floorIssue(height, depth, room.under)
+    const lowest = room ? Math.max(room.autoFloorZ, room.under.floorZ) : highest
+    return { height, lowest, stored, auto, depth, issue }
   })
   const auto = shared(cuts.map(({ stored }) => stored === null))
   const depth = shared(cuts.map((cut) => cut.depth))
   const ids = pockets.map((shape) => shape.id)
   const single = cuts.length === 1 ? cuts[0] : null
-  const issue = (['no-floor', 'cuts-base', 'opens-hole'] as const).find((each) =>
-    cuts.some((cut) => cut.issue === each)
-  )
+  const issue = FLOOR_ISSUES.find((each) => cuts.some((cut) => cut.issue === each))
   const nearMax = cuts.some(
     (cut) => cut.stored !== null && cut.stored >= cut.auto - DEPTH_WARN_MARGIN
   )
@@ -923,7 +926,7 @@ function DepthFields({
             {issue
               ? single
                 ? `${sentence(floorIssueText(issue))} ${floorFix(single.height, single.lowest)}`
-                : `Some pockets ${floorIssueText(issue, 2)}. Make them shallower or their bin taller.`
+                : `Some pockets ${floorIssueText(issue, 2)}. ${issue === 'no-room' ? 'Make' : 'Make them shallower or'} their bin taller.`
               : single
                 ? `Leaves a thin floor. Max ${single.auto.toFixed(1)} mm.`
                 : 'Leaves a thin floor in some pockets.'}

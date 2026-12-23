@@ -93,7 +93,13 @@ function cutBox(pocket: PocketSpec): Box | null {
 }
 
 /** What can differ between two pockets that are cut the same. The edge is compared on its own. */
-const NOT_CUT: ReadonlySet<string> = new Set<keyof PocketSpec>(['name', 'posX', 'posY', 'edge'])
+const NOT_CUT: ReadonlySet<string> = new Set<keyof PocketSpec>([
+  'name',
+  'raised',
+  'posX',
+  'posY',
+  'edge'
+])
 
 const sameEdge = (a: PocketEdge | undefined, b: PocketEdge | undefined): boolean =>
   a?.style === b?.style && a?.size === b?.size

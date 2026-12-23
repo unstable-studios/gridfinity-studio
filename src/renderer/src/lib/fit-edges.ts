@@ -12,7 +12,7 @@ import type { CSGBinParams, PocketSpec } from '../../../shared/types/worker'
 export const MIN_LAND = 0.4
 
 /** The wall left under an edge, in mm, so it never cuts into the pocket's floor. */
-const MIN_WALL_BELOW = 0.1
+export const MIN_WALL_BELOW = 0.1
 
 /** An edge smaller than this is left off, in mm. */
 export const MIN_EDGE_SIZE = 0.1

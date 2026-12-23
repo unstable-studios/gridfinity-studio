@@ -1,12 +1,19 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { binFloorWarnings, binPocketWarnings, floorIssue, floorWarnings } from '../pocket-floor'
 import { buildBinParams } from '../bin-params'
 import { shapeAutoDepth } from '../pocket-depth'
+import { shapeToPocketOutline } from '../pocket-vertices'
 import {
   computeDefaultPocketDepth,
   DEFAULT_GRIDFINITY_CONFIG
 } from '../../../../shared/types/project'
+import type { PocketEdge } from '../../../../shared/types/project'
 import type { BinMetadata, LayoutGroup, LayoutShape } from '../../layout-engine/types'
+
+vi.mock('../pocket-vertices', async (original) => {
+  const actual = await original<typeof import('../pocket-vertices')>()
+  return { ...actual, shapeToPocketOutline: vi.fn(actual.shapeToPocketOutline) }
+})
 
 const units = (heightUnits: number, unitHeight = 7): { heightUnits: number; unitHeight: number } => ({ heightUnits, unitHeight }) // prettier-ignore
 
@@ -131,8 +138,47 @@ describe('binFloorWarnings', () => {
     expect(warnings([over('Slot', 14)])).toEqual([])
     // No room above the holes, even on Auto.
     expect(warnings([over('Cup', null)], 1)).toEqual([
-      'Bin 1: Cup leaves a floor thinner than 1 mm. Make the bin taller.'
+      'Bin 1: Cup goes only 0.1 mm deep over a hole. Make the bin taller.'
     ])
+  })
+
+  it('names a set depth whose edge comes too close to a hole beside the pocket', () => {
+    const { screwHoles } = DEFAULT_GRIDFINITY_CONFIG
+    const config = { ...DEFAULT_GRIDFINITY_CONFIG, screwHoles: { ...screwHoles, enabled: true } }
+    // Its cut side is 0.1 mm from the hole at (8, 8).
+    const beside = (edge?: PocketEdge): LayoutShape =>
+      ({ ...shape('Slot', 15), x: 19.85, y: 8, metadata: { name: 'Slot', pocket: { clearance: 0.25, depth: 15, edge } } }) as LayoutShape // prettier-ignore
+    expect(binFloorWarnings(bin(3), [beside()], config, false)).toEqual([])
+    // It leaves a thin floor there, and does not open the hole.
+    expect(binFloorWarnings(bin(3), [beside({ style: 'chamfer', size: 15 })], config, false)).toEqual([
+      'Slot leaves a floor thinner than 1 mm. Max depth 14.0 mm.'
+    ]) // prettier-ignore
+  })
+
+  it('reads each outline once until its pocket, the bin or the settings change', () => {
+    const { screwHoles } = DEFAULT_GRIDFINITY_CONFIG
+    const config = { ...DEFAULT_GRIDFINITY_CONFIG, screwHoles: { ...screwHoles, enabled: true } }
+    const paths = Array.from(
+      { length: 50 },
+      (_, i): LayoutShape =>
+      ({ ...shape(`Path ${i}`, 15.1), type: 'svgPath', x: i / 10, y: 8, pathData: `M0 0H${i + 5}V9Z` }) as unknown as LayoutShape // prettier-ignore
+    )
+    const read = vi.mocked(shapeToPocketOutline)
+    const reads = (shapes: LayoutShape[], heightUnits = 3, settings = config): number => {
+      read.mockClear()
+      // The engine gives a new copy of every shape each time.
+      binFloorWarnings(bin(heightUnits), shapes.map((each) => ({ ...each })), settings, false) // prettier-ignore
+      return read.mock.calls.length
+    }
+    expect(reads(paths)).toBe(50)
+    expect(reads(paths)).toBe(0)
+    expect(reads([{ ...paths[0], x: 9 }, ...paths.slice(1)])).toBe(1)
+    expect(reads(paths, 2)).toBe(50)
+    const wider = { ...config, screwHoles: { ...config.screwHoles, diameter: 4 } }
+    expect(reads(paths, 2, wider)).toBe(50)
+    expect(reads(paths, 2, structuredClone(wider))).toBe(0)
+    // Pockets clear of every hole are never read.
+    expect(reads(paths.map((each) => ({ ...each, metadata: { pocket: { depth: 9 } } })))).toBe(0)
   })
 
   it('claims no hole in a bin too large to build, and gives a depth that clears them all', () => {

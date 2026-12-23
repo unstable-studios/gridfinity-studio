@@ -6,6 +6,8 @@ import { FLOOR_THICKNESS, MAGNET_HOLE_OFFSET } from '../../../shared/gridfinity-
 import { computeDefaultPocketDepth } from '../../../shared/types/project'
 import type { CSGBinParams, PocketSpec } from '../../../shared/types/worker'
 import { pocketOutlines } from './bin-csg-builder'
+import { edgeProfile } from './edge-band'
+import { MIN_EDGE_SIZE, MIN_WALL_BELOW } from './fit-edges'
 import { hollowFloorZ } from './hollow-room'
 
 type BinWithHoles = Pick<
@@ -24,27 +26,55 @@ export const STANDARD_FLOOR_Z = hollowFloorZ({
   screwHoles: { enabled: false, depth: 0 }
 })
 
+/** What the holes under a pocket mean for it. */
+export interface HolesUnder {
+  /** The lowest the pocket's floor can be: at least the standard floor above each hole. */
+  floorZ: number
+  /** Whether the pocket is cut into one of them. */
+  opens: boolean
+}
+
+export const NO_HOLES: HolesUnder = { floorZ: STANDARD_FLOOR_Z, opens: false }
+
 /**
  * The lowest a pocket's floor can be: as in a hollow bin, but raised only over the holes that
- * the pocket is over, going by its outline as it is cut. In a bin too large to build, which can
- * have holes without number, it is not worked out: the floor is one that clears them all.
+ * the pocket is over, going by its outline as it is cut. It is raised as well for a hole beside
+ * the pocket that the edge around its top would leave less than that floor above: the edge
+ * always ends above the pocket's own floor. In a bin too large to build, which can have holes
+ * without number, it is not worked out: the floor is one that clears them all.
  */
-export function pocketFloorZ(pocket: PocketSpec, bin: BinWithHoles): number {
+export function holesUnder(pocket: PocketSpec, bin: BinWithHoles): HolesUnder {
   const highest = hollowFloorZ(bin)
-  if (highest <= STANDARD_FLOOR_Z || tooLargeToBuild(bin)) return highest
+  if (highest <= STANDARD_FLOOR_Z || tooLargeToBuild(bin)) return { ...NO_HOLES, floorZ: highest }
   const outlines = pocketOutlines(pocket)
-  if (!outlines) return STANDARD_FLOOR_Z
+  if (!outlines) return NO_HOLES
+  let opens = false
   const under = (hole: BinWithHoles['screwHoles']): BinWithHoles['screwHoles'] => {
+    /** Whether the pocket, or its edge where it is cut below height `z`, is over a hole. */
+    const cutsBelow = (z: number): boolean => {
+      const reach = hole.diameter / 2 + Math.max(0, pocket.clearance) + edgeReach(pocket, z) - NEAR
+      return overAnyHole(outlines, reach, bin, pocket.fillRule === 'evenodd').over
+    }
     const matters = hole.enabled && hole.depth + FLOOR_THICKNESS > STANDARD_FLOOR_Z
-    const reach = hole.diameter / 2 + Math.max(0, pocket.clearance) - NEAR
-    const evenOdd = pocket.fillRule === 'evenodd'
-    return { ...hole, enabled: matters && overAnyHole(outlines, reach, bin, evenOdd).over }
+    const enabled = matters && cutsBelow(hole.depth + FLOOR_THICKNESS)
+    const reachesIt = pocket.zTop - pocket.depth <= hole.depth + 1e-6
+    if (enabled && reachesIt && (!pocket.edge || cutsBelow(hole.depth))) opens = true
+    return { ...hole, enabled }
   }
-  return hollowFloorZ({
-    ...bin,
-    magnetHoles: under(bin.magnetHoles),
-    screwHoles: under(bin.screwHoles)
-  })
+  const [magnetHoles, screwHoles] = [under(bin.magnetHoles), under(bin.screwHoles)]
+  return { floorZ: hollowFloorZ({ ...bin, magnetHoles, screwHoles }), opens }
+}
+
+/** How far out from the pocket's walls the edge around its top is cut below height `z`. */
+function edgeReach({ edge, depth, zTop }: PocketSpec, z: number): number {
+  const size = Math.min(edge?.size ?? 0, depth - MIN_WALL_BELOW)
+  const below = zTop - z
+  if (!edge || size < MIN_EDGE_SIZE || below >= size) return 0
+  const face = edgeProfile({ ...edge, size })
+  const next = face.findIndex((step) => step.below <= below)
+  if (next === -1) return size
+  const [from, to] = [face[next - 1], face[next]]
+  return from.out + ((from.below - below) / (from.below - to.below)) * (to.out - from.out)
 }
 
 /** The depth of a pocket on Auto, whose floor can be no lower than `floorZ`. */

@@ -6,11 +6,12 @@ import {
   computeDefaultPocketDepth,
   DEFAULT_GRIDFINITY_CONFIG
 } from '../../../../shared/types/project'
-import type { GridfinityConfig } from '../../../../shared/types/project'
+import type { GridfinityConfig, PocketEdge } from '../../../../shared/types/project'
+import type { CSGBinParams } from '../../../../shared/types/worker'
 import { buildBinCSG } from '../bin-csg-builder'
 import { buildBinParams } from '../bin-params'
 import { binPocketShapes } from '../pattern-pockets'
-import { overAnyHole, pocketFloorZ } from '../pocket-holes'
+import { holesUnder, overAnyHole } from '../pocket-holes'
 
 /** Auto pockets over screw and magnet holes, from the layout to the finished solid. */
 
@@ -72,6 +73,27 @@ function ceilingAt(shapes: LayoutShape[], holes: GridfinityConfig, z: number): n
     area -= Math.min(0, (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])) / 2
   }
   return area
+}
+
+/** The height of the lowest surface over a hole at (x, y), above the hole's own top at 6 mm. */
+function leastAbove(params: CSGBinParams, x: number, y: number, radius: number): number {
+  const { positions, indices } = buildBinCSG(params, manifold)
+  let least = Infinity
+  for (let i = 0; i < 64; i++) {
+    const angle = (i / 64) * 2 * Math.PI
+    const [px, py] = [x + (radius - 1e-3) * Math.cos(angle), y + (radius - 1e-3) * Math.sin(angle)]
+    for (let t = 0; t < indices.length; t += 3) {
+      const [a, b, c] = [0, 1, 2].map((n) => positions.subarray(indices[t + n] * 3))
+      const area = (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])
+      if (area < 1e-9) continue
+      const v = ((px - a[0]) * (c[1] - a[1]) - (py - a[1]) * (c[0] - a[0])) / area
+      const w = ((b[0] - a[0]) * (py - a[1]) - (b[1] - a[1]) * (px - a[0])) / area
+      if (v < 0 || w < 0 || v + w > 1) continue
+      const z = a[2] + v * (b[2] - a[2]) + w * (c[2] - a[2])
+      if (z > 6.0001) least = Math.min(least, z)
+    }
+  }
+  return least
 }
 
 describe('a pocket on Auto depth', () => {
@@ -141,6 +163,51 @@ describe('a pocket on Auto depth', () => {
     expect(depthOf(beside, config({ screw: 6, magnet: 2.4 }))).toBe(STANDARD)
     expect(depthOf(beside, config({ screw: 6, magnet: 8 }))).toBe(12)
     expect(depthOf({ x: 8, y: 8 }, config({ screw: 6, magnet: 5.5 }))).toBe(OVER_SCREW)
+  })
+
+  it('leaves 1 mm above a hole beside it, under the edge around its top', () => {
+    // A bin of 2 × 2 units whose hole at (8, 8) ends `gap` from the pocket's cut side.
+    const beside = (gap: number, edge?: PocketEdge, over = {}): LayoutShape =>
+      shape({ x: 8 + 1.5 + gap + 0.25 + 5, y: 8, width: 10, height: 10, ...over }, { edge })
+    const cases: Array<[number, number, PocketEdge]> = [
+      [2, 0.1, { style: 'chamfer', size: 8 }],
+      [2, 0.1, { style: 'fillet', size: 8 }],
+      [2, 0.8, { style: 'chamfer', size: 8 }],
+      [3, 0.1, { style: 'chamfer', size: 10 }],
+      [3, 0.5, { style: 'fillet', size: 10 }],
+      [1, 0.1, { style: 'chamfer', size: 0.9 }],
+      [1, 0.1, { style: 'fillet', size: 0.9 }]
+    ]
+    for (const [heightUnits, gap, edge] of cases) {
+      const params = buildBinParams(bin(heightUnits), [beside(gap, edge)], SCREWS)
+      // The solid has Y the other way up from the canvas.
+      expect(leastAbove(params, 8, -8, 1.5) - 6).toBeGreaterThan(0.995)
+    }
+    // Without the edge, or with one that ends high above the hole, it keeps its depth.
+    const depth = (each: LayoutShape): number => buildBinParams(bin(), [each], SCREWS).pockets[0].depth // prettier-ignore
+    expect(depth(beside(0.1))).toBe(STANDARD)
+    expect(depth(beside(0.1, { style: 'chamfer', size: 10 }))).toBe(STANDARD)
+    expect(depth(beside(0.1, { style: 'chamfer', size: 15 }))).toBe(OVER_SCREW)
+    expect(depth(beside(1.2, { style: 'chamfer', size: 15 }))).toBe(STANDARD)
+  })
+
+  it('tells when copies, or pockets that overlap, are cut to different depths', () => {
+    const over = shape({ x: 8, y: 8, width: 6, height: 6 })
+    const uneven = (shapes: LayoutShape[]): boolean[] => {
+      const params = buildBinParams(bin(), shapes, SCREWS)
+      return [params.unevenCopies === true, buildBinCSG(params, manifold).unevenOverlap]
+    }
+    const copy = { ...over, id: 'slot@1', x: 21 }
+    expect(uneven([over, copy])).toEqual([true, false])
+    expect(uneven([over, { ...copy, x: 34 }])).toEqual([false, false])
+    const next = (x: number, pocket = {}): LayoutShape => shape({ id: 'next', x, y: 8, width: 12, height: 6 }, pocket) // prettier-ignore
+    expect(uneven([over, next(16)])).toEqual([false, true])
+    expect(uneven([over, next(21)])).toEqual([false, false])
+    // A depth that was set is no surprise.
+    expect(uneven([over, next(16, { depth: 5 })])).toEqual([false, false])
+    // The boxes around them overlap, the pockets do not.
+    const corner = { type: 'polygon', points: [{ x: 0, y: 0 }, { x: 30, y: 0 }, { x: 30, y: 30 }] } // prettier-ignore
+    expect(uneven([shape({ x: 8, y: 8, width: 6, height: 6 }), shape({ id: 'next', x: 16, y: -6, ...corner })])).toEqual([false, false]) // prettier-ignore
   })
 
   it('is the least there is in a bin with no room above the holes', () => {
@@ -265,6 +332,6 @@ describe('finding the holes under a pocket', () => {
       }
     })
     const size = { ...SCREWS, widthUnits: 1_000_000, depthUnits: 1_000_000, heightUnits: 3 }
-    expect(pocketFloorZ(unread, size)).toBe(7)
+    expect(holesUnder(unread, size)).toEqual({ floorZ: 7, opens: false })
   })
 })

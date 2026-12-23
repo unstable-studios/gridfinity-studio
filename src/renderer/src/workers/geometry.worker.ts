@@ -1,5 +1,5 @@
 import { edgeWarnings } from '../lib/fit-edges'
-import { binPocketWarnings } from '../lib/pocket-floor'
+import { binPocketWarnings, unevenWarning } from '../lib/pocket-floor'
 import { wallWarnings } from '../lib/wall-clearance'
 import type { WorkerRequest, WorkerResponse } from '../../../shared/types/worker'
 import { buildBinCSG } from '../lib/bin-csg-builder'
@@ -93,6 +93,10 @@ addEventListener('message', (event: MessageEvent<WorkerRequest>): void => {
         warnings.push(...binPocketWarnings(msg.binParams, cut))
         warnings.push(...wallWarnings(msg.binParams, skipped))
         warnings.push(...edgeWarnings(msg.binParams, csgResult.edgeLimits))
+
+        if (msg.binParams.unevenCopies || csgResult.unevenOverlap) {
+          warnings.push(unevenWarning(msg.binParams))
+        }
 
         const colors = new Float32Array(0)
         const response: WorkerResponse = {
