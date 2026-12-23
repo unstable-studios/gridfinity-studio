@@ -821,7 +821,7 @@ export class KonvaEngine implements LayoutEngine {
     if (this.disposed) return
     const node = this.konvaMap.get(id)
     if (!node) return
-    // A shape removed in the middle of a drag never gets a dragend to clear it.
+    // In the middle of a drag, `node.destroy()` below fires dragend, which runs the drop handler.
     this.clearDropHighlight()
 
     const shape = this.shapeMap.get(id)
