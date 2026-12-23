@@ -4,6 +4,7 @@
  * they end.
  */
 import { reversePath, type PathCommand, type PathPoint } from '../../../shared/svg-path'
+import { NearPoints } from './box-tree'
 
 /** Loose ends this close are the same point, in mm. */
 export const JOIN_GAP = 0.05
@@ -15,8 +16,8 @@ const LOOK_AHEAD = 0.25
 const CURVE_STEPS = 16
 /** Of the lines between the same two points, how many others are checked against. */
 const MAX_COMPARED = 100
-/** With more loose ends than this, how close two of them are is not worked out. */
-const MAX_ENDS_MEASURED = 2_000
+/** Each round of joining ends brings pairs together. Ends that take more are left apart. */
+const MAX_ROUNDS = 20
 
 export interface JoinedLines {
   /** Each a closed outline. */
@@ -115,7 +116,7 @@ export function joinLines(lines: ReadonlyArray<readonly PathCommand[]>): JoinedL
   return {
     loops: loops.map(loopPath),
     open: groupsOf(left, points.length).length,
-    closestEnds: closestPair(loose.map((index) => points[index]))
+    closestEnds: closestPair(points, loose)
   }
 }
 
@@ -165,30 +166,100 @@ function samePath(a: readonly PathCommand[], b: readonly PathCommand[]): boolean
 }
 
 /**
- * Make one point of any two loose ends that are nearest each other and within `JOIN_GAP`.
- * Only loose ends: the points along a curve drawn in tiny lines are closer than that, and
- * stay apart. Returns the ends still loose.
+ * Make one point of loose ends within `JOIN_GAP` of each other, the nearest first, and then
+ * bring any end still loose to a point near it where others meet. Only loose ends move: the
+ * points along a curve drawn in tiny lines are closer than the gap, and stay apart. Returns the
+ * ends still loose.
  */
 function closeGaps(edges: readonly Edge[], points: readonly PathPoint[]): number[] {
-  const count = new Array<number>(points.length).fill(0)
-  for (const { from, to } of edges) {
-    count[from]++
-    count[to]++
+  const at = new Map<number, Edge[]>()
+  for (const edge of edges) {
+    for (const point of new Set([edge.from, edge.to])) {
+      const meeting = at.get(point)
+      if (meeting) meeting.push(edge)
+      else at.set(point, [edge])
+    }
   }
-  const loose = points.flatMap((_, i) => (count[i] === 1 ? [i] : []))
-  const grid = new PointGrid(points, JOIN_GAP)
-  for (const index of loose) grid.add(index)
-  const nearest = new Map(loose.map((index) => [index, grid.nearest(points[index], index)]))
-  const joined = new Map<number, number>()
-  for (const [index, other] of nearest) {
-    if (other !== null && index < other && nearest.get(other) === index) joined.set(other, index)
+  const loose = [...at.keys()].filter((point) => {
+    const [edge, ...others] = at.get(point)!
+    return others.length === 0 && edge.from !== edge.to
+  })
+
+  /** Which point each end that moves goes to, and how far any end that went to a point came. */
+  const movedTo = new Map<number, number>()
+  const spread = new Map<number, number>()
+  let apart = loose
+  const near = new NearPoints(points, loose)
+  const nearestTo = (end: number): ReturnType<NearPoints['nearest']> =>
+    near.nearest(end, JOIN_GAP, (other) => movedTo.has(other) || isShort(at, end, other))
+  const nearest = new Map(loose.map((end) => [end, nearestTo(end)]))
+  for (let round = 0; round < MAX_ROUNDS; round++) {
+    const before = apart.length
+    for (const end of apart) {
+      const other = nearest.get(end)
+      if (!other || end > other.index || nearest.get(other.index)?.index !== end) continue
+      const reach = other.distance + (spread.get(other.index) ?? 0)
+      if (reach + (spread.get(end) ?? 0) > JOIN_GAP) continue
+      spread.set(end, Math.max(spread.get(end) ?? 0, reach))
+      movedTo.set(other.index, end)
+    }
+    apart = apart.filter((end) => !movedTo.has(end))
+    if (apart.length === before) break
+    for (const end of apart) {
+      const other = nearest.get(end)
+      if (other && movedTo.has(other.index)) nearest.set(end, nearestTo(end))
+    }
+  }
+
+  const alone = apart.filter((end) => !spread.has(end))
+  const meeting = new NearPoints(
+    points,
+    [...at.keys()].filter((point) => at.get(point)!.length > 1)
+  )
+  const left = alone.filter((end) => {
+    const own = reachedFrom(end, at, points)
+    const corner = meeting.nearest(end, JOIN_GAP, (other) => own.has(other))
+    if (corner) movedTo.set(end, corner.index)
+    return !corner
+  })
+
+  const placeOf = (point: number): number => {
+    let place = point
+    for (let next = movedTo.get(place); next !== undefined; next = movedTo.get(place)) place = next
+    return place
   }
   for (const edge of edges) {
-    edge.from = joined.get(edge.from) ?? edge.from
-    edge.to = joined.get(edge.to) ?? edge.to
+    edge.from = placeOf(edge.from)
+    edge.to = placeOf(edge.to)
   }
-  const closed = new Set([...joined.keys(), ...joined.values()])
-  return loose.filter((index) => !closed.has(index))
+  return left
+}
+
+/** Whether two ends are of one line too short to close: joined, nothing of it would be left. */
+function isShort(at: ReadonlyMap<number, readonly Edge[]>, end: number, other: number): boolean {
+  const [edge] = at.get(end)!
+  const isIts = (edge.from === end ? edge.to : edge.from) === other
+  return isIts && lengthOf(cornersOf(edge.path)) <= JOIN_GAP * 2
+}
+
+/** The points a loose end leads to within a few times the gap, along the lines it is part of. */
+function reachedFrom(
+  end: number,
+  at: ReadonlyMap<number, readonly Edge[]>,
+  points: readonly PathPoint[]
+): Set<number> {
+  const reached = new Set([end])
+  const going = [{ point: end, length: 0 }]
+  for (let here = going.pop(); here && reached.size < MAX_COMPARED; here = going.pop()) {
+    for (const { from, to } of at.get(here.point)!) {
+      const next = from === here.point ? to : from
+      const length = here.length + distance(points[here.point], points[next])
+      if (reached.has(next) || length > JOIN_GAP * 4) continue
+      reached.add(next)
+      going.push({ point: next, length })
+    }
+  }
+  return reached
 }
 
 /** Each edge both ways, by the point it leaves. */
@@ -396,13 +467,10 @@ function loopPath(loop: readonly Step[]): PathCommand[] {
   return out
 }
 
-function closestPair(ends: readonly PathPoint[]): number | null {
-  if (ends.length < 2 || ends.length > MAX_ENDS_MEASURED) return null
+/** How far apart the two closest of these points are, in mm. */
+function closestPair(points: readonly PathPoint[], ends: readonly number[]): number | null {
+  const near = new NearPoints(points, ends)
   let closest = Infinity
-  for (let i = 0; i < ends.length; i++) {
-    for (let k = i + 1; k < ends.length; k++) {
-      closest = Math.min(closest, distance(ends[i], ends[k]))
-    }
-  }
-  return closest
+  for (const end of ends) closest = near.nearest(end, closest)?.distance ?? closest
+  return closest === Infinity ? null : closest
 }

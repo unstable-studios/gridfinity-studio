@@ -81,6 +81,7 @@ const LEFT_OUT: KindNames<LeftOutKind> = {
   image: ['1 image', 'images'],
   object: ['1 embedded object', 'embedded objects'],
   line: ['1 open line', 'open lines'],
+  overlap: ['1 hole that overlaps another', 'holes that overlap others'],
   hidden: ['1 hidden shape', 'hidden shapes'],
   link: ['1 linked shape', 'linked shapes'],
   damaged: ['1 unreadable shape', 'unreadable shapes'],
@@ -127,12 +128,18 @@ function listText<Kind extends string>(
   return parts.length === 0 ? '' : ` ${heading}: ${namesList(parts)}.`
 }
 
+/** What a file with no size of its own was read at. */
+const ASSUMED = {
+  px: ' The file has no size, so 1 unit was read as 1 px (0.26 mm).',
+  pt: ' The file is from Illustrator and has no size, so 1 unit was read as 1 pt (0.35 mm).'
+}
+
 /**
  * An SVG file's outlines were added. Its size is given, since the units in a file are easily
  * not the ones meant.
  */
 export function notifyImported(file: string, drawing: SvgDrawing): void {
-  const { outlines, width, height, holes, notApplied, hasSize } = drawing
+  const { outlines, width, height, holes, notApplied, assumedUnit } = drawing
   const count = outlines.length === 1 ? '1 outline' : `${outlines.length} outlines`
   const inner =
     holes === 0
@@ -140,7 +147,7 @@ export function notifyImported(file: string, drawing: SvgDrawing): void {
       : holes === 1
         ? ' 1 inner outline became a hole.'
         : ` ${holes} inner outlines became holes.`
-  const unsized = hasSize ? '' : ' The file has no size, so 1 unit was read as 1 px (0.26 mm).'
+  const unsized = assumedUnit ? ASSUMED[assumedUnit] : ''
   const left = leftOutText(drawing) + listText('Not applied', NOT_APPLIED, notApplied)
   const description = `${count}, ${mm(width)} × ${mm(height)} mm.${inner}${unsized}${left}`
   // Something to act on stays until it has been read.

@@ -11,6 +11,7 @@
  * https://www.w3.org/TR/SVG2/
  */
 import { CURVE_TOLERANCE } from './curve-segments'
+import { boxAround } from './box-tree'
 import { JOIN_GAP, joinLines } from './join-lines'
 import { nestOutlines, type Paint, type PaintedOutline } from './nest-outlines'
 import {
@@ -40,13 +41,14 @@ export interface DrawingOutline {
  * What an SVG can hold that is not brought in.
  * - `line`: a line that joins no others into an outline, or one that encloses nothing. Lines
  *   that meet count as one.
+ * - `overlap`: a hole that overlaps another. Cut together, what they share would be filled.
  * - `hidden`: drawn with no fill and no stroke, or not shown.
  * - `link`: a `<use>` of something in another file, or missing.
  * - `damaged`: a shape that can't be read, or whose transform can't.
  * - `group`: a group whose transform can't be read, with all that is in it.
  */
 export type LeftOutKind =
-  'text' | 'image' | 'object' | 'line' | 'hidden' | 'link' | 'damaged' | 'group'
+  'text' | 'image' | 'object' | 'line' | 'overlap' | 'hidden' | 'link' | 'damaged' | 'group'
 
 /**
  * What is ignored, so that what is brought in may not look as it does in the file.
@@ -67,8 +69,8 @@ export interface SvgDrawing {
   notApplied: Partial<Record<NotAppliedKind, number>>
   /** How far apart the closest ends are of the lines left out, in mm. Null when not known. */
   closestEnds: number | null
-  /** False when the file has no size of its own, so a unit was read as a CSS pixel. */
-  hasSize: boolean
+  /** What a unit was taken to be when the file has no size of its own. Null when it has one. */
+  assumedUnit: 'px' | 'pt' | null
 }
 
 /**
@@ -103,6 +105,15 @@ const MAX_DEPTH = 200
 
 /** A CSS pixel in mm: 96 to the inch. */
 const PX = 25.4 / 96
+/** A point in mm: 72 to the inch. */
+const PT = 25.4 / 72
+
+/**
+ * The comment Illustrator writes ahead of the drawing. It works in points and writes them as
+ * plain units, so its 10 cm is 283.46 of them:
+ * https://community.adobe.com/questions-652/incorrect-size-when-exporting-svg-file-772724
+ */
+const ILLUSTRATOR = /^\s*Generator: Adobe Illustrator/
 
 /** An outline enclosing less than this is a line, in mm². */
 const MIN_AREA = 0.01
@@ -152,7 +163,10 @@ export function readSvg(text: string, budget = new StepBudget()): SvgReading {
     if (root?.localName !== 'svg' || doc.getElementsByTagName('parsererror').length > 0) {
       return { ok: false, problem: 'not-svg' }
     }
-    return { ok: true, drawing: readDrawing(root, budget) }
+    const inPoints = [...doc.childNodes].some(
+      (node) => node instanceof Comment && ILLUSTRATOR.test(node.data)
+    )
+    return { ok: true, drawing: readDrawing(root, inPoints ? 'pt' : 'px', budget) }
   } catch (error) {
     if (error instanceof TooComplex) return { ok: false, problem: 'too-complex' }
     throw error
@@ -612,7 +626,7 @@ interface Context {
   depth: number
 }
 
-function readDrawing(root: Element, budget: StepBudget): SvgDrawing {
+function readDrawing(root: Element, unsizedUnit: 'px' | 'pt', budget: StepBudget): SvgDrawing {
   const all = root.getElementsByTagName('*')
   if (all.length > MAX_ELEMENTS) throw new TooComplex()
   const byId = new Map<string, Element>()
@@ -666,14 +680,7 @@ function readDrawing(root: Element, budget: StepBudget): SvgDrawing {
     const area = filledArea(corners, fillRule)
     if (area < MIN_AREA) return leave('line')
     points += count
-    const box = { minX: Infinity, minY: Infinity, maxX: -Infinity, maxY: -Infinity }
-    for (const { x, y } of corners.flat()) {
-      box.minX = Math.min(box.minX, x)
-      box.minY = Math.min(box.minY, y)
-      box.maxX = Math.max(box.maxX, x)
-      box.maxY = Math.max(box.maxY, y)
-    }
-    found.push({ path, corners, fillRule, paint, area, box })
+    found.push({ path, corners, fillRule, paint, area, box: boxAround(corners.flat()) })
   }
 
   const visitChildren = (el: Element, context: Context): void => {
@@ -759,10 +766,12 @@ function readDrawing(root: Element, budget: StepBudget): SvgDrawing {
   }
   const [width, height] = [size('width'), size('height')]
   const { matrix, view } = fitViewBox(root, width, height, budget)
+  const assumedUnit = width === null && height === null ? unsizedUnit : null
+  const unit = assumedUnit === 'pt' ? PT : PX
   const own = declarationsOf(root, rules, budget)
   if ((own.transform ?? budget.read(root, 'transform') ?? 'none') !== 'none') ignore('transform')
   visitChildren(root, {
-    matrix: multiply([PX, 0, 0, PX, 0, 0], matrix),
+    matrix: multiply([unit, 0, 0, unit, 0, 0], matrix),
     view,
     fill: own.fill ?? 'black',
     stroke: own.stroke ?? 'none',
@@ -775,10 +784,12 @@ function readDrawing(root: Element, budget: StepBudget): SvgDrawing {
   const joined = joinLines(loose)
   for (const loop of joined.loops) addOutline(loop, 'nonzero', 'none')
   leave('line', joined.open)
-  const nested = nestOutlines(found)
+  const { nested, overlapping } = nestOutlines(found)
+  leave('overlap', overlapping)
   if (nested.length > MAX_DRAWING_OUTLINES) throw new TooComplex()
   // An outline and its holes are one path, which has to fit in a project.
-  const commands = found.reduce((sum, { path }) => sum + path.length, 0)
+  const parts = nested.flatMap(({ outline, holes }) => [outline, ...holes])
+  const commands = parts.reduce((sum, { path }) => sum + path.length, 0)
   if (commands > MAX_PATH_COMMANDS) throw new TooComplex()
 
   const box = { minX: Infinity, minY: Infinity, maxX: -Infinity, maxY: -Infinity }
@@ -804,10 +815,10 @@ function readDrawing(root: Element, budget: StepBudget): SvgDrawing {
     }),
     width: found.length > 0 ? box.maxX - box.minX : 0,
     height: found.length > 0 ? box.maxY - box.minY : 0,
-    holes: found.length - nested.length,
+    holes: parts.length - nested.length,
     leftOut,
     notApplied,
     closestEnds: joined.closestEnds,
-    hasSize: width !== null || height !== null
+    assumedUnit
   }
 }
