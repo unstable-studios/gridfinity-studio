@@ -186,14 +186,14 @@ test('an import that takes long can be canceled, and the window works meanwhile'
   await page.getByRole('button', { name: 'Cancel', exact: true }).click()
   await expect(notice).toBeHidden()
 
-  // Leaving the project ends it too.
+  // A new project in place of this one ends it too.
   await importFile('slow.svg', slow)
   await expect(notice).toBeVisible()
   await app.menu('File', /^New project/)
+  await page.getByRole('button', { name: 'Create', exact: true }).click()
   await expect(notice).toBeHidden()
-  await page.getByRole('button', { name: 'New project' }).click()
 
-  // It is over: another file comes in at once.
+  // Both are over: a file is only taken when no other is being read.
   await importFile('washer.svg', WASHER)
   await app.expectShapeCount(1)
   await expect(page.getByText('Couldn’t import slow.svg')).toBeHidden()
