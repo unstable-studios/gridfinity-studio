@@ -241,6 +241,24 @@ export function transformPath(commands: readonly PathCommand[], matrix: Matrix):
   })
 }
 
+/** One open line, a move and what follows it, drawn from its end to its start. */
+export function reversePath(line: readonly PathCommand[]): PathCommand[] {
+  const drawn = line.filter((command) => command.type !== 'Z')
+  if (drawn.length === 0) return []
+  const last = drawn[drawn.length - 1]
+  const out: PathCommand[] = [{ type: 'M', x: last.x, y: last.y }]
+  for (let i = drawn.length - 1; i > 0; i--) {
+    const command = drawn[i]
+    const { x, y } = drawn[i - 1]
+    if (command.type !== 'C') out.push({ type: 'L', x, y })
+    else {
+      const { x1, y1, x2, y2 } = command
+      out.push({ type: 'C', x1: x2, y1: y2, x2: x1, y2: y1, x, y })
+    }
+  }
+  return out
+}
+
 /** Path data for these commands, to a ten-thousandth of a unit. */
 export function formatPath(commands: readonly PathCommand[]): string {
   const n = (value: number): string => String(Number(value.toFixed(4)))

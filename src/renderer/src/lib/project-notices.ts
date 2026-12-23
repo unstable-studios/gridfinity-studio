@@ -6,6 +6,7 @@
 import { toast } from '@unstable-studios/ui'
 import type { FailureReason } from '../../../shared/types/results'
 import { describeFileError } from './file-errors'
+import { JOIN_GAP } from './join-lines'
 import type { LeftOutKind, NotAppliedKind, SvgDrawing, SvgProblem } from './svg-drawing'
 
 /**
@@ -80,6 +81,7 @@ const LEFT_OUT: KindNames<LeftOutKind> = {
   image: ['1 image', 'images'],
   object: ['1 embedded object', 'embedded objects'],
   line: ['1 open line', 'open lines'],
+  overlap: ['1 hole that overlaps another', 'holes that overlap others'],
   hidden: ['1 hidden shape', 'hidden shapes'],
   link: ['1 linked shape', 'linked shapes'],
   damaged: ['1 unreadable shape', 'unreadable shapes'],
@@ -93,9 +95,22 @@ const NOT_APPLIED: KindNames<NotAppliedKind> = {
   transform: ['a transform of the whole drawing', 'a transform of the whole drawing']
 }
 
-/** " Left out: text and 2 images." Empty when nothing was. */
-function leftOutText(leftOut: SvgDrawing['leftOut']): string {
-  return listText('Left out', LEFT_OUT, leftOut)
+/** Lines with ends farther apart than this were likely never meant to meet, in mm. */
+const NEAR_MISS = 5
+
+const mm = (value: number): string => value.toLocaleString('en-US', { maximumFractionDigits: 1 })
+
+type LeftOut = Pick<SvgDrawing, 'leftOut' | 'closestEnds'>
+
+/**
+ * " Left out: text and 2 images." Empty when nothing was. For lines that all but meet it says
+ * how far apart they are, since the gap is easily too small to see.
+ */
+function leftOutText({ leftOut, closestEnds }: LeftOut): string {
+  const list = listText('Left out', LEFT_OUT, leftOut)
+  if (closestEnds === null || closestEnds > NEAR_MISS) return list
+  const apart = closestEnds < 0.1 ? 'under 0.1' : mm(closestEnds)
+  return `${list} The closest line ends are ${apart} mm apart. Up to ${JOIN_GAP} mm is joined.`
 }
 
 function listText<Kind extends string>(
@@ -124,12 +139,17 @@ const ASSUMED = {
  * not the ones meant.
  */
 export function notifyImported(file: string, drawing: SvgDrawing): void {
-  const { outlines, width, height, leftOut, notApplied, assumedUnit } = drawing
-  const mm = (value: number): string => value.toLocaleString('en-US', { maximumFractionDigits: 1 })
+  const { outlines, width, height, holes, notApplied, assumedUnit } = drawing
   const count = outlines.length === 1 ? '1 outline' : `${outlines.length} outlines`
+  const inner =
+    holes === 0
+      ? ''
+      : holes === 1
+        ? ' 1 inner outline became a hole.'
+        : ` ${holes} inner outlines became holes.`
   const unsized = assumedUnit ? ASSUMED[assumedUnit] : ''
-  const left = leftOutText(leftOut) + listText('Not applied', NOT_APPLIED, notApplied)
-  const description = `${count}, ${mm(width)} × ${mm(height)} mm.${unsized}${left}`
+  const left = leftOutText(drawing) + listText('Not applied', NOT_APPLIED, notApplied)
+  const description = `${count}, ${mm(width)} × ${mm(height)} mm.${inner}${unsized}${left}`
   // Something to act on stays until it has been read.
   if (unsized || left) {
     toast.info(`Imported ${file}`, { description, ...untilDismissed('imported') })
@@ -154,7 +174,7 @@ export function dismissImporting(): void {
 export function notifySvgNotImported(
   file: string,
   problem: SvgProblem | 'no-outlines' | 'unexpected',
-  leftOut: SvgDrawing['leftOut'] = {}
+  left: LeftOut = { leftOut: {}, closestEnds: null }
 ): void {
   const description = {
     unexpected:
@@ -164,7 +184,7 @@ export function notifySvgNotImported(
       'It defines XML entities, which Gridfinity Studio doesn’t read. Save it as a plain SVG, then import it again.',
     'too-complex':
       'It has too many shapes or points. Simplify it or split it into several files, then import it again.',
-    'no-outlines': `It has no closed outlines.${leftOutText(leftOut)} Convert text to paths and close open lines, then import it again.`
+    'no-outlines': `It has no closed outlines.${leftOutText(left)} Convert text to paths and close open lines, then import it again.`
   }[problem]
   toast.error(`Couldn’t import ${file}`, { description, ...untilDismissed('import-failed') })
 }

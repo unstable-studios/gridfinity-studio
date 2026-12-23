@@ -121,7 +121,11 @@ describe('importSvg', () => {
 
   it('says why when there is nothing to add', async () => {
     expect(await importFile(file('<text>Hi</text>'))).toBe(false)
-    expect(notifySvgNotImported).toHaveBeenCalledWith('wrench.svg', 'no-outlines', { text: 1 })
+    expect(notifySvgNotImported).toHaveBeenCalledWith(
+      'wrench.svg',
+      'no-outlines',
+      expect.objectContaining({ leftOut: { text: 1 } })
+    )
     expect(await importFile({ path: 'C:\\a\\b.svg', text: 'no' })).toBe(false)
     expect(notifySvgNotImported).toHaveBeenCalledWith('b.svg', 'not-svg')
   })

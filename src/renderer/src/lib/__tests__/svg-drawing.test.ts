@@ -141,7 +141,9 @@ describe('shapes', () => {
   it('closes an open path that is filled, and leaves out one that is only a line', () => {
     const open = 'd="M0 0h10v10"'
     expect(drawing(`<path ${open}/>`).outlines[0].pathData).toMatch(/Z$/)
-    const lines = drawing(`<path ${open} fill="none" stroke="red"/><line x2="9" stroke="red"/>`)
+    const lines = drawing(
+      `<path ${open} fill="none" stroke="red"/><line x2="9" y1="50" y2="50" stroke="red"/>`
+    )
     expect(lines.outlines).toEqual([])
     expect(lines.leftOut).toEqual({ line: 2 })
     // Its ends meet, so it is closed without saying so.
@@ -235,7 +237,7 @@ describe('styles', () => {
       </style>
       <path class="line" fill="red" d="M0 0h10v10"/>
       <path class="line" style="fill: red" d="M0 0h10v10"/>
-      <path class="rule" d="M0 0h10v10z"/>
+      <path class="rule" d="M20 0h10v10z"/>
       <path id="gone" d="M0 0h10v10z"/>`)
     expect(outlines.map((outline) => outline.fillRule)).toEqual([undefined, 'evenodd'])
     expect(leftOut).toEqual({ line: 1, hidden: 1 })
@@ -375,8 +377,10 @@ describe('files that are not sound', () => {
       complex
     )
     expect(read('<g id="a"><use href="#a"/></g>')).toEqual(complex)
-    expect(read(SQUARE.repeat(MAX_DRAWING_OUTLINES + 1))).toEqual(complex)
-    expect(read(SQUARE.repeat(MAX_DRAWING_OUTLINES))).toMatchObject({ ok: true })
+    const row = (count: number): string =>
+      Array.from({ length: count }, (_, i) => `<rect x="${i * 2}" width="1" height="1"/>`).join('')
+    expect(read(row(MAX_DRAWING_OUTLINES + 1))).toEqual(complex)
+    expect(read(row(MAX_DRAWING_OUTLINES))).toMatchObject({ ok: true })
     const zigzag = (count: number): string =>
       `<path d="M0 0${Array.from({ length: count - 1 }, (_, i) => `L${(i + 1) / 1000} ${i % 2}`).join('')}"/>`
     expect(read(zigzag(MAX_DRAWING_POINTS + 1))).toEqual(complex)

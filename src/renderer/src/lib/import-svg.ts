@@ -87,7 +87,7 @@ function place(
   }
   const { drawing } = reading
   if (drawing.outlines.length === 0) {
-    notifySvgNotImported(name, 'no-outlines', drawing.leftOut)
+    notifySvgNotImported(name, 'no-outlines', drawing)
     return false
   }
   if (!placeDrawing(engine, drawing, path, viewCenter)) return false
