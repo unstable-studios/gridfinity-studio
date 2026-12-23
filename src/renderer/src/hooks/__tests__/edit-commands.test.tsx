@@ -137,6 +137,62 @@ describe('edit commands with patterns', () => {
     patterns: engine.getPatterns().filter((p) => !ids.includes(p.id))
   })
 
+  it('makes no copy of a bin past the size limit, but moves one', async () => {
+    const large = bin('a', 0)
+    Object.assign(large, { width: 150 * 42 })
+    Object.assign(large.metadata!, { widthUnits: 150 })
+    engine.createGroup(large)
+    await start()
+    const ids = (): string[] => engine.getAllGroups().map((group) => group.id)
+
+    await run(['a'], 'duplicate', 'copy', 'paste')
+    await act(async () => commands.pasteAt({ x: 0, y: 5000 }))
+    expect(ids()).toEqual(['a'])
+    expect(steps().slice(1)).toEqual([])
+
+    await run(['a'], 'cut')
+    expect(ids()).toEqual([])
+    await run([], 'paste')
+    expect(ids()).toHaveLength(1)
+    expect(engine.getAllGroups()[0].metadata).toMatchObject({ widthUnits: 150 })
+    await run([], 'paste')
+    expect(ids()).toHaveLength(1)
+  })
+
+  it('pastes a bin past the size limit only while it is not in the layout', async () => {
+    const large = bin('a', 0)
+    Object.assign(large, { width: 150 * 42 })
+    Object.assign(large.metadata!, { widthUnits: 150 })
+    engine.createGroup(large)
+    await start()
+    const count = (): number => engine.getAllGroups().length
+
+    // The cut is undone, so the bin is back: a paste would make a second one.
+    await run(['a'], 'cut')
+    await undo()
+    await run([], 'paste')
+    expect(count()).toBe(1)
+
+    // The paste is undone, so the bin is gone: it can be pasted again, once.
+    await run(['a'], 'cut', 'paste')
+    expect(count()).toBe(1)
+    await undo()
+    expect(count()).toBe(0)
+    await run([], 'paste', 'paste')
+    expect(count()).toBe(1)
+    await undo()
+    await act(async () => commands.pasteAt({ x: 5000, y: 5000 }))
+    expect(count()).toBe(1)
+
+    // Copying the pasted bin doesn't make it another bin: the undone cut brings the first back.
+    await run([engine.getAllGroups()[0].id], 'copy')
+    await undo()
+    await undo()
+    expect(engine.getAllGroups().map((group) => group.id)).toEqual(['a'])
+    await run([], 'paste')
+    expect(count()).toBe(1)
+  })
+
   it('duplicates a pattern beside itself, as one step', async () => {
     engine.createGroup(bin('a', 0))
     engine.addShape(rect('s', 20, 40))

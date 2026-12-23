@@ -54,6 +54,13 @@ import type { BinMetadata, LayoutEngine, LayoutGroup, LayoutShape } from '@/layo
 import { isDivider } from '@/layout-engine/types'
 import type { LayoutPattern } from '@/layout-engine/types'
 import { computeDefaultPocketDepth, DEFAULT_GRIDFINITY_CONFIG } from '../../../shared/types/project'
+import {
+  BIN_AREA_LIMIT_TEXT,
+  BIN_HEIGHT_LIMIT_TEXT,
+  BIN_LIMITS,
+  limitBinUnits,
+  type BinSizeKey
+} from '../../../shared/bin-limits'
 import { hasRoomInside } from '@/lib/hollow-room'
 
 type Bin = LayoutGroup & { metadata: BinMetadata }
@@ -91,8 +98,6 @@ function hollowLockReason(
   }
   return null
 }
-type UnitsKey = 'widthUnits' | 'depthUnits' | 'heightUnits'
-
 /** Depth threshold (mm) below the bin's max safe depth at which we warn. */
 const DEPTH_WARN_MARGIN = 2
 
@@ -474,8 +479,8 @@ function BinFields({
   // counted from where each was when the scrub or burst began, so a bin that can't grow
   // doesn't make the others grow again on every step. Each step is its own change, as a bin
   // has no step-by-step resize.
-  const unitsStart = useRef<{ key: UnitsKey; units: Map<string, number> } | null>(null)
-  const editUnits = (key: UnitsKey, value: number, how: NumericChange): void => {
+  const unitsStart = useRef<{ key: BinSizeKey; units: Map<string, number> } | null>(null)
+  const editUnits = (key: BinSizeKey, value: number, how: NumericChange): void => {
     if (unitsStart.current?.key !== key) {
       unitsStart.current = { key, units: new Map(bins.map((bin) => [bin.id, bin.metadata[key]])) }
     }
@@ -486,16 +491,21 @@ function BinFields({
         const current = engine.getGroup(bin.id)
         if (!current || !isBinGroup(current)) continue
         const own = starts.get(bin.id) ?? current.metadata[key]
-        const units = Math.max(1, Math.round(editedValue(how, value, own, first)))
+        const wanted = Math.max(1, Math.round(editedValue(how, value, own, first)))
+        const units = limitBinUnits(key, wanted, current.metadata[key])
         if (units !== current.metadata[key]) updateBin(engine, bin.id, { [key]: units }, baseUnit)
       }
     })
     if (how === 'typed') unitsStart.current = null
   }
+  // Said once a bin is as large as it gets, as after a larger number was typed.
+  const atLimit = (key: BinSizeKey): boolean =>
+    bins.some((bin) => bin.metadata[key] >= BIN_LIMITS[key])
+  const limitNoteId = useId()
   const unitsField = (
     label: string,
     name: string,
-    key: UnitsKey,
+    key: BinSizeKey,
     describedBy?: string
   ): React.JSX.Element => {
     const units = shared(bins.map((bin) => bin.metadata[key]))
@@ -503,14 +513,17 @@ function BinFields({
       <NumericInput
         label={label}
         ariaLabel={name}
-        describedBy={describedBy}
         value={units.value}
         mixed={units.mixed}
         disabled={disabled}
         suffix="u"
         step={1}
         min={1}
+        max={Math.max(BIN_LIMITS[key], ...bins.map((bin) => bin.metadata[key]))}
         precision={0}
+        describedBy={
+          [describedBy, atLimit(key) && limitNoteId].filter(Boolean).join(' ') || undefined
+        }
         onChange={(v, how) => editUnits(key, v, how)}
         onCommit={() => {
           unitsStart.current = null
@@ -563,6 +576,11 @@ function BinFields({
         {unitsField('D', 'Depth', 'depthUnits')}
         {unitsField('H', 'Height', 'heightUnits', tooDeep.length > 0 ? tooDeepId : undefined)}
       </div>
+      {(['widthUnits', 'depthUnits', 'heightUnits'] as const).some(atLimit) && (
+        <FieldNote id={limitNoteId}>
+          A bin can be up to {BIN_AREA_LIMIT_TEXT}, {BIN_HEIGHT_LIMIT_TEXT} high.
+        </FieldNote>
+      )}
       {tooDeep.length > 0 && (
         <div id={tooDeepId} className="space-y-1">
           {tooDeep.slice(0, MAX_DEPTH_WARNINGS).map((warning, index) => (

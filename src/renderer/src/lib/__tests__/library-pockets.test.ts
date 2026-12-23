@@ -320,6 +320,15 @@ describe('planLibraryPockets', () => {
   })
 })
 
+describe('a bin from a file, a million units wide', () => {
+  it('is filled up to the pattern limit', () => {
+    const bin = addBin(1_000_000, 1_000_000)
+    const result = plan(bin, item('aa'), FILL)
+    expect(result.count).toBeLessThanOrEqual(PATTERN_LIMITS.instances)
+    expect(result.count).toBeGreaterThan(PATTERN_LIMITS.instances / 2)
+  })
+})
+
 describe('addLibraryPockets', () => {
   it('is one change, named for what it added, and selects the pattern', () => {
     const made = plan(addBin(2, 2), 'aa', FILL)

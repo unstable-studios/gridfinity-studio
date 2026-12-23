@@ -114,4 +114,10 @@ describe('planResize', () => {
     const first = plan(bin('a', 0, 0), 2, 2, others)
     expect(plan(bin('a', 0, 0), 2, 2, [...others].reverse())).toEqual(first)
   })
+
+  it('looks no further than the largest bin there is, for a bin that is larger', () => {
+    // The nearest free place for the bin made deeper is 120 squares to the right.
+    const others = [bin('above', 0, -5, 120, 5), bin('below', 0, 5, 120, 5)]
+    expect(plan(bin('a', 0, 0, 150), 150, 6, others)).toEqual({ blockedBy: 'above' })
+  })
 })

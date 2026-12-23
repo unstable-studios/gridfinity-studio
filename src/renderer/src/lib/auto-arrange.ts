@@ -32,6 +32,9 @@ export function binsToArrange(
 
 const NEAR = 1e-6
 
+/** The tallest shape that is counted by the cell, in grid units. */
+const MAX_ROWS = 1000
+
 /**
  * How many grid units side by side fit in `mm`. A bin is made `tolerance` smaller than its
  * cells on each side, so bins packed edge to edge stand that far in from the outer cells.
@@ -75,13 +78,16 @@ export function planAutoArrange(
       height: Math.ceil(bottom + group.height / unit - NEAR) - y
     }
   }
-  const others = groups.filter((group) => !binIds.includes(group.id)).map(inFrame)
-  // As cells, not one by one: a pattern can have thousands of copies.
-  const cells = new TakenCells(
-    looseShapes.map((box) =>
-      inFrame({ x: box.minX, y: box.maxY, width: box.maxX - box.minX, height: box.maxY - box.minY })
-    )
+  const shapes = looseShapes.map((box) =>
+    inFrame({ x: box.minX, y: box.maxY, width: box.maxX - box.minX, height: box.maxY - box.minY })
   )
+  // As cells, not one by one: a pattern can have thousands of copies. A shape taller than any
+  // bin is kept whole, as cells are held row by row.
+  const cells = new TakenCells(shapes.filter((rect) => rect.height <= MAX_ROWS))
+  const others = [
+    ...groups.filter((group) => !binIds.includes(group.id)).map(inFrame),
+    ...shapes.filter((rect) => rect.height > MAX_ROWS)
+  ]
   // Whole cells, as `inFrame` counts them: a joined bin can be off the grid's size.
   const itemOf = (bin: LayoutGroup): PackItem => ({
     id: bin.id,

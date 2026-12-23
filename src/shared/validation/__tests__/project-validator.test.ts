@@ -7,6 +7,7 @@ import {
 } from '../project-validator'
 import {
   createEmptyProject,
+  newBinDefaults,
   type LayoutGroupData,
   type LayoutShapeData,
   type ProjectData
@@ -168,6 +169,11 @@ describe('ProjectValidator', () => {
     })
   })
 
+  it('starts new bins no higher than the size limit, whatever the project says', () => {
+    const newBin = { heightUnits: 1e12, hasLip: false }
+    expect(newBinDefaults({ newBin })).toEqual({ heightUnits: 1000, hasLip: false })
+  })
+
   describe('a new project', () => {
     it('starts with the settings it is given, as its own copy', () => {
       const mine = {
@@ -249,6 +255,24 @@ describe('ProjectValidator', () => {
       ]
       const result = validateProject(withLayout(shapes, [bin()]))
       expect(result.errors).toEqual([])
+    })
+
+    it('accepts a bin past the size limit, from before there was one', () => {
+      const metadata = { widthUnits: 150, depthUnits: 1, heightUnits: 1e12, hasLip: true }
+      expect(fields(withLayout([rect()], [bin({ x: 5_000_000, metadata })]))).toEqual([])
+    })
+
+    it('rejects a bin so large, or so far off, that it would freeze the app', () => {
+      const size = { widthUnits: 1_000_001, depthUnits: Infinity, heightUnits: Infinity }
+      const far = bin({ x: 1e13, y: -1e13, metadata: { ...size, hasLip: true } })
+      const { errors } = validateProject(withLayout([rect()], [far]))
+      expect(errors.map(({ field, message }) => `${field}: ${message}`)).toEqual([
+        'layoutSnapshot.groups[0].metadata.widthUnits: widthUnits must be at most 1,000,000',
+        'layoutSnapshot.groups[0].metadata.depthUnits: depthUnits must be at most 1,000,000',
+        'layoutSnapshot.groups[0].metadata.heightUnits: heightUnits must be a number',
+        'layoutSnapshot.groups[0].x: x must be from -1,000,000,000,000 to 1,000,000,000,000 mm',
+        'layoutSnapshot.groups[0].y: y must be from -1,000,000,000,000 to 1,000,000,000,000 mm'
+      ])
     })
 
     it('rejects a layout whose lists are not lists', () => {

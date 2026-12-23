@@ -69,23 +69,34 @@ export function placeForNewBin(
   const columns = Math.max(ROW_UNITS, Math.ceil((right - left) / unit), widthUnits)
   // Slightly less than a unit, so a bin exactly one unit away is far enough.
   const gap = unit - 1e-6
-  const isFree = (x: number, y: number): boolean =>
-    existing.every(
-      (bin) =>
-        x + width + gap <= bin.x ||
-        bin.x + bin.width <= x - gap ||
-        y + gap <= bin.y - bin.height ||
-        bin.y <= y - height - gap
-    )
+  /** The first step after `step`, counted in units from `origin`, that is a gap past `edge`. */
+  const stepPast = (step: number, origin: number, edge: number): number => {
+    let next = Math.max(step + 1, Math.floor((edge + gap - origin) / unit))
+    // One more, or two where rounding went the other way.
+    for (let more = 0; more < 2 && origin + next * unit - gap < edge; more++) next++
+    return next
+  }
 
+  // Each search of a row goes from bin to bin, and a row without room is followed by the first
+  // one that is clear of a bin in its way. So the size of the layout doesn't matter, only the
+  // number of bins, and there are no more rows to search than bins.
+  const leftToRight = [...existing].sort((a, b) => a.x - b.x)
   // One row past the lowest bin is always free, so the search ends.
   const rows = Math.ceil((lowest - firstBaseline) / unit) + depthUnits + 2
-  for (let row = 0; row <= rows; row++) {
-    for (let column = 0; column + widthUnits <= columns; column++) {
+  let row = 0
+  for (let searched = 0; searched <= existing.length && row <= rows; searched++) {
+    const y = firstBaseline + row * unit
+    const inWay = leftToRight.filter(
+      (bin) => !(y + gap <= bin.y - bin.height || bin.y <= y - height - gap)
+    )
+    let column = 0
+    for (const bin of inWay) {
       const x = left + column * unit
-      const y = firstBaseline + row * unit
-      if (isFree(x, y)) return { x, y }
+      if (x + width + gap <= bin.x) break
+      if (bin.x + bin.width > x - gap) column = stepPast(column, left, bin.x + bin.width)
     }
+    if (column + widthUnits <= columns) return { x: left + column * unit, y }
+    row = Math.min(...inWay.map((bin) => stepPast(row, firstBaseline, bin.y + height)))
   }
   return { x: left, y: lowest + height + unit }
 }

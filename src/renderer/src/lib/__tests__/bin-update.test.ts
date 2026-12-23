@@ -158,4 +158,27 @@ describe('updateBin', () => {
     expect(bin(a)).toEqual({ x: 0, y: U, width: U, height: U })
     expect(notices).toEqual({ moved: [], blocked: [] })
   })
+
+  it('stops at the size limit', () => {
+    const a = add(0, 0)
+    updateBin(engine, a, { widthUnits: 101, depthUnits: 5000 }, U)
+    updateBin(engine, a, { heightUnits: 1_000_000_000_000 }, U)
+
+    expect(bin(a)).toEqual({ x: 0, y: U, width: 100 * U, height: 100 * U })
+    expect(engine.getGroup(a)!.metadata).toMatchObject({
+      widthUnits: 100,
+      depthUnits: 100,
+      heightUnits: 1000
+    })
+  })
+
+  it('makes a bin that is past the limit smaller, but not larger', () => {
+    const a = add(0, 0, 150, 1)
+    updateBin(engine, a, { widthUnits: 160 }, U)
+    expect(engine.getGroup(a)!.metadata).toMatchObject({ widthUnits: 150 })
+    updateBin(engine, a, { depthUnits: 2 }, U)
+    expect(engine.getGroup(a)!.metadata).toMatchObject({ widthUnits: 150, depthUnits: 2 })
+    updateBin(engine, a, { widthUnits: 149 }, U)
+    expect(engine.getGroup(a)!.metadata).toMatchObject({ widthUnits: 149 })
+  })
 })

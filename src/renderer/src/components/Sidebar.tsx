@@ -11,6 +11,7 @@ import PlatesPanel from './PlatesPanel'
 import PocketLibraryFields from './PocketLibraryFields'
 import { useRenaming } from '@/hooks/useEditCommands'
 import { storedName } from '@/lib/item-name'
+import { tooLargeText } from '@/lib/build-limit'
 import { patternCounts, patternLabel, patternLevelsByRoot } from '@/lib/pattern-tree'
 import { enginePatternWarnings } from '@/lib/pattern-edits'
 import { patternWarningText } from '@/lib/pattern-warnings'
@@ -37,6 +38,7 @@ import {
 import type { BinMetadata } from '@/layout-engine'
 import { useExport } from '@/hooks/useExport'
 import { DEFAULT_GRIDFINITY_CONFIG, newBinDefaults } from '../../../shared/types/project'
+import { tooLargeToBuild } from '../../../shared/bin-limits'
 
 export default function Sidebar(): React.JSX.Element {
   const { mode } = useAppMode()
@@ -355,7 +357,10 @@ function PreviewSidebar(): React.JSX.Element {
   const checkedIds = new Set(chosen.map((bin) => bin.id))
 
   const totalBins = bins.length
-  const anyError = chosen.some((b) => bakeStatus.get(b.id) === 'error')
+  const tooLarge = tooLargeText(chosen)
+  const anyError = chosen.some(
+    (b) => bakeStatus.get(b.id) === 'error' && !tooLargeToBuild(b.metadata)
+  )
   const gridfinity = useProject((s) => s.project?.gridfinity) ?? DEFAULT_GRIDFINITY_CONFIG
   const printBed = usePrintBed()
   // The plates name the bins that don't fit themselves.
@@ -399,7 +404,10 @@ function PreviewSidebar(): React.JSX.Element {
                 status === 'ready'
                   ? { color: 'text-emerald-700 dark:text-emerald-500', label: '● Ready' }
                   : status === 'error'
-                    ? { color: 'text-red-700 dark:text-red-400', label: '⚠ Failed' }
+                    ? {
+                        color: 'text-red-700 dark:text-red-400',
+                        label: tooLargeToBuild(meta) ? '⚠ Too large' : '⚠ Failed'
+                      }
                     : {
                         color: 'text-amber-700 dark:text-amber-500 animate-pulse',
                         label: '◌ Building…'
@@ -429,6 +437,8 @@ function PreviewSidebar(): React.JSX.Element {
           </div>
         )}
       </SidebarSection>
+
+      {tooLarge && <p className="text-[10px] text-red-700 dark:text-red-400">{tooLarge}</p>}
 
       {anyError && (
         <p className="text-[10px] text-red-700 dark:text-red-400">

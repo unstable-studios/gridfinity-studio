@@ -41,6 +41,9 @@ function unitsAlong(side: number, gridfinity: Pick<GridfinityConfig, 'baseUnit' 
   return Math.floor((side + 2 * gridfinity.tolerance + 1e-6) / gridfinity.baseUnit)
 }
 
+/** The most pieces a bin is split into in one go. Each is a new bin, with its own outline. */
+const MAX_PIECES = 1000
+
 /** Cuts that divide `units` into `pieces` runs as even as can be, the longer runs first. */
 function evenCuts(units: number, pieces: number): number[] {
   const cuts: number[] = []
@@ -55,7 +58,8 @@ function evenCuts(units: number, pieces: number): number[] {
 /**
  * The cuts that split a bin into the fewest pieces that each fit square on `bed`, with the
  * pieces as even as can be. Pieces may lie either way round on the bed, whichever needs fewer.
- * Null when no piece would fit: the bed is narrower than one grid unit.
+ * Null when no piece would fit, as the bed is narrower than one grid unit, or when it would
+ * take more than `MAX_PIECES`.
  */
 export function autoCuts(
   bin: { widthUnits: number; depthUnits: number },
@@ -66,17 +70,16 @@ export function autoCuts(
   const alongDepth = unitsAlong(bed.depth, gridfinity)
   if (Math.min(alongWidth, alongDepth) < 1) return null
 
-  const plan = (maxX: number, maxY: number): { cuts: SplitCuts; pieces: number } => {
+  const plan = (maxX: number, maxY: number): { nx: number; ny: number; pieces: number } => {
     const nx = Math.ceil(bin.widthUnits / maxX)
     const ny = Math.ceil(bin.depthUnits / maxY)
-    return {
-      cuts: { x: evenCuts(bin.widthUnits, nx), y: evenCuts(bin.depthUnits, ny) },
-      pieces: nx * ny
-    }
+    return { nx, ny, pieces: nx * ny }
   }
   const square = plan(alongWidth, alongDepth)
   const turned = plan(alongDepth, alongWidth)
-  return turned.pieces < square.pieces ? turned.cuts : square.cuts
+  const { nx, ny, pieces } = turned.pieces < square.pieces ? turned : square
+  if (pieces > MAX_PIECES) return null
+  return { x: evenCuts(bin.widthUnits, nx), y: evenCuts(bin.depthUnits, ny) }
 }
 
 // ─── Geometry ───────────────────────────────────────────────────────────────

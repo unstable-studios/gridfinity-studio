@@ -9,6 +9,7 @@
  */
 import { checkGroupCollision, wouldOverlapAnotherGroup } from '@/layout-engine/collision'
 import type { LayoutGroup } from '@/layout-engine/types'
+import { BIN_LIMITS } from '../../../shared/bin-limits'
 
 export type ResizePlan =
   /** Where the bin's lower-left corner goes. `moved` when that is not where it was. */
@@ -20,7 +21,7 @@ export type ResizePlan =
  * `bin` at its new `width` and `height`, among `groups`. `unit` is the grid the bins are on:
  * places are whole units from where the bin is, so a bin that is off the grid stays as far
  * off it. The search for a free place goes no further than the bin's own new width sideways
- * and its own new depth up or down.
+ * and its own new depth up or down, and for a bin past the size limit no further than that.
  */
 export function planResize(
   bin: LayoutGroup,
@@ -69,8 +70,8 @@ export function planResize(
   }
 
   // Otherwise the nearest free place, no further than the bin's own new size each way.
-  const reachX = Math.max(1, Math.round(width / unit))
-  const reachY = Math.max(1, Math.round(height / unit))
+  const reachX = Math.min(BIN_LIMITS.widthUnits, Math.max(1, Math.round(width / unit)))
+  const reachY = Math.min(BIN_LIMITS.depthUnits, Math.max(1, Math.round(height / unit)))
   const steps: Array<{ dx: number; dy: number; distance: number }> = []
   for (let dx = -reachX; dx <= reachX; dx++) {
     for (let dy = -reachY; dy <= reachY; dy++) {

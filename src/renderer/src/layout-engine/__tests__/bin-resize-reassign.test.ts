@@ -117,6 +117,12 @@ describe('resizing a bin', () => {
     expect(engine.getGroup('bin')!.childIds.sort()).toEqual(['far', 'near'])
   })
 
+  it('stops at the size limit, with the other edge where it was', () => {
+    resizeBin(1000)
+    expect(engine.getGroup('bin')).toMatchObject({ x: 0, y: 84, width: 100 * 42, height: 84 })
+    expect(engine.getGroup('bin')!.metadata).toMatchObject({ widthUnits: 100, depthUnits: 2 })
+  })
+
   it('takes in a loose shape the bin grows over', () => {
     // Centered at x 105: outside the 84 wide bin, inside a 168 wide one.
     engine.addShape(makeRect('loose', 100))

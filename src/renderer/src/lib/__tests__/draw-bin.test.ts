@@ -62,4 +62,20 @@ describe('binFromDrag', () => {
       depthUnits: 1
     })
   })
+
+  it('stops at the size limit, from the cell the drag started in', () => {
+    const start = { x: 10, y: 10 }
+    expect(binFromDrag(start, { x: 1e12, y: -1e12 }, UNIT)).toMatchObject({
+      x: 0,
+      y: 42,
+      widthUnits: 100,
+      depthUnits: 100
+    })
+    expect(binFromDrag(start, { x: -1e12, y: 1e12 }, UNIT)).toMatchObject({
+      x: -99 * 42,
+      y: 100 * 42,
+      widthUnits: 100,
+      depthUnits: 100
+    })
+  })
 })

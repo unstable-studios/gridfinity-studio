@@ -172,6 +172,17 @@ describe('packSmallest', () => {
   })
 })
 
+describe('packSmallest with sides of a million', () => {
+  it('ends, with every item placed and none on another', () => {
+    const items = Array.from({ length: 12 }, (_, i) =>
+      item(String(i), 1_000_000 - i * 70_000, i + 1)
+    )
+    const result = packSmallest(items, {})
+    expect(result.unplaced).toEqual([])
+    expectApart(rects(items, result))
+  })
+})
+
 describe('packRows', () => {
   it('spaces a row evenly, the ends included', () => {
     const items = [item('a', 10, 10), item('b', 20, 10)]
