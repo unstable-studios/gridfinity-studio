@@ -31,8 +31,8 @@ export interface LayoutEngine {
    * recorded. Finish the adjustment with a call that is not transient.
    *
    * This never puts the shape in the bin it is now over: use `translateShapes`
-   * for a finished move. It only takes a pattern's source out of a bin that no
-   * copy is over any more, as every finished change to a pattern does.
+   * for a finished move. A new size can take a pattern's source to another bin,
+   * as `updatePattern` can.
    */
   updateShape(id: string, patch: Partial<LayoutShape>, options?: { transient?: boolean }): void
   removeShape(id: string): void
@@ -99,8 +99,8 @@ export interface LayoutEngine {
   addPattern(pattern: LayoutPattern, options?: { transient?: boolean }): boolean
   /**
    * Change a pattern. Refused, with false, on the same grounds as `addPattern`. When none of
-   * its copies is over its bin any more, it goes where a drop there would put it, in the same
-   * change: in another bin or in none.
+   * its copies is over its bin any more, it goes to another bin they are over, in the same
+   * change, and stays in its bin when there is none. It goes back when a later change allows.
    */
   updatePattern(
     id: string,

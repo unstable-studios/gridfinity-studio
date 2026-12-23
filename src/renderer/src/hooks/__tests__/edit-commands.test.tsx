@@ -314,9 +314,10 @@ describe('edit commands with patterns', () => {
     expect(inBins, 'the check ran').toBeGreaterThan(5)
   })
 
-  it('takes a pocket out of a bin its pattern has left, in the step that changed it', async () => {
-    // Copies at -10, 20 and 50: the source is outside bin a, and the others cut it.
+  it('names the step by the change, not by the pocket going to another bin with it', async () => {
+    // Copies at -10, 20 and 50: the source is over bin b, and the others cut bin a.
     engine.createGroup(bin('a', 0))
+    engine.createGroup(bin('b', -84))
     engine.addShape(rect('s', -10, 40))
     engine.addToGroup('s', 'a')
     const spaced = (value: number): LayoutPattern['axes'] => [
@@ -326,12 +327,30 @@ describe('edit commands with patterns', () => {
     await start()
     const before = JSON.stringify(engine.toSnapshot())
 
-    await act(async () => void patternAdjuster(engine).change('p', { axes: spaced(120) }))
-
-    expect(engine.getShape('s')!.groupId).toBeNull()
+    const adjuster = patternAdjuster(engine)
+    await act(async () => void adjuster.change('p', { axes: spaced(120) }))
+    expect(engine.getShape('s')!.groupId).toBe('b')
     expect(steps().slice(1)).toEqual(['Change pattern'])
     await undo()
     expect(JSON.stringify(engine.toSnapshot())).toBe(before)
+  })
+
+  it('names a rename and a new depth as such for a pocket saved in the wrong bin', async () => {
+    engine.createGroup(bin('a', 0))
+    engine.createGroup(bin('b', -84))
+    engine.addShape(rect('s', -30, 40))
+    engine.addPattern(row('p', 's', 2))
+    engine.addToGroup('s', 'a')
+    await start()
+
+    const rename = { metadata: { name: 'Socket' } }
+    await act(async () => engine.updateShape('s', rename))
+    await act(async () =>
+      engine.updateShape('s', { metadata: { name: 'Socket', pocket: { depth: 5 } } })
+    )
+    await act(async () => void patternAdjuster(engine).change('p', { name: 'Row' }))
+    expect(engine.getShape('s')!.groupId).toBe('a')
+    expect(steps().slice(1)).toEqual(['Rename Socket', 'Change Socket', 'Change pattern'])
   })
 
   it('keeps a loose pattern loose on the copy of the bin it lies on', async () => {
