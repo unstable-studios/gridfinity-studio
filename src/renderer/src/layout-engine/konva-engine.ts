@@ -377,11 +377,8 @@ export class KonvaEngine implements LayoutEngine {
       // A pattern's copies go where its source goes.
       this.patternRenderer.follow(shape.id)
       if ((this.transformer?.nodes().length ?? 0) > 1) return // skip multi-select
-      // The center of the box around the shape, as the drop uses (`reassignByCentroid`).
-      const bounds = this.getShapeBounds(node.id())
-      if (!bounds) return
-      const center = boxCenter(bounds)
-      const targetBin = findContainingBinGroup(this.getAllGroups(), center.x, center.y)
+      // The bin the drop would use (`reassignByCentroid`).
+      const targetBin = this.binUnder(node.id())
       // A bin that would refuse the shape is not lit up as somewhere to drop it.
       const data = this.shapeMap.get(node.id())
       const targetId = targetBin && data && canHold(targetBin, data) ? targetBin.id : null
@@ -795,11 +792,15 @@ export class KonvaEngine implements LayoutEngine {
         // Bins are neither rotated nor scaled, so a world-space offset is the
         // same offset in a bin's local coordinates.
         node.position({ x: node.x() + dx, y: node.y() + dy })
+        this.patternRenderer.follow(id)
       }
       // A move that would put a shape in a bin that can't hold it moves nothing.
       const ids = [...moved.keys()]
       if (this.refuseShapes(ids, startBins) || this.refusesPocketLimit(ids)) {
-        for (const [id, start] of moved) this.konvaMap.get(id)?.position(start)
+        for (const [id, start] of moved) {
+          this.konvaMap.get(id)?.position(start)
+          this.patternRenderer.follow(id)
+        }
         this.mainLayer?.batchDraw()
         return
       }
@@ -1933,12 +1934,23 @@ export class KonvaEngine implements LayoutEngine {
     return true
   }
 
-  /** The bin a shape's center is in, if any. */
+  /**
+   * The bin a shape's center is in, if any. The source of a pattern also stays in its own bin
+   * while the center of its copies is in it: a pattern wider than its bin is dropped by that
+   * center, and its source can be outside the bin.
+   */
   private binUnder(shapeId: string): LayoutGroup | null {
     const bounds = this.getShapeBounds(shapeId)
     if (!bounds) return null
+    // The shape as drawn. A path's own position is its origin, which can sit outside it.
     const center = boxCenter(bounds)
-    return findContainingBinGroup(this.getAllGroups(), center.x, center.y)
+    const under = findContainingBinGroup(this.getAllGroups(), center.x, center.y)
+    const ownId = this.shapeMap.get(shapeId)?.groupId
+    const own = ownId ? this.getGroup(ownId) : undefined
+    if (!own || !isBinGroup(own) || under?.id === ownId) return under
+    const drawn = this.patternRenderer.outermost().find((o) => o.rootId === shapeId)
+    const middle = drawn && this.patternCenter(drawn.group)
+    return middle && groupContainsPoint(own, middle.x, middle.y) ? own : under
   }
 
   /** The bin each of these shapes is over before a move, to tell what the move takes it to. */
@@ -1963,19 +1975,13 @@ export class KonvaEngine implements LayoutEngine {
   }
 
   /**
-   * Put a shape in the bin that contains its center, or in none. A bin that can't hold it
+   * Put a shape in the bin it is over (`binUnder`), or in none. A bin that can't hold it
    * leaves it in none: callers that move shapes refuse such a move first.
    */
   private reassignByCentroid(shapeId: string): void {
     const data = this.shapeMap.get(shapeId)
-    // The center of the shape as drawn. A path's own position is its origin,
-    // which can sit outside the shape.
-    const bounds = this.getShapeBounds(shapeId)
-    if (!data || !bounds) return
-    const center = boxCenter(bounds)
-
-    // Find which bin contains the shape's centroid
-    const targetBin = findContainingBinGroup(this.getAllGroups(), center.x, center.y)
+    if (!data || !this.konvaMap.has(shapeId)) return
+    const targetBin = this.binUnder(shapeId)
     const targetGroupId = targetBin && canHold(targetBin, data) ? targetBin.id : null
     const currentGroupId = data.groupId
 

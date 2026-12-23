@@ -17,6 +17,7 @@ import Konva from 'konva'
 import { KonvaEngine } from '../konva-engine'
 import { PATTERN_COPY, type KonvaPatternRenderer } from '../konva-pattern-renderer'
 import type { LayoutGroup, LayoutPattern, LayoutShape } from '../types'
+import { moveIntoBin, takeOutOfBins } from '@/lib/menu-actions'
 
 /**
  * How the Konva adapter draws patterns and drags them. The copies are Konva internals, so
@@ -26,6 +27,7 @@ import type { LayoutGroup, LayoutPattern, LayoutShape } from '../types'
 interface EngineInternals {
   konvaMap: Map<string, Konva.Shape>
   mainLayer: Konva.Layer
+  transformer: Konva.Transformer
   patternRenderer: KonvaPatternRenderer
   rendererMap: Map<string, { konvaGroup: Konva.Group }>
 }
@@ -185,6 +187,97 @@ describe('drawing and dragging patterns', () => {
     expect(engine.getShape('s')!.groupId).toBe('bin')
     expect(engine.getPattern('p')!.groupId).toBe('bin')
     expect(copies()).toEqual(['312,42', '342,42', '372,42'])
+  })
+
+  describe('a pattern wider than its bin, dropped with its source outside it', () => {
+    const binOf = (id: string): string | null => engine.getShape(id)!.groupId
+
+    beforeEach(() => {
+      engine.createGroup(bin())
+      engine.addShape(socket('s', 0))
+      engine.addPattern(pattern('p', 's', 'x', 5))
+      // Copies at 282 to 402: their middle, 342, is the bin's. The source is left of it.
+      drag(['p'], 282, 42)
+      expect(binOf('s')).toBe('bin')
+    })
+
+    it('stays in the bin when it is nudged', () => {
+      engine.translateShapes([{ id: 's', dx: 1, dy: 0 }])
+      expect(binOf('s')).toBe('bin')
+      expect(engine.getPattern('p')!.groupId).toBe('bin')
+      expect(copies()).toContain('283,42')
+    })
+
+    it('stays in the bin when the bin is made wider or deeper', () => {
+      engine.updateGroup('bin', { width: 126 })
+      expect(binOf('s')).toBe('bin')
+      engine.updateGroup('bin', { height: 126 })
+      expect(binOf('s')).toBe('bin')
+    })
+
+    it('stays in the bin when its source is dragged or resized on its own', () => {
+      engine.select(['s'])
+      const node = internals().konvaMap.get('s')!
+      node.fire('dragstart')
+      node.x(node.x() + 5)
+      node.fire('dragmove')
+      node.fire('dragend')
+      expect(binOf('s')).toBe('bin')
+
+      const { transformer } = internals()
+      transformer.fire('transformstart')
+      node.scaleX(0.5)
+      transformer.fire('transformend')
+      expect(engine.getShape('s')).toMatchObject({ width: 10, groupId: 'bin' })
+    })
+
+    it('is not taken by a bin that only its source is over', () => {
+      engine.createGroup({ ...bin(), id: 'next', x: 216 })
+      engine.translateShapes([{ id: 's', dx: 1, dy: 0 }])
+      expect(binOf('s')).toBe('bin')
+    })
+
+    it('moves to the bin chosen in the menu, though its middle stays in the old one', () => {
+      engine.createGroup({ ...bin(), id: 'next', x: 216 })
+      const at = (): Array<{
+        id: string
+        minX: number
+        minY: number
+        maxX: number
+        maxY: number
+      }> => [{ id: 's', ...engine.getShapeBounds('s')! }]
+      moveIntoBin(engine, at(), engine.getGroup('next')!)
+      expect(binOf('s')).toBe('next')
+      // Its source in the middle of the bin, 258, and its copies with it.
+      expect(engine.getShapeBounds('s')!.minX).toBeCloseTo(248)
+      expect(copies()).toContain('288,42')
+
+      takeOutOfBins(engine, at(), engine.getAllGroups())
+      expect(binOf('s')).toBeNull()
+      expect(engine.getPattern('p')!.groupId).toBeNull()
+    })
+
+    it('leaves the bin once its middle is out of it too', () => {
+      engine.translateShapes([{ id: 's', dx: -50, dy: 0 }])
+      expect(binOf('s')).toBeNull()
+    })
+
+    it('leaves a bin made too small to hold its middle', () => {
+      // The bin's right edge comes in to 342, and the middle of the copies is at 352.
+      engine.translateShapes([{ id: 's', dx: 10, dy: 0 }])
+      engine.updateGroup('bin', { width: 42 })
+      expect(binOf('s')).toBeNull()
+    })
+  })
+
+  it('keeps a pattern in the bin its source is in, though its middle is outside it', () => {
+    engine.createGroup(bin())
+    engine.addShape(socket('s', 370, 42))
+    engine.addToGroup('s', 'bin')
+    engine.addPattern(pattern('p', 's', 'x', 5))
+    engine.translateShapes([{ id: 's', dx: 1, dy: 0 }])
+    engine.updateGroup('bin', { height: 126 })
+    expect(engine.getShape('s')!.groupId).toBe('bin')
   })
 
   it('refuses a pattern dropped on a hollow bin, and puts it back where it was', () => {

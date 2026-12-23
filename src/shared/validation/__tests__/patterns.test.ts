@@ -215,19 +215,25 @@ describe('validating patterns', () => {
   })
 
   it('checks a 20,000-long chain in one walk, whether it ends at nothing or at a pocket', () => {
-    // Each pattern repeats the next one. Walking each chain from the start would take seconds.
+    // Each pattern repeats the next one. Every step along a chain reads a `sourceId`: walking
+    // each chain from the start would read them 200 million times.
+    let reads = 0
     const chain = (end: string): LayoutPatternData[] =>
-      Array.from({ length: 20_000 }, (_, i) =>
-        pattern(`p${i}`, i === 19_999 ? end : `p${i + 1}`, 'bin', { axes: [alongX(1)] })
-      )
-    const started = performance.now()
+      Array.from({ length: 20_000 }, (_, i) => {
+        const sourceId = i === 19_999 ? end : `p${i + 1}`
+        return Object.defineProperty(
+          pattern(`p${i}`, sourceId, 'bin', { axes: [alongX(1)] }),
+          'sourceId',
+          { enumerable: true, get: () => (reads++, sourceId) }
+        )
+      })
     expect(validateProject(projectWith(chain('missing'))).valid).toBe(true)
     expect(repairLayout(layoutWith(chain('missing'))).patterns).toEqual([])
     const deep = validateProject(projectWith(chain('socket')))
     expect(deep.errors.map((e) => e.message)).toEqual([
       'A pattern is nested 20,000 deep. The most is 4.'
     ])
-    expect(performance.now() - started).toBeLessThan(500)
+    expect(reads).toBeLessThan(20_000 * 50)
   })
 })
 

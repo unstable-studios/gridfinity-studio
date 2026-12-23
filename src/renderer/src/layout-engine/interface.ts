@@ -43,7 +43,8 @@ export interface LayoutEngine {
   looseShapeBounds(shape: LayoutShape): ShapeAABB
   /**
    * Move shapes by world-space offsets as one change. A shape whose center
-   * lands in a different bin, or outside every bin, is reassigned.
+   * lands in a different bin, or outside every bin, is reassigned. A pattern's source
+   * stays in its bin while the center of its copies is in it.
    */
   translateShapes(moves: ShapeMove[]): void
 
