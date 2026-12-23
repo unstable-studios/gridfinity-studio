@@ -76,6 +76,14 @@ describe('units', () => {
     // The file's own size comes first, and naming Illustrator elsewhere is not enough.
     expect(from(generator, 'width="300mm" height="300mm"')).toMatchObject({ assumedUnit: null })
     expect(from('<!-- Not from Adobe Illustrator -->')).toMatchObject({ assumedUnit: 'px' })
+    // It writes points as px, too.
+    for (const size of ['width="300px" height="300px"', 'width="300" height="300"']) {
+      const sized = from(generator, size)
+      expect(sized.width).toBeCloseTo(100, 2)
+      expect(sized.assumedUnit).toBe('px-as-pt')
+      expect(from('', size)).toMatchObject({ assumedUnit: null })
+      expect(from('', size).width).toBeCloseTo(75, 2)
+    }
   })
 
   it('keeps proportions as the file asks', () => {
@@ -385,19 +393,30 @@ describe('files that are not sound', () => {
       `<path d="M0 0${Array.from({ length: count - 1 }, (_, i) => `L${(i + 1) / 1000} ${i % 2}`).join('')}"/>`
     expect(read(zigzag(MAX_DRAWING_POINTS + 1))).toEqual(complex)
     expect(read(zigzag(MAX_DRAWING_POINTS))).toMatchObject({ ok: true })
-    // One curve that would take a great many points.
-    expect(read('<path d="M0 0C0 9e5 9e5 9e5 9e5 0"/>', 'viewBox="0 0 1 1"')).toMatchObject({
-      ok: true,
-      drawing: { leftOut: { damaged: 1 } }
+  })
+
+  it('says so when a drawing with no units comes out too large', () => {
+    const large = { ok: false, problem: 'too-large' }
+    // 900,000 units are 238 m: too far for any shape.
+    expect(read('<path d="M0 0C0 9e5 9e5 9e5 9e5 0"/>')).toEqual(large)
+    // 24 m is not, but its curves take too many points.
+    const circles = (size: number): string =>
+      Array.from({ length: 40 }, (_, i) => `<circle cx="${size}" cy="${i}" r="${size}"/>`).join('')
+    expect(read(circles(45_000))).toEqual(large)
+    expect(read(circles(45))).toMatchObject({ ok: true })
+    // One stray shape does not keep the rest out.
+    expect(drawing(SQUARE + '<rect x="9e5" width="9" height="9"/>')).toMatchObject({
+      outlines: [{}],
+      leftOut: { far: 1 }
     })
   })
 
   it('leaves out numbers past any size', () => {
-    const { outlines, leftOut } = drawing(`
+    const { outlines, leftOut } = drawing(`${SQUARE}
       <rect width="1e300" height="1e300"/><rect width="9" height="9" transform="scale(1e200)"/>
       <path d="M0 0L1e999 0L5 5z"/>`)
-    expect(outlines).toEqual([])
-    expect(leftOut).toEqual({ damaged: 3 })
+    expect(outlines).toHaveLength(1)
+    expect(leftOut).toEqual({ damaged: 2, far: 1 })
   })
 })
 
@@ -422,6 +441,7 @@ describe('files made to take long', () => {
     return steps
   }
   const TOO_COMPLEX = { ok: false, problem: 'too-complex' }
+  const TOO_SLOW = { ok: false, problem: 'too-slow' }
 
   // Tried again from every space, two million of them would not end.
   it.each([
@@ -461,13 +481,13 @@ describe('files made to take long', () => {
     expect(more).toBeGreaterThanOrEqual(20 * each)
 
     const reads = countReads()
-    expect(readWithin(20 * each, used(path, 100)).reading).toEqual(TOO_COMPLEX)
+    expect(readWithin(20 * each, used(path, 100)).reading).toEqual(TOO_SLOW)
     expect(reads('d')).toBeLessThanOrEqual(20)
   })
 
   it('counts the whole file before it is parsed', () => {
     const parse = vi.spyOn(DOMParser.prototype, 'parseFromString')
-    expect(readWithin(999, `<!--${'x'.repeat(1_000)}-->`).reading).toEqual(TOO_COMPLEX)
+    expect(readWithin(999, `<!--${'x'.repeat(1_000)}-->`).reading).toEqual(TOO_SLOW)
     expect(parse).not.toHaveBeenCalled()
   })
 
@@ -481,7 +501,7 @@ describe('files made to take long', () => {
     expect(steps).toBeLessThan(expected + 200)
     // Stopped before the sheet is taken apart.
     const split = vi.spyOn(String.prototype, 'split')
-    expect(readWithin(sheet.length + 500, `<style>${sheet}</style>`).reading).toEqual(TOO_COMPLEX)
+    expect(readWithin(sheet.length + 500, `<style>${sheet}</style>`).reading).toEqual(TOO_SLOW)
     expect(split).not.toHaveBeenCalledWith('/*')
   })
 
