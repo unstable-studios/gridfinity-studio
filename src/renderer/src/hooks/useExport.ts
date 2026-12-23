@@ -204,7 +204,7 @@ export function useExport(): ExportCommands {
         if ((await saveAll(built)) && plates.unplaced.length > 0) {
           notifyNotOnPlates(
             plates.unplaced.map(({ id }) => storedName(byId.get(id)?.metadata)),
-            plates.unplaced.every(({ fitsMargin }) => fitsMargin !== null)
+            plates.unplaced.filter(({ fitsMargin }) => fitsMargin !== null).length
           )
         }
         return
@@ -237,6 +237,8 @@ export function useExport(): ExportCommands {
     plates,
     canExport,
     exportAs: async (format) => {
+      // The buttons are disabled only once this has been drawn. A second click can come before.
+      if (useExportOptions.getState().exporting) return
       useExportOptions.setState({ exporting: true })
       dismissNotOnPlates()
       try {

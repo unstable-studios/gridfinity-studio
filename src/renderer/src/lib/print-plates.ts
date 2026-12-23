@@ -84,7 +84,9 @@ export function planPlates(
       mustTurn.add(id)
     } else {
       const most = Math.max(asDrawn, turned)
-      unplaced.push({ id, fitsMargin: most < 0 ? null : Math.floor(most * 10 + NEAR) / 10 })
+      // Rounded down, so it fits with the margin named. As above, a part may be `NEAR` too large.
+      const fitsMargin = most < -NEAR ? null : Math.max(0, Math.floor(most * 10 + NEAR) / 10)
+      unplaced.push({ id, fitsMargin })
     }
   }
 

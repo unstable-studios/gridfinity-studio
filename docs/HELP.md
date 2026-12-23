@@ -151,7 +151,7 @@ Choose **Plates** at the top of the sidebar to see the checked bins laid out on 
 - Choose a printer first, in **Edit > Preferences…**, under **Printer**.
 - **Margin** is kept free along each edge of the bed, and **Gap** between two bins. Both start at 2 mm, and are kept on this computer, for every project.
 - Bins are turned a quarter turn when that saves a plate, or when they fit no other way. The list says which are turned.
-- A bin too large for a plate is named, with the margin it would fit with if there is one. **Split in Design** goes to the bin, to [split it](#print-bed).
+- A bin too large for a plate is named. If it fits with a smaller margin, **Set margin to…** sets that one. If not, **Split in Design** goes to the bin, to [split it](#print-bed).
 
 ## Export
 

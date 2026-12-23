@@ -394,14 +394,15 @@ function PlateLabel({
 }
 
 /**
- * Draws a frame when the view changes size while it is held still. Changing its size empties
- * it, and nothing else would draw it again.
+ * While the view is held still, draws one frame each time what it shows changes, such as from
+ * the layout to the plates, and each time its size does, which empties it.
  */
-function DrawOnResize(): null {
-  const { gl, scene, camera, size, viewport } = useThree()
-  useEffect(() => {
-    gl.render(scene, camera)
-  }, [gl, scene, camera, size, viewport.dpr])
+function DrawOnChange(): null {
+  // Also renders this again when the size changes.
+  const { advance } = useThree()
+  // On every render: the plates, the checked bins and the colors all come with one of
+  // ReviewCanvas. Orbiting and pointing at a bin don't, and show once the export is done.
+  useEffect(() => advance(performance.now()))
   return null
 }
 
@@ -627,7 +628,7 @@ export default function ReviewCanvas({
             onPick={onPick}
             plates={shownPlates}
           />
-          {shown && exporting && <DrawOnResize />}
+          {shown && exporting && <DrawOnChange />}
         </Suspense>
       </Canvas>
     </div>
