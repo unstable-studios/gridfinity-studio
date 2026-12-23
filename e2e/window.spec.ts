@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test'
+import type { Locator } from '@playwright/test'
 import { StudioApp } from './app'
 
 let app: StudioApp
@@ -8,17 +9,44 @@ test.afterEach(async () => {
 })
 
 // A page wider than the window can scroll, which moves the canvas out from under the pointer.
-test('the app fits the default window, with every tool and an unsaved change showing', async () => {
-  app = await StudioApp.launch()
-  const { page } = app
-  await page.getByRole('button', { name: 'New project' }).click()
-  await page.getByRole('button', { name: '1×1', exact: true }).first().click()
-  await expect(page.getByText('Unsaved', { exact: true })).toBeVisible()
+// 1280px is the default width and 800px the narrowest the app allows.
+for (const width of [1280, 1240, 1100, 1000, 800]) {
+  test(`the top bar fits a window ${width}px wide`, async () => {
+    app = await StudioApp.launch()
+    const { page } = app
+    await app.electronApp.evaluate(({ BrowserWindow }, w) => {
+      BrowserWindow.getAllWindows()[0].setContentSize(w, 800)
+    }, width)
+    await expect.poll(() => page.evaluate(() => innerWidth)).toBe(width)
 
-  const size = await page.evaluate(() => {
-    const { scrollWidth, scrollHeight } = document.documentElement
-    return { page: [scrollWidth, scrollHeight], window: [innerWidth, innerHeight] }
+    // As wide as the bar gets: the app has a change to save.
+    await page.getByRole('button', { name: 'New project' }).click()
+    await page.getByRole('button', { name: '1×1', exact: true }).first().click()
+    await expect(page.getByText('Unsaved', { exact: true })).toBeVisible()
+
+    const fits = async (last: Locator): Promise<void> => {
+      const { scrollWidth, scrollHeight } = await page.evaluate(() => {
+        const { scrollWidth, scrollHeight } = document.documentElement
+        return { scrollWidth, scrollHeight }
+      })
+      expect([scrollWidth, scrollHeight], 'the page is the size of the window').toEqual([
+        width,
+        800
+      ])
+      for (const control of [last, page.getByRole('button', { name: / theme$/ })]) {
+        const box = (await control.boundingBox())!
+        expect(box.x + box.width, 'inside the window').toBeLessThanOrEqual(width)
+      }
+    }
+    await fits(app.tool('Divider'))
+
+    // Each tool can still be chosen by its name.
+    await app.selectTool('Rectangle')
+    await expect(app.tool('Rectangle')).toBeChecked()
+
+    await page.getByRole('radio', { name: 'Preview', exact: true }).click()
+    await fits(page.getByRole('button', { name: 'Export', exact: true }))
+    await page.getByRole('radio', { name: 'Design', exact: true }).click()
+    await expect(app.tool('Select')).toBeChecked()
   })
-  expect(size.window[0], 'default window width').toBe(1280)
-  expect(size.page).toEqual(size.window)
-})
+}
