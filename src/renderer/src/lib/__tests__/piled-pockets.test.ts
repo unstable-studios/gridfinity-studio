@@ -3,8 +3,8 @@ import { beforeAll, describe, expect, it, vi } from 'vitest'
 import Module from 'manifold-3d'
 import { buildBinCSG } from '../bin-csg-builder'
 import type { CSGBinParams, CSGMesh, PocketSpec } from '../bin-csg-builder'
-import { EDGE_PAIR_LIMIT, edgeWarnings, fitEdges } from '../fit-edges'
-import type { PocketCuts } from '../fit-edges'
+import { EDGE_PAIR_LIMIT, FIT_LIMITS, edgeWarnings, fitEdges } from '../fit-edges'
+import type { FitWork, PocketCuts } from '../fit-edges'
 
 /**
  * Pockets, or holes, that lie on each other. Manifold's time to join solids goes up with every
@@ -116,14 +116,18 @@ describe('pockets on almost the same spot', () => {
     expect(solids).toBe(2)
     expect(mesh.edgeLimits).toHaveLength(400)
     expect(edgeWarnings(binParams({ pockets }), mesh.edgeLimits)).toEqual([
-      '400 shapes overlap too many pockets for their top edges. The top edges are left sharp.'
+      '400 shapes have too many pockets on or near them for their top edges. The top edges are left sharp.'
     ])
   })
 })
 
 describe('fitting edges in a pile', () => {
   /** Fit the edges, and count how often the solid's maker is asked something. */
-  function fit(pockets: PocketSpec[]): { issues: Array<string | null>; asked: number } {
+  function fit(pockets: PocketSpec[]): {
+    issues: Array<string | null>
+    asked: number
+    work: FitWork
+  } {
     let asked = 0
     const ask = <T>(answer: T): T => {
       asked++
@@ -138,9 +142,10 @@ describe('fitting edges in a pile', () => {
       clearsHoles: () => ask(null),
       stopOf: () => ask(null)
     }
-    const { limits } = fitEdges(binParams({ pockets }), cuts)
-    const issues = pockets.map((_, i) => limits.find(({ pocket }) => pocket === i)?.issue ?? null)
-    return { issues, asked }
+    const work = { pairs: 0, compared: 0 }
+    const { limits } = fitEdges(binParams({ pockets }), cuts, work)
+    const issueOf = new Map(limits.map(({ pocket, issue }) => [pocket, issue]))
+    return { issues: pockets.map((_, i) => issueOf.get(i) ?? null), asked, work }
   }
   const edge = { style: 'fillet', size: 1 } as const
 
@@ -148,8 +153,8 @@ describe('fitting edges in a pile', () => {
     expect(fit(row(300, 0.001, { edge })).issues.every((issue) => issue === null)).toBe(true)
   })
 
-  it('counts pockets that lie on each other, not slanted ones that stand side by side', () => {
-    // Slots of 120 x 1 mm at 45 degrees, 1 mm apart. Only their boxes overlap.
+  /** Slots of 120 x 1 mm at 45 degrees, side by side 1 mm apart. Only their boxes overlap. */
+  const slots = (count: number, size = 0.2): PocketSpec[] => {
     const [long, thin] = [60 * Math.SQRT1_2, 0.5 * Math.SQRT1_2]
     const corners = [
       [-long + thin, -long - thin],
@@ -158,12 +163,47 @@ describe('fitting edges in a pile', () => {
       [-long - thin, -long + thin]
     ]
     const vertices = new Float32Array(corners.flat())
-    const slot = { vertices, edge: { style: 'chamfer', size: 0.2 } } as const
-    const apart = 2 * Math.SQRT2
-    const count = 2000
-    expect(count * Math.floor((2 * (long + thin)) / apart)).toBeGreaterThan(EDGE_PAIR_LIMIT)
-    const slots = Array.from({ length: count }, (_, i) => square(i * apart, slot))
-    expect(new Set(fit(slots).issues)).toEqual(new Set([null]))
+    const style = 'chamfer'
+    return Array.from({ length: count }, (_, i) =>
+      square(i * 2 * Math.SQRT2, { vertices, edge: { style, size } })
+    )
+  }
+
+  it.each([1211, 5000, 50_000])('does nothing for pairs among %d slanted slots', (count) => {
+    const { issues, work } = fit(slots(count))
+    expect(new Set(issues)).toEqual(new Set([null]))
+    // 30 others are level with each, twice: to count those on each other, and to fit.
+    expect(work.compared).toBeLessThan(count * 61)
+    expect(work.pairs).toBe(0)
+  })
+
+  it('works out only the slot on each side when their edges could meet', () => {
+    const { issues, work } = fit(slots(1211, 0.5))
+    expect(new Set(issues)).toEqual(new Set(['pocket']))
+    expect(work.pairs).toBe(1210)
+  })
+
+  it.each<[string, (i: number) => Partial<PocketSpec>]>([
+    ['on one spot', (i) => ({ posX: i * 1e-6 })],
+    ['in one column', (i) => ({ posX: 0, posY: i * 20 })]
+  ])('gives up in time on the most pockets a layout can hold, %s', (_, at) => {
+    const pockets = Array.from({ length: 50_000 }, (_, i) => square(0, { edge, ...at(i) }))
+    const { issues, work } = fit(pockets)
+    expect(new Set(issues)).toEqual(new Set(['crowded']))
+    expect(work.pairs).toBeLessThanOrEqual(FIT_LIMITS.pairs + 1)
+    expect(work.compared).toBeLessThanOrEqual(FIT_LIMITS.compared + pockets.length)
+  })
+
+  it('has room for a dense grid of the most pockets a layout can hold', () => {
+    const at = (i: number): Partial<PocketSpec> => ({
+      posX: (i % 250) * 12,
+      posY: Math.floor(i / 250) * 12
+    })
+    const pockets = Array.from({ length: 50_000 }, (_, i) => square(0, { edge, ...at(i) }))
+    const { issues, work } = fit(pockets)
+    expect(new Set(issues)).toEqual(new Set(['pocket']))
+    expect(work.pairs).toBeLessThan(FIT_LIMITS.pairs / 5)
+    expect(work.compared).toBeLessThan(FIT_LIMITS.compared / 5)
   })
 
   it('leaves them off past the limit, but not on a pocket that stands clear', () => {

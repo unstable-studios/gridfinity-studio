@@ -322,7 +322,7 @@ A number past these limits makes the file invalid. They are in [`file-limits.ts`
 
 A baseplate's and a drawer's own limits are tighter: see [Baseplates](#baseplates-1). The app makes bins up to 100 × 100 units and 1,000 units high. A larger one, from before the app had that limit, opens as it is and a notice says so. A bin's two sides need not be whole numbers: a part of a unit counts as a whole one.
 
-Copies of a pattern can lie on each other. In Preview, a bin with more than 50,000 pairs of overlapping pockets gets those pockets without their top edges, and a warning says so.
+Copies of a pattern can lie on each other. In Preview, a bin with more than 50,000 pairs of overlapping pockets gets those pockets without their top edges, and a warning says so. When so many pockets are near each other or in one line that finding the pairs takes too long, every pocket in the bin loses its top edges, with the same warning.
 
 ### What is put right
 

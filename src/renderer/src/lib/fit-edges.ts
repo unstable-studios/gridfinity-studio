@@ -24,8 +24,26 @@ export const MIN_EDGE_SIZE = 0.1
  */
 export const EDGE_PAIR_LIMIT = 50_000
 
+/** The steps taken to find the pockets near each other, in every round of one `fitEdges`. */
+export interface FitWork {
+  /** Pairs whose edges could meet. */
+  pairs: number
+  /** Pockets compared, near each other or only in one line. */
+  compared: number
+}
+
 /**
- * - `crowded`: too many pockets in the bin lie on each other (`EDGE_PAIR_LIMIT`).
+ * The most work before the edges are given up on: a second or two. A dense grid of 50,000
+ * pockets, the most a layout can hold, takes a fifth of it.
+ */
+export const FIT_LIMITS: Readonly<FitWork> = { pairs: 2_000_000, compared: 100_000_000 }
+
+/** Thrown by `closePockets` past `FIT_LIMITS`. */
+class TooManyPairs extends Error {}
+
+/**
+ * - `crowded`: too many pockets in the bin lie on each other (`EDGE_PAIR_LIMIT`) or are near
+ *   each other (`FIT_LIMITS`).
  * - `shallow`: the pocket is not deep enough.
  * - `pocket`: another pocket is too close.
  * - `thin`: material beside the pocket, or between it and pockets it touches, is too thin.
@@ -67,15 +85,39 @@ export interface PocketCuts {
   stopOf(pocket: PocketSpec, index: number): 'lip' | 'wall' | null
 }
 
+interface FittedEdges {
+  pockets: PocketSpec[]
+  limits: EdgeLimit[]
+}
+
 /**
- * The bin's pockets with their edges as they can be cut, and what had to change.
+ * The bin's pockets with their edges as they can be cut, and what had to change. All of them are
+ * sharp when working that out would take too long. `work` counts the steps.
  */
 export function fitEdges(
   { pockets }: CSGBinParams,
-  cuts: PocketCuts
-): { pockets: PocketSpec[]; limits: EdgeLimit[] } {
+  cuts: PocketCuts,
+  work: FitWork = { pairs: 0, compared: 0 }
+): FittedEdges {
   if (!pockets.some((pocket) => pocket.edge)) return { pockets, limits: [] }
+  try {
+    return fitEach(pockets, cuts, work)
+  } catch (error) {
+    if (!(error instanceof TooManyPairs)) throw error
+    const limits = pockets.flatMap(({ edge }, pocket): EdgeLimit[] =>
+      edge ? [{ pocket, issue: 'crowded', wanted: edge, size: 0 }] : []
+    )
+    return { pockets: pockets.map(withoutEdge), limits }
+  }
+}
 
+function withoutEdge(pocket: PocketSpec): PocketSpec {
+  const sharp = { ...pocket }
+  delete sharp.edge
+  return sharp
+}
+
+function fitEach(pockets: PocketSpec[], cuts: PocketCuts, work: FitWork): FittedEdges {
   // Pattern copies are all one kind, and whatever holds for the shape is worked out once.
   const { kinds, kindOf } = kindsOfPockets(pockets)
   const shapes = kinds.map(({ pocket }) => {
@@ -92,7 +134,8 @@ export function fitEdges(
   /** The most each pocket can use, whatever its neighbors leave it. */
   const most = pockets.map((_, index): Room => ({ size: 0, issue: null, ...shapeAt(index)?.own }))
 
-  const crowded = crowdedPockets(pockets, kindOf, shapes)
+  const apart = apartIn(pockets, kindOf, shapes)
+  const crowded = crowdedPockets(pockets, (index) => shapeAt(index)?.box ?? null, apart, work)
   for (const index of crowded) lower(most[index], 0, 'crowded')
 
   // Not the same for all of a kind: only some copies are beside a hole.
@@ -119,7 +162,7 @@ export function fitEdges(
   const boxAt = (index: number, reach: number): (Box & { reach: number }) | null =>
     withReach(shapeAt(index)?.box ?? null, reach)
   const pairs: Array<Between & { a: number; b: number }> = []
-  for (const [a, b] of closePockets(pockets, (i) => boxAt(i, most[i].size))) {
+  for (const [a, b] of closePockets(pockets, (i) => boxAt(i, most[i].size), apart, work)) {
     // Both are cut sharp, and nothing with an edge touches them.
     if (crowded.has(a) && crowded.has(b)) continue
     const [shapeA, shapeB] = [shapeAt(a)!, shapeAt(b)!]
@@ -174,7 +217,7 @@ export function fitEdges(
     const beside = new Map<number, number[]>()
     const wide = (i: number): (Box & { reach: number }) | null =>
       joined.has(i) ? boxAt(i, 2 * (fits[i].size + MIN_LAND)) : null
-    for (const [a, b] of closePockets(pockets, wide)) {
+    for (const [a, b] of closePockets(pockets, wide, apart, work)) {
       if (leaderOf(a) !== leaderOf(b)) continue
       beside.set(a, [...(beside.get(a) ?? []), b])
       beside.set(b, [...(beside.get(b) ?? []), a])
@@ -222,8 +265,7 @@ export function fitEdges(
   const fitted = pockets.map((pocket, index): PocketSpec => {
     const wanted = pocket.edge
     if (!wanted) return pocket
-    const sharp = { ...pocket }
-    delete sharp.edge
+    const sharp = withoutEdge(pocket)
     if (!shapeAt(index)) return sharp
     const { size: room, issue } = fits[index]
     const size = room < MIN_EDGE_SIZE ? 0 : room
@@ -434,37 +476,47 @@ function encloses(outlines: Outline[], [x, y]: Point): boolean {
  */
 function crowdedPockets(
   pockets: readonly PocketSpec[],
-  kindOf: readonly (number | null)[],
-  shapes: ReadonlyArray<{ walls: Wall[]; box: Box } | null>
+  boxAt: (index: number) => Box | null,
+  apart: Apart,
+  work: FitWork
 ): Set<number> {
-  const shapeAt = (index: number): (typeof shapes)[number] => shapes[kindOf[index] ?? -1] ?? null
-  const across = shapes.map((shape) => shape && acrossLongest(shape.walls))
-  const extents = new Map<string, Extent>()
-  /** Whether a line along the longest wall of `a` keeps `b` apart from it: slanted slots do. */
-  const isBeside = (a: number, b: number): boolean => {
-    const [kindA, kindB] = [kindOf[a]!, kindOf[b]!]
-    const way = across[kindA]!
-    const extentOf = (kind: number): Extent => {
-      const key = `${kindA},${kind}`
-      const known = extents.get(key) ?? extentAlong(shapes[kind]!.walls, way)
-      extents.set(key, known)
-      return known
-    }
-    const by =
-      (pockets[b].posX - pockets[a].posX) * way[0] + (pockets[b].posY - pockets[a].posY) * way[1]
-    const [own, other] = [extentOf(kindA), extentOf(kindB)]
-    return other.min + by > own.max || other.max + by < own.min
-  }
   const found = new Set<number>()
   let pairs = 0
   // Only the pockets themselves, without the land between them.
   const reach = -MIN_LAND / 2
-  for (const [a, b] of closePockets(pockets, (i) => withReach(shapeAt(i)?.box ?? null, reach))) {
-    if (isBeside(a, b) || isBeside(b, a)) continue
+  for (const [a, b] of closePockets(pockets, (i) => withReach(boxAt(i), reach), apart, work)) {
     pairs++
     found.add(a).add(b)
   }
   return pairs > EDGE_PAIR_LIMIT ? found : new Set()
+}
+
+/** At least how far two pockets are from each other, in mm. Below 0 when it can't tell. */
+type Apart = (a: number, b: number) => number
+
+/**
+ * Tells pockets apart whose boxes overlap: how far they are from each other square to the longest
+ * wall of either. Slanted slots side by side are, which their boxes don't show.
+ */
+function apartIn(
+  pockets: readonly PocketSpec[],
+  kindOf: readonly (number | null)[],
+  shapes: ReadonlyArray<{ walls: Wall[] } | null>
+): Apart {
+  const across = shapes.map((shape) => shape && acrossLongest(shape.walls))
+  /** By the kind the direction is of, then the kind that is measured. */
+  const extents: Extent[][] = shapes.map(() => [])
+  const alongOf = (a: number, b: number): number => {
+    const [kindA, kindB] = [kindOf[a]!, kindOf[b]!]
+    const way = across[kindA]!
+    const known = extents[kindA]
+    const own = (known[kindA] ??= extentAlong(shapes[kindA]!.walls, way))
+    const other = (known[kindB] ??= extentAlong(shapes[kindB]!.walls, way))
+    const by =
+      (pockets[b].posX - pockets[a].posX) * way[0] + (pockets[b].posY - pockets[a].posY) * way[1]
+    return Math.max(other.min + by - own.max, own.min - other.max - by)
+  }
+  return (a, b) => Math.max(alongOf(a, b), alongOf(b, a))
 }
 
 interface Extent {
@@ -497,10 +549,15 @@ function extentAlong(walls: readonly Wall[], [x, y]: Point): Extent {
 const withReach = (box: Box | null, reach: number): (Box & { reach: number }) | null =>
   box && { ...box, reach }
 
-/** Pairs of pockets whose edges could meet: boxes less than both edges and a land apart. */
+/**
+ * Pairs of pockets whose edges could meet: less than both edges and a land apart. All that is
+ * done for pairs goes by these, so `FIT_LIMITS` bounds it.
+ */
 function* closePockets(
   pockets: readonly PocketSpec[],
-  boxAt: (index: number) => (Box & { reach: number }) | null
+  boxAt: (index: number) => (Box & { reach: number }) | null,
+  apart: Apart,
+  work: FitWork
 ): Generator<[number, number]> {
   const placed = pockets.flatMap(({ posX, posY }, index) => {
     const box = boxAt(index)
@@ -509,6 +566,7 @@ function* closePockets(
     return [
       {
         index,
+        grow,
         minX: posX + box.minX - grow,
         maxX: posX + box.maxX + grow,
         minY: posY + box.minY - grow,
@@ -517,11 +575,19 @@ function* closePockets(
     ]
   })
   placed.sort((a, b) => a.minX - b.minX)
-  let open: typeof placed = []
+  const open: typeof placed = []
   for (const next of placed) {
-    open = open.filter((box) => box.maxX >= next.minX)
+    // In place: this is most of the work when many pockets are in one line.
+    let kept = 0
+    for (const box of open) if (box.maxX >= next.minX) open[kept++] = box
+    open.length = kept
+    work.compared += open.length
+    if (work.compared > FIT_LIMITS.compared) throw new TooManyPairs()
     for (const box of open) {
-      if (box.maxY >= next.minY && next.maxY >= box.minY) yield [box.index, next.index]
+      if (box.maxY < next.minY || next.maxY < box.minY) continue
+      if (apart(box.index, next.index) > box.grow + next.grow) continue
+      if (++work.pairs > FIT_LIMITS.pairs) throw new TooManyPairs()
+      yield [box.index, next.index]
     }
     open.push(next)
   }
@@ -530,7 +596,7 @@ function* closePockets(
 // ─── Notices ─────────────────────────────────────────────────────
 
 const ISSUE_TEXT: Record<Exclude<EdgeIssue, 'lip' | 'wall'>, [one: string, several: string]> = {
-  crowded: ['overlaps too many pockets', 'overlap too many pockets'],
+  crowded: ['has too many pockets on or near it', 'have too many pockets on or near them'],
   shallow: ['is too shallow', 'are too shallow'],
   opening: ['opens into a pocket too shallow', 'open into pockets too shallow'],
   pocket: ['is too close to another pocket', 'are too close to other pockets'],
