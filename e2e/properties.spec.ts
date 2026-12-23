@@ -12,7 +12,7 @@ test.afterEach(async () => {
 const BINS_ONLY = 'Only bins have these. Select only bins to change them.'
 const SHAPES_ONLY = 'Only shapes have these. Select only shapes to change them.'
 const DEPTH_ONLY =
-  'Only pockets in a bin have a depth. Select only those, or move the others into a bin.'
+  'Only pockets in a bin have a depth and top edge. Select only those, or move the others into a bin.'
 
 test('the properties of the selection open beside the canvas, for one item or several', async () => {
   app = await StudioApp.launch()
@@ -194,6 +194,9 @@ test('the properties of the selection open beside the canvas, for one item or se
   await expect(properties.getByRole('switch', { name: 'Auto' })).toHaveAccessibleDescription(
     DEPTH_ONLY
   )
+  await expect(
+    properties.getByRole('radiogroup', { name: 'Top edge' })
+  ).toHaveAccessibleDescription(DEPTH_ONLY)
 
   // Escape gives up a number being typed: nothing changes, and the keyboard stays on the field.
   const width = (): ReturnType<typeof page.getByRole> =>
