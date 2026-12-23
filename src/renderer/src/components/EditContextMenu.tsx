@@ -27,18 +27,14 @@ import { notifyBinTooLarge, notifyShapesMovedForBins } from '@/lib/project-notic
 import { overBinLimits } from '../../../shared/bin-limits'
 import { updateBin } from '@/lib/bin-update'
 import { depthChoices, moveIntoBin, sizeSteps, takeOutOfBins } from '@/lib/menu-actions'
-import { withPocketDepth } from '@/lib/pocket-depth'
+import { shapeAutoDepth, withPocketDepth } from '@/lib/pocket-depth'
 import { storedName } from '@/lib/item-name'
 import { useAppMode } from '@/hooks/useAppMode'
 import { exportOnly } from '@/hooks/useExport'
 import { isBinGroup, isDivider } from '@/layout-engine/types'
 import { canHold, canHoldPockets } from '@/layout-engine/bin-contents'
 import type { ShapeAABB } from '@/layout-engine/containment'
-import {
-  DEFAULT_GRIDFINITY_CONFIG,
-  computeDefaultPocketDepth,
-  newBinDefaults
-} from '../../../shared/types/project'
+import { DEFAULT_GRIDFINITY_CONFIG, newBinDefaults } from '../../../shared/types/project'
 
 interface EditContextMenuProps {
   /** One element. A right-click anywhere on it opens the menu. */
@@ -196,10 +192,7 @@ function MenuItems({ canvasPoint, afterClose }: MenuItemsProps): React.JSX.Eleme
           const shape = engine.getShape(id)
           const bin = bins.find((candidate) => candidate.id === shape?.groupId)
           if (!shape || !bin || isDivider(shape)) return []
-          const maxDepth = computeDefaultPocketDepth(
-            bin.metadata.heightUnits,
-            gridfinity.unitHeight
-          )
+          const maxDepth = shapeAutoDepth(bin, shape, gridfinity)
           return [{ shape, bin, maxDepth }]
         })
       : []

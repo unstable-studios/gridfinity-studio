@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { binFloorWarnings, floorIssue, floorWarnings } from '../pocket-floor'
+import { binFloorWarnings, binPocketWarnings, floorIssue, floorWarnings } from '../pocket-floor'
+import { buildBinParams } from '../bin-params'
+import { shapeAutoDepth } from '../pocket-depth'
 import {
   computeDefaultPocketDepth,
   DEFAULT_GRIDFINITY_CONFIG
@@ -103,5 +105,48 @@ describe('binFloorWarnings', () => {
     expect(binFloorWarnings(bin(2), shapes, config, false)).toEqual([warning])
     expect(binFloorWarnings(bin(2), shapes, config, true)).toEqual([`Bin 1: ${warning}`])
     expect(binFloorWarnings(bin(2, true), shapes, config, true)).toEqual([])
+  })
+
+  it('names a pocket with a set depth that opens into a hole, the same as Preview', () => {
+    const { screwHoles } = DEFAULT_GRIDFINITY_CONFIG
+    const config = { ...DEFAULT_GRIDFINITY_CONFIG, screwHoles: { ...screwHoles, enabled: true } }
+    // The bin's holes are 8 mm from its middle each way, and it is 21 mm high.
+    const over = (name: string, depth: number | null): LayoutShape =>
+      ({ ...shape(name, depth), x: 8, y: 8 }) as LayoutShape
+    const warnings = (shapes: LayoutShape[], heightUnits = 3): string[] => {
+      const params = buildBinParams(bin(heightUnits), shapes, config)
+      const found = binFloorWarnings(bin(heightUnits), shapes, config, true)
+      expect(binPocketWarnings(params, params.pockets)).toEqual(found)
+      return found
+    }
+    expect(warnings([over('Slot', 15), over('Cup', null), shape('Tray', 15)])).toEqual([
+      'Bin 1: Slot opens into a hole under it. Max depth 14.0 mm.'
+    ])
+    expect(warnings([over('Slot', 15), over('Cup', 15.1)])).toEqual([
+      'Bin 1: Slot and Cup open into holes under them. Max depth 14.0 mm.'
+    ])
+    expect(warnings([over('Slot', 14.5)])).toEqual([
+      'Bin 1: Slot leaves a floor thinner than 1 mm. Max depth 14.0 mm.'
+    ])
+    expect(warnings([over('Slot', 14)])).toEqual([])
+    // No room above the holes, even on Auto.
+    expect(warnings([over('Cup', null)], 1)).toEqual([
+      'Bin 1: Cup leaves a floor thinner than 1 mm. Make the bin taller.'
+    ])
+  })
+
+  it('claims no hole in a bin too large to build, and gives a depth that clears them all', () => {
+    const { screwHoles } = DEFAULT_GRIDFINITY_CONFIG
+    const config = { ...DEFAULT_GRIDFINITY_CONFIG, screwHoles: { ...screwHoles, enabled: true } }
+    const large = bin(3)
+    large.metadata.widthUnits = 1_000_000
+    large.metadata.depthUnits = 1_000_000
+    const at = (name: string, depth: number | null): LayoutShape =>
+      ({ ...shape(name, depth), x: 8, y: 8 }) as LayoutShape
+    expect(shapeAutoDepth(large, at('Cup', null), config)).toBe(14)
+    expect(binFloorWarnings(large, [at('Slot', 15), at('Cup', null)], config, false)).toEqual([])
+    expect(binFloorWarnings(large, [at('Slot', 17)], config, false)).toEqual([
+      'Slot cuts into the base. Max depth 14.0 mm.'
+    ])
   })
 })
