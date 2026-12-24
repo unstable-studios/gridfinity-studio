@@ -14,12 +14,8 @@ export interface KonvaGroupRendererDeps {
   getGridConfig(): GridConfig
   getTransformer(): Konva.Transformer | null
   getAllGroups(): LayoutGroup[]
-  /**
-   * Atomically finalize a multi-select drag: snap all bins, collision-check,
-   * then either commit all data model changes or revert the entire selection.
-   * Idempotent — only the first call per drag batch does work.
-   */
-  finalizeMultiSelectDrag(): void
+  /** Whether the drag going on moves several items, which the engine places itself. */
+  isDraggedWithOthers(): boolean
   /** Whether the drag or resize that is ending was called off, so its end changes nothing. */
   isCallingOffDrag(): boolean
 }
@@ -303,12 +299,10 @@ export class KonvaGroupRenderer implements GroupRenderer {
       this.lastGoodPos = { x: this.konvaGroup.x(), y: this.konvaGroup.y() }
     })
 
-    // Snap to grid + live collision prevention during drag.
-    // Multi-select: skip — Konva's Transformer fights per-node corrections.
+    // Snap to grid + live collision prevention during a drag of this bin alone.
     this.konvaGroup.on('dragmove', () => {
+      if (this.deps.isDraggedWithOthers()) return
       const gridConfig = this.deps.getGridConfig()
-      const selectedNodes = this.deps.getTransformer()?.nodes() ?? []
-      if (selectedNodes.length > 1) return
 
       if (gridConfig.enabled) {
         this.snapToGrid(gridConfig.size)
@@ -325,45 +319,29 @@ export class KonvaGroupRenderer implements GroupRenderer {
         this.lastGoodPos = { x: this.konvaGroup.x(), y: this.konvaGroup.y() }
       }
     })
+  }
 
-    // On drag end: final snap + sync data model.
-    // Multi-select: delegate to the engine's atomic finalizeMultiSelectDrag().
-    // Single-select: snap, collision-check, commit or revert locally.
-    this.konvaGroup.on('dragend', () => {
-      if (this.deps.isCallingOffDrag()) return
-      const selectedNodes = this.deps.getTransformer()?.nodes() ?? []
-      const isMultiSelect = selectedNodes.length > 1
+  /** Let go of this bin after a drag of it alone: snap it, then keep its place or go back. */
+  drop(): void {
+    const gridConfig = this.deps.getGridConfig()
+    if (gridConfig.enabled) {
+      this.snapToGrid(gridConfig.size)
+    }
 
-      if (isMultiSelect) {
-        // Engine handles snap, collision, commit/revert atomically for all
-        // nodes in the selection. Idempotent — only the first bin's dragend
-        // triggers actual work; subsequent calls are no-ops.
-        this.deps.finalizeMultiSelectDrag()
-        this.lastGoodPos = null
-        return
-      }
-
-      // Single-bin: snap + collision check
-      const gridConfig = this.deps.getGridConfig()
-      if (gridConfig.enabled) {
-        this.snapToGrid(gridConfig.size)
-      }
-
-      const pos = this.readPosition()
-      const proposed = { x: pos.x, y: pos.y, width: this.width, height: this.height }
-      const collider = checkGroupCollision(proposed, this.groupId, this.deps.getAllGroups())
-      if (collider && this.lastGoodPos) {
-        this.konvaGroup.position(this.lastGoodPos)
-        this.deps.getTransformer()?.forceUpdate()
-        this.flashCollision()
-        this.onCollisionRejected?.(this.groupId, 'move')
-        this.lastGoodPos = null
-        return
-      }
-
+    const pos = this.readPosition()
+    const proposed = { x: pos.x, y: pos.y, width: this.width, height: this.height }
+    const collider = checkGroupCollision(proposed, this.groupId, this.deps.getAllGroups())
+    if (collider && this.lastGoodPos) {
+      this.konvaGroup.position(this.lastGoodPos)
+      this.deps.getTransformer()?.forceUpdate()
+      this.flashCollision()
+      this.onCollisionRejected?.(this.groupId, 'move')
       this.lastGoodPos = null
-      this.onMoved(this.groupId, pos.x, pos.y)
-    })
+      return
+    }
+
+    this.lastGoodPos = null
+    this.onMoved(this.groupId, pos.x, pos.y)
   }
 
   private setupResizeHandlers(): void {

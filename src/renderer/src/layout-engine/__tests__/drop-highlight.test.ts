@@ -66,6 +66,7 @@ describe('drop-target highlight', () => {
   const binBackground = (): Konva.Rect =>
     internals().rendererMap.get('bin')!.konvaGroup.findOne('.__groupBg') as Konva.Rect
   const dragOverBin = (): void => {
+    internals().konvaMap.get('shape')!.fire('dragstart')
     internals().konvaMap.get('shape')!.fire('dragmove')
   }
 
