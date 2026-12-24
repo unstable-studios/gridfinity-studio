@@ -20,6 +20,7 @@ import { quarterTurnAxes, quarterTurnShape, quarterTurnSize } from './quarter-tu
 import type { HitResult } from './input-action-handler'
 import { largestFirst } from './stacking'
 import {
+  binsOnBaseplates,
   binForCopies,
   binsUnderCopies,
   binUnderMiddle,
@@ -48,6 +49,7 @@ import type { Inside, SnapTargets } from '../../../shared/dividers'
 import { polygonBboxCenter } from './polygon-center'
 import { konvaShapeBounds } from './konva-shape-bounds'
 import { KonvaBaseplates } from './konva-baseplates'
+import { DEFAULT_BASEPLATE_SETTINGS } from '../../../shared/baseplates'
 import type { DrawerData } from '../../../shared/baseplates'
 import { KonvaPatternRenderer, PATTERN_COPY, PATTERN_NODE } from './konva-pattern-renderer'
 import {
@@ -244,8 +246,18 @@ export class KonvaEngine implements LayoutEngine {
   private baseplates = new KonvaBaseplates({
     getGridConfig: () => this.gridConfig,
     onChanged: (ids) => this.emit('baseplatesChanged', { ids }),
-    onSelected: (ids) => this.emit('selectionChanged', { ids })
+    onSelected: (ids) => this.emit('selectionChanged', { ids }),
+    contents: {
+      pickUp: (ids) => this.pickUpContents(ids),
+      carry: (dx, dy) => this.carryContents(dx, dy),
+      drop: (dx, dy, movePlates) => this.dropContents(dx, dy, movePlates),
+      putBack: () => this.putBackContents()
+    }
   })
+  /** Whether baseplates are dragged with the bins on them: see `setMoveContents`. */
+  private moveContents = DEFAULT_BASEPLATE_SETTINGS.moveContents
+  /** The bins a drag of baseplates takes along, with where their nodes were before it. */
+  private carried = new Map<string, { x: number; y: number }>()
   /** Whether baseplates are worked on instead of bins and shapes: see `setBaseplateMode`. */
   private baseplateMode = false
   /** Held for the snapshot: nothing sets or draws it yet (spec 014, step 4). */
@@ -1283,6 +1295,8 @@ export class KonvaEngine implements LayoutEngine {
     const group = this.groupMap.get(id)
     if (!group) return
     if (this.highlightedGroupId === id) this.clearDropHighlight()
+    // As when a baseplate is removed in the middle of a drag. Its shapes stay where it was.
+    if (this.carried.has(id)) this.baseplates.callOffDrag()
 
     const renderer = this.rendererMap.get(id)
     if (renderer) {
@@ -1462,6 +1476,60 @@ export class KonvaEngine implements LayoutEngine {
     this.stage?.batchDraw()
   }
 
+  setMoveContents(on: boolean): void {
+    this.moveContents = on
+  }
+
+  cancelBaseplateDrag(): void {
+    if (!this.disposed) this.baseplates.cancel()
+  }
+
+  private pickUpContents(baseplateIds: string[]): void {
+    if (!this.moveContents) return
+    for (const id of binsOnBaseplates(this.toSnapshot(), baseplateIds)) {
+      this.carried.set(id, this.rendererMap.get(id)!.konvaGroup.position())
+    }
+  }
+
+  private carryContents(dx: number, dy: number): void {
+    for (const [id, start] of this.carried) {
+      this.rendererMap.get(id)?.konvaGroup.position({ x: start.x + dx, y: start.y + dy })
+    }
+    this.mainLayer?.batchDraw()
+  }
+
+  private putBackContents(): void {
+    this.carryContents(0, 0)
+    this.carried.clear()
+  }
+
+  /** As a drag of several bins: they all go, or none when one would land on a bin that stays. */
+  private dropContents(dx: number, dy: number, movePlates: () => void): boolean {
+    const groups = this.getAllGroups()
+    const going = new Set(this.carried.keys())
+    const blocked = groups.filter((group) => {
+      if (!going.has(group.id)) return false
+      const there = { ...group, x: group.x + dx, y: group.y + dy }
+      return checkGroupCollision(there, group.id, groups, going) !== null
+    })
+    if (blocked.length > 0) {
+      for (const { id } of blocked) this.rendererMap.get(id)?.flashCollision()
+      this.emit('baseplateMoveRefused', { groupIds: blocked.map(({ id }) => id) })
+      return false
+    }
+    this.carryContents(dx, dy)
+    this.carried.clear()
+    this.batch(() => {
+      movePlates()
+      for (const id of going) {
+        const { x, y } = this.rendererMap.get(id)!.readPosition()
+        Object.assign(this.groupMap.get(id)!, { x, y })
+        this.emit('groupMoved', { id, x, y })
+      }
+    })
+    return true
+  }
+
   setGroupDecorations(groupId: string, decorations: GroupDecoration[]): void {
     if (this.disposed) return
     const renderer = this.rendererMap.get(groupId)
@@ -1486,7 +1554,8 @@ export class KonvaEngine implements LayoutEngine {
     if (!group) return undefined
     const renderer = this.rendererMap.get(id)
     if (renderer) {
-      const pos = renderer.readPosition()
+      // One a baseplate takes along is where it was until the drag ends, as the baseplate is.
+      const pos = renderer.readPosition(this.carried.get(id))
       return { ...group, x: pos.x, y: pos.y, rotation: pos.rotation }
     }
     return { ...group }

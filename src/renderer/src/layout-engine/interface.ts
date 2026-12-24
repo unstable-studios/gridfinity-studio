@@ -148,6 +148,18 @@ export interface LayoutEngine {
    * baseplates can't be. Changing it clears the selection. It is not part of a snapshot.
    */
   setBaseplateMode(on: boolean): void
+  /**
+   * Whether dragging baseplates takes the bins on them along, as the project is set. Which
+   * bins those are is settled when the drag starts (`binsOnBaseplates`), and until it ends
+   * the layout has everything where it was. When a bin would land on one that stays, nothing
+   * moves and `baseplateMoveRefused` is emitted.
+   */
+  setMoveContents(on: boolean): void
+  /**
+   * Put back the baseplates being moved, or the one being resized, and the bins that go along.
+   * Letting go then changes nothing.
+   */
+  cancelBaseplateDrag(): void
 
   // ─── Group Decorations ─────────────────────────────────────────────────────
   /** Render non-interactive artwork within a group (replaces any existing decorations) */

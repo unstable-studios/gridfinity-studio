@@ -14,6 +14,18 @@ interface KonvaBaseplatesDeps {
   /** Baseplates were moved or resized on the canvas. */
   onChanged(ids: string[]): void
   onSelected(ids: string[]): void
+  /** The bins that go along when these baseplates are dragged. */
+  contents: {
+    pickUp(baseplateIds: string[]): void
+    /** Draw them this far from where they were. */
+    carry(dx: number, dy: number): void
+    /**
+     * Move them this far, and the baseplates with `movePlates`, as one change. Returns whether
+     * they could go there: if not, nothing is moved.
+     */
+    drop(dx: number, dy: number, movePlates: () => void): boolean
+    putBack(): void
+  }
 }
 
 // One teal that stands apart from the blue of bins, the purple of shapes and the amber of
@@ -81,7 +93,7 @@ export class KonvaBaseplates {
 
   /** Put these plates in place of the ones there are. Nothing is selected after. */
   setAll(plates: LayoutBaseplateData[]): void {
-    this.drag = null
+    this.callOffDrag()
     this.callOffResize()
     this.transformer.nodes([])
     this.plates = structuredClone(plates)
@@ -111,7 +123,7 @@ export class KonvaBaseplates {
   remove(id: string): boolean {
     if (!this.plates.some((p) => p.id === id)) return false
     // One removed in the middle of a drag ends the drag for them all.
-    this.drag = null
+    this.callOffDrag()
     this.plates = this.plates.filter((p) => p.id !== id)
     this.redraw()
     return true
@@ -120,7 +132,7 @@ export class KonvaBaseplates {
   // ─── Selection and hit testing ────────────────────────────────────────────
 
   setActive(active: boolean): void {
-    this.drag = null
+    this.callOffDrag()
     this.callOffResize()
     this.layer.listening(active)
     this.transformer.nodes([])
@@ -286,6 +298,7 @@ export class KonvaBaseplates {
         dx: 0,
         dy: 0
       }
+      this.deps.contents.pickUp(moving)
     })
     node.on('dragmove', () => {
       const drag = this.drag
@@ -298,21 +311,25 @@ export class KonvaBaseplates {
         const moving = this.plates.filter((plate) => drag.starts.has(plate.id))
         const shift = shiftWithinLimits(moving, node.x() - start.x, node.y() - start.y, size)
         Object.assign(drag, shift)
+        this.deps.contents.carry(shift.dx, shift.dy)
       }
       this.placeDragged(drag)
     })
     node.on('dragend', () => {
       const drag = this.drag
       if (!drag) return this.putBack(node)
-      this.drag = null
-      this.placeDragged(drag)
-      if (drag.dx === 0 && drag.dy === 0) return
-      const ids = [...drag.starts.keys()]
-      this.plates = this.plates.map((plate) =>
-        drag.starts.has(plate.id) ? { ...plate, x: plate.x + drag.dx, y: plate.y + drag.dy } : plate
-      )
-      this.redraw()
-      this.deps.onChanged(ids)
+      if (drag.dx === 0 && drag.dy === 0) return this.callOffDrag()
+      const moved = this.deps.contents.drop(drag.dx, drag.dy, () => {
+        this.drag = null
+        this.plates = this.plates.map((plate) =>
+          drag.starts.has(plate.id)
+            ? { ...plate, x: plate.x + drag.dx, y: plate.y + drag.dy }
+            : plate
+        )
+        this.redraw()
+        this.deps.onChanged([...drag.starts.keys()])
+      })
+      if (!moved) return this.callOffDrag()
       if (!this.selectedIds().includes(drag.lead)) {
         this.select([drag.lead])
         this.deps.onSelected([drag.lead])
@@ -329,6 +346,22 @@ export class KonvaBaseplates {
       this.redraw()
       if (changed) this.deps.onChanged([id])
     })
+  }
+
+  /** Put back what is being moved or resized. It stays selected. */
+  cancel(): void {
+    this.callOffDrag()
+    // Selecting ends a resize.
+    this.select(this.selectedIds())
+  }
+
+  /** End a drag that is still going, with everything back where it was. */
+  callOffDrag(): void {
+    const drag = this.drag
+    if (!drag) return
+    this.drag = null
+    this.deps.contents.putBack()
+    this.placeDragged({ ...drag, dx: 0, dy: 0 })
   }
 
   /** A drag that was called off, as by an undo, still moves its node: undo that. */

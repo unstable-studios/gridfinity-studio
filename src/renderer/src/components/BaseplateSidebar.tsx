@@ -1,6 +1,8 @@
 import { useMemo, useRef } from 'react'
+import { Checkbox } from '@/components/ui/checkbox'
 import { GridPicker } from '@/components/ui/grid-picker'
 import { useRenaming } from '@/hooks/useEditCommands'
+import { useProject } from '@/hooks/useProject'
 import { useEngineState, useLayoutEngine } from '@/layout-engine'
 import {
   BASEPLATE_OVERLAP_TEXT,
@@ -10,7 +12,7 @@ import {
 } from '@/lib/baseplates'
 import { RENAME_ROW_CLASS, listRowClass } from '@/lib/list-row'
 import { selectionAfterClick } from '@/lib/list-selection'
-import { overlappingBaseplates } from '../../../shared/baseplates'
+import { DEFAULT_BASEPLATE_SETTINGS, overlappingBaseplates } from '../../../shared/baseplates'
 import EditContextMenu from './EditContextMenu'
 import NameField from './NameField'
 import { SidebarSection } from './Sidebar'
@@ -20,6 +22,8 @@ export default function BaseplateSidebar(): React.JSX.Element {
   const engine = useLayoutEngine()
   const { selectedIds, tick } = useEngineState()
   const renamingId = useRenaming((state) => state.id)
+  const { moveContents } = useProject((s) => s.project?.baseplates ?? DEFAULT_BASEPLATE_SETTINGS)
+  const updateBaseplates = useProject((s) => s.updateBaseplates)
   const anchorRef = useRef<string | null>(null)
 
   // Read again on any change to the canvas (tick).
@@ -56,6 +60,14 @@ export default function BaseplateSidebar(): React.JSX.Element {
           }}
         />
       </SidebarSection>
+
+      <label className="flex select-none items-center gap-2 text-xs">
+        <Checkbox
+          checked={moveContents}
+          onCheckedChange={(on) => updateBaseplates({ moveContents: on === true })}
+        />
+        Move contents with baseplate
+      </label>
 
       {plates.length > 0 && (
         <SidebarSection title={`Baseplates (${plates.length})`}>

@@ -1,7 +1,7 @@
 /**
- * Pure-function tests for `findContainingBinGroup` and `findBestBinForShape`.
+ * Pure-function tests for `findContainingBinGroup`, `findBestBinForShape` and `binsOnBaseplates`.
  *
- * Both helpers consume `LayoutGroup[]` directly (no engine), so these tests
+ * They consume plain layout data directly (no engine), so these tests
  * exercise the math in isolation from any engine state. The lower-left
  * corner convention is the shared invariant under test:
  *   - group.x = leftmost world x
@@ -9,8 +9,9 @@
  *   - bin spans x ∈ [x, x+width], y ∈ [y-height, y]
  */
 import { describe, it, expect } from 'vitest'
-import type { LayoutGroup } from '../types'
+import type { LayoutBaseplate, LayoutGroup } from '../types'
 import {
+  binsOnBaseplates,
   findContainingBinGroup,
   findBestBinForShape,
   groupContainsPoint,
@@ -224,5 +225,63 @@ describe('groupContainsPoint at an edge', () => {
     expect(groupContainsPoint(bin, 42, 0)).toBe(true)
     expect(groupContainsPoint(bin, 84.01, 42)).toBe(false)
     expect(groupContainsPoint(bin, 42, 84.01)).toBe(false)
+  })
+})
+
+// ─── binsOnBaseplates ────────────────────────────────────────────────────────
+
+describe('binsOnBaseplates', () => {
+  /** 4 × 2 cells of 50, from x 0 to 200 and y 0 to 100. */
+  const plate = (id: string, overrides: Partial<LayoutBaseplate> = {}): LayoutBaseplate => ({
+    id,
+    x: 0,
+    y: 100,
+    widthUnits: 4,
+    depthUnits: 2,
+    padding: { left: 0, right: 0, front: 0, back: 0 },
+    features: [],
+    ...overrides
+  })
+  const on = (ids: string[], baseplates: LayoutBaseplate[], groups: LayoutGroup[]): string[] =>
+    binsOnBaseplates(
+      {
+        baseplates,
+        groups,
+        gridConfig: { size: 50, enabled: true, visible: true, origin: { x: 0, y: 0 } }
+      },
+      ids
+    )
+
+  it('goes by the center of a bin, whatever hangs over the edge', () => {
+    const bins = [
+      makeBin('inside', 0, 100, 50, 50),
+      makeBin('mostly', 100, 100, 150, 50),
+      makeBin('barely', 180, 100, 100, 50),
+      makeBin('larger', -100, 200, 400, 300),
+      makeBin('away', 500, 100, 50, 50),
+      makeNonBinGroup('not a bin', 0, 100, 50, 50)
+    ]
+    expect(on(['a'], [plate('a')], bins)).toEqual(['inside', 'mostly', 'larger'])
+  })
+
+  it('counts the padding as part of the baseplate', () => {
+    const bins = [makeBin('bin', 180, 100, 100, 50)]
+    const padding = { left: 0, right: 30, front: 0, back: 0 }
+    expect(on(['a'], [plate('a', { padding })], bins)).toEqual(['bin'])
+  })
+
+  it('gives a bin on two baseplates to the one whose center is nearest, asked for or not', () => {
+    // Centers at 100 and 200, and the bin's at 125.
+    const plates = [plate('a'), plate('b', { x: 100 })]
+    const bins = [makeBin('bin', 100, 100, 50, 100)]
+    expect(on(['a'], plates, bins)).toEqual(['bin'])
+    expect(on(['b'], plates, bins)).toEqual([])
+    expect(on(['a', 'b'], plates, bins)).toEqual(['bin'])
+  })
+
+  it('gives a bin as near to both to one of them only', () => {
+    const plates = [plate('a'), plate('b', { x: 200 })]
+    const bins = [makeBin('across', 150, 100, 100, 100)]
+    expect([...on(['a'], plates, bins), ...on(['b'], plates, bins)]).toEqual(['across'])
   })
 })

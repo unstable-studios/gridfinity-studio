@@ -22,7 +22,13 @@ import { createEmptyProject } from '../../../../shared/types/project'
 import { validateProject } from '../../../../shared/validation/project-validator'
 import { createLayoutEngine } from '../create-engine'
 import type { LayoutEngine } from '../interface'
-import type { LayoutBaseplate, LayoutGroup, LayoutShape } from '../types'
+import type {
+  LayoutBaseplate,
+  LayoutGroup,
+  LayoutPattern,
+  LayoutShape,
+  LayoutSnapshot
+} from '../types'
 
 function plate(id: string, overrides: Partial<LayoutBaseplate> = {}): LayoutBaseplate {
   return {
@@ -232,7 +238,8 @@ describe('baseplates in the engine', () => {
       expect(engine.getSelectedIds()).toEqual(['a'])
     })
 
-    it('moves one by whole cells, and leaves the bin on it', () => {
+    it('moves one by whole cells, and leaves the bin on it when contents stay', () => {
+      engine.setMoveContents(false)
       const before = engine.getGroup('bin')
       drag('a', 50, -30)
       expect(engine.getBaseplate('a')).toEqual(plate('a', { x: 42, y: 42 }))
@@ -278,6 +285,188 @@ describe('baseplates in the engine', () => {
       expect(node('a').position()).toEqual({ x: 63, y: 42 })
       expect(engine.toSnapshot()).toEqual(before)
       expect(changes).toEqual([])
+    })
+
+    describe('with the bins on it', () => {
+      /** A pocket in the bin, 5 from its center, and a pattern of it. */
+      const pocket: LayoutShape = { ...loose, id: 'pocket', x: 47, y: 42 }
+      const pattern: LayoutPattern = {
+        id: 'row',
+        sourceId: 'pocket',
+        groupId: 'bin',
+        axes: [
+          {
+            direction: { x: 1, y: 0 },
+            count: 2,
+            spacing: { mode: 'pitch', value: 12, measure: 'center' }
+          }
+        ]
+      }
+      const place = (id: string): number[] => {
+        const { x, y } = engine.getGroup(id)!
+        return [x, y]
+      }
+      let groupsMoved: string[]
+      let refused: string[][]
+
+      beforeEach(() => {
+        engine.createGroup({ ...bin, id: 'other', x: 420 })
+        engine.addShape(pocket)
+        engine.addToGroup('pocket', 'bin')
+        expect(engine.addPattern(pattern)).toBe(true)
+        changes = []
+        groupsMoved = []
+        refused = []
+        engine.on('groupMoved', ({ id }) => groupsMoved.push(id))
+        engine.on('baseplateMoveRefused', ({ groupIds }) => refused.push(groupIds))
+      })
+
+      it('moves them as one change, with all that is in them, and nothing else', () => {
+        engine.select(['a'])
+        const before = engine.toSnapshot()
+        const revision = engine.getRevision()
+        drag('a', 50, -30)
+        expect(engine.getRevision()).toBe(revision + 1)
+        expect(changes).toEqual([['a']])
+        expect(groupsMoved).toEqual(['bin'])
+        expect(engine.toSnapshot()).toEqual({
+          ...before,
+          baseplates: [{ ...before.baseplates[0], x: 42, y: 42 }, ...before.baseplates.slice(1)],
+          groups: before.groups.map((g) => (g.id === 'bin' ? { ...g, x: 42, y: 42 } : g))
+        })
+        expect(engine.getSelectedIds()).toEqual(['a'])
+      })
+
+      it('shows them on their way, and keeps the layout as it was until the drop', () => {
+        const before = engine.toSnapshot()
+        const at = node('bin').position()
+        node('a').fire('dragstart')
+        node('a').position({ x: node('a').x() + 90, y: node('a').y() })
+        node('a').fire('dragmove')
+        expect(node('bin').position()).toEqual({ x: at.x + 84, y: at.y })
+        // A save now holds the baseplate and its bin in one place, not each in another.
+        expect(engine.toSnapshot()).toEqual(before)
+        node('a').fire('dragend')
+        expect(place('bin')).toEqual([84, 84])
+      })
+
+      it('decides what is on it when the drag starts, not on the way or at the end', () => {
+        // Over the other bin and past it, where that one is not picked up.
+        engine.removeBaseplate('b')
+        node('a').fire('dragstart')
+        for (const dx of [420, 840]) {
+          node('a').position({ x: 63 + dx, y: 42 })
+          node('a').fire('dragmove')
+        }
+        node('a').fire('dragend')
+        expect([place('bin')[0], place('other')[0]]).toEqual([840, 420])
+      })
+
+      it('moves the bins of several baseplates together, into places others leave', () => {
+        engine.select(['a', 'b'])
+        drag('a', 420, 0)
+        expect([place('bin')[0], place('other')[0]]).toEqual([420, 840])
+        expect(refused).toEqual([])
+      })
+
+      it('puts everything back when a bin would land on another, and says which', () => {
+        const before = engine.toSnapshot()
+        const at = [node('a').position(), node('bin').position()]
+        drag('a', 420 - 42, 0)
+        expect(engine.toSnapshot()).toEqual(before)
+        expect([node('a').position(), node('bin').position()]).toEqual(at)
+        expect(refused).toEqual([['bin']])
+        expect(changes).toEqual([])
+        expect(groupsMoved).toEqual([])
+      })
+
+      it('moves bins that lay on each other already', () => {
+        const file = engine.toSnapshot()
+        engine.loadSnapshot({ ...file, groups: [...file.groups, { ...bin, id: 'twin' }] })
+        drag('a', 42, 0)
+        expect([place('bin')[0], place('twin')[0]]).toEqual([42, 42])
+      })
+
+      it('stops where the baseplate has to, and does not tear them apart', () => {
+        drag('a', 1e7, 0)
+        expect(place('bin')[0]).toBe(engine.getBaseplate('a')!.x)
+      })
+
+      it('does not count a drag that ends where it began', () => {
+        const before = engine.toSnapshot()
+        drag('a', 10, 10)
+        expect(engine.toSnapshot()).toEqual(before)
+        expect([...changes, ...groupsMoved]).toEqual([])
+      })
+
+      it('leaves them where they are when it is resized or deleted', () => {
+        const before = engine.toSnapshot().groups
+        resize('a', 0.65, (-126 * 0.35) / 2)
+        expect(engine.getBaseplate('a')!.widthUnits).toBe(2)
+        expect(engine.toSnapshot().groups).toEqual(before)
+        engine.removeBaseplate('a')
+        expect(engine.toSnapshot().groups).toEqual(before)
+      })
+
+      describe('while they are dragged', () => {
+        let start: LayoutSnapshot
+        let binAt: Konva.Vector2d
+        const letGo = (id: string): void => {
+          node(id).position({ x: 500, y: 500 })
+          node(id).fire('dragmove')
+          node(id).fire('dragend')
+        }
+
+        beforeEach(() => {
+          start = engine.toSnapshot()
+          binAt = node('bin').position()
+          node('a').fire('dragstart')
+          node('a').position({ x: node('a').x() + 210, y: node('a').y() })
+          node('a').fire('dragmove')
+          expect(node('bin').position()).not.toEqual(binAt)
+        })
+
+        it('puts everything back when the drag is called off, and stays selected', () => {
+          engine.select(['a'])
+          engine.cancelBaseplateDrag()
+          expect(node('bin').position()).toEqual(binAt)
+          expect(node('a').position()).toEqual({ x: 63, y: 42 })
+          expect(engine.getSelectedIds()).toEqual(['a'])
+          letGo('a')
+          expect(engine.toSnapshot()).toEqual(start)
+          expect(changes).toEqual([])
+          // The next drag is one like any other.
+          drag('a', 42, 0)
+          expect(place('bin')[0]).toBe(42)
+        })
+
+        it('leaves the bins where they were when the baseplate is deleted', () => {
+          engine.removeBaseplate('a')
+          expect(node('bin').position()).toEqual(binAt)
+          expect(engine.toSnapshot()).toEqual({ ...start, baseplates: start.baseplates.slice(1) })
+        })
+
+        it('puts the rest back when one of the bins is deleted', () => {
+          engine.removeGroup('bin')
+          letGo('a')
+          expect(engine.getAllBaseplates()).toEqual(start.baseplates)
+          expect(changes).toEqual([])
+        })
+
+        it('puts everything back when the mode is left', () => {
+          engine.setBaseplateMode(false)
+          expect(node('bin').position()).toEqual(binAt)
+          letGo('a')
+          expect(engine.toSnapshot()).toEqual(start)
+        })
+
+        it('shows the layout an undo brings back', () => {
+          engine.loadSnapshot(start)
+          expect(node('bin').position()).toEqual(binAt)
+          letGo('a')
+          expect(engine.toSnapshot()).toEqual(start)
+        })
+      })
     })
 
     /** Let go of a handle with the node scaled about its middle, which has moved. */
@@ -337,6 +526,16 @@ describe('baseplates in the engine', () => {
         engine.removeBaseplate('a')
         release(42)
         expect(layer.getChildren()).toHaveLength(drawn - 1)
+      })
+
+      it('goes back to its size when the drag is called off, and stays selected', () => {
+        const release = holdRightHandle('a', 30)
+        engine.cancelBaseplateDrag()
+        release(42)
+        expect(engine.getBaseplate('a')).toEqual(plate('a'))
+        expect(engine.getSelectedIds()).toEqual(['a'])
+        expect(node('a').getAttrs()).toMatchObject({ scaleX: 1, opacity: 1 })
+        expect(changes).toEqual([])
       })
 
       it('does not go on with a baseplate selected meanwhile', () => {

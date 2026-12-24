@@ -157,8 +157,10 @@ Choose the **Baseplate** tool, the last one in the top bar. While it is on, bins
 
 - Drag on the canvas to draw a baseplate, or pick a size under **Add baseplate** in the sidebar. Baseplates snap to the grid, and can be up to 100×100.
 - Click a baseplate to select it, on the canvas or in the sidebar. **Shift+click** adds to the selection, and **Shift+drag** selects every baseplate it touches.
-- Drag a baseplate to move it, and drag its handles to resize it. Its properties have its name, width and depth. A bin on it stays where it is.
-- Cut, copy, paste, duplicate, rename and delete work as for bins, from the keyboard, the **Edit** menu and the right-click menu. A copy goes to the right of the other baseplates. Deleting a baseplate leaves its bins.
+- Drag a baseplate to move it, and drag its handles to resize it. Its properties have its name, width and depth. Press **Esc** during a drag to put it back.
+- **Move contents with baseplate**, in the sidebar, is on in a new project and saved with it. While it is on, moving, cutting, copying or duplicating a baseplate takes the bins on it along, with everything in them. A bin is on the baseplate its center is on; where two overlap, on the one whose center is nearest. Resizing or deleting a baseplate leaves its bins where they are.
+- Cut, copy, paste, duplicate, rename and delete work as for bins, from the keyboard, the **Edit** menu and the right-click menu. A copy goes to the right of the other baseplates, and with bins on it to the right of every bin too.
+- Bins that go along can't land on other bins. A move that would do that is undone, and **Paste here** isn't available there.
 - Baseplates can overlap, but two that do are marked with a warning.
 
 Each change is one step for **Edit > Undo**.

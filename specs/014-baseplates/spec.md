@@ -2,7 +2,7 @@
 
 **Feature Branch**: `014-baseplates` (built in several PRs, see [Delivery](#delivery))
 **Created**: 2026-11-28
-**Status**: Agreed on 2026-12-22. Steps 1 and 2 of [Delivery](#delivery) are built; the rest is not.
+**Status**: Agreed on 2026-12-22. Steps 1 to 3 of [Delivery](#delivery) are built; the rest is not.
 **Input**: #601 "Generate baseplates", and the direction on it: modular and extensible, magnets
 and screw holes to start; baseplates handled like artboards in Illustrator, in their own mode;
 moving, copying or deleting a baseplate optionally takes its contents, set per project; drawer
@@ -74,7 +74,22 @@ default (Illustrator's "Move/Copy Artwork with Artboard").
   baseplate copies them too. Deleting a baseplate leaves its bins ([decision 5](#decisions)).
 - When it is off, only the baseplate changes.
 - Which bins are "on" it is decided when the gesture starts, so a bin is not picked up or
-  dropped halfway through a drag.
+  dropped halfway through a drag. For a paste that is when the baseplate was cut or copied, and
+  the paste adds what was on it then, whatever the checkbox says by now. The padding counts as part
+  of the baseplate.
+- Cutting a baseplate with the checkbox on cuts its bins too. The first paste puts them back under
+  their own names, so nothing is lost and no bin is there twice. With it off, the bins stay and the
+  paste brings back only the baseplate.
+- Bins that go along keep their arrangement and never land on a bin that stays. A drag that would do
+  that puts everything back and says so, as a drag of several bins does. **Paste here** is
+  unavailable there. Any other paste goes to the right of every baseplate and every bin, and is
+  refused with a notice when the limits on a baseplate's place leave no room.
+- A paste is refused as a whole, baseplates too, when its bins would take the layout past 50,000
+  pockets or make a second bin over the size limit.
+- Resizing a baseplate moves no bins. A loose pocket lying over a bin stays, as when the bin itself
+  is dragged.
+- Escape during a drag puts the baseplates and bins back. Baseplates, like bins, can't be moved with
+  the arrow keys or by typing a position.
 
 **Acceptance**:
 
@@ -370,7 +385,8 @@ One PR per step, each usable on its own and passing `pnpm verify`:
 1. **Built.** The schema version and migration (the whole format, see Data model), baseplates in
    the engine and snapshot, baseplate mode: draw, select, move, resize, copy, delete, sidebar.
 2. **Built.** Geometry: plain plate, magnet holes, screw holes; preview and export.
-3. "Move contents with baseplate".
+3. **Built.** "Move contents with baseplate": moving, cutting, copying and pasting baseplates with
+   the bins on them.
 4. Drawer bounds, alignment, Fill drawer, Pad to drawer. Raises the format version (see Data model).
 5. Split for print bed and the joint (with #585's cut logic). Raises the format version.
 6. Move the builder to replicad when #224 lands.

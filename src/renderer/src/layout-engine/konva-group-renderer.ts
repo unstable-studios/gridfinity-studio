@@ -260,11 +260,15 @@ export class KonvaGroupRenderer implements GroupRenderer {
     this.deps.layer.batchDraw()
   }
 
-  readPosition(): { x: number; y: number; rotation: number } {
+  readPosition(center: { x: number; y: number } = this.konvaGroup.position()): {
+    x: number
+    y: number
+    rotation: number
+  } {
     // Centroid → lower-left
     return {
-      x: this.konvaGroup.x() - this.width / 2,
-      y: this.konvaGroup.y() + this.height / 2,
+      x: center.x - this.width / 2,
+      y: center.y + this.height / 2,
       rotation: this.konvaGroup.rotation()
     }
   }

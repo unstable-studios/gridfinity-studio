@@ -2,6 +2,7 @@ import { useContext, useEffect, useRef, useState } from 'react'
 import { useTheme } from '@unstable-studios/ui'
 import { resolveColors } from '@/lib/theme-config'
 import {
+  notifyBaseplateMoveRefused,
   notifyDividersRefused,
   notifyPocketLimit,
   notifyPocketsRefused
@@ -13,6 +14,7 @@ import type { LayoutEngine } from './interface'
 import { LayoutEngineCtx } from './engine-context'
 import { GestureRecognizer } from './gesture-recognizer'
 import { DEFAULT_GRIDFINITY_CONFIG } from '../../../shared/types/project'
+import { DEFAULT_BASEPLATE_SETTINGS } from '../../../shared/baseplates'
 import { WALL_THICKNESS } from '../../../shared/gridfinity-dimensions'
 import { isDivider } from './types'
 import { isHollowBin } from './bin-contents'
@@ -33,6 +35,7 @@ export function LayoutEngineProvider({
   const tolerance = useProject(
     (s) => s.project?.gridfinity.tolerance ?? DEFAULT_GRIDFINITY_CONFIG.tolerance
   )
+  const { moveContents } = useProject((s) => s.project?.baseplates ?? DEFAULT_BASEPLATE_SETTINGS)
 
   useEffect(() => {
     const container = containerRef.current
@@ -132,6 +135,12 @@ export function LayoutEngineProvider({
       ),
     [engine]
   )
+
+  useEffect(() => engine?.on('baseplateMoveRefused', notifyBaseplateMoveRefused), [engine])
+
+  useEffect(() => {
+    engine?.setMoveContents(moveContents)
+  }, [moveContents, engine])
 
   // Push unitHeight changes (rare — only when the user changes Gridfinity
   // preset/config) into the engine so depth-based opacity stays accurate.

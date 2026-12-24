@@ -52,13 +52,13 @@ const useClipboard = create<ClipboardState>(() => ({
   largeBins: []
 }))
 
-/** What a copy of the selection holds, or null when that is nothing. */
-function selectedContent(engine: LayoutEngine): ClipboardContent | null {
+/** What a copy of these items holds, or null when that is nothing. */
+export function contentOf(engine: LayoutEngine, ids: string[]): ClipboardContent | null {
   const groups = engine.getAllGroups()
   return copySelection(
     groups,
     engine.getAllShapes(),
-    engine.getSelectedIds(),
+    ids,
     (shapeId, fromCenter) => {
       const bounds = engine.getShapeBounds(shapeId)
       if (!bounds) return null
@@ -132,14 +132,32 @@ export const usePatternDialog = create<{ sourceId: string | null }>(() => ({ sou
 /** The row in the sidebar lists whose name is being typed, if any. */
 export const useRenaming = create<{ id: string | null }>(() => ({ id: null }))
 
-const largeBinIds = (bins: readonly LayoutGroup[]): string[] =>
+/**
+ * Add new bins, shapes and patterns. `landing` is the bin for each shape that is not pasted with
+ * its own. Callers batch.
+ */
+export function addPlanned(
+  engine: LayoutEngine,
+  plan: PastePlan,
+  landing?: ReadonlyMap<string, LayoutGroup | null>
+): void {
+  for (const group of plan.groups) engine.createGroup(group)
+  for (const shape of plan.shapes) {
+    engine.addShape(shape)
+    const groupId = plan.shapeGroup.get(shape.id) ?? landing?.get(shape.id)?.id
+    if (groupId) engine.addToGroup(shape.id, groupId)
+  }
+  for (const pattern of plan.patterns) engine.addPattern(pattern)
+}
+
+export const largeBinIds = (bins: readonly LayoutGroup[]): string[] =>
   bins.filter((bin) => overBinLimits(bin.metadata)).map((bin) => bin.id)
 
 /**
  * Whether a paste would make a second bin past the size limit, which is refused with a notice.
  * One that is no longer in the layout, as after a cut, can be put back.
  */
-function refusesLargeCopies(engine: LayoutEngine, largeBins: readonly string[]): boolean {
+export function refusesLargeCopies(engine: LayoutEngine, largeBins: readonly string[]): boolean {
   if (!largeBins.some((id) => engine.getGroup(id))) return false
   notifyCopyTooLarge()
   return true
@@ -161,7 +179,7 @@ export function useEditCommands(): EditCommands {
   const copyToClipboard = useCallback(
     (nextOffset: number): ClipboardContent | null => {
       if (!engine) return null
-      const content = selectedContent(engine)
+      const content = contentOf(engine, engine.getSelectedIds())
       if (content) {
         const ids = largeBinIds(content.groups)
         // A copy of a pasted bin still goes back to the bin that one came from.
@@ -223,25 +241,13 @@ export function useEditCommands(): EditCommands {
           groupId: plan.shapeGroup.get(shape.id) ?? landing.get(shape.id)?.id ?? null
         }))
       if (refusesNewPockets(engine, added, plan.groups, plan.patterns)) return
-      const pasted: string[] = plan.groups.map((g) => g.id)
-      engine.batch(() => {
-        for (const group of plan.groups) engine.createGroup(group)
-        for (const shape of plan.shapes) {
-          engine.addShape(shape)
-          let groupId = plan.shapeGroup.get(shape.id)
-          if (!groupId) {
-            pasted.push(outermost(shape.id))
-            groupId = landing.get(shape.id)?.id
-          }
-          if (groupId) engine.addToGroup(shape.id, groupId)
-        }
-        for (const pattern of plan.patterns) engine.addPattern(pattern)
-      })
+      engine.batch(() => addPlanned(engine, plan, landing))
       const large = largeBinIds(plan.groups)
       if (large.length > 0) {
         useClipboard.setState((s) => ({ largeBins: [...s.largeBins, ...large] }))
       }
-      engine.select(pasted)
+      const alone = plan.shapes.filter((shape) => !plan.shapeGroup.has(shape.id))
+      engine.select([...plan.groups.map((g) => g.id), ...alone.map((s) => outermost(s.id))])
     },
     [engine]
   )
@@ -294,7 +300,7 @@ export function useEditCommands(): EditCommands {
 
   const duplicate = useCallback(() => {
     if (!engine) return
-    const content = selectedContent(engine)
+    const content = contentOf(engine, engine.getSelectedIds())
     if (!content || refusesLargeCopies(engine, largeBinIds(content.groups))) return
     pasteContent(content, 1)
   }, [engine, pasteContent])

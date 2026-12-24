@@ -5,8 +5,9 @@
  * world-space point using the lower-left corner coordinate convention.
  */
 
+import { outerRect } from '../../../shared/baseplates'
 import { boundsOf } from './arrange'
-import type { LayoutGroup, BinMetadata } from './types'
+import type { LayoutGroup, BinMetadata, LayoutSnapshot } from './types'
 import { isBinGroup } from './types'
 
 /**
@@ -34,6 +35,30 @@ export function groupContainsPoint(
 }
 
 /**
+ * The box that holds a world-space point: of several, the one whose center is nearest, and of
+ * those as near the first.
+ */
+function nearestHolding<Box extends Pick<LayoutGroup, 'x' | 'y' | 'width' | 'height'>>(
+  boxes: readonly Box[],
+  worldX: number,
+  worldY: number
+): Box | null {
+  let best: Box | null = null
+  let bestDist = Infinity
+  for (const box of boxes) {
+    if (!groupContainsPoint(box, worldX, worldY)) continue
+    const dx = worldX - (box.x + box.width / 2)
+    const dy = worldY - (box.y - box.height / 2)
+    const dist = dx * dx + dy * dy
+    if (dist < bestDist) {
+      bestDist = dist
+      best = box
+    }
+  }
+  return best
+}
+
+/**
  * Find the bin group whose AABB contains the given world-space point.
  *
  * Uses the lower-left corner convention:
@@ -50,26 +75,26 @@ export function findContainingBinGroup(
   worldX: number,
   worldY: number
 ): (LayoutGroup & { metadata: BinMetadata }) | null {
-  let best: (LayoutGroup & { metadata: BinMetadata }) | null = null
-  let bestDist = Infinity
+  return nearestHolding(groups.filter(isBinGroup), worldX, worldY)
+}
 
-  for (const group of groups) {
-    if (!isBinGroup(group)) continue
-    if (groupContainsPoint(group, worldX, worldY)) {
-      // Tie-break by distance to bin center
-      const cx = group.x + group.width / 2
-      const cy = group.y - group.height / 2
-      const dx = worldX - cx
-      const dy = worldY - cy
-      const dist = dx * dx + dy * dy
-      if (dist < bestDist) {
-        bestDist = dist
-        best = group
-      }
-    }
-  }
-
-  return best
+/**
+ * The bins on these baseplates (spec 014): those whose center is inside one, its padding
+ * included. Where baseplates overlap, a bin is on the one whose center is nearest, so it is
+ * never on two.
+ */
+export function binsOnBaseplates(
+  layout: Pick<LayoutSnapshot, 'groups' | 'baseplates' | 'gridConfig'>,
+  baseplateIds: readonly string[]
+): string[] {
+  const plates = layout.baseplates.map((plate) => {
+    const { minX, maxX, minY, maxY } = outerRect(plate, layout.gridConfig.size)
+    return { id: plate.id, x: minX, y: maxY, width: maxX - minX, height: maxY - minY }
+  })
+  return layout.groups.filter(isBinGroup).flatMap((bin) => {
+    const on = nearestHolding(plates, bin.x + bin.width / 2, bin.y - bin.height / 2)
+    return on && baseplateIds.includes(on.id) ? [bin.id] : []
+  })
 }
 
 /** World-space AABB in screen-y-down coords (minY = top, maxY = bottom). */

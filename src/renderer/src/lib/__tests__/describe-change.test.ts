@@ -345,4 +345,31 @@ describe('describeChange for baseplates', () => {
       describeChange(before, on(plate('1', { y: 42 }), plate('2', { y: 42 }), plate('3')))
     ).toBe('Move 2 baseplates')
   })
+
+  describe('with the bins on them', () => {
+    const layoutOf = (baseplates: LayoutBaseplate[], groups: LayoutGroup[]): LayoutSnapshot => ({
+      ...layout(groups),
+      baseplates
+    })
+    const bins = (x: number): LayoutGroup[] =>
+      ['1', '2', '3'].map((id) => bin(id, { x }, `Bin ${id}`))
+
+    it('counts the bins that went along, or names the one that did', () => {
+      const before = layoutOf([plate('1')], bins(0))
+      const moved = [plate('1', { x: 42 })]
+      expect(describeChange(before, layoutOf(moved, bins(42)))).toBe('Move Baseplate 1 and 3 bins')
+      const [one] = bins(42)
+      expect(describeChange(before, layoutOf(moved, [one, ...bins(0).slice(1)]))).toBe(
+        'Move Baseplate 1 and Bin 1'
+      )
+    })
+
+    it('says so for a copy and a cut', () => {
+      const [there] = bins(0)
+      const before = layoutOf([plate('1')], [there])
+      const after = layoutOf([plate('1'), plate('2'), plate('3')], bins(0))
+      expect(describeChange(before, after)).toBe('Add 2 baseplates and 2 bins')
+      expect(describeChange(after, before)).toBe('Delete 2 baseplates and 2 bins')
+    })
+  })
 })

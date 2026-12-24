@@ -568,3 +568,20 @@ export function notifyDividersRefused(moved: boolean, anyHollow: boolean): void 
     id: 'dividers-refused'
   })
 }
+
+/** Baseplates went back to where they were: a bin on one would have landed on another bin. */
+export function notifyBaseplateMoveRefused(): void {
+  toast.error('Not moved: a bin is in the way', {
+    description:
+      'The bins on a baseplate can’t land on other bins. Move those first, or clear Move contents with baseplate.',
+    id: 'baseplate-move-refused'
+  })
+}
+
+/** A paste goes to the right of everything, and there a baseplate or its bins had no room. */
+export function notifyNoRoomForBaseplates(): void {
+  toast.error('Not added: no room to the right', {
+    description: 'Right-click an empty place on the canvas, then choose Paste here.',
+    id: 'no-room-for-baseplates'
+  })
+}

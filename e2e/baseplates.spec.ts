@@ -3,7 +3,7 @@ import { join } from 'node:path'
 import { expect, test } from '@playwright/test'
 import JSZip from 'jszip'
 import { StudioApp, mappingFromDrawnRect, readWhenComplete } from './app'
-import type { Point } from './app'
+import type { Point, SavedProject } from './app'
 
 let app: StudioApp
 
@@ -79,6 +79,7 @@ test('baseplates are drawn, moved, resized, copied and deleted in their own mode
   expect(drawn).toMatchObject({ x: bin.x, y: bin.y, widthUnits: 3, depthUnits: 2 })
 
   // ── Moved by its middle, from on top of the bin: only the baseplate goes ───
+  await page.getByRole('checkbox', { name: 'Move contents with baseplate' }).click()
   await page.mouse.click(cell(6, 6).x, cell(6, 6).y)
   await expect(properties).toHaveCount(0)
   await app.drag(cell(0, 0), cell(1, 1))
@@ -170,6 +171,139 @@ test('baseplates are drawn, moved, resized, copied and deleted in their own mode
   await app.menu('File', 'Open project…')
   await expect(row('Top drawer')).toContainText('4×2')
   await expect(page.getByText('Unsaved', { exact: true })).toHaveCount(0)
+  expect(app.errors, 'no renderer errors').toEqual([])
+})
+
+test('the bins on a baseplate move, copy and cut with it, unless the project says not to', async () => {
+  app = await StudioApp.launch()
+  const { page } = app
+  const file = join(app.dir, 'contents.gfstudio')
+  const layoutNow = async (): Promise<SavedProject['layoutSnapshot']> =>
+    (await app.save(file)).layoutSnapshot
+  const row = page.locator('aside').getByRole('button', { name: /^Baseplate 1/ })
+  const checkbox = page.getByRole('checkbox', { name: 'Move contents with baseplate' })
+  const topStep = async (): Promise<string | null> => {
+    const history = page.getByRole('button', { name: 'History', exact: true })
+    await history.click()
+    const steps = page.getByRole('region', { name: 'History' }).locator('ol button')
+    const text = await steps.first().textContent()
+    await history.click()
+    return text
+  }
+  const undo = (): Promise<void> => app.menu('Edit', /^Undo/)
+
+  // ── Three bins in a row, a cell apart, and a loose rectangle ───────────────
+  await page.getByRole('button', { name: 'New project' }).click()
+  for (const count of [1, 2, 3]) {
+    await page.getByRole('button', { name: '1×1', exact: true }).first().click()
+    await app.expectBinCount(count)
+  }
+  const looseFrom = { x: 860, y: 140 }
+  const looseTo = { x: 900, y: 170 }
+  await app.selectTool('Rectangle')
+  await app.drag(looseFrom, looseTo)
+  await app.expectShapeCount(1)
+  const { shapes, groups } = await layoutNow()
+  const toScreen = mappingFromDrawnRect(shapes[0], looseFrom, looseTo)
+  const cell = (right: number, up: number): Point =>
+    toScreen({ x: groups[0].x + (right + 0.5) * CELL, y: groups[0].y - (up + 0.5) * CELL })
+  expect(groups.map((bin) => (bin.x - groups[0].x) / CELL)).toEqual([0, 2, 4])
+  // A pocket in the first bin.
+  const { x, y } = cell(0, 0)
+  await app.selectTool('Rectangle')
+  await app.drag({ x: x - 12, y: y - 12 }, { x: x + 12, y: y + 12 })
+  await app.expectShapeCount(2)
+
+  // ── A baseplate under the first two ────────────────────────────────────────
+  await app.selectTool('Baseplate')
+  await expect(checkbox).toBeChecked()
+  await app.drag(cell(0, 0), cell(2, 0))
+  await expect(row).toHaveAccessibleName('Baseplate 1 3×1')
+  const start = await layoutNow()
+  /** Where everything is once the baseplate and the bins on it have moved. */
+  const movedUp = (cells: number, bins = true): unknown => ({
+    ...start,
+    baseplates: start.baseplates.map((plate) => ({ ...plate, y: plate.y - cells * CELL })),
+    groups: start.groups.map((bin, i) =>
+      bins && i < 2 ? { ...bin, y: bin.y - cells * CELL } : bin
+    )
+  })
+
+  await app.drag(cell(1, 0), cell(1, 2))
+  expect(await topStep()).toBe('Move Baseplate 1 and 2 bins')
+  expect(await layoutNow()).toEqual(movedUp(2))
+  await undo()
+  expect(await layoutNow()).toEqual(start)
+
+  // ── Not onto another bin, and Esc calls a drag off ─────────────────────────
+  await app.drag(cell(1, 0), cell(3, 0))
+  await expect(page.getByText('Not moved: a bin is in the way')).toBeVisible()
+  expect(await layoutNow()).toEqual(start)
+
+  await page.mouse.move(cell(1, 0).x, cell(1, 0).y)
+  await page.mouse.down()
+  await page.mouse.move(cell(1, 3).x, cell(1, 3).y, { steps: 6 })
+  await page.keyboard.press('Escape')
+  await page.mouse.move(cell(1, 4).x, cell(1, 4).y, { steps: 3 })
+  await page.mouse.up()
+  await expect(app.tool('Baseplate')).toBeChecked()
+  expect(await layoutNow()).toEqual(start)
+
+  // ── Copied with their pockets ──────────────────────────────────────────────
+  await row.click()
+  await page.keyboard.press('ControlOrMeta+c')
+  await page.keyboard.press('ControlOrMeta+v')
+  await expect(page.getByText('Baseplates (2)', { exact: true })).toBeVisible()
+  expect(await topStep()).toBe('Add Baseplate 1 copy and 2 bins')
+  const copied = await layoutNow()
+  expect(copied.groups.map((bin) => bin.metadata?.name)).toEqual([
+    'Bin 1',
+    'Bin 2',
+    'Bin 3',
+    'Bin 1 copy',
+    'Bin 2 copy'
+  ])
+  expect(copied.groups[3].childIds).toEqual([copied.shapes[2].id])
+  await undo()
+
+  // ── Cut, then pasted somewhere else: the same bins, once ───────────────────
+  await row.click()
+  await page.keyboard.press('ControlOrMeta+x')
+  await expect(row).toHaveCount(0)
+  expect(await topStep()).toBe('Delete Baseplate 1 and 2 bins')
+  expect((await layoutNow()).groups).toEqual([start.groups[2]])
+  await page.mouse.click(cell(1, 3).x, cell(1, 3).y, { button: 'right' })
+  await page.getByRole('menuitem', { name: 'Paste here' }).click()
+  await expect(row).toHaveCount(1)
+  const pasted = await layoutNow()
+  expect(pasted.shapes).toHaveLength(2)
+  const places = (bins: SavedProject['layoutSnapshot']['groups'], up = 0): unknown[] =>
+    bins.map((bin) => [bin.metadata?.name, bin.x, bin.y - up * CELL])
+  expect(places(pasted.groups)).toEqual([
+    ...places([start.groups[2]]),
+    ...places(start.groups.slice(0, 2), 3)
+  ])
+  await undo()
+  await undo()
+  expect(await layoutNow()).toEqual(start)
+
+  // ── Unchecked, the bins stay, and the project remembers it ─────────────────
+  await checkbox.click()
+  await app.drag(cell(1, 0), cell(1, 2))
+  expect(await topStep()).toBe('Move Baseplate 1')
+  const saved = await app.save(file)
+  expect(saved.layoutSnapshot).toEqual(movedUp(2, false))
+  expect(saved.baseplates).toEqual({ moveContents: false })
+
+  await app.menu('File', 'New project')
+  await page.getByRole('button', { name: 'Create' }).click()
+  await expect(checkbox).toBeChecked()
+  await app.stubOpenDialog(file)
+  await app.menu('File', 'Open project…')
+  await expect(row).toBeVisible()
+  await expect(checkbox).not.toBeChecked()
+  // For a person to look at.
+  await page.screenshot({ path: test.info().outputPath('move-contents.png') })
   expect(app.errors, 'no renderer errors').toEqual([])
 })
 
