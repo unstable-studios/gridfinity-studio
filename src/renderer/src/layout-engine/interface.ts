@@ -254,6 +254,17 @@ export interface LayoutEngine {
 
   // ─── Interaction State ─────────────────────────────────────────────────────
   isInteracting(): boolean
+  /**
+   * End what is being dragged or resized on the canvas, if anything, with every bin, shape and
+   * pattern back where it was. It is not a change: nothing is emitted, and letting go does
+   * nothing more. What is selected stays selected.
+   *
+   * Until a drag ends the layout reads as it is drawn, half way. So a command that reads the
+   * layout and then changes it calls this first. `callOffDragOnCommand` does it for every key,
+   * and removing an item does it too. A dragged baseplate reads as where it was
+   * until it is dropped, so it is left alone.
+   */
+  callOffDrag(): void
 
   // ─── Input Action Handler Methods ───────────────────────────────────────────
 

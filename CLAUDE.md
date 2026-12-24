@@ -95,6 +95,7 @@ The `LayoutEngine` interface abstracts all 2D canvas operations. Konva is the on
 | `konva-group-renderer.ts` | Konva bin rendering (centroid positioning, decorations) |
 | `konva-pattern-renderer.ts` | Konva pattern drawing: copies of the source, one group per level (spec 015) |
 | `konva-baseplates.ts` | Konva baseplates (spec 014): their own layer under the bins, selected, moved and resized only in baseplate mode |
+| `call-off-drag.ts` | Calls off a drag or resize before any key runs a command, so none reads the layout half way. A command that starts any other way calls `engine.callOffDrag()` itself |
 | `collision.ts` | AABB collision detection for drag/resize |
 | `arrange.ts` | Align and distribute math on world-space bounding boxes |
 | `arrange-target.ts` | What the current selection can be aligned to |

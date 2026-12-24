@@ -616,13 +616,25 @@ export class KonvaEngine implements LayoutEngine {
     return JSON.stringify(this.transformedShapeIds().map((id) => this.getShape(id)))
   }
 
+  /** Put shapes back as they were when their handles were grabbed. */
+  private putBackTransform(shapes: string, nodes: Map<string, Konva.NodeConfig>): void {
+    for (const shape of JSON.parse(shapes) as Array<LayoutShape | undefined>) {
+      if (shape) this.shapeMap.set(shape.id, shape)
+    }
+    for (const [id, attrs] of nodes) {
+      this.konvaMap.get(id)?.setAttrs({ scaleX: 1, scaleY: 1, skewX: 0, skewY: 0, ...attrs })
+    }
+    this.transformer?.forceUpdate()
+    this.mainLayer?.batchDraw()
+  }
+
   /**
    * The handles were let go after turning or resizing the selected shapes. Each shape goes
    * to the bin its center is now in, then all of them are stored and reported together, so
    * the whole transform is one change and one undo step.
    */
   private finishShapeTransform(): void {
-    if (this.disposed || !this.transformer) return
+    if (this.disposed || !this.transformer || this.callingOffDrag) return
     const ids = this.transformedShapeIds()
     if (ids.length === 0) return
 
@@ -643,14 +655,7 @@ export class KonvaEngine implements LayoutEngine {
       before !== null &&
       (this.refuseShapes(byCenter, this.binsAtTransformStart) || this.refusesPocketLimit(byCenter))
     if (refused) {
-      for (const shape of JSON.parse(before) as Array<LayoutShape | undefined>) {
-        if (shape) this.shapeMap.set(shape.id, shape)
-      }
-      for (const [id, attrs] of startNodes) {
-        this.konvaMap.get(id)?.setAttrs({ scaleX: 1, scaleY: 1, skewX: 0, skewY: 0, ...attrs })
-      }
-      this.transformer.forceUpdate()
-      this.mainLayer?.batchDraw()
+      this.putBackTransform(before, startNodes)
       return
     }
 
@@ -1936,17 +1941,16 @@ export class KonvaEngine implements LayoutEngine {
   /** Guard: ensures only the first dragstart per batch captures positions. */
   private preDragCaptured = false
 
-  /** Set while a drag is called off: the dragend of each node it moved is not a drop. */
+  /** Set while a drag or resize is called off: its end is then not a drop or a new size. */
   private callingOffDrag = false
 
   /**
-   * End a drag that is still going, with everything it moved back where it started. Call it
-   * before an item is removed. Konva ends the drag of a node that is destroyed, which would
-   * drop the node, and the rest of the selection with it, in the bin under it. And a removal
-   * is recorded as an undo step, which would hold the rest half way.
+   * Also called before an item is removed. Konva ends the drag of a node that is destroyed,
+   * which would drop the node, and the rest of the selection with it, in the bin under it.
    */
-  private callOffDrag(): void {
+  callOffDrag(): void {
     this.clearDropHighlight()
+    this.callOffResize()
     if (!Konva.isDragging()) return
     const moved = this.nodesFor([...this.preDragPositions.keys()]).filter((n) => n.isDragging())
     if (moved.length === 0) return
@@ -1966,6 +1970,18 @@ export class KonvaEngine implements LayoutEngine {
     }
     this.transformer?.forceUpdate()
     this.mainLayer?.batchDraw()
+  }
+
+  private callOffResize(): void {
+    if (!this.transformer?.isTransforming()) return
+    this.callingOffDrag = true
+    try {
+      this.transformer.stopTransform()
+    } finally {
+      this.callingOffDrag = false
+    }
+    for (const renderer of this.rendererMap.values()) renderer.callOffResize()
+    this.putBackTransform(this.shapesAtTransformStart ?? '[]', this.nodesAtTransformStart)
   }
 
   /**

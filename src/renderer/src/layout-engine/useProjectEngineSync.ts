@@ -92,8 +92,12 @@ export function useProjectEngineSync(): void {
   // Register snapshot capture as a before-save callback so ANY save path
   // (Navbar, keyboard shortcut, etc.) captures engine state automatically.
   useEffect(() => {
-    return registerBeforeSave(captureSnapshot)
-  }, [registerBeforeSave, captureSnapshot])
+    return registerBeforeSave(() => {
+      // Asked for by closing the window, a save comes with no key in it.
+      engine?.callOffDrag()
+      captureSnapshot()
+    })
+  }, [engine, registerBeforeSave, captureSnapshot])
 
   // Sync engine state to project store on every mutation so sessionStorage
   // is always current. Also mark project as modified unless we're restoring

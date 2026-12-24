@@ -20,7 +20,7 @@ export interface KonvaGroupRendererDeps {
    * Idempotent — only the first call per drag batch does work.
    */
   finalizeMultiSelectDrag(): void
-  /** Whether the drag that is ending was called off, so its end is not a drop. */
+  /** Whether the drag or resize that is ending was called off, so its end changes nothing. */
   isCallingOffDrag(): boolean
 }
 
@@ -286,7 +286,23 @@ export class KonvaGroupRenderer implements GroupRenderer {
   }
 
   destroy(): void {
+    // In the layer, not in the group.
+    this.resizeOverlay?.destroy()
     this.konvaGroup.destroy()
+  }
+
+  /** End a resize that is still going, with the group as it was before it. */
+  callOffResize(): void {
+    const orig = this.preResizeBounds
+    if (!orig) return
+    this.preResizeBounds = null
+    this.removeResizeOverlay()
+    this.konvaGroup.setAttrs({
+      scaleX: 1,
+      scaleY: 1,
+      x: orig.x + orig.width / 2,
+      y: orig.y - orig.height / 2
+    })
   }
 
   // ─── Private ──────────────────────────────────────────────────────────────────
@@ -377,6 +393,7 @@ export class KonvaGroupRenderer implements GroupRenderer {
     // Don't snap during live drag — modifying scale inside `transform` fights
     // the Transformer's position anchoring. Snap on release only.
     this.konvaGroup.on('transformend', () => {
+      if (this.deps.isCallingOffDrag()) return
       this.removeResizeOverlay()
       const gridConfig = this.deps.getGridConfig()
       const gs = gridConfig.size

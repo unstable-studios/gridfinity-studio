@@ -22,16 +22,6 @@ test('deleting, cutting or undoing in the middle of a drag leaves nothing behind
   }
   const layout = async (): Promise<SavedProject['layoutSnapshot']> =>
     (await app.save(file)).layoutSnapshot
-  /** Drag, press the keys before letting go, and move on a little before the release. */
-  const dragAndPress = async (from: Point, to: Point, keys: string): Promise<void> => {
-    await page.mouse.move(from.x, from.y)
-    await page.mouse.down()
-    await page.mouse.move((from.x + to.x) / 2, (from.y + to.y) / 2, { steps: 4 })
-    await page.mouse.move(to.x, to.y, { steps: 4 })
-    await page.keyboard.press(keys)
-    await page.mouse.move(to.x + 6, to.y + 6, { steps: 3 })
-    await page.mouse.up()
-  }
 
   // A bin, and a pocket beside it.
   await page.getByRole('button', { name: 'New project' }).click()
@@ -81,4 +71,136 @@ test('deleting, cutting or undoing in the middle of a drag leaves nothing behind
   await page.mouse.click(inBin.x, inBin.y)
   await page.getByRole('switch', { name: 'Hollow' }).click()
   await expect(page.getByRole('switch', { name: 'Hollow' })).toBeChecked()
+})
+
+/** Drag, press the keys before letting go, and move on a little before the release. */
+async function dragAndPress(from: Point, to: Point, keys: string): Promise<void> {
+  const { mouse, keyboard } = app.page
+  await mouse.move(from.x, from.y)
+  await mouse.down()
+  await mouse.move((from.x + to.x) / 2, (from.y + to.y) / 2, { steps: 4 })
+  await mouse.move(to.x, to.y, { steps: 4 })
+  await keyboard.press(keys)
+  await mouse.move(to.x + 6, to.y + 6, { steps: 3 })
+  await mouse.up()
+}
+
+test.describe('a command in the middle of a drag works from where things were', () => {
+  type Layout = SavedProject['layoutSnapshot']
+  let start: Layout
+  let left: Layout['groups'][number]
+  let right: Layout['groups'][number]
+  /** The middle of the left bin and of the pocket, on the screen. */
+  let leftAt: Point
+  let pocketAt: Point
+
+  const layout = async (): Promise<Layout> =>
+    (await app.save(join(app.dir, 'command-while-dragging.gfstudio'))).layoutSnapshot
+  const undo = (): Promise<void> => app.menu('Edit', /^Undo/)
+  const selectPocket = async (): Promise<void> => {
+    await app.page.mouse.click(pocketAt.x, pocketAt.y)
+    await expect(app.page.getByText('Shape properties')).toBeVisible()
+  }
+
+  // Two bins of the same name, a square apart, and a pocket between them.
+  test.beforeEach(async () => {
+    app = await StudioApp.launch()
+    const { page } = app
+    await page.getByRole('button', { name: 'New project' }).click()
+    for (const count of [1, 2]) {
+      await page.getByRole('button', { name: '1×1', exact: true }).first().click()
+      await app.expectBinCount(count)
+    }
+    const binName = page.getByRole('textbox', { name: 'Bin name' })
+    await binName.fill('Bin 1')
+    await binName.press('Enter')
+    // A rectangle drawn first, and undone, says where the canvas is.
+    const from = { x: 820, y: 180 }
+    const to = { x: 880, y: 230 }
+    await app.selectTool('Rectangle')
+    await app.drag(from, to)
+    await app.expectShapeCount(1)
+    const drawn = await layout()
+    const toScreen = mappingFromDrawnRect(drawn.shapes[0], from, to)
+    ;[left, right] = [...drawn.groups].sort((a, b) => a.x - b.x)
+    await undo()
+    await app.expectShapeCount(0)
+    const y = left.y - left.height / 2
+    const x = (left.x + right.x + right.width) / 2
+    await app.selectTool('Rectangle')
+    await app.drag(toScreen({ x: x - 6, y: y - 6 }), toScreen({ x: x + 6, y: y + 6 }))
+    await app.expectShapeCount(1)
+    start = await layout()
+    expect(start.shapes[0].groupId).toBeNull()
+    leftAt = toScreen({ x: left.x + left.width / 2, y })
+    pocketAt = toScreen({ x, y })
+  })
+
+  test('join: the joined bin is on the grid, with the pocket in it', async () => {
+    const [pocket] = start.shapes
+    await app.page.keyboard.press('ControlOrMeta+a')
+    await dragAndPress(leftAt, { x: leftAt.x + 90, y: leftAt.y - 70 }, 'ControlOrMeta+j')
+    await app.expectBinCount(1)
+    const joined = await layout()
+    const [bin] = joined.groups
+    expect(bin).toMatchObject({ x: left.x, y: left.y, width: right.x + right.width - left.x })
+    expect(joined.shapes[0].groupId).toBe(bin.id)
+    expect(bin.x + bin.width / 2 + joined.shapes[0].x).toBeCloseTo(pocket.x, 3)
+    expect(bin.y - bin.height / 2 + joined.shapes[0].y).toBeCloseTo(pocket.y, 3)
+    await undo()
+    expect(await layout()).toEqual(start)
+  })
+
+  test('cut: the pocket is pasted where it was, not in the bin it was over', async () => {
+    const [{ x, y }] = start.shapes
+    await selectPocket()
+    await dragAndPress(pocketAt, leftAt, 'ControlOrMeta+x')
+    await app.expectShapeCount(0)
+    await app.page.keyboard.press('ControlOrMeta+v')
+    await app.expectShapeCount(1)
+    const pasted = await layout()
+    expect(pasted.shapes[0]).toMatchObject({ x, y, groupId: null })
+    expect(pasted.groups).toEqual(start.groups)
+  })
+
+  test('paste: undoing it leaves the pocket that was dragged where it was', async () => {
+    await selectPocket()
+    await app.page.keyboard.press('ControlOrMeta+c')
+    await dragAndPress(pocketAt, leftAt, 'ControlOrMeta+v')
+    await app.expectShapeCount(2)
+    await undo()
+    await app.expectShapeCount(1)
+    expect(await layout()).toEqual(start)
+  })
+
+  test('save: nothing is saved half way', async () => {
+    await selectPocket()
+    await dragAndPress(pocketAt, leftAt, 'ControlOrMeta+s')
+    expect(await layout()).toEqual(start)
+  })
+
+  test('scrolling a field just before the drag is a step of its own', async () => {
+    const { mouse } = app.page
+    await selectPocket()
+    const field = app.page
+      .getByRole('region', { name: 'Properties' })
+      .locator('[data-numeric-field]')
+    const box = (await field.first().boundingBox())!
+    await mouse.move(box.x + box.width / 2, box.y + box.height / 2)
+    await mouse.wheel(0, -100)
+    await mouse.move(pocketAt.x, pocketAt.y)
+    await mouse.down()
+    await mouse.move(leftAt.x, leftAt.y, { steps: 3 })
+    // Longer than a field waits for the wheel to go still.
+    await app.page.waitForTimeout(700)
+    await mouse.up()
+    await undo()
+    const scrolled = (await layout()).shapes[0]
+    expect(scrolled.groupId).toBeNull()
+    expect(Math.abs(scrolled.x - start.shapes[0].x)).toBeLessThan(3)
+    expect(Math.abs(scrolled.y - start.shapes[0].y)).toBeLessThan(3)
+    expect(scrolled).not.toEqual(start.shapes[0])
+    await undo()
+    expect(await layout()).toEqual(start)
+  })
 })

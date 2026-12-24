@@ -110,6 +110,8 @@ function placeDrawing(
   path: string,
   viewCenter: Point
 ): boolean {
+  // The file was being read, and something can have been picked up since.
+  engine.callOffDrag()
   const center = selectedBinCenter(engine) ?? viewCenter
   const names = outlineNames(path, drawing.outlines.length)
   const placed: Array<{ shape: SvgPathShape; bin: LayoutGroup | null }> = []
