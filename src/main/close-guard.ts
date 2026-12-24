@@ -14,7 +14,7 @@ const CANCEL = 2
  */
 const AGREED_FOR_MS = 10_000
 
-/** How long the renderer has to store a value being typed. One that hangs must not block closing. */
+/** How long the renderer has to store a field still changing. One that hangs must not block closing. */
 const TYPING_LIMIT_MS = 2_000
 
 interface Guard {
@@ -101,7 +101,7 @@ function askRenderer(
  */
 export function guardUnsavedWork(win: BrowserWindow): void {
   let unsaved = false
-  /** Someone is typing in a field, and `unsaved` does not count it yet. */
+  /** A field is being typed in, scrolled or scrubbed, and `unsaved` does not count it yet. */
   let typing = false
   /** The person has agreed to this window closing, for a short while. */
   let agreed = false
@@ -139,7 +139,7 @@ export function guardUnsavedWork(win: BrowserWindow): void {
     return (await askRenderer(win, saveRequested, saveResult)) === true
   }
 
-  /** Whether there is unsaved work, once a value still being typed has been stored. */
+  /** Whether there is unsaved work, once a field still changing has been stored. */
   const findUnsaved = async (): Promise<boolean> => {
     if (typing) {
       const { finishTyping, typingFinished } = CLOSE_GUARD_CHANNELS

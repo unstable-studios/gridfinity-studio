@@ -2,7 +2,12 @@ import { ChevronDownIcon, DownloadIcon } from 'lucide-react'
 import { Button } from '@unstable-studios/ui'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
-import { useExport, useExporting, useExportMenuOpen } from '@/hooks/useExport'
+import {
+  exportMenuPressedAway,
+  useExport,
+  useExporting,
+  useExportMenuOpen
+} from '@/hooks/useExport'
 import { useProject } from '@/hooks/useProject'
 import { cannotBuildText } from '@/lib/build-limit'
 import { hasBinsInPlace, itemNoun } from '@/lib/export-items'
@@ -44,7 +49,15 @@ export default function ExportMenu({ className }: { className?: string }): React
           <ChevronDownIcon className="size-3.5" />
         </button>
       </PopoverTrigger>
-      <PopoverContent align="start" aria-label="Export" className="w-84 space-y-2 p-3">
+      <PopoverContent
+        align="start"
+        aria-label="Export"
+        className="w-84 space-y-2 p-3"
+        // As the popover does for the presses outside it that it hears itself.
+        onCloseAutoFocus={(e) => {
+          if (exportMenuPressedAway()) e.preventDefault()
+        }}
+      >
         {(items.length > 1 || files === 'perPlate') && (
           <p className="text-xs text-zinc-600 dark:text-zinc-400">
             {chosen.length} of {items.length} {itemNoun(items)}

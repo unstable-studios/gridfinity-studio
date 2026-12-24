@@ -28,7 +28,7 @@ import { useArrangeShortcuts } from '@/hooks/useArrangeShortcuts'
 import { usePocketRows } from '@/hooks/usePocketRows'
 import { canRun } from '@/lib/arrange-commands'
 import { JOIN_KEY, useJoinCommand, useJoinShortcut } from '@/hooks/useJoinBins'
-import { finishTyping, replaceProject, useCloseGuard } from '@/hooks/useCloseGuard'
+import { replaceProject, useCloseGuard } from '@/hooks/useCloseGuard'
 import { useUndoRedo } from '@/hooks/useUndoRedo'
 import { useAppMode } from '@/hooks/useAppMode'
 import { fileCommandForKey } from '@/lib/file-keys'
@@ -246,8 +246,6 @@ function AppMenubar({
       // Preferences has its own handler, in Navbar.
       if (!command || command === 'preferences') return
       e.preventDefault()
-      // First, so saving includes it, and New and Open ask about it.
-      finishTyping()
       if (command === 'new') void newProject()
       else if (command === 'open') void openProject()
       else if (command === 'save') void saveProject()

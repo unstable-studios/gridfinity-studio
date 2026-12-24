@@ -49,6 +49,8 @@ const useExportOptions = create<{
   view: PreviewView
   /** Whether the Export popover in the top bar is showing. */
   menuOpen: boolean
+  /** Whether a press on the 3D view closed it, so its button does not get the keyboard back. */
+  menuPressedAway: boolean
   /** Whether an export is under way, until its files are saved. */
   exporting: boolean
   /** A bin asked for on its own from Design: the one bin checked on arriving in Preview. */
@@ -58,6 +60,7 @@ const useExportOptions = create<{
   files: 'one',
   view: 'layout',
   menuOpen: false,
+  menuPressedAway: false,
   exporting: false,
   onlyNext: null
 }))
@@ -65,7 +68,21 @@ const useExportOptions = create<{
 /** Whether the Export popover in the top bar is showing, and a way to show or hide it. */
 export function useExportMenuOpen(): [boolean, (open: boolean) => void] {
   const open = useExportOptions((s) => s.menuOpen)
-  return [open, (menuOpen) => useExportOptions.setState({ menuOpen })]
+  return [
+    open,
+    (menuOpen) =>
+      useExportOptions.setState(menuOpen ? { menuOpen, menuPressedAway: false } : { menuOpen })
+  ]
+}
+
+/** Close the Export popover for a press outside it. */
+export function pressExportMenuAway(): void {
+  useExportOptions.setState({ menuOpen: false, menuPressedAway: true })
+}
+
+/** Whether the Export popover was last closed with `pressExportMenuAway`. */
+export function exportMenuPressedAway(): boolean {
+  return useExportOptions.getState().menuPressedAway
 }
 
 /** Whether an export is under way, from building its files to saving them. */
@@ -293,6 +310,11 @@ export function useExportChoiceReset(): void {
           .map(({ id }) => id)
           .filter((id) => id !== only)
       : []
-    useExportOptions.setState({ unchecked: others, menuOpen: only !== null, onlyNext: null })
+    useExportOptions.setState({
+      unchecked: others,
+      menuOpen: only !== null,
+      menuPressedAway: false,
+      onlyNext: null
+    })
   }, [engine, mode, projectKey])
 }

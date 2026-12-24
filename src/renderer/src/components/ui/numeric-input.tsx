@@ -125,10 +125,16 @@ export function NumericInput({
       clearTimeout(commitTimerRef.current)
       commitTimerRef.current = null
     }
+    onCommitRef.current?.()
+    // Last, so there is no moment when the change is neither waiting nor recorded.
     withdrawPendingRef.current?.()
     withdrawPendingRef.current = null
-    onCommitRef.current?.()
   }, [])
+  // Undo, redo and saving finish a waiting adjustment first, so it is in the history they act
+  // on and in the file.
+  const commitLater = useCallback(() => {
+    withdrawPendingRef.current ??= addPendingCommit(commitNow)
+  }, [commitNow])
   // A burst in another field that is still open is finished before this field's first step,
   // so the two are two undo steps, each named for what it did.
   const finishOthers = useCallback(() => {
@@ -137,10 +143,8 @@ export function NumericInput({
   const commitSoon = useCallback(() => {
     if (commitTimerRef.current) clearTimeout(commitTimerRef.current)
     commitTimerRef.current = setTimeout(commitNow, STEP_COMMIT_DELAY_MS)
-    // Undo and redo finish a waiting burst first, so it is in the history
-    // they act on.
-    withdrawPendingRef.current ??= addPendingCommit(commitNow)
-  }, [commitNow])
+    commitLater()
+  }, [commitNow, commitLater])
   useEffect(
     () => () => {
       // Finish an adjustment that is still open if the field goes away first.
@@ -199,8 +203,9 @@ export function NumericInput({
       )
       const delta = Math.round(dx / 4) * s
       apply(d.startValue + delta)
+      commitLater()
     },
-    [step, fineStep, coarseStep, apply]
+    [step, fineStep, coarseStep, apply, commitLater]
   )
 
   const onPointerUp = useCallback(() => {

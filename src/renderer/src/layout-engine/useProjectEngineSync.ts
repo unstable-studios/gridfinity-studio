@@ -2,6 +2,7 @@ import { useEffect, useCallback, useRef } from 'react'
 import { useLayoutEngine } from './useLayoutEngine'
 import { useProject } from '@/hooks/useProject'
 import { useUndoRedo } from '@/hooks/useUndoRedo'
+import { finishFields } from '@/lib/pending-commits'
 import type { LayoutSnapshotData } from '../../../shared/types/project'
 import type { LayoutSnapshot } from './types'
 
@@ -30,8 +31,9 @@ function isValidSnapshot(data: unknown): data is LayoutSnapshot {
  * Syncs the layout engine snapshot with the project store.
  *
  * Responsibilities:
- * - Before save: captures engine.toSnapshot() → project.layoutSnapshot
- *   via registerBeforeSave, so any save path gets current engine state.
+ * - Before save: settles fields that are still changing, then captures
+ *   engine.toSnapshot() → project.layoutSnapshot via registerBeforeSave, so
+ *   any save path gets current engine state.
  * - On mutation: immediately syncs the snapshot to the project store so
  *   sessionStorage always has the latest layout (survives page refresh).
  * - On mutation: marks the project as modified (isModified = true) so
@@ -95,6 +97,8 @@ export function useProjectEngineSync(): void {
     return registerBeforeSave(() => {
       // Asked for by closing the window, a save comes with no key in it.
       engine?.callOffDrag()
+      // Settled after the save, a field would mark the project unsaved again.
+      finishFields()
       captureSnapshot()
     })
   }, [engine, registerBeforeSave, captureSnapshot])

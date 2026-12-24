@@ -192,6 +192,27 @@ test('choosing Save on the way out saves, then closes', async () => {
   expect(saved.layoutSnapshot.groups, 'the bin was saved').toHaveLength(1)
 })
 
+test('closing right after scrolling a field asks, and saves the new value', async () => {
+  app = await launchWithUnsavedBin()
+  const { page } = app
+  const file = join(app.dir, 'scrolled.gfstudio')
+  await app.selectTool('Rectangle')
+  await app.drag({ x: 820, y: 180 }, { x: 880, y: 230 })
+  const [before] = (await app.save(file)).layoutSnapshot.shapes
+
+  await app.answerUnsavedPrompt('save')
+  await page.getByRole('button', { name: /^Width/ }).hover()
+  await page.mouse.wheel(0, -100)
+  await expect(page.getByRole('button', { name: /^Width/ })).not.toHaveAccessibleName(
+    `Width, ${before.width!.toFixed(1)}mm`
+  )
+  await app.requestWindowClose()
+
+  await expect.poll(() => app.hasWindow(), 'the window closes').toBe(false)
+  const saved = JSON.parse(await readFile(file, 'utf8')) as SavedProject
+  expect(saved.layoutSnapshot.shapes[0].width).toBeGreaterThan(before.width!)
+})
+
 test('choosing Save keeps the app open when the save is dismissed', async () => {
   app = await launchWithUnsavedBin()
 

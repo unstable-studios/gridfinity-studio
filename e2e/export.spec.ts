@@ -250,12 +250,18 @@ test('click a bin in the 3D view to check or uncheck it', async () => {
   await expect(checked).toHaveCount(3)
 
   // A click on a bin that closes Export does only that.
+  const exportButton = page.getByRole('button', { name: 'Export', exact: true })
   await app.openExport()
   await page.mouse.click(x, y)
-  await expect(page.getByRole('button', { name: 'Export', exact: true })).toHaveAttribute(
-    'aria-expanded',
-    'false'
-  )
+  await expect(exportButton).toHaveAttribute('aria-expanded', 'false')
+  await expect(checked).toHaveCount(3)
+
+  // So does one that comes right after the click that opened it. Pressed by position, as
+  // `exportButton.click()` would first wait for the page to settle.
+  const button = (await exportButton.boundingBox())!
+  await page.mouse.click(button.x + button.width / 2, button.y + button.height / 2)
+  await page.mouse.click(x, y)
+  await expect(exportButton).toHaveAttribute('aria-expanded', 'false')
   await expect(checked).toHaveCount(3)
 
   // Dragging from a bin orbits the view and changes nothing.
@@ -266,6 +272,64 @@ test('click a bin in the 3D view to check or uncheck it', async () => {
   // Long enough for a change that should not happen to show up.
   await page.waitForTimeout(300)
   await expect(checked).toHaveCount(3)
+
+  expect(app.errors, 'no renderer errors').toEqual([])
+})
+
+test('closing Export with a press on the 3D view leaves the keyboard off its button', async () => {
+  app = await StudioApp.launch()
+  const { page } = app
+  const exportButton = page.getByRole('button', { name: 'Export', exact: true })
+  const popover = page.getByRole('dialog', { name: 'Export' })
+
+  await page.getByRole('button', { name: 'New project' }).click()
+  await page.getByRole('button', { name: '1×1', exact: true }).first().click()
+  await page.getByRole('radio', { name: 'Preview', exact: true }).click()
+  await expect(page.getByText(/\bReady$/)).toHaveCount(1, { timeout: 30_000 })
+  const view = (await page.locator('canvas[data-engine^="three"]').boundingBox())!
+  const at = { x: view.x + view.width * 0.7, y: view.y + view.height / 2 }
+  const button = (await exportButton.boundingBox())!
+
+  const presses: Record<string, () => Promise<void>> = {
+    // Pressed by position, as `exportButton.click()` would first wait for the page to settle.
+    'right after opening': async () => {
+      await page.mouse.click(button.x + button.width / 2, button.y + button.height / 2)
+      await page.mouse.click(at.x, at.y)
+    },
+    'held for a while': async () => {
+      await app.openExport()
+      await page.mouse.click(at.x, at.y, { delay: 500 })
+    },
+    'that orbits': async () => {
+      await app.openExport()
+      await page.mouse.move(at.x, at.y)
+      await page.mouse.down()
+      await page.mouse.move(at.x + 90, at.y + 30, { steps: 12 })
+      // Until the popover has faded out, as in an orbit that takes a moment.
+      await expect(popover).toHaveCount(0)
+      await page.mouse.up()
+    }
+  }
+  for (const [press, make] of Object.entries(presses)) {
+    await make()
+    await expect(popover, press).toHaveCount(0)
+    // Long enough for the keyboard to go to the button, which it should not.
+    await page.waitForTimeout(300)
+    await expect(exportButton, press).not.toBeFocused()
+    await page.keyboard.press('Space')
+    await page.waitForTimeout(300)
+    await expect(exportButton, press).toHaveAttribute('aria-expanded', 'false')
+  }
+
+  // Closed from the keyboard or with the button, it gives the keyboard back to the button.
+  await app.openExport()
+  await page.keyboard.press('Escape')
+  await expect(popover).toHaveCount(0)
+  await expect(exportButton).toBeFocused()
+  await app.openExport()
+  await exportButton.click()
+  await expect(popover).toHaveCount(0)
+  await expect(exportButton).toBeFocused()
 
   expect(app.errors, 'no renderer errors').toEqual([])
 })
