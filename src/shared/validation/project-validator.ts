@@ -21,6 +21,7 @@ import {
 } from '../patterns'
 import { parsePath } from '../svg-path'
 import { validateBaseplate, validateDrawer } from '../baseplates'
+import { binStands, straightenBins } from '../turned-bins'
 
 export interface ValidationError {
   field: string
@@ -365,6 +366,20 @@ function validateLayout(layout: unknown, all: ValidationError[]): void {
     }
     checkNumbers(field, group, ['x', 'y', 'width', 'height'])
     checkNumbers(field, group, ['rotation'], FILE_LIMITS.number)
+    // No version of the app made any other angle, and the bin would not be built at it. One
+    // upside down is put right by `repairLayout`.
+    const { rotation } = group
+    if (
+      typeof rotation === 'number' &&
+      inRange(rotation, FILE_LIMITS.number) &&
+      binStands(rotation) === null
+    ) {
+      add(
+        `${field}.rotation`,
+        `A bin can't be turned. Set its rotation to 0, not ${rotation}`,
+        rotation
+      )
+    }
     if (!Array.isArray(group.childIds) || group.childIds.some((id) => typeof id !== 'string')) {
       add(`${field}.childIds`, 'childIds must be a list of ids', group.childIds)
     }
@@ -648,6 +663,8 @@ function validateAxis(field: string, axis: unknown, add: AddError): void {
  * - A hollow bin holds no pockets. One with pockets in it is made solid, so the pockets
  *   are kept. A solid bin holding only dividers is made hollow, so the dividers are kept.
  * - Patterns are then put right by `repairPatterns`.
+ * - Last, a bin saved upside down is set upright, with what is in it where the canvas showed
+ *   it (`straightenBins`).
  *
  * Returns the same layout when nothing needed repair.
  */
@@ -697,7 +714,7 @@ export function repairLayout(layout: LayoutSnapshotData): LayoutSnapshotData {
   })
   const repaired = changed ? { ...layout, shapes, groups } : layout
   const patterns = repairPatterns(repaired)
-  return patterns === layout.patterns ? repaired : { ...repaired, patterns }
+  return straightenBins(patterns === layout.patterns ? repaired : { ...repaired, patterns })
 }
 
 /**
