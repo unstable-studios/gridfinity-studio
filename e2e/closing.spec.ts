@@ -19,6 +19,16 @@ async function launchWithUnsavedBin(): Promise<StudioApp> {
   return launched
 }
 
+/** A new project with one baseplate and nothing else: unsaved work too. */
+async function launchWithUnsavedBaseplate(): Promise<StudioApp> {
+  const launched = await StudioApp.launch()
+  await launched.page.getByRole('button', { name: 'New project' }).click()
+  await launched.selectTool('Baseplate')
+  await launched.drag({ x: 700, y: 300 }, { x: 860, y: 400 })
+  await expect(launched.page.getByText('Baseplates (1)', { exact: true })).toBeVisible()
+  return launched
+}
+
 test('closing with unsaved work asks first, and Cancel keeps the app open', async () => {
   app = await launchWithUnsavedBin()
 
@@ -33,6 +43,17 @@ test('closing with unsaved work asks first, and Cancel keeps the app open', asyn
   await app.requestWindowClose()
   await expect.poll(() => app.promptCount()).toBe(2)
   expect(await app.hasWindow()).toBe(true)
+})
+
+test('closing a new project that holds only a baseplate asks first', async () => {
+  app = await launchWithUnsavedBaseplate()
+
+  await app.answerUnsavedPrompt('cancel')
+  await app.requestWindowClose()
+
+  await expect.poll(() => app.promptCount(), 'the question was asked').toBe(1)
+  expect(await app.hasWindow(), 'the window stays open').toBe(true)
+  await expect(app.page.getByText('Baseplates (1)', { exact: true })).toBeVisible()
 })
 
 test('choosing Save on the way out saves, then closes', async () => {
