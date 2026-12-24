@@ -155,11 +155,6 @@ export interface LayoutEngine {
    * moves and `baseplateMoveRefused` is emitted.
    */
   setMoveContents(on: boolean): void
-  /**
-   * Put back the baseplates being moved, or the one being resized, and the bins that go along.
-   * Letting go then changes nothing.
-   */
-  cancelBaseplateDrag(): void
 
   // ─── Group Decorations ─────────────────────────────────────────────────────
   /** Render non-interactive artwork within a group (replaces any existing decorations) */
@@ -267,14 +262,14 @@ export interface LayoutEngine {
   // ─── Interaction State ─────────────────────────────────────────────────────
   isInteracting(): boolean
   /**
-   * End what is being dragged or resized on the canvas, if anything, with every bin, shape and
-   * pattern back where it was. It is not a change: nothing is emitted, and letting go does
-   * nothing more. What is selected stays selected.
+   * End what is being dragged or resized on the canvas, if anything, with every bin, shape,
+   * pattern and baseplate back where it was. It is not a change: nothing is emitted, and letting
+   * go does nothing more. What is selected stays selected. What is dropped already stays.
    *
    * Until a drag ends the layout reads as it is drawn, half way. So a command that reads the
    * layout and then changes it calls this first. `callOffDragOnCommand` does it for every key.
-   * Every method here that changes a bin, shape or pattern does it too. A dragged baseplate reads
-   * as where it was until it is dropped, so it is left alone.
+   * Every method here that changes an item does it too. A dragged baseplate and the bins that go
+   * along are the exception: they read as where they were until they are dropped.
    */
   callOffDrag(): void
 

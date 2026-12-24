@@ -213,7 +213,7 @@ function layoutShapeToKonva(shape: LayoutShape): Konva.Shape {
 
 /** Every item on the canvas as it was when a gesture started, whole. */
 interface GestureStart {
-  /** The node of each shape, bin and pattern, at every level, with all its attributes. */
+  /** The node of each shape, bin, pattern at every level and baseplate, with all its attributes. */
   nodes: Map<string, { node: Konva.Node; attrs: Konva.NodeConfig }>
   shapes: Map<string, LayoutShape>
   groups: Map<string, LayoutGroup>
@@ -221,6 +221,10 @@ interface GestureStart {
   frame: number
   /** The bin each shape and pattern the gesture is on was over. */
   bins: Map<string, string | null>
+}
+
+function noGesture(): GestureStart {
+  return { nodes: new Map(), shapes: new Map(), groups: new Map(), frame: 0, bins: new Map() }
 }
 
 // ─── KonvaEngine ────────────────────────────────────────────────────────────────
@@ -259,17 +263,19 @@ export class KonvaEngine implements LayoutEngine {
     getGridConfig: () => this.gridConfig,
     onChanged: (ids) => this.emit('baseplatesChanged', { ids }),
     onSelected: (ids) => this.emit('selectionChanged', { ids }),
+    onGestureStart: (grabbed) => this.startGesture(grabbed),
+    onGestureEnd: () => this.endBaseplateGesture(),
+    isCallingOffDrag: () => this.callingOffDrag,
     contents: {
       pickUp: (ids) => this.pickUpContents(ids),
       carry: (dx, dy) => this.carryContents(dx, dy),
-      drop: (dx, dy, movePlates) => this.dropContents(dx, dy, movePlates),
-      putBack: () => this.putBackContents()
+      drop: (dx, dy, movePlates) => this.dropContents(dx, dy, movePlates)
     }
   })
   /** Whether baseplates are dragged with the bins on them: see `setMoveContents`. */
   private moveContents = DEFAULT_BASEPLATE_SETTINGS.moveContents
-  /** The bins a drag of baseplates takes along, with where their nodes were before it. */
-  private carried = new Map<string, { x: number; y: number }>()
+  /** The bins a drag of baseplates takes along. */
+  private carried = new Set<string>()
   /** Whether baseplates are worked on instead of bins and shapes: see `setBaseplateMode`. */
   private baseplateMode = false
   /** Held for the snapshot: nothing sets or draws it yet (spec 014, step 4). */
@@ -310,13 +316,7 @@ export class KonvaEngine implements LayoutEngine {
   /** The selected shapes as they were when the handles were grabbed. */
   private shapesAtTransformStart: string | null = null
   /** What the last drag, resize or turn started from: see `startGesture`. */
-  private gesture: GestureStart = {
-    nodes: new Map(),
-    shapes: new Map(),
-    groups: new Map(),
-    frame: 0,
-    bins: new Map()
-  }
+  private gesture = noGesture()
   /** Set while a gesture is called off: its end is then not a drop or a new size. */
   private callingOffDrag = false
 
@@ -1293,8 +1293,6 @@ export class KonvaEngine implements LayoutEngine {
     const group = this.groupMap.get(id)
     if (!group) return
     this.callOffDrag()
-    // As when a baseplate is removed in the middle of a drag. Its shapes stay where it was.
-    if (this.carried.has(id)) this.baseplates.callOffDrag()
 
     const renderer = this.rendererMap.get(id)
     if (renderer) {
@@ -1442,17 +1440,20 @@ export class KonvaEngine implements LayoutEngine {
 
   addBaseplate(plate: LayoutBaseplate): void {
     if (this.disposed) return
+    this.callOffDrag()
     this.baseplates.add(plate)
     this.emit('baseplatesChanged', { ids: [plate.id] })
   }
 
   updateBaseplate(id: string, patch: Partial<Omit<LayoutBaseplate, 'id'>>): void {
     if (this.disposed) return
+    this.callOffDrag()
     if (this.baseplates.update(id, patch)) this.emit('baseplatesChanged', { ids: [id] })
   }
 
   removeBaseplate(id: string): void {
     if (this.disposed) return
+    this.callOffDrag()
     if (this.baseplates.remove(id)) this.emit('baseplatesChanged', { ids: [id] })
   }
 
@@ -1466,6 +1467,7 @@ export class KonvaEngine implements LayoutEngine {
 
   setBaseplateMode(on: boolean): void {
     if (this.disposed || !this.mainLayer || on === this.baseplateMode) return
+    this.callOffDrag()
     this.clearSelection()
     this.baseplateMode = on
     this.baseplates.setActive(on)
@@ -1480,45 +1482,48 @@ export class KonvaEngine implements LayoutEngine {
     this.moveContents = on
   }
 
-  cancelBaseplateDrag(): void {
-    if (!this.disposed) this.baseplates.cancel()
-  }
-
   private pickUpContents(baseplateIds: string[]): void {
-    if (!this.moveContents) return
-    for (const id of binsOnBaseplates(this.toSnapshot(), baseplateIds)) {
-      this.carried.set(id, this.rendererMap.get(id)!.konvaGroup.position())
+    if (this.moveContents) {
+      this.carried = new Set(binsOnBaseplates(this.toSnapshot(), baseplateIds))
     }
   }
 
+  /** Where the node of a bin that a baseplate takes along was before the drag. */
+  private carriedFrom(id: string): { x: number; y: number } | undefined {
+    if (!this.carried.has(id)) return undefined
+    const { x = 0, y = 0 } = this.gesture.nodes.get(id)!.attrs
+    return { x, y }
+  }
+
   private carryContents(dx: number, dy: number): void {
-    for (const [id, start] of this.carried) {
-      this.rendererMap.get(id)?.konvaGroup.position({ x: start.x + dx, y: start.y + dy })
+    for (const id of this.carried) {
+      const { x, y } = this.carriedFrom(id)!
+      this.rendererMap.get(id)!.konvaGroup.position({ x: x + dx, y: y + dy })
     }
     this.mainLayer?.batchDraw()
   }
 
-  private putBackContents(): void {
-    this.carryContents(0, 0)
-    this.carried.clear()
-  }
-
   /** As a drag of several bins: they all go, or none when one would land on a bin that stays. */
   private dropContents(dx: number, dy: number, movePlates: () => void): boolean {
+    if (dx === 0 && dy === 0) {
+      this.callOffDrag()
+      return false
+    }
     const groups = this.getAllGroups()
-    const going = new Set(this.carried.keys())
+    const going = new Set(this.carried)
     const blocked = groups.filter((group) => {
       if (!going.has(group.id)) return false
       const there = { ...group, x: group.x + dx, y: group.y + dy }
       return checkGroupCollision(there, group.id, groups, going) !== null
     })
     if (blocked.length > 0) {
+      this.callOffDrag()
       this.baseplates.markRefused(blocked)
       this.emit('baseplateMoveRefused', { groupIds: blocked.map(({ id }) => id) })
       return false
     }
     this.carryContents(dx, dy)
-    this.carried.clear()
+    this.endBaseplateGesture()
     this.batch(() => {
       movePlates()
       for (const id of going) {
@@ -1528,6 +1533,15 @@ export class KonvaEngine implements LayoutEngine {
       }
     })
     return true
+  }
+
+  /**
+   * A drag or resize of baseplates is over, however it ended. What it started from is forgotten,
+   * so nothing can put back what is done.
+   */
+  private endBaseplateGesture(): void {
+    this.gesture = noGesture()
+    this.carried.clear()
   }
 
   setGroupDecorations(groupId: string, decorations: GroupDecoration[]): void {
@@ -1555,7 +1569,7 @@ export class KonvaEngine implements LayoutEngine {
     const renderer = this.rendererMap.get(id)
     if (renderer) {
       // One a baseplate takes along is where it was until the drag ends, as the baseplate is.
-      const pos = renderer.readPosition(this.carried.get(id))
+      const pos = renderer.readPosition(this.carriedFrom(id))
       return { ...group, x: pos.x, y: pos.y, rotation: pos.rotation }
     }
     return { ...group }
@@ -2012,7 +2026,8 @@ export class KonvaEngine implements LayoutEngine {
       const items = [
         ...this.konvaMap.values(),
         ...[...this.rendererMap.values()].map((renderer) => renderer.konvaGroup),
-        ...this.patternRenderer.nodes()
+        ...this.patternRenderer.nodes(),
+        ...this.baseplates.allNodes()
       ]
       this.gesture = {
         nodes: new Map(items.map((node) => [node.id(), { node, attrs: { ...node.attrs } }])),
@@ -2059,22 +2074,26 @@ export class KonvaEngine implements LayoutEngine {
     this.transformer?.rotation(frame)
     this.transformer?.forceUpdate()
     this.mainLayer?.batchDraw()
+    this.baseplates.updateFrame()
   }
 
   callOffDrag(): void {
     this.clearDropHighlight()
     const transforming = this.transformer?.isTransforming() ?? false
     const dragged = this.draggedNodes()
-    if (!transforming && dragged.length === 0) return
+    const onBaseplates = this.baseplates.isBusy()
+    if (!transforming && !onBaseplates && dragged.length === 0) return
     this.callingOffDrag = true
     try {
       if (transforming) this.transformer?.stopTransform()
+      if (onBaseplates) this.baseplates.stopGesture()
       for (const node of dragged) node.stopDrag()
     } finally {
       this.callingOffDrag = false
     }
     // The selection is not part of it: no gesture changes what is selected.
     this.putBack(this.gesture.nodes.keys())
+    if (onBaseplates) this.endBaseplateGesture()
   }
 
   /**
@@ -2415,6 +2434,8 @@ export class KonvaEngine implements LayoutEngine {
   select(ids: string[]): void {
     if (this.disposed || !this.transformer) return
     if (this.baseplateMode) {
+      // Or the handles would go on with what they are on next.
+      this.callOffDrag()
       this.baseplates.select(ids)
       this.emit('selectionChanged', { ids: this.baseplates.selectedIds() })
       return
@@ -2522,6 +2543,7 @@ export class KonvaEngine implements LayoutEngine {
 
   clearSelection(): void {
     if (this.disposed || !this.transformer) return
+    if (this.baseplateMode) this.callOffDrag()
     this.patternRenderer.showSources([])
     this.transformer.nodes([])
     this.baseplates.select([])
@@ -2604,6 +2626,7 @@ export class KonvaEngine implements LayoutEngine {
   // ─── Grid ───────────────────────────────────────────────────────────────────
 
   setGridConfig(config: Partial<GridConfig>): void {
+    this.callOffDrag()
     Object.assign(this.gridConfig, structuredClone(config))
     this.redrawGrid()
     this.baseplates.redraw()

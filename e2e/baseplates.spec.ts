@@ -231,8 +231,18 @@ test('the bins on a baseplate move, copy and cut with it, unless the project say
 
   await app.drag(cell(1, 0), cell(1, 2))
   expect(await topStep()).toBe('Move Baseplate 1 and 2 bins')
+  // Esc after the drop leaves the mode, and the move as it is.
+  await page.keyboard.press('Escape')
+  await expect(app.tool('Select')).toBeChecked()
   expect(await layoutNow()).toEqual(movedUp(2))
-  await undo()
+  await app.selectTool('Baseplate')
+
+  // ── Undo halfway through a drag undoes the last step, from where things were ─
+  await page.mouse.move(cell(1, 2).x, cell(1, 2).y)
+  await page.mouse.down()
+  await page.mouse.move(cell(1, 4).x, cell(1, 4).y, { steps: 6 })
+  await page.keyboard.press('ControlOrMeta+z')
+  await page.mouse.up()
   expect(await layoutNow()).toEqual(start)
 
   // ── Not onto another bin, and Esc calls a drag off ─────────────────────────

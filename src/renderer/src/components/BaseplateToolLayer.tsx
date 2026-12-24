@@ -42,7 +42,7 @@ export default function BaseplateToolLayer(): React.JSX.Element | null {
     const onKey = (e: KeyboardEvent): void => {
       if (e.key !== 'Escape' || e.defaultPrevented || !reachesCanvas(e)) return
       e.preventDefault()
-      if (engine?.isInteracting()) engine.cancelBaseplateDrag()
+      if (engine?.isInteracting()) engine.callOffDrag()
       else if (gestureRef.current?.isDrawing()) gestureRef.current.cancel()
       else setActiveTool('select')
     }

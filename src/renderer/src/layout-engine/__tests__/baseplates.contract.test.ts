@@ -2,8 +2,8 @@
  * @vitest-environment jsdom
  *
  * Baseplates in the layout engine (spec 014): the operations, baseplate mode, which keeps
- * them and the bins apart, and moving and resizing them. Konva's own drag is not driven here:
- * nodes are moved as the drag would move them and their events are fired.
+ * them and the bins apart, and moving and resizing them. A whole drag is done by moving the node
+ * and firing its events, and one that is interrupted with the mouse, which drives Konva's own.
  */
 import 'vitest-canvas-mock'
 
@@ -22,6 +22,7 @@ import { createEmptyProject } from '../../../../shared/types/project'
 import { validateProject } from '../../../../shared/validation/project-validator'
 import { createLayoutEngine } from '../create-engine'
 import type { LayoutEngine } from '../interface'
+import type { KonvaEngine } from '../konva-engine'
 import type {
   LayoutBaseplate,
   LayoutGroup,
@@ -86,6 +87,29 @@ describe('baseplates in the engine', () => {
     node(lead).position({ x: start.x + dx, y: start.y + dy })
     node(lead).fire('dragmove')
     node(lead).fire('dragend')
+  }
+  /**
+   * Take hold of a baseplate with the mouse and drag it this far, in millimeters. Returns what
+   * moves the mouse on a little and lets go.
+   */
+  const hold = (lead: string, dx: number, dy = 0): (() => void) => {
+    const stage = node(lead).getStage()!
+    const from = node(lead).getAbsolutePosition()
+    const mouse = (type: string, x: number, y: number): boolean =>
+      window.dispatchEvent(
+        new MouseEvent(type, {
+          clientX: from.x + x * stage.scaleX(),
+          clientY: from.y + y * stage.scaleX()
+        })
+      )
+    stage.setPointersPositions({ clientX: from.x, clientY: from.y })
+    node(lead).startDrag()
+    mouse('mousemove', dx / 2, dy / 2)
+    mouse('mousemove', dx, dy)
+    return () => {
+      mouse('mousemove', dx + 50, dy)
+      mouse('mouseup', dx + 50, dy)
+    }
   }
   const hits = (): string[] => engine.objectsInRect(everything).map((hit) => hit.id)
 
@@ -276,12 +300,10 @@ describe('baseplates in the engine', () => {
 
     it('calls a drag off when an undo changes the layout under it', () => {
       const before = engine.toSnapshot()
-      node('a').fire('dragstart')
+      const letGo = hold('a', 210)
       engine.loadSnapshot(before)
       changes = []
-      node('a').position({ x: 500, y: 500 })
-      node('a').fire('dragmove')
-      node('a').fire('dragend')
+      letGo()
       expect(node('a').position()).toEqual({ x: 63, y: 42 })
       expect(engine.toSnapshot()).toEqual(before)
       expect(changes).toEqual([])
@@ -458,28 +480,22 @@ describe('baseplates in the engine', () => {
       describe('while they are dragged', () => {
         let start: LayoutSnapshot
         let binAt: Konva.Vector2d
-        const letGo = (id: string): void => {
-          node(id).position({ x: 500, y: 500 })
-          node(id).fire('dragmove')
-          node(id).fire('dragend')
-        }
+        let letGo: () => void
 
         beforeEach(() => {
           start = engine.toSnapshot()
           binAt = node('bin').position()
-          node('a').fire('dragstart')
-          node('a').position({ x: node('a').x() + 210, y: node('a').y() })
-          node('a').fire('dragmove')
-          expect(node('bin').position()).not.toEqual(binAt)
+          engine.select(['a'])
+          letGo = hold('a', 210)
+          expect(node('bin').position()).toEqual({ x: binAt.x + 210, y: binAt.y })
         })
 
         it('puts everything back when the drag is called off, and stays selected', () => {
-          engine.select(['a'])
-          engine.cancelBaseplateDrag()
+          engine.callOffDrag()
           expect(node('bin').position()).toEqual(binAt)
           expect(node('a').position()).toEqual({ x: 63, y: 42 })
           expect(engine.getSelectedIds()).toEqual(['a'])
-          letGo('a')
+          letGo()
           expect(engine.toSnapshot()).toEqual(start)
           expect(changes).toEqual([])
           // The next drag is one like any other.
@@ -495,7 +511,7 @@ describe('baseplates in the engine', () => {
 
         it('puts the rest back when one of the bins is deleted', () => {
           engine.removeGroup('bin')
-          letGo('a')
+          letGo()
           expect(engine.getAllBaseplates()).toEqual(start.baseplates)
           expect(changes).toEqual([])
         })
@@ -503,16 +519,75 @@ describe('baseplates in the engine', () => {
         it('puts everything back when the mode is left', () => {
           engine.setBaseplateMode(false)
           expect(node('bin').position()).toEqual(binAt)
-          letGo('a')
+          letGo()
           expect(engine.toSnapshot()).toEqual(start)
         })
 
         it('shows the layout an undo brings back', () => {
           engine.loadSnapshot(start)
           expect(node('bin').position()).toEqual(binAt)
-          letGo('a')
+          letGo()
           expect(engine.toSnapshot()).toEqual(start)
         })
+      })
+    })
+
+    /** Press the right handle of a baseplate and drag it `dx` pixels, without letting go. */
+    const holdRightHandle = (id: string, dx: number): ((dx: number) => void) => {
+      engine.select([id])
+      const transformer = node(id).getLayer()!.findOne<Konva.Transformer>('Transformer')!
+      const { x, y } = transformer.findOne('.middle-right')!.getAbsolutePosition()
+      const mouse = (type: string, by: number): MouseEvent =>
+        new MouseEvent(type, { clientX: x + by, clientY: y })
+      transformer.getStage()!.setPointersPositions(mouse('mousedown', 0))
+      transformer.findOne('.middle-right')!.fire('mousedown', { evt: mouse('mousedown', 0) })
+      window.dispatchEvent(mouse('mousemove', dx))
+      expect(transformer.isTransforming()).toBe(true)
+      return (by) => {
+        window.dispatchEvent(mouse('mousemove', by))
+        window.dispatchEvent(mouse('mouseup', by))
+      }
+    }
+
+    describe('once a drag or resize is over', () => {
+      /** What `callOffDrag` would put back. */
+      const recorded = (): number => (engine as KonvaEngine)['gesture'].nodes.size
+
+      it.each<[string, () => void]>([
+        ['moved', () => drag('a', 42, 0)],
+        ['refused', () => drag('a', 420 - 42, 0)],
+        ['let go of where it was', () => drag('a', 5, 5)],
+        ['called off', () => (hold('a', 84), engine.callOffDrag())],
+        ['resized', () => holdRightHandle('a', 30)(42)],
+        ['clicked on a handle', () => holdRightHandle('a', 0)(0)]
+      ])('has nothing left to put back: %s', (_, gesture) => {
+        engine.createGroup({ ...bin, id: 'other', x: 420 })
+        gesture()
+        expect(recorded()).toBe(0)
+        const [after, at] = [engine.toSnapshot(), [node('a').getAttrs(), node('bin').getAttrs()]]
+        const kept = structuredClone(at)
+        engine.callOffDrag()
+        expect(engine.toSnapshot()).toEqual(after)
+        expect([node('a').getAttrs(), node('bin').getAttrs()]).toEqual(kept)
+      })
+
+      it('keeps what it did when that is called off while it is reported', () => {
+        for (const event of ['baseplatesChanged', 'groupMoved'] as const) {
+          engine.on(event, () => engine.callOffDrag())
+        }
+        drag('a', 42, 0)
+        expect([engine.getBaseplate('a')!.x, engine.getGroup('bin')!.x]).toEqual([42, 42])
+        expect([node('a').x(), node('bin').x()]).toEqual([63 + 42, 42 + 42])
+      })
+
+      it('keeps it when the next drag is called off', () => {
+        drag('a', 42, 0)
+        const after = engine.toSnapshot()
+        const letGo = hold('b', 84)
+        engine.callOffDrag()
+        letGo()
+        expect(engine.toSnapshot()).toEqual(after)
+        expect([node('a').x(), node('bin').x()]).toEqual([63 + 42, 42 + 42])
       })
     })
 
@@ -543,23 +618,6 @@ describe('baseplates in the engine', () => {
     })
 
     describe('while a handle is held', () => {
-      /** Press the right handle of a baseplate and drag it `dx` pixels, without letting go. */
-      const holdRightHandle = (id: string, dx: number): ((dx: number) => void) => {
-        engine.select([id])
-        const transformer = node(id).getLayer()!.findOne<Konva.Transformer>('Transformer')!
-        const { x, y } = transformer.findOne('.middle-right')!.getAbsolutePosition()
-        const mouse = (type: string, by: number): MouseEvent =>
-          new MouseEvent(type, { clientX: x + by, clientY: y })
-        transformer.getStage()!.setPointersPositions(mouse('mousedown', 0))
-        transformer.findOne('.middle-right')!.fire('mousedown', { evt: mouse('mousedown', 0) })
-        window.dispatchEvent(mouse('mousemove', dx))
-        expect(transformer.isTransforming()).toBe(true)
-        return (by) => {
-          window.dispatchEvent(mouse('mousemove', by))
-          window.dispatchEvent(mouse('mouseup', by))
-        }
-      }
-
       it('resizes when it is let go of', () => {
         holdRightHandle('a', 30)(42)
         expect(engine.getBaseplate('a')).toEqual(plate('a', { widthUnits: 4 }))
@@ -577,7 +635,7 @@ describe('baseplates in the engine', () => {
 
       it('goes back to its size when the drag is called off, and stays selected', () => {
         const release = holdRightHandle('a', 30)
-        engine.cancelBaseplateDrag()
+        engine.callOffDrag()
         release(42)
         expect(engine.getBaseplate('a')).toEqual(plate('a'))
         expect(engine.getSelectedIds()).toEqual(['a'])
