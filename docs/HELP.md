@@ -6,7 +6,7 @@ Design Gridfinity bins with pockets shaped for your tools, check them in 3D, and
 
 Choose **New project** on the welcome screen to start right away, or **File > New project** to set a name, a base unit and a tolerance first. The welcome screen also has three examples to open and change.
 
-Work is saved as a `.gfstudio` file. **File > Save** saves it, and the **Unsaved** mark in the top bar does the same.
+Work is saved as a `.gfstudio` file. **File > Save** saves it, and the **Unsaved** mark in the top bar does the same. With unsaved changes, closing the window or starting or opening another project asks first.
 
 ## Add bins
 

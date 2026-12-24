@@ -28,7 +28,7 @@ import { useArrangeShortcuts } from '@/hooks/useArrangeShortcuts'
 import { usePocketRows } from '@/hooks/usePocketRows'
 import { canRun } from '@/lib/arrange-commands'
 import { JOIN_KEY, useJoinCommand, useJoinShortcut } from '@/hooks/useJoinBins'
-import { useCloseGuard } from '@/hooks/useCloseGuard'
+import { finishTyping, replaceProject, useCloseGuard } from '@/hooks/useCloseGuard'
 import { useUndoRedo } from '@/hooks/useUndoRedo'
 import { useAppMode } from '@/hooks/useAppMode'
 import { fileCommandForKey } from '@/lib/file-keys'
@@ -233,6 +233,12 @@ function AppMenubar({
   const { canImport, importFile } = useImportSvg()
   useExportChoiceReset()
 
+  const newProject = useCallback(() => replaceProject(onNewProject), [onNewProject])
+  const openProject = useCallback(
+    (filePath?: string) => replaceProject(() => loadProject(filePath)),
+    [loadProject]
+  )
+
   // File keyboard shortcuts (undo/redo handled by useEngineUndoRedo)
   const handleFileKeys = useCallback(
     (e: KeyboardEvent) => {
@@ -240,18 +246,14 @@ function AppMenubar({
       // Preferences has its own handler, in Navbar.
       if (!command || command === 'preferences') return
       e.preventDefault()
-      // A value still being typed in a field is stored when the field loses the keyboard.
-      // Do that first, so saving includes it.
-      const saving = command === 'save' || command === 'saveAs'
-      if (saving && document.activeElement instanceof HTMLInputElement) {
-        document.activeElement.blur()
-      }
-      if (command === 'new') onNewProject()
-      else if (command === 'open') void loadProject()
+      // First, so saving includes it, and New and Open ask about it.
+      finishTyping()
+      if (command === 'new') void newProject()
+      else if (command === 'open') void openProject()
       else if (command === 'save') void saveProject()
       else void saveProjectAs()
     },
-    [onNewProject, loadProject, saveProject, saveProjectAs]
+    [newProject, openProject, saveProject, saveProjectAs]
   )
 
   useEffect(() => {
@@ -268,11 +270,11 @@ function AppMenubar({
         <MenubarMenu>
           <MenubarTrigger>File</MenubarTrigger>
           <MenubarContent onCloseAutoFocus={(e) => e.preventDefault()}>
-            <MenubarItem onSelect={onNewProject}>
+            <MenubarItem onSelect={() => void newProject()}>
               New project
               <MenubarShortcut>{MOD_KEY}+N</MenubarShortcut>
             </MenubarItem>
-            <MenubarItem onSelect={() => void loadProject()}>
+            <MenubarItem onSelect={() => void openProject()}>
               Open project…
               <MenubarShortcut>{MOD_KEY}+O</MenubarShortcut>
             </MenubarItem>
@@ -283,7 +285,7 @@ function AppMenubar({
                   <MenubarItem disabled>No recent projects</MenubarItem>
                 ) : (
                   recentProjects.map((filePath) => (
-                    <MenubarItem key={filePath} onSelect={() => void loadProject(filePath)}>
+                    <MenubarItem key={filePath} onSelect={() => void openProject(filePath)}>
                       {filePath.split(/[\\/]/).pop() ?? filePath}
                     </MenubarItem>
                   ))

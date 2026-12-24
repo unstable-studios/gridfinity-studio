@@ -107,6 +107,7 @@ test('reopening the open project drops the edits and starts the history over', a
   await expect(page.getByText('Unsaved', { exact: true })).toBeVisible()
 
   // The same file again, as the way to throw the edit away.
+  await app.answerUnsavedPrompt('discard')
   await app.stubOpenDialog(file)
   await app.menu('File', /^Open project/)
   await app.expectShapeCount(1)

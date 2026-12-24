@@ -16,7 +16,8 @@ import {
 } from './project-handler'
 import { exportSTL, export3MF, exportBatch } from './export-handler'
 import { openSvg } from './import-handler'
-import { guardUnsavedWork, settleUnsavedWork } from './close-guard'
+import { guardUnsavedWork, mayReplaceProject, settleUnsavedWork } from './close-guard'
+import { CLOSE_GUARD_CHANNELS } from '../shared/types/close-guard'
 import type { BatchExportFile, ExportFormat } from '../shared/types/export'
 import type { ProjectData } from '../shared/types/project'
 
@@ -151,13 +152,17 @@ app.whenReady().then(() => {
   // Project IPC handlers
   ipcMain.handle(
     'project:save',
-    async (_, projectData: ProjectData, filePath?: string, suggestedPath?: string) => {
-      return await saveProject(projectData, filePath, suggestedPath)
+    async (event, projectData: ProjectData, filePath?: string, suggestedPath?: string) => {
+      const win = BrowserWindow.fromWebContents(event.sender)
+      if (!win) return { success: false, error: 'No active window' }
+      return await saveProject(win, projectData, filePath, suggestedPath)
     }
   )
 
-  ipcMain.handle('project:load', async (_, filePath?: string) => {
-    return await loadProject(filePath)
+  ipcMain.handle('project:load', async (event, filePath?: string) => {
+    const win = BrowserWindow.fromWebContents(event.sender)
+    if (!win) return { success: false, error: 'No active window' }
+    return await loadProject(win, filePath)
   })
 
   ipcMain.handle('project:validate', async (_, projectData: unknown) => {
@@ -170,6 +175,11 @@ app.whenReady().then(() => {
 
   ipcMain.handle('project:get-recent', async () => {
     return getRecentProjects()
+  })
+
+  ipcMain.handle(CLOSE_GUARD_CHANNELS.mayReplaceProject, async (event) => {
+    const win = BrowserWindow.fromWebContents(event.sender)
+    return win ? mayReplaceProject(win) : true
   })
 
   ipcMain.handle('import:svg', async (event) => {
