@@ -62,15 +62,31 @@ function volumeOf({ positions: p, indices }: CSGMesh): number {
   return volume
 }
 
-/** Build a bin, and count the solids made for it from flat outlines. */
+/** Build a bin, and count the solids made for it from flat outlines and as cylinders. */
 function build(params: CSGBinParams): { mesh: ReturnType<typeof buildBinCSG>; solids: number } {
-  const spy = vi.spyOn(manifold, '_Extrude')
+  const spies = [vi.spyOn(manifold, '_Extrude'), vi.spyOn(manifold.Manifold, 'cylinder')]
   try {
     const mesh = buildBinCSG(params, manifold)
-    return { mesh, solids: spy.mock.calls.length }
+    return { mesh, solids: spies.reduce((sum, spy) => sum + spy.mock.calls.length, 0) }
   } finally {
-    spy.mockRestore()
+    for (const spy of spies) spy.mockRestore()
   }
+}
+
+/** How many solids are handed over to be cut out of a bin for its holes. */
+function holeSolids(params: CSGBinParams): number {
+  /** Every solid that goes into a union while the bin is built. */
+  const joined = (bin: CSGBinParams): number => {
+    const spy = vi.spyOn(manifold.Manifold, 'union')
+    try {
+      buildBinCSG(bin, manifold)
+      return spy.mock.calls.reduce((sum, [solids]) => sum + (solids as unknown[]).length, 0)
+    } finally {
+      spy.mockRestore()
+    }
+  }
+  const off = { enabled: false, diameter: 1, depth: 1 }
+  return joined(params) - joined({ ...params, magnetHoles: off, screwHoles: off })
 }
 
 /** What the bin loses, by volume, to its pockets and holes. */
@@ -222,9 +238,9 @@ describe('holes that run into each other', () => {
     const magnetHoles = { enabled: true, diameter: 6.5, depth: 2.4 }
     // Nine cells of 10 mm: the four holes of each are 6 mm apart.
     const small = binParams({ baseUnit: 10, widthUnits: 3, depthUnits: 3, magnetHoles })
-    expect(build(small).solids).toBe(2)
-    // The same holes on the standard grid stay apart: only the trunk is flat.
-    expect(build(binParams({ magnetHoles })).solids).toBe(1)
+    expect(holeSolids(small)).toBe(1)
+    // The same holes on the standard grid stay apart.
+    expect(holeSolids(binParams({ magnetHoles }))).toBe(16)
   })
 
   it('leave what cutting them one by one leaves', () => {
