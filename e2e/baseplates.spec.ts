@@ -249,6 +249,18 @@ test('the bins on a baseplate move, copy and cut with it, unless the project say
   await expect(app.tool('Baseplate')).toBeChecked()
   expect(await layoutNow()).toEqual(start)
 
+  // ── Deleted halfway through a drag, the bins are where they were ───────────
+  await row.click()
+  await page.mouse.move(cell(1, 0).x, cell(1, 0).y)
+  await page.mouse.down()
+  await page.mouse.move(cell(1, 3).x, cell(1, 3).y, { steps: 6 })
+  await page.keyboard.press('Delete')
+  await page.mouse.up()
+  expect(await topStep()).toBe('Delete Baseplate 1')
+  expect(await layoutNow()).toEqual({ ...start, baseplates: [] })
+  await undo()
+  expect(await layoutNow()).toEqual(start)
+
   // ── Copied with their pockets ──────────────────────────────────────────────
   await row.click()
   await page.keyboard.press('ControlOrMeta+c')
