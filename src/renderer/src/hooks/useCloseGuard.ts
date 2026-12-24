@@ -66,8 +66,10 @@ export function useCloseGuard(): void {
   useEffect(
     () =>
       window.api?.closeGuard?.onSaveRequested(
-        // Work added while the project was being saved is not in the file.
-        async () => (await saveProject()) && !hasUnsavedWork(useProject.getState())
+        // Work added while the project was being saved is not in the file, nor is what a field
+        // was scrolled or scrubbed to meanwhile.
+        async () =>
+          (await saveProject()) && !hasPendingCommits() && !hasUnsavedWork(useProject.getState())
       ),
     [saveProject]
   )

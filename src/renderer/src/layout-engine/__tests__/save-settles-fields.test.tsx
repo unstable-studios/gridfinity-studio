@@ -178,3 +178,17 @@ it('leaves a field scrolled while the file is written unsaved', async () => {
   expect(useProject.getState().isModified).toBe(true)
   expect(told).toEqual({ unsaved: true, typing: false })
 })
+
+it('does not let the window close when a field was scrolled while the file is written', async () => {
+  await CHANGES.scrolled()
+  duringSave = () => {
+    const wheel = new WheelEvent('wheel', { deltaY: -100, bubbles: true, cancelable: true })
+    widthButton().dispatchEvent(wheel)
+  }
+  let mayClose: boolean | undefined
+  await act(async () => {
+    mayClose = await saveOnRequest()
+  })
+  expect(writtenWidth()).toBeLessThan((engine.getShape('pocket') as { width: number }).width)
+  expect(mayClose).toBe(false)
+})
