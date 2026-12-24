@@ -162,24 +162,36 @@ async function tryFields(
   return names
 }
 
-describe('a number field in the properties', () => {
-  it.each<[string, string[], string[]]>([
-    ['a bin', ['bin'], ['Width', 'Depth', 'Height']],
-    ['two bins', ['bin', 'tray'], ['Width', 'Depth', 'Height']],
-    ['a rectangle', ['rect'], ['X', 'Y', 'Width', 'Height', 'Corner radius', 'Depth', 'Edge size']],
-    ['a circle', ['circle'], ['X', 'Y', 'Diameter', 'Depth', 'Edge size']],
-    ['an ellipse', ['ellipse'], ['X', 'Y', 'Width', 'Height', 'Depth', 'Edge size']],
-    ['a polygon', ['polygon'], ['X', 'Y', 'Width', 'Height', 'Depth', 'Edge size']],
-    ['a path', ['path'], ['X', 'Y', 'Width', 'Height', 'Depth', 'Edge size']],
-    ['a loose shape', ['loose'], ['X', 'Y', 'Width', 'Height', 'Corner radius']],
-    ['several pockets', ['rect', 'ellipse', 'path'], ['X', 'Y', 'Width', 'Height', 'Depth']],
-    ['a divider', ['wall'], ['X', 'Y', 'Length', 'Angle', 'Thickness']],
-    ['a pattern', ['pitch'], ['Count X', 'Spacing X', 'Count Y', 'Spacing Y']],
-    ['a pattern with a list', ['list'], ['Offset X 2', 'Offset X 3']],
-    ['a baseplate', ['plate'], ['Width', 'Depth', 'Magnet holes: diameter', 'Magnet holes: depth', 'Drawer screw holes: diameter', 'Drawer screw holes: head diameter', 'Bin screw holes: diameter']] // prettier-ignore
-  ])('of %s takes nothing that can’t be saved and opened', async (_, ids, names) => {
-    for (const frame of ['canvas', 'bin'] as const) {
+describe.each(['canvas', 'bin'] as const)(
+  'a number field, with positions from the %s,',
+  (frame) => {
+    it.each<[string, string[], string[]]>([
+      ['a bin', ['bin'], ['Width', 'Depth', 'Height']],
+      ['two bins', ['bin', 'tray'], ['Width', 'Depth', 'Height']],
+      [
+        'a rectangle',
+        ['rect'],
+        ['X', 'Y', 'Width', 'Height', 'Corner radius', 'Depth', 'Edge size']
+      ],
+      ['a circle', ['circle'], ['X', 'Y', 'Diameter', 'Depth', 'Edge size']],
+      ['an ellipse', ['ellipse'], ['X', 'Y', 'Width', 'Height', 'Depth', 'Edge size']],
+      ['a polygon', ['polygon'], ['X', 'Y', 'Width', 'Height', 'Depth', 'Edge size']],
+      ['a path', ['path'], ['X', 'Y', 'Width', 'Height', 'Depth', 'Edge size']],
+      ['a loose shape', ['loose'], ['X', 'Y', 'Width', 'Height', 'Corner radius']],
+      ['several pockets', ['rect', 'ellipse', 'path'], ['X', 'Y', 'Width', 'Height', 'Depth']],
+      ['a divider', ['wall'], ['X', 'Y', 'Length', 'Angle', 'Thickness']],
+      ['a pattern', ['pitch'], ['Count X', 'Spacing X', 'Count Y', 'Spacing Y']],
+      ['a pattern with a list', ['list'], ['Offset X 2', 'Offset X 3']],
+      ['a baseplate', ['plate'], ['Width', 'Depth', 'Magnet holes: diameter', 'Magnet holes: depth', 'Drawer screw holes: diameter', 'Drawer screw holes: head diameter', 'Bin screw holes: diameter']] // prettier-ignore
+    ])('of %s takes nothing that can’t be saved and opened', async (_, ids, names) => {
       usePositionFrame.getState().setFrame(frame)
+      const empty = engine.toSnapshot()
+      empty.shapes = []
+      empty.groups = []
+      empty.patterns = []
+      empty.baseplates = []
+      // Its hundreds of lines would be made and drawn again for every field.
+      empty.gridConfig = { ...empty.gridConfig, visible: false }
       let shown = 0
       const start = async (): Promise<void> => {
         engine.setBaseplateMode(false)
@@ -191,25 +203,20 @@ describe('a number field in the properties', () => {
         await act(async () =>
           root.render(
             <LayoutEngineCtx.Provider value={{ engine } as never}>
-              <PropertiesSidebar key={`${frame} ${shown}`} />
+              <PropertiesSidebar key={shown} />
             </LayoutEngineCtx.Provider>
           )
         )
       }
-      const empty = engine.toSnapshot()
-      empty.shapes = []
-      empty.groups = []
-      empty.patterns = []
-      empty.baseplates = []
       await start()
       expect(problems()).toEqual([])
       const tried = await tryFields(start, (field, typed) =>
         expect(problems(), `${typed} in ${field}`).toEqual([])
       )
       expect(tried).toEqual(expect.arrayContaining(names))
-    }
-  })
-})
+    })
+  }
+)
 
 describe('the Pattern dialog’s fields', () => {
   it.each([false, true])('take nothing that can’t be saved, as a list: %s', async (asList) => {
