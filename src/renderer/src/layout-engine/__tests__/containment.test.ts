@@ -114,6 +114,38 @@ describe('findContainingBinGroup', () => {
   })
 })
 
+describe('findContainingBinGroup where bins overlap', () => {
+  const center = (bin: LayoutGroup): [number, number] => [
+    bin.x + bin.width / 2,
+    bin.y - bin.height / 2
+  ]
+
+  it('gives every point to the bin whose center is nearest, however little nearer', () => {
+    const bins = [makeBin('x', 0, 100, 100, 100), makeBin('y', 50, 120, 100, 100)]
+    const wrong: number[][] = []
+    // All of the overlap, and a thousandth of a millimeter to each side of the line between.
+    for (let x = 50; x <= 100; x += 0.5) {
+      const line = 60 - ((x - 75) * 50) / 20
+      for (const y of [20, 35.3, 50, 71.1, 100, line - 0.001, line + 0.001]) {
+        if (y < 20 || y > 100) continue
+        const [toX, toY] = bins.map((bin) => {
+          const [cx, cy] = center(bin)
+          return Math.hypot(x - cx, y - cy)
+        })
+        if (Math.abs(toX - toY) < 1e-5) continue
+        if (findContainingBinGroup(bins, x, y)?.id !== (toX < toY ? 'x' : 'y')) wrong.push([x, y])
+      }
+    }
+    expect(wrong).toEqual([])
+  })
+
+  it('gives a point as near to both to the first', () => {
+    const bins = [makeBin('x', 0, 100, 100, 100), makeBin('y', 50, 100, 100, 100)]
+    expect(findContainingBinGroup(bins, 75, 50)?.id).toBe('x')
+    expect(findContainingBinGroup([...bins].reverse(), 75, 50)?.id).toBe('y')
+  })
+})
+
 // ─── findBestBinForShape ────────────────────────────────────────────────────
 
 describe('findBestBinForShape', () => {
@@ -284,4 +316,24 @@ describe('binsOnBaseplates', () => {
     const bins = [makeBin('across', 150, 100, 100, 100)]
     expect([...on(['a'], plates, bins), ...on(['b'], plates, bins)]).toEqual(['across'])
   })
+
+  it.each([25.4, 37.3, 41.7, 42, 50.8])(
+    'keeps a bin across a seam with the same baseplate wherever they are moved, at %s mm',
+    (size) => {
+      const plates = [plate('a', { y: 2 * size }), plate('b', { x: 4 * size, y: 2 * size })]
+      const across = makeBin('across', 3 * size, 2 * size, 2 * size, 2 * size)
+      const gridConfig = { size, enabled: true, visible: true, origin: { x: 0, y: 0 } }
+      const owners = new Set<string>()
+      for (let move = 0; move < 500; move++) {
+        // Each is moved by adding to where it was, as a drag does, so rounding errors add up.
+        const dx = (((move * 7) % 23) - 11) * size
+        const dy = (((move * 5) % 17) - 8) * size
+        for (const item of [...plates, across])
+          Object.assign(item, { x: item.x + dx, y: item.y + dy })
+        const layout = { baseplates: plates, groups: [across], gridConfig }
+        owners.add(['a', 'b'].filter((id) => binsOnBaseplates(layout, [id]).length > 0).join())
+      }
+      expect([...owners]).toEqual(['a'])
+    }
+  )
 })

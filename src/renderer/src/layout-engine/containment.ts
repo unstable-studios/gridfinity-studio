@@ -36,7 +36,8 @@ export function groupContainsPoint(
 
 /**
  * The box that holds a world-space point: of several, the one whose center is nearest, and of
- * those as near the first.
+ * those as near the first. Distances a rounding error apart are as near, or which box that is
+ * would depend on where on the canvas they all are.
  */
 function nearestHolding<Box extends Pick<LayoutGroup, 'x' | 'y' | 'width' | 'height'>>(
   boxes: readonly Box[],
@@ -49,8 +50,8 @@ function nearestHolding<Box extends Pick<LayoutGroup, 'x' | 'y' | 'width' | 'hei
     if (!groupContainsPoint(box, worldX, worldY)) continue
     const dx = worldX - (box.x + box.width / 2)
     const dy = worldY - (box.y - box.height / 2)
-    const dist = dx * dx + dy * dy
-    if (dist < bestDist) {
+    const dist = Math.hypot(dx, dy)
+    if (dist < bestDist - EDGE_TOLERANCE) {
       bestDist = dist
       best = box
     }
