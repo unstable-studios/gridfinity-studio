@@ -1,5 +1,25 @@
 # Changelog
 
+## [1.34.0](https://github.com/unstable-studios/gridfinity-studio/compare/v1.33.0...v1.34.0) (2026-12-24)
+
+
+### Features
+
+* **core:** preview and export baseplates with magnet and screw holes ([#760](https://github.com/unstable-studios/gridfinity-studio/issues/760)) ([8140554](https://github.com/unstable-studios/gridfinity-studio/commit/8140554ecf561eb83bb8d843ce00a2dad240cce0))
+* **ui:** lay out baseplates in their own mode ([#727](https://github.com/unstable-studios/gridfinity-studio/issues/727)) ([a550bce](https://github.com/unstable-studios/gridfinity-studio/commit/a550bce22d682da78b94a5702c91689f951370a1))
+
+
+### Bug Fixes
+
+* **core:** cut every pattern copy that reaches into a bin, also without a split ([#747](https://github.com/unstable-studios/gridfinity-studio/issues/747)) ([f3268ae](https://github.com/unstable-studios/gridfinity-studio/commit/f3268ae4ab05bd500720c42a5cb20dba3e04e13c))
+* **core:** keep extreme numbers in a file from hanging the app ([#751](https://github.com/unstable-studios/gridfinity-studio/issues/751)) ([5fcd390](https://github.com/unstable-studios/gridfinity-studio/commit/5fcd39053a738965233c23fa2051b43adf75036d))
+* **core:** keep patterns and thick dividers when splitting a bin ([#747](https://github.com/unstable-studios/gridfinity-studio/issues/747)) ([f3268ae](https://github.com/unstable-studios/gridfinity-studio/commit/f3268ae4ab05bd500720c42a5cb20dba3e04e13c))
+* **core:** make auto depth pockets 1 mm shallower over screw holes ([#745](https://github.com/unstable-studios/gridfinity-studio/issues/745)) ([f46e62c](https://github.com/unstable-studios/gridfinity-studio/commit/f46e62cf9ffe018d31d3d2a2e0dfe7b7dc304a13))
+* **core:** print the recess for a bin's screw without support ([#769](https://github.com/unstable-studios/gridfinity-studio/issues/769)) ([9157281](https://github.com/unstable-studios/gridfinity-studio/commit/91572818f72281d023afb2f4ecd188e2d4ac31b5))
+* **core:** refuse files with an edge too large to work out ([#747](https://github.com/unstable-studios/gridfinity-studio/issues/747)) ([f3268ae](https://github.com/unstable-studios/gridfinity-studio/commit/f3268ae4ab05bd500720c42a5cb20dba3e04e13c))
+* **core:** say when a split takes a pocket off auto depth ([#752](https://github.com/unstable-studios/gridfinity-studio/issues/752)) ([757430f](https://github.com/unstable-studios/gridfinity-studio/commit/757430f3d6d4eb73029d9ac7975b310568c9eda9))
+* **deps:** replace insecure packages in the updater and packaging tools ([#756](https://github.com/unstable-studios/gridfinity-studio/issues/756)) ([a02e9b9](https://github.com/unstable-studios/gridfinity-studio/commit/a02e9b92b6c928d7500d5d0af67edd8b6e26fe5f))
+
 ## [1.33.0](https://github.com/unstable-studios/gridfinity-studio/compare/v1.32.0...v1.33.0) (2026-12-23)
 
 
