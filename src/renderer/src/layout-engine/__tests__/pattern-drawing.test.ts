@@ -912,11 +912,11 @@ describe('drawing and dragging patterns', () => {
 
     const source = internals().konvaMap.get('s')!
     const other = internals().konvaMap.get('t')!
-    source.fire('dragstart')
+    source.startDrag()
     source.position({ x: 312, y: 42 })
     other.position({ x: 312, y: 242 })
     source.fire('dragmove')
-    source.fire('dragend')
+    source.stopDrag()
 
     expect(engine.getShape('s')).toMatchObject({ x: 0, y: 0, groupId: null })
     expect(copies()).toEqual(['0,0', '30,0', '60,0'])
@@ -932,11 +932,11 @@ describe('drawing and dragging patterns', () => {
     // 200 to the left, which takes the selected bin onto the first one.
     const source = internals().konvaMap.get('s')!
     const other = internals().rendererMap.get('other')!.konvaGroup
-    source.fire('dragstart')
+    source.startDrag()
     source.position({ x: -200, y: 0 })
     source.fire('dragmove')
     expect(other.x()).toBe(342)
-    source.fire('dragend')
+    source.stopDrag()
 
     expect(engine.getShape('s')).toMatchObject({ x: 0, y: 0 })
     expect(engine.getGroup('other')!.x).toBe(500)

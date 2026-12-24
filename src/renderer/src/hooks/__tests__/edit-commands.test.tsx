@@ -15,10 +15,12 @@ globalThis.ResizeObserver = class ResizeObserver {
   disconnect(): void {}
 }
 
+import Konva from 'konva'
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import type { Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import JoinBinsDialog from '@/components/JoinBinsDialog'
 import { createLayoutEngine } from '@/layout-engine/create-engine'
 import { LayoutEngineCtx } from '@/layout-engine/engine-context'
 import type { LayoutEngine } from '@/layout-engine/interface'
@@ -28,6 +30,7 @@ import { repairLayout } from '../../../../shared/validation/project-validator'
 import { expandPattern } from '../../../../shared/patterns'
 import { engineExpandOptions, enginePatternLayout, patternAdjuster } from '@/lib/pattern-edits'
 import { useEditShortcuts, type EditCommands } from '../useEditCommands'
+import { useJoinCommand } from '../useJoinBins'
 import { useProject } from '../useProject'
 import { useUndoRedo } from '../useUndoRedo'
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
@@ -90,9 +93,11 @@ describe('edit commands with patterns', () => {
   let engine: LayoutEngine
   let root: Root
   let commands: EditCommands
+  let join: () => void
 
   function Editor(): null {
     commands = useEditShortcuts()
+    join = useJoinCommand().join
     useEngineUndoRedo(engine)
     return null
   }
@@ -119,6 +124,7 @@ describe('edit commands with patterns', () => {
       root.render(
         <LayoutEngineCtx.Provider value={{ engine } as never}>
           <Editor />
+          <JoinBinsDialog />
         </LayoutEngineCtx.Provider>
       )
     )
@@ -135,6 +141,69 @@ describe('edit commands with patterns', () => {
   const added = (...ids: string[]): { shapes: LayoutShape[]; patterns: LayoutPattern[] } => ({
     shapes: engine.getAllShapes().filter((s) => !ids.includes(s.id)),
     patterns: engine.getPatterns().filter((p) => !ids.includes(p.id))
+  })
+
+  describe('in the middle of a drag, with no key pressed', () => {
+    /** Start dragging what is selected, by `id`, and leave it 30 mm on. */
+    function dragHalfWay(id: string): void {
+      const nodes = Konva.stages
+        .at(-1)!
+        .find((n: Konva.Node) => engine.getSelectedIds().includes(n.id()))
+      nodes.find((n) => n.id() === id)!.startDrag()
+      for (const n of nodes) {
+        n.startDrag()
+        n.x(n.x() + 30)
+      }
+    }
+    const letGo = (): void => void window.dispatchEvent(new MouseEvent('mouseup'))
+
+    beforeEach(() => {
+      engine.createGroup({ ...bin('a', 0), metadata: { ...bin('a', 0).metadata, name: 'Bin' } })
+      engine.createGroup({ ...bin('b', 126), metadata: { ...bin('b', 126).metadata, name: 'Bin' } })
+      engine.addShape(rect('between', 105, 40))
+      engine.addShape(rect('beside', 300, 40))
+    })
+
+    const expectJoined = (): void => {
+      const [joined, ...others] = engine.getAllGroups()
+      expect(others).toEqual([])
+      expect(joined).toMatchObject({ x: 0, y: 84, width: 210, childIds: ['between'] })
+      expect(engine.getShapeBounds('between')!.minX).toBeCloseTo(100, 6)
+    }
+
+    it('joins bins where they were', async () => {
+      await start()
+      engine.select(['a', 'b', 'between'])
+      dragHalfWay('a')
+      await act(async () => join())
+      letGo()
+      expectJoined()
+    })
+
+    it('joins bins where they were, from the dialog', async () => {
+      engine.updateGroup('b', { metadata: { ...engine.getGroup('b')!.metadata, name: 'Other' } })
+      await start()
+      engine.select(['a', 'b', 'between'])
+      await act(async () => join())
+      dragHalfWay('a')
+      const button = [...document.querySelectorAll('button')].find((b) =>
+        /^Join/.test(b.textContent!)
+      )
+      await act(async () => button!.click())
+      letGo()
+      expectJoined()
+    })
+
+    it('cuts a shape from where it was', async () => {
+      await start()
+      engine.select(['beside'])
+      dragHalfWay('beside')
+      await run([], 'cut')
+      letGo()
+      expect(engine.getShape('beside')).toBeUndefined()
+      await run([], 'paste')
+      expect(added('between').shapes).toMatchObject([{ x: 300, y: 40, groupId: null }])
+    })
   })
 
   it('makes no copy of a bin past the size limit, but moves one', async () => {

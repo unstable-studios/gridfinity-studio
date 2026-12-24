@@ -15,6 +15,7 @@ globalThis.ResizeObserver = class ResizeObserver {
   disconnect(): void {}
 }
 
+import Konva from 'konva'
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import type { Root } from 'react-dom/client'
@@ -80,13 +81,18 @@ describe('useCloseGuard', () => {
     return null
   }
 
+  let finishOnRequest: () => boolean
+
   beforeEach(async () => {
     setUnsaved.mockReset()
     vi.stubGlobal('api', {
       closeGuard: {
         setUnsaved,
         setTyping: () => {},
-        onFinishTyping: () => () => {},
+        onFinishTyping: (finish: () => boolean) => {
+          finishOnRequest = finish
+          return () => {}
+        },
         onSaveRequested: (save: () => Promise<boolean>) => {
           saveOnRequest = save
           return () => {}
@@ -141,6 +147,22 @@ describe('useCloseGuard', () => {
       expect(setUnsaved).toHaveBeenLastCalledWith(false)
     }
   )
+
+  it('has a typed value stored from where things were before a drag that is going on', async () => {
+    await act(async () => ADD.shape(engine))
+    const before = engine.getShape('item')
+    let read: unknown
+    const field = document.body.appendChild(document.createElement('input'))
+    field.addEventListener('blur', () => (read = engine.getShape('item')))
+    field.focus()
+    const node = Konva.stages.at(-1)!.findOne((each: Konva.Node) => each.id() === 'item')!
+    node.startDrag()
+    node.x(node.x() + 30)
+
+    await act(async () => void finishOnRequest())
+    expect(read).toEqual(before)
+    expect(node.isDragging()).toBe(false)
+  })
 
   it('does not call the work saved when some was added during the save', async () => {
     await act(async () => ADD.baseplate(engine))

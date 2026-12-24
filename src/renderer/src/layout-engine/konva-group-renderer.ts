@@ -20,6 +20,8 @@ export interface KonvaGroupRendererDeps {
    * Idempotent — only the first call per drag batch does work.
    */
   finalizeMultiSelectDrag(): void
+  /** Whether the drag or resize that is ending was called off, so its end changes nothing. */
+  isCallingOffDrag(): boolean
 }
 
 /**
@@ -284,6 +286,8 @@ export class KonvaGroupRenderer implements GroupRenderer {
   }
 
   destroy(): void {
+    // In the layer, not in the group.
+    this.resizeOverlay?.destroy()
     this.konvaGroup.destroy()
   }
 
@@ -322,6 +326,7 @@ export class KonvaGroupRenderer implements GroupRenderer {
     // Multi-select: delegate to the engine's atomic finalizeMultiSelectDrag().
     // Single-select: snap, collision-check, commit or revert locally.
     this.konvaGroup.on('dragend', () => {
+      if (this.deps.isCallingOffDrag()) return
       const selectedNodes = this.deps.getTransformer()?.nodes() ?? []
       const isMultiSelect = selectedNodes.length > 1
 
@@ -375,6 +380,10 @@ export class KonvaGroupRenderer implements GroupRenderer {
     // the Transformer's position anchoring. Snap on release only.
     this.konvaGroup.on('transformend', () => {
       this.removeResizeOverlay()
+      if (this.deps.isCallingOffDrag()) {
+        this.preResizeBounds = null
+        return
+      }
       const gridConfig = this.deps.getGridConfig()
       const gs = gridConfig.size
       const orig = this.preResizeBounds

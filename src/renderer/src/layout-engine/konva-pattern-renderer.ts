@@ -69,6 +69,11 @@ export class KonvaPatternRenderer {
     return undefined
   }
 
+  /** The groups drawn for the patterns, at every level. */
+  nodes(): Konva.Group[] {
+    return [...this.drawn.values()].flatMap((drawn) => [...drawn.levels.values()])
+  }
+
   /** The outermost patterns drawn, each with its group and root source. */
   outermost(): { id: string; group: Konva.Group; rootId: string }[] {
     return [...this.drawn].map(([id, drawn]) => ({ id, group: drawn.group, rootId: drawn.rootId }))
