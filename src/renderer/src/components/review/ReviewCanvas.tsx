@@ -7,7 +7,7 @@ import { useTheme } from '@unstable-studios/ui'
 import { resolveColors, type CanvasThemeColors } from '@/lib/theme-config'
 import type { BakeResult } from '@/hooks/useProject'
 import { useLayoutEngineContext } from '@/layout-engine'
-import { useExport, useExporting, useExportMenuOpen } from '@/hooks/useExport'
+import { pressExportMenuAway, useExport, useExporting, useExportMenuOpen } from '@/hooks/useExport'
 import { boundsKey, frameBounds } from '@/lib/camera-framing'
 import type { Bounds3 } from '@/lib/camera-framing'
 import { liftOf } from '@/lib/export-items'
@@ -591,7 +591,7 @@ export default function ReviewCanvas({
     return new Set(items.filter(({ id }) => !checked.has(id)).map(({ id }) => id))
   }, [items, chosen])
   // A press that closes the Export popover is only that: it does not also pick what is under it.
-  const [exportMenuOpen, setExportMenuOpen] = useExportMenuOpen()
+  const [exportMenuOpen] = useExportMenuOpen()
   const exporting = useExporting()
   const pressedWithMenuOpen = useRef(false)
   // With one item there is nothing to choose, as in the sidebar, which shows no checkbox. One
@@ -611,7 +611,7 @@ export default function ReviewCanvas({
         pressedWithMenuOpen.current = exportMenuOpen
         // The popover closes itself only once it listens for presses outside it, which on a busy
         // machine is a while after it shows. A press before that would do nothing at all.
-        if (exportMenuOpen) setExportMenuOpen(false)
+        if (exportMenuOpen) pressExportMenuAway()
       }}
     >
       <Canvas
