@@ -591,7 +591,7 @@ export default function ReviewCanvas({
     return new Set(items.filter(({ id }) => !checked.has(id)).map(({ id }) => id))
   }, [items, chosen])
   // A press that closes the Export popover is only that: it does not also pick what is under it.
-  const [exportMenuOpen] = useExportMenuOpen()
+  const [exportMenuOpen, setExportMenuOpen] = useExportMenuOpen()
   const exporting = useExporting()
   const pressedWithMenuOpen = useRef(false)
   // With one item there is nothing to choose, as in the sidebar, which shows no checkbox. One
@@ -609,6 +609,9 @@ export default function ReviewCanvas({
       // Capture, so this runs before the popover closes on the same press.
       onPointerDownCapture={() => {
         pressedWithMenuOpen.current = exportMenuOpen
+        // The popover closes itself only once it listens for presses outside it, which on a busy
+        // machine is a while after it shows. A press before that would do nothing at all.
+        if (exportMenuOpen) setExportMenuOpen(false)
       }}
     >
       <Canvas

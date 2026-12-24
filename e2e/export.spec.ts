@@ -250,12 +250,18 @@ test('click a bin in the 3D view to check or uncheck it', async () => {
   await expect(checked).toHaveCount(3)
 
   // A click on a bin that closes Export does only that.
+  const exportButton = page.getByRole('button', { name: 'Export', exact: true })
   await app.openExport()
   await page.mouse.click(x, y)
-  await expect(page.getByRole('button', { name: 'Export', exact: true })).toHaveAttribute(
-    'aria-expanded',
-    'false'
-  )
+  await expect(exportButton).toHaveAttribute('aria-expanded', 'false')
+  await expect(checked).toHaveCount(3)
+
+  // So does one that comes right after the click that opened it. Pressed by position, as
+  // `exportButton.click()` would first wait for the page to settle.
+  const button = (await exportButton.boundingBox())!
+  await page.mouse.click(button.x + button.width / 2, button.y + button.height / 2)
+  await page.mouse.click(x, y)
+  await expect(exportButton).toHaveAttribute('aria-expanded', 'false')
   await expect(checked).toHaveCount(3)
 
   // Dragging from a bin orbits the view and changes nothing.
