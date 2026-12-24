@@ -87,7 +87,7 @@ Each group is a bin.
 | `id`              | string   | Unique.                                                                                                                              |
 | `x`, `y`          | number   | The **lower-left corner**: the smallest x and the largest y. The bin reaches right by `width` and up, toward smaller y, by `height`. |
 | `width`, `height` | number   | `widthUnits × baseUnit` and `depthUnits × baseUnit`.                                                                                 |
-| `rotation`        | number   | Always 0. Bins are not rotated.                                                                                                      |
+| `rotation`        | number   | Always 0. Bins are not rotated. Up to 1.34.0 the app could save ±180: see [What is put right](#what-is-put-right).                   |
 | `childIds`        | string[] | The ids of the shapes in the bin.                                                                                                    |
 | `style`           | object   | `fill`, `stroke`, `strokeWidth`, and optionally `cornerRadius`. How the bin is drawn on the canvas.                                  |
 | `metadata`        | object   | See below.                                                                                                                           |
@@ -296,6 +296,7 @@ The bin's lower-left corner is at (0, 0), so it covers x from 0 to 84 and y from
 - Every bin, shape, pattern and baseplate has an id, and no id is used twice across them.
 - Positions, sizes and rotations are numbers. A shape has a known `type` and the fields that type needs.
 - A bin's `hollow`, if it is there, is `true` or `false`.
+- A bin's `rotation` is 0, or half a turn, which is put right. No version of the app saved any other.
 - Every number is within the limits [below](#how-far-numbers-can-go).
 - A pattern's `sourceId` is an id, `groupId` an id or null, `itemGroupId` an id, null or absent. It has at least one axis, each with a direction, a whole `count` of 1 or more, and spacing the app writes: no value below 0, a center pitch and every offset after the first above 0. The first array value must be a number; its sign is not checked.
 - Patterns stay within the nesting limits: no source chain more than 4 patterns deep, no outermost pattern holding more than 10,000 copies, and no more than 50,000 pockets in the layout, every copy counted. Dividers don't count.
@@ -334,6 +335,7 @@ Apart from the nesting limits, bins, shapes and patterns are not checked against
 - A divider in no bin, or in a bin with pockets, is removed.
 - A divider that reaches past its bin's edge is cut back to it, keeping its angle, and one with less than 2 mm inside the bin is removed.
 - A divider's thickness is brought into 0.8 to 10 mm, and a negative length is made positive by turning the divider half a turn, so it is the same line.
+- A bin at half a turn (±180) is set to 0. The canvas turned such a bin about its center, and Preview and the export did not, so everything in it goes where the canvas showed it: each shape's `x` and `y` change sign, a `polygon`, `svgPath` or `meshImport` takes 180° more, and the directions of the bin's pocket patterns are reversed. This is not a step between versions, since a `0.11.0` file can have such a bin too.
 
 ## Other versions
 
