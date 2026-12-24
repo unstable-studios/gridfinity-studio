@@ -20,6 +20,8 @@ export interface KonvaGroupRendererDeps {
    * Idempotent — only the first call per drag batch does work.
    */
   finalizeMultiSelectDrag(): void
+  /** Whether the drag that is ending was called off, so its end is not a drop. */
+  isCallingOffDrag(): boolean
 }
 
 /**
@@ -322,6 +324,7 @@ export class KonvaGroupRenderer implements GroupRenderer {
     // Multi-select: delegate to the engine's atomic finalizeMultiSelectDrag().
     // Single-select: snap, collision-check, commit or revert locally.
     this.konvaGroup.on('dragend', () => {
+      if (this.deps.isCallingOffDrag()) return
       const selectedNodes = this.deps.getTransformer()?.nodes() ?? []
       const isMultiSelect = selectedNodes.length > 1
 

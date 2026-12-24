@@ -255,7 +255,8 @@ export class KonvaEngine implements LayoutEngine {
     layout: () => this.patternLayout(),
     shapeNode: (id) => this.konvaMap.get(id),
     expandOptions: () => this.expandOptions(),
-    onCreate: (group, id) => this.wirePatternGroup(group, id)
+    onCreate: (group, id) => this.wirePatternGroup(group, id),
+    beforeRemove: () => this.callOffDrag()
   })
   /** Patterns added with `transient`: previews, left out of every snapshot. */
   private previewPatternIds = new Set<string>()
@@ -451,12 +452,13 @@ export class KonvaEngine implements LayoutEngine {
     let dragStart = { x: node.x(), y: node.y() }
     let dragStartBin = new Map<string, string | null>()
     node.on('dragstart', () => {
-      this.capturePreDragPositions()
+      this.capturePreDragPositions(node)
       dragStart = { x: node.x(), y: node.y() }
       dragStartBin = this.binsUnder([shape.id])
     })
 
     node.on('dragend', () => {
+      if (this.callingOffDrag) return
       // A multi-selection is committed as one change for every shape in it.
       const selected = this.transformer?.nodes() ?? []
       if (selected.length > 1 && selected.includes(node)) {
@@ -821,8 +823,7 @@ export class KonvaEngine implements LayoutEngine {
     if (this.disposed) return
     const node = this.konvaMap.get(id)
     if (!node) return
-    // In the middle of a drag, `node.destroy()` below fires dragend, which runs the drop handler.
-    this.clearDropHighlight()
+    this.callOffDrag()
 
     const shape = this.shapeMap.get(id)
     if (shape?.groupId) {
@@ -960,7 +961,8 @@ export class KonvaEngine implements LayoutEngine {
         getGridConfig: () => this.gridConfig,
         getTransformer: () => this.transformer,
         getAllGroups: () => this.getAllGroups(),
-        finalizeMultiSelectDrag: () => this.finalizeMultiSelectDrag()
+        finalizeMultiSelectDrag: () => this.finalizeMultiSelectDrag(),
+        isCallingOffDrag: () => this.callingOffDrag
       },
       (id, x, y) => {
         const g = this.groupMap.get(id)
@@ -1004,7 +1006,7 @@ export class KonvaEngine implements LayoutEngine {
 
     // Capture pre-drag positions for all selected nodes when any group starts dragging
     renderer.konvaGroup.on('dragstart', () => {
-      this.capturePreDragPositions()
+      this.capturePreDragPositions(renderer.konvaGroup)
     })
 
     // Move children into group (positions relative to group centroid)
@@ -1282,7 +1284,7 @@ export class KonvaEngine implements LayoutEngine {
     if (this.disposed || !this.mainLayer) return
     const group = this.groupMap.get(id)
     if (!group) return
-    if (this.highlightedGroupId === id) this.clearDropHighlight()
+    this.callOffDrag()
 
     const renderer = this.rendererMap.get(id)
     if (renderer) {
@@ -1805,7 +1807,7 @@ export class KonvaEngine implements LayoutEngine {
 
   private wirePatternGroup(group: Konva.Group, outerId: string): void {
     group.on('dragstart', () => {
-      this.capturePreDragPositions()
+      this.capturePreDragPositions(group)
       this.patternBinsAtDragStart.set(outerId, this.patternBinUnder(outerId)?.id ?? null)
       // A source shown for editing would stay behind while its copies move.
       this.patternRenderer.dragging(outerId, true)
@@ -1823,6 +1825,7 @@ export class KonvaEngine implements LayoutEngine {
     })
     group.on('dragend', () => {
       this.patternRenderer.dragging(outerId, false)
+      if (this.callingOffDrag) return
       const selected = this.transformer?.nodes() ?? []
       if (selected.length > 1 && selected.includes(group)) {
         this.finalizeMultiSelectDrag()
@@ -1919,7 +1922,7 @@ export class KonvaEngine implements LayoutEngine {
 
   // ─── Multi-Select Drag Support ──────────────────────────────────────────────
 
-  /** Pre-drag positions for all nodes in the selection, keyed by node ID. */
+  /** Pre-drag positions for all nodes in the selection and the one grabbed, keyed by node ID. */
   private preDragPositions = new Map<string, { x: number; y: number }>()
 
   /** The bin each selected shape was over when the drag started. */
@@ -1933,8 +1936,41 @@ export class KonvaEngine implements LayoutEngine {
   /** Guard: ensures only the first dragstart per batch captures positions. */
   private preDragCaptured = false
 
+  /** Set while a drag is called off: the dragend of each node it moved is not a drop. */
+  private callingOffDrag = false
+
   /**
-   * Capture pre-drag positions for all selected nodes. Called on dragstart.
+   * End a drag that is still going, with everything it moved back where it started. Call it
+   * before an item is removed. Konva ends the drag of a node that is destroyed, which would
+   * drop the node, and the rest of the selection with it, in the bin under it. And a removal
+   * is recorded as an undo step, which would hold the rest half way.
+   */
+  private callOffDrag(): void {
+    this.clearDropHighlight()
+    if (!Konva.isDragging()) return
+    const moved = this.nodesFor([...this.preDragPositions.keys()]).filter((n) => n.isDragging())
+    if (moved.length === 0) return
+    this.callingOffDrag = true
+    try {
+      for (const node of moved) node.stopDrag()
+    } finally {
+      this.callingOffDrag = false
+    }
+    for (const node of moved) {
+      const id = node.id()
+      const group = this.groupMap.get(id)
+      // By its corner, which only a drop moves: its middle moves when it is resized.
+      if (group) this.rendererMap.get(id)?.update({ x: group.x, y: group.y }, group)
+      else node.position(this.preDragPositions.get(id)!)
+      this.patternRenderer.follow(id)
+    }
+    this.transformer?.forceUpdate()
+    this.mainLayer?.batchDraw()
+  }
+
+  /**
+   * Capture pre-drag positions for all selected nodes, and for `grabbed`, which need not be
+   * selected. Called on dragstart.
    *
    * Each node in the Transformer fires its own dragstart. If we recaptured
    * on every one, later dragstart events could read positions that the
@@ -1942,7 +1978,7 @@ export class KonvaEngine implements LayoutEngine {
    * The guard ensures only the first dragstart captures; the microtask
    * resets the guard after the synchronous dragstart batch completes.
    */
-  private capturePreDragPositions(): void {
+  private capturePreDragPositions(grabbed: Konva.Node): void {
     if (this.preDragCaptured) return
     this.preDragCaptured = true
     queueMicrotask(() => {
@@ -1952,7 +1988,7 @@ export class KonvaEngine implements LayoutEngine {
     this.preDragPositions.clear()
     this.multiDragFinalized = false
     const nodes = this.transformer?.nodes() ?? []
-    for (const node of nodes) {
+    for (const node of [...nodes, grabbed]) {
       this.preDragPositions.set(node.id(), { x: node.x(), y: node.y() })
     }
     this.binsAtDragStart = this.binsUnder(
