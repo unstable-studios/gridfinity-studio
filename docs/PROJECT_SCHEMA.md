@@ -47,9 +47,9 @@ Settings for every bin in the project.
 
 Choices about baseplates that hold for the whole project. The baseplates themselves are in the layout.
 
-| Field          | Type    | Default | Notes                                                                                           |
-| -------------- | ------- | ------- | ----------------------------------------------------------------------------------------------- |
-| `moveContents` | boolean | true    | Moving or copying a baseplate takes the bins on it along. Kept, but the app doesn't use it yet. |
+| Field          | Type    | Default | Notes                                                              |
+| -------------- | ------- | ------- | ------------------------------------------------------------------ |
+| `moveContents` | boolean | true    | Moving, cutting or copying a baseplate takes the bins on it along. |
 
 ## `layoutSnapshot`
 

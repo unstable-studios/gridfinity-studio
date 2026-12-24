@@ -166,6 +166,12 @@ function baseplatesPhrase(plates: LayoutBaseplate[]): string {
   return plates.length === 1 ? plates[0].name || 'baseplate' : `${plates.length} baseplates`
 }
 
+/** "Baseplate 2", or "Baseplate 2 and 3 bins" when bins went along. */
+function withBins(plates: LayoutBaseplate[], bins: LayoutGroup[]): string {
+  const phrase = baseplatesPhrase(plates)
+  return bins.length > 0 ? `${phrase} and ${binsPhrase(bins)}` : phrase
+}
+
 /** What was done to the baseplates (spec 014), or null when they are as they were. */
 function describeBaseplates(before: LayoutSnapshot, after: LayoutSnapshot): string | null {
   const earlier = new Map(before.baseplates.map((plate) => [plate.id, plate]))
@@ -173,15 +179,30 @@ function describeBaseplates(before: LayoutSnapshot, after: LayoutSnapshot): stri
   const added = after.baseplates.filter((plate) => !earlier.has(plate.id))
   const removed = before.baseplates.filter((plate) => !idsAfter.has(plate.id))
   if (added.length > 0 && removed.length > 0) return 'Replace baseplates'
-  if (added.length > 0) return `Add ${baseplatesPhrase(added)}`
-  if (removed.length > 0) return `Delete ${baseplatesPhrase(removed)}`
+  const binsBefore = new Map(before.groups.map((bin) => [bin.id, bin]))
+  if (added.length > 0) {
+    const bins = after.groups.filter((bin) => !binsBefore.has(bin.id))
+    return `Add ${withBins(added, bins)}`
+  }
+  if (removed.length > 0) {
+    const kept = new Set(after.groups.map((bin) => bin.id))
+    const bins = before.groups.filter((bin) => !kept.has(bin.id))
+    return `Delete ${withBins(removed, bins)}`
+  }
   const changed = after.baseplates.flatMap((plate) => {
     const kind = baseplateChange(earlier.get(plate.id)!, plate)
     return kind ? [{ plate, kind }] : []
   })
   if (changed.length === 0) return null
   const kind = commonKind(changed.map((change) => change.kind))
-  return `${kind} ${baseplatesPhrase(changed.map((change) => change.plate))}`
+  const bins = after.groups.filter((bin) => {
+    const earlierBin = binsBefore.get(bin.id)
+    return earlierBin && (earlierBin.x !== bin.x || earlierBin.y !== bin.y)
+  })
+  return `${kind} ${withBins(
+    changed.map((change) => change.plate),
+    bins
+  )}`
 }
 
 /**

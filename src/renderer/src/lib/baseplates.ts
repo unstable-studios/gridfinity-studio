@@ -2,7 +2,8 @@
  * Adding, copying and pasting baseplates (spec 014).
  */
 import type { LayoutEngine } from '@/layout-engine/interface'
-import type { LayoutBaseplate } from '@/layout-engine/types'
+import { checkGroupCollision } from '@/layout-engine/collision'
+import type { LayoutBaseplate, LayoutGroup } from '@/layout-engine/types'
 import {
   BASEPLATE_LIMITS,
   NO_PADDING,
@@ -15,7 +16,8 @@ import type { BaseplateFeature, BaseplateRect } from '../../../shared/baseplates
 import { BASEPLATE_FEATURES, featureModule } from '../../../shared/baseplate-features'
 import { intoRange } from '../../../shared/file-limits'
 import type { GridfinityConfig } from '../../../shared/types/project'
-import { copyName } from './clipboard'
+import { copyName, planPasteBy } from './clipboard'
+import type { ClipboardContent, PastePlan } from './clipboard'
 import type { DrawnBin } from './draw-bin'
 import type { Point } from './draw-box'
 import { placeForNewBin, type NewBin } from './new-bin'
@@ -170,6 +172,24 @@ export function setFeatureField(
   })
 }
 
+/** Baseplates that were cut or copied, with the bins that go along, if any do. */
+export interface CopiedBaseplates {
+  plates: LayoutBaseplate[]
+  contents: ClipboardContent | null
+}
+
+/** What a paste adds, all under new ids. */
+export interface BaseplatePastePlan {
+  plates: LayoutBaseplate[]
+  contents: PastePlan | null
+}
+
+/** What is on the canvas already, for a paste to keep clear of. */
+interface Existing {
+  plates: readonly LayoutBaseplate[]
+  bins: LayoutGroup[]
+}
+
 /** The box around several baseplates. */
 function boxAround(plates: readonly LayoutBaseplate[], unit: number): BaseplateRect {
   const rects = plates.map((plate) => outerRect(plate, unit))
@@ -181,72 +201,90 @@ function boxAround(plates: readonly LayoutBaseplate[], unit: number): BaseplateR
   }
 }
 
-function isFree(
-  plates: readonly LayoutBaseplate[],
-  existing: readonly LayoutBaseplate[],
-  unit: number
-): boolean {
-  return plates.every((plate) => !overlappingBaseplates([plate, ...existing], unit).has(plate.id))
+/** Whether no bin of a paste lands on a bin that is there. */
+function binsAreFree(plan: BaseplatePastePlan, existing: Existing): boolean {
+  const bins = plan.contents?.groups ?? []
+  return bins.every((bin) => checkGroupCollision(bin, bin.id, existing.bins) === null)
 }
 
-/** `copied` moved by `dx`, `dy`, as new baseplates. */
+function isFree(plan: BaseplatePastePlan, existing: Existing, unit: number): boolean {
+  return (
+    plan.plates.every(
+      (plate) => !overlappingBaseplates([plate, ...existing.plates], unit).has(plate.id)
+    ) && binsAreFree(plan, existing)
+  )
+}
+
+/** `copied` moved by `dx`, `dy`, as new baseplates and bins. */
 function placed(
-  copied: readonly LayoutBaseplate[],
+  { plates, contents }: CopiedBaseplates,
   dx: number,
   dy: number,
   isCopy: boolean,
   newId: () => string
-): LayoutBaseplate[] {
-  return copied.map((plate) => ({
-    ...structuredClone(plate),
-    id: newId(),
-    ...(isCopy && plate.name && { name: copyName(plate.name) }),
-    x: plate.x + dx,
-    y: plate.y + dy
-  }))
+): BaseplatePastePlan {
+  return {
+    plates: plates.map((plate) => ({
+      ...structuredClone(plate),
+      id: newId(),
+      ...(isCopy && plate.name && { name: copyName(plate.name) }),
+      x: plate.x + dx,
+      y: plate.y + dy
+    })),
+    contents: contents && planPasteBy(contents, { x: dx, y: dy }, isCopy, newId)
+  }
 }
 
 /**
- * The baseplates a paste adds. They keep their arrangement and go back where they were copied
+ * What a paste of baseplates adds. They keep their arrangement and go back where they were copied
  * from when that space is free, as after a cut, and otherwise to the right of every baseplate,
  * at least a cell clear, as far as the limits allow. They move by whole cells, so they stay on
- * the grid they were on.
+ * the grid they were on. With bins on them they also go to the right of every bin, as pasted
+ * bins do, and null is for when the limits leave no place where none lands on another bin.
  *
  * `isCopy` is false for the first paste after a cut, which puts back the things themselves.
  */
 export function planBaseplatePaste(
-  copied: readonly LayoutBaseplate[],
-  existing: readonly LayoutBaseplate[],
+  copied: CopiedBaseplates,
+  existing: Existing,
   unit: number,
   isCopy: boolean,
   newId: () => string
-): LayoutBaseplate[] {
+): BaseplatePastePlan | null {
   const there = placed(copied, 0, 0, isCopy, newId)
   if (isFree(there, existing, unit)) return there
-  const room = boxAround(existing, unit).maxX + unit - boxAround(copied, unit).minX
-  const { dx } = shiftWithinLimits(copied, Math.ceil(room / unit - 1e-6) * unit, 0, unit)
-  return placed(copied, dx, 0, isCopy, newId)
+  const bins = copied.contents?.groups ?? []
+  const inWay = bins.length > 0 ? existing.bins : []
+  const right = Math.max(
+    boxAround(existing.plates, unit).maxX,
+    ...inWay.map((bin) => bin.x + bin.width)
+  )
+  const left = Math.min(boxAround(copied.plates, unit).minX, ...bins.map((bin) => bin.x))
+  const cells = Math.ceil((right + unit - left) / unit - 1e-6)
+  const { dx } = shiftWithinLimits(copied.plates, cells * unit, 0, unit)
+  const plan = placed(copied, dx, 0, isCopy, newId)
+  return binsAreFree(plan, existing) ? plan : null
 }
 
 /**
- * The baseplates a paste adds with the middle of them all near `point`, as near as whole cells
- * allow, or null when one would lie on another.
+ * What a paste adds with the middle of all the baseplates near `point`, as near as whole cells
+ * allow, or null when one would lie on another, or a bin on another bin.
  */
 export function planBaseplatePasteAt(
-  copied: readonly LayoutBaseplate[],
-  existing: readonly LayoutBaseplate[],
+  copied: CopiedBaseplates,
+  existing: Existing,
   unit: number,
   point: { x: number; y: number },
   isCopy: boolean,
   newId: () => string
-): LayoutBaseplate[] | null {
-  const box = boxAround(copied, unit)
+): BaseplatePastePlan | null {
+  const box = boxAround(copied.plates, unit)
   const { dx, dy } = shiftWithinLimits(
-    copied,
+    copied.plates,
     point.x - (box.minX + box.maxX) / 2,
     point.y - (box.minY + box.maxY) / 2,
     unit
   )
-  const plates = placed(copied, dx, dy, isCopy, newId)
-  return isFree(plates, existing, unit) ? plates : null
+  const plan = placed(copied, dx, dy, isCopy, newId)
+  return isFree(plan, existing, unit) ? plan : null
 }

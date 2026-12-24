@@ -1,7 +1,7 @@
 /**
- * Pure-function tests for `findContainingBinGroup` and `findBestBinForShape`.
+ * Pure-function tests for `findContainingBinGroup`, `findBestBinForShape` and `binsOnBaseplates`.
  *
- * Both helpers consume `LayoutGroup[]` directly (no engine), so these tests
+ * They consume plain layout data directly (no engine), so these tests
  * exercise the math in isolation from any engine state. The lower-left
  * corner convention is the shared invariant under test:
  *   - group.x = leftmost world x
@@ -9,8 +9,9 @@
  *   - bin spans x ∈ [x, x+width], y ∈ [y-height, y]
  */
 import { describe, it, expect } from 'vitest'
-import type { LayoutGroup } from '../types'
+import type { LayoutBaseplate, LayoutGroup } from '../types'
 import {
+  binsOnBaseplates,
   findContainingBinGroup,
   findBestBinForShape,
   groupContainsPoint,
@@ -110,6 +111,38 @@ describe('findContainingBinGroup', () => {
     // Point (110, 50) is inside both (binX.x+width=100, binY.x+width=150),
     // closer to binY center (100, 50)
     expect(findContainingBinGroup([binX, binY], 110, 50)?.id).toBe('y')
+  })
+})
+
+describe('findContainingBinGroup where bins overlap', () => {
+  const center = (bin: LayoutGroup): [number, number] => [
+    bin.x + bin.width / 2,
+    bin.y - bin.height / 2
+  ]
+
+  it('gives every point to the bin whose center is nearest, however little nearer', () => {
+    const bins = [makeBin('x', 0, 100, 100, 100), makeBin('y', 50, 120, 100, 100)]
+    const wrong: number[][] = []
+    // All of the overlap, and a thousandth of a millimeter to each side of the line between.
+    for (let x = 50; x <= 100; x += 0.5) {
+      const line = 60 - ((x - 75) * 50) / 20
+      for (const y of [20, 35.3, 50, 71.1, 100, line - 0.001, line + 0.001]) {
+        if (y < 20 || y > 100) continue
+        const [toX, toY] = bins.map((bin) => {
+          const [cx, cy] = center(bin)
+          return Math.hypot(x - cx, y - cy)
+        })
+        if (Math.abs(toX - toY) < 1e-5) continue
+        if (findContainingBinGroup(bins, x, y)?.id !== (toX < toY ? 'x' : 'y')) wrong.push([x, y])
+      }
+    }
+    expect(wrong).toEqual([])
+  })
+
+  it('gives a point as near to both to the first', () => {
+    const bins = [makeBin('x', 0, 100, 100, 100), makeBin('y', 50, 100, 100, 100)]
+    expect(findContainingBinGroup(bins, 75, 50)?.id).toBe('x')
+    expect(findContainingBinGroup([...bins].reverse(), 75, 50)?.id).toBe('y')
   })
 })
 
@@ -225,4 +258,82 @@ describe('groupContainsPoint at an edge', () => {
     expect(groupContainsPoint(bin, 84.01, 42)).toBe(false)
     expect(groupContainsPoint(bin, 42, 84.01)).toBe(false)
   })
+})
+
+// ─── binsOnBaseplates ────────────────────────────────────────────────────────
+
+describe('binsOnBaseplates', () => {
+  /** 4 × 2 cells of 50, from x 0 to 200 and y 0 to 100. */
+  const plate = (id: string, overrides: Partial<LayoutBaseplate> = {}): LayoutBaseplate => ({
+    id,
+    x: 0,
+    y: 100,
+    widthUnits: 4,
+    depthUnits: 2,
+    padding: { left: 0, right: 0, front: 0, back: 0 },
+    features: [],
+    ...overrides
+  })
+  const on = (ids: string[], baseplates: LayoutBaseplate[], groups: LayoutGroup[]): string[] =>
+    binsOnBaseplates(
+      {
+        baseplates,
+        groups,
+        gridConfig: { size: 50, enabled: true, visible: true, origin: { x: 0, y: 0 } }
+      },
+      ids
+    )
+
+  it('goes by the center of a bin, whatever hangs over the edge', () => {
+    const bins = [
+      makeBin('inside', 0, 100, 50, 50),
+      makeBin('mostly', 100, 100, 150, 50),
+      makeBin('barely', 180, 100, 100, 50),
+      makeBin('larger', -100, 200, 400, 300),
+      makeBin('away', 500, 100, 50, 50),
+      makeNonBinGroup('not a bin', 0, 100, 50, 50)
+    ]
+    expect(on(['a'], [plate('a')], bins)).toEqual(['inside', 'mostly', 'larger'])
+  })
+
+  it('counts the padding as part of the baseplate', () => {
+    const bins = [makeBin('bin', 180, 100, 100, 50)]
+    const padding = { left: 0, right: 30, front: 0, back: 0 }
+    expect(on(['a'], [plate('a', { padding })], bins)).toEqual(['bin'])
+  })
+
+  it('gives a bin on two baseplates to the one whose center is nearest, asked for or not', () => {
+    // Centers at 100 and 200, and the bin's at 125.
+    const plates = [plate('a'), plate('b', { x: 100 })]
+    const bins = [makeBin('bin', 100, 100, 50, 100)]
+    expect(on(['a'], plates, bins)).toEqual(['bin'])
+    expect(on(['b'], plates, bins)).toEqual([])
+    expect(on(['a', 'b'], plates, bins)).toEqual(['bin'])
+  })
+
+  it('gives a bin as near to both to one of them only', () => {
+    const plates = [plate('a'), plate('b', { x: 200 })]
+    const bins = [makeBin('across', 150, 100, 100, 100)]
+    expect([...on(['a'], plates, bins), ...on(['b'], plates, bins)]).toEqual(['across'])
+  })
+
+  it.each([25.4, 37.3, 41.7, 42, 50.8])(
+    'keeps a bin across a seam with the same baseplate wherever they are moved, at %s mm',
+    (size) => {
+      const plates = [plate('a', { y: 2 * size }), plate('b', { x: 4 * size, y: 2 * size })]
+      const across = makeBin('across', 3 * size, 2 * size, 2 * size, 2 * size)
+      const gridConfig = { size, enabled: true, visible: true, origin: { x: 0, y: 0 } }
+      const owners = new Set<string>()
+      for (let move = 0; move < 500; move++) {
+        // Each is moved by adding to where it was, as a drag does, so rounding errors add up.
+        const dx = (((move * 7) % 23) - 11) * size
+        const dy = (((move * 5) % 17) - 8) * size
+        for (const item of [...plates, across])
+          Object.assign(item, { x: item.x + dx, y: item.y + dy })
+        const layout = { baseplates: plates, groups: [across], gridConfig }
+        owners.add(['a', 'b'].filter((id) => binsOnBaseplates(layout, [id]).length > 0).join())
+      }
+      expect([...owners]).toEqual(['a'])
+    }
+  )
 })

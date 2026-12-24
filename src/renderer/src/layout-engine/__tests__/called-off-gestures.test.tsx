@@ -87,8 +87,10 @@ function Editor(): null {
 }
 
 const stage = (): Konva.Stage => Konva.stages.at(-1)!
-/** The handles of bins and shapes. The baseplates have their own, in a layer below. */
-const handles = (): Konva.Transformer => stage().find<Konva.Transformer>('Transformer').at(-1)!
+/** The handles of bins and shapes, and those of baseplates, which are in a layer of their own. */
+const frames = (): Konva.Transformer[] => stage().find<Konva.Transformer>('Transformer')
+/** The handles that can be grabbed: only those of what is worked on hear the mouse. */
+const handles = (): Konva.Transformer => frames().find((frame) => frame.isListening())!
 
 beforeEach(async () => {
   const container = document.body.appendChild(document.createElement('div'))
@@ -223,6 +225,44 @@ function anyLayout(dice: Dice): LayoutSnapshot {
   return engine.toSnapshot()
 }
 
+/**
+ * Small bins in rows next to those there are, so that a drag can put one on another, and
+ * baseplates under and beside them all, some of them over each other or with padding.
+ */
+function addBaseplates(dice: Dice): LayoutSnapshot {
+  for (let cell = 0; cell < 20; cell++) {
+    if (dice.chance(0.5)) continue
+    engine.createGroup({
+      id: `small${cell}`,
+      x: (cell % 10) * 42,
+      y: cell < 10 ? 126 : 168,
+      width: 42,
+      height: 42,
+      rotation: 0,
+      childIds: [],
+      style: { fill: '#eeeeee', stroke: '#000000', strokeWidth: 1 },
+      metadata: { widthUnits: 1, depthUnits: 1, heightUnits: 3, hasLip: true }
+    })
+  }
+  for (let i = dice.int(1, 4); i > 0; i--) {
+    engine.addBaseplate({
+      id: `plate${i}`,
+      name: `Baseplate ${i}`,
+      x: dice.int(-1, 9) * 42,
+      y: dice.int(1, 4) * 42,
+      widthUnits: dice.int(1, 5),
+      depthUnits: dice.int(1, 3),
+      padding: { left: dice.pick([0, 7.5]), right: 0, front: dice.pick([0, 4]), back: 0 },
+      features: []
+    })
+  }
+  return engine.toSnapshot()
+}
+
+function selectBaseplates(dice: Dice): void {
+  engine.select(engine.getAllBaseplates().flatMap(({ id }) => (dice.chance(0.5) ? id : [])))
+}
+
 function selectAny(dice: Dice): void {
   const [shapes, patterns] = [engine.getAllShapes(), engine.getPatterns()]
   const all = [...shapes, ...engine.getAllGroups(), ...patterns].map(({ id }) => id)
@@ -266,7 +306,10 @@ async function grabAny(dice: Dice): Promise<Gesture> {
   const handle = offered.length > 0 && dice.chance(0.6) ? dice.pick(offered) : null
   const draggable = stage().find(
     (node: Konva.Node) =>
-      ['shape', 'group', 'pattern'].includes(node.name()) && node.draggable() && node.isVisible()
+      ['shape', 'group', 'pattern', 'baseplate'].includes(node.name()) &&
+      node.draggable() &&
+      node.isVisible() &&
+      node.isListening()
   )
   const node = handle ? frame.findOne(`.${handle}`)! : dice.pick(draggable)
   const pointer = { ...node.getAbsolutePosition() }
@@ -297,9 +340,22 @@ async function grabAny(dice: Dice): Promise<Gesture> {
 const DEFAULTS: Record<string, unknown> = { scaleX: 1, scaleY: 1, opacity: 1, visible: true }
 for (const key of ['x', 'y', 'rotation', 'skewX', 'skewY', 'offsetX', 'offsetY']) DEFAULTS[key] = 0
 
-/** Everything a person could see or save. The frame is rounded: it is worked out each time. */
+/** Everything drawn but the frames, with where it is. */
+function drawn(): unknown[] {
+  return frames().flatMap((frame) =>
+    frame
+      .getLayer()!
+      .find((node: Konva.Node) => node !== frame && !frame.isAncestorOf(node))
+      .map((node) => ({
+        attrs: Object.entries(node.attrs).filter(([key, value]) => value !== DEFAULTS[key]),
+        at: node.index,
+        in: node.getParent()?.id()
+      }))
+  )
+}
+
+/** Everything a person could see or save. A frame is rounded: it is worked out each time. */
 function everything(): unknown {
-  const frame = handles()
   const { history, canUndo, canRedo } = useUndoRedo.getState()
   const { isModified, project } = useProject.getState()
   return {
@@ -308,16 +364,11 @@ function everything(): unknown {
     history: { ...history, canUndo, canRedo },
     unsaved: isModified,
     session: JSON.stringify(project?.layoutSnapshot),
-    drawn: frame
-      .getLayer()!
-      .find((node: Konva.Node) => node !== frame && !frame.isAncestorOf(node))
-      .map((node) => ({
-        attrs: Object.entries(node.attrs).filter(([key, value]) => value !== DEFAULTS[key]),
-        at: node.index,
-        in: node.getParent()?.id()
-      })),
-    frame: [frame.x(), frame.y(), frame.width(), frame.height(), frame.rotation()].map(
-      (n) => Math.round(n * 1e6) / 1e6 + 0
+    drawn: drawn(),
+    frames: frames().map((frame) =>
+      [frame.x(), frame.y(), frame.width(), frame.height(), frame.rotation()].map(
+        (n) => Math.round(n * 1e6) / 1e6 + 0
+      )
     )
   }
 }
@@ -333,14 +384,22 @@ async function open(layout: LayoutSnapshot): Promise<void> {
   })
 }
 
-it(`${RUNS} gestures called off leave no trace, and the next one works`, async () => {
-  const kinds = new Map<string, number>()
+/**
+ * Make up a layout, a selection and a gesture on it, `RUNS` times over, call each gesture off
+ * somewhere on the way, and check that it left no trace and that the next one works. Returns how
+ * many of each kind of gesture there were, and how many had moved something by then.
+ */
+async function callOffMany(
+  layoutFor: (dice: Dice) => LayoutSnapshot,
+  selectFor: (dice: Dice) => void
+): Promise<{ kinds: string[]; moved: number }> {
+  const kinds = new Set<string>()
   let moved = 0
   for (let run = 0; run < RUNS; run++) {
     const make = new Dice(run)
     let layout!: LayoutSnapshot
     await act(async () => {
-      layout = anyLayout(make)
+      layout = layoutFor(make)
     })
     const seeds = { select: make.int(0, 1e9), next: make.int(0, 1e9) }
     const next = async (): Promise<unknown> => {
@@ -352,12 +411,15 @@ it(`${RUNS} gestures called off leave no trace, and the next one works`, async (
     }
 
     await open(layout)
-    selectAny(new Dice(seeds.select))
+    selectFor(new Dice(seeds.select))
     const undisturbed = await next()
+    await step(() => engine.callOffDrag())
+    expect(everything(), `run ${run}: called off after the end`).toEqual(undisturbed)
 
     await open(layout)
-    selectAny(new Dice(seeds.select))
+    selectFor(new Dice(seeds.select))
     const before = everything()
+    const drawnBefore = JSON.stringify(drawn())
     const view = { ...stage().position(), scaleX: stage().scaleX(), scaleY: stage().scaleY() }
     const gesture = await grabAny(make)
     const said = `run ${run}, ${gesture.kind}, selected ${engine.getSelectedIds().join(' ')}`
@@ -365,8 +427,8 @@ it(`${RUNS} gestures called off leave no trace, and the next one works`, async (
       await gesture.move()
       if (make.chance(0.1)) engine.applyZoom(make.pick([-1, 1]), 400, 300)
     }
-    if (JSON.stringify(engine.toSnapshot()) !== (before as { saved: string }).saved) moved++
-    kinds.set(gesture.kind, (kinds.get(gesture.kind) ?? 0) + 1)
+    if (JSON.stringify(drawn()) !== drawnBefore) moved++
+    kinds.add(gesture.kind)
     const escape = new KeyboardEvent('keydown', { key: 'Escape' })
     await step(() => (make.chance(0.5) ? engine.callOffDrag() : window.dispatchEvent(escape)))
     // The frame is measured on the screen, so by how far the canvas is zoomed in.
@@ -377,9 +439,38 @@ it(`${RUNS} gestures called off leave no trace, and the next one works`, async (
     expect(everything(), `${said}: let go`).toEqual(before)
     expect(await next(), `${said}: the next gesture`).toEqual(undisturbed)
   }
+  return { kinds: [...kinds].sort(), moved }
+}
+
+it(`${RUNS} gestures called off leave no trace, and the next one works`, async () => {
+  const { kinds, moved } = await callOffMany(anyLayout, selectAny)
   // Every kind of gesture was among them, and most had moved something when called off.
-  expect([...kinds.keys()].sort()).toEqual(
-    [...HANDLES, 'drag group', 'drag pattern', 'drag shape'].sort()
-  )
+  expect(kinds).toEqual([...HANDLES, 'drag group', 'drag pattern', 'drag shape'].sort())
   expect(moved).toBeGreaterThan(RUNS * 0.7)
 }, 60_000)
+
+it.each([
+  ['with the bins on them', true],
+  ['without their bins', false]
+])(
+  `${RUNS} gestures on baseplates %s called off leave no trace, and the next one works`,
+  async (_, moveContents) => {
+    engine.setBaseplateMode(true)
+    engine.setMoveContents(moveContents)
+    let bins = 0
+    let refused = 0
+    engine.on('groupMoved', () => bins++)
+    engine.on('baseplateMoveRefused', () => refused++)
+    const { kinds, moved } = await callOffMany((dice) => {
+      anyLayout(dice)
+      return addBaseplates(dice)
+    }, selectBaseplates)
+    const sides = HANDLES.filter((handle) => handle !== 'rotater')
+    expect(kinds).toEqual([...sides, 'drag baseplate'].sort())
+    expect(moved).toBeGreaterThan(RUNS * 0.6)
+    // Of the gestures that were not called off, some took bins along and some were refused.
+    if (moveContents) expect(Math.min(bins, refused)).toBeGreaterThan(20)
+    else expect([bins, refused]).toEqual([0, 0])
+  },
+  60_000
+)

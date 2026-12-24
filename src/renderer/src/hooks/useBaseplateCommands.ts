@@ -1,110 +1,181 @@
 import { useCallback, useMemo } from 'react'
 import { create } from 'zustand'
 import { useEngineState, useLayoutEngine } from '@/layout-engine'
-import type { LayoutBaseplate } from '@/layout-engine/types'
+import { binsOnBaseplates } from '@/layout-engine/containment'
+import type { LayoutEngine } from '@/layout-engine/interface'
+import { isDivider } from '@/layout-engine/types'
+import type { LayoutGroup } from '@/layout-engine/types'
 import { planBaseplatePaste, planBaseplatePasteAt } from '@/lib/baseplates'
+import type { BaseplatePastePlan, CopiedBaseplates } from '@/lib/baseplates'
+import { refusesNewPockets } from '@/lib/pattern-edits'
 import { unlockProblem } from '@/lib/pattern-settings'
+import { notifyNoRoomForBaseplates } from '@/lib/project-notices'
 import { removeItems } from '@/lib/remove-items'
+import { DEFAULT_BASEPLATE_SETTINGS } from '../../../shared/baseplates'
 import { useAppMode } from './useAppMode'
-import { useRenaming, type EditCommands } from './useEditCommands'
+import {
+  addPlanned,
+  contentOf,
+  largeBinIds,
+  refusesLargeCopies,
+  useRenaming,
+  type EditCommands
+} from './useEditCommands'
+import { useProject } from './useProject'
+
+interface BaseplateClipboard {
+  /** With the bins that were on them, when contents moved with baseplates at the time. */
+  copied: CopiedBaseplates
+  isCopy: boolean
+  /** The bins past the size limit in `copied`, and those pasted from them, by id. */
+  largeBins: string[]
+}
+
+const EMPTY: BaseplateClipboard = {
+  copied: { plates: [], contents: null },
+  isCopy: true,
+  largeBins: []
+}
 
 /**
  * The baseplates last cut or copied. Kept apart from the clipboard for bins and shapes, which
  * can't be pasted in baseplate mode, nor baseplates outside it.
  */
-const useBaseplateClipboard = create<{ plates: LayoutBaseplate[]; isCopy: boolean }>(() => ({
-  plates: [],
-  isCopy: true
-}))
+const useBaseplateClipboard = create<BaseplateClipboard>(() => EMPTY)
 
 /** What was copied belongs to its project: another can have a different grid. */
 export function clearBaseplateClipboard(): void {
-  useBaseplateClipboard.setState({ plates: [], isCopy: true })
+  useBaseplateClipboard.setState(EMPTY)
+}
+
+const binsOf = ({ contents }: CopiedBaseplates | BaseplatePastePlan): LayoutGroup[] =>
+  contents?.groups ?? []
+
+/** The selected baseplates, and the bins on them when contents move with baseplates. */
+function selectedBaseplates(engine: LayoutEngine): CopiedBaseplates {
+  const ids = engine.getSelectedIds()
+  const { moveContents } = useProject.getState().project?.baseplates ?? DEFAULT_BASEPLATE_SETTINGS
+  const bins = moveContents ? binsOnBaseplates(engine.toSnapshot(), ids) : []
+  return {
+    plates: ids.flatMap((id) => engine.getBaseplate(id) ?? []),
+    contents: contentOf(engine, bins)
+  }
+}
+
+/**
+ * Add what a paste planned, as one change, and select the baseplates. Returns whether it was
+ * added: with too many pockets nothing is, and a notice says so.
+ */
+function addPlan(engine: LayoutEngine, { plates, contents }: BaseplatePastePlan): boolean {
+  if (contents) {
+    const pockets = contents.shapes
+      .filter((shape) => !isDivider(shape))
+      .map(({ id }) => ({ id, groupId: contents.shapeGroup.get(id) ?? null }))
+    if (refusesNewPockets(engine, pockets, contents.groups, contents.patterns)) return false
+  }
+  engine.batch(() => {
+    for (const plate of plates) engine.addBaseplate(plate)
+    if (contents) addPlanned(engine, contents)
+  })
+  engine.select(plates.map((plate) => plate.id))
+  return true
 }
 
 const newId = (): string => crypto.randomUUID()
 const NOTHING = (): void => {}
 
 /**
- * The edit commands while baseplates are worked on (spec 014). They never touch the bins that
- * stand on them. Used through `useEditCommands`.
+ * The edit commands while baseplates are worked on (spec 014). When contents move with
+ * baseplates, cut, copy and duplicate take the bins on them along. Deleting never does. Used
+ * through `useEditCommands`.
  */
 export function useBaseplateCommands(): EditCommands {
   const engine = useLayoutEngine()
   const { selectedIds, tick } = useEngineState()
   const { mode, activeTool } = useAppMode()
-  const hasContent = useBaseplateClipboard((s) => s.plates.length > 0)
+  const hasContent = useBaseplateClipboard((s) => s.copied.plates.length > 0)
   const editing = mode === 'layout' && activeTool === 'baseplate' && engine !== null
 
-  const selected = useCallback(
-    (): LayoutBaseplate[] =>
-      engine?.getSelectedIds().flatMap((id) => engine.getBaseplate(id) ?? []) ?? [],
-    [engine]
-  )
-
-  /** Add baseplates as one change, and select them. */
-  const addAll = useCallback(
-    (plates: LayoutBaseplate[]): void => {
-      if (!engine) return
-      engine.batch(() => {
-        for (const plate of plates) engine.addBaseplate(plate)
-      })
-      engine.select(plates.map((plate) => plate.id))
-    },
-    [engine]
-  )
-
   const planAt = useCallback(
-    (point: { x: number; y: number }): LayoutBaseplate[] | null => {
-      const { plates, isCopy } = useBaseplateClipboard.getState()
-      if (!engine || plates.length === 0) return null
+    (point: { x: number; y: number }): BaseplatePastePlan | null => {
+      const { copied, isCopy } = useBaseplateClipboard.getState()
+      if (!engine || copied.plates.length === 0) return null
+      const there = { plates: engine.getAllBaseplates(), bins: engine.getAllGroups() }
       const { size } = engine.getGridConfig()
-      return planBaseplatePasteAt(plates, engine.getAllBaseplates(), size, point, isCopy, newId)
+      return planBaseplatePasteAt(copied, there, size, point, isCopy, newId)
     },
     [engine]
   )
 
   const actions = useMemo(() => {
-    const toClipboard = (isCopy: boolean): void => {
-      const plates = selected()
-      if (plates.length > 0) useBaseplateClipboard.setState({ plates, isCopy })
+    const toClipboard = (isCopy: boolean): CopiedBaseplates | null => {
+      const copied = engine && selectedBaseplates(engine)
+      if (!copied || copied.plates.length === 0) return null
+      const ids = largeBinIds(binsOf(copied))
+      // A copy of a pasted bin still goes back to the bin that one came from.
+      useBaseplateClipboard.setState(({ largeBins }) => ({
+        copied,
+        isCopy,
+        largeBins: ids.some((id) => largeBins.includes(id)) ? [...largeBins, ...ids] : ids
+      }))
+      return copied
     }
-    const remove = (): void => {
-      if (engine) removeItems(engine, engine.getSelectedIds())
-    }
-    const pasteBeside = (plates: LayoutBaseplate[], isCopy: boolean): void => {
-      if (!engine || plates.length === 0) return
+    const planBeside = (
+      copied: CopiedBaseplates,
+      isCopy: boolean,
+      how: 'paste' | 'duplicate'
+    ): BaseplatePastePlan | null => {
+      if (!engine || copied.plates.length === 0) return null
+      const there = { plates: engine.getAllBaseplates(), bins: engine.getAllGroups() }
       const { size } = engine.getGridConfig()
-      addAll(planBaseplatePaste(plates, engine.getAllBaseplates(), size, isCopy, newId))
+      const plan = planBaseplatePaste(copied, there, size, isCopy, newId)
+      if (!plan) notifyNoRoomForBaseplates(how)
+      return plan
+    }
+    /** Add what is on the clipboard. When that is refused, it stays there as it was. */
+    const pasteCopied = (plan: () => BaseplatePastePlan | null): void => {
+      if (!engine || refusesLargeCopies(engine, useBaseplateClipboard.getState().largeBins)) return
+      const planned = plan()
+      if (!planned || !addPlan(engine, planned)) return
+      // After a cut, this put back the things themselves. Any later paste is a copy.
+      useBaseplateClipboard.setState(({ largeBins }) => ({
+        isCopy: true,
+        largeBins: [...largeBins, ...largeBinIds(binsOf(planned))]
+      }))
     }
     return {
-      copy: () => toClipboard(true),
+      copy: () => void toClipboard(true),
       cut: () => {
-        toClipboard(false)
-        remove()
+        const copied = toClipboard(false)
+        if (!engine || !copied) return
+        // The bins too: the paste brings them back, and would otherwise make a second one of each.
+        removeItems(
+          engine,
+          [...copied.plates, ...binsOf(copied)].map(({ id }) => id)
+        )
       },
       paste: () => {
-        const { plates, isCopy } = useBaseplateClipboard.getState()
-        pasteBeside(plates, isCopy)
-        // After a cut, this put back the things themselves. Any later paste is a copy.
-        useBaseplateClipboard.setState({ isCopy: true })
+        const { copied, isCopy } = useBaseplateClipboard.getState()
+        pasteCopied(() => planBeside(copied, isCopy, 'paste'))
       },
       canPasteAt: (point: { x: number; y: number }) => planAt(point) !== null,
-      pasteAt: (point: { x: number; y: number }) => {
-        const plates = planAt(point)
-        if (!plates) return
-        addAll(plates)
-        useBaseplateClipboard.setState({ isCopy: true })
+      pasteAt: (point: { x: number; y: number }) => pasteCopied(() => planAt(point)),
+      duplicate: () => {
+        const copied = engine && selectedBaseplates(engine)
+        if (!copied || refusesLargeCopies(engine, largeBinIds(binsOf(copied)))) return
+        const plan = planBeside(copied, true, 'duplicate')
+        if (plan) addPlan(engine, plan)
       },
-      duplicate: () => pasteBeside(selected(), true),
-      remove,
+      remove: () => {
+        if (engine) removeItems(engine, engine.getSelectedIds())
+      },
       rename: () => {
-        const plates = selected()
-        if (plates.length === 1) useRenaming.setState({ id: plates[0].id })
+        const ids = engine?.getSelectedIds() ?? []
+        if (ids.length === 1) useRenaming.setState({ id: ids[0] })
       },
       selectAll: () => engine?.select(engine.getAllBaseplates().map((plate) => plate.id))
     }
-  }, [engine, selected, addAll, planAt])
+  }, [engine, planAt])
 
   // `tick` is read so this is worked out again after every change to the canvas.
   void tick

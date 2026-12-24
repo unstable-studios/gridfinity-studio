@@ -56,6 +56,7 @@ export interface SavedProject {
   schemaVersion?: string
   layoutSnapshot: { shapes: SavedShape[]; groups: SavedGroup[]; baseplates: SavedBaseplate[] }
   gridfinity?: { tolerance: number }
+  baseplates?: { moveContents: boolean }
 }
 
 export interface Point {

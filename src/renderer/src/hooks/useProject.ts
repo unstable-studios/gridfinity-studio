@@ -20,6 +20,7 @@ import type {
   GridfinityConfig,
   LayoutSnapshotData
 } from '../../../shared/types/project'
+import type { BaseplateSettings } from '../../../shared/baseplates'
 import type { BakedMesh } from '../../../shared/types/worker'
 import type { BatchExportFile, ExportFormat } from '../../../shared/types/export'
 import { downloadBlob } from '../lib/download-blob'
@@ -76,6 +77,7 @@ interface ProjectState {
   // Project metadata mutations
   updateSettings: (patch: Partial<GlobalSettings>) => void
   updateGridfinity: (config: GridfinityConfig) => void
+  updateBaseplates: (patch: Partial<BaseplateSettings>) => void
 
   // File operations
   saveProject: (targetPath?: string) => Promise<boolean>
@@ -187,6 +189,16 @@ const useProjectStore = create<ProjectState>()((set, get) => {
         if (!state.project) return state
         return {
           project: { ...state.project, gridfinity: config },
+          isModified: true
+        }
+      })
+    },
+
+    updateBaseplates: (patch) => {
+      set((state) => {
+        if (!state.project) return state
+        return {
+          project: { ...state.project, baseplates: { ...state.project.baseplates, ...patch } },
           isModified: true
         }
       })

@@ -281,6 +281,11 @@ export type EngineEventMap = {
   /** Baseplates were added, changed or removed. Recorded for undo and saved with the project. */
   baseplatesChanged: { ids: string[] }
   /**
+   * Baseplates were dragged to where these bins on them would land on other bins. Everything
+   * went back to where it was.
+   */
+  baseplateMoveRefused: { groupIds: string[] }
+  /**
    * Pockets were kept out of a patterned bin: the layout would have held more than `max`
    * pockets, every copy counted. A drop, move or transform that would have put them there was
    * undone (`moved`); a bin resized over them left them out.

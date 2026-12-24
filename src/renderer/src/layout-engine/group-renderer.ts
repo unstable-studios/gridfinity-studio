@@ -26,8 +26,9 @@ export interface GroupRenderer {
   /**
    * Read the native node's current position back as lower-left corner coords.
    * Used by getGroup() to return the canonical LayoutGroup representation.
+   * With `center`, as if the node were there.
    */
-  readPosition(): { x: number; y: number; rotation: number }
+  readPosition(center?: { x: number; y: number }): { x: number; y: number; rotation: number }
 
   /**
    * Snap the native group position to the nearest grid point.

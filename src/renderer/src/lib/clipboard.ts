@@ -207,6 +207,21 @@ export function planPaste(
   return place(content, { x: binShift, y: 0 }, { x: looseShift, y: looseShift }, nameFor, newId)
 }
 
+/**
+ * A paste of `content` moved by `shift`, everything in its arrangement. `asCopy` is false for
+ * the first paste after a cut, which keeps the names.
+ */
+export function planPasteBy(
+  content: ClipboardContent,
+  shift: Point,
+  asCopy: boolean,
+  newId: () => string
+): PastePlan {
+  const nameFor = (name: unknown): string | undefined =>
+    asCopy ? copyName(name) : typeof name === 'string' ? name : undefined
+  return place(content, shift, shift, nameFor, newId)
+}
+
 /** New bins, shapes and patterns from `content`, moved by the given amounts. */
 function place(
   content: ClipboardContent,
@@ -307,9 +322,7 @@ export function planPasteAt(
     content.groups.length > 0 ? Math.round(value / baseUnit) * baseUnit : value
   const shift = { x: onGrid(point.x - middle.x), y: onGrid(point.y - middle.y) }
 
-  const nameFor = (name: unknown): string | undefined =>
-    asCopy ? copyName(name) : typeof name === 'string' ? name : undefined
-  const plan = place(content, shift, shift, nameFor, newId)
+  const plan = planPasteBy(content, shift, asCopy, newId)
   const blocked = plan.groups.some((pasted) =>
     existingGroups.some((existing) => overlaps(pasted, existing))
   )

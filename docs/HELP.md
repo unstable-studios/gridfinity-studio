@@ -103,7 +103,7 @@ Preview and the exported file have the dividers joined to the floor and the wall
 ## Select and arrange
 
 - Click to select, and drag to move. Where shapes overlap, a click selects the smallest one under the pointer.
-- Press **Esc** before letting go to put back the bins, shapes or patterns you are moving or resizing. Any other command, such as Copy or Join, puts them back too, and then works from there.
+- Press **Esc** before letting go to put back the bins, shapes, patterns or baseplates you are moving or resizing. Any other command, such as Copy or Join, puts them back too, and then works from there.
 - **Shift+click** adds to the selection.
 - The properties of what is selected open at the right of the canvas, and close when nothing is selected. They float over the canvas, which stays where it is.
 - With several items selected, a field they all have shows their value, or **Mixed** when they differ. Type a value and every one of them takes it; scrub or scroll a field and each moves by the same step, as far as its own limit. **Edit > Undo** takes back a typed value in one step for all of them, and a scrub or scroll of a shape's field once you let go or stop scrolling. A bin's width, depth and height change a step at a time, so each step is its own undo.
@@ -158,8 +158,10 @@ Choose the **Baseplate** tool, the last one in the top bar. While it is on, bins
 
 - Drag on the canvas to draw a baseplate, or pick a size under **Add baseplate** in the sidebar. Baseplates snap to the grid, and can be up to 100×100.
 - Click a baseplate to select it, on the canvas or in the sidebar. **Shift+click** adds to the selection, and **Shift+drag** selects every baseplate it touches.
-- Drag a baseplate to move it, and drag its handles to resize it. Its properties have its name, width and depth. A bin on it stays where it is.
-- Cut, copy, paste, duplicate, rename and delete work as for bins, from the keyboard, the **Edit** menu and the right-click menu. A copy goes to the right of the other baseplates. Deleting a baseplate leaves its bins.
+- Drag a baseplate to move it, and drag its handles to resize it. Its properties have its name, width and depth. Press **Esc** before letting go to put it back, with the bins that go along.
+- **Move contents with baseplate**, in the sidebar, is on in a new project and saved with it. While it is on, moving, cutting, copying or duplicating a baseplate takes the bins on it along, with everything in them. A bin is on the baseplate its center is on; where two overlap, on the one whose center is nearest. Resizing or deleting a baseplate leaves its bins where they are.
+- Cut, copy, paste, duplicate, rename and delete work as for bins, from the keyboard, the **Edit** menu and the right-click menu. A copy goes to the right of the other baseplates, and with bins on it to the right of every bin too.
+- Bins that go along can't land on other bins. A move that would do that is undone, and **Paste here** isn't available there.
 - Baseplates can overlap, but two that do are marked with a warning.
 
 Each change is one step for **Edit > Undo**.

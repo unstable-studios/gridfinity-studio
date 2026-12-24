@@ -2,7 +2,8 @@
  * @vitest-environment jsdom
  *
  * The edit commands in baseplate mode (spec 014), on a real engine with the undo history
- * recording: they act on baseplates only, and each is one step.
+ * recording: they act on baseplates, and the bins on them when the project says so, and each is
+ * one step.
  */
 import 'vitest-canvas-mock'
 
@@ -18,13 +19,21 @@ globalThis.ResizeObserver = class ResizeObserver {
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import type { Root } from 'react-dom/client'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createLayoutEngine } from '@/layout-engine/create-engine'
 import { LayoutEngineCtx } from '@/layout-engine/engine-context'
 import type { LayoutEngine } from '@/layout-engine/interface'
-import type { LayoutBaseplate, LayoutGroup } from '@/layout-engine/types'
+import type {
+  LayoutBaseplate,
+  LayoutGroup,
+  LayoutPattern,
+  LayoutShape,
+  LayoutSnapshot
+} from '@/layout-engine/types'
 import { useEngineUndoRedo } from '@/layout-engine/useEngineUndoRedo'
+import * as notices from '@/lib/project-notices'
 import { createEmptyProject } from '../../../../shared/types/project'
+import { validateProject } from '../../../../shared/validation/project-validator'
 import { AppModeCtx, type ActiveTool } from '../useAppMode'
 import { useEditShortcuts, type EditCommands } from '../useEditCommands'
 import { useProject } from '../useProject'
@@ -55,6 +64,38 @@ const bin: LayoutGroup = {
   childIds: [],
   style: { fill: '#eeeeee', stroke: '#000000', strokeWidth: 1 },
   metadata: { widthUnits: 2, depthUnits: 2, heightUnits: 3, hasLip: true, name: 'Bin 1' }
+}
+
+/** A rectangle at a place on the canvas, 10 by 10. */
+function pocket(id: string, x: number, y: number): LayoutShape {
+  return {
+    id,
+    type: 'rect',
+    x,
+    y,
+    width: 10,
+    height: 10,
+    rotation: 0,
+    fill: '#cccccc',
+    stroke: '#000000',
+    strokeWidth: 1,
+    groupId: null,
+    metadata: { name: `${id} pocket`, pocket: { depth: 5, clearance: 0.25 } }
+  }
+}
+
+/** `count` copies along X and Y each of `sourceId`, 1 mm apart. */
+function grid(id: string, sourceId: string, count: number): LayoutPattern {
+  const spacing = { mode: 'pitch', value: 1, measure: 'center' } as const
+  return {
+    id,
+    sourceId,
+    groupId: null,
+    axes: [
+      { direction: { x: 1, y: 0 }, count, spacing },
+      { direction: { x: 0, y: 1 }, count, spacing }
+    ]
+  }
 }
 
 describe('edit commands in baseplate mode', () => {
@@ -93,9 +134,13 @@ describe('edit commands in baseplate mode', () => {
     })
   const steps = (): string[] => useUndoRedo.getState().history.labels.slice(1)
   const layout = (): string => JSON.stringify(engine.toSnapshot())
+  /** Check or clear "Move contents with baseplate". */
+  const moveContents = async (on: boolean): Promise<void> =>
+    act(async () => useProject.getState().updateBaseplates({ moveContents: on }))
   const names = (): Array<string | undefined> => engine.getAllBaseplates().map((p) => p.name)
 
   beforeEach(async () => {
+    useProject.setState({ project: createEmptyProject() })
     const container = document.body.appendChild(document.createElement('div'))
     Object.defineProperty(container, 'clientWidth', { value: 800, configurable: true })
     Object.defineProperty(container, 'clientHeight', { value: 600, configurable: true })
@@ -112,6 +157,8 @@ describe('edit commands in baseplate mode', () => {
     await act(async () => root.unmount())
     engine.dispose()
     document.body.replaceChildren()
+    useProject.setState({ project: null })
+    vi.restoreAllMocks()
   })
 
   it('deletes a baseplate and leaves the bin on it, as one step that undoes exactly', async () => {
@@ -128,7 +175,8 @@ describe('edit commands in baseplate mode', () => {
     expect(layout()).toBe(after)
   })
 
-  it('copies and pastes baseplates without the bins on them', async () => {
+  it('copies and pastes baseplates without the bins on them when contents stay', async () => {
+    await moveContents(false)
     await select('1')
     await run('copy')
     await run('paste')
@@ -153,7 +201,6 @@ describe('edit commands in baseplate mode', () => {
     expect(commands.canPaste).toBe(true)
     await setUnit(50)
     expect(commands.canPaste).toBe(false)
-    await act(async () => useProject.setState({ project: null }))
   })
 
   it('puts a cut baseplate back where it was, under its own name, then pastes copies', async () => {
@@ -173,7 +220,7 @@ describe('edit commands in baseplate mode', () => {
     expect(engine.getSelectedIds()).toEqual(['1', '2'])
     await run('duplicate')
     expect(names()).toHaveLength(4)
-    expect(steps()).toEqual(['Add 2 baseplates'])
+    expect(steps()).toEqual(['Add 2 baseplates and Bin 1 copy'])
   })
 
   it('offers what a baseplate can do, and nothing for bins', async () => {
@@ -197,7 +244,7 @@ describe('edit commands in baseplate mode', () => {
   })
 
   it('keeps what was copied apart from bins', async () => {
-    await select('1')
+    await select('2')
     await run('copy')
     await use('select')
     expect(commands.canPaste, 'a baseplate is not pasted outside the mode').toBe(false)
@@ -210,5 +257,261 @@ describe('edit commands in baseplate mode', () => {
     await run('paste')
     expect(engine.getAllGroups(), 'a bin is not pasted in it').toHaveLength(1)
     expect(names()).toHaveLength(3)
+  })
+
+  describe('with the bins on the baseplates', () => {
+    /** A hollow bin with a divider, beside the other on the same baseplate. */
+    const hollow: LayoutGroup = {
+      ...bin,
+      id: 'bin-2',
+      x: 84,
+      width: 42,
+      metadata: { ...bin.metadata, widthUnits: 1, hollow: true, name: 'Bin 2' }
+    }
+    /** On no baseplate, far enough to the right that a copy has to go past it. */
+    const away: LayoutGroup = {
+      ...bin,
+      id: 'away',
+      x: 420,
+      metadata: { ...bin.metadata, name: 'Bin 3' }
+    }
+    const divider = {
+      ...pocket('Divider', 105, 42),
+      type: 'divider',
+      rotation: 90,
+      length: 40,
+      thickness: 1.2,
+      metadata: { name: 'Divider 1' }
+    } as unknown as LayoutShape
+
+    /** Everything in a layout but the ids, so a copy can be compared with what it is of. */
+    const withoutIds = (snapshot: LayoutSnapshot): string => {
+      let text = JSON.stringify(snapshot)
+      const all = [snapshot.baseplates, snapshot.groups, snapshot.shapes, snapshot.patterns].flat()
+      all.forEach(({ id }, i) => (text = text.replaceAll(`"${id}"`, `"#${i}"`)))
+      return text
+    }
+    const near = (value: number): number => Math.round(value * 1e6) / 1e6 || 0
+    /** What a bin holds, told by names and places in the bin. */
+    const contentsOf = (name: string): unknown => {
+      const { groups, shapes, patterns } = engine.toSnapshot()
+      const group = groups.find(({ metadata }) => metadata?.name === name)!
+      const held = shapes.filter(({ groupId }) => groupId === group.id)
+      expect([...group.childIds].sort()).toEqual(held.map(({ id }) => id).sort())
+      return held.map((shape) => ({
+        // A place read back from the canvas can differ in its last digit.
+        shape: { ...shape, id: null, groupId: null, x: near(shape.x), y: near(shape.y) },
+        axes: patterns
+          .filter((p) => p.sourceId === shape.id && p.groupId === group.id)
+          .map((p) => p.axes)
+      }))
+    }
+    const placeOf = (name: string): number[] => {
+      const { x, y } = engine.getAllGroups().find(({ metadata }) => metadata?.name === name)!
+      return [x, y]
+    }
+    const errors = (): unknown[] =>
+      validateProject({ ...createEmptyProject(), layoutSnapshot: engine.toSnapshot() }).errors
+
+    beforeEach(async () => {
+      await act(async () => {
+        engine.createGroup(hollow)
+        engine.createGroup(away)
+        for (const shape of [pocket('Slot', 20, 30), pocket('Tray', 60, 60)]) {
+          engine.addShape(shape)
+          engine.addToGroup(shape.id, 'bin')
+        }
+        engine.addPattern(grid('holes', 'Slot', 3))
+        engine.addShape(divider)
+        engine.addToGroup('Divider', 'bin-2')
+        useUndoRedo.getState().reset()
+      })
+    })
+
+    it('copies them with all that is in them, past every bin, as one step', async () => {
+      const before = layout()
+      await select('1')
+      await run('copy')
+      await run('paste')
+      const [, , pasted] = engine.getAllBaseplates()
+      // The bin on no baseplate ends at 504: one cell clear of it.
+      expect([pasted.name, pasted.x]).toEqual(['Baseplate 1 copy', 546])
+      expect([placeOf('Bin 1 copy'), placeOf('Bin 2 copy')]).toEqual([
+        [546, 84],
+        [630, 84]
+      ])
+      expect(engine.getAllGroups()).toHaveLength(5)
+      for (const name of ['Bin 1', 'Bin 2']) {
+        expect(contentsOf(`${name} copy`)).toEqual(contentsOf(name))
+      }
+      expect(engine.getSelectedIds()).toEqual([pasted.id])
+      expect(errors()).toEqual([])
+      expect(steps()).toEqual(['Add Baseplate 1 copy and 2 bins'])
+      const after = layout()
+      await undo()
+      expect(layout()).toBe(before)
+      await redo()
+      expect(layout()).toBe(after)
+    })
+
+    it('duplicates them without changing what was copied', async () => {
+      await select('2')
+      await run('copy')
+      await select('1')
+      await run('duplicate')
+      expect(engine.getAllGroups()).toHaveLength(5)
+      await run('paste')
+      expect(engine.getAllGroups()).toHaveLength(5)
+      expect(names().at(-1)).toBe('Baseplate 2 copy')
+    })
+
+    it('cuts them too, and pastes back what was cut, once: nothing is lost or there twice', async () => {
+      const before = engine.toSnapshot()
+      await select('1')
+      await run('cut')
+      const { groups, shapes, patterns } = engine.toSnapshot()
+      expect(groups.map(({ id }) => id)).toEqual(['away'])
+      expect([shapes, patterns]).toEqual([[], []])
+      expect(steps()).toEqual(['Delete Baseplate 1 and 2 bins'])
+      await run('paste')
+      expect(errors()).toEqual([])
+      const sorted = (snapshot: LayoutSnapshot): LayoutSnapshot => ({
+        ...snapshot,
+        baseplates: [...snapshot.baseplates].sort((a, b) => a.x - b.x),
+        groups: [...snapshot.groups].sort((a, b) => a.x - b.x)
+      })
+      expect(withoutIds(sorted(engine.toSnapshot()))).toBe(withoutIds(sorted(before)))
+      await run('paste')
+      expect(names()).toEqual(['Baseplate 2', 'Baseplate 1', 'Baseplate 1 copy'])
+      expect(engine.getAllGroups()).toHaveLength(5)
+      expect(placeOf('Bin 1 copy')[0]).toBe(546)
+    })
+
+    it('pastes them where the menu was opened, but not onto another bin', async () => {
+      await select('1')
+      await run('cut')
+      // The middle of the baseplate over the bin that is there, and well below it.
+      const onBin = { x: 462, y: 42 }
+      const free = { x: 63, y: 462 }
+      expect(commands.canPasteAt(onBin)).toBe(false)
+      await act(async () => commands.pasteAt(onBin))
+      expect(engine.getAllGroups()).toHaveLength(1)
+      expect(commands.canPasteAt(free)).toBe(true)
+      await act(async () => commands.pasteAt(free))
+      expect(engine.getAllBaseplates()[1]).toMatchObject({ name: 'Baseplate 1', x: 0, y: 504 })
+      expect([placeOf('Bin 1'), placeOf('Bin 2')]).toEqual([
+        [0, 504],
+        [84, 504]
+      ])
+      await act(async () => commands.pasteAt({ x: 63, y: 882 }))
+      expect(placeOf('Bin 1 copy')).toEqual([0, 924])
+    })
+
+    it('leaves them out of a cut when contents stay, and a paste does not bring copies', async () => {
+      await moveContents(false)
+      const { groups, shapes } = engine.toSnapshot()
+      await select('1')
+      await run('cut')
+      expect(engine.toSnapshot()).toMatchObject({ groups, shapes })
+      // Checked again meanwhile: the bins never left.
+      await moveContents(true)
+      await run('paste')
+      expect(engine.toSnapshot()).toMatchObject({ groups, shapes })
+      expect(names()).toEqual(['Baseplate 2', 'Baseplate 1'])
+    })
+
+    it('pastes the bins that were cut whatever the setting is by then', async () => {
+      await select('1')
+      await run('cut')
+      await moveContents(false)
+      await run('paste')
+      expect(engine.getAllGroups()).toHaveLength(3)
+    })
+
+    it('takes what is on it when it is copied, not when it is pasted', async () => {
+      await select('2')
+      await run('copy')
+      await act(async () => {
+        engine.updateGroup('away', { x: 168 })
+      })
+      await run('paste')
+      expect(engine.getAllGroups()).toHaveLength(3)
+    })
+
+    it('leaves every bin when a baseplate is deleted', async () => {
+      const { groups, shapes, patterns } = engine.toSnapshot()
+      await select('1')
+      await run('remove')
+      expect(engine.toSnapshot()).toMatchObject({ groups, shapes, patterns })
+      expect(steps()).toEqual(['Delete Baseplate 1'])
+    })
+
+    it('adds nothing when the copies are more pockets than a layout can hold', async () => {
+      const refused = vi.spyOn(notices, 'notifyPocketLimit').mockReturnValue()
+      await act(async () => {
+        for (const id of ['a', 'b', 'c']) {
+          engine.addShape(pocket(id, 40, 40))
+          engine.addToGroup(id, 'bin')
+          expect(engine.addPattern(grid(`grid ${id}`, id, 95))).toBe(true)
+        }
+      })
+      const before = layout()
+      await select('1')
+      await run('duplicate')
+      expect(layout()).toBe(before)
+      expect(refused).toHaveBeenCalledWith(50_000, 'added')
+    })
+
+    it('puts back a bin over the size limit, but makes no second one', async () => {
+      const refused = vi.spyOn(notices, 'notifyCopyTooLarge').mockReturnValue()
+      await act(async () => {
+        engine.updateGroup('bin', { metadata: { ...bin.metadata!, heightUnits: 1001 } })
+      })
+      await select('1')
+      await run('duplicate')
+      expect(refused).toHaveBeenCalledTimes(1)
+      expect(names()).toHaveLength(2)
+      await run('cut')
+      await run('paste')
+      expect(engine.getAllGroups()).toHaveLength(3)
+      await run('paste')
+      expect(refused).toHaveBeenCalledTimes(2)
+      expect(names()).toHaveLength(2)
+      expect(engine.getAllGroups()).toHaveLength(3)
+    })
+
+    it('says so when there is no room for the bins, and keeps what was cut', async () => {
+      const refused = vi.spyOn(notices, 'notifyNoRoomForBaseplates').mockReturnValue()
+      // As far right as a baseplate goes, with a bin on it.
+      await act(async () => {
+        engine.addBaseplate(plate('far', 99_960))
+        engine.updateGroup('away', { x: 99_960 })
+      })
+      await select('far')
+      await run('cut')
+      await act(async () => engine.createGroup({ ...away, id: 'new', x: 99_960 }))
+      const before = layout()
+      await run('paste')
+      expect(layout()).toBe(before)
+      expect(refused.mock.calls).toEqual([['paste']])
+      await act(async () => commands.pasteAt({ x: 63, y: 462 }))
+      expect(names()).toContain('Baseplate far')
+      expect(engine.getAllGroups()).toHaveLength(4)
+      expect(engine.getAllGroups().at(-1)).toMatchObject({ x: 0, y: 504, metadata: away.metadata })
+    })
+
+    it('says a duplicate has no room as a duplicate, which puts nothing on the clipboard', async () => {
+      const refused = vi.spyOn(notices, 'notifyNoRoomForBaseplates').mockReturnValue()
+      await act(async () => {
+        engine.addBaseplate(plate('far', 99_960))
+        engine.updateGroup('away', { x: 99_960 })
+      })
+      await select('far')
+      const before = layout()
+      await run('duplicate')
+      expect(layout()).toBe(before)
+      expect(refused.mock.calls).toEqual([['duplicate']])
+      expect(commands.canPaste).toBe(false)
+    })
   })
 })
