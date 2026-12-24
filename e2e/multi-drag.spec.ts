@@ -1,0 +1,141 @@
+import { join } from 'node:path'
+import { expect, test } from '@playwright/test'
+import { StudioApp, mappingFromDrawnRect } from './app'
+import type { Point, SavedProject, WorldToScreen } from './app'
+
+type Layout = SavedProject['layoutSnapshot']
+
+let app: StudioApp
+let start: Layout
+let stepsAtStart: number
+/** Three bins in a row, a cell apart, from the left, and a pocket near the corner of the first. */
+let bins: Layout['groups']
+let toScreen: WorldToScreen
+let pocketAt: Point
+
+const layout = async (): Promise<Layout> =>
+  (await app.save(join(app.dir, 'multi-drag.gfstudio'))).layoutSnapshot
+
+const steps = async (): Promise<number> => {
+  const { page } = app
+  const history = page.getByRole('button', { name: 'History', exact: true })
+  await history.click()
+  const count = await page.getByRole('region', { name: 'History' }).locator('ol button').count()
+  await history.click()
+  return count
+}
+
+/** A place in a bin clear of the pocket, to click and drag it by. */
+const inBin = ({ x, y, width, height }: Layout['groups'][number]): Point =>
+  toScreen({ x: x + width * 0.75, y: y - height * 0.25 })
+
+/** Click the first of these, and the rest with Shift held. */
+const select = async (points: Point[]): Promise<void> => {
+  const { mouse, keyboard } = app.page
+  const [first, ...rest] = points
+  await mouse.click(first.x, first.y)
+  await keyboard.down('Shift')
+  for (const { x, y } of rest) await mouse.click(x, y)
+  await keyboard.up('Shift')
+}
+
+const dragThrough = async ([first, ...rest]: Point[]): Promise<void> => {
+  const { mouse } = app.page
+  await mouse.move(first.x, first.y)
+  await mouse.down()
+  for (const { x, y } of rest) await mouse.move(x, y, { steps: 6 })
+  await mouse.up()
+}
+
+/** The drop was one step, and undo and redo go between exactly these two layouts. */
+const expectOneStep = async (dropped: Layout): Promise<void> => {
+  expect(await steps()).toBe(stepsAtStart + 1)
+  await app.menu('Edit', /^Undo/)
+  expect(await layout()).toEqual(start)
+  await app.menu('Edit', /^Redo/)
+  expect(await layout()).toEqual(dropped)
+}
+
+test.beforeEach(async () => {
+  app = await StudioApp.launch()
+  const { page } = app
+  await page.getByRole('button', { name: 'New project' }).click()
+  for (const count of [1, 2, 3]) {
+    await page.getByRole('button', { name: '1×1', exact: true }).first().click()
+    await app.expectBinCount(count)
+  }
+  // A rectangle drawn first, and undone, says where the canvas is.
+  const [from, to] = [
+    { x: 820, y: 180 },
+    { x: 880, y: 230 }
+  ]
+  await app.selectTool('Rectangle')
+  await app.drag(from, to)
+  await app.expectShapeCount(1)
+  const drawn = await layout()
+  toScreen = mappingFromDrawnRect(drawn.shapes[0], from, to)
+  bins = [...drawn.groups].sort((a, b) => a.x - b.x)
+  expect(bins.map(({ x }) => x - bins[0].x)).toEqual([0, 84, 168])
+  await app.menu('Edit', /^Undo/)
+  await app.expectShapeCount(0)
+  const corner = { x: bins[0].x + 12, y: bins[0].y - 12 }
+  await app.selectTool('Rectangle')
+  await app.drag(
+    toScreen({ x: corner.x - 6, y: corner.y - 6 }),
+    toScreen({ x: corner.x + 6, y: corner.y + 6 })
+  )
+  await app.expectShapeCount(1)
+  pocketAt = toScreen(corner)
+  start = await layout()
+  expect(start.shapes[0].groupId).toBe(bins[0].id)
+  stepsAtStart = await steps()
+})
+
+test.afterEach(async () => {
+  await app.close()
+})
+
+test('a pocket of one of two selected bins moves alone', async () => {
+  await select([inBin(bins[0]), inBin(bins[1])])
+  await dragThrough([pocketAt, inBin(bins[1]), inBin(bins[2])])
+
+  const dropped = await layout()
+  expect(dropped.shapes[0].groupId).toBe(bins[2].id)
+  const corners = (from: Layout): number[][] => from.groups.map(({ x, y }) => [x, y])
+  expect(corners(dropped)).toEqual(corners(start))
+  await expectOneStep(dropped)
+})
+
+test('a bin that is not selected stops at the ones that are', async () => {
+  await select([inBin(bins[0]), inBin(bins[1])])
+  // Around below the second bin, and up onto the first.
+  const from = inBin(bins[2])
+  const cell = toScreen({ x: 42, y: 0 }).x - toScreen({ x: 0, y: 0 }).x
+  await dragThrough([
+    from,
+    { x: from.x, y: from.y + cell * 1.2 },
+    { x: from.x - cell * 4, y: from.y + cell * 1.2 },
+    { x: from.x - cell * 4, y: from.y + 4 }
+  ])
+
+  const dropped = await layout()
+  const places = dropped.groups.map(({ id, x, y }) => ({ id, x, y }))
+  const [first, second, third] = bins.map(({ id, x, y }) => ({ id, x, y }))
+  expect(places).toEqual([first, second, { ...third, x: first.x, y: first.y + 42 }])
+  await expectOneStep(dropped)
+})
+
+for (const by of ['pocket', 'bin'] as const) {
+  test(`a pocket and its bin, dragged by the ${by}, move together`, async () => {
+    await select([pocketAt, inBin(bins[0])])
+    const from = by === 'pocket' ? pocketAt : inBin(bins[0])
+    const cell = toScreen({ x: 42, y: 0 }).x - toScreen({ x: 0, y: 0 }).x
+    await dragThrough([from, { x: from.x + cell, y: from.y + cell * 2 }])
+
+    const dropped = await layout()
+    const moved = dropped.groups.find(({ id }) => id === bins[0].id)!
+    expect([moved.x - bins[0].x, moved.y - bins[0].y]).toEqual([42, 84])
+    expect(dropped.shapes).toEqual(start.shapes)
+    await expectOneStep(dropped)
+  })
+}

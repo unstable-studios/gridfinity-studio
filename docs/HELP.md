@@ -105,6 +105,7 @@ Preview and the exported file have the dividers joined to the floor and the wall
 - Click to select, and drag to move. Where shapes overlap, a click selects the smallest one under the pointer.
 - Press **Esc** before letting go to put back the bins, shapes, patterns or baseplates you are moving or resizing. Any other command, such as Copy or Join, puts them back too, and then works from there.
 - **Shift+click** adds to the selection.
+- Drag any selected item to move everything selected. Pockets in a selected bin keep their place in it. If a bin would land on another, or a pocket where it can't go, everything goes back. An item that isn't selected moves on its own.
 - The properties of what is selected open at the right of the canvas, and close when nothing is selected. They float over the canvas, which stays where it is.
 - With several items selected, a field they all have shows their value, or **Mixed** when they differ. Type a value and every one of them takes it; scrub or scroll a field and each moves by the same step, as far as its own limit. **Edit > Undo** takes back a typed value in one step for all of them, and a scrub or scroll of a shape's field once you let go or stop scrolling. A bin's width, depth and height change a step at a time, so each step is its own undo.
 - Fields only some of the selected items have are shown grayed out, with a note saying which items have them: a bin and a pocket share only their name, and only pockets in a bin have a depth and a top edge. Select only those items to change them.

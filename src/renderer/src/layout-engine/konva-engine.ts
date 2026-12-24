@@ -221,10 +221,25 @@ interface GestureStart {
   frame: number
   /** The bin each shape and pattern the gesture is on was over. */
   bins: Map<string, string | null>
+  /** The item whose drag this is: the one the pointer has hold of. */
+  lead: Konva.Node | null
+  /** What a drag of several items moves, or null when the lead goes alone: see `movingWith`. */
+  moving: Set<Konva.Node> | null
+  /** How far a drag of several items has gone, in mm. */
+  moved: { x: number; y: number }
 }
 
 function noGesture(): GestureStart {
-  return { nodes: new Map(), shapes: new Map(), groups: new Map(), frame: 0, bins: new Map() }
+  return {
+    nodes: new Map(),
+    shapes: new Map(),
+    groups: new Map(),
+    frame: 0,
+    bins: new Map(),
+    lead: null,
+    moving: null,
+    moved: { x: 0, y: 0 }
+  }
 }
 
 // ─── KonvaEngine ────────────────────────────────────────────────────────────────
@@ -264,7 +279,7 @@ export class KonvaEngine implements LayoutEngine {
     onChanged: (ids) => this.emit('baseplatesChanged', { ids }),
     onSelected: (ids) => this.emit('selectionChanged', { ids }),
     onGestureStart: (grabbed) => this.startGesture(grabbed),
-    onGestureEnd: () => this.endBaseplateGesture(),
+    onGestureEnd: () => this.endGesture(),
     isCallingOffDrag: () => this.callingOffDrag,
     contents: {
       pickUp: (ids) => this.pickUpContents(ids),
@@ -313,6 +328,11 @@ export class KonvaEngine implements LayoutEngine {
   private warnedGroupIds = new Set<string>()
   /** Currently highlighted group ID during shape drag (for drop-target feedback). */
   private highlightedGroupId: string | null = null
+  /**
+   * Items selected together with the bin they are in. The handles are only on the bin, so they
+   * are not among the selected ids, but a drag of one is a drag of the selection.
+   */
+  private selectedInBins = new Set<string>()
   /** The selected shapes as they were when the handles were grabbed. */
   private shapesAtTransformStart: string | null = null
   /** What the last drag, resize or turn started from: see `startGesture`. */
@@ -449,7 +469,7 @@ export class KonvaEngine implements LayoutEngine {
     node.on('dragmove', () => {
       // A pattern's copies go where its source goes.
       this.patternRenderer.follow(shape.id)
-      if ((this.transformer?.nodes().length ?? 0) > 1) return // skip multi-select
+      if (this.gesture.moving) return
       // The bin the drop would use (`reassignByCentroid`).
       const targetBin = this.binUnder(node.id())
       // A bin that would refuse the shape is not lit up as somewhere to drop it.
@@ -470,21 +490,11 @@ export class KonvaEngine implements LayoutEngine {
     // inside its bin.
     if (isDivider(shape)) {
       node.on('dragmove', (e) => {
-        if ((this.transformer?.nodes().length ?? 0) > 1) return
-        this.snapDividerDrag(shape.id, e.evt)
+        if (!this.gesture.moving) this.snapDividerDrag(shape.id, e.evt)
       })
     }
 
-    node.on('dragstart', () => this.startGesture(node))
-
-    node.on('dragend', () => {
-      if (this.callingOffDrag) return
-      // A multi-selection is committed as one change for every shape in it.
-      const selected = this.transformer?.nodes() ?? []
-      if (selected.length > 1 && selected.includes(node)) {
-        this.finalizeMultiSelectDrag()
-        return
-      }
+    this.wireDrag(node, () => {
       const refusing = this.refusingBin(shape.id)
       if (refusing !== undefined || this.refusesPocketLimit([shape.id])) {
         this.clearDropHighlight()
@@ -970,7 +980,7 @@ export class KonvaEngine implements LayoutEngine {
         getGridConfig: () => this.gridConfig,
         getTransformer: () => this.transformer,
         getAllGroups: () => this.getAllGroups(),
-        finalizeMultiSelectDrag: () => this.finalizeMultiSelectDrag(),
+        isDraggedWithOthers: () => this.gesture.moving !== null,
         isCallingOffDrag: () => this.callingOffDrag
       },
       (id, x, y) => {
@@ -1013,7 +1023,7 @@ export class KonvaEngine implements LayoutEngine {
     this.rendererMap.set(group.id, renderer)
     renderer.setWarning(this.warnedGroupIds.has(group.id))
 
-    renderer.konvaGroup.on('dragstart', () => this.startGesture(renderer.konvaGroup))
+    this.wireDrag(renderer.konvaGroup, () => renderer.drop())
 
     // Move children into group (positions relative to group centroid)
     const centroidX = group.x + group.width / 2
@@ -1491,8 +1501,7 @@ export class KonvaEngine implements LayoutEngine {
   /** Where the node of a bin that a baseplate takes along was before the drag. */
   private carriedFrom(id: string): { x: number; y: number } | undefined {
     if (!this.carried.has(id)) return undefined
-    const { x = 0, y = 0 } = this.gesture.nodes.get(id)!.attrs
-    return { x, y }
+    return this.startOf(this.rendererMap.get(id)!.konvaGroup)
   }
 
   private carryContents(dx: number, dy: number): void {
@@ -1523,7 +1532,7 @@ export class KonvaEngine implements LayoutEngine {
       return false
     }
     this.carryContents(dx, dy)
-    this.endBaseplateGesture()
+    this.endGesture()
     this.batch(() => {
       movePlates()
       for (const id of going) {
@@ -1536,10 +1545,10 @@ export class KonvaEngine implements LayoutEngine {
   }
 
   /**
-   * A drag or resize of baseplates is over, however it ended. What it started from is forgotten,
-   * so nothing can put back what is done.
+   * A drag, or a resize of baseplates, is over, however it ended. What it started from is
+   * forgotten, so nothing can put back what is done.
    */
-  private endBaseplateGesture(): void {
+  private endGesture(): void {
     this.gesture = noGesture()
     this.carried.clear()
   }
@@ -1890,13 +1899,20 @@ export class KonvaEngine implements LayoutEngine {
   }
 
   private wirePatternGroup(group: Konva.Group, outerId: string): void {
-    group.on('dragstart', () => {
-      this.startGesture(group)
-      // A source shown for editing would stay behind while its copies move.
-      this.patternRenderer.dragging(outerId, true)
+    group.on('dragend', () => this.patternRenderer.dragging(outerId, false))
+    this.wireDrag(group, () => {
+      if (this.refusePatterns([outerId]) || this.refusesPocketLimit([], [outerId])) {
+        this.clearDropHighlight()
+        this.putBack([outerId])
+        return
+      }
+      this.batch(() => this.commitPatternMove(outerId))
     })
+    // After what is drawn now is recorded: a source shown for editing would stay behind while
+    // its copies move.
+    group.on('dragstart', () => this.patternRenderer.dragging(outerId, true))
     group.on('dragmove', () => {
-      if ((this.transformer?.nodes().length ?? 0) > 1) return
+      if (this.gesture.moving) return
       // The pattern drops into the bin under its center. A bin that would refuse its pockets
       // is not lit up as somewhere to drop it.
       const target = this.patternBinUnder(outerId)
@@ -1905,21 +1921,6 @@ export class KonvaEngine implements LayoutEngine {
       if (this.highlightedGroupId) this.rendererMap.get(this.highlightedGroupId)?.unhighlight()
       if (targetId) this.rendererMap.get(targetId)?.highlight()
       this.highlightedGroupId = targetId
-    })
-    group.on('dragend', () => {
-      this.patternRenderer.dragging(outerId, false)
-      if (this.callingOffDrag) return
-      const selected = this.transformer?.nodes() ?? []
-      if (selected.length > 1 && selected.includes(group)) {
-        this.finalizeMultiSelectDrag()
-        return
-      }
-      if (this.refusePatterns([outerId]) || this.refusesPocketLimit([], [outerId])) {
-        this.clearDropHighlight()
-        this.putBack([outerId])
-        return
-      }
-      this.batch(() => this.commitPatternMove(outerId, false))
     })
   }
 
@@ -1962,10 +1963,9 @@ export class KonvaEngine implements LayoutEngine {
 
   /**
    * A pattern's group was dragged: move its root source by as much, and put the source in the
-   * bin the pattern is over (`patternBinUnder`) unless `keepBin`. The copies follow on the
-   * next draw.
+   * bin the pattern is over (`patternBinUnder`). The copies follow on the next draw.
    */
-  private commitPatternMove(outerId: string, keepBin: boolean): void {
+  private commitPatternMove(outerId: string): void {
     this.clearDropHighlight()
     const drawn = this.patternRenderer.outermost().find((o) => o.id === outerId)
     const rest = this.patternRenderer.restingOffset(outerId)
@@ -1981,65 +1981,129 @@ export class KonvaEngine implements LayoutEngine {
     const target = this.patternBinUnder(outerId, solid)
     // The group and the root source are in the same parent.
     node.position({ x: node.x() + dx, y: node.y() + dy })
-    if (!keepBin) {
-      const targetId = target?.id ?? null
-      const currentId = data.groupId
-      if (targetId !== currentId) {
-        if (currentId) this.detachFromGroup(drawn.rootId)
-        if (targetId) this.attachToGroup(drawn.rootId, targetId)
-        if (currentId) this.emitGroupChanged(currentId)
-        if (targetId) this.emitGroupChanged(targetId)
-        this.emit('shapeReassigned', {
-          shapeId: drawn.rootId,
-          oldGroupId: currentId,
-          newGroupId: targetId
-        })
-      }
-    }
+    this.moveToBin(drawn.rootId, target?.id ?? null)
     data.x = node.x()
     data.y = node.y()
     this.emit('shapeMoved', { id: drawn.rootId, x: node.x(), y: node.y() })
   }
 
-  // ─── Multi-Select Drag Support ──────────────────────────────────────────────
+  // ─── Dragging ───────────────────────────────────────────────────────────────
 
-  /** Idempotent guard: ensures only one finalization per drag batch. */
-  private multiDragFinalized = false
+  /**
+   * Hear the drags of an item, and of it only. Konva passes the drag of a pocket on to its bin,
+   * which would take it for its own, and start to move everything selected with the bin.
+   * `dropAlone` ends a drag of just this item.
+   */
+  private wireDrag(node: Konva.Node, dropAlone: () => void): void {
+    node.on('dragstart dragmove dragend', (e) => {
+      e.cancelBubble = true
+    })
+    node.on('dragstart', ({ target }) => this.startGesture(target))
+    node.on('dragmove', () => {
+      if (this.gesture.lead === node) this.moveTogether()
+    })
+    node.on('dragend', () => {
+      // Konva ends the drag of each item it moved. The lead's is first, and ends them all.
+      if (this.callingOffDrag || this.gesture.lead !== node) return
+      if (this.gesture.moving) this.dropTogether(this.gesture.moving)
+      else dropAlone()
+      this.endGesture()
+    })
+  }
+
+  /**
+   * What a drag of `grabbed` moves: everything selected when it is part of the selection, or
+   * null when it goes alone. Any level of a pattern moves the whole pattern. What is in a bin
+   * that moves goes with it, and is not listed.
+   */
+  private movingWith(grabbed: Konva.Node): Set<Konva.Node> | null {
+    const whole = (node: Konva.Node): Konva.Node => {
+      const parent = node.getParent()
+      return node.name() === PATTERN_NODE && parent?.name() === PATTERN_NODE ? whole(parent) : node
+    }
+    const selected = this.transformer?.nodes() ?? []
+    const moving = new Set(selected.map(whole))
+    const inBin = this.nodesFor([...this.selectedInBins]).map(whole)
+    const bin = grabbed.getParent()
+    if (inBin.includes(grabbed) && bin && moving.has(bin)) return moving
+    return selected.length > 1 && moving.has(grabbed) ? moving : null
+  }
+
+  /** Where a node was when the gesture started, measured from what it is in. */
+  private startOf(node: Konva.Node): { x: number; y: number } {
+    const { x = 0, y = 0 } = this.gesture.nodes.get(node.id())!.attrs
+    return { x, y }
+  }
+
+  /**
+   * Put a node that is dragged with others where the pointer has taken it, or back in its place
+   * in the bin or pattern it is in, which takes it along.
+   */
+  private placeDragged(node: Konva.Node): void {
+    const { moving, moved } = this.gesture
+    const { x, y } = this.startOf(node)
+    node.position(moving?.has(node) ? { x: x + moved.x, y: y + moved.y } : { x, y })
+    this.patternRenderer.follow(node.id())
+  }
+
+  /**
+   * Move everything in a drag of several items as far as the lead. Konva moves them too, one
+   * by one from where each was on the screen when it joined in, which leaves out what it does
+   * not drag and moves a pocket twice when its bin goes too.
+   */
+  private moveTogether(): void {
+    const { lead, moving, moved } = this.gesture
+    if (!lead || !moving) return
+    const { x, y } = this.startOf(lead)
+    const bin = lead.getParent()
+    // Measured from its bin. When that moves too, it was where the last move left it as Konva
+    // put the lead under the pointer.
+    const before = bin && moving.has(bin) ? { ...moved } : { x: 0, y: 0 }
+    moved.x = before.x + lead.x() - x
+    moved.y = before.y + lead.y() - y
+    for (const node of new Set([lead, ...(this.transformer?.nodes() ?? []), ...moving])) {
+      this.placeDragged(node)
+    }
+  }
 
   /**
    * Record every item as it is, once, as a drag, resize or turn starts, to put them back if it
    * is called off or refused. `grabbed` is the node whose start this is.
    *
    * All of them, not the ones the gesture is on: Konva starts the drag of one node after
-   * another, some of them moves later, so which ones it moves is not known yet. Nothing is
-   * recorded again until the gesture is over, when some have moved. Together with this, a
-   * command that changes the layout calls the gesture off first, so nothing but the gesture
-   * has changed an item in between.
+   * another, some of them moves later. Nothing is recorded again until the gesture is over,
+   * when some have moved. Together with this, a command that changes the layout calls the
+   * gesture off first, so nothing but the gesture has changed an item in between.
    */
   private startGesture(grabbed: Konva.Node): void {
     const nodes = this.transformer?.nodes() ?? []
     const going =
       (grabbed !== this.transformer && this.transformer?.isTransforming()) ||
       this.draggedNodes().some((node) => node !== grabbed)
-    if (!going) {
-      this.multiDragFinalized = false
-      const items = [
-        ...this.konvaMap.values(),
-        ...[...this.rendererMap.values()].map((renderer) => renderer.konvaGroup),
-        ...this.patternRenderer.nodes(),
-        ...this.baseplates.allNodes()
-      ]
-      this.gesture = {
-        nodes: new Map(items.map((node) => [node.id(), { node, attrs: { ...node.attrs } }])),
-        shapes: structuredClone(this.shapeMap),
-        groups: structuredClone(this.groupMap),
-        frame: this.transformer?.rotation() ?? 0,
-        bins: new Map()
-      }
+    if (going) {
+      if (this.gesture.moving) this.placeDragged(grabbed)
+      return
     }
-    const { bins } = this.gesture
-    for (const node of [...nodes, grabbed]) {
+    const items = [
+      ...this.konvaMap.values(),
+      ...[...this.rendererMap.values()].map((renderer) => renderer.konvaGroup),
+      ...this.patternRenderer.nodes(),
+      ...this.baseplates.allNodes()
+    ]
+    const moving = this.movingWith(grabbed)
+    this.gesture = {
+      nodes: new Map(items.map((node) => [node.id(), { node, attrs: { ...node.attrs } }])),
+      shapes: structuredClone(this.shapeMap),
+      groups: structuredClone(this.groupMap),
+      frame: this.transformer?.rotation() ?? 0,
+      bins: new Map(),
+      lead: grabbed,
+      moving,
+      moved: { x: 0, y: 0 }
+    }
+    for (const node of [...nodes, ...(moving ?? []), grabbed]) {
       const id = node.id()
+      const { bins } = this.gesture
       if (bins.has(id)) continue
       if (node.name() === 'shape') bins.set(id, this.binUnder(id)?.id ?? null)
       if (node.name() === PATTERN_NODE) bins.set(id, this.patternBinUnder(id)?.id ?? null)
@@ -2093,175 +2157,83 @@ export class KonvaEngine implements LayoutEngine {
     }
     // The selection is not part of it: no gesture changes what is selected.
     this.putBack(this.gesture.nodes.keys())
-    if (onBaseplates) this.endBaseplateGesture()
+    this.endGesture()
   }
 
   /**
-   * Atomically finalize a multi-select drag: snap, collision-check, then
-   * either commit all data model changes or revert the entire selection.
-   *
-   * Called from each group renderer's dragend — idempotent, only the first
-   * call per drag batch does actual work.
-   *
-   * Sequence:
-   * 1. Snap the first group to grid, compute the snap delta
-   * 2. Apply that delta to all other selected groups (positions only, no data model)
-   * 3. Check collision for every group against non-selected groups
-   * 4. Collision → revert all nodes to pre-drag positions, flash red
-   * 5. No collision → put each shape in the bin its centroid is in, update data model
-   *    (groupMap + shapeMap), emit events, all in one batch so it is one undo step
+   * Let go of several items, as one change: all of them move, or none does. The first bin snaps
+   * to the grid and the others keep their distance from it. A bin on one that stays, or a shape
+   * or pattern where it can't go, puts everything back. Each shape and pattern then goes in the
+   * bin it is over. What is in a bin that moves keeps its place there.
    */
-  private finalizeMultiSelectDrag(): void {
-    if (this.multiDragFinalized) return
-    this.multiDragFinalized = true
-
-    const nodes = this.transformer?.nodes() ?? []
-    if (nodes.length <= 1) return
-
-    const gridConfig = this.gridConfig
-
-    // Collect selected group IDs for collision exclusion
-    const selectedIds = new Set<string>()
-    for (const node of nodes) {
-      if (node.name() === 'group') selectedIds.add(node.id())
-    }
-
-    // Step 1: Snap the first group and compute delta
-    let snapDx = 0
-    let snapDy = 0
-    if (gridConfig.enabled) {
-      for (const node of nodes) {
-        if (node.name() !== 'group') continue
-        const renderer = this.rendererMap.get(node.id())
-        if (!renderer) continue
-        const preSnapX = node.x()
-        const preSnapY = node.y()
-        renderer.snapToGrid(gridConfig.size)
-        snapDx = node.x() - preSnapX
-        snapDy = node.y() - preSnapY
-        break // only use the first group to compute delta
-      }
-    }
-
-    // Step 2: Apply snap delta to all OTHER selected groups (Konva positions only, no data model).
-    // Skip shapes — they are children of group Konva nodes and move with their parent.
-    if (snapDx !== 0 || snapDy !== 0) {
-      let firstGroup = true
-      for (const node of nodes) {
-        if (node.name() !== 'group') continue // skip shapes (they move with parent)
-        if (firstGroup) {
-          firstGroup = false
-          continue // skip the already-snapped group
-        }
-        node.position({ x: node.x() + snapDx, y: node.y() + snapDy })
-      }
-      this.transformer?.forceUpdate()
-      this.mainLayer?.batchDraw()
-    }
-
-    // Step 3: Check collision for ALL groups in selection
-    let hasCollision = false
-    for (const node of nodes) {
-      if (node.name() !== 'group') continue
-      const renderer = this.rendererMap.get(node.id())
-      if (!renderer) continue
-      const pos = renderer.readPosition()
-      const group = this.groupMap.get(node.id())
-      if (!group) continue
-
-      const proposed = { x: pos.x, y: pos.y, width: group.width, height: group.height }
-      if (checkGroupCollision(proposed, node.id(), this.getAllGroups(), selectedIds)) {
-        hasCollision = true
-        break
-      }
-    }
-
-    // Step 4: Collision → revert all nodes to pre-drag, flash, done
-    if (hasCollision) {
-      this.putBack(nodes.map((node) => node.id()))
-
-      // Flash collision on all group renderers and emit events
-      for (const node of nodes) {
-        if (node.name() !== 'group') continue
-        this.rendererMap.get(node.id())?.flashCollision()
-        this.emit('collisionRejected', { id: node.id(), reason: 'move' })
-      }
-      return
-    }
-
-    // A shape dropped in a bin that can't hold it puts the whole selection back.
-    const loose = nodes.filter((node) => {
-      if (node.name() === 'group') return false
-      const parentId = this.shapeMap.get(node.id())?.groupId
-      return !(parentId && selectedIds.has(parentId))
-    })
-    // A pattern goes into a bin with its source, unless the source's bin is dragged with it.
-    const loosePatterns = nodes.filter((node) => {
-      if (node.name() !== PATTERN_NODE) return false
-      const rootId = this.patternRenderer.outermost().find((o) => o.id === node.id())?.rootId
-      const parentId = rootId ? this.shapeMap.get(rootId)?.groupId : null
-      return !(parentId && selectedIds.has(parentId))
-    })
-    const looseShapeIds = loose.filter((node) => node.name() !== PATTERN_NODE).map((n) => n.id())
-    const loosePatternIds = loosePatterns.map((node) => node.id())
-    const refusedShapes = this.refuseShapes(looseShapeIds)
-    const refusedPatterns = this.refusePatterns(loosePatternIds)
-    if (
-      refusedShapes ||
-      refusedPatterns ||
-      this.refusesPocketLimit(looseShapeIds, loosePatternIds)
-    ) {
-      this.putBack(nodes.map((node) => node.id()))
-      this.clearDropHighlight()
-      return
-    }
-
-    // Step 5: No collision → commit all data model updates, emit events. One batch, so
-    // listeners see every move and every reassignment together: one undo step.
+  private dropTogether(moving: ReadonlySet<Konva.Node>): void {
+    this.moveTogether()
     this.clearDropHighlight()
+    const { nodes } = this.gesture
+    const idsOf = (name: string): string[] =>
+      [...moving].flatMap((node) => (node.name() === name ? node.id() : []))
+    const binIds = idsOf('group')
+    const shapeIds = idsOf('shape')
+    // Its pocket selected too is the one to go by.
+    const roots = new Map(this.patternRenderer.outermost().map(({ id, rootId }) => [id, rootId]))
+    const patternIds = idsOf(PATTERN_NODE).filter((id) => !shapeIds.includes(roots.get(id)!))
+
+    if (this.gridConfig.enabled && binIds.length > 0) {
+      const [first, ...rest] = this.nodesFor(binIds)
+      this.rendererMap.get(first.id())!.snapToGrid(this.gridConfig.size)
+      const from = this.startOf(first)
+      for (const node of rest) {
+        const { x, y } = this.startOf(node)
+        node.position({ x: x + first.x() - from.x, y: y + first.y() - from.y })
+      }
+    }
+
+    const groups = this.getAllGroups()
+    const going = new Set(binIds)
+    const collides = groups.some(
+      (group) => going.has(group.id) && checkGroupCollision(group, group.id, groups, going)
+    )
+    if (collides) {
+      this.putBack(nodes.keys())
+      for (const id of binIds) {
+        this.rendererMap.get(id)!.flashCollision()
+        this.emit('collisionRejected', { id, reason: 'move' })
+      }
+      return
+    }
+    const refusedShapes = this.refuseShapes(shapeIds)
+    const refusedPatterns = this.refusePatterns(patternIds)
+    if (refusedShapes || refusedPatterns || this.refusesPocketLimit(shapeIds, patternIds)) {
+      this.putBack(nodes.keys())
+      return
+    }
+
     this.batch(() => {
-      // A shape whose bin is dragged with it keeps that bin. The rest are assigned by
-      // their own centers, the same as a single shape dropped on its own.
-      for (const node of nodes) {
-        if (node.name() === 'group' || node.name() === PATTERN_NODE) continue
-        const parentId = this.shapeMap.get(node.id())?.groupId
-        if (parentId && selectedIds.has(parentId)) continue
-        this.reassignByCentroid(node.id())
-        this.fitDivider(node.id(), 'moved')
+      for (const id of shapeIds) {
+        this.reassignByCentroid(id)
+        this.fitDivider(id, 'moved')
       }
-      // Read positions after reassigning: a shape's position is measured from its bin.
-      for (const node of nodes) {
-        const id = node.id()
-        if (node.name() === 'group') {
-          const renderer = this.rendererMap.get(id)
-          if (!renderer) continue
-          const pos = renderer.readPosition()
-          const g = this.groupMap.get(id)
-          if (g) {
-            g.x = pos.x
-            g.y = pos.y
-          }
-          this.emit('groupMoved', { id, x: pos.x, y: pos.y })
-        } else if (node.name() === PATTERN_NODE) {
-          const rootId = this.patternRenderer.outermost().find((o) => o.id === id)?.rootId
-          const parentId = rootId ? this.shapeMap.get(rootId)?.groupId : null
-          this.commitPatternMove(id, parentId != null && selectedIds.has(parentId))
-        } else {
-          const data = this.shapeMap.get(id)
-          if (data) {
-            data.x = node.x()
-            data.y = node.y()
-          }
-          this.emit('shapeMoved', { id, x: node.x(), y: node.y() })
-        }
+      for (const id of binIds) {
+        const { x, y } = this.rendererMap.get(id)!.readPosition()
+        Object.assign(this.groupMap.get(id)!, { x, y })
+        this.emit('groupMoved', { id, x, y })
       }
+      // Read after reassigning: a shape's position is measured from its bin.
+      for (const id of shapeIds) {
+        const { x, y } = this.konvaMap.get(id)!.position()
+        Object.assign(this.shapeMap.get(id)!, { x, y })
+        this.emit('shapeMoved', { id, x, y })
+      }
+      for (const id of patternIds) this.commitPatternMove(id)
     })
+    this.transformer?.forceUpdate()
+    this.mainLayer?.batchDraw()
   }
 
   /**
    * Evaluate whether a shape dragged on its own should be reassigned to a different bin
-   * (or unassigned) based on its world-space centroid after a drag ends. A multi-selection
-   * is finalized as a whole by `finalizeMultiSelectDrag`.
+   * (or unassigned) based on its world-space centroid after a drag ends. Several items
+   * dragged together are dropped as a whole by `dropTogether`.
    */
   private evaluateShapeReassignment(shapeId: string): void {
     // Clear any drag highlight
@@ -2471,7 +2443,17 @@ export class KonvaEngine implements LayoutEngine {
     this.limitResizeHandles()
 
     this.mainLayer?.batchDraw()
+    const selected = new Set(this.getSelectedIds())
+    this.selectedInBins = new Set(ids.filter((id) => !selected.has(id)))
     this.emit('selectionChanged', { ids: [...ids] })
+  }
+
+  /** Select these, and keep what was selected together with a bin that still is. */
+  private changeSelection(ids: string[]): void {
+    const kept = this.nodesFor([...this.selectedInBins])
+    this.select(ids)
+    const selected = new Set<Konva.Node | null>(this.transformer?.nodes())
+    for (const node of kept) if (selected.has(node.getParent())) this.selectedInBins.add(node.id())
   }
 
   /**
@@ -2531,14 +2513,15 @@ export class KonvaEngine implements LayoutEngine {
     if (this.disposed || !this.transformer) return
     const currentIds = this.getSelectedIds()
     const merged = [...new Set([...currentIds, ...ids])]
-    this.select(merged)
+    this.changeSelection(merged)
   }
 
   removeFromSelection(ids: string[]): void {
     if (this.disposed || !this.transformer) return
     const currentIds = this.getSelectedIds()
     const remaining = currentIds.filter((id) => !ids.includes(id))
-    this.select(remaining)
+    for (const id of ids) this.selectedInBins.delete(id)
+    this.changeSelection(remaining)
   }
 
   clearSelection(): void {
@@ -2546,6 +2529,7 @@ export class KonvaEngine implements LayoutEngine {
     if (this.baseplateMode) this.callOffDrag()
     this.patternRenderer.showSources([])
     this.transformer.nodes([])
+    this.selectedInBins.clear()
     this.baseplates.select([])
     this.mainLayer?.batchDraw()
     this.emit('selectionChanged', { ids: [] })
@@ -2925,6 +2909,7 @@ export class KonvaEngine implements LayoutEngine {
     }
     this.patterns = structuredClone(snapshot.patterns)
     this.previewPatternIds.clear()
+    this.selectedInBins.clear()
 
     const ungrouped = snapshot.shapes.filter((s) => !s.groupId)
     const grouped = snapshot.shapes.filter((s) => s.groupId)
@@ -2945,6 +2930,8 @@ export class KonvaEngine implements LayoutEngine {
     for (const shape of grouped) {
       this.addShape(shape)
     }
+    // In the order they came, so a layout that is loaded and read again is the same one.
+    this.shapeMap = new Map(snapshot.shapes.map(({ id }) => [id, this.shapeMap.get(id)!]))
   }
 
   // ─── Capabilities ───────────────────────────────────────────────────────────

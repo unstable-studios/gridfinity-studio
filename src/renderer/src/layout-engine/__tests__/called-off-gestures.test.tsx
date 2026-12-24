@@ -3,8 +3,8 @@
  *
  * Any gesture on any layout, called off at any moment, leaves no trace: the layout, the drawing,
  * the selection, the undo history and the unsaved mark are as before it, and the next gesture
- * does what it does without it. The layouts, selections and gestures are made up at random, the
- * same ones every time.
+ * does what it does without it. Any drag of any selection, let go anywhere, is one clean change or
+ * none. The layouts, selections and gestures are made up at random, the same ones every time.
  */
 import 'vitest-canvas-mock'
 
@@ -225,11 +225,8 @@ function anyLayout(dice: Dice): LayoutSnapshot {
   return engine.toSnapshot()
 }
 
-/**
- * Small bins in rows next to those there are, so that a drag can put one on another, and
- * baseplates under and beside them all, some of them over each other or with padding.
- */
-function addBaseplates(dice: Dice): LayoutSnapshot {
+/** Small bins in rows next to those there are, so that a drag can put one on another. */
+function addSmallBins(dice: Dice): void {
   for (let cell = 0; cell < 20; cell++) {
     if (dice.chance(0.5)) continue
     engine.createGroup({
@@ -244,6 +241,11 @@ function addBaseplates(dice: Dice): LayoutSnapshot {
       metadata: { widthUnits: 1, depthUnits: 1, heightUnits: 3, hasLip: true }
     })
   }
+}
+
+/** Baseplates under and beside all the bins, some of them over each other or with padding. */
+function addBaseplates(dice: Dice): LayoutSnapshot {
+  addSmallBins(dice)
   for (let i = dice.int(1, 4); i > 0; i--) {
     engine.addBaseplate({
       id: `plate${i}`,
@@ -474,3 +476,279 @@ it.each([
   },
   60_000
 )
+
+interface Placed {
+  x: number
+  y: number
+  /** The bin a shape is in. */
+  groupId?: string | null
+}
+
+const near = (a: number, b: number): boolean => Math.abs(a - b) < 1e-6
+
+/** Where a saved layout puts everything on the canvas: its bins' corners and its shapes. */
+function whereSaved({ shapes, groups }: LayoutSnapshot): Map<string, Placed> {
+  const bins = new Map(groups.map((bin) => [bin.id, bin]))
+  return new Map<string, Placed>([
+    ...groups.map(({ id, x, y }) => [id, { x, y }] as const),
+    ...shapes.map(({ id, x, y, groupId }) => {
+      const bin = groupId === null ? undefined : bins.get(groupId)
+      const center = bin ? [bin.x + bin.width / 2, bin.y - bin.height / 2] : [0, 0]
+      return [id, { x: x + center[0], y: y + center[1], groupId }] as const
+    })
+  ])
+}
+
+/** Where everything is drawn, copies of patterns too, and in which bin, to a millionth of a mm. */
+function whereDrawn(): string[] {
+  const { x, y } = stage().position()
+  const scale = stage().scaleX()
+  const round = (n: number): number => Math.round(n * 1e6) / 1e6 + 0
+  return stage()
+    .find((node: Konva.Node) => ['shape', 'group', 'patternCopy'].includes(node.name()))
+    .map((node) => {
+      const at = node.getAbsolutePosition()
+      const bin = node.findAncestor('.group')?.id() ?? ''
+      const place = [round((at.x - x) / scale), round((at.y - y) / scale), node.isVisible()]
+      return [node.name(), node.id(), bin, ...place].join(' ')
+    })
+    .sort()
+}
+
+function overlappingBins({ groups }: LayoutSnapshot): string[] {
+  return groups.flatMap((a, i) =>
+    groups.slice(i + 1).flatMap((b) => {
+      const wide = Math.min(a.x + a.width, b.x + b.width) - Math.max(a.x, b.x)
+      const deep = Math.min(a.y, b.y) - Math.max(a.y - a.height, b.y - b.height)
+      return wide > 1e-6 && deep > 1e-6 ? `${a.id} on ${b.id}` : []
+    })
+  )
+}
+
+/** The pocket a pattern repeats, or the item itself. */
+function rootOf(id: string): string {
+  const pattern = engine.getPattern(id)
+  return pattern ? rootOf(pattern.sourceId) : id
+}
+
+/** Select as a person can: several bins, shapes and patterns, on the canvas or in the sidebar. */
+function selectSome(dice: Dice): string[] {
+  const [shapes, bins, patterns] = [
+    engine.getAllShapes(),
+    engine.getAllGroups(),
+    engine.getPatterns()
+  ].map((items) => items.map(({ id }) => id))
+  const some = (ids: string[], odds: number): string[] => ids.filter(() => dice.chance(odds))
+  const inBins = shapes.filter((id) => engine.getShape(id)?.groupId)
+  const levels = patterns.length > 0 ? dice.pick(patterns) : null
+  const ids = dice.pick([
+    () => some(bins, 0.3),
+    () => [...some(bins, 0.2), ...some(shapes, 0.4)],
+    () => [...some(bins, 0.2), ...some(shapes, 0.2), ...some(patterns, 0.6)],
+    // Two levels of a pattern, and at times more.
+    () =>
+      levels
+        ? [levels, engine.getPattern(levels)!.sourceId, ...some(bins, dice.pick([0, 0.2]))]
+        : some(shapes, 0.5),
+    // A pocket together with its own bin, and at times other bins.
+    () => {
+      const pocket = inBins.length > 0 ? dice.pick(inBins) : null
+      const own = pocket ? [pocket, engine.getShape(pocket)!.groupId!] : []
+      return [...own, ...some(bins, dice.pick([0, 0.2]))]
+    },
+    () => [dice.pick([...shapes, ...bins, ...patterns])]
+  ])()
+  const selected = [...new Set(ids)]
+  engine.select(selected)
+  return selected
+}
+
+/**
+ * What a drag of `grabbed` should move, each bin and shape by its id: everything selected when
+ * it is a part of that, and only itself when it is not. Dragging any copy moves the pattern.
+ */
+function movedBy(grabbed: string, selected: string[]): Set<string> {
+  const ofPattern = (id: string): boolean => engine.getPattern(id) !== undefined
+  const isPart =
+    selected.includes(grabbed) ||
+    (ofPattern(grabbed) && selected.some((id) => ofPattern(id) && rootOf(id) === rootOf(grabbed)))
+  const ids = isPart && selected.length > 1 ? selected : [grabbed]
+  return new Set(ids.map(rootOf))
+}
+
+interface Drag {
+  grabbed: string
+  /** How far the mouse took it, in mm. */
+  far: { x: number; y: number }
+}
+
+/**
+ * How far a drag took the bins and the shapes that go with it, each distance once. What is in one
+ * of those bins keeps its place there, and everything else stays where it is.
+ */
+function wentFrom(
+  saved: LayoutSnapshot,
+  moving: Set<string>,
+  said: string
+): Record<'bins' | 'shapes', string[]> {
+  const now = engine.toSnapshot()
+  const [from, to] = [whereSaved(saved), whereSaved(now)]
+  const went = { bins: new Set<string>(), shapes: new Set<string>() }
+  for (const [id, start] of from) {
+    const end = to.get(id)!
+    const own = saved.shapes.find((shape) => shape.id === id)
+    if (own?.groupId != null && moving.has(own.groupId)) {
+      const { x, y, groupId } = now.shapes.find((shape) => shape.id === id)!
+      const place = { x: own.x, y: own.y, groupId: own.groupId }
+      expect({ x, y, groupId }, `${said}: ${id} keeps its place in its bin`).toEqual(place)
+    } else if (!moving.has(id)) {
+      const stays = near(start.x, end.x) && near(start.y, end.y) && start.groupId === end.groupId
+      expect(stays, `${said}: ${id} stays`).toBe(true)
+    } else if (own?.type !== 'divider') {
+      went[own ? 'shapes' : 'bins'].add(distance(end.x - start.x, end.y - start.y))
+    }
+  }
+  return { bins: [...went.bins], shapes: [...went.shapes] }
+}
+
+const distance = (x: number, y: number): string =>
+  [x, y].map((n) => (Math.round(n * 1e5) / 1e5 + 0).toFixed(5)).join()
+
+/** Drag something, and let go of it over nothing, over a bin or nearby. */
+async function dragAny(dice: Dice, selected: string[]): Promise<Drag> {
+  const draggable = stage().find(
+    (node: Konva.Node) =>
+      ['shape', 'group', 'pattern'].includes(node.name()) && node.draggable() && node.isVisible()
+  )
+  const chosen = draggable.filter((node) => movedBy(node.id(), selected).size > 1)
+  const node = dice.pick(chosen.length > 0 && dice.chance(0.7) ? chosen : draggable)
+  const pointer = { ...node.getAbsolutePosition() }
+  const inWorld = (): { x: number; y: number } => engine.screenToWorld(pointer.x, pointer.y)
+  const start = inWorld()
+  const saved = engine.toSnapshot()
+  const moving = movedBy(node.id(), selected)
+  const mouse = async (type: string): Promise<void> => {
+    const at = { clientX: pointer.x, clientY: pointer.y }
+    await step(() => window.dispatchEvent(new MouseEvent(type, at)))
+    if (type !== 'mousemove') return
+    // On the way too, the bins go together and what is in them goes along.
+    const said = `on the way, drag ${node.id()}, selected ${selected.join(' ')}`
+    const { bins } = wentFrom(saved, moving, said)
+    expect(bins.length, `${said}: bins went ${bins.join(' and ')}`).toBeLessThan(2)
+  }
+  stage().setPointersPositions({ clientX: pointer.x, clientY: pointer.y })
+  await step(() => node.startDrag())
+  // At times let go after a single move, when Konva has only just begun to move the rest.
+  for (let i = dice.int(0, 2); i > 0; i--) {
+    pointer.x += dice.int(-60, 60)
+    pointer.y += dice.int(-60, 60)
+    await mouse('mousemove')
+    if (dice.chance(0.1)) engine.applyZoom(dice.pick([-1, 1]), 400, 300)
+  }
+  const bin = dice.pick(engine.getAllGroups())
+  const world = dice.pick([
+    { x: dice.int(-300, 800), y: dice.int(300, 700) },
+    { x: bin.x + dice.int(0, bin.width), y: bin.y - dice.int(0, bin.height) },
+    null
+  ])
+  const { x, y } = stage().position()
+  pointer.x = world ? world.x * stage().scaleX() + x : pointer.x + dice.int(-40, 40)
+  pointer.y = world ? world.y * stage().scaleY() + y : pointer.y + dice.int(-40, 40)
+  await mouse('mousemove')
+  const end = inWorld()
+  await mouse('mouseup')
+  return { grabbed: node.id(), far: { x: end.x - start.x, y: end.y - start.y } }
+}
+
+/**
+ * Make up a layout, a selection and a drag of part of it, `RUNS` times over, and check that the
+ * drop is one change that moves what was dragged and nothing else, or no change at all.
+ */
+it(`${RUNS} drags let go are one clean change or none, and undo and redo match`, async () => {
+  const seen = { together: 0, alone: 0, refused: 0, withOwnBin: 0, levels: 0 }
+  let refusals = 0
+  for (const event of ['collisionRejected', 'shapesRefused', 'pocketLimitRefused'] as const) {
+    engine.on(event, () => refusals++)
+  }
+  for (let run = 0; run < RUNS; run++) {
+    const dice = new Dice(run)
+    let layout!: LayoutSnapshot
+    await act(async () => {
+      anyLayout(dice)
+      if (dice.chance(0.6)) addSmallBins(dice)
+      layout = engine.toSnapshot()
+    })
+    await open(layout)
+    let selected!: string[]
+    await step(() => (selected = selectSome(dice)))
+    const before = everything() as Record<string, unknown> & { history: { labels: string[] } }
+    const saved = engine.toSnapshot()
+    const drawnBefore = whereDrawn()
+    refusals = 0
+    const view = { ...stage().position(), scaleX: stage().scaleX(), scaleY: stage().scaleY() }
+    const { grabbed, far } = await dragAny(dice, selected)
+    stage().setAttrs(view)
+    const said = `run ${run}, drag ${grabbed}, selected ${selected.join(' ')}`
+
+    const after = everything() as typeof before
+    const now = engine.toSnapshot()
+    const changed = JSON.stringify(now) !== JSON.stringify(saved)
+    const steps = after.history.labels.length - before.history.labels.length
+    expect(steps, `${said}: undo steps`).toBe(changed ? 1 : 0)
+    if (refusals > 0) expect(changed, `${said}: refused`).toBe(false)
+    if (!changed) {
+      // All but how it looks: bins that were refused are red for a moment. A drop back in the
+      // same place, which nothing refused, may say there is unsaved work.
+      const ignored = { drawn: null, frames: null, ...(refusals === 0 && { unsaved: null }) }
+      expect({ ...after, ...ignored }, `${said}: no change`).toEqual({ ...before, ...ignored })
+      expect(whereDrawn(), `${said}: drawn as before`).toEqual(drawnBefore)
+    }
+    expect(overlappingBins(now), `${said}: overlap`).toEqual([])
+    const session = useProject.getState().project!.layoutSnapshot
+    if (changed) expect(session, `${said}: project`).toEqual(JSON.parse(JSON.stringify(now)))
+
+    const moving = movedBy(grabbed, selected)
+    const went = wentFrom(saved, moving, said)
+    if (changed) {
+      // As far as the mouse, all of it. Bins go on from there to the grid, and a bin dragged on
+      // its own stops at another.
+      const shapes = went.shapes.filter((each) => each !== distance(far.x, far.y))
+      expect(shapes, `${said}: shapes went`).toEqual([])
+      expect(went.bins.length, `${said}: bins went ${went.bins.join(' and ')}`).toBeLessThan(2)
+      const [x, y] = (went.bins[0] ?? distance(far.x, far.y)).split(',').map(Number)
+      const off = Math.max(Math.abs(x - far.x), Math.abs(y - far.y))
+      const ownBin = (id: string): string | null =>
+        saved.shapes.find((shape) => shape.id === id)?.groupId ?? null
+      const onItsOwn = [...moving].every((id) => id === grabbed || ownBin(id) === grabbed)
+      if (!onItsOwn) expect(off, `${said}: bins to the mouse`).toBeLessThan(21.001)
+    }
+
+    if (changed) {
+      const { undo, redo } = useUndoRedo.getState()
+      // Not with a pattern's pocket shown for editing: undo leaves nothing selected.
+      await step(() => engine.clearSelection())
+      const dropped = whereDrawn()
+      await step(undo)
+      expect(engine.toSnapshot(), `${said}: undo`).toEqual(saved)
+      await step(redo)
+      expect(engine.toSnapshot(), `${said}: redo`).toEqual(now)
+      // Drawn from the project data alone now, and it is what was on the canvas at the drop.
+      expect(whereDrawn(), `${said}: drawn`).toEqual(dropped)
+    }
+
+    const riders = selected.filter((id) => {
+      const { groupId } = saved.shapes.find((shape) => shape.id === rootOf(id)) ?? {}
+      return groupId != null && selected.includes(groupId)
+    })
+    if (refusals > 0) seen.refused++
+    else if (changed && moving.size > 1) seen.together++
+    else if (changed) seen.alone++
+    if (riders.length > 0) seen.withOwnBin++
+    if (selected.some((id) => selected.includes(engine.getPattern(id)?.sourceId ?? ''))) {
+      seen.levels++
+    }
+  }
+  for (const [kind, times] of Object.entries(seen)) {
+    expect(times, `${kind} of ${JSON.stringify(seen)}`).toBeGreaterThan(RUNS / 15)
+  }
+}, 60_000)
