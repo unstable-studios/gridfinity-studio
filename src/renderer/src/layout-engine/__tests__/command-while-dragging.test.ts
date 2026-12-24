@@ -2,8 +2,7 @@
  * @vitest-environment jsdom
  *
  * A command given in the middle of a drag or a resize: the drag is called off before the command
- * reads the layout. Konva's own drags are driven here, through the
- * window's mouse events.
+ * reads the layout. Konva's own drags are driven here, through the window's mouse events.
  */
 import 'vitest-canvas-mock'
 
@@ -19,6 +18,8 @@ globalThis.ResizeObserver = class ResizeObserver {
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import Konva from 'konva'
 import { joinBins, planJoin } from '@/lib/join-bins'
+import { splitBin } from '@/lib/split-bin'
+import { DEFAULT_GRIDFINITY_CONFIG } from '../../../../shared/types/project'
 import { callOffDragOnCommand } from '../call-off-drag'
 import { KonvaEngine } from '../konva-engine'
 import type { LayoutGroup, LayoutShape, LayoutSnapshot } from '../types'
@@ -84,18 +85,19 @@ describe('a command in the middle of a drag', () => {
     moveBy(dx / 2)
     expect(engine.toSnapshot()).not.toEqual(start)
   }
-  /** Take hold of the lower-right handle of what is selected, and pull it out. */
-  const resize = (dx: number): void => {
+  /** Take hold of a handle of what is selected, and pull it by this much. */
+  const pull = (handle: string, dx: number, dy: number): void => {
     const handles = transformer()
-    const anchor = handles.findOne<Konva.Rect>('.bottom-right')!
+    const anchor = handles.findOne<Konva.Rect>(`.${handle}`)!
     pointer = anchor.getAbsolutePosition()
     stage().setPointersPositions({ clientX: pointer.x, clientY: pointer.y })
     anchor.fire('mousedown', { evt: { button: 0 }, target: anchor })
-    moveBy(dx / 2, dx / 2)
-    moveBy(dx / 2, dx / 2)
+    moveBy(dx / 2, dy / 2)
+    moveBy(dx / 2, dy / 2)
     expect(handles.isTransforming()).toBe(true)
     expect(engine.toSnapshot()).not.toEqual(start)
   }
+  const resize = (by: number): void => pull('bottom-right', by, by)
   const release = (): void => {
     moveBy(3)
     mouse('mouseup')
@@ -173,6 +175,17 @@ describe('a command in the middle of a drag', () => {
     expect(changes).toBe(1)
   })
 
+  it('leaves the drag going for a key that is no command', () => {
+    engine.select(['beside'])
+    drag('beside', -10)
+    const keys = ['AudioVolumeUp', 'MediaPlayPause', 'BrightnessDown', 'PrintScreen', 'ScrollLock']
+    for (const key of [...keys, 'Fn', 'MicrophoneToggle']) press(key)
+    expect(node('beside').isDragging()).toBe(true)
+    press('Escape')
+    expect(node('beside').isDragging()).toBe(false)
+    expect(engine.toSnapshot()).toEqual(start)
+  })
+
   it('leaves it to be dropped when letting go over a menu that is fading out makes a click', () => {
     engine.select(['beside'])
     drag('beside', -10)
@@ -219,6 +232,158 @@ describe('a command in the middle of a drag', () => {
     mouse('mouseup')
     expect(engine.getShape('beside')).toMatchObject({ width: expect.closeTo(30, -1) })
     expect(changes).toBe(1)
+  })
+
+  describe('with a handle pulled past the opposite edge', () => {
+    const PAST: Array<[string, number, number]> = [
+      ['middle-right', -200, 0],
+      ['middle-left', 200, 0],
+      ['top-center', 0, 200],
+      ['bottom-right', -200, -200],
+      ['top-left', 200, 200]
+    ]
+    const other = { rotation: 0, fill: '#bbbbbb', stroke: '#000000', strokeWidth: 1, y: 40 }
+    /** One of each kind of shape that isn't the same mirrored, and a divider. */
+    const SHAPES = [
+      { ...other, id: 'path', type: 'svgPath', x: 400, groupId: null, pathData: 'M0 0H12V6Z' },
+      {
+        ...other,
+        id: 'polygon',
+        type: 'polygon',
+        x: 450,
+        groupId: null,
+        points: [
+          { x: -5, y: -5 },
+          { x: 8, y: -5 },
+          { x: -5, y: 9 }
+        ]
+      },
+      { ...other, id: 'ellipse', type: 'circle', x: 500, groupId: null, radiusX: 8, radiusY: 4 }
+    ] as LayoutShape[]
+
+    beforeEach(() => {
+      // Off the middle of its bin, so a bin that is turned shows it somewhere else.
+      engine.addShape(makeRect('pocket', 20))
+      engine.addToGroup('pocket', 'left')
+      for (const shape of SHAPES) engine.addShape(shape)
+      start = engine.toSnapshot()
+      changes = 0
+    })
+
+    it.each(PAST)('puts back a bin, by its %s handle', (handle, dx, dy) => {
+      const place = engine.getShapeBounds('pocket')
+      engine.select(['left'])
+      pull(handle, dx, dy)
+      press('Escape')
+      expect(engine.toSnapshot()).toEqual(start)
+      release()
+      expect(engine.toSnapshot()).toEqual(start)
+      expect(engine.getShapeBounds('pocket')).toEqual(place)
+      expect(node('left').getAttrs()).toMatchObject({ scaleX: 1, scaleY: 1 })
+      expect(changes).toBe(0)
+    })
+
+    it.each(PAST)('never turns a bin let go there, by its %s handle', (handle, dx, dy) => {
+      const place = engine.getShapeBounds('pocket')!
+      engine.select(['left'])
+      pull(handle, dx, dy)
+      mouse('mouseup')
+      const { rotation, width, height } = engine.getGroup('left')!
+      expect(rotation).toBe(0)
+      // A side that wasn't pulled keeps its size.
+      expect(width).toBe(dx === 0 ? 84 : 126)
+      expect(height).toBe(dy === 0 ? 84 : 126)
+      const now = engine.getShapeBounds('pocket')
+      expect(now?.minX).toBeCloseTo(place.minX, 6)
+      expect(now?.minY).toBeCloseTo(place.minY, 6)
+    })
+
+    it.each(['pocket', 'beside', 'path', 'polygon', 'ellipse'])('puts back the %s', (id) => {
+      for (const [handle, dx, dy] of PAST) {
+        engine.select([id])
+        pull(handle, dx, dy)
+        press('Escape')
+        release()
+        expect(engine.toSnapshot()).toEqual(start)
+      }
+      expect(changes).toBe(0)
+    })
+
+    it('puts back several shapes at once', () => {
+      engine.select(['pocket', 'beside', 'path', 'polygon'])
+      pull('bottom-right', -900, -200)
+      press('Escape')
+      release()
+      expect(engine.toSnapshot()).toEqual(start)
+      expect(changes).toBe(0)
+    })
+
+    it('still mirrors a shape let go there', () => {
+      engine.select(['polygon'])
+      pull('middle-right', -60, 0)
+      mouse('mouseup')
+      const { points, rotation } = engine.getShape('polygon') as Extract<
+        LayoutShape,
+        { type: 'polygon' }
+      >
+      expect(rotation).toBeCloseTo(-180, 6)
+      expect(Math.max(...points.map((point) => point.y))).toBeLessThan(6)
+    })
+  })
+
+  it('puts the frame of several shapes back with them when a turn is called off', () => {
+    engine.select(['between', 'beside'])
+    const frame = (): unknown => {
+      const frame = transformer()
+      return [frame.x(), frame.y(), frame.width(), frame.height(), frame.rotation()]
+    }
+    const before = frame()
+    pull('rotater', 90, 60)
+    expect(transformer().rotation()).not.toBe(0)
+    press('Escape')
+    release()
+    expect(engine.toSnapshot()).toEqual(start)
+    expect(frame()).toEqual(before)
+  })
+
+  describe('with no key in it', () => {
+    beforeEach(() => stop())
+
+    it('splits the bin where it was', () => {
+      engine.addShape(makeRect('pocket', 20))
+      engine.addToGroup('pocket', 'left')
+      start = engine.toSnapshot()
+      const place = engine.getShapeBounds('pocket')!
+      engine.select(['left', 'beside'])
+      drag('left', 30)
+      const pieces = splitBin(engine, 'left', { x: [1], y: [] }, DEFAULT_GRIDFINITY_CONFIG)
+      release()
+      expect(pieces.map((id) => engine.getGroup(id)!.x)).toEqual([0, 42])
+      expect(engine.getShapeBounds('pocket')!.minX).toBeCloseTo(place.minX, 6)
+      expect(engine.getShape('beside')).toEqual(start.shapes.find((s) => s.id === 'beside'))
+    })
+
+    it('unlocks a pattern where it was', () => {
+      engine.addPattern({
+        id: 'row',
+        sourceId: 'beside',
+        groupId: null,
+        axes: [
+          {
+            direction: { x: 1, y: 0 },
+            count: 3,
+            spacing: { mode: 'pitch', value: 20, measure: 'center' }
+          }
+        ]
+      })
+      engine.select(['row'])
+      node('row').startDrag()
+      node('row').x(node('row').x() + 30)
+      engine.unlockPattern('row')
+      release()
+      const xs = engine.getAllShapes().map((shape) => Math.round(shape.x))
+      expect(xs.sort((a, b) => a - b)).toEqual([105, 300, 320, 340])
+    })
   })
 
   it('takes the outline of a resize away with a bin that is deleted', () => {

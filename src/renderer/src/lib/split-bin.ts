@@ -376,6 +376,7 @@ export function splitBin(
   gridfinity: GridfinityConfig,
   newId: () => string = () => crypto.randomUUID()
 ): string[] {
+  engine.callOffDrag()
   const bin = engine.getGroup(binId)
   if (!bin || !isBinGroup(bin)) return []
   const { baseUnit } = gridfinity

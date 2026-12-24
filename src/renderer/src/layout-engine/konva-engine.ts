@@ -290,6 +290,8 @@ export class KonvaEngine implements LayoutEngine {
   private nodesAtTransformStart = new Map<string, Konva.NodeConfig>()
   /** The bin each of them was over then. */
   private binsAtTransformStart = new Map<string, string | null>()
+  /** How far the frame around the handles was turned when one was grabbed. */
+  private frameAtTransformStart = 0
 
   // Pan/zoom, click-select, and rubber-band now handled by GestureRecognizer (#226)
 
@@ -333,6 +335,7 @@ export class KonvaEngine implements LayoutEngine {
         ids.map((id) => [id, { ...this.konvaMap.get(id)?.getAttrs() }])
       )
       this.binsAtTransformStart = this.binsUnder(ids)
+      this.frameAtTransformStart = this.transformer?.rotation() ?? 0
     })
     this.transformer.on('transformend', () => this.finishShapeTransform())
 
@@ -624,6 +627,8 @@ export class KonvaEngine implements LayoutEngine {
     for (const [id, attrs] of nodes) {
       this.konvaMap.get(id)?.setAttrs({ scaleX: 1, scaleY: 1, skewX: 0, skewY: 0, ...attrs })
     }
+    // The frame around several shapes keeps its turn until something else is selected.
+    this.transformer?.rotation(this.frameAtTransformStart)
     this.transformer?.forceUpdate()
     this.mainLayer?.batchDraw()
   }
@@ -2386,6 +2391,9 @@ export class KonvaEngine implements LayoutEngine {
     this.patternRenderer.showSources(ids.filter((id) => this.patternRenderer.isRoot(id)))
 
     this.transformer.nodes(nodes)
+    // Konva mirrors what is pulled past its opposite edge by turning it 180°. A shape can be
+    // mirrored. A bin is never turned.
+    this.transformer.flipEnabled(!isSingleBin)
 
     if (isSingleBin) {
       // Single bin: enable resize, disable rotate

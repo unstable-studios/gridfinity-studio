@@ -179,6 +179,24 @@ test.describe('a command in the middle of a drag works from where things were', 
     expect(await layout()).toEqual(start)
   })
 
+  test('Esc: a bin whose handle was pulled past its other side is not turned', async () => {
+    const perMm = (pocketAt.x - leftAt.x) / (start.shapes[0].x - (left.x + left.width / 2))
+    await app.page.mouse.click(leftAt.x, leftAt.y)
+    await expect(app.page.getByRole('textbox', { name: 'Bin name' })).toHaveValue('Bin 1')
+    // Just outside the edge, where the frame is.
+    const handle = { x: leftAt.x + (left.width / 2) * perMm + 2, y: leftAt.y }
+    const past = { x: leftAt.x - left.width * 2.2 * perMm, y: leftAt.y }
+    await dragAndPress(handle, past, 'Escape')
+    expect(await layout()).toEqual(start)
+    // Let go there it is resized, and never turned.
+    await app.drag(handle, past)
+    const [resized] = (await layout()).groups
+    expect(resized.width).toBeGreaterThan(left.width)
+    expect(resized).toMatchObject({ rotation: 0, height: left.height })
+    await undo()
+    expect(await layout()).toEqual(start)
+  })
+
   test('scrolling a field just before the drag is a step of its own', async () => {
     const { mouse } = app.page
     await selectPocket()

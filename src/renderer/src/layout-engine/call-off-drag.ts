@@ -1,7 +1,11 @@
 import type { LayoutEngine } from './interface'
 
-/** Keys that change how a drag snaps, or nothing, while it goes on. */
-const MODIFIERS = new Set(['Shift', 'Control', 'Alt', 'AltGraph', 'Meta', 'CapsLock', 'NumLock'])
+/**
+ * Keys that are never a command: modifiers, which change how a drag snaps, and those for the
+ * computer itself, such as its volume. Named as in https://www.w3.org/TR/uievents-key/.
+ */
+const NO_COMMAND =
+  /^(Shift|Control|Alt|AltGraph|Meta|Super|Hyper|Fn|Symbol|\w+Lock|PrintScreen|Power|PowerOff|Eject|Standby|Hibernate|WakeUp|(Audio|Media|Microphone|Brightness)\w+)$/
 
 /**
  * Call off a drag or a resize on the canvas when the person gives a command, before the
@@ -21,7 +25,7 @@ export function callOffDragOnCommand(
   target: Window = window
 ): () => void {
   const onKey = (e: KeyboardEvent): void => {
-    if (!MODIFIERS.has(e.key)) engine.callOffDrag()
+    if (!NO_COMMAND.test(e.key)) engine.callOffDrag()
   }
   target.addEventListener('keydown', onKey, true)
   return () => target.removeEventListener('keydown', onKey, true)

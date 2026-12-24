@@ -103,7 +103,7 @@ Preview and the exported file have the dividers joined to the floor and the wall
 ## Select and arrange
 
 - Click to select, and drag to move. Where shapes overlap, a click selects the smallest one under the pointer.
-- Press **Esc** before letting go to put back what you are moving or resizing. Any other command, such as Copy or Join, puts it back too, and then works from there.
+- Press **Esc** before letting go to put back the bins, shapes or patterns you are moving or resizing. Any other command, such as Copy or Join, puts them back too, and then works from there.
 - **Shift+click** adds to the selection.
 - The properties of what is selected open at the right of the canvas, and close when nothing is selected. They float over the canvas, which stays where it is.
 - With several items selected, a field they all have shows their value, or **Mixed** when they differ. Type a value and every one of them takes it; scrub or scroll a field and each moves by the same step, as far as its own limit. **Edit > Undo** takes back a typed value in one step for all of them, and a scrub or scroll of a shape's field once you let go or stop scrolling. A bin's width, depth and height change a step at a time, so each step is its own undo.

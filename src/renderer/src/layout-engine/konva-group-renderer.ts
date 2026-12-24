@@ -100,6 +100,8 @@ export class KonvaGroupRenderer implements GroupRenderer {
   private highlighted = false
   /** Snapshot of bounds before a resize starts, for edge-anchoring. */
   private preResizeBounds: { x: number; y: number; width: number; height: number } | null = null
+  /** Everything a handle changes on the group, as it was before a resize. */
+  private preResizeAttrs: Konva.NodeConfig = {}
   /** Non-scaling overlay rect shown during resize as ghost preview. */
   private resizeOverlay: Konva.Rect | null = null
   /** The mark shown while the group carries a warning. */
@@ -293,16 +295,10 @@ export class KonvaGroupRenderer implements GroupRenderer {
 
   /** End a resize that is still going, with the group as it was before it. */
   callOffResize(): void {
-    const orig = this.preResizeBounds
-    if (!orig) return
+    if (!this.preResizeBounds) return
     this.preResizeBounds = null
     this.removeResizeOverlay()
-    this.konvaGroup.setAttrs({
-      scaleX: 1,
-      scaleY: 1,
-      x: orig.x + orig.width / 2,
-      y: orig.y - orig.height / 2
-    })
+    this.konvaGroup.setAttrs(this.preResizeAttrs)
   }
 
   // ─── Private ──────────────────────────────────────────────────────────────────
@@ -381,6 +377,15 @@ export class KonvaGroupRenderer implements GroupRenderer {
     this.konvaGroup.on('transformstart', () => {
       const pos = this.readPosition()
       this.preResizeBounds = { x: pos.x, y: pos.y, width: this.width, height: this.height }
+      const group = this.konvaGroup
+      this.preResizeAttrs = {
+        ...group.position(),
+        rotation: group.rotation(),
+        scaleX: group.scaleX(),
+        scaleY: group.scaleY(),
+        skewX: group.skewX(),
+        skewY: group.skewY()
+      }
       this.showResizeOverlay()
     })
 
