@@ -203,7 +203,7 @@ While **Plates** shows, Export saves a file per plate, with everything where Pre
 
 ## Project settings
 
-Tolerance, unit height, and magnet and screw holes are set per project in **Edit > Preferences…**, under **Gridfinity**. The base unit can be changed there only while the project has no bins or baseplates. Changing it clears the undo history, so Undo starts again from that point.
+Tolerance, unit height, and magnet and screw holes are set per project in **Edit > Preferences…**, under **Gridfinity**. With both on, the ceiling between them closes in small steps, so it prints without support, best at 0.2 mm layers or thinner. The base unit can be changed there only while the project has no bins or baseplates. Changing it clears the undo history, so Undo starts again from that point.
 
 **New bins** sets the height and stacking lip a bin starts with. Bins already in the project keep their own.
 
