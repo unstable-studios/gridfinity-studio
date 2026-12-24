@@ -36,10 +36,10 @@ const api = {
     /** Tell the main process whether closing the window would lose work. */
     setUnsaved: (unsaved: boolean): void =>
       ipcRenderer.send(CLOSE_GUARD_CHANNELS.setUnsaved, unsaved),
-    /** Tell the main process whether someone is typing in a field. */
+    /** Tell the main process whether a field is still changing: typed in, scrolled or scrubbed. */
     setTyping: (typing: boolean): void => ipcRenderer.send(CLOSE_GUARD_CHANNELS.setTyping, typing),
     /**
-     * Register what stores the value being typed when the window is about to close. It returns
+     * Register what stores a field still changing when the window is about to close. It returns
      * whether there is unsaved work then. Returns an unsubscribe function.
      */
     onFinishTyping: (finish: () => boolean): (() => void) => {

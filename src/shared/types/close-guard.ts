@@ -2,9 +2,9 @@
 export const CLOSE_GUARD_CHANNELS = {
   /** Renderer to main: whether the window has work that closing would lose. */
   setUnsaved: 'window:set-unsaved',
-  /** Renderer to main: whether someone is typing in a field, which stores nothing yet. */
+  /** Renderer to main: whether a field is being typed in, scrolled or scrubbed: not stored yet. */
   setTyping: 'window:set-typing',
-  /** Main to renderer: store what is being typed. */
+  /** Main to renderer: store what those fields hold. */
   finishTyping: 'window:finish-typing',
   /** Renderer to main: that is done, and whether there is unsaved work now. */
   typingFinished: 'window:typing-finished',
