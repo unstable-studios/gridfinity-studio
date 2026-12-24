@@ -33,6 +33,8 @@ import {
   OUTER_CORNER_RADIUS,
   WALL_THICKNESS
 } from '../../../shared/gridfinity-dimensions'
+import { binHoleParts, partReach } from '../../../shared/hole-parts'
+import type { HolePart } from '../../../shared/hole-parts'
 import type { Point } from '../../../shared/dividers'
 import type { FillRule } from '../../../shared/svg-path'
 import { computeDefaultPocketDepth } from '../../../shared/types/project'
@@ -625,18 +627,33 @@ function circlePoints(radius: number): Outline {
   })
 }
 
+/** One part of a hole as a solid, around 0, 0. */
+export function holePart(part: HolePart, segments: number, M: ManifoldModule): Manifold {
+  const { bottom, top, from, to, within } = part
+  const height = top - bottom
+  const round = keep(M.Manifold.cylinder(height, from, to, segments))
+  if (!within) return keep(round.translate([0, 0, bottom]))
+  // Taller than the part, so the ends of the part are its own.
+  const across = keep(M.Manifold.cube([2 * within.x, 2 * within.y, 3 * height], true))
+  return keep(keep(round.intersect(across)).translate([0, 0, bottom]))
+}
+
+/** The outline of a part of an upright hole at `x`, `y`. */
+function partOutline(part: HolePart, [x, y]: Point2, M: ManifoldModule): CrossSection {
+  const points = circlePoints(part.from).map(([px, py]): Point2 => [x + px, y + py])
+  const round = outlineOf([points], M)
+  if (!part.within) return round
+  const { x: hw, y: hd } = part.within
+  const across: Outline = [[x - hw, y - hd], [x + hw, y - hd], [x + hw, y + hd], [x - hw, y + hd]] // prettier-ignore
+  return keep(round.intersect(outlineOf([across], M)))
+}
+
 function subtractHoles(bin: Manifold, params: CSGBinParams, M: ManifoldModule): Manifold {
   const { Manifold } = M
-  const { widthUnits, depthUnits, baseUnit, magnetHoles, screwHoles } = params
+  const { widthUnits, depthUnits, baseUnit } = params
 
-  const holeConfigs: Array<{ diameter: number; depth: number }> = []
-  if (magnetHoles.enabled) {
-    holeConfigs.push({ diameter: magnetHoles.diameter, depth: magnetHoles.depth })
-  }
-  if (screwHoles.enabled) {
-    holeConfigs.push({ diameter: screwHoles.diameter, depth: screwHoles.depth })
-  }
-  if (holeConfigs.length === 0) return bin
+  const parts = binHoleParts(params)
+  if (parts.length === 0) return bin
 
   const cornerOffset = baseUnit / 2 - MAGNET_HOLE_OFFSET
   const holes: Manifold[] = []
@@ -658,23 +675,27 @@ function subtractHoles(bin: Manifold, params: CSGBinParams, M: ManifoldModule): 
     }
   }
 
-  for (const { diameter, depth } of holeConfigs) {
-    const radius = diameter / 2
-    const boxes = centers.map(([x, y]): Box => ({ minX: x - radius, minY: y - radius, maxX: x + radius, maxY: y + radius })) // prettier-ignore
+  for (const part of parts) {
+    const reach = partReach(part)
+    const boxes = centers.map(([x, y]): Box => ({ minX: x - reach, minY: y - reach, maxX: x + reach, maxY: y + reach })) // prettier-ignore
     const clear = standingClear(boxes)
     // Holes that run into each other, on a small grid, are joined flat, as pockets are.
     const piled = clear.filter((isClear) => !isClear).length >= MIN_STAMPED_COPIES
     const outlines: CrossSection[] = []
+    // Made once and then copied.
+    let solid: Manifold = null
     centers.forEach(([hx, hy], i) => {
       if (piled && !clear[i]) {
-        const points = circlePoints(radius).map(([x, y]): Point2 => [hx + x, hy + y])
-        outlines.push(outlineOf([points], M))
+        outlines.push(partOutline(part, [hx, hy], M))
         return
       }
-      const cylinder = keep(Manifold.cylinder(depth, radius, radius, circleSegments(radius)))
-      holes.push(keep(cylinder.translate([hx, hy, 0])))
+      solid ??= holePart(part, circleSegments(part.from), M)
+      holes.push(keep(solid.translate([hx, hy, 0])))
     })
-    if (outlines.length > 0) holes.push(extrudeOutline(joined(outlines), depth, M))
+    if (outlines.length > 0) {
+      const flat = extrudeOutline(joined(outlines), part.top - part.bottom, M)
+      holes.push(keep(flat.translate([0, 0, part.bottom])))
+    }
   }
 
   return keep(Manifold.difference(bin, keep(Manifold.union(holes))))

@@ -22,6 +22,7 @@ import {
   OUTER_CORNER_RADIUS,
   WALL_THICKNESS
 } from '../../../shared/gridfinity-dimensions'
+import { binHoleParts, partReach } from '../../../shared/hole-parts'
 
 /** Fewer copies than this are cut one by one: there is little time to save. */
 export const MIN_STAMPED_COPIES = 32
@@ -150,9 +151,9 @@ function opensIntoAHole(
   floor: number,
   params: CSGBinParams
 ): boolean {
-  const radii = [params.magnetHoles, params.screwHoles]
-    .filter((hole) => hole.enabled && hole.depth >= floor)
-    .map((hole) => hole.diameter / 2)
+  const radii = binHoleParts(params)
+    .filter(({ top }) => top >= floor)
+    .map(partReach)
   if (radii.length === 0) return false
   const reach = Math.max(...radii) + CELL_MARGIN
   const { baseUnit, widthUnits, depthUnits } = params

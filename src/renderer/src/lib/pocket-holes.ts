@@ -3,12 +3,14 @@
  */
 import { tooLargeToBuild } from '../../../shared/bin-limits'
 import { FLOOR_THICKNESS, MAGNET_HOLE_OFFSET } from '../../../shared/gridfinity-dimensions'
+import { binHoleParts, partReach } from '../../../shared/hole-parts'
+import type { HolePart } from '../../../shared/hole-parts'
 import { computeDefaultPocketDepth } from '../../../shared/types/project'
 import type { PocketEdge } from '../../../shared/types/project'
 import type { CSGBinParams, PocketSpec } from '../../../shared/types/worker'
 import { pocketOutlines } from './bin-csg-builder'
 import { edgeProfile } from './edge-band'
-import { hollowFloorZ } from './hollow-room'
+import { floorOver, hollowFloorZ } from './hollow-room'
 
 type BinWithHoles = Pick<
   CSGBinParams,
@@ -19,12 +21,7 @@ type BinWithHoles = Pick<
 const NEAR = 1e-4
 
 /** The top of the floor in a bin with no hole that reaches past its base. */
-export const STANDARD_FLOOR_Z = hollowFloorZ({
-  heightUnits: 0,
-  unitHeight: 0,
-  magnetHoles: { enabled: false, depth: 0 },
-  screwHoles: { enabled: false, depth: 0 }
-})
+export const STANDARD_FLOOR_Z = floorOver([])
 
 /** What the holes under a pocket mean for it. */
 export interface HolesUnder {
@@ -36,9 +33,9 @@ export interface HolesUnder {
 
 export const NO_HOLES: HolesUnder = { floorZ: STANDARD_FLOOR_Z, opens: false }
 
-/** Whether a hole reaches high enough to raise the floor above it. */
-const raisesFloor = (hole: BinWithHoles['screwHoles']): boolean =>
-  hole.enabled && hole.depth + FLOOR_THICKNESS > STANDARD_FLOOR_Z
+/** The parts of a bin's holes that reach high enough to raise the floor above them. */
+const raisingFloor = (bin: BinWithHoles): HolePart[] =>
+  binHoleParts(bin).filter(({ top }) => top + FLOOR_THICKNESS > STANDARD_FLOOR_Z)
 
 /**
  * The lowest a pocket's floor can be: as in a hollow bin, but raised only over the holes that
@@ -50,14 +47,9 @@ export function holesUnder(pocket: PocketSpec, bin: BinWithHoles): HolesUnder {
   if (highest <= STANDARD_FLOOR_Z || tooLargeToBuild(bin)) return { ...NO_HOLES, floorZ: highest }
   const outlines = pocketOutlines(pocket)
   if (!outlines) return NO_HOLES
-  let opens = false
-  const under = (hole: BinWithHoles['screwHoles']): BinWithHoles['screwHoles'] => {
-    const enabled = raisesFloor(hole) && isOver(pocket, outlines, hole, bin)
-    if (enabled && pocket.zTop - pocket.depth <= hole.depth + 1e-6) opens = true
-    return { ...hole, enabled }
-  }
-  const [magnetHoles, screwHoles] = [under(bin.magnetHoles), under(bin.screwHoles)]
-  return { floorZ: hollowFloorZ({ ...bin, magnetHoles, screwHoles }), opens }
+  const under = raisingFloor(bin).filter((part) => isOver(pocket, outlines, part, bin))
+  const opens = under.some(({ top }) => pocket.zTop - pocket.depth <= top + 1e-6)
+  return { floorZ: floorOver(under), opens }
 }
 
 /**
@@ -73,26 +65,24 @@ export function edgeClearsHoles(
   if (!edge || hollowFloorZ(bin) <= STANDARD_FLOOR_Z || tooLargeToBuild(bin)) return null
   const outlines = pocketOutlines(pocket)
   if (!outlines) return null
-  const beside = [bin.magnetHoles, bin.screwHoles].filter(
-    (hole) => raisesFloor(hole) && !isOver(pocket, outlines, hole, bin)
-  )
+  const beside = raisingFloor(bin).filter((part) => !isOver(pocket, outlines, part, bin))
   if (beside.length === 0) return null
   return (size) =>
-    beside.every((hole) => {
-      const below = Math.max(0, zTop - hole.depth - FLOOR_THICKNESS)
-      return !isOver(pocket, outlines, hole, bin, edgeReach({ ...edge, size }, below))
+    beside.every((part) => {
+      const below = Math.max(0, zTop - part.top - FLOOR_THICKNESS)
+      return !isOver(pocket, outlines, part, bin, edgeReach({ ...edge, size }, below))
     })
 }
 
-/** Whether a pocket as it is cut, grown by `more`, is over any hole of a kind. */
+/** Whether a pocket as it is cut, grown by `more`, is over a part of any hole, taken as round. */
 function isOver(
   pocket: PocketSpec,
   outlines: Outlines,
-  hole: BinWithHoles['screwHoles'],
+  part: HolePart,
   bin: BinWithHoles,
   more = 0
 ): boolean {
-  const reach = hole.diameter / 2 + Math.max(0, pocket.clearance) + more - NEAR
+  const reach = partReach(part) + Math.max(0, pocket.clearance) + more - NEAR
   return overAnyHole(outlines, reach, bin, pocket.fillRule === 'evenodd').over
 }
 
