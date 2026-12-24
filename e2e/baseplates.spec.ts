@@ -288,10 +288,10 @@ test('a baseplate with holes is previewed with its bin on it, and each exports',
     ['Bin 1', 0],
     ['Baseplate 1', 0]
   ])
-  // A 3.4 mm recess for a screw's head, 1 mm over it and a 2.4 mm magnet, then the 4.65 mm of
-  // the sockets.
-  expect(box(both[0])).toEqual([41, 41, 6.8, 32.2])
-  expect(box(both[1])).toEqual([126, 84, 0, 11.45])
+  // A 3.4 mm recess for a screw's head, the 0.4 mm steps of its ceiling, 1 mm over them and a
+  // 2.4 mm magnet, then the 4.65 mm of the sockets.
+  expect(box(both[0])).toEqual([41, 41, 7.2, 32.6])
+  expect(box(both[1])).toEqual([126, 84, 0, 11.85])
 
   // ── Each on its own, named after itself and standing on the ground ─────────
   await exported('Bin 1').click()
@@ -301,7 +301,7 @@ test('a baseplate with holes is previewed with its bin on it, and each exports',
   await page.keyboard.press('Escape')
   const plate = await save3MF('plate.3mf')
   expect(plate.map(({ name, open }) => [name, open])).toEqual([['Baseplate 1', 0]])
-  expect(plate.map(box)).toEqual([[126, 84, 0, 11.45]])
+  expect(plate.map(box)).toEqual([[126, 84, 0, 11.85]])
   await exported('Bin 1').click()
   await exported('Baseplate 1').click()
   expect((await save3MF('bin.3mf')).map(box)).toEqual([[41, 41, 0, 25.4]])

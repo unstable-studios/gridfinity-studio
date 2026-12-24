@@ -253,32 +253,76 @@ describe('the holes', () => {
   }
 
   it.each<[string, BaseplateFeature[], number]>([
-    ['alone', [BIN_SCREWS], 4.4],
-    ['under magnet holes', [MAGNETS, BIN_SCREWS], 6.8]
+    ['alone', [BIN_SCREWS], 4.8],
+    ['under magnet holes', [MAGNETS, BIN_SCREWS], 7.2]
   ])(
     'for a bin’s screws %s take the whole head, so the plate lies flat',
     (_what, features, base) => {
       const mesh = build({ ...cell, features })
       const solid = solidOf(mesh)
       expect(crossings(mesh, 2, [13 + OFF, 13 + 2 * OFF, 0])).toEqual([])
-      // Beside the screw: 1 mm between the recess and what is above it.
-      expectAt(crossings(mesh, 2, [13 + 2.5, 13 + OFF, 0]), [3.4, 4.4])
+      // Beside the screw, the steps of the ceiling, and 1 mm between the last and what is above.
+      expectAt(crossings(mesh, 2, [13 + OFF, 13 + 2.5, 0]), [3.4, 4.8])
+      expectAt(crossings(mesh, 2, [13 + 2.5, 13 + OFF, 0]), [3.6, 4.8])
+      expectAt(crossings(mesh, 2, [13 + 1.5, 13 + 1.6, 0]), [3.8, 4.8])
       expectAt(crossings(mesh, 2, [OFF, 2 * OFF, 0]), [0, base])
 
       expect(screwAt(0).intersect(solid).volume(), 'flush with the bottom').toBe(0)
       expect(screwAt(0.35).intersect(solid).volume(), 'and a little deeper').toBe(0)
-      expect(screwAt(0.5).intersect(solid).volume(), 'where the head stops').toBeGreaterThan(1)
+      expect(screwAt(0.5).intersect(solid).volume(), 'where the head stops').toBeGreaterThan(0.5)
     }
   )
 
-  it.each<[number, number, number]>([
-    [4.5, 7, 4],
-    [5.5, 8.5, 5]
-  ])('of %f mm for a bin’s screws take a head of %f × %f mm too', (diameter, width, height) => {
-    const mesh = build({ ...cell, features: [{ type: 'binScrewHoles', diameter }] })
-    const [ceiling] = crossings(mesh, 2, [13 + width / 2, 13 + 1e-3, 0])
-    expect(ceiling).toBeGreaterThanOrEqual(height)
-  })
+  it.each<[number, number, number, number]>([
+    [3.4, 5.5, 3, 3.4],
+    [4.5, 7, 4, 4.6],
+    [5.5, 8.5, 5, 5.6]
+  ])(
+    'of %f mm for a bin’s screws take a head of %f × %f mm, under a ceiling that prints in steps',
+    (diameter, width, height, ceiling) => {
+      const [hole, recess] = [diameter / 2, diameter * 0.9]
+      for (const features of [[], [MAGNETS]]) {
+        const mesh = build({
+          ...cell,
+          features: [...features, { type: 'binScrewHoles', diameter }]
+        })
+        /** How far a cut goes to either side of the hole at 13, 13, `aside` of its middle. */
+        const reach = (axis: 0 | 1, aside: number, z: number): number[] => {
+          const through: Vec3 = axis === 0 ? [0, 13 + aside, z] : [13 + aside, 0, z]
+          return crossings(mesh, axis, through)
+            .map((at) => at - 13)
+            .filter((at) => Math.abs(at) < 7)
+        }
+        const expectReach = (found: number[], expected: number): void => {
+          expect(found).toHaveLength(2)
+          found.forEach((at) => expect(Math.abs(Math.abs(at) - expected)).toBeLessThan(0.02))
+        }
+        const chord = (radius: number, aside: number): number => Math.sqrt(radius ** 2 - aside ** 2)
+
+        // The recess, with room for the head and a whole number of 0.2 mm layers.
+        expect(crossings(mesh, 2, [13 + OFF, 13 + width / 2, 0])[0]).toBeCloseTo(ceiling, 3)
+        expect(ceiling).toBeGreaterThan(height)
+        expect(ceiling / 0.2).toBeCloseTo(Math.round(ceiling / 0.2), 6)
+        for (const axis of [0, 1] as const) {
+          expectReach(reach(axis, OFF, ceiling - 0.1), chord(recess, OFF))
+        }
+        // The first layer of its ceiling: a slot as wide as the hole, from wall to wall.
+        expectReach(reach(0, OFF, ceiling + 0.1), chord(recess, OFF))
+        expectReach(reach(0, hole * 0.9, ceiling + 0.1), chord(recess, hole * 0.9))
+        expectReach(reach(1, OFF, ceiling + 0.1), hole)
+        expectReach(reach(1, hole * 1.3, ceiling + 0.1), hole)
+        // The second: a square.
+        for (const axis of [0, 1] as const) {
+          expectReach(reach(axis, OFF, ceiling + 0.3), hole)
+          expectReach(reach(axis, hole * 0.9, ceiling + 0.3), hole)
+          expect(reach(axis, hole * 1.1, ceiling + 0.3)).toEqual([])
+          // Over that: the round hole.
+          expectReach(reach(axis, hole * 0.7, ceiling + 0.5), chord(hole, hole * 0.7))
+        }
+        expect(baseplateCuts([{ type: 'binScrewHoles', diameter }], 42).base).toBeCloseTo(ceiling + 1.4, 6) // prettier-ignore
+      }
+    }
+  )
 
   describe('that don’t fit', () => {
     const magnets = (sizes: object): BaseplateFeature => ({ ...MAGNETS, ...sizes }) as never
