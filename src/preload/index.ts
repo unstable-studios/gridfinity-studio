@@ -27,6 +27,12 @@ const api = {
       ipcRenderer.invoke('export:batch', files, format)
   },
   closeGuard: {
+    /**
+     * Ask about unsaved work, if there is any, before another project takes this one's place.
+     * Resolves to whether it may.
+     */
+    mayReplaceProject: (): Promise<boolean> =>
+      ipcRenderer.invoke(CLOSE_GUARD_CHANNELS.mayReplaceProject),
     /** Tell the main process whether closing the window would lose work. */
     setUnsaved: (unsaved: boolean): void =>
       ipcRenderer.send(CLOSE_GUARD_CHANNELS.setUnsaved, unsaved),

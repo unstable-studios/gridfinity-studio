@@ -17,6 +17,8 @@ const AGREED_FOR_MS = 10_000
 interface Guard {
   /** Ask about unsaved work if there is any. Resolves to whether the window may close. */
   settle: () => Promise<boolean>
+  /** The same question before another project takes this one's place. */
+  mayReplaceProject: () => Promise<boolean>
 }
 
 const guards = new Map<BrowserWindow, Guard>()
@@ -45,6 +47,11 @@ export async function settleUnsavedWork(): Promise<boolean> {
     if (!(await guard.settle())) return false
   }
   return true
+}
+
+/** Ask about unsaved work in `win`, if there is any, before its project is replaced. */
+export async function mayReplaceProject(win: BrowserWindow): Promise<boolean> {
+  return guards.get(win)?.mayReplaceProject() ?? true
 }
 
 /**
@@ -129,7 +136,16 @@ export function guardUnsavedWork(win: BrowserWindow): void {
     return asking
   }
 
-  guards.set(win, { settle })
+  const mayReplaceProject = (): Promise<boolean> => {
+    if (!unsaved || win.isDestroyed()) return Promise.resolve(true)
+    // Unlike `settle`, this leaves the window asking: the next project's work is not dropped.
+    asking ??= ask().finally(() => {
+      asking = null
+    })
+    return asking
+  }
+
+  guards.set(win, { settle, mayReplaceProject })
   win.on('closed', () => {
     guards.delete(win)
     ipcMain.off(CLOSE_GUARD_CHANNELS.setUnsaved, onUnsaved)

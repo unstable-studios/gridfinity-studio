@@ -13,6 +13,7 @@ interface UpdatesAPI {
 }
 
 interface CloseGuardAPI {
+  mayReplaceProject: () => Promise<boolean>
   setUnsaved: (unsaved: boolean) => void
   onSaveRequested: (save: () => Promise<boolean>) => () => void
 }

@@ -14,7 +14,7 @@ const electron = vi.hoisted(() => {
 })
 vi.mock('electron', () => electron)
 
-import { guardUnsavedWork, settleUnsavedWork } from '../close-guard'
+import { guardUnsavedWork, mayReplaceProject, settleUnsavedWork } from '../close-guard'
 
 const SAVE = 0
 const DISCARD = 1
@@ -263,5 +263,41 @@ describe('settleUnsavedWork', () => {
 
     expect(win.destroyed).toBe(false)
     expect(electron.dialog.showMessageBox).toHaveBeenCalledTimes(2)
+  })
+})
+
+describe('mayReplaceProject', () => {
+  const ask = (win: FakeWindow): Promise<boolean> =>
+    mayReplaceProject(win as unknown as BrowserWindow)
+
+  it('goes ahead without a question when nothing is unsaved', async () => {
+    expect(await ask(guardedWindow(false))).toBe(true)
+    expect(electron.dialog.showMessageBox).not.toHaveBeenCalled()
+  })
+
+  it('keeps the project on Cancel', async () => {
+    answer(CANCEL)
+    expect(await ask(guardedWindow(true))).toBe(false)
+  })
+
+  it('goes ahead on Save only once the save has worked', async () => {
+    const win = guardedWindow(true)
+    answer(SAVE)
+    rendererSaves(win, false)
+    expect(await ask(win)).toBe(false)
+    rendererSaves(win, true)
+    expect(await ask(win)).toBe(true)
+  })
+
+  it('still asks about the next project after Don’t save', async () => {
+    const win = guardedWindow(true)
+    answer(DISCARD)
+    expect(await ask(win)).toBe(true)
+
+    answer(CANCEL)
+    win.close()
+    await settled()
+    expect(electron.dialog.showMessageBox).toHaveBeenCalledTimes(2)
+    expect(win.destroyed).toBe(false)
   })
 })

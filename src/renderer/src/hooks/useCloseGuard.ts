@@ -17,3 +17,15 @@ export function useCloseGuard(): void {
 
   useEffect(() => window.api?.closeGuard?.onSaveRequested(() => saveProject()), [saveProject])
 }
+
+/**
+ * Ask about unsaved work, if there is any, before another project takes this one's place.
+ * Resolves to whether it may. Needs `useCloseGuard` mounted, which saves when asked to.
+ */
+export async function mayReplaceProject(): Promise<boolean> {
+  const guard = window.api?.closeGuard
+  if (!guard) return true
+  // Told again here: an edit finished by the same key press may not have been rendered yet.
+  guard.setUnsaved(hasUnsavedWork(useProject.getState()))
+  return guard.mayReplaceProject()
+}

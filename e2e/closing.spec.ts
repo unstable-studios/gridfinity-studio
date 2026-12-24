@@ -1,6 +1,7 @@
-import { readFile } from 'node:fs/promises'
+import { readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { expect, test } from '@playwright/test'
+import { createEmptyProject } from '../src/shared/types/project'
 import { StudioApp } from './app'
 import type { SavedProject } from './app'
 
@@ -54,6 +55,67 @@ test('closing a new project that holds only a baseplate asks first', async () =>
   await expect.poll(() => app.promptCount(), 'the question was asked').toBe(1)
   expect(await app.hasWindow(), 'the window stays open').toBe(true)
   await expect(app.page.getByText('Baseplates (1)', { exact: true })).toBeVisible()
+})
+
+test('New project asks about a project that holds only a baseplate', async () => {
+  app = await launchWithUnsavedBaseplate()
+  const { page } = app
+  const baseplates = page.getByText('Baseplates (1)', { exact: true })
+  const dialog = page.getByRole('dialog', { name: 'New project' })
+
+  await app.answerUnsavedPrompt('cancel')
+  await app.menu('File', /^New project/)
+  await expect.poll(() => app.promptCount(), 'the question was asked').toBe(1)
+  await expect(dialog).toHaveCount(0)
+  await expect(baseplates).toBeVisible()
+
+  await app.answerUnsavedPrompt('discard')
+  await page.keyboard.press('ControlOrMeta+n')
+  await dialog.getByRole('button', { name: 'Create' }).click()
+  await expect(baseplates).toHaveCount(0)
+  expect(await app.promptCount()).toBe(2)
+
+  // The new project is empty, so replacing it does not ask.
+  await app.menu('File', /^New project/)
+  await expect(dialog).toBeVisible()
+  expect(await app.promptCount()).toBe(2)
+})
+
+test('Open project asks about a project that holds only a baseplate, and Save keeps it', async () => {
+  app = await launchWithUnsavedBaseplate()
+  const { page } = app
+  const file = join(app.dir, 'baseplate.gfstudio')
+  const other = join(app.dir, 'other.gfstudio')
+  const baseplates = page.getByText('Baseplates (1)', { exact: true })
+  await writeFile(other, JSON.stringify(createEmptyProject('Other')))
+  await app.stubOpenDialog(other)
+
+  await app.answerUnsavedPrompt('cancel')
+  await app.menu('File', /^Open project/)
+  await expect.poll(() => app.promptCount(), 'the question was asked').toBe(1)
+  await expect(baseplates).toBeVisible()
+
+  await app.stubSaveDialog(file)
+  await app.answerUnsavedPrompt('save')
+  await app.menu('File', /^Open project/)
+  await expect(baseplates).toHaveCount(0)
+  await expect(page).toHaveTitle(/^other - /)
+  const saved = JSON.parse(await readFile(file, 'utf8')) as SavedProject
+  expect(saved.layoutSnapshot.baseplates, 'the baseplate was saved').toHaveLength(1)
+  expect(await app.promptCount()).toBe(2)
+})
+
+test('New project asks about a value still being typed', async () => {
+  app = await launchWithUnsavedBin()
+  const { page } = app
+  await app.save(join(app.dir, 'saved.gfstudio'))
+
+  await app.answerUnsavedPrompt('cancel')
+  await page.getByRole('textbox', { name: 'Bin name' }).fill('Bits')
+  await page.keyboard.press('ControlOrMeta+n')
+
+  await expect.poll(() => app.promptCount(), 'the question was asked').toBe(1)
+  await expect(page.getByRole('dialog', { name: 'New project' })).toHaveCount(0)
 })
 
 test('choosing Save on the way out saves, then closes', async () => {

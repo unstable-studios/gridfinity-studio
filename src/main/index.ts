@@ -16,7 +16,8 @@ import {
 } from './project-handler'
 import { exportSTL, export3MF, exportBatch } from './export-handler'
 import { openSvg } from './import-handler'
-import { guardUnsavedWork, settleUnsavedWork } from './close-guard'
+import { guardUnsavedWork, mayReplaceProject, settleUnsavedWork } from './close-guard'
+import { CLOSE_GUARD_CHANNELS } from '../shared/types/close-guard'
 import type { BatchExportFile, ExportFormat } from '../shared/types/export'
 import type { ProjectData } from '../shared/types/project'
 
@@ -170,6 +171,11 @@ app.whenReady().then(() => {
 
   ipcMain.handle('project:get-recent', async () => {
     return getRecentProjects()
+  })
+
+  ipcMain.handle(CLOSE_GUARD_CHANNELS.mayReplaceProject, async (event) => {
+    const win = BrowserWindow.fromWebContents(event.sender)
+    return win ? mayReplaceProject(win) : true
   })
 
   ipcMain.handle('import:svg', async (event) => {
