@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest'
 import { mkdtemp, rm, writeFile } from 'fs/promises'
 import { tmpdir } from 'os'
 import { join } from 'path'
+import type { BrowserWindow } from 'electron'
 import { newProject, getRecentProjects, loadProject, validateProjectData } from '../project-handler'
 import {
   CURRENT_SCHEMA_VERSION,
@@ -150,7 +151,7 @@ describe('project-handler', () => {
       try {
         const path = join(dir, 'patterned.gfstudio')
         await writeFile(path, JSON.stringify(project))
-        return await loadProject(path)
+        return await loadProject({} as BrowserWindow, path)
       } finally {
         await rm(dir, { recursive: true })
       }

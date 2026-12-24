@@ -13,7 +13,10 @@ interface UpdatesAPI {
 }
 
 interface CloseGuardAPI {
+  mayReplaceProject: () => Promise<boolean>
   setUnsaved: (unsaved: boolean) => void
+  setTyping: (typing: boolean) => void
+  onFinishTyping: (finish: () => boolean) => () => void
   onSaveRequested: (save: () => Promise<boolean>) => () => void
 }
 
