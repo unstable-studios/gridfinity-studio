@@ -39,7 +39,7 @@ src/shared/         → Shared across all processes: types, validation
 
 IPC communication flows through `window.api.project.*` methods (save, load, validate). All IPC handlers return `OperationResult<T>` (`src/shared/types/results.ts`). A failure carries the underlying `error` detail and, where it applies, a `reason`: `cancelled` (dialog dismissed, not an error), `invalid` (not a valid project file), `over-limits` (a sound project file whose patterns pass a limit: nested more than 4 deep, more than 10,000 copies in one pattern, or more than 50,000 pockets in the layout), or `too-new` / `too-old` (a project file from a version of the format this app does not read). The project store turns failures into notices (`lib/project-notices.ts`), so every save, open and export shows its outcome.
 
-Closing a window or quitting with unsaved work asks first (`src/main/close-guard.ts`). The renderer tells the main process whether there is unsaved work (`useCloseGuard`) and saves on request, since only it holds the project. Anything that closes the windows without giving them a say, such as installing an update, calls `settleUnsavedWork()` first and goes ahead only if it resolves to true.
+Closing a window, quitting, and **New project**, **Open project** and **Open recent** in the File menu ask first when there is unsaved work (`src/main/close-guard.ts`). `hasUnsavedWork` (`lib/unsaved-work.ts`) is the one check for that, and counts every kind of item in the layout. The renderer tells the main process whether there is any (`useCloseGuard`) and saves on request, since only it holds the project. It also says when someone is typing in a field, so the main process has that value stored (`finishTyping`) before it decides. Anything that closes the windows without giving them a say, such as installing an update, calls `settleUnsavedWork()` first and goes ahead only if it resolves to true. Anything that puts another project in place of the open one goes through `replaceProject()` (`useCloseGuard.ts`). Every native dialog gets its window as parent, so the project can't be edited behind it.
 
 ### Key Data Flow
 
@@ -65,7 +65,7 @@ CSG Pipeline (3D preview)
   └─ ReviewCanvas renders meshes via R3F
 ```
 
-What Preview lists and the export writes is `ExportItem`s, bins and then baseplates (`lib/export-items.ts`), each with the baseplate it stands on and how high. What can be cut into a baseplate is one list of modules, `src/shared/baseplate-features.ts`: the validator, the properties and the builder all go by it.
+What Preview lists and the export writes is `ExportItem`s, bins and then baseplates (`lib/export-items.ts`), each with the baseplate it stands on and how high. What can be cut into a baseplate is one list of modules, `src/shared/baseplate-features.ts`: the validator, the properties and the builder all go by it. What is cut at the corners of a bin's cells for its magnets and screws is `binHoleParts` (`src/shared/hole-parts.ts`): the builder, **Auto** depth, a hollow bin's floor and every warning about holes take their height and width from it. The stepped ceiling that lets a wide hole under a narrow one print without support is there too, for bins and baseplates alike.
 
 Print plates (`lib/print-plates.ts`) lay the items checked for export out on the print bed with the packer Auto-arrange uses (`lib/pack.ts`). ReviewCanvas draws a plan, the sidebar lists it and the export writes it. Each component that calls `useExport` computes its own, and the same items, bed and spacing always give the same plan, so the plates shown are the plates exported. A plan is never stored in the layout. It takes parts by id and size, so it is not tied to bins.
 
@@ -95,6 +95,7 @@ The `LayoutEngine` interface abstracts all 2D canvas operations. Konva is the on
 | `konva-group-renderer.ts` | Konva bin rendering (centroid positioning, decorations) |
 | `konva-pattern-renderer.ts` | Konva pattern drawing: copies of the source, one group per level (spec 015) |
 | `konva-baseplates.ts` | Konva baseplates (spec 014): their own layer under the bins, selected, moved and resized only in baseplate mode. The bins on one go along when it is dragged (`setMoveContents`) |
+| `call-off-drag.ts` | Calls off a drag or resize before any key, or the wheel over a number field, runs a command, so none reads the layout half way. A command that starts any other way calls `engine.callOffDrag()` itself |
 | `collision.ts` | AABB collision detection for drag/resize |
 | `arrange.ts` | Align and distribute math on world-space bounding boxes |
 | `arrange-target.ts` | What the current selection can be aligned to |

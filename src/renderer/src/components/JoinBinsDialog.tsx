@@ -36,6 +36,7 @@ export default function JoinBinsDialog(): React.JSX.Element {
     if (!engine || !plan) return
     close()
     // The layout can change behind the dialog, by undo for one: plan again from what is there.
+    engine.callOffDrag()
     const now = planJoin(engine, plan.binIds, engine.getGridConfig().size)
     if (!now) return
     if (now.kind !== 'join') return notifyJoinRefused(now)

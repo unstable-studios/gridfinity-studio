@@ -27,12 +27,29 @@ const api = {
       ipcRenderer.invoke('export:batch', files, format)
   },
   closeGuard: {
+    /**
+     * Ask about unsaved work, if there is any, before another project takes this one's place.
+     * Resolves to whether it may.
+     */
+    mayReplaceProject: (): Promise<boolean> =>
+      ipcRenderer.invoke(CLOSE_GUARD_CHANNELS.mayReplaceProject),
     /** Tell the main process whether closing the window would lose work. */
     setUnsaved: (unsaved: boolean): void =>
       ipcRenderer.send(CLOSE_GUARD_CHANNELS.setUnsaved, unsaved),
+    /** Tell the main process whether someone is typing in a field. */
+    setTyping: (typing: boolean): void => ipcRenderer.send(CLOSE_GUARD_CHANNELS.setTyping, typing),
+    /**
+     * Register what stores the value being typed when the window is about to close. It returns
+     * whether there is unsaved work then. Returns an unsubscribe function.
+     */
+    onFinishTyping: (finish: () => boolean): (() => void) => {
+      const listener = (): void => ipcRenderer.send(CLOSE_GUARD_CHANNELS.typingFinished, finish())
+      ipcRenderer.on(CLOSE_GUARD_CHANNELS.finishTyping, listener)
+      return () => ipcRenderer.off(CLOSE_GUARD_CHANNELS.finishTyping, listener)
+    },
     /**
      * Register what saves the project when the person chooses Save on the way out. It
-     * resolves to whether the save succeeded. Returns an unsubscribe function.
+     * resolves to whether nothing is left unsaved. Returns an unsubscribe function.
      */
     onSaveRequested: (save: () => Promise<boolean>): (() => void) => {
       const listener = (): void => {

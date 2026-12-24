@@ -8,7 +8,9 @@ import {
   notifyPocketsRefused
 } from '@/lib/project-notices'
 import { storedName } from '@/lib/item-name'
+import { flushPendingCommits } from '@/lib/pending-commits'
 import { useProject } from '@/hooks/useProject'
+import { callOffDragOnCommand } from './call-off-drag'
 import { createLayoutEngine } from './create-engine'
 import type { LayoutEngine } from './interface'
 import { LayoutEngineCtx } from './engine-context'
@@ -86,6 +88,16 @@ export function LayoutEngineProvider({
     }
     // Mount once; theme and unit height are pushed by the effects below.
     // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
+  useEffect(() => (engine ? callOffDragOnCommand(engine) : undefined), [engine])
+
+  // Scrolling a field is recorded once the wheel has been still for a moment. A press on the
+  // canvas ends that first, or it would be recorded in the middle of the drag it can start.
+  useEffect(() => {
+    const container = containerRef.current
+    container?.addEventListener('pointerdown', flushPendingCommits, true)
+    return () => container?.removeEventListener('pointerdown', flushPendingCommits, true)
   }, [])
 
   // Re-measure sidebar inset when it resizes

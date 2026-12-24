@@ -7,6 +7,7 @@ This directory contains code shared between the main process, preload, and rende
 ```
 src/shared/
 ├── gridfinity-dimensions.ts  # Dimensions from the Gridfinity specification
+├── hole-parts.ts    # The parts a hole is cut in, and how high a bin's holes reach
 ├── patterns.ts      # Linear patterns: their copies, counts and nesting limits
 ├── types/           # Types used by more than one process
 │   ├── project.ts   # The project file: settings, Gridfinity config, layout snapshot

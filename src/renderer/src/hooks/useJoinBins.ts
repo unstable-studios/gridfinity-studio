@@ -61,6 +61,7 @@ export function useJoinCommand(): { canJoin: boolean; join: (onJoined?: OnJoined
   const join = useCallback(
     (onJoined: OnJoined = focusIfLost) => {
       if (!engine || mode !== 'layout') return
+      engine.callOffDrag()
       const plan = planJoin(engine, engine.getSelectedIds(), engine.getGridConfig().size)
       if (!plan) return
       if (plan.kind !== 'join') {

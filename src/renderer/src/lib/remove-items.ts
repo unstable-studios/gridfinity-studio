@@ -10,6 +10,7 @@ import { patternRoot } from '../../../shared/patterns'
 export function removeItems(engine: LayoutEngine, ids: string[]): void {
   const doomed = new Set(ids)
   if (doomed.size === 0) return
+  engine.callOffDrag()
   const shapes = engine.getAllShapes()
   const layout = { shapes, groups: engine.getAllGroups(), patterns: engine.getPatterns() }
   for (const pattern of layout.patterns) {

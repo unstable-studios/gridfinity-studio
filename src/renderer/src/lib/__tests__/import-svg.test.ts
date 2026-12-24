@@ -14,6 +14,7 @@ globalThis.ResizeObserver = class ResizeObserver {
   disconnect(): void {}
 }
 
+import Konva from 'konva'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { KonvaEngine } from '@/layout-engine/konva-engine'
 import { importSvg, outlineNames } from '../import-svg'
@@ -92,6 +93,22 @@ describe('importSvg', () => {
       'wrench.svg',
       expect.objectContaining({ width: 40, height: 10 })
     )
+  })
+
+  it('goes in the bin where it was before a drag that started while the file was read', async () => {
+    const binId = addBin(engine, { x: 0, y: 0, widthUnits: 2, depthUnits: 1 }, U, DEFAULT_NEW_BIN)
+    engine.select([binId])
+    const before = engine.getGroup(binId)!
+    const importing = importFile(file(PAIR))
+    const node = Konva.stages.at(-1)!.findOne((each: Konva.Node) => each.id() === binId)!
+    node.startDrag()
+    node.x(node.x() + 100)
+    expect(await importing).toBe(true)
+    expect(engine.getGroup(binId)).toMatchObject({ x: before.x, y: before.y })
+    expect(engine.getAllShapes().map(({ x, y }) => [Math.round(x), Math.round(y) + 0])).toEqual([
+      [-15, 0],
+      [15, 0]
+    ])
   })
 
   it('leaves baseplate mode to select the outlines, but only once there are some', async () => {

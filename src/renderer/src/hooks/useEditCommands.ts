@@ -199,6 +199,7 @@ export function useEditCommands(): EditCommands {
 
   const cut = useCallback(() => {
     if (!engine) return
+    engine.callOffDrag()
     if (copyToClipboard(0)) removeItems(engine, engine.getSelectedIds())
   }, [engine, copyToClipboard])
 

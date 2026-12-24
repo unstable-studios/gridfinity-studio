@@ -149,6 +149,19 @@ const beforeSaveCallbacks = new Set<() => void>()
 const saved = loadSession()
 
 const useProjectStore = create<ProjectState>()((set, get) => {
+  /** The project as it was in `saved` is in the file at `path`. It can have changed since. */
+  const markSaved = (saved: ProjectState, path: string | undefined): void => {
+    const now = get()
+    // Another project has taken its place, and is not in that file.
+    if (now.loadId !== saved.loadId) return
+    // Every change makes a new project object.
+    const unchanged = now.project === saved.project
+    set({
+      filePath: path ?? saved.filePath,
+      isModified: unchanged ? false : now.isModified
+    })
+  }
+
   return {
     // Initial state
     project: saved.project,
@@ -210,10 +223,7 @@ const useProjectStore = create<ProjectState>()((set, get) => {
         const pathToUse = targetPath ?? state.filePath ?? undefined
         const result = await window.api.project.save(state.project, pathToUse)
         if (result.success) {
-          set({
-            filePath: result.data ?? state.filePath,
-            isModified: false
-          })
+          markSaved(state, result.data)
           return true
         } else {
           if (result.reason !== 'cancelled') notifySaveFailed(result.reason, result.error)
@@ -238,10 +248,7 @@ const useProjectStore = create<ProjectState>()((set, get) => {
           state.filePath ?? undefined
         )
         if (result.success) {
-          set({
-            filePath: result.data ?? state.filePath,
-            isModified: false
-          })
+          markSaved(state, result.data)
           return true
         } else {
           if (result.reason !== 'cancelled') notifySaveFailed(result.reason, result.error)

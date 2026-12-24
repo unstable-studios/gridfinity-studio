@@ -61,6 +61,8 @@ test('a bin stops at the size limit, and a file with a larger one opens or is re
     await app.stubOpenDialog(file)
     await app.menu('File', /^Open project/)
   }
+  // The width typed below is unsaved when the next file opens.
+  await app.answerUnsavedPrompt('discard')
   // It has magnet holes, a million times four of them.
   await openWith(1000)
   await expect(toasts.getByText('Tray is over the size limit')).toBeVisible()

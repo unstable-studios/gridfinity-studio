@@ -27,6 +27,8 @@ test('failed and cancelled file operations tell the person what happened', async
   await app.expectBinCount(1)
 
   // ── Cancelling a dialog is not an error ─────────────────────────────────
+  // Each time a project is opened below, the unsaved bin is asked about.
+  await app.answerUnsavedPrompt('discard')
   await app.stubDialogsCancelled()
   await app.menu('File', /^Save(?! as)/)
   await app.menu('File', /^Open project/)
