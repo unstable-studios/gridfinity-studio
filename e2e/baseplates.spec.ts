@@ -237,7 +237,7 @@ test('the bins on a baseplate move, copy and cut with it, unless the project say
 
   // ── Not onto another bin, and Esc calls a drag off ─────────────────────────
   await app.drag(cell(1, 0), cell(3, 0))
-  await expect(page.getByText('Not moved: a bin is in the way')).toBeVisible()
+  await expect(page.getByText('Not moved: Bin 2 would land on another bin')).toBeVisible()
   expect(await layoutNow()).toEqual(start)
 
   await page.mouse.move(cell(1, 0).x, cell(1, 0).y)

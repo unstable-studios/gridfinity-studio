@@ -7,7 +7,7 @@ import {
   type LayoutBaseplateData
 } from '../../../shared/baseplates'
 import { computeEdgeAnchor } from './input-math'
-import type { GridConfig } from './types'
+import type { GridConfig, LayoutGroup } from './types'
 
 interface KonvaBaseplatesDeps {
   getGridConfig(): GridConfig
@@ -34,6 +34,10 @@ const FILL = 'rgba(20, 184, 166, 0.06)'
 const STROKE = '#14b8a6'
 const OVERLAP_STROKE = '#f59e0b'
 const PREVIEW_DASH = [6, 3]
+/** The red a bin turns when it can't go where it was dropped. */
+const REFUSED_STROKE = '#ef4444'
+const REFUSED_FILL = 'rgba(239, 68, 68, 0.25)'
+const REFUSED_MS = 1000
 
 const NODE_NAME = 'baseplate'
 const CELLS_NAME = '__cells'
@@ -72,6 +76,7 @@ export class KonvaBaseplates {
   })
   private drag: Drag | null = null
   private resizePreview: Konva.Rect | null = null
+  private refused: { marks: Konva.Rect[]; timer: ReturnType<typeof setTimeout> } | null = null
   private dragEnabled = true
   private deps: KonvaBaseplatesDeps
 
@@ -93,6 +98,7 @@ export class KonvaBaseplates {
 
   /** Put these plates in place of the ones there are. Nothing is selected after. */
   setAll(plates: LayoutBaseplateData[]): void {
+    this.clearRefused()
     this.callOffDrag()
     this.callOffResize()
     this.transformer.nodes([])
@@ -132,6 +138,7 @@ export class KonvaBaseplates {
   // ─── Selection and hit testing ────────────────────────────────────────────
 
   setActive(active: boolean): void {
+    this.clearRefused()
     this.callOffDrag()
     this.callOffResize()
     this.layer.listening(active)
@@ -277,6 +284,37 @@ export class KonvaBaseplates {
     return parts
   }
 
+  /**
+   * Mark these bins red for a moment: they had no place where they were dragged. Drawn here
+   * and not on the bins, which are dimmed while baseplates are worked on.
+   */
+  markRefused(bins: readonly LayoutGroup[]): void {
+    this.clearRefused()
+    const marks = bins.map(
+      ({ x, y, width, height }) =>
+        new Konva.Rect({
+          x,
+          y: y - height,
+          width,
+          height,
+          fill: REFUSED_FILL,
+          stroke: REFUSED_STROKE,
+          strokeWidth: 3,
+          strokeScaleEnabled: false,
+          listening: false
+        })
+    )
+    this.layer.add(...marks)
+    this.refused = { marks, timer: setTimeout(() => this.clearRefused(), REFUSED_MS) }
+  }
+
+  clearRefused(): void {
+    if (!this.refused) return
+    clearTimeout(this.refused.timer)
+    for (const mark of this.refused.marks) mark.destroy()
+    this.refused = null
+  }
+
   // ─── Moving and resizing ──────────────────────────────────────────────────
 
   private wire(node: Konva.Group): void {
@@ -290,6 +328,7 @@ export class KonvaBaseplates {
     node.on('dragstart', () => {
       // Konva starts dragging the rest of the selection too: that is still this drag.
       if (this.drag) return
+      this.clearRefused()
       const selected = this.selectedIds()
       const moving = selected.includes(id) ? selected : [id]
       this.drag = {

@@ -136,7 +136,13 @@ export function LayoutEngineProvider({
     [engine]
   )
 
-  useEffect(() => engine?.on('baseplateMoveRefused', notifyBaseplateMoveRefused), [engine])
+  useEffect(
+    () =>
+      engine?.on('baseplateMoveRefused', ({ groupIds }) =>
+        notifyBaseplateMoveRefused(groupIds.map((id) => storedName(engine.getGroup(id)?.metadata)))
+      ),
+    [engine]
+  )
 
   useEffect(() => {
     engine?.setMoveContents(moveContents)

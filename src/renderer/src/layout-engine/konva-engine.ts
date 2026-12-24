@@ -398,6 +398,7 @@ export class KonvaEngine implements LayoutEngine {
     this.resizeObserver = null
 
     this.patternRenderer.destroyAll()
+    this.baseplates.clearRefused()
     if (this.stage) {
       this.stage.destroy()
       this.stage = null
@@ -1513,7 +1514,7 @@ export class KonvaEngine implements LayoutEngine {
       return checkGroupCollision(there, group.id, groups, going) !== null
     })
     if (blocked.length > 0) {
-      for (const { id } of blocked) this.rendererMap.get(id)?.flashCollision()
+      this.baseplates.markRefused(blocked)
       this.emit('baseplateMoveRefused', { groupIds: blocked.map(({ id }) => id) })
       return false
     }

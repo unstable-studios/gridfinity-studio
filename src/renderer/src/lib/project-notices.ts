@@ -569,19 +569,31 @@ export function notifyDividersRefused(moved: boolean, anyHollow: boolean): void 
   })
 }
 
-/** Baseplates went back to where they were: a bin on one would have landed on another bin. */
-export function notifyBaseplateMoveRefused(): void {
-  toast.error('Not moved: a bin is in the way', {
-    description:
-      'The bins on a baseplate can’t land on other bins. Move those first, or clear Move contents with baseplate.',
+/**
+ * Baseplates went back to where they were: bins on them would have landed on other bins.
+ * `names` are the names of the bins on them, undefined for a bin with none.
+ */
+export function notifyBaseplateMoveRefused(names: ReadonlyArray<string | undefined>): void {
+  const what =
+    names.length === 1
+      ? `${names[0] ?? 'a bin'} would land on another bin`
+      : `${names.length} bins would land on other bins`
+  toast.error(`Not moved: ${what}`, {
+    description: 'Move what is in the way first, or clear Move contents with baseplate.',
     id: 'baseplate-move-refused'
   })
 }
 
-/** A paste goes to the right of everything, and there a baseplate or its bins had no room. */
-export function notifyNoRoomForBaseplates(): void {
-  toast.error('Not added: no room to the right', {
-    description: 'Right-click an empty place on the canvas, then choose Paste here.',
+/**
+ * A paste or a duplicate goes to the right of everything, and there a baseplate or its bins had
+ * no room. Only a paste can go elsewhere: a duplicate leaves nothing on the clipboard.
+ */
+export function notifyNoRoomForBaseplates(how: 'paste' | 'duplicate'): void {
+  const paste = how === 'paste'
+  toast.error(`${paste ? 'Not added' : 'Not duplicated'}: no room to the right`, {
+    description: paste
+      ? 'Right-click an empty place on the canvas, then choose Paste here.'
+      : 'Move what is furthest right to the left, then duplicate again.',
     id: 'no-room-for-baseplates'
   })
 }

@@ -120,12 +120,16 @@ export function useBaseplateCommands(): EditCommands {
       }))
       return copied
     }
-    const planBeside = (copied: CopiedBaseplates, isCopy: boolean): BaseplatePastePlan | null => {
+    const planBeside = (
+      copied: CopiedBaseplates,
+      isCopy: boolean,
+      how: 'paste' | 'duplicate'
+    ): BaseplatePastePlan | null => {
       if (!engine || copied.plates.length === 0) return null
       const there = { plates: engine.getAllBaseplates(), bins: engine.getAllGroups() }
       const { size } = engine.getGridConfig()
       const plan = planBaseplatePaste(copied, there, size, isCopy, newId)
-      if (!plan) notifyNoRoomForBaseplates()
+      if (!plan) notifyNoRoomForBaseplates(how)
       return plan
     }
     /** Add what is on the clipboard. When that is refused, it stays there as it was. */
@@ -152,14 +156,14 @@ export function useBaseplateCommands(): EditCommands {
       },
       paste: () => {
         const { copied, isCopy } = useBaseplateClipboard.getState()
-        pasteCopied(() => planBeside(copied, isCopy))
+        pasteCopied(() => planBeside(copied, isCopy, 'paste'))
       },
       canPasteAt: (point: { x: number; y: number }) => planAt(point) !== null,
       pasteAt: (point: { x: number; y: number }) => pasteCopied(() => planAt(point)),
       duplicate: () => {
         const copied = engine && selectedBaseplates(engine)
         if (!copied || refusesLargeCopies(engine, largeBinIds(binsOf(copied)))) return
-        const plan = planBeside(copied, true)
+        const plan = planBeside(copied, true, 'duplicate')
         if (plan) addPlan(engine, plan)
       },
       remove: () => {

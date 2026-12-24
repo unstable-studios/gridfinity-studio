@@ -2,12 +2,14 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { toast } from '@unstable-studios/ui'
 import {
   notifyAutoDepthsKept,
+  notifyBaseplateMoveRefused,
   notifyDefaultsLimited,
   notifySaveFailed,
   notifyDividersRemoved,
   notifyPatternsUnlocked,
   notifyBinTooLarge,
   notifyImported,
+  notifyNoRoomForBaseplates,
   notifyNotOnPlates,
   notifyOpenFailed,
   notifyOverBinLimits,
@@ -314,5 +316,33 @@ describe('notifySvgNotImported', () => {
           'It has no closed outlines. Left out: text and 2 open lines. The closest line ends are 0.3 mm apart. Up to 0.05 mm is joined. Convert text to paths and close open lines, then import it again.'
       })
     )
+  })
+})
+
+describe('notifyBaseplateMoveRefused', () => {
+  it.each([
+    [['Tray'], 'Not moved: Tray would land on another bin'],
+    [[undefined], 'Not moved: a bin would land on another bin'],
+    [['Tray', undefined, 'Bin 2'], 'Not moved: 3 bins would land on other bins']
+  ])('says which bins had no place: %j', (names, title) => {
+    notifyBaseplateMoveRefused(names)
+    expect(toast.error).toHaveBeenLastCalledWith(
+      title,
+      expect.objectContaining({
+        description: expect.stringContaining('clear Move contents with baseplate') as string
+      })
+    )
+  })
+})
+
+describe('notifyNoRoomForBaseplates', () => {
+  const said = (): string => JSON.stringify(vi.mocked(toast.error).mock.lastCall)
+
+  it('points to Paste here after a paste only: a duplicate leaves nothing to paste', () => {
+    notifyNoRoomForBaseplates('paste')
+    expect(said()).toContain('Paste here')
+    notifyNoRoomForBaseplates('duplicate')
+    expect(said()).toContain('Not duplicated')
+    expect(said()).not.toMatch(/paste/i)
   })
 })

@@ -380,6 +380,53 @@ describe('baseplates in the engine', () => {
         expect(groupsMoved).toEqual([])
       })
 
+      describe('marking the bins in a refused move', () => {
+        const RED = '#ef4444'
+        /** What is marked red, with how strongly it shows through its layer. */
+        const marks = (): unknown[] =>
+          Konva.stages
+            .at(-1)!
+            .find<Konva.Rect>((n: Konva.Node) => n instanceof Konva.Rect && n.stroke() === RED)
+            .map((n) => ({
+              ...n.getClientRect({ skipStroke: true, relativeTo: n.getStage()! }),
+              opacity: n.getAbsoluteOpacity()
+            }))
+        const refuse = (): void => drag('a', 420 - 42, 0)
+
+        beforeEach(() => vi.useFakeTimers())
+        afterEach(() => vi.useRealTimers())
+
+        it('shows them at full strength over the dimmed bins, then takes the mark away', () => {
+          engine.setBaseplateMode(true)
+          expect(node('bin').getAbsoluteOpacity()).toBeLessThan(0.5)
+          refuse()
+          expect(marks()).toEqual([{ x: 0, y: 0, width: 84, height: 84, opacity: 1 }])
+          // A second one replaces the first.
+          vi.advanceTimersByTime(300)
+          refuse()
+          expect(marks()).toHaveLength(1)
+          vi.runAllTimers()
+          expect(marks()).toEqual([])
+        })
+
+        it('leaves no mark when the mode is left or another drag starts', () => {
+          engine.setBaseplateMode(true)
+          refuse()
+          node('a').fire('dragstart')
+          expect(marks()).toEqual([])
+          node('a').fire('dragend')
+          refuse()
+          engine.setBaseplateMode(false)
+          expect(marks()).toEqual([])
+        })
+
+        it('does nothing more once the canvas is gone', () => {
+          refuse()
+          engine.dispose()
+          expect(vi.getTimerCount()).toBe(0)
+        })
+      })
+
       it('moves bins that lay on each other already', () => {
         const file = engine.toSnapshot()
         engine.loadSnapshot({ ...file, groups: [...file.groups, { ...bin, id: 'twin' }] })
