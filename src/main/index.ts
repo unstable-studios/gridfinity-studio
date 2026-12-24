@@ -152,13 +152,17 @@ app.whenReady().then(() => {
   // Project IPC handlers
   ipcMain.handle(
     'project:save',
-    async (_, projectData: ProjectData, filePath?: string, suggestedPath?: string) => {
-      return await saveProject(projectData, filePath, suggestedPath)
+    async (event, projectData: ProjectData, filePath?: string, suggestedPath?: string) => {
+      const win = BrowserWindow.fromWebContents(event.sender)
+      if (!win) return { success: false, error: 'No active window' }
+      return await saveProject(win, projectData, filePath, suggestedPath)
     }
   )
 
-  ipcMain.handle('project:load', async (_, filePath?: string) => {
-    return await loadProject(filePath)
+  ipcMain.handle('project:load', async (event, filePath?: string) => {
+    const win = BrowserWindow.fromWebContents(event.sender)
+    if (!win) return { success: false, error: 'No active window' }
+    return await loadProject(win, filePath)
   })
 
   ipcMain.handle('project:validate', async (_, projectData: unknown) => {

@@ -69,6 +69,8 @@ const ADD: Record<string, (engine: LayoutEngine) => void> = {
 
 describe('useCloseGuard', () => {
   const setUnsaved = vi.fn()
+  /** Answers the main process's request to save, as the hook registered it. */
+  let saveOnRequest: () => Promise<boolean>
   let engine: LayoutEngine
   let root: Root
 
@@ -80,7 +82,24 @@ describe('useCloseGuard', () => {
 
   beforeEach(async () => {
     setUnsaved.mockReset()
-    vi.stubGlobal('api', { closeGuard: { setUnsaved, onSaveRequested: () => () => {} } })
+    vi.stubGlobal('api', {
+      closeGuard: {
+        setUnsaved,
+        setTyping: () => {},
+        onFinishTyping: () => () => {},
+        onSaveRequested: (save: () => Promise<boolean>) => {
+          saveOnRequest = save
+          return () => {}
+        }
+      },
+      project: {
+        // The bin is drawn while the save dialog is up, too late for the file.
+        save: async () => {
+          ADD.bin(engine)
+          return { success: true, data: '/drawer.gfstudio' }
+        }
+      }
+    })
     const container = document.body.appendChild(document.createElement('div'))
     Object.defineProperty(container, 'clientWidth', { value: 800, configurable: true })
     Object.defineProperty(container, 'clientHeight', { value: 600, configurable: true })
@@ -122,4 +141,14 @@ describe('useCloseGuard', () => {
       expect(setUnsaved).toHaveBeenLastCalledWith(false)
     }
   )
+
+  it('does not call the work saved when some was added during the save', async () => {
+    await act(async () => ADD.baseplate(engine))
+    let saved: boolean | undefined
+    await act(async () => {
+      saved = await saveOnRequest()
+    })
+    expect(saved).toBe(false)
+    expect(setUnsaved).toHaveBeenLastCalledWith(true)
+  })
 })

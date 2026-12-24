@@ -1,4 +1,5 @@
 import { app, dialog } from 'electron'
+import type { BrowserWindow } from 'electron'
 import { readFile, writeFile } from 'fs/promises'
 import { join } from 'path'
 import { createEmptyProject } from '../shared/types/project'
@@ -94,9 +95,10 @@ export async function getRecentProjects(): Promise<OperationResult<string[]>> {
 }
 
 /**
- * Save project to file
+ * Save project to file. The dialog belongs to `win`, so the project can't be edited behind it.
  */
 export async function saveProject(
+  win: BrowserWindow,
   projectData: ProjectData,
   filePath?: string,
   suggestedPath?: string
@@ -115,7 +117,7 @@ export async function saveProject(
     // If no file path provided, show save dialog
     let targetPath = filePath
     if (!targetPath) {
-      const result = await dialog.showSaveDialog({
+      const result = await dialog.showSaveDialog(win, {
         title: 'Save project',
         defaultPath: suggestedPath ?? `${projectData.settings.name}.gfstudio`,
         filters: [
@@ -161,16 +163,17 @@ export async function saveProject(
 }
 
 /**
- * Load project from file
+ * Load project from file. The dialog belongs to `win`, as for saving.
  */
 export async function loadProject(
+  win: BrowserWindow,
   filePath?: string
 ): Promise<OperationResult<{ project: ProjectData; filePath: string }>> {
   try {
     // If no file path provided, show open dialog
     let targetPath = filePath
     if (!targetPath) {
-      const result = await dialog.showOpenDialog({
+      const result = await dialog.showOpenDialog(win, {
         title: 'Open project',
         filters: [
           { name: 'Gridfinity Studio project', extensions: ['gfstudio'] },

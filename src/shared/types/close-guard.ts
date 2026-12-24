@@ -2,9 +2,15 @@
 export const CLOSE_GUARD_CHANNELS = {
   /** Renderer to main: whether the window has work that closing would lose. */
   setUnsaved: 'window:set-unsaved',
+  /** Renderer to main: whether someone is typing in a field, which stores nothing yet. */
+  setTyping: 'window:set-typing',
+  /** Main to renderer: store what is being typed. */
+  finishTyping: 'window:finish-typing',
+  /** Renderer to main: that is done, and whether there is unsaved work now. */
+  typingFinished: 'window:typing-finished',
   /** Main to renderer: save the project now. */
   saveRequested: 'window:save-before-close',
-  /** Renderer to main: whether that save succeeded. */
+  /** Renderer to main: whether that save succeeded and left nothing unsaved. */
   saveResult: 'window:save-before-close-result',
   /** Renderer to main: ask about unsaved work before another project takes this one's place. */
   mayReplaceProject: 'window:may-replace-project'

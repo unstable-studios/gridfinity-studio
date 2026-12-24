@@ -58,6 +58,15 @@ function guardedWindow(unsaved: boolean): FakeWindow {
   return win
 }
 
+/** Someone is typing in a field. `unsaved` is what the renderer finds once that is stored. */
+function typingIn(win: FakeWindow, unsaved: boolean): void {
+  electron.ipcMain.emit(CLOSE_GUARD_CHANNELS.setTyping, { sender: win.webContents }, true)
+  win.webContents.send.mockImplementation((channel: string) => {
+    if (channel !== CLOSE_GUARD_CHANNELS.finishTyping) return
+    electron.ipcMain.emit(CLOSE_GUARD_CHANNELS.typingFinished, { sender: win.webContents }, unsaved)
+  })
+}
+
 function answer(response: number): void {
   electron.dialog.showMessageBox.mockResolvedValue({ response })
 }
@@ -169,6 +178,44 @@ describe('guardUnsavedWork', () => {
     expect(win.destroyed).toBe(true)
   })
 
+  it('asks about a value still being typed', async () => {
+    const win = guardedWindow(false)
+    typingIn(win, true)
+    answer(CANCEL)
+
+    win.close()
+    await settled()
+
+    expect(electron.dialog.showMessageBox).toHaveBeenCalledTimes(1)
+    expect(win.destroyed).toBe(false)
+  })
+
+  it('closes without a question when what was typed changes nothing', async () => {
+    const win = guardedWindow(false)
+    typingIn(win, false)
+
+    win.close()
+    await settled()
+
+    expect(electron.dialog.showMessageBox).not.toHaveBeenCalled()
+    expect(win.destroyed).toBe(true)
+  })
+
+  it('asks when the renderer does not say what became of a typed value', async () => {
+    const win = guardedWindow(false)
+    typingIn(win, true)
+    win.webContents.send.mockReset()
+    answer(CANCEL)
+
+    vi.useFakeTimers()
+    win.close()
+    await vi.runAllTimersAsync()
+    vi.useRealTimers()
+
+    expect(electron.dialog.showMessageBox).toHaveBeenCalledTimes(1)
+    expect(win.destroyed).toBe(false)
+  })
+
   it('quits the app, not just the window, when the close came from a quit', async () => {
     const win = guardedWindow(true)
     answer(DISCARD)
@@ -222,11 +269,32 @@ describe('guardUnsavedWork', () => {
 })
 
 describe('settleUnsavedWork', () => {
+  it('asks about a value still being typed', async () => {
+    const win = guardedWindow(false)
+    typingIn(win, true)
+    answer(CANCEL)
+
+    expect(await settleUnsavedWork()).toBe(false)
+    expect(electron.dialog.showMessageBox).toHaveBeenCalledTimes(1)
+  })
+
   it('is true straight away when nothing is unsaved', async () => {
     const win = guardedWindow(false)
 
     expect(await settleUnsavedWork()).toBe(true)
     expect(electron.dialog.showMessageBox).not.toHaveBeenCalled()
+    expect(win.destroyed).toBe(false)
+  })
+
+  it('still asks about work done after a time when nothing was unsaved', async () => {
+    const win = guardedWindow(false)
+    expect(await settleUnsavedWork()).toBe(true)
+
+    electron.ipcMain.emit(CLOSE_GUARD_CHANNELS.setUnsaved, { sender: win.webContents }, true)
+    answer(CANCEL)
+    win.close()
+    await settled()
+
     expect(win.destroyed).toBe(false)
   })
 
@@ -293,6 +361,37 @@ describe('mayReplaceProject', () => {
     const win = guardedWindow(true)
     answer(DISCARD)
     expect(await ask(win)).toBe(true)
+
+    answer(CANCEL)
+    win.close()
+    await settled()
+    expect(electron.dialog.showMessageBox).toHaveBeenCalledTimes(2)
+    expect(win.destroyed).toBe(false)
+  })
+
+  it('lets an update that joins the question close the window without a second one', async () => {
+    const win = guardedWindow(true)
+    answer(DISCARD)
+
+    const replacing = ask(win)
+    const updating = settleUnsavedWork()
+    expect(await Promise.all([replacing, updating])).toEqual([true, true])
+    win.close()
+    await settled()
+
+    expect(electron.dialog.showMessageBox).toHaveBeenCalledTimes(1)
+    expect(win.destroyed).toBe(true)
+  })
+
+  it('still asks about the next project after a close that joined the question', async () => {
+    const win = guardedWindow(true)
+    answer(DISCARD)
+
+    const replacing = ask(win)
+    win.close()
+    await replacing
+    await settled()
+    expect(win.destroyed).toBe(false)
 
     answer(CANCEL)
     win.close()

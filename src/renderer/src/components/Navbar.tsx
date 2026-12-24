@@ -28,7 +28,7 @@ import { useArrangeShortcuts } from '@/hooks/useArrangeShortcuts'
 import { usePocketRows } from '@/hooks/usePocketRows'
 import { canRun } from '@/lib/arrange-commands'
 import { JOIN_KEY, useJoinCommand, useJoinShortcut } from '@/hooks/useJoinBins'
-import { mayReplaceProject, useCloseGuard } from '@/hooks/useCloseGuard'
+import { finishTyping, replaceProject, useCloseGuard } from '@/hooks/useCloseGuard'
 import { useUndoRedo } from '@/hooks/useUndoRedo'
 import { useAppMode } from '@/hooks/useAppMode'
 import { fileCommandForKey } from '@/lib/file-keys'
@@ -233,13 +233,9 @@ function AppMenubar({
   const { canImport, importFile } = useImportSvg()
   useExportChoiceReset()
 
-  const newProject = useCallback(async () => {
-    if (await mayReplaceProject()) onNewProject()
-  }, [onNewProject])
+  const newProject = useCallback(() => replaceProject(onNewProject), [onNewProject])
   const openProject = useCallback(
-    async (filePath?: string) => {
-      if (await mayReplaceProject()) await loadProject(filePath)
-    },
+    (filePath?: string) => replaceProject(() => loadProject(filePath)),
     [loadProject]
   )
 
@@ -250,11 +246,8 @@ function AppMenubar({
       // Preferences has its own handler, in Navbar.
       if (!command || command === 'preferences') return
       e.preventDefault()
-      // A value still being typed in a field is stored when the field loses the keyboard.
-      // Do that first, so saving includes it, and New and Open ask about it.
-      if (document.activeElement instanceof HTMLInputElement) {
-        document.activeElement.blur()
-      }
+      // First, so saving includes it, and New and Open ask about it.
+      finishTyping()
       if (command === 'new') void newProject()
       else if (command === 'open') void openProject()
       else if (command === 'save') void saveProject()

@@ -14,6 +14,9 @@ const CANCEL = 2
  */
 const AGREED_FOR_MS = 10_000
 
+/** How long the renderer has to store a value being typed. One that hangs must not block closing. */
+const TYPING_LIMIT_MS = 2_000
+
 interface Guard {
   /** Ask about unsaved work if there is any. Resolves to whether the window may close. */
   settle: () => Promise<boolean>
@@ -55,33 +58,40 @@ export async function mayReplaceProject(win: BrowserWindow): Promise<boolean> {
 }
 
 /**
- * Ask the renderer to save, and wait to hear whether it worked. A renderer that crashes,
- * reloads or goes away while saving counts as not saved, so the window is never left waiting.
+ * Send the renderer a request and wait for its answer. Resolves to null when it crashes,
+ * reloads or goes away first, or has not answered within `limitMs`.
  */
-function saveInRenderer(win: BrowserWindow): Promise<boolean> {
+function askRenderer(
+  win: BrowserWindow,
+  request: string,
+  reply: string,
+  limitMs?: number
+): Promise<boolean | null> {
   return new Promise((resolve) => {
     const contents = win.webContents
-    const finish = (saved: boolean): void => {
-      ipcMain.off(CLOSE_GUARD_CHANNELS.saveResult, onResult)
+    const finish = (value: boolean | null): void => {
+      clearTimeout(limit)
+      ipcMain.off(reply, onReply)
       contents.off('render-process-gone', onGone)
       contents.off('destroyed', onGone)
       contents.off('did-start-navigation', onNavigation)
-      resolve(saved)
+      resolve(value)
     }
-    const onResult = (event: Electron.IpcMainEvent, saved: boolean): void => {
-      if (event.sender === contents) finish(saved === true)
+    const onReply = (event: Electron.IpcMainEvent, value: boolean): void => {
+      if (event.sender === contents) finish(value === true)
     }
-    const onGone = (): void => finish(false)
+    const onGone = (): void => finish(null)
     const onNavigation = (
       details: Electron.Event<Electron.WebContentsDidStartNavigationEventParams>
     ): void => {
-      if (details.isMainFrame && !details.isSameDocument) finish(false)
+      if (details.isMainFrame && !details.isSameDocument) finish(null)
     }
-    ipcMain.on(CLOSE_GUARD_CHANNELS.saveResult, onResult)
+    const limit = limitMs === undefined ? undefined : setTimeout(onGone, limitMs)
+    ipcMain.on(reply, onReply)
     contents.once('render-process-gone', onGone)
     contents.once('destroyed', onGone)
     contents.on('did-start-navigation', onNavigation)
-    contents.send(CLOSE_GUARD_CHANNELS.saveRequested)
+    contents.send(request)
   })
 }
 
@@ -91,8 +101,11 @@ function saveInRenderer(win: BrowserWindow): Promise<boolean> {
  */
 export function guardUnsavedWork(win: BrowserWindow): void {
   let unsaved = false
+  /** Someone is typing in a field, and `unsaved` does not count it yet. */
+  let typing = false
   /** The person has agreed to this window closing, for a short while. */
   let agreed = false
+  let agreement: ReturnType<typeof setTimeout> | undefined
   /** The question on screen now, so a second request joins it instead of asking twice. */
   let asking: Promise<boolean> | null = null
 
@@ -100,6 +113,10 @@ export function guardUnsavedWork(win: BrowserWindow): void {
     if (event.sender === win.webContents) unsaved = value === true
   }
   ipcMain.on(CLOSE_GUARD_CHANNELS.setUnsaved, onUnsaved)
+  const onTyping = (event: Electron.IpcMainEvent, value: boolean): void => {
+    if (event.sender === win.webContents) typing = value === true
+  }
+  ipcMain.on(CLOSE_GUARD_CHANNELS.setTyping, onTyping)
 
   const ask = async (): Promise<boolean> => {
     // A minimized window would show the question where nobody can see it.
@@ -118,41 +135,58 @@ export function guardUnsavedWork(win: BrowserWindow): void {
     if (response === DISCARD) return true
     // A crashed renderer can't save. Staying open is the only way not to lose the work.
     if (response !== SAVE || win.isDestroyed() || win.webContents.isCrashed()) return false
-    return saveInRenderer(win)
+    const { saveRequested, saveResult } = CLOSE_GUARD_CHANNELS
+    return (await askRenderer(win, saveRequested, saveResult)) === true
   }
 
-  const settle = (): Promise<boolean> => {
-    if (agreed || !unsaved || win.isDestroyed()) return Promise.resolve(true)
-    asking ??= ask().then((mayClose) => {
-      asking = null
-      if (mayClose) {
-        agreed = true
-        setTimeout(() => {
-          agreed = false
-        }, AGREED_FOR_MS).unref()
-      }
-      return mayClose
-    })
+  /** Whether there is unsaved work, once a value still being typed has been stored. */
+  const findUnsaved = async (): Promise<boolean> => {
+    if (typing) {
+      const { finishTyping, typingFinished } = CLOSE_GUARD_CHANNELS
+      const found = await askRenderer(win, finishTyping, typingFinished, TYPING_LIMIT_MS)
+      typing = false
+      // Without an answer the value may be lost, so there is something to ask about.
+      unsaved = found ?? true
+    }
+    return unsaved
+  }
+
+  /** Whether the work here may go: at once if there is none, or once the person says so. */
+  const mayGo = (): Promise<boolean> => {
+    if ((!unsaved && !typing) || win.isDestroyed()) return Promise.resolve(true)
+    asking ??= findUnsaved()
+      .then((found) => !found || ask())
+      .finally(() => {
+        asking = null
+      })
     return asking
   }
 
-  const mayReplaceProject = (): Promise<boolean> => {
-    if (!unsaved || win.isDestroyed()) return Promise.resolve(true)
-    // Unlike `settle`, this leaves the window asking: the next project's work is not dropped.
-    asking ??= ask().finally(() => {
-      asking = null
-    })
-    return asking
+  const settle = async (): Promise<boolean> => {
+    if (agreed) return true
+    const mayClose = await mayGo()
+    // With nothing unsaved the person was not asked, and has agreed to nothing.
+    if (mayClose && unsaved) {
+      agreed = true
+      clearTimeout(agreement)
+      agreement = setTimeout(() => {
+        agreed = false
+      }, AGREED_FOR_MS)
+      agreement.unref()
+    }
+    return mayClose
   }
 
-  guards.set(win, { settle, mayReplaceProject })
+  // Replacing the project does not agree to the window closing: the next project's work counts.
+  guards.set(win, { settle, mayReplaceProject: mayGo })
   win.on('closed', () => {
     guards.delete(win)
     ipcMain.off(CLOSE_GUARD_CHANNELS.setUnsaved, onUnsaved)
+    ipcMain.off(CLOSE_GUARD_CHANNELS.setTyping, onTyping)
   })
 
   win.on('close', (event) => {
-    if (agreed || !unsaved) {
+    if (agreed || (!unsaved && !typing)) {
       quitRequested = false
       return
     }
@@ -160,10 +194,10 @@ export function guardUnsavedWork(win: BrowserWindow): void {
     event.preventDefault()
     const quitting = quitRequested
     quitRequested = false
-    const alreadyAsking = asking !== null
+    // A close that arrives while the question is up has nothing of its own to carry out.
+    if (asking) return
     void settle().then((mayClose) => {
-      // A close that arrived while the question was up has nothing of its own to carry out.
-      if (!mayClose || alreadyAsking || win.isDestroyed()) return
+      if (!mayClose || win.isDestroyed()) return
       if (quitting) app.quit()
       else win.close()
     })

@@ -2,6 +2,18 @@ import { useEffect } from 'react'
 import { hasUnsavedWork } from '@/lib/unsaved-work'
 import { useProject } from './useProject'
 
+/** Tell the main process whether there is unsaved work, as of now. Returns the same. */
+function reportUnsaved(): boolean {
+  const unsaved = hasUnsavedWork(useProject.getState())
+  window.api?.closeGuard?.setUnsaved(unsaved)
+  return unsaved
+}
+
+/** Store a value still being typed. A field keeps it to itself until it loses the keyboard. */
+export function finishTyping(): void {
+  if (document.activeElement instanceof HTMLInputElement) document.activeElement.blur()
+}
+
 /**
  * Keeps the main process told whether closing the window would lose work, and saves the
  * project when the person chooses Save on the way out. Mount this once.
@@ -15,17 +27,55 @@ export function useCloseGuard(): void {
     window.api?.closeGuard?.setUnsaved(unsaved)
   }, [unsaved])
 
-  useEffect(() => window.api?.closeGuard?.onSaveRequested(() => saveProject()), [saveProject])
+  // What is typed only counts once its field stores it. Until then the main process knows
+  // someone is typing, and has it stored before it decides whether to ask.
+  useEffect(() => {
+    const guard = window.api?.closeGuard
+    if (!guard) return
+    const onInput = (): void => guard.setTyping(true)
+    const onLeave = (): void => {
+      // The field has stored its value by now. Said first, so there is no moment without either.
+      reportUnsaved()
+      guard.setTyping(false)
+    }
+    document.addEventListener('input', onInput)
+    document.addEventListener('focusout', onLeave)
+    const stopFinishing = guard.onFinishTyping(() => {
+      finishTyping()
+      return reportUnsaved()
+    })
+    return () => {
+      document.removeEventListener('input', onInput)
+      document.removeEventListener('focusout', onLeave)
+      stopFinishing()
+    }
+  }, [])
+
+  useEffect(
+    () =>
+      window.api?.closeGuard?.onSaveRequested(
+        // Work added while the project was being saved is not in the file.
+        async () => (await saveProject()) && !hasUnsavedWork(useProject.getState())
+      ),
+    [saveProject]
+  )
 }
 
+/** While another project is on its way in, a second request for one is dropped. */
+let replacing = false
+
 /**
- * Ask about unsaved work, if there is any, before another project takes this one's place.
- * Resolves to whether it may. Needs `useCloseGuard` mounted, which saves when asked to.
+ * Ask about unsaved work, if there is any, then run `replace`, which puts another project in
+ * this one's place. Needs `useCloseGuard` mounted, which saves when asked to.
  */
-export async function mayReplaceProject(): Promise<boolean> {
-  const guard = window.api?.closeGuard
-  if (!guard) return true
-  // Told again here: an edit finished by the same key press may not have been rendered yet.
-  guard.setUnsaved(hasUnsavedWork(useProject.getState()))
-  return guard.mayReplaceProject()
+export async function replaceProject(replace: () => unknown): Promise<void> {
+  if (replacing) return
+  replacing = true
+  try {
+    finishTyping()
+    reportUnsaved()
+    if ((await window.api?.closeGuard?.mayReplaceProject()) ?? true) await replace()
+  } finally {
+    replacing = false
+  }
 }
