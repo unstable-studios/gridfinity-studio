@@ -1,5 +1,19 @@
 # Changelog
 
+## [1.35.0](https://github.com/unstable-studios/gridfinity-studio/compare/v1.34.0...v1.35.0) (2026-12-24)
+
+
+### Features
+
+* **core:** move the bins on a baseplate with it ([#771](https://github.com/unstable-studios/gridfinity-studio/issues/771)) ([3708368](https://github.com/unstable-studios/gridfinity-studio/commit/3708368e98fcfee30ad2efad252679e1436b5cbb))
+
+
+### Bug Fixes
+
+* **core:** print bins with magnet and screw holes without support ([#773](https://github.com/unstable-studios/gridfinity-studio/issues/773)) ([f752ed8](https://github.com/unstable-studios/gridfinity-studio/commit/f752ed8fa67c8c37d8351965be42e981cfaf6307))
+* **ui:** ask before losing a project with only baseplates ([#776](https://github.com/unstable-studios/gridfinity-studio/issues/776)) ([2da1552](https://github.com/unstable-studios/gridfinity-studio/commit/2da1552ece783b80673f764bb7ccd477bebaf6f3))
+* **ui:** call off a drag when an item is removed during it ([#772](https://github.com/unstable-studios/gridfinity-studio/issues/772)) ([85cb554](https://github.com/unstable-studios/gridfinity-studio/commit/85cb554a689906213139342decae4cb6b596d63b))
+
 ## [1.34.0](https://github.com/unstable-studios/gridfinity-studio/compare/v1.33.0...v1.34.0) (2026-12-24)
 
 
