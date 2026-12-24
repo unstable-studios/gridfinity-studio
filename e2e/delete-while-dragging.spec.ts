@@ -197,6 +197,42 @@ test.describe('a command in the middle of a drag works from where things were', 
     expect(await layout()).toEqual(start)
   })
 
+  for (const keys of ['Escape', 'ControlOrMeta+c']) {
+    test(`${keys}: a pocket dragged with everything selected goes back`, async () => {
+      // Into the left bin, which is then selected along with it.
+      await app.drag(pocketAt, leftAt)
+      const inBin = await layout()
+      expect(inBin.shapes[0].groupId).toBe(left.id)
+      await app.page.keyboard.press('ControlOrMeta+a')
+      await dragAndPress(leftAt, { x: leftAt.x + 90, y: leftAt.y - 70 }, keys)
+      expect(await layout()).toEqual(inBin)
+      await undo()
+      expect(await layout()).toEqual(start)
+    })
+  }
+
+  test('scrolling a field with a pocket held over it steps from where the pocket was', async () => {
+    const { mouse } = app.page
+    await selectPocket()
+    const field = app.page
+      .getByRole('region', { name: 'Properties' })
+      .locator('[data-numeric-field]')
+    const box = (await field.first().boundingBox())!
+    await mouse.move(pocketAt.x, pocketAt.y)
+    await mouse.down()
+    await mouse.move(box.x + box.width / 2, box.y + box.height / 2, { steps: 5 })
+    await mouse.wheel(0, -100)
+    await mouse.up()
+    const [scrolled] = (await layout()).shapes
+    const [{ x, y, ...rest }] = start.shapes
+    expect(scrolled).toMatchObject(rest)
+    expect(Math.abs(scrolled.x - x)).toBeLessThan(3)
+    expect(Math.abs(scrolled.y - y)).toBeLessThan(3)
+    expect(scrolled).not.toEqual(start.shapes[0])
+    await undo()
+    expect(await layout()).toEqual(start)
+  })
+
   test('scrolling a field just before the drag is a step of its own', async () => {
     const { mouse } = app.page
     await selectPocket()

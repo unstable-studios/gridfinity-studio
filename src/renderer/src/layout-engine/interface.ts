@@ -260,9 +260,9 @@ export interface LayoutEngine {
    * nothing more. What is selected stays selected.
    *
    * Until a drag ends the layout reads as it is drawn, half way. So a command that reads the
-   * layout and then changes it calls this first. `callOffDragOnCommand` does it for every key,
-   * and removing an item does it too. A dragged baseplate reads as where it was
-   * until it is dropped, so it is left alone.
+   * layout and then changes it calls this first. `callOffDragOnCommand` does it for every key.
+   * Every method here that changes a bin, shape or pattern does it too. A dragged baseplate reads
+   * as where it was until it is dropped, so it is left alone.
    */
   callOffDrag(): void
 

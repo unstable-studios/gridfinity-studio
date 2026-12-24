@@ -16,8 +16,6 @@ export interface PatternRendererHost {
   expandOptions(): ExpandOptions
   /** Each outermost pattern's group as it is made, for the engine to wire up dragging. */
   onCreate(group: Konva.Group, patternId: string): void
-  /** Called before a pattern's group is taken away or made again, which ends a drag of it. */
-  beforeRemove(): void
 }
 
 /** The name of a pattern level's Konva group. Its id is the pattern's id. */
@@ -71,6 +69,11 @@ export class KonvaPatternRenderer {
     return undefined
   }
 
+  /** The groups drawn for the patterns, at every level. */
+  nodes(): Konva.Group[] {
+    return [...this.drawn.values()].flatMap((drawn) => [...drawn.levels.values()])
+  }
+
   /** The outermost patterns drawn, each with its group and root source. */
   outermost(): { id: string; group: Konva.Group; rootId: string }[] {
     return [...this.drawn].map(([id, drawn]) => ({ id, group: drawn.group, rootId: drawn.rootId }))
@@ -116,7 +119,6 @@ export class KonvaPatternRenderer {
         continue
       }
       if (existing) {
-        this.host.beforeRemove()
         existing.group.destroy()
         // A pattern given a new source lets its old one be seen again.
         if (existing.rootId !== root.id) this.host.shapeNode(existing.rootId)?.visible(true)
@@ -130,7 +132,6 @@ export class KonvaPatternRenderer {
 
     for (const [id, drawn] of this.drawn) {
       if (wanted.has(id)) continue
-      this.host.beforeRemove()
       drawn.group.destroy()
       this.drawn.delete(id)
       this.host.shapeNode(drawn.rootId)?.visible(true)

@@ -336,7 +336,12 @@ export function NumericInput({
   )
 
   return (
-    <div ref={rootRef} className="flex min-w-0 items-center gap-1 text-xs">
+    <div
+      ref={rootRef}
+      // Calls off a drag on the canvas before a step: see `callOffDragOnCommand`.
+      data-wheel-steps={wheelSteps && !disabled ? '' : undefined}
+      className="flex min-w-0 items-center gap-1 text-xs"
+    >
       {/* Label / drag area */}
       {label && (
         <span

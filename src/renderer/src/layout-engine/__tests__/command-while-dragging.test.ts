@@ -22,7 +22,7 @@ import { splitBin } from '@/lib/split-bin'
 import { DEFAULT_GRIDFINITY_CONFIG } from '../../../../shared/types/project'
 import { callOffDragOnCommand } from '../call-off-drag'
 import { KonvaEngine } from '../konva-engine'
-import type { LayoutGroup, LayoutShape, LayoutSnapshot } from '../types'
+import type { LayoutGroup, LayoutPattern, LayoutShape, LayoutSnapshot } from '../types'
 
 /** A 2×2 bin whose lower-left corner is at (x, 84). */
 function makeBin(id: string, x: number): LayoutGroup {
@@ -54,6 +54,19 @@ function makeRect(id: string, x: number): LayoutShape {
     strokeWidth: 1,
     groupId: null
   } as LayoutShape
+}
+
+const ROW: LayoutPattern = {
+  id: 'row',
+  sourceId: 'between',
+  groupId: null,
+  axes: [
+    {
+      direction: { x: 1, y: 0 },
+      count: 3,
+      spacing: { mode: 'pitch', value: 20, measure: 'center' }
+    }
+  ]
 }
 
 describe('a command in the middle of a drag', () => {
@@ -272,6 +285,7 @@ describe('a command in the middle of a drag', () => {
 
     it.each(PAST)('puts back a bin, by its %s handle', (handle, dx, dy) => {
       const place = engine.getShapeBounds('pocket')
+      const attrs = { ...node('left').getAttrs() }
       engine.select(['left'])
       pull(handle, dx, dy)
       press('Escape')
@@ -279,7 +293,7 @@ describe('a command in the middle of a drag', () => {
       release()
       expect(engine.toSnapshot()).toEqual(start)
       expect(engine.getShapeBounds('pocket')).toEqual(place)
-      expect(node('left').getAttrs()).toMatchObject({ scaleX: 1, scaleY: 1 })
+      expect(node('left').getAttrs()).toEqual(attrs)
       expect(changes).toBe(0)
     })
 
@@ -346,8 +360,66 @@ describe('a command in the middle of a drag', () => {
     expect(frame()).toEqual(before)
   })
 
+  it('puts back a pocket grabbed with its bin and another bin selected', async () => {
+    engine.addShape(makeRect('pocket', 20))
+    engine.addToGroup('pocket', 'left')
+    start = engine.toSnapshot()
+    changes = 0
+    engine.select(['left', 'right', 'pocket', 'between', 'beside'])
+    pointer = node('pocket').getAbsolutePosition()
+    stage().setPointersPositions({ clientX: pointer.x, clientY: pointer.y })
+    node('pocket').startDrag()
+    // The bins start moving one step later than the pocket.
+    for (let i = 0; i < 3; i++) {
+      moveBy(12, -7)
+      await Promise.resolve()
+    }
+    expect(engine.toSnapshot()).not.toEqual(start)
+    press('Escape')
+    release()
+    expect(engine.toSnapshot()).toEqual(start)
+    expect(changes).toBe(0)
+  })
+
+  it('is given the layout as it was before the drag when it is the wheel over a field', () => {
+    const field = document.body.appendChild(document.createElement('div'))
+    field.innerHTML = '<div data-wheel-steps><button></button></div><p></p>'
+    const wheel = (over: string): void => {
+      field.querySelector(over)!.dispatchEvent(new WheelEvent('wheel', { bubbles: true }))
+    }
+    engine.select(['beside'])
+    drag('beside', -10)
+    wheel('p')
+    expect(node('beside').isDragging()).toBe(true)
+    wheel('button')
+    expect(engine.toSnapshot()).toEqual(start)
+    release()
+    expect(engine.toSnapshot()).toEqual(start)
+  })
+
   describe('with no key in it', () => {
     beforeEach(() => stop())
+
+    it.each<[string, () => unknown]>([
+      ['a shape added', () => engine.addShape(makeRect('new', 400))],
+      ['a shape changed', () => engine.updateShape('between', { rotation: 30 })],
+      ['a shape moved', () => engine.translateShapes([{ id: 'between', dx: 5, dy: 0 }])],
+      ['a shape put in a bin', () => engine.addToGroup('between', 'right')],
+      ['a bin added', () => engine.createGroup(makeBin('new', 420))],
+      ['a bin changed', () => engine.updateGroup('right', { x: 168 })],
+      ['a bin placed', () => engine.placeGroups([{ id: 'right', x: 168, y: 84 }])],
+      ['a pattern added', () => engine.addPattern(ROW)]
+    ])('puts what is dragged back before %s', (_, change) => {
+      const at = (): unknown => [engine.getGroup('left'), engine.getShape('beside')]
+      const before = at()
+      engine.select(['left', 'beside'])
+      drag('left', 30)
+      change()
+      expect(at()).toEqual(before)
+      release()
+      expect(at()).toEqual(before)
+      expect(engine.toSnapshot()).not.toEqual(start)
+    })
 
     it('splits the bin where it was', () => {
       engine.addShape(makeRect('pocket', 20))
@@ -364,18 +436,7 @@ describe('a command in the middle of a drag', () => {
     })
 
     it('unlocks a pattern where it was', () => {
-      engine.addPattern({
-        id: 'row',
-        sourceId: 'beside',
-        groupId: null,
-        axes: [
-          {
-            direction: { x: 1, y: 0 },
-            count: 3,
-            spacing: { mode: 'pitch', value: 20, measure: 'center' }
-          }
-        ]
-      })
+      engine.addPattern({ ...ROW, sourceId: 'beside' })
       engine.select(['row'])
       node('row').startDrag()
       node('row').x(node('row').x() + 30)

@@ -100,8 +100,6 @@ export class KonvaGroupRenderer implements GroupRenderer {
   private highlighted = false
   /** Snapshot of bounds before a resize starts, for edge-anchoring. */
   private preResizeBounds: { x: number; y: number; width: number; height: number } | null = null
-  /** Everything a handle changes on the group, as it was before a resize. */
-  private preResizeAttrs: Konva.NodeConfig = {}
   /** Non-scaling overlay rect shown during resize as ghost preview. */
   private resizeOverlay: Konva.Rect | null = null
   /** The mark shown while the group carries a warning. */
@@ -293,14 +291,6 @@ export class KonvaGroupRenderer implements GroupRenderer {
     this.konvaGroup.destroy()
   }
 
-  /** End a resize that is still going, with the group as it was before it. */
-  callOffResize(): void {
-    if (!this.preResizeBounds) return
-    this.preResizeBounds = null
-    this.removeResizeOverlay()
-    this.konvaGroup.setAttrs(this.preResizeAttrs)
-  }
-
   // ─── Private ──────────────────────────────────────────────────────────────────
 
   private setupSnapHandlers(): void {
@@ -377,15 +367,6 @@ export class KonvaGroupRenderer implements GroupRenderer {
     this.konvaGroup.on('transformstart', () => {
       const pos = this.readPosition()
       this.preResizeBounds = { x: pos.x, y: pos.y, width: this.width, height: this.height }
-      const group = this.konvaGroup
-      this.preResizeAttrs = {
-        ...group.position(),
-        rotation: group.rotation(),
-        scaleX: group.scaleX(),
-        scaleY: group.scaleY(),
-        skewX: group.skewX(),
-        skewY: group.skewY()
-      }
       this.showResizeOverlay()
     })
 
@@ -398,8 +379,11 @@ export class KonvaGroupRenderer implements GroupRenderer {
     // Don't snap during live drag — modifying scale inside `transform` fights
     // the Transformer's position anchoring. Snap on release only.
     this.konvaGroup.on('transformend', () => {
-      if (this.deps.isCallingOffDrag()) return
       this.removeResizeOverlay()
+      if (this.deps.isCallingOffDrag()) {
+        this.preResizeBounds = null
+        return
+      }
       const gridConfig = this.deps.getGridConfig()
       const gs = gridConfig.size
       const orig = this.preResizeBounds

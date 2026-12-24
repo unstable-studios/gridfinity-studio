@@ -1,4 +1,5 @@
 import { useEffect } from 'react'
+import { useLayoutEngine } from '@/layout-engine'
 import { hasUnsavedWork } from '@/lib/unsaved-work'
 import { useProject } from './useProject'
 
@@ -19,6 +20,7 @@ export function finishTyping(): void {
  * project when the person chooses Save on the way out. Mount this once.
  */
 export function useCloseGuard(): void {
+  const engine = useLayoutEngine()
   // The store's copy of the layout follows every edit, so this does too.
   const unsaved = useProject(hasUnsavedWork)
   const saveProject = useProject((s) => s.saveProject)
@@ -41,6 +43,9 @@ export function useCloseGuard(): void {
     document.addEventListener('input', onInput)
     document.addEventListener('focusout', onLeave)
     const stopFinishing = guard.onFinishTyping(() => {
+      // Asked by closing the window, so there is no key to call off a drag before the field
+      // reads the layout to store its value.
+      engine?.callOffDrag()
       finishTyping()
       return reportUnsaved()
     })
@@ -49,7 +54,7 @@ export function useCloseGuard(): void {
       document.removeEventListener('focusout', onLeave)
       stopFinishing()
     }
-  }, [])
+  }, [engine])
 
   useEffect(
     () =>
