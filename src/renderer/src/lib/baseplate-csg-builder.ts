@@ -13,11 +13,13 @@ import {
   BASEPLATE_PROFILE,
   BASEPLATE_PROFILE_HEIGHT
 } from '../../../shared/gridfinity-dimensions'
+import type { HolePart } from '../../../shared/hole-parts'
 import type { CSGBaseplateParams } from '../../../shared/types/worker'
 import {
   extrudeOutline,
   finishedMesh,
   freeingAll,
+  holePart,
   keep,
   outlineOf,
   trianglesOf
@@ -187,24 +189,16 @@ function socket(cell: Rect, radius: number, base: number, M: ManifoldModule): Ma
  * below it, and one open to the socket goes on into it, so that no skin is left at either end.
  */
 function holesOf({ at, parts }: FeatureHoles, base: number, M: ManifoldModule): Manifold[] {
-  const { Manifold } = M
-  /** Taller than any part, so the ends of a part are its own. */
-  const across = ({ x, y }: { x: number; y: number }): Manifold => {
-    const height = 2 * (base + BASEPLATE_PROFILE_HEIGHT + PAST)
-    return keep(Manifold.cube([2 * x, 2 * y, height], true))
-  }
-  const cylinders = parts.flatMap(({ bottom, top, from, to, within }): Manifold[] => {
+  const cylinders = parts.flatMap((part): Manifold[] => {
+    const { bottom, top, from, to } = part
     const segments = holeSegments(Math.max(from, to))
-    const part = (z: number, height: number, low: number, high: number): Manifold => {
-      const round = keep(Manifold.cylinder(height, low, high, segments))
-      return keep((within ? keep(round.intersect(across(within))) : round).translate([0, 0, z]))
-    }
-    return [
-      ...(bottom > 0 ? [] : [part(-PAST, PAST, from, from)]),
-      part(bottom, top - bottom, from, to),
-      ...(top < base ? [] : [part(top, PAST, to, to)])
+    const stretches: HolePart[] = [
+      ...(bottom > 0 ? [] : [{ ...part, bottom: -PAST, top: 0, to: from }]),
+      part,
+      ...(top < base ? [] : [{ ...part, bottom: top, top: top + PAST, from: to }])
     ]
+    return stretches.map((stretch) => holePart(stretch, segments, M))
   })
-  const hole = keep(Manifold.union(cylinders))
+  const hole = keep(M.Manifold.union(cylinders))
   return at.map(({ x, y }) => keep(hole.translate([x, y, 0])))
 }

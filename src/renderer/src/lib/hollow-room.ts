@@ -1,16 +1,16 @@
 import { BASE_PROFILE_HEIGHT, FLOOR_THICKNESS } from '../../../shared/gridfinity-dimensions'
-
-interface Hole {
-  enabled: boolean
-  depth: number
-}
+import { binHoleParts } from '../../../shared/hole-parts'
+import type { BinHoles, HolePart } from '../../../shared/hole-parts'
 
 /** What decides how high a hollow bin's floor is and whether there is room above it. */
-export interface HollowRoomParams {
+export interface HollowRoomParams extends BinHoles {
   heightUnits: number
   unitHeight: number
-  magnetHoles: Hole
-  screwHoles: Hole
+}
+
+/** The standard floor, raised over the parts of holes that reach past the base. */
+export function floorOver(parts: readonly HolePart[]): number {
+  return Math.max(BASE_PROFILE_HEIGHT, ...parts.map(({ top }) => top)) + FLOOR_THICKNESS
 }
 
 /**
@@ -18,10 +18,7 @@ export interface HollowRoomParams {
  * reach past the base so that none opens into the bin.
  */
 export function hollowFloorZ(params: HollowRoomParams): number {
-  const holeDepths = [params.magnetHoles, params.screwHoles]
-    .filter((hole) => hole.enabled)
-    .map((hole) => hole.depth)
-  return Math.max(BASE_PROFILE_HEIGHT, ...holeDepths) + FLOOR_THICKNESS
+  return floorOver(binHoleParts(params))
 }
 
 /**

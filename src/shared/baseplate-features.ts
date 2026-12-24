@@ -12,6 +12,8 @@ import type {
 } from './baseplates'
 import { inRange, type NumberRange } from './file-limits'
 import { BASEPLATE_PROFILE, MAGNET_HOLE_OFFSET } from './gridfinity-dimensions'
+import { LAYER, steppedHole } from './hole-parts'
+import type { HolePart } from './hole-parts'
 import type { GridfinityConfig } from './types/project'
 
 /**
@@ -45,16 +47,9 @@ const M3_COUNTERSINK = 8
 const HEAD_WIDTH = 1.8
 
 /**
- * The usual layer height, in mm. The recess is a whole number of layers deep, and its ceiling
- * closes in two steps of one layer, so it prints without support: first a slot as wide as the
- * hole, across the whole recess, then a square of that width, and the round hole over it. Every
- * bridge then ends on solid plastic. The same as `make_hole_printable` in
- * https://github.com/kennetek/gridfinity-rebuilt-openscad
- * (src/core/gridfinity-rebuilt-holes.scad, read on 2026-12-23).
+ * How deep the recess for a screw's head is, under the steps of its ceiling: a whole number of
+ * layers.
  */
-const LAYER = 0.2
-
-/** How deep the recess for a screw's head is, under the steps of its ceiling. */
 const recessDepth = (diameter: number): number => Math.ceil(diameter / LAYER - NEAR) * LAYER
 
 /** Sizes are compared this loosely, in mm. */
@@ -75,16 +70,6 @@ export type FeatureField =
       kind: 'choice'
       options: ReadonlyArray<{ value: string; label: string }>
     }
-
-/** One stretch of a round, upright hole: its radius at the bottom and at the top, in mm. */
-export interface HolePart {
-  bottom: number
-  top: number
-  from: number
-  to: number
-  /** Only what is within this far of the middle is cut, each way, in mm. Absent: all of it. */
-  within?: { x: number; y: number }
-}
 
 /**
  * Holes in a cell, all alike. `at` is where they are from its middle, with y toward the back.
@@ -188,19 +173,11 @@ const binScrewHoles: BaseplateFeatureModule<BinScrewHolesFeature> = {
   place: 'corners',
   depth: ({ diameter }) => ({ above: 0, below: recessDepth(diameter) + 2 * LAYER }),
   // From below, with the head in a recess, so the plate lies flat.
-  cut: ({ diameter }, base) => {
-    const [hole, head] = [diameter / 2, (diameter * HEAD_WIDTH) / 2]
-    const recess = recessDepth(diameter)
-    const [slot, square] = [recess + LAYER, recess + 2 * LAYER]
-    const wide = { from: head, to: head }
-    return [
-      { bottom: 0, top: recess, ...wide },
-      // Wider than the recess, so its walls are what ends the slot.
-      { bottom: recess, top: slot, ...wide, within: { x: 2 * head, y: hole } },
-      { bottom: slot, top: square, ...wide, within: { x: hole, y: hole } },
-      { bottom: square, top: base, from: hole, to: hole }
-    ]
-  }
+  cut: ({ diameter }, base) =>
+    steppedHole(
+      { radius: (diameter * HEAD_WIDTH) / 2, top: recessDepth(diameter) },
+      { radius: diameter / 2, top: base }
+    )
 }
 
 /** Every feature, in the order the properties list them and a baseplate stores them. */

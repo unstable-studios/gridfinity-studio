@@ -62,14 +62,14 @@ function volumeOf({ positions: p, indices }: CSGMesh): number {
   return volume
 }
 
-/** Build a bin, and count the solids made for it from flat outlines and as cylinders. */
+/** Build a bin, and count the solids made for it from flat outlines. */
 function build(params: CSGBinParams): { mesh: ReturnType<typeof buildBinCSG>; solids: number } {
-  const spies = [vi.spyOn(manifold, '_Extrude'), vi.spyOn(manifold.Manifold, 'cylinder')]
+  const spy = vi.spyOn(manifold, '_Extrude')
   try {
     const mesh = buildBinCSG(params, manifold)
-    return { mesh, solids: spies.reduce((sum, spy) => sum + spy.mock.calls.length, 0) }
+    return { mesh, solids: spy.mock.calls.length }
   } finally {
-    for (const spy of spies) spy.mockRestore()
+    spy.mockRestore()
   }
 }
 
@@ -223,8 +223,8 @@ describe('holes that run into each other', () => {
     // Nine cells of 10 mm: the four holes of each are 6 mm apart.
     const small = binParams({ baseUnit: 10, widthUnits: 3, depthUnits: 3, magnetHoles })
     expect(build(small).solids).toBe(2)
-    // The same holes on the standard grid stay apart.
-    expect(build(binParams({ magnetHoles })).solids).toBe(1 + 16)
+    // The same holes on the standard grid stay apart: only the trunk is flat.
+    expect(build(binParams({ magnetHoles })).solids).toBe(1)
   })
 
   it('leave what cutting them one by one leaves', () => {
