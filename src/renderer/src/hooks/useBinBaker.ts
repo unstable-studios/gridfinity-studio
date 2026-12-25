@@ -12,8 +12,8 @@
  * - If a mutation lands during a bake, the in-flight bake completes and a
  *   follow-up bake starts as soon as it settles, whether it succeeded or
  *   failed (no edits dropped). `BakeQueue` owns that bookkeeping.
- * - On bake failure, status becomes 'error' so UI can surface it and disable
- *   export. It is not tried again until the next edit.
+ * - On bake failure, status becomes 'error', with the reason when it is known, so UI can surface
+ *   it and disable export. It is not tried again until the next edit.
  * - An edit drops every 'ready' status at once, in Design too, and a bake running at the
  *   time ends not ready, so Export waits for a bake of the layout as it is.
  * - A bin or baseplate that can't be built (`build-limit.ts`) is not sent, and is an error from
@@ -31,7 +31,7 @@ import type { BakeOutput } from '@/lib/geometry-builds'
 import { BakeEdits, BakeQueue } from '@/lib/bake-queue'
 import { buildBinParams } from '@/lib/bin-params'
 import { buildBaseplateParams } from '@/lib/baseplate-params'
-import { cannotBuild } from '@/lib/build-limit'
+import { BuildFailure, cannotBuild, manyCopiesText } from '@/lib/build-limit'
 import { binPocketShapes } from '@/lib/pattern-pockets'
 import { engineExpandOptions } from '@/lib/pattern-edits'
 import { useProject } from './useProject'
@@ -79,7 +79,10 @@ export function useBinBaker(enabled: boolean): void {
         // layout as it is saved: a preview in the Pattern dialog is not cut.
         const childShapes = binPocketShapes(id, engine.toSnapshot(), engineExpandOptions(engine))
         editsRef.current.start(id)
-        return bakePockets(buildBinParams(bin, childShapes, config))
+        return bakePockets(buildBinParams(bin, childShapes, config)).catch((cause: unknown) => {
+          const text = manyCopiesText(bin, childShapes)
+          throw text ? new BuildFailure(text, { cause }) : cause
+        })
       },
       onStart: (binId) => useProject.getState().setBakeStatus(binId, 'baking'),
       onDone: (binId, result) => {
@@ -88,7 +91,8 @@ export function useBinBaker(enabled: boolean): void {
         setBakeStatus(binId, editsRef.current.isCurrent(binId) ? 'ready' : null)
       },
       onError: (binId, err) => {
-        useProject.getState().setBakeStatus(binId, 'error')
+        const reason = err instanceof BuildFailure ? err.message : undefined
+        useProject.getState().setBakeStatus(binId, 'error', reason)
         console.error(`[useBinBaker] bake failed for ${binId}:`, err)
       }
     })

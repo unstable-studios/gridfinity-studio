@@ -344,15 +344,17 @@ function LayoutSidebar(): React.JSX.Element {
 function PreviewSidebar(): React.JSX.Element {
   const bakeResults = useProject((s) => s.bakeResults)
   const bakeStatus = useProject((s) => s.bakeStatus)
+  const bakeReasons = useProject((s) => s.bakeReasons)
   const { items, chosen, view, plates } = useExport()
   const { baseUnit } = useProject((s) => s.project?.gridfinity) ?? DEFAULT_GRIDFINITY_CONFIG
   const bins = items.filter((item) => item.kind === 'bin')
   const baseplates = items.filter((item) => item.kind === 'baseplate')
 
   const cannot = cannotBuildText(chosen, baseUnit)
-  const anyError = chosen.some(
+  const failed = chosen.filter(
     (item) => bakeStatus.get(item.id) === 'error' && !cannotBuild(item.kind, item, baseUnit)
   )
+  const reasons = failed.flatMap((item) => bakeReasons.get(item.id) ?? [])
   const printBed = usePrintBed()
   // The plates name what doesn't fit themselves.
   const platesShown = view === 'plates' && plates !== null
@@ -389,7 +391,13 @@ function PreviewSidebar(): React.JSX.Element {
 
       {cannot && <p className="text-[10px] text-red-700 dark:text-red-400">{cannot}</p>}
 
-      {anyError && (
+      {reasons.map((reason, i) => (
+        <p key={i} className="text-[10px] text-red-700 dark:text-red-400">
+          {reason}
+        </p>
+      ))}
+
+      {failed.length > reasons.length && (
         <p className="text-[10px] text-red-700 dark:text-red-400">
           Couldn’t build one or more {itemNoun(items, 2)}. Edit them in Design to try again.
         </p>

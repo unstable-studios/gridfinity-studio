@@ -22,6 +22,7 @@ import type { ExportFormat } from '../../../shared/types/export'
 export default function ExportMenu({ className }: { className?: string }): React.JSX.Element {
   const [open, setOpen] = useExportMenuOpen()
   const bakeStatus = useProject((s) => s.bakeStatus)
+  const bakeReasons = useProject((s) => s.bakeReasons)
   const exporting = useExporting()
   const { items, chosen, files, setFiles, view, plates, canExport, exportAs } = useExport()
   const anyError = chosen.some(({ id }) => bakeStatus.get(id) === 'error')
@@ -113,6 +114,7 @@ export default function ExportMenu({ className }: { className?: string }): React
                 ? NO_BED_TEXT
                 : anyError
                   ? (cannotBuildText(chosen, baseUnit) ??
+                    chosen.map(({ id }) => bakeReasons.get(id)).find(Boolean) ??
                     `Couldn’t build one or more ${itemNoun(items, 2)}.`)
                   : plates?.plates.length === 0
                     ? `No checked ${noun} fits on a plate.`

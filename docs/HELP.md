@@ -181,7 +181,7 @@ Holes that don't fit in a cell, or are too close to other holes, are left out. T
 
 Switch to **Preview** to see the bins and baseplates in 3D, with the stacking lip, feet, and magnet and screw holes. A bin on a baseplate sits in it. One that isn't in line with the baseplate's cells rests on top. One across several baseplates stands on the highest. Drag to orbit, scroll to zoom, and drag with the right button to pan.
 
-The sidebar lists each bin and baseplate and says when it is ready. One of more than 1,024 cells is too large to build. Warnings about pockets that could not be cut, that leave a thin wall, or whose top edge is cut smaller are listed below.
+The sidebar lists each bin and baseplate and says when it is ready. One of more than 1,024 cells is too large to build. A bin whose pattern has too many copies to build says which pattern it is: use fewer copies, or space them so they don't overlap. Warnings about pockets that could not be cut, that leave a thin wall, or whose top edge is cut smaller are listed below.
 
 ### Print plates
 

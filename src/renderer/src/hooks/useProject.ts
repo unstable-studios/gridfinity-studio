@@ -73,6 +73,8 @@ interface ProjectState {
    * and the Preview sidebar's status pip read from this map.
    */
   bakeStatus: Map<string, BakeStatus>
+  /** Why a bin in `error` could not be built, as Preview says it. Only those with a known reason. */
+  bakeReasons: Map<string, string>
 
   // Project metadata mutations
   updateSettings: (patch: Partial<GlobalSettings>) => void
@@ -106,7 +108,8 @@ interface ProjectState {
 
   // Bake results
   setBakeResult: (binId: string, result: BakeResult | null) => void
-  setBakeStatus: (binId: string, status: BakeStatus | null) => void
+  /** Give the reason with an `error`, when there is one to say. */
+  setBakeStatus: (binId: string, status: BakeStatus | null, reason?: string) => void
   clearAllBakeResults: () => void
 }
 
@@ -171,6 +174,7 @@ const useProjectStore = create<ProjectState>()((set, get) => {
     recentProjects: [],
     bakeResults: new Map(),
     bakeStatus: new Map(),
+    bakeReasons: new Map(),
 
     // ── Settings mutations ──
 
@@ -271,7 +275,8 @@ const useProjectStore = create<ProjectState>()((set, get) => {
             loadId: get().loadId + 1,
             isModified: false,
             bakeResults: new Map(),
-            bakeStatus: new Map()
+            bakeStatus: new Map(),
+            bakeReasons: new Map()
           })
           // From before bins had a size limit: opened as it is, and said so.
           const large = project.layoutSnapshot.groups.filter(({ metadata }) =>
@@ -313,7 +318,8 @@ const useProjectStore = create<ProjectState>()((set, get) => {
         loadId: get().loadId + 1,
         isModified: true,
         bakeResults: new Map(),
-        bakeStatus: new Map()
+        bakeStatus: new Map(),
+        bakeReasons: new Map()
       })
     },
 
@@ -325,7 +331,8 @@ const useProjectStore = create<ProjectState>()((set, get) => {
         // Nothing of the person's is in it yet, so closing it does not ask to save.
         isModified: false,
         bakeResults: new Map(),
-        bakeStatus: new Map()
+        bakeStatus: new Map(),
+        bakeReasons: new Map()
       })
     },
 
@@ -435,20 +442,23 @@ const useProjectStore = create<ProjectState>()((set, get) => {
       })
     },
 
-    setBakeStatus: (binId, status) => {
+    setBakeStatus: (binId, status, reason) => {
       set((state) => {
         const next = new Map(state.bakeStatus)
+        const reasons = new Map(state.bakeReasons)
         if (status) {
           next.set(binId, status)
         } else {
           next.delete(binId)
         }
-        return { bakeStatus: next }
+        if (reason) reasons.set(binId, reason)
+        else reasons.delete(binId)
+        return { bakeStatus: next, bakeReasons: reasons }
       })
     },
 
     clearAllBakeResults: () => {
-      set({ bakeResults: new Map(), bakeStatus: new Map() })
+      set({ bakeResults: new Map(), bakeStatus: new Map(), bakeReasons: new Map() })
     }
   }
 })

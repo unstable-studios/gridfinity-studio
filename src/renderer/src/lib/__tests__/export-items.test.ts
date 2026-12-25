@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { BinMetadata, LayoutBaseplate, LayoutGroup } from '@/layout-engine/types'
 import type { BakeResult } from '@/hooks/useProject'
 import { NO_PADDING } from '../../../../shared/baseplates'
-import { cannotBuildText } from '../build-limit'
+import { cannotBuildText, manyCopiesText } from '../build-limit'
 import { combineBakedMeshes, placementsFromItems } from '../export-baked'
 import { exportItems, hasBinsInPlace, itemLabel, itemNoun, liftOf } from '../export-items'
 
@@ -134,5 +134,27 @@ describe('cannotBuildText', () => {
     const items = exportItems([bin('Tray', 0, 0)], [plate('p')], config)
     expect(cannotBuildText(items, 5)).toBe('Baseplates need a base unit of at least 6 mm.')
     expect(cannotBuildText(items, 6)).toBeNull()
+  })
+})
+
+describe('manyCopiesText', () => {
+  type Named = { id: string; metadata?: { name: string } }
+  const pockets = (source: string, count: number, name?: string): Named[] =>
+    Array.from({ length: count }, (_, i) => ({
+      id: i === 0 ? source : `${source}@${i}`,
+      ...(name && { metadata: { name: i === 0 ? name : `${name} copy` } })
+    }))
+
+  it('names the pattern with the most copies and says what to change', () => {
+    const several = [...pockets('a', 600, 'Slot'), ...pockets('b', 900, 'Cup')]
+    expect(manyCopiesText(bin('Tray', 0, 0), several)).toBe(
+      'Tray: Cup has too many copies to build. Use fewer copies, or space them so they don’t overlap.'
+    )
+    expect(manyCopiesText(bin('Tray', 0, 0), pockets('a', 600))).toMatch(/^Tray: A pattern has too/)
+  })
+
+  it('says nothing when copies are not why', () => {
+    const each = Array.from({ length: 900 }, (_, i) => ({ id: `p${i}` }))
+    expect(manyCopiesText(bin('Tray', 0, 0), [...each, ...pockets('a', 20, 'Slot')])).toBeNull()
   })
 })
