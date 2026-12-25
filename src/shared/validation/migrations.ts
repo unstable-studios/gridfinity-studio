@@ -95,7 +95,13 @@ export const MIGRATIONS: Record<string, Migration> = {
    * An app that reads 0.9.0 would cut the pocket sharp, which is why the version is raised.
    */
   '0.9.0': { to: '0.10.0', migrate: (project) => project },
-  '0.10.0': addBaseplates
+  '0.10.0': addBaseplates,
+  /**
+   * 0.12.0 uses the grid's origin and the drawer, which 0.11.0 has room for and never writes.
+   * An app that reads 0.11.0 would draw the grid from 0, 0 and snap bins to that, off the
+   * baseplates, which is why the version is raised.
+   */
+  '0.11.0': { to: '0.12.0', migrate: (project) => project }
 }
 
 export type UpToDate =
