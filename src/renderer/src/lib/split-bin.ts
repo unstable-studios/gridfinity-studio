@@ -28,7 +28,7 @@ import { shapeToPocketOutline } from './pocket-vertices'
 import { enginePatternLayout, refusesPocketCount } from './pattern-edits'
 import { largestInMiddle } from './print-plates'
 import type { PrintBed } from './print-bed'
-import { patternLevelsByRoot } from './pattern-tree'
+import { outermostFinder, patternLevelsByRoot } from './pattern-tree'
 import {
   notifyAutoDepthsKept,
   notifyDividersRemoved,
@@ -471,7 +471,10 @@ export function splitBin(
   const pockets = shapes.flatMap((shape): Array<SplitPocket & { box?: ShapeAABB }> => {
     const box = engine.getShapeBounds(shape.id)
     const levels = levelsByRoot.get(shape.id)
-    if (!levels || !box) return [{ shape, patterns: [], piece: null, box }]
+    // The group is kept on the pocket itself until its patterns are settled. At the end the
+    // engine hands it to what is around the pocket.
+    const grouped = withItemGroup(shape, engine.getItemGroupOf(shape.id))
+    if (!levels || !box) return [{ shape: grouped, patterns: [], piece: null, box }]
     const outlines = canvasOutlines(shape, binCenter)
     const whole = outlines && bounds(outlines.flat())
     const pieceAt = (dx: number, dy: number): number | null => {
@@ -484,8 +487,8 @@ export function splitBin(
       return piece ?? null
     }
     const result = splitPattern({
-      source: shape,
-      patterns: [...levels].reverse(),
+      source: grouped,
+      patterns: levels.map((level) => withItemGroup(level, null)).reverse(),
       box,
       reach: pocketReach(shape, tolerance),
       bin,
@@ -662,6 +665,10 @@ export function splitBin(
   const centers = new Map(pieces.map((p) => [p.group.id, centerOf(p.group)]))
   for (const { shape, pieceId } of placed) if (pieceId) childIds.get(pieceId)?.push(shape.id)
 
+  // Each piece keeps its members of a group of pockets as a group of its own (spec 016).
+  const itemGroups = engine.getItemGroups()
+  const newGroups = splitItemGroups(placed, outermostFinder(patterns))
+
   engine.clearSelection()
   engine.batch(
     () => {
@@ -677,6 +684,9 @@ export function splitBin(
         engine.addShape({ ...shape, x: shape.x - x, y: shape.y - y, groupId: pieceId })
       }
       engine.addPatterns(patterns)
+      for (const { from, members } of newGroups) {
+        engine.groupItems(members, itemGroups.find(({ id }) => id === from)?.name)
+      }
     },
     { binsSettled: true }
   )
@@ -684,6 +694,42 @@ export function splitBin(
   if (unlocked.length > 0) notifyPatternsUnlocked(unlocked, onlyPockets)
   if (offAuto.length > 0) notifyAutoDepthsKept(offAuto)
   return pieces.map((p) => p.group.id)
+}
+
+/** An item in this group, or in none. */
+function withItemGroup<Item extends { itemGroupId?: string | null }>(
+  item: Item,
+  itemGroupId: string | null
+): Item {
+  const copy = { ...item }
+  if (itemGroupId === null) delete copy.itemGroupId
+  else copy.itemGroupId = itemGroupId
+  return copy
+}
+
+/**
+ * Take each group of pockets apart by piece. The piece with the most of its members keeps the
+ * group, with those in no bin. In the others they leave it, and are returned to be made groups
+ * of their own: a pocket, or the outermost pattern around it. One on its own makes no group.
+ */
+function splitItemGroups(
+  placed: ReadonlyArray<{ shape: LayoutShape; pieceId: string | null }>,
+  outermost: (id: string) => string
+): Array<{ from: string; members: string[] }> {
+  const byGroup = new Map<string, Map<string, LayoutShape[]>>()
+  for (const { shape, pieceId } of placed) {
+    if (!shape.itemGroupId || pieceId === null) continue
+    const byPiece = byGroup.get(shape.itemGroupId) ?? new Map<string, LayoutShape[]>()
+    byGroup.set(shape.itemGroupId, byPiece)
+    byPiece.set(pieceId, [...(byPiece.get(pieceId) ?? []), shape])
+  }
+  return [...byGroup].flatMap(([from, byPiece]) => {
+    const [, ...others] = [...byPiece.values()].sort((a, b) => b.length - a.length)
+    return others.flatMap((shapes) => {
+      for (const shape of shapes) delete shape.itemGroupId
+      return [{ from, members: shapes.map(({ id }) => outermost(id)) }]
+    })
+  })
 }
 
 /**
@@ -717,6 +763,7 @@ function inside(p: Point, box: Box): boolean {
 
 /** The fields every shape has, without those of its type or its scale. */
 function common(shape: LayoutShape): BaseShape {
-  const { id, x, y, rotation, fill, stroke, strokeWidth, groupId, metadata } = shape
-  return { id, x, y, rotation, fill, stroke, strokeWidth, groupId, metadata }
+  const { id, x, y, rotation, fill, stroke, strokeWidth, groupId, metadata, itemGroupId } = shape
+  const base: BaseShape = { id, x, y, rotation, fill, stroke, strokeWidth, groupId, metadata }
+  return withItemGroup(base, itemGroupId ?? null)
 }

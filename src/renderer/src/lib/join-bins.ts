@@ -5,6 +5,7 @@
  * joined bin with pockets is solid: a hollow bin holds none. One with dividers is hollow, so
  * bins with dividers and bins with pockets are not joined.
  */
+import { boundsOf } from '@/layout-engine/arrange'
 import { checkGroupCollision } from '@/layout-engine/collision'
 import { isHollowBin } from '@/layout-engine/bin-contents'
 import { boxCenter, groupContainsPoint } from '@/layout-engine/containment'
@@ -12,6 +13,7 @@ import type { LayoutEngine } from '@/layout-engine/interface'
 import { isBinGroup, isDivider } from '@/layout-engine/types'
 import type { BinMetadata, LayoutGroup, LayoutShape } from '@/layout-engine/types'
 import { storedName } from './item-name'
+import { wholeShapeBounds } from './pattern-bounds'
 import { notifyJoinDroppedPatterns } from './project-notices'
 import { BIN_LIMITS } from '../../../shared/bin-limits'
 
@@ -196,6 +198,38 @@ function holds(bin: Bin, item: { shape: LayoutShape; loose: boolean }, divider: 
 }
 
 /**
+ * Whether the joined bin can take a loose shape: not one of a group of pockets (spec 016) that
+ * is in a bin which isn't joined, or in none and with its middle outside `box`.
+ */
+function looseFinder(
+  engine: LayoutEngine,
+  bins: Bin[],
+  box: Pick<LayoutGroup, 'x' | 'y' | 'width' | 'height'>
+): (shape: LayoutShape) => boolean {
+  if (engine.getItemGroups().length === 0) return () => true
+  const known = new Map<string, boolean>()
+  const takes = (itemGroup: string): boolean => {
+    const members = engine
+      .getAllShapes()
+      .filter(({ id }) => engine.getItemGroupOf(id) === itemGroup)
+    const binId = members.find(({ groupId }) => groupId !== null)?.groupId
+    if (binId) return bins.some(({ id }) => id === binId)
+    const boxes = wholeShapeBounds(
+      engine,
+      members.map(({ id }) => id)
+    )
+    const middle = boxCenter(boundsOf([...boxes.values()]))
+    return groupContainsPoint(box, middle.x, middle.y)
+  }
+  return ({ id }) => {
+    const itemGroup = engine.getItemGroupOf(id)
+    if (itemGroup === null) return true
+    if (!known.has(itemGroup)) known.set(itemGroup, takes(itemGroup))
+    return known.get(itemGroup)!
+  }
+}
+
+/**
  * What the joined bin will hold: every pocket of `bins`, placed on the canvas where it is now
  * (a pocket in a bin is stored from its center), and the loose shapes whose box center is in
  * `box`, as when a bin is resized over them.
@@ -205,6 +239,7 @@ function contents(
   bins: Bin[],
   box: Pick<LayoutGroup, 'x' | 'y' | 'width' | 'height'>
 ): { shape: LayoutShape; loose: boolean }[] {
+  const canTake = looseFinder(engine, bins, box)
   return engine.getAllShapes().flatMap((shape): { shape: LayoutShape; loose: boolean }[] => {
     const bin = bins.find((b) => b.id === shape.groupId)
     if (bin) {
@@ -221,7 +256,7 @@ function contents(
     const bounds = engine.getShapeBounds(shape.id)
     const center = bounds && boxCenter(bounds)
     const inside = center !== undefined && groupContainsPoint(box, center.x, center.y)
-    return inside ? [{ shape, loose: true }] : []
+    return inside && canTake(shape) ? [{ shape, loose: true }] : []
   })
 }
 
@@ -272,6 +307,9 @@ export function joinBins(
     childIds: [],
     metadata
   }
+  // In place of the bins that were in a group (spec 016), in the first one's.
+  const [itemGroupId] = bins.flatMap((bin) => engine.getItemGroupOf(bin.id) ?? [])
+  if (itemGroupId) joined.itemGroupId = itemGroupId
 
   const binIds = new Set(bins.map((b) => b.id))
   const pockets = held.filter((item) => !item.loose).map((item) => item.shape)
@@ -282,13 +320,19 @@ export function joinBins(
   const patterns = engine.getPatterns().map((pattern) => pattern.id)
   engine.clearSelection()
   engine.batch(() => {
-    for (const shape of pockets) engine.removeShape(shape.id)
-    for (const id of binIds) engine.removeGroup(id)
-    engine.createGroup(joined)
-    for (const shape of pockets) {
-      engine.addShape(shape)
-      engine.addToGroup(shape.id, joined.id)
-    }
+    // Where they were: that a pocket goes in the joined bin is no move of its group.
+    engine.batch(
+      () => {
+        for (const shape of pockets) engine.removeShape(shape.id)
+        for (const id of binIds) engine.removeGroup(id)
+        engine.createGroup(joined)
+        for (const shape of pockets) {
+          engine.addShape(shape)
+          engine.addToGroup(shape.id, joined.id)
+        }
+      },
+      { binsSettled: true }
+    )
     // A hollow bin refuses them, and the engine says so.
     for (const shape of loose) engine.addToGroup(shape.id, joined.id)
   })

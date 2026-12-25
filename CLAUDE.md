@@ -94,6 +94,7 @@ The `LayoutEngine` interface abstracts all 2D canvas operations. Konva is the on
 | `konva-engine.ts` | Konva 10 adapter (imperative) |
 | `konva-group-renderer.ts` | Konva bin rendering (centroid positioning, decorations) |
 | `konva-pattern-renderer.ts` | Konva pattern drawing: copies of the source, one group per level (spec 015) |
+| `item-groups.ts` | Item groups (spec 016): what can be grouped, who is in which group, and the one bin a group of pockets is in, worked out after each change and not stored. In code a `LayoutGroup` is a bin; a group of pockets or bins is an item group. Select what a click on an item takes with `engine.selectionFor(id)`, so no path takes one member by accident |
 | `konva-baseplates.ts` | Konva baseplates (spec 014): their own layer under the bins, selected, moved and resized only in baseplate mode. It outlines the drawer they go in, too. The bins on a baseplate go along when it is dragged (`setMoveContents`). What a drag started from is in the engine's one record (`startGesture`), for `callOffDrag` to put back |
 | `call-off-drag.ts` | Calls off a drag or resize before any key, or the wheel over a number field, runs a command, so none reads the layout half way. A command that starts any other way calls `engine.callOffDrag()` itself |
 | `collision.ts` | AABB collision detection for drag/resize |

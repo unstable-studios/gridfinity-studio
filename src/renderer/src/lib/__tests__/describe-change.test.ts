@@ -388,3 +388,68 @@ describe('describeChange for baseplates', () => {
     })
   })
 })
+
+describe('describeChange with item groups', () => {
+  const itemGroup = (id: string, name = 'Group 1'): LayoutSnapshot['itemGroups'][number] => ({
+    id,
+    name,
+    kind: 'pockets',
+    parentId: null
+  })
+  const pockets = (itemGroupId?: string, dx = 0): LayoutShape[] => [
+    rect('a', { x: 10 + dx, ...(itemGroupId && { itemGroupId }) }, 'Slot'),
+    rect('b', { x: 30 + dx, ...(itemGroupId && { itemGroupId }) })
+  ]
+  const loose = layout([], [...pockets(), rect('c', { x: 90 })])
+  const grouped = {
+    ...layout([], [...pockets('g'), rect('c', { x: 90 })]),
+    itemGroups: [itemGroup('g')]
+  }
+
+  it('names grouping, ungrouping and renaming', () => {
+    expect(describeChange(loose, grouped)).toBe('Group 2 pockets')
+    expect(describeChange(grouped, loose)).toBe('Ungroup')
+    expect(describeChange(grouped, { ...grouped, itemGroups: [itemGroup('g', 'Set')] })).toBe(
+      'Rename group'
+    )
+  })
+
+  it('counts a pattern as one, and is not a change to it', () => {
+    const pattern = {
+      id: 'p',
+      sourceId: 'a',
+      groupId: null,
+      axes: [
+        {
+          direction: { x: 1, y: 0 },
+          count: 3,
+          spacing: { mode: 'pitch' as const, value: 9, measure: 'center' as const }
+        }
+      ]
+    }
+    const before = { ...loose, patterns: [pattern] }
+    const after = {
+      ...layout(
+        [],
+        [rect('a', {}, 'Slot'), rect('b', { x: 30, itemGroupId: 'g' }), loose.shapes[2]]
+      ),
+      patterns: [{ ...pattern, itemGroupId: 'g' }],
+      itemGroups: [itemGroup('g')]
+    }
+    expect(describeChange(before, after)).toBe('Group 2 pockets')
+  })
+
+  it('names what is done to a whole group, and to a member', () => {
+    const with_ = (shapes: LayoutShape[]): LayoutSnapshot => ({ ...grouped, shapes })
+    const [a, b, c] = grouped.shapes
+    expect(describeChange(grouped, with_([...pockets('g', 5), c]))).toBe('Move group')
+    expect(describeChange(grouped, with_([{ ...a, x: 15 }, b, c]))).toBe('Move Slot')
+    expect(describeChange(grouped, with_([...pockets('g', 5), { ...c, x: 95 }]))).toBe(
+      'Move 3 shapes'
+    )
+    expect(describeChange(grouped, layout([], [c]))).toBe('Delete group')
+    expect(describeChange(grouped, layout([], [{ ...b, itemGroupId: undefined }, c]))).toBe(
+      'Delete Slot'
+    )
+  })
+})

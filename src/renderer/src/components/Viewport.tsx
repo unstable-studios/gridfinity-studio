@@ -40,12 +40,12 @@ function LayoutViewport(): React.JSX.Element {
   const { activeTool } = useAppMode()
   const selecting = activeTool === 'select' || activeTool === null
 
-  // Delete key for selected shapes, Escape to step out of a pattern
+  // Delete key for selected shapes, Escape to step out of a pattern or a group
   useEffect(() => {
     const handler = (e: KeyboardEvent): void => {
       if (!engine || !reachesCanvas(e)) return
       if (e.key === 'Escape') {
-        // A drawing tool's Esc ends the drawing, not a step into a pattern.
+        // A drawing tool's Esc ends the drawing, not a step into a pattern or a group.
         if (selecting && !e.defaultPrevented && engine.stepOut()) e.preventDefault()
         return
       }
@@ -129,7 +129,7 @@ export default function Viewport(): React.JSX.Element {
           ? engine.getPattern(hit.id)?.groupId
           : null
     const isSelected = selected.includes(hit.id) || (binId != null && selected.includes(binId))
-    if (!isSelected) engine.select([hit.id])
+    if (!isSelected) engine.select(engine.selectionFor(hit.id))
   }
 
   return (

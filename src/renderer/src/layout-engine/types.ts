@@ -291,6 +291,11 @@ export type EngineEventMap = {
   patternsChanged: { ids: string[] }
   /** A transient pattern change: drawn, but not recorded for undo or saved. */
   patternAdjusting: { ids: string[] }
+  /**
+   * Item groups were made, renamed or taken apart, or items joined or left them. Recorded for
+   * undo and saved with the project.
+   */
+  itemGroupsChanged: { ids: string[] }
   /** Baseplates were added, changed or removed. Recorded for undo and saved with the project. */
   baseplatesChanged: { ids: string[] }
   /** A transient change to baseplates: drawn, but not recorded for undo or saved. */

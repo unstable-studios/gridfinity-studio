@@ -18,6 +18,7 @@ function handlerOver(id: string): InputActionHandler {
     removeFromSelection: vi.fn(),
     getSelectedIds: () => [],
     clearSelection: vi.fn(),
+    selectionFor: (id) => [id],
     stepIn: vi.fn(() => true),
     screenToWorld: (x, y) => ({ x, y }),
     showRubberBand: vi.fn(),
@@ -102,5 +103,33 @@ describe('double-click', () => {
     click(container, 1300, true)
     click(container, 1400)
     expect(handler.stepIn).not.toHaveBeenCalled()
+  })
+})
+
+describe('a click on an item in a group', () => {
+  it('selects the whole group, and a double-click steps into the item', () => {
+    const handler = { ...handlerOver('a'), selectionFor: () => ['a', 'b'] }
+    const container = setUp(handler)
+
+    click(container, 1000)
+    expect(handler.selectIds).toHaveBeenLastCalledWith(['a', 'b'])
+    click(container, 1300)
+    expect(handler.stepIn).toHaveBeenCalledWith('a')
+  })
+
+  it('takes the whole group out on Shift+click only when all of it is selected', () => {
+    let selected = ['a']
+    const handler = {
+      ...handlerOver('a'),
+      selectionFor: () => ['a', 'b'],
+      getSelectedIds: () => selected
+    }
+    const container = setUp(handler)
+
+    click(container, 1000, true)
+    expect(handler.addToSelection).toHaveBeenCalledWith(['a', 'b'])
+    selected = ['b', 'c', 'a']
+    click(container, 2000, true)
+    expect(handler.removeFromSelection).toHaveBeenCalledWith(['a', 'b'])
   })
 })
