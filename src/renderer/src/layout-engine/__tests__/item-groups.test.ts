@@ -893,6 +893,97 @@ describe('item groups on the canvas', () => {
       })
     })
 
+    describe('when the only member in a bin is moved or changed', () => {
+      /** a, by itself or with a copy, in the left bin, and another member far off, in none. */
+      const oneInside = (kind = 'pocket', far = 900): string => {
+        start([socket('a', 20)])
+        engine.addShape(socket('far', far))
+        if (kind === 'pattern') engine.addPattern(row('p', 'a', 2))
+        const member = kind === 'pattern' ? 'p' : 'a'
+        group(member, 'far')
+        doubleClick(member)
+        return member
+      }
+      const byHandles = (id: string, attrs: Konva.NodeConfig): void => {
+        engine.select([id])
+        const { transformer } = internals()
+        transformer.fire('transformstart')
+        node(id).setAttrs(attrs)
+        transformer.fire('transformend')
+      }
+
+      it.each(['pocket', 'pattern'])('keeps it there, for a %s dragged inside the bin', (kind) => {
+        const member = oneInside(kind)
+        grab(member)
+        moveBy(1)
+        expect(isLit('left')).toBe(true)
+        mouse('mouseup')
+        expect(x('a')).toBe(21)
+        expect([binOf('a'), binOf('far')]).toEqual(['left', null])
+        expect([isMarked('a'), isMarked('far')]).toEqual([false, true])
+      })
+
+      it.each<[string, () => void]>([
+        ['resized', () => byHandles('a', { scaleX: 1.1, x: 21 - U })],
+        ['turned', () => byHandles('a', { rotation: 10 })],
+        ['moved by a number', () => engine.translateShapes([{ id: 'a', dx: 1, dy: 0 }])],
+        ['given another size', () => engine.updateShape('a', { width: 11 })],
+        ['given another angle', () => engine.updateShape('a', { rotation: 10 })]
+      ])('keeps it there when it is %s', (_, change) => {
+        oneInside()
+        const before = steps.length
+        change()
+        expect(steps).toHaveLength(before + 1)
+        expect([binOf('a'), binOf('far')]).toEqual(['left', null])
+      })
+
+      it('keeps it there for several moved together', () => {
+        start([socket('a', 20), socket('b', 50)])
+        engine.addShape(socket('far', 900))
+        group('a', 'b', 'far')
+        doubleClick('a')
+        engine.select(['a', 'b'])
+        drag('a', 40)
+        // b went out of it, at 90.
+        expect([binOf('a'), binOf('b'), binOf('far')]).toEqual(['left', null, null])
+      })
+
+      it('keeps it there with the middle of the group over a hollow bin', () => {
+        oneInside('pocket', 190)
+        engine.removeGroup('right')
+        engine.createGroup(bin('right', 3 * U, { hollow: true }))
+        const refused = vi.fn()
+        engine.on('shapesRefused', refused)
+        // From 105, over none, to 130.
+        drag('a', 50)
+        expect(refused).not.toHaveBeenCalled()
+        expect([x('a'), binOf('a')]).toEqual([70, 'left'])
+      })
+
+      it('goes by the middle of the group once it is out of the bin', () => {
+        oneInside()
+        drag('a', 3 * U)
+        // Over the right bin, which is not the middle's.
+        expect([binOf('a'), binOf('far')]).toEqual([null, null])
+
+        engine.loadSnapshot({ ...engine.toSnapshot(), shapes: [], groups: [], itemGroups: [] })
+        oneInside('pocket', 190)
+        // Between the bins, with the middle at 150, in the right bin.
+        drag('a', 90)
+        expect([binOf('a'), binOf('far')]).toEqual([null, 'right'])
+      })
+
+      it('goes by the middle when the whole group is moved', () => {
+        oneInside()
+        click('far')
+        engine.clearSelection()
+        drag('a', 1)
+        expect([x('a'), x('far')]).toEqual([21, 901])
+        expect([binOf('a'), binOf('far')]).toEqual([null, null])
+        expect(isMarked('a')).toBe(true)
+      })
+    })
+
     describe('when a pattern in it changes', () => {
       const turned = { ...socket('c', 124), rotation: 45 } as LayoutShape
       const byHandle = (attrs: Konva.NodeConfig): void => {
@@ -922,12 +1013,15 @@ describe('item groups on the canvas', () => {
         expect(binOf('c')).toBe('left')
       }
 
-      it.each(changes)('puts it in none beside a member in the bin: %s', (what, pocket, pitch, go) => {
-        patterned(pocket, pitch, what === 'count' ? 3 : 2)
-        group('a', 'p')
-        go()
-        expect([binOf('a'), binOf('c')]).toEqual(['left', null])
-      })
+      it.each(changes)(
+        'puts it in none beside a member in the bin: %s',
+        (what, pocket, pitch, go) => {
+          patterned(pocket, pitch, what === 'count' ? 3 : 2)
+          group('a', 'p')
+          go()
+          expect([binOf('a'), binOf('c')]).toEqual(['left', null])
+        }
+      )
 
       it.each(changes)('goes as one on its own without another: %s', (what, pocket, pitch, go) => {
         patterned(pocket, pitch, what === 'count' ? 3 : 2)

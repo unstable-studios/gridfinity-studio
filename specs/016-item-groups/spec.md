@@ -47,10 +47,18 @@ the bin is dragged on its own.
 Where a change moves members, in any way, their bins are settled once, at the end of it:
 
 1. The bin is the one under the group's center when every member moved. Otherwise it is the one the
-   members that stayed are in, and when none of them is in one, the one under the group's center.
-   The center is that of the box around the members, every copy of a pattern included. A member
+   members that stayed are in. When none of them is in one, it is the one a moved member was in, if
+   the member's own center is still there, and else the one under the group's center. The center is that of the box around the members, every copy of a pattern included. A member
    whose bin moves with it stays in that bin, whether both are dragged or a baseplate carries the
    bin. So dragging everything together changes nothing that is cut, also with a member left outside.
+
+   A member still in the bin it was in keeps the group there, for a pocket whose group is outside
+   the bin, as after the bin was dragged away from them. Without that, nudging or resizing the
+   pocket by 1 mm inside its bin would send the group by its center, which is over no bin, and the
+   pocket would stop being cut though it never left. This never picks another bin, and it is the
+   same for every way to move or change some of the members: a drag, the handles, the arrange
+   commands and the number fields. Moving the whole group still goes by its center.
+
 2. A member whose own center is in that bin is in it, and so is one that was in it and didn't move. A
    pattern is in it when one of its copies reaches it. Every other member is in no bin, also over
    another bin.

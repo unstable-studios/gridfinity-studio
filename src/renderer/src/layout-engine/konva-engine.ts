@@ -345,8 +345,11 @@ export class KonvaEngine implements LayoutEngine {
   private itemGroups: LayoutItemGroup[] = []
   /** The group whose members are selected one by one, until something else is: see `stepIn`. */
   private enteredGroup: string | null = null
-  /** Shapes that moved or changed bins: their groups' bins are settled at the end of the change. */
-  private movedShapes = new Set<string>()
+  /**
+   * Shapes that moved or changed bins, each with the bin it was in before: their groups' bins
+   * are settled at the end of the change.
+   */
+  private movedShapes = new Map<string, string | null>()
   /** Set when a change may have left the item groups out of step, until the end of it. */
   private itemGroupsStale = false
   private patternRenderer = new KonvaPatternRenderer({
@@ -740,7 +743,7 @@ export class KonvaEngine implements LayoutEngine {
         data.y = node.y()
         data.rotation = node.rotation()
         // A polygon or path says only that it changed, below.
-        if (byCenter.includes(id)) this.movedShapes.add(id)
+        this.noteMoved(id, data.groupId)
         if (data.type === 'divider') this.fitDivider(id, 'handles')
 
         if (data.type === 'rect') {
@@ -1235,7 +1238,7 @@ export class KonvaEngine implements LayoutEngine {
    */
   private turnContents(group: LayoutGroup, renderer: KonvaGroupRenderer): void {
     const toCheck = new Set(this.sourcesToCheck)
-    const moved = new Set(this.movedShapes)
+    const moved = new Map(this.movedShapes)
     if (isBinGroup(group)) {
       const { widthUnits, depthUnits } = group.metadata
       group.metadata = { ...group.metadata, widthUnits: depthUnits, depthUnits: widthUnits }
@@ -1411,7 +1414,7 @@ export class KonvaEngine implements LayoutEngine {
     const oldGroupId = this.shapeMap.get(shapeId)?.groupId ?? null
     if (!this.attachToGroup(shapeId, groupId)) return
     this.batch(() => {
-      if (this.itemGroups.length > 0) this.movedShapes.add(shapeId)
+      if (this.itemGroups.length > 0) this.noteMoved(shapeId, oldGroupId)
       if (oldGroupId) this.emitGroupChanged(oldGroupId)
       this.emitGroupChanged(groupId)
     })
@@ -2800,13 +2803,20 @@ export class KonvaEngine implements LayoutEngine {
     return this.copyBoxes(root) ?? (box ? [box] : [])
   }
 
-  /** The members of a group of pockets where they are, `moved` those whose shape moved. */
-  private placedMembers(ids: readonly string[], moved: ReadonlySet<string>): PlacedMember[] {
+  /**
+   * The members of a group of pockets where they are. `moved` has those whose shape moved, with
+   * the bin each was in when the change has already put some of them in others.
+   */
+  private placedMembers(
+    ids: readonly string[],
+    moved: ReadonlySet<string> | ReadonlyMap<string, string | null>
+  ): PlacedMember[] {
     return ids.map((id) => {
       const root = this.rootOf(id)
+      const before = 'get' in moved ? moved.get(root) : undefined
       return {
         id,
-        binId: this.shapeMap.get(root)?.groupId ?? null,
+        binId: before === undefined ? (this.shapeMap.get(root)?.groupId ?? null) : before,
         isPattern: root !== id,
         boxes: () => this.memberBoxes(id),
         moved: moved.has(root)
@@ -2839,10 +2849,10 @@ export class KonvaEngine implements LayoutEngine {
    */
   private settleItemGroupBins(): void {
     const moved = this.movedShapes
-    this.movedShapes = new Set()
+    this.movedShapes = new Map()
     if (this.itemGroups.length === 0) return
     const index = this.itemGroupIndex()
-    const groups = new Set([...moved].map((id) => index.groupOf(id)))
+    const groups = new Set([...moved.keys()].map((id) => index.groupOf(id)))
     for (const { id, kind } of this.itemGroups) {
       if (kind !== 'pockets' || !groups.has(id)) continue
       const members = this.placedMembers(index.membersOf(id), moved)
@@ -3267,7 +3277,7 @@ export class KonvaEngine implements LayoutEngine {
   batch(fn: () => void, options?: { binsSettled?: boolean }): void {
     this.batchDepth++
     const toCheck = options?.binsSettled ? new Set(this.sourcesToCheck) : null
-    const moved = options?.binsSettled ? new Set(this.movedShapes) : null
+    const moved = options?.binsSettled ? new Map(this.movedShapes) : null
     try {
       fn()
     } finally {
@@ -3331,10 +3341,17 @@ export class KonvaEngine implements LayoutEngine {
     if (this.itemGroups.length === 0) return
     if (ITEM_GROUP_INPUTS.has(event)) this.itemGroupsStale = true
     if (event === 'shapeMoved' || event === 'shapeResized') {
-      this.movedShapes.add((payload as { id: string }).id)
+      const { id } = payload as { id: string }
+      this.noteMoved(id, this.shapeMap.get(id)?.groupId ?? null)
     } else if (event === 'shapeReassigned') {
-      this.movedShapes.add((payload as EngineEventMap['shapeReassigned']).shapeId)
+      const { shapeId, oldGroupId } = payload as EngineEventMap['shapeReassigned']
+      this.noteMoved(shapeId, oldGroupId)
     }
+  }
+
+  /** Note that a shape moved out of or in `binId`. The first bin noted in a change counts. */
+  private noteMoved(id: string, binId: string | null): void {
+    if (!this.movedShapes.has(id)) this.movedShapes.set(id, binId)
   }
 
   private emit<K extends keyof EngineEventMap>(event: K, payload: EngineEventMap[K]): void {

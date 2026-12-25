@@ -106,7 +106,7 @@ export function nextItemGroupName(groups: readonly LayoutItemGroup[]): string {
 /** A member of a group of pockets where it is now. */
 export interface PlacedMember {
   id: string
-  /** The bin it is in. */
+  /** The bin it was in before the change. */
   binId: string | null
   isPattern: boolean
   /** The box around each copy of it. */
@@ -119,6 +119,24 @@ export interface PlacedMember {
 const binOfThoseThatStayed = (members: readonly PlacedMember[]): string | null =>
   members.find(({ moved, binId }) => !moved && binId !== null)?.binId ?? null
 
+/**
+ * The bin a group keeps because a member was moved or changed inside it, on its own or with some
+ * of the others: its middle is still in the bin it was in. Without this, a pocket nudged in its
+ * bin would stop being cut when the rest of its group is outside. A group moved as a whole goes
+ * by its own middle, so it keeps none this way.
+ */
+function binOfThoseStillIn(
+  members: readonly PlacedMember[],
+  bins: readonly LayoutGroup[]
+): LayoutGroup | null {
+  if (members.every(({ moved }) => moved)) return null
+  for (const { moved, binId, boxes } of members) {
+    const bin = moved && binId !== null && bins.find(({ id }) => id === binId)
+    if (bin && binForCopies([bin], boxes())) return bin
+  }
+  return null
+}
+
 /** The bin under the middle of a whole group, if any. */
 export function binUnderItemGroup(
   members: readonly PlacedMember[],
@@ -130,8 +148,9 @@ export function binUnderItemGroup(
 
 /**
  * The bin a group of pockets goes in after a change that moved some of its members: the one
- * the members that stayed are in, or, when none of them is in one, the one under the middle of
- * the whole group that can hold pockets.
+ * the members that stayed are in, or, when none of them is in one, the one a moved member is
+ * still in (`binOfThoseStillIn`), or else the one under the middle of the whole group that can
+ * hold pockets.
  */
 export function binForItemGroup(
   members: readonly PlacedMember[],
@@ -139,7 +158,7 @@ export function binForItemGroup(
 ): LayoutGroup | null {
   const stayed = binOfThoseThatStayed(members)
   if (stayed !== null) return bins.find(({ id }) => id === stayed) ?? null
-  return binUnderItemGroup(members, bins.filter(canHoldPockets))
+  return binOfThoseStillIn(members, bins) ?? binUnderItemGroup(members, bins.filter(canHoldPockets))
 }
 
 /**
@@ -151,7 +170,7 @@ export function refusingItemGroup(
   members: readonly PlacedMember[],
   bins: readonly LayoutGroup[]
 ): LayoutGroup | null {
-  if (binOfThoseThatStayed(members) !== null) return null
+  if (binOfThoseThatStayed(members) !== null || binOfThoseStillIn(members, bins)) return null
   const under = binUnderItemGroup(members, bins)
   return under && !canHoldPockets(under) ? under : null
 }
