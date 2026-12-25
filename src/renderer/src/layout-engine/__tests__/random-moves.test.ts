@@ -2,8 +2,9 @@
  * @vitest-environment jsdom
  *
  * Random moves in random layouts of bins, pockets, patterns and item groups (spec 016): where
- * everything lands, and which bin it is in then. Drags are Konva's own, driven by the mouse.
- * Each layout comes from its number, so one that fails can be run again on its own.
+ * everything lands, which bin it is in then, and what is refused. Between them bins are resized
+ * and made hollow or solid, also ones that are selected. Drags are Konva's own, driven by the
+ * mouse. Each layout comes from its number, so one that fails can be run again on its own.
  */
 import 'vitest-canvas-mock'
 
@@ -21,17 +22,31 @@ import Konva from 'konva'
 import { KonvaEngine } from '../konva-engine'
 import type { KonvaPatternRenderer } from '../konva-pattern-renderer'
 import type { KonvaGroupRenderer } from '../konva-group-renderer'
-import { randomChoices, randomLayout } from './random-layout'
-import type { GroupMove, Point, RandomChoices, RandomLayout, State } from './random-layout'
+import { overlap, randomChoices, randomLayout } from './random-layout'
+import type { Drop, Everything, Point, RandomChoices, RandomLayout, State } from './random-layout'
 
-const LAYOUTS = 60
-const MOVES = 6
+const U = 42
+const LAYOUTS = 100
+const MOVES = 9
 
 interface EngineInternals {
   konvaMap: Map<string, Konva.Shape>
   rendererMap: Map<string, KonvaGroupRenderer>
   patternRenderer: KonvaPatternRenderer
   transformer: Konva.Transformer
+}
+
+const STAYS = { x: 0, y: 0 }
+
+/** How far something has gone. */
+function gone(before: State, after: State, id: string): Point {
+  const [from, to] = [before.at.get(id)!, after.at.get(id)!]
+  return { x: to.x - from.x, y: to.y - from.y }
+}
+
+function wentBy(before: State, after: State, id: string, far: Point, why: string): void {
+  const { x, y } = gone(before, after, id)
+  expect(Math.hypot(x - far.x, y - far.y), `${id} ${why}: ${x}, ${y}`).toBeLessThan(1e-6)
 }
 
 describe('random moves', () => {
@@ -64,8 +79,20 @@ describe('random moves', () => {
     return { x: (end.x - start.x) / stage.scaleX(), y: (end.y - start.y) / stage.scaleY() }
   }
 
-  /** Select something, and say what a drag of it takes along, bins and pockets. */
-  const choose = (): { grabbed: string; goes: Set<string> } => {
+  /** What was selected, and which pockets of it have been in a bin selected with them. */
+  interface Selection {
+    ids: string[]
+    inBins: Set<string>
+    /** Whether it is of single members, in a group that was entered. */
+    entered: boolean
+  }
+
+  /** The bin or pocket an id is of, a pattern's by its pocket. */
+  const itemOf = (id: string): string =>
+    layout.pockets.find((pocket) => layout.whole(pocket) === id) ?? id
+
+  /** Select something. */
+  const choose = (): Selection => {
     const { oneIn, pick, some } = random
     const { bins, pockets, whole, itemGroupOf, pocketsIn } = layout
     const groupedPockets = pockets.filter((id) => itemGroupOf(id) !== null)
@@ -74,51 +101,144 @@ describe('random moves', () => {
       engine.selectIds(engine.selectionFor(entered))
       engine.stepIn(entered)
       const chosen = some(pocketsIn(itemGroupOf(entered)), 3)
-      engine.select(chosen.map(whole))
-      return { grabbed: whole(pick(chosen)), goes: new Set(chosen) }
+      const ids = chosen.map(whole)
+      engine.select(ids)
+      return { ids, inBins: new Set(), entered: true }
     }
     engine.clearSelection()
     const all = [...bins, ...pockets]
-    const chosen = oneIn(4) ? all : some(all, 5)
+    const bin = pick(bins)
+    const chosen = oneIn(4)
+      ? all
+      : oneIn(2)
+        ? // As the selection box does around one bin.
+          [bin, ...pockets.filter((id) => engine.getShape(id)!.groupId === bin)]
+        : some(all, 5)
     // A pocket of a pattern can be selected too, in the sidebar.
     const ids = chosen.map((id) => (oneIn(5) ? id : whole(id)))
     engine.select(ids)
-    const goes = new Set(
-      chosen.flatMap((id) => {
+    const selection = { ids, inBins: new Set<string>(), entered: false }
+    noteInBins(selection)
+    return selection
+  }
+
+  const isInBinOf = ({ ids }: Selection, id: string): boolean =>
+    ids.includes(engine.getShape(itemOf(id))?.groupId ?? '')
+  const noteInBins = (selection: Selection): void => {
+    for (const id of selection.ids) if (isInBinOf(selection, id)) selection.inBins.add(id)
+  }
+
+  /**
+   * The bins and pockets a drag of `grabbed` takes along: what is selected, and the rest of its
+   * groups. The handles are not on a pocket in a selected bin: it goes only while it is in one.
+   */
+  const takenAlong = (grabbed: string, selection: Selection): Set<string> => {
+    const { bins, pockets, itemGroupOf } = layout
+    const { ids, inBins, entered } = selection
+    const selected = engine.getSelectedIds()
+    for (const id of ids) if (!selected.includes(id)) expect([...inBins]).toContain(id)
+    const going = ids.filter((id) => selected.includes(id) || isInBinOf(selection, id)).map(itemOf)
+    const together = going.includes(itemOf(grabbed)) ? going : [itemOf(grabbed)]
+    if (entered) return new Set(together)
+    const all = [...bins, ...pockets]
+    return new Set(
+      together.flatMap((id) => {
         const itemGroup = itemGroupOf(id)
         return itemGroup === null ? [id] : all.filter((other) => itemGroupOf(other) === itemGroup)
       })
     )
-    return { grabbed: pick(ids), goes }
   }
 
-  /** What was moved, bins and pockets, how far, and whether that was refused. */
-  interface Move extends GroupMove {
-    by: Point
+  /** Drag something selected, and say what went along, how far, and what may refuse it. */
+  const dragOne = (before: Everything, selection: Selection): Omit<Move, 'refused'> => {
+    const { pockets, patternOf } = layout
+    const grabbed = random.pick(selection.ids)
+    const goes = takenAlong(grabbed, selection)
+    const selected = engine.getSelectedIds()
+    const { between } = random
+    const by = drag(grabbed, { x: between(-130, 130), y: between(-60, 60) })
+    const alone = new Set(pockets.filter((id) => patternOf.has(id) && selected.includes(id)))
+    const move = { goes, by, byCenter: true, alone }
+    return { ...move, refusals: layout.refusals(before, move) }
+  }
+
+  /**
+   * Resize a bin, or make it hollow or solid: nothing moves, and each pocket's bin follows. Often
+   * one that is selected.
+   */
+  const changeBin = (before: Everything, selection: Selection | null): void => {
+    const { bins, pockets, patternOf, itemGroupOf, pocketsIn, binAt, isHollow } = layout
+    const { oneIn, pick } = random
+    const selected = bins.filter((id) => selection?.ids.includes(id))
+    const bin = engine.getGroup(pick(selected.length > 0 && !oneIn(3) ? selected : bins))!
+    const others = before.bins.filter(({ id }) => id !== bin.id)
+    let expected = before.binOf
+    if (oneIn(3)) {
+      const metadata = { ...bin.metadata!, hollow: !isHollow(bin) }
+      const isHolding = [...before.binOf.values()].includes(bin.id)
+      expect(engine.updateGroup(bin.id, { metadata })).toBe(isHollow(bin) || !isHolding)
+    } else {
+      const [widthUnits, depthUnits] = [pick([1, 2, 3]), pick([1, 2, 3])]
+      const size = { width: widthUnits * U, height: depthUnits * U }
+      const sized = { ...bin, ...size }
+      const fits = !others.some((other) => overlap(sized, other))
+      const metadata = { ...bin.metadata!, widthUnits, depthUnits }
+      expect(engine.updateGroup(bin.id, { ...size, metadata }), 'has room').toBe(fits)
+      const isSame = bin.width === size.width && bin.height === size.height
+      if (fits && !isSame) {
+        // What it lets go of and what it takes in, each by its own center.
+        const isInside = (id: string): boolean => binAt(before.at.get(id)!, [sized]) !== undefined
+        const goes = new Set(
+          pockets.filter((id) => {
+            const was = before.binOf.get(id)
+            return was === bin.id ? !isInside(id) : !was && !isHollow(bin) && isInside(id)
+          })
+        )
+        expected = new Map(
+          pockets.map((id) => {
+            if (!goes.has(id)) return [id, before.binOf.get(id)!]
+            const under = binAt(before.at.get(id)!, [sized, ...others])
+            return [id, under && !isHollow(under) ? under.id : null]
+          })
+        )
+        const after = layout.read()
+        for (const { id } of engine.getItemGroups()) {
+          const members = pocketsIn(id)
+          if (!members.some((pocket) => goes.has(pocket))) continue
+          const inBins = layout.expectedBins(members, before, after, { goes, byCenter: false })
+          members.forEach((pocket, i) => expected.set(pocket, inBins[i]))
+        }
+      }
+    }
+    const after = layout.read()
+    for (const id of [...bins, ...pockets]) wentBy(before, after, id, STAYS, 'was not moved')
+    for (const id of pockets) {
+      // One on its own goes by its copies, which has tests of its own.
+      if (patternOf.has(id) && itemGroupOf(id) === null) continue
+      expect(after.binOf.get(id), `the bin of ${id}`).toBe(expected.get(id))
+    }
+  }
+
+  /** What was moved, and whether that was refused, and should have been. */
+  interface Move extends Drop {
     refused: boolean
+    refusals: Set<boolean>
   }
 
   const check = (before: State, move: Move): void => {
     const { bins, pockets, patternOf, itemGroupOf, pocketsIn, binAt, isHollow } = layout
-    const { goes, by, refused } = move
+    const { goes, by, refused, refusals } = move
     const after = layout.read()
-    const gone = (id: string): Point => {
-      const [from, to] = [before.at.get(id)!, after.at.get(id)!]
-      return { x: to.x - from.x, y: to.y - from.y }
-    }
-    const wentBy = (id: string, far: Point, why: string): void => {
-      const { x, y } = gone(id)
-      expect(Math.hypot(x - far.x, y - far.y), `${id} ${why}: ${x}, ${y}`).toBeLessThan(1e-6)
-    }
-    const stays = { x: 0, y: 0 }
+    expect([...refusals], 'whether it is refused').toContain(refused)
+    const went = (id: string, far: Point, why: string): void => wentBy(before, after, id, far, why)
     if (refused) {
-      for (const id of [...bins, ...pockets]) wentBy(id, stays, 'was put back')
+      for (const id of [...bins, ...pockets]) went(id, STAYS, 'was put back')
       expect(after.binOf).toEqual(before.binOf)
       return
     }
     const goingBins = bins.filter((id) => goes.has(id))
-    const byBins = goingBins.length > 0 ? gone(goingBins[0]) : stays
-    for (const id of bins) wentBy(id, goes.has(id) ? byBins : stays, 'keeps its distance')
+    const byBins = goingBins.length > 0 ? gone(before, after, goingBins[0]) : STAYS
+    for (const id of bins) went(id, goes.has(id) ? byBins : STAYS, 'keeps its distance')
 
     const movedGroups = new Set<string>()
     for (const id of pockets) {
@@ -127,10 +247,10 @@ describe('random moves', () => {
       const groupsBins = pocketsIn(itemGroup).map((other) => before.binOf.get(other)!)
       const withGroupsBin = groupsBins.some((bin) => goes.has(bin ?? ''))
       if (goes.has(was ?? '') || (goes.has(id) && withGroupsBin)) {
-        wentBy(id, byBins, 'goes with its bin')
+        went(id, byBins, 'goes with its bin')
         expect(is, `${id} is as it was in its bin`).toBe(was)
       } else if (goes.has(id)) {
-        wentBy(id, by, 'lands where it was let go of')
+        went(id, by, 'lands where it was let go of')
         if (itemGroup !== null) movedGroups.add(itemGroup)
         else if (!patternOf.has(id)) {
           const under = binAt(after.at.get(id)!)
@@ -139,7 +259,7 @@ describe('random moves', () => {
           )
         }
       } else {
-        wentBy(id, stays, 'was not moved')
+        went(id, STAYS, 'was not moved')
         // One in a group can go in another bin with it, below.
         if (itemGroup === null) expect(is, `${id} was not moved`).toBe(was)
       }
@@ -157,7 +277,7 @@ describe('random moves', () => {
   }
 
   /** Move the pockets selected as a command does, or with the handles. */
-  const command = (): Omit<Move, 'refused'> => {
+  const command = (before: Everything): Omit<Move, 'refused'> => {
     const { between, oneIn, some } = random
     const { pockets, patternOf, itemGroupOf, pocketsIn } = layout
     const chosen = some(pockets, 3)
@@ -166,16 +286,18 @@ describe('random moves', () => {
     )
     const by = { x: between(-90, 90), y: between(-50, 50) }
     const ids = [...goes]
+    const move = { goes, by, byCenter: false, alone: goes }
+    const moved = { ...move, refusals: layout.refusals(before, move) }
     if (ids.some((id) => patternOf.has(id)) || oneIn(2)) {
       engine.translateShapes(ids.map((id) => ({ id, dx: by.x, dy: by.y })))
-      return { goes, by, byCenter: false }
+      return moved
     }
     engine.select(ids)
     const { transformer } = internals()
     transformer.fire('transformstart')
     for (const id of ids) node(id).position({ x: node(id).x() + by.x, y: node(id).y() + by.y })
     transformer.fire('transformend')
-    return { goes, by, byCenter: false }
+    return moved
   }
 
   beforeEach(() => {
@@ -194,24 +316,33 @@ describe('random moves', () => {
 
   it.each(Array.from({ length: LAYOUTS }, (_, i) => i))('keep every rule in layout %i', (seed) => {
     random = randomChoices(seed)
-    const { between, oneIn } = random
+    const { oneIn } = random
     // Without groups, everything goes by its own place.
     layout = randomLayout(engine, random, !oneIn(4))
     let refused = false
     for (const event of ['shapesRefused', 'collisionRejected', 'pocketLimitRefused'] as const) {
       engine.on(event, () => (refused = true))
     }
+    let selection: Selection | null = null
     for (let i = 0; i < MOVES; i++) {
       const before = layout.read()
+      if (oneIn(3)) {
+        changeBin(before, selection)
+        if (selection) noteInBins(selection)
+        continue
+      }
       refused = false
       if (oneIn(3)) {
-        const moved = command()
+        const moved = command(before)
+        selection = null
         check(before, { ...moved, refused })
         continue
       }
-      const { grabbed, goes } = choose()
-      const by = drag(grabbed, { x: between(-130, 130), y: between(-60, 60) })
-      check(before, { goes, by, byCenter: true, refused })
+      // Often what was selected before the bins changed.
+      if (!selection || oneIn(3)) selection = choose()
+      const moved = dragOne(before, selection)
+      noteInBins(selection)
+      check(before, { ...moved, refused })
     }
   })
 })
