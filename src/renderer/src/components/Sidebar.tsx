@@ -16,7 +16,20 @@ import { storedName } from '@/lib/item-name'
 import { buildProblems, cannotBuild } from '@/lib/build-limit'
 import { itemLabel, itemNoun } from '@/lib/export-items'
 import type { ExportItem } from '@/lib/export-items'
-import { LOOSE_POCKET_TEXT, isLoosePocket, loosePocketsText } from '@/lib/loose-pockets'
+import {
+  LOOSE_POCKET_TEXT,
+  OUTSIDE_GROUPS_BIN_TEXT,
+  isLoosePocket,
+  loosePocketsText
+} from '@/lib/loose-pockets'
+import {
+  itemGroupCount,
+  itemGroupLabel,
+  listSections,
+  outsideItemGroupsBin
+} from '@/lib/item-group-commands'
+import { indexItemGroups } from '@/layout-engine/item-groups'
+import type { LayoutGroup, LayoutItemGroup, LayoutShape } from '@/layout-engine/types'
 import { patternCounts, patternLabel, patternLevelsByRoot } from '@/lib/pattern-tree'
 import { enginePatternLayout, enginePatternWarnings } from '@/lib/pattern-edits'
 import { patternWarningText } from '@/lib/pattern-warnings'
@@ -105,6 +118,25 @@ function LayoutSidebar(): React.JSX.Element {
     [engine, shapes, groups, patterns]
   )
 
+  // Item groups (spec 016): a group's row, and its members under it, in the list they are in.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const itemGroups = useMemo(() => engine?.getItemGroups() ?? [], [engine, tick])
+  const { binSections, shapeSections, membersOf, outside } = useMemo(() => {
+    const index = indexItemGroups({ shapes, groups, patterns })
+    return {
+      binSections: listSections(binGroups, itemGroups, index.groupOf),
+      shapeSections: listSections(shapes, itemGroups, index.groupOf),
+      membersOf: new Map(itemGroups.map(({ id }) => [id, index.membersOf(id)])),
+      outside: outsideItemGroupsBin(shapes, index.groupOf)
+    }
+  }, [shapes, groups, binGroups, patterns, itemGroups])
+  const isGroupSelected = (id: string): boolean =>
+    membersOf.get(id)!.every((member) => selectedIds.includes(member))
+  /** These rows, with the members of a group in place of its own. */
+  const itemsOf = (rows: string[]): string[] => [
+    ...new Set(rows.flatMap((id) => membersOf.get(id) ?? [id]))
+  ]
+
   // Shapes that come too close to their bin's wall. A warning, never a block.
   const gridfinity = project?.gridfinity ?? DEFAULT_GRIDFINITY_CONFIG
   const wallIssues = useMemo(() => {
@@ -125,17 +157,18 @@ function LayoutSidebar(): React.JSX.Element {
   )
 
   // Clicking rows in the two lists selects as in a file manager. The lists count as one,
-  // bins first, so a Shift-click can reach from a bin down into the shapes.
+  // bins first, so a Shift-click can reach from a bin down into the shapes. A group's row
+  // stands for all of its members, and a member's row for that member alone.
   const listAnchorRef = useRef<string | null>(null)
   const handleRowClick = (id: string, e: React.MouseEvent): void => {
     if (!engine) return
     const toggle = e.metaKey || e.ctrlKey
     const next = selectionAfterClick({
-      order: [
-        ...binGroups.map((g) => g.id),
-        ...shapes.flatMap((sh) => [...(patternLevels.get(sh.id) ?? []).map((p) => p.id), sh.id])
-      ],
-      selected: selectedIds,
+      order: [...binSections, ...shapeSections].flatMap(({ itemGroup, items }) => [
+        ...(itemGroup ? [itemGroup.id] : []),
+        ...items.flatMap(({ id }) => [...(patternLevels.get(id) ?? []).map((p) => p.id), id])
+      ]),
+      selected: [...selectedIds, ...[...membersOf.keys()].filter(isGroupSelected)],
       clicked: id,
       anchor: listAnchorRef.current,
       shift: e.shiftKey,
@@ -144,9 +177,10 @@ function LayoutSidebar(): React.JSX.Element {
     listAnchorRef.current = next.anchor
     // Pockets can be selected together with their bin, and only the bin is listed as selected.
     // Changing the selection keeps them, where selecting the listed ones again would not.
-    if (!toggle) engine.select(next.selected)
-    else if (next.selected.includes(id)) engine.addToSelection(next.selected)
-    else engine.removeFromSelection([id])
+    if (toggle && !next.selected.includes(id)) engine.removeFromSelection(itemsOf([id]))
+    else if (toggle) engine.addToSelection(itemsOf(next.selected))
+    else if (membersOf.has(id) && next.selected.length === 1) engine.selectItemGroup(id)
+    else engine.select(itemsOf(next.selected))
   }
 
   // The row being renamed in place, after a double-click.
@@ -154,6 +188,10 @@ function LayoutSidebar(): React.JSX.Element {
   const setRenamingId = (id: string | null): void => useRenaming.setState({ id })
   /** A right-click acts on the row under it: select that row unless it already is. */
   const selectForMenu = (id: string): void => {
+    if (membersOf.has(id)) {
+      if (!isGroupSelected(id)) engine?.selectItemGroup(id)
+      return
+    }
     // A shape in a selected bin is part of that selection, though only the bin is listed.
     const binId = engine?.getShape(id)?.groupId
     const isSelected = selectedIds.includes(id) || (binId != null && selectedIds.includes(binId))
@@ -166,6 +204,176 @@ function LayoutSidebar(): React.JSX.Element {
   const renameShape = (id: string, name: string): void => {
     const shape = engine?.getShape(id)
     if (shape) engine?.updateShape(id, { metadata: { ...shape.metadata, name } })
+  }
+
+  /** The row of an item group, above those of its members. */
+  const itemGroupRow = (itemGroup: LayoutItemGroup): React.JSX.Element => {
+    const { id } = itemGroup
+    if (renamingId === id) {
+      return (
+        <NameField
+          key={id}
+          autoFocus
+          aria-label="Group name"
+          className={RENAME_ROW_CLASS}
+          value={itemGroupLabel(itemGroup)}
+          onRename={(name) => engine?.renameItemGroup(id, name)}
+          onDone={() => setRenamingId(null)}
+        />
+      )
+    }
+    const isSelected = isGroupSelected(id)
+    return (
+      <button
+        key={id}
+        type="button"
+        aria-pressed={isSelected}
+        className={listRowClass(isSelected)}
+        onClick={(e) => handleRowClick(id, e)}
+        onDoubleClick={() => setRenamingId(id)}
+        onContextMenu={() => selectForMenu(id)}
+      >
+        <span className="font-medium">{itemGroupLabel(itemGroup)}</span>{' '}
+        <span className="ml-1 opacity-60">
+          {itemGroupCount(itemGroup, membersOf.get(id)!.length)}
+        </span>
+      </button>
+    )
+  }
+
+  /** The row of a bin, `depth` steps into the tree. */
+  const binRow = (group: LayoutGroup, depth: number): React.JSX.Element => {
+    const meta = group.metadata as BinMetadata
+    const isSelected = selectedIds.includes(group.id)
+    if (renamingId === group.id) {
+      return (
+        <NameField
+          key={group.id}
+          autoFocus
+          aria-label="Bin name"
+          className={RENAME_ROW_CLASS}
+          value={storedName(meta) ?? 'Bin'}
+          onRename={(name) => renameGroup(group.id, name)}
+          onDone={() => setRenamingId(null)}
+        />
+      )
+    }
+    return (
+      <button
+        key={group.id}
+        type="button"
+        data-bin-row={group.id}
+        aria-pressed={isSelected}
+        className={listRowClass(isSelected)}
+        style={treeIndent(depth)}
+        onClick={(e) => handleRowClick(group.id, e)}
+        onDoubleClick={() => setRenamingId(group.id)}
+        onContextMenu={() => selectForMenu(group.id)}
+      >
+        <span className="font-medium">{storedName(meta) ?? 'Bin'}</span>
+        {tooBig.has(group.id) && printBed && (
+          <span
+            className={`float-right pl-2 ${isSelected ? 'text-white' : 'text-amber-700 dark:text-amber-400'}`}
+            title={sentence(tooBigText(binFootprint(meta, gridfinity), printBed))}
+          >
+            <span aria-hidden="true">⚠</span>
+            <span className="sr-only">
+              , {sentence(tooBigText(binFootprint(meta, gridfinity), printBed))}
+            </span>
+          </span>
+        )}{' '}
+        <span className="ml-1 opacity-60">
+          {meta.widthUnits}×{meta.depthUnits} ({meta.heightUnits}u
+          {meta.hollow === true && ', hollow'})
+        </span>
+      </button>
+    )
+  }
+
+  /** The rows of a shape and of the patterns on it, `depth` steps into the tree. */
+  const shapeRow = (shape: LayoutShape, depth: number): React.JSX.Element => {
+    const isSelected = selectedIds.includes(shape.id)
+    const levels = patternLevels.get(shape.id) ?? []
+    const wallIssue = wallIssues.get(shape.id)
+    const warning = isLoosePocket(shape)
+      ? outside.has(shape.id)
+        ? OUTSIDE_GROUPS_BIN_TEXT
+        : LOOSE_POCKET_TEXT
+      : wallIssue && sentence(wallIssueText(wallIssue))
+    if (renamingId === shape.id) {
+      return (
+        <NameField
+          key={shape.id}
+          autoFocus
+          aria-label="Shape name"
+          className={RENAME_ROW_CLASS}
+          value={storedName(shape.metadata) ?? shapeTypeLabel(shape.type)}
+          onRename={(name) => renameShape(shape.id, name)}
+          onDone={() => setRenamingId(null)}
+        />
+      )
+    }
+    const row = (
+      <button
+        key={shape.id}
+        type="button"
+        aria-pressed={isSelected}
+        className={listRowClass(isSelected)}
+        style={treeIndent(depth + levels.length)}
+        onClick={(e) => handleRowClick(shape.id, e)}
+        onDoubleClick={() => setRenamingId(shape.id)}
+        onContextMenu={() => selectForMenu(shape.id)}
+      >
+        <span className="font-medium">
+          {storedName(shape.metadata) ?? shapeTypeLabel(shape.type)}
+        </span>{' '}
+        <span className="ml-1 opacity-60">{shapeTypeLabel(shape.type)}</span>
+        {warning && (
+          <span
+            className={`float-right pl-2 ${isSelected ? 'text-white' : 'text-amber-700 dark:text-amber-400'}`}
+            title={warning}
+          >
+            <span aria-hidden="true">⚠</span>
+            <span className="sr-only">, {warning}</span>
+          </span>
+        )}
+      </button>
+    )
+    if (levels.length === 0) return row
+    // A pattern's levels, outermost first, then its source.
+    return (
+      <Fragment key={shape.id}>
+        {levels.map((pattern, level) => {
+          const patternSelected = selectedIds.includes(pattern.id)
+          const issues = patternIssues.get(pattern.id)
+          const issueText = issues?.map(patternWarningText).join(' ')
+          return (
+            <button
+              key={pattern.id}
+              type="button"
+              aria-pressed={patternSelected}
+              className={listRowClass(patternSelected)}
+              style={treeIndent(depth + level)}
+              onClick={(e) => handleRowClick(pattern.id, e)}
+              onContextMenu={() => selectForMenu(pattern.id)}
+            >
+              <span className="font-medium">{patternLabel(pattern)}</span>{' '}
+              <span className="ml-1 opacity-60">{patternCounts(pattern)}</span>
+              {issueText && (
+                <span
+                  className={`float-right pl-2 ${patternSelected ? 'text-white' : 'text-amber-700 dark:text-amber-400'}`}
+                  title={issueText}
+                >
+                  <span aria-hidden="true">⚠</span>
+                  <span className="sr-only">, {issueText}</span>
+                </span>
+              )}
+            </button>
+          )
+        })}
+        {row}
+      </Fragment>
+    )
   }
 
   const libraryOpen = usePocketLibrary((s) => s.open)
@@ -205,52 +413,12 @@ function LayoutSidebar(): React.JSX.Element {
         <SidebarSection title={`Bins (${binGroups.length})`}>
           <EditContextMenu>
             <div className="space-y-0.5">
-              {binGroups.map((group) => {
-                const meta = group.metadata as BinMetadata
-                const isSelected = selectedIds.includes(group.id)
-                if (renamingId === group.id) {
-                  return (
-                    <NameField
-                      key={group.id}
-                      autoFocus
-                      aria-label="Bin name"
-                      className={RENAME_ROW_CLASS}
-                      value={storedName(meta) ?? 'Bin'}
-                      onRename={(name) => renameGroup(group.id, name)}
-                      onDone={() => setRenamingId(null)}
-                    />
-                  )
-                }
-                return (
-                  <button
-                    key={group.id}
-                    type="button"
-                    data-bin-row={group.id}
-                    aria-pressed={isSelected}
-                    className={listRowClass(isSelected)}
-                    onClick={(e) => handleRowClick(group.id, e)}
-                    onDoubleClick={() => setRenamingId(group.id)}
-                    onContextMenu={() => selectForMenu(group.id)}
-                  >
-                    <span className="font-medium">{storedName(meta) ?? 'Bin'}</span>
-                    {tooBig.has(group.id) && printBed && (
-                      <span
-                        className={`float-right pl-2 ${isSelected ? 'text-white' : 'text-amber-700 dark:text-amber-400'}`}
-                        title={sentence(tooBigText(binFootprint(meta, gridfinity), printBed))}
-                      >
-                        <span aria-hidden="true">⚠</span>
-                        <span className="sr-only">
-                          , {sentence(tooBigText(binFootprint(meta, gridfinity), printBed))}
-                        </span>
-                      </span>
-                    )}{' '}
-                    <span className="ml-1 opacity-60">
-                      {meta.widthUnits}×{meta.depthUnits} ({meta.heightUnits}u
-                      {meta.hollow === true && ', hollow'})
-                    </span>
-                  </button>
-                )
-              })}
+              {binSections.map(({ itemGroup, items }) => (
+                <Fragment key={itemGroup?.id ?? items[0].id}>
+                  {itemGroup && itemGroupRow(itemGroup)}
+                  {items.map((group) => binRow(group, itemGroup ? 1 : 0))}
+                </Fragment>
+              ))}
             </div>
           </EditContextMenu>
         </SidebarSection>
@@ -261,88 +429,12 @@ function LayoutSidebar(): React.JSX.Element {
         <SidebarSection title={`Shapes (${shapes.length})`}>
           <EditContextMenu>
             <div className="space-y-0.5">
-              {shapes.map((shape) => {
-                const isSelected = selectedIds.includes(shape.id)
-                const levels = patternLevels.get(shape.id) ?? []
-                const wallIssue = wallIssues.get(shape.id)
-                const warning = isLoosePocket(shape)
-                  ? LOOSE_POCKET_TEXT
-                  : wallIssue && sentence(wallIssueText(wallIssue))
-                if (renamingId === shape.id) {
-                  return (
-                    <NameField
-                      key={shape.id}
-                      autoFocus
-                      aria-label="Shape name"
-                      className={RENAME_ROW_CLASS}
-                      value={storedName(shape.metadata) ?? shapeTypeLabel(shape.type)}
-                      onRename={(name) => renameShape(shape.id, name)}
-                      onDone={() => setRenamingId(null)}
-                    />
-                  )
-                }
-                const row = (
-                  <button
-                    key={shape.id}
-                    type="button"
-                    aria-pressed={isSelected}
-                    className={listRowClass(isSelected)}
-                    style={treeIndent(levels.length)}
-                    onClick={(e) => handleRowClick(shape.id, e)}
-                    onDoubleClick={() => setRenamingId(shape.id)}
-                    onContextMenu={() => selectForMenu(shape.id)}
-                  >
-                    <span className="font-medium">
-                      {storedName(shape.metadata) ?? shapeTypeLabel(shape.type)}
-                    </span>{' '}
-                    <span className="ml-1 opacity-60">{shapeTypeLabel(shape.type)}</span>
-                    {warning && (
-                      <span
-                        className={`float-right pl-2 ${isSelected ? 'text-white' : 'text-amber-700 dark:text-amber-400'}`}
-                        title={warning}
-                      >
-                        <span aria-hidden="true">⚠</span>
-                        <span className="sr-only">, {warning}</span>
-                      </span>
-                    )}
-                  </button>
-                )
-                if (levels.length === 0) return row
-                // A pattern's levels, outermost first, then its source.
-                return (
-                  <Fragment key={shape.id}>
-                    {levels.map((pattern, depth) => {
-                      const patternSelected = selectedIds.includes(pattern.id)
-                      const issues = patternIssues.get(pattern.id)
-                      const issueText = issues?.map(patternWarningText).join(' ')
-                      return (
-                        <button
-                          key={pattern.id}
-                          type="button"
-                          aria-pressed={patternSelected}
-                          className={listRowClass(patternSelected)}
-                          style={treeIndent(depth)}
-                          onClick={(e) => handleRowClick(pattern.id, e)}
-                          onContextMenu={() => selectForMenu(pattern.id)}
-                        >
-                          <span className="font-medium">{patternLabel(pattern)}</span>{' '}
-                          <span className="ml-1 opacity-60">{patternCounts(pattern)}</span>
-                          {issueText && (
-                            <span
-                              className={`float-right pl-2 ${patternSelected ? 'text-white' : 'text-amber-700 dark:text-amber-400'}`}
-                              title={issueText}
-                            >
-                              <span aria-hidden="true">⚠</span>
-                              <span className="sr-only">, {issueText}</span>
-                            </span>
-                          )}
-                        </button>
-                      )
-                    })}
-                    {row}
-                  </Fragment>
-                )
-              })}
+              {shapeSections.map(({ itemGroup, items }) => (
+                <Fragment key={itemGroup?.id ?? items[0].id}>
+                  {itemGroup && itemGroupRow(itemGroup)}
+                  {items.map((shape) => shapeRow(shape, itemGroup ? 1 : 0))}
+                </Fragment>
+              ))}
             </div>
           </EditContextMenu>
         </SidebarSection>

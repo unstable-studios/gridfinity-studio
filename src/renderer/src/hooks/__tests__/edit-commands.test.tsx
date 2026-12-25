@@ -610,4 +610,155 @@ describe('edit commands with patterns', () => {
     await act(async () => open('2030-01-02T00:00:00.000Z'))
     expect(commands.canPaste).toBe(false)
   })
+
+  describe('with item groups', () => {
+    /** Two pockets in bin a and one outside it, and what the first two are grouped with. */
+    function pockets(...others: string[]): string {
+      engine.createGroup(bin('a', 0))
+      engine.addShape(rect('s', 20, 40))
+      engine.addShape(rect('t', 50, 40))
+      engine.addShape(rect('out', 40, 300))
+      for (const id of ['s', 't']) engine.addToGroup(id, 'a')
+      return engine.groupItems(['s', 't', ...others])!
+    }
+    /** The group that is not `id`, and its members. */
+    const other = (id: string): { name: string; members: string[] } => {
+      const [group, ...more] = engine.getItemGroups().filter((each) => each.id !== id)
+      expect(more).toEqual([])
+      return { name: group.name!, members: engine.getItemGroupMembers(group.id) }
+    }
+
+    it('makes a duplicate of all of a group a group of its own, as one step', async () => {
+      const id = pockets()
+      await start()
+      const before = JSON.stringify(engine.toSnapshot())
+      await run(['s', 't'], 'duplicate')
+
+      const { shapes } = added('s', 't', 'out')
+      const copy = other(id)
+      expect(copy.name).toBe('Group 1 copy')
+      expect(copy.members.sort()).toEqual(shapes.map((shape) => shape.id).sort())
+      expect(engine.getSelectedIds().sort()).toEqual(copy.members)
+      expect(shapes.map((shape) => shape.groupId)).toEqual(['a', 'a'])
+      expect(engine.getItemGroupMembers(id).sort()).toEqual(['s', 't'])
+      const saved = engine.toSnapshot()
+      expect(repairLayout(saved), 'nothing to put right on open').toBe(saved)
+      expect(steps()).toHaveLength(2)
+      await undo()
+      expect(JSON.stringify(engine.toSnapshot())).toBe(before)
+    })
+
+    it('puts a cut group back as it was, with its name and its bin', async () => {
+      const id = pockets('out')
+      // Just below the bin, so the middle of the three is in it.
+      engine.translateShapes([{ id: 'out', dx: 0, dy: -200 }])
+      engine.renameItemGroup(id, 'Sockets')
+      await start()
+      await run(['s', 't', 'out'], 'cut')
+      expect(engine.getItemGroups()).toEqual([])
+      await run([], 'paste')
+      expect(other(id).name).toBe('Sockets')
+      expect(engine.getAllShapes().map((shape) => shape.groupId)).toEqual(['a', 'a', null])
+      expect(engine.getShapeBounds(engine.getAllShapes()[2].id)).toMatchObject({ minX: 35 })
+    })
+
+    it('puts copies of some of the members in no group', async () => {
+      const id = pockets('out')
+      await start()
+      await run(['s', 't'], 'duplicate')
+      expect(engine.getItemGroups()).toHaveLength(1)
+      expect(engine.getItemGroupMembers(id).sort()).toEqual(['out', 's', 't'])
+      expect(added('s', 't', 'out').shapes.map((shape) => shape.itemGroupId ?? null)).toEqual([
+        null,
+        null
+      ])
+    })
+
+    it('copies a bin with the groups in it, and a member outside only when selected', async () => {
+      const id = pockets('out')
+      await start()
+      await run(['a'], 'duplicate')
+      expect(other(id)).toMatchObject({ name: 'Group 1', members: { length: 2 } })
+      await undo()
+
+      await run(['a', 'out'], 'duplicate')
+      const { members } = other(id)
+      expect(members).toHaveLength(3)
+      // The one outside is as far from the copy of the bin as from the bin.
+      const copy = engine.getAllGroups().find((group) => group.id !== 'a')!
+      const out = members.map((each) => engine.getShape(each)!).find((s) => s.groupId === null)!
+      expect(engine.getShapeBounds(out.id)!.minX - copy.x).toBeCloseTo(35)
+    })
+
+    it('copies it with its bin also when its middle comes over a hollow one', async () => {
+      const id = pockets('out')
+      const hollow = bin('c', 126)
+      engine.createGroup({ ...hollow, metadata: { ...hollow.metadata, hollow: true } })
+      // The copy of the bin is at 252, so the middle of the copied three is in the hollow one.
+      engine.translateShapes([{ id: 'out', dx: -258, dy: -260 }])
+      await start()
+      await run(['a', 'out'], 'duplicate')
+      expect(other(id).members).toHaveLength(3)
+    })
+
+    it('takes no group along with one of its members in the bin', async () => {
+      engine.createGroup(bin('a', 0))
+      engine.addShape(rect('s', 20, 40))
+      engine.addToGroup('s', 'a')
+      engine.addShape(rect('out', 40, 300))
+      engine.groupItems(['s', 'out'])
+      await start()
+      await run(['a'], 'duplicate')
+      expect(engine.getItemGroups()).toHaveLength(1)
+      expect(added('s', 'out').shapes).toHaveLength(1)
+    })
+
+    it('copies a pattern in a group with its source', async () => {
+      const id = pockets()
+      engine.addPattern(row('p', 's', 2))
+      expect(engine.getItemGroupMembers(id).sort()).toEqual(['p', 't'])
+      await start()
+      await run(['p', 't'], 'duplicate')
+      const { shapes, patterns } = added('s', 't', 'out', 'p')
+      expect(shapes).toHaveLength(2)
+      expect(patterns).toHaveLength(1)
+      expect(other(id).members).toContain(patterns[0].id)
+      expect(other(id).members).toHaveLength(2)
+    })
+
+    it('pastes a group in the bin under its middle, and not over a hollow one', async () => {
+      pockets()
+      engine.createGroup(bin('b', 126))
+      const hollow = bin('c', 252)
+      engine.createGroup({ ...hollow, metadata: { ...hollow.metadata, hollow: true } })
+      await start()
+      await run(['s', 't'], 'copy')
+      // At 115 and 145 with the middle at 130, in bin b: the first is outside it.
+      await act(async () => commands.pasteAt({ x: 130, y: 40 }))
+      expect(added('s', 't', 'out').shapes.map((shape) => shape.groupId)).toEqual([null, 'b'])
+      const count = engine.getAllShapes().length
+      await act(async () => commands.pasteAt({ x: 260, y: 40 }))
+      expect(engine.getAllShapes()).toHaveLength(count)
+      // With the middle beside the hollow bin, the one over it is in no bin.
+      await act(async () => commands.pasteAt({ x: 240, y: 40 }))
+      expect(engine.getAllShapes().slice(count)).toMatchObject([
+        { groupId: null },
+        { groupId: null }
+      ])
+    })
+
+    it('groups copied bins with their names and pockets', async () => {
+      pockets()
+      engine.createGroup(bin('b', 126))
+      const id = engine.groupItems(['a', 'b'])!
+      const [inside] = engine.getItemGroups().filter((each) => each.id !== id)
+      await start()
+      await run(['a', 'b'], 'duplicate')
+      const added = engine.getItemGroups().filter((each) => ![id, inside.id].includes(each.id))
+      expect(added.map(({ name, kind }) => [name, kind]).sort()).toEqual([
+        ['Group 1', 'pockets'],
+        ['Group 2 copy', 'bins']
+      ])
+    })
+  })
 })

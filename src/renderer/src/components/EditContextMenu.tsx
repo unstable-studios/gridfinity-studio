@@ -11,6 +11,7 @@ import {
   ContextMenuTrigger
 } from '@/components/ui/context-menu'
 import { useEditCommands } from '@/hooks/useEditCommands'
+import { useGroupCommands } from '@/hooks/useGroupCommands'
 import { useJoinCommand } from '@/hooks/useJoinBins'
 import { openPocketLibrary } from '@/hooks/usePocketLibrary'
 import ReasonedItemLabel from './ReasonedItemLabel'
@@ -161,6 +162,7 @@ function BaseplateMenuItems({ canvasPoint, afterClose }: MenuItemsProps): React.
 function MenuItems({ canvasPoint, afterClose }: MenuItemsProps): React.JSX.Element {
   const edit = useEditCommands()
   const joinCommand = useJoinCommand()
+  const grouping = useGroupCommands()
   const engine = useLayoutEngine()
   const { selectedIds } = useEngineState()
   const gridfinity = useProject((s) => s.project?.gridfinity) ?? DEFAULT_GRIDFINITY_CONFIG
@@ -274,7 +276,7 @@ function MenuItems({ canvasPoint, afterClose }: MenuItemsProps): React.JSX.Eleme
           Rename
         </ContextMenuItem>
       )}
-      {selectedIds.length === 1 && (
+      {edit.offersPattern && (
         <ContextMenuItem
           disabled={!edit.canPattern}
           // The dialog takes the keyboard, so it opens once the menu has closed.
@@ -287,6 +289,15 @@ function MenuItems({ canvasPoint, afterClose }: MenuItemsProps): React.JSX.Eleme
         <ContextMenuItem disabled={edit.unlockReason !== null} onSelect={edit.unlock}>
           <ReasonedItemLabel label="Unlock pattern" reason={edit.unlockReason} />
         </ContextMenuItem>
+      )}
+
+      {grouping.offersGroup && (
+        <ContextMenuItem disabled={!grouping.canGroup} onSelect={grouping.group}>
+          <ReasonedItemLabel label="Group" reason={grouping.groupReason} />
+        </ContextMenuItem>
+      )}
+      {grouping.canUngroup && (
+        <ContextMenuItem onSelect={grouping.ungroup}>Ungroup</ContextMenuItem>
       )}
 
       {target.kind === 'bin' && (

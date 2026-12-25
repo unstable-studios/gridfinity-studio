@@ -187,6 +187,7 @@ export function useBaseplateCommands(): EditCommands {
     canRename: editing && selectedIds.length === 1,
     // Only pockets are patterned.
     canPattern: false,
+    offersPattern: false,
     patternReason: null,
     pattern: NOTHING,
     unlockReason: unlockProblem([], []),

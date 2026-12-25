@@ -23,6 +23,12 @@ import { storedName } from '@/lib/item-name'
 import { shapeWallIssue, wallIssueText } from '@/lib/wall-clearance'
 import { looseSelectionText } from '@/lib/loose-pockets'
 import {
+  itemGroupCount,
+  itemGroupLabel,
+  outsideItemGroupsBin,
+  selectedItemGroup
+} from '@/lib/item-group-commands'
+import {
   FLOOR_ISSUES,
   binFloorWarnings,
   floorFix,
@@ -62,7 +68,7 @@ import {
 } from '@/layout-engine'
 import type { BinMetadata, LayoutEngine, LayoutGroup, LayoutShape } from '@/layout-engine'
 import { isDivider } from '@/layout-engine/types'
-import type { LayoutBaseplate, LayoutPattern } from '@/layout-engine/types'
+import type { LayoutBaseplate, LayoutItemGroup, LayoutPattern } from '@/layout-engine/types'
 import { computeDefaultPocketDepth, DEFAULT_GRIDFINITY_CONFIG } from '../../../shared/types/project'
 import type { GridfinityConfig } from '../../../shared/types/project'
 import {
@@ -167,12 +173,17 @@ export default function PropertiesSidebar(): React.JSX.Element | null {
     // Re-read the items on any change to them (tick).
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [engine, selectedIds, tick])
-  // A selected pattern is the selection's only item: it can't be selected with others.
+  // A pattern has properties of its own when it is all that is selected.
   const pattern = selectedIds.length === 1 ? engine?.getPattern(selectedIds[0]) : undefined
+  const itemGroup = useMemo(
+    () => (engine ? selectedItemGroup(engine, selectedIds) : null),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [engine, selectedIds, tick]
+  )
   const open =
     mode === 'layout' &&
     engine !== null &&
-    (bins.length + shapes.length + baseplates.length > 0 || !!pattern)
+    (bins.length + shapes.length + baseplates.length > 0 || !!pattern || itemGroup !== null)
 
   const panelRef = useRef<HTMLElement>(null)
   const focusRef = useRef<{ inside: boolean; index: number; before: HTMLElement | null }>({
@@ -274,6 +285,7 @@ export default function PropertiesSidebar(): React.JSX.Element | null {
           key={selectedIds.join(' ')}
           engine={engine}
           selectedIds={selectedIds}
+          itemGroup={itemGroup}
           bins={bins}
           shapes={shapes}
         />
@@ -310,14 +322,53 @@ function PatternPanel({
   )
 }
 
+/** The name of the selected item group (spec 016), and why it can't be turned if it can't. */
+function ItemGroupFields({
+  engine,
+  itemGroup,
+  members
+}: {
+  engine: LayoutEngine
+  itemGroup: LayoutItemGroup
+  members: string[]
+}): React.JSX.Element {
+  const hasPattern = members.some((id) => engine.getPattern(id))
+  return (
+    <SidebarSection title="Group properties">
+      <div className="space-y-3 text-xs">
+        <label className="flex items-center gap-2">
+          <span className="text-zinc-500">Name</span>
+          <NameField
+            aria-label="Group name"
+            className="px-2 py-1 text-xs"
+            value={itemGroupLabel(itemGroup)}
+            onRename={(name) => engine.renameItemGroup(itemGroup.id, name)}
+          />
+        </label>
+        <div className="flex items-center justify-between">
+          <span className="text-zinc-500">Items</span>
+          <span className="text-zinc-700 dark:text-zinc-300">
+            {itemGroupCount(itemGroup, members.length)}
+          </span>
+        </div>
+        {hasPattern && (
+          <FieldNote>A pattern in it can’t be turned, so the group can’t be turned.</FieldNote>
+        )}
+      </div>
+    </SidebarSection>
+  )
+}
+
 function Properties({
   engine,
   selectedIds,
+  itemGroup,
   bins,
   shapes
 }: {
   engine: LayoutEngine
   selectedIds: string[]
+  itemGroup: LayoutItemGroup | null
   bins: Bin[]
   shapes: LayoutShape[]
 }): React.JSX.Element {
@@ -328,7 +379,7 @@ function Properties({
       ? `${selectionTitle(bins.length, shapes.length)} selected`
       : bins.length === 1
         ? 'Bin properties'
-        : isDivider(shapes[0])
+        : shapes.some(isDivider)
           ? 'Divider properties'
           : 'Shape properties'
   const mixedKinds = bins.length > 0 && shapes.length > 0
@@ -344,27 +395,31 @@ function Properties({
 
   return (
     <div className="space-y-4">
-      <SidebarSection title={title}>
-        <div className="space-y-3 text-xs">
-          <NameRow engine={engine} bins={bins} shapes={shapes} />
-          {bins.length > 0 && (
-            <FieldGroup
-              title={mixedKinds ? 'Bins' : undefined}
-              note={mixedKinds ? BINS_ONLY_NOTE : undefined}
-            >
-              <BinFields engine={engine} bins={bins} disabled={mixedKinds} />
-            </FieldGroup>
-          )}
-          {shapes.length > 0 && (
-            <FieldGroup
-              title={mixedKinds ? 'Shapes' : undefined}
-              note={mixedKinds ? SHAPES_ONLY_NOTE : undefined}
-            >
-              <ShapeFields engine={engine} shapes={shapes} disabled={mixedKinds} />
-            </FieldGroup>
-          )}
-        </div>
-      </SidebarSection>
+      {itemGroup && <ItemGroupFields engine={engine} itemGroup={itemGroup} members={selectedIds} />}
+      {/* A group of patterns only has none of these. */}
+      {count > 0 && (
+        <SidebarSection title={title}>
+          <div className="space-y-3 text-xs">
+            <NameRow engine={engine} bins={bins} shapes={shapes} />
+            {bins.length > 0 && (
+              <FieldGroup
+                title={mixedKinds ? 'Bins' : undefined}
+                note={mixedKinds ? BINS_ONLY_NOTE : undefined}
+              >
+                <BinFields engine={engine} bins={bins} disabled={mixedKinds} />
+              </FieldGroup>
+            )}
+            {shapes.length > 0 && (
+              <FieldGroup
+                title={mixedKinds ? 'Shapes' : undefined}
+                note={mixedKinds ? SHAPES_ONLY_NOTE : undefined}
+              >
+                <ShapeFields engine={engine} shapes={shapes} disabled={mixedKinds} />
+              </FieldGroup>
+            )}
+          </div>
+        </SidebarSection>
+      )}
 
       {joinCommand.canJoin && (
         <SidebarSection title="Join">
@@ -728,7 +783,12 @@ function ShapeFields({
   // A divider has a length, an angle and a thickness instead of a size and a depth.
   const dividers = shapes.filter(isDivider)
   const pockets = shapes.filter((shape) => !isDivider(shape))
-  const loose = looseSelectionText(pockets)
+  const loose = looseSelectionText(
+    pockets,
+    single && single.groupId === null && engine.getItemGroupOf(single.id) !== null
+      ? outsideItemGroupsBin(engine.getAllShapes(), (id) => engine.getItemGroupOf(id))
+      : undefined
+  )
 
   const wallIssue = useMemo(() => {
     const bin = single?.groupId ? engine.getGroup(single.groupId) : undefined

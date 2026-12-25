@@ -260,6 +260,7 @@ export function sourceExtent(
 export type PatternTarget = { ok: true; sourceId: string } | { ok: false; reason: string }
 
 export const SELECT_ONE_TEXT = 'Select one pocket or pattern.'
+export const PATTERN_IN_GROUP_TEXT = 'Double-click a pocket in the group to pattern it.'
 export const NO_BIN_PATTERNS_TEXT = 'Select a pocket. Bins can’t be patterned yet.'
 export const NO_DIVIDER_PATTERNS_TEXT = 'Dividers can’t be patterned yet.'
 

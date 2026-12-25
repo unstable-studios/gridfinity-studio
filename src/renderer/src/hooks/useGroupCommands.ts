@@ -1,0 +1,91 @@
+import { useCallback, useEffect } from 'react'
+import { useEngineState, useLayoutEngine } from '@/layout-engine'
+import { commandKey, reachesCanvas } from '@/lib/canvas-keys'
+import type { KeyPress } from '@/lib/canvas-keys'
+import { GROUPING_HINTS, groupingProblem, isAnyGrouped } from '@/lib/item-group-commands'
+import { notifyNotGrouped } from '@/lib/project-notices'
+import { useAppMode } from './useAppMode'
+
+/** The key for Group with the platform's command key, and for Ungroup with Shift as well. */
+export const GROUP_KEY = { key: 'g', label: 'G' }
+
+export interface GroupCommands {
+  canGroup: boolean
+  /** Why Group can't be used and what to do, when it can't. */
+  groupReason: string | null
+  /** Several items are selected that are not one group already, so Group is worth offering. */
+  offersGroup: boolean
+  /** Make the selected pockets or bins one group (spec 016), and select all of it. */
+  group: () => void
+  canUngroup: boolean
+  /** Take apart every group with a selected item in it. What was in them is selected. */
+  ungroup: () => void
+}
+
+/** Grouping what is selected, as the Edit menu, the right-click menu and the keyboard offer it. */
+export function useGroupCommands(): GroupCommands {
+  const engine = useLayoutEngine()
+  const { selectedIds, tick } = useEngineState()
+  const { mode, activeTool } = useAppMode()
+  const designing = mode === 'layout' && activeTool !== 'baseplate' && engine !== null
+
+  const group = useCallback(() => {
+    if (!engine) return
+    const id = engine.groupItems(engine.getSelectedIds())
+    if (id) engine.selectItemGroup(id)
+  }, [engine])
+
+  const ungroup = useCallback(() => {
+    if (!engine) return
+    engine.addToSelection(engine.ungroupItems(engine.getSelectedIds()))
+  }, [engine])
+
+  // `tick` is read so this is worked out again after every change to the canvas.
+  void tick
+  const problem = designing ? groupingProblem(engine, selectedIds) : null
+  return {
+    canGroup: designing && problem === null,
+    groupReason: problem && GROUPING_HINTS[problem],
+    offersGroup: designing && selectedIds.length > 1 && problem !== 'grouped',
+    group,
+    canUngroup: designing && isAnyGrouped(engine, selectedIds),
+    ungroup
+  }
+}
+
+/** What a key press asks for: Group, or Ungroup with Shift. */
+export function groupCommandForKey(e: KeyPress): 'group' | 'ungroup' | null {
+  if (commandKey(e) === GROUP_KEY.key) return 'group'
+  return commandKey(e, { shift: true }) === GROUP_KEY.key ? 'ungroup' : null
+}
+
+/** The keyboard shortcuts for Group and Ungroup. Mount this once. */
+export function useGroupShortcuts(): GroupCommands {
+  const commands = useGroupCommands()
+  const engine = useLayoutEngine()
+  const { mode, activeTool } = useAppMode()
+  const { group, ungroup } = commands
+  const designing = mode === 'layout' && activeTool !== 'baseplate' && engine !== null
+
+  useEffect(() => {
+    if (!designing) return
+    const onKey = (e: KeyboardEvent): void => {
+      const command = groupCommandForKey(e)
+      if (!command || !reachesCanvas(e)) return
+      const ids = engine.getSelectedIds()
+      if (ids.length === 0) return
+      e.preventDefault()
+      if (command === 'ungroup') {
+        ungroup()
+        return
+      }
+      const problem = groupingProblem(engine, ids)
+      if (problem) notifyNotGrouped(GROUPING_HINTS[problem])
+      else group()
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [designing, engine, group, ungroup])
+
+  return commands
+}

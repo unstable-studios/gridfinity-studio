@@ -201,8 +201,8 @@ or not, by which was selected first.
 - The row shows the group's name and how many items it holds. Double-click, or **Rename** in its menu,
   renames it. New groups are named "Group 1", "Group 2" and so on.
 - With a group selected, the properties show its name above the fields of the selection.
-- The warning on a member outside: "Outside its group's bin, so it isn't cut." On one in a group that
-  is in no bin: the one every loose pocket has.
+- The warning on a member that isn't in the bin: "Not in its group's bin, so it isn't cut." On one
+  in a group that is in no bin: the one every loose pocket has.
 
 ## Data model
 

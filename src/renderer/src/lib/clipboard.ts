@@ -4,7 +4,14 @@
  */
 import { checkGroupCollision } from '@/layout-engine/collision'
 import { offGrid } from '@/layout-engine/input-math'
-import type { GridConfig, LayoutGroup, LayoutPattern, LayoutShape } from '@/layout-engine/types'
+import type {
+  GridConfig,
+  LayoutGroup,
+  LayoutItemGroup,
+  LayoutPattern,
+  LayoutShape
+} from '@/layout-engine/types'
+import { LEAST_MEMBERS } from '../../../shared/item-groups'
 import {
   indexPatterns,
   patternLevels,
@@ -23,7 +30,10 @@ export interface ClipboardContent {
    * copied bin the shape belongs to, or is null for a shape copied on its own.
    */
   shapes: LayoutShape[]
-  /** For each shape copied on its own lying over a copied bin: shape id to that bin's id. */
+  /**
+   * For each shape copied on its own that keeps its place around a copied bin, shape id to that
+   * bin's id: it lies over the bin, or its item group is in it.
+   */
   liesOn: Record<string, string>
   /** Copied patterns, each after the shape or pattern it repeats. Their sources are copied too. */
   patterns: LayoutPattern[]
@@ -32,6 +42,8 @@ export interface ClipboardContent {
    * is from the shape. A pattern is placed by that middle, as a shape is by its center.
    */
   middles: Record<string, Point>
+  /** The item groups copied (spec 016). The items above name no other. */
+  itemGroups: LayoutItemGroup[]
 }
 
 interface Point {
@@ -49,6 +61,7 @@ function centerOf(group: LayoutGroup): Point {
 /** The patterns in the layout, and what working out their copies needs. */
 export interface CopiedFrom {
   patterns: LayoutPattern[]
+  itemGroups: LayoutItemGroup[]
   options: ExpandOptions
 }
 
@@ -57,6 +70,10 @@ export interface CopiedFrom {
  * included, each selected shape that is not already inside one of those bins, and each
  * selected pattern with the patterns it repeats and the shape at the end. A shape selected on
  * its own is copied without the pattern of it. Null when that is nothing.
+ *
+ * An item group is copied when all of its members are, or the bin it is in is: then with the
+ * members in the bin, and any other that is selected. Copied members of any other group are in
+ * none.
  *
  * `shapes` are as the engine reports them: a shape in a bin has x and y relative to the
  * center of its bin. `binUnder` gives the bin under a point, given from a shape's center.
@@ -101,13 +118,31 @@ export function copySelection(
 
   const copiedShapes: LayoutShape[] = []
   const liesOn: Record<string, string> = {}
+  // The copied bin each item group is in. A pattern of a pocket holds the group, not the pocket.
+  const binOfItemGroup = new Map<string, string>()
+  const itemGroupOf = new Map<string, string>()
+  for (const pattern of patterns.values()) {
+    if (!pattern.itemGroupId) continue
+    for (let at: LayoutPattern | undefined = pattern; at; at = patterns.get(at.sourceId)) {
+      itemGroupOf.set(at.sourceId, pattern.itemGroupId)
+    }
+  }
+  for (const shape of shapes) {
+    if (shape.itemGroupId) itemGroupOf.set(shape.id, shape.itemGroupId)
+    const itemGroup = itemGroupOf.get(shape.id)
+    if (itemGroup && shape.groupId !== null && copiedGroupIds.has(shape.groupId)) {
+      binOfItemGroup.set(itemGroup, shape.groupId)
+    }
+  }
   for (const shape of shapes) {
     const inCopiedGroup = shape.groupId !== null && copiedGroupIds.has(shape.groupId)
     const middle = middles[shape.id]
     if (!inCopiedGroup && !middle && !selected.has(shape.id)) continue
     const under =
       inCopiedGroup || shape.groupId !== null ? null : binUnder(shape.id, middle ?? AT_CENTER)
+    const groupsBin = binOfItemGroup.get(itemGroupOf.get(shape.id) ?? '')
     if (under !== null && copiedGroupIds.has(under)) liesOn[shape.id] = under
+    else if (!inCopiedGroup && groupsBin) liesOn[shape.id] = groupsBin
     const parent = shape.groupId === null ? undefined : groupById.get(shape.groupId)
     const origin = parent ? centerOf(parent) : { x: 0, y: 0 }
     copiedShapes.push({
@@ -119,13 +154,23 @@ export function copySelection(
   }
 
   if (copiedGroups.length === 0 && copiedShapes.length === 0) return null
-  return {
+  const content = {
     groups: copiedGroups.map((g) => structuredClone(g)),
     shapes: copiedShapes,
-    liesOn,
-    patterns: [...patterns.values()].map((p) => structuredClone(p)),
-    middles
+    patterns: [...patterns.values()].map((p) => structuredClone(p))
   }
+  const membersIn = (items: ReadonlyArray<{ itemGroupId?: string | null }>, id: string): number =>
+    items.filter(({ itemGroupId }) => itemGroupId === id).length
+  const itemGroups = (from?.itemGroups ?? []).filter(({ id }) => {
+    const copied = membersIn([...content.groups, ...content.shapes, ...content.patterns], id)
+    const all = membersIn([...groups, ...shapes, ...from!.patterns], id)
+    return copied >= LEAST_MEMBERS && (copied === all || binOfItemGroup.has(id))
+  })
+  const kept = new Set(itemGroups.map(({ id }) => id))
+  for (const item of [...content.groups, ...content.shapes, ...content.patterns]) {
+    if (item.itemGroupId && !kept.has(item.itemGroupId)) delete item.itemGroupId
+  }
+  return { ...content, liesOn, middles, itemGroups: structuredClone(itemGroups) }
 }
 
 function middleOf(values: number[]): number {
@@ -143,6 +188,8 @@ export interface PastePlan {
   liesOn: Map<string, string>
   /** New patterns of the new shapes, with new ids, each after what it repeats. */
   patterns: LayoutPattern[]
+  /** What to group once it is there, and the name of each group. The items name none. */
+  itemGroups: Array<{ name: string | undefined; members: string[] }>
 }
 
 /** A copy of `metadata` under the name a paste gives it. No metadata stays no metadata. */
@@ -245,12 +292,23 @@ function place(
   newId: () => string
 ): PastePlan {
   const newGroupId = new Map<string, string>()
+  const membersOf = new Map<string, string[]>(content.itemGroups.map(({ id }) => [id, []]))
+  /** A copy of an item in no item group, its new id noted for the group it goes in. */
+  const ungrouped = <Item extends { itemGroupId?: string | null }>(
+    item: Item,
+    id: string
+  ): Item => {
+    const copy = structuredClone(item)
+    if (item.itemGroupId) membersOf.get(item.itemGroupId)?.push(id)
+    delete copy.itemGroupId
+    return copy
+  }
   const groups = content.groups.map((group) => {
     const id = newId()
     newGroupId.set(group.id, id)
     const metadata = renamed(group.metadata, nameFor(group.metadata?.name))
     return {
-      ...structuredClone(group),
+      ...ungrouped(group, id),
       id,
       x: group.x + binShift.x,
       y: group.y + binShift.y,
@@ -277,7 +335,7 @@ function place(
     const metadata = renamed(shape.metadata, withBin ? keptName : nameFor(keptName))
     const shift = withBin ? binShift : looseShift
     return {
-      ...structuredClone(shape),
+      ...ungrouped(shape, id),
       id,
       x: shape.x + shift.x,
       y: shape.y + shift.y,
@@ -292,7 +350,7 @@ function place(
     const id = newId()
     placed.set(pattern.id, { id, withBin: source.withBin })
     return {
-      ...structuredClone(pattern),
+      ...ungrouped(pattern, id),
       id,
       sourceId: source.id,
       groupId: null,
@@ -300,7 +358,13 @@ function place(
     }
   })
 
-  return { groups, shapes, shapeGroup, liesOn, patterns }
+  // A group in a copied bin keeps its name, as what is in it does.
+  const withBins = new Set([...placed.values()].flatMap(({ id, withBin }) => (withBin ? [id] : [])))
+  const itemGroups = content.itemGroups.map(({ id, name }) => {
+    const members = membersOf.get(id)!
+    return { name: members.some((member) => withBins.has(member)) ? name : nameFor(name), members }
+  })
+  return { groups, shapes, shapeGroup, liesOn, patterns, itemGroups }
 }
 
 /**

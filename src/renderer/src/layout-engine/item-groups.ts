@@ -9,6 +9,7 @@ import { boundsOf } from './arrange'
 import { canHoldPockets } from './bin-contents'
 import { binForCopies, boxCenter, findContainingBinGroup, isOverGroup } from './containment'
 import type { ShapeAABB } from './containment'
+import type { LayoutEngine } from './interface'
 import type { LayoutGroup, LayoutItemGroup, LayoutPattern, LayoutShape } from './types'
 
 export interface GroupingLayout {
@@ -16,6 +17,13 @@ export interface GroupingLayout {
   groups: ReadonlyArray<Pick<LayoutGroup, 'id' | 'width' | 'height' | 'itemGroupId'>>
   patterns: LayoutPattern[]
 }
+
+/** The engine's layout, as the functions here read it. */
+export const groupingLayout = (engine: LayoutEngine): GroupingLayout => ({
+  shapes: engine.getAllShapes(),
+  groups: engine.getAllGroups(),
+  patterns: engine.getPatterns()
+})
 
 export interface ItemGroupIndex {
   /** The group an item is in, or null. Every level of a pattern is in its outermost one's. */
