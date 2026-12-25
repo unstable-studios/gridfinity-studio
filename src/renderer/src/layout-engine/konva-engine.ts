@@ -111,11 +111,11 @@ const DIMMED_OPACITY = 0.35
 /**
  * How a pocket in no bin is drawn. Amber, like the mark on a bin that carries a warning
  * (`WARNING_MARK_STYLE`): it isn't cut. The line is heavier than a pocket's own and dashed, so
- * it stands out by more than its color, and dark enough for a light canvas.
+ * it stands out by more than its color. That is at least 3.5:1 on the light and dark canvas.
  */
 export const LOOSE_POCKET_STYLE = {
   fill: 'rgba(245, 158, 11, 0.14)',
-  stroke: '#d97706',
+  stroke: '#c46508',
   strokeWidth: 2,
   dash: [8, 4]
 }
