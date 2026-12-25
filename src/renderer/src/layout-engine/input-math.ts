@@ -5,7 +5,8 @@
  * dimensions using the lower-left corner convention.
  */
 
-import type { GridConfig } from './types'
+import { BASEPLATE_LIMITS, shiftWithinLimits } from '../../../shared/baseplates'
+import type { GridConfig, LayoutBaseplate } from './types'
 
 // ─── Snap-to-Grid ────────────────────────────────────────────────────────────
 
@@ -40,6 +41,28 @@ export function offGrid(
     return Math.abs(by) < ON_LINE ? 0 : by
   }
   return { dx: along(corner.x, origin.x), dy: along(corner.y, origin.y) }
+}
+
+/**
+ * How far to move baseplates to be as near to `dx`, `dy` as the limits allow with the first of them
+ * on the grid. Cells can be so large that it has no place there within the limits: they then
+ * move by whole cells.
+ */
+export function shiftOntoGrid(
+  plates: readonly Pick<LayoutBaseplate, 'x' | 'y'>[],
+  dx: number,
+  dy: number,
+  grid: Pick<GridConfig, 'size' | 'origin'>
+): { dx: number; dy: number } {
+  const off = offGrid(plates[0], grid)
+  const inLine = plates.map((plate) => ({ x: plate.x + off.dx, y: plate.y + off.dy }))
+  const by = shiftWithinLimits(inLine, dx - off.dx, dy - off.dy, grid.size)
+  const whole = shiftWithinLimits(plates, dx, dy, grid.size)
+  const fits = (at: number): boolean => Math.abs(at) <= BASEPLATE_LIMITS.position
+  return {
+    dx: plates.every((plate) => fits(plate.x + (off.dx + by.dx))) ? off.dx + by.dx : whole.dx,
+    dy: plates.every((plate) => fits(plate.y + (off.dy + by.dy))) ? off.dy + by.dy : whole.dy
+  }
 }
 
 // ─── Resize Quantization ─────────────────────────────────────────────────────

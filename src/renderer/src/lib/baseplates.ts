@@ -3,7 +3,7 @@
  */
 import type { LayoutEngine } from '@/layout-engine/interface'
 import { checkGroupCollision } from '@/layout-engine/collision'
-import { offGrid } from '@/layout-engine/input-math'
+import { shiftOntoGrid } from '@/layout-engine/input-math'
 import type { GridConfig, LayoutBaseplate, LayoutGroup } from '@/layout-engine/types'
 import {
   BASEPLATE_LIMITS,
@@ -299,28 +299,6 @@ function placed(
 
 /** The canvas grid, for pasted baseplates to go on. */
 type PasteGrid = Pick<GridConfig, 'size' | 'origin'>
-
-/**
- * How far to move `plates` to be as near to `dx`, `dy` as the limits allow with the first of them
- * on the grid. Cells can be so large that it has no place there within the limits: they then
- * move by whole cells.
- */
-function shiftOntoGrid(
-  plates: readonly LayoutBaseplate[],
-  dx: number,
-  dy: number,
-  grid: PasteGrid
-): { dx: number; dy: number } {
-  const off = offGrid(plates[0], grid)
-  const inLine = plates.map((plate) => ({ x: plate.x + off.dx, y: plate.y + off.dy }))
-  const by = shiftWithinLimits(inLine, dx - off.dx, dy - off.dy, grid.size)
-  const whole = shiftWithinLimits(plates, dx, dy, grid.size)
-  const fits = (at: number): boolean => Math.abs(at) <= BASEPLATE_LIMITS.position
-  return {
-    dx: plates.every((plate) => fits(plate.x + (off.dx + by.dx))) ? off.dx + by.dx : whole.dx,
-    dy: plates.every((plate) => fits(plate.y + (off.dy + by.dy))) ? off.dy + by.dy : whole.dy
-  }
-}
 
 /**
  * What a paste of baseplates adds. They keep their arrangement and go back where they were copied

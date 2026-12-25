@@ -3,11 +3,10 @@ import {
   outerRect,
   overlappingBaseplates,
   resizedBaseplate,
-  shiftWithinLimits,
   type DrawerData,
   type LayoutBaseplateData
 } from '../../../shared/baseplates'
-import { computeEdgeAnchor } from './input-math'
+import { computeEdgeAnchor, shiftOntoGrid } from './input-math'
 import type { GridConfig, LayoutGroup } from './types'
 
 interface KonvaBaseplatesDeps {
@@ -378,12 +377,17 @@ export class KonvaBaseplates {
       const drag = this.drag
       if (!drag) return
       if (drag.lead === id) {
-        // By whole cells from where it started, so a plate that is off the grid stays as far
-        // off it as it was.
-        const { size } = this.deps.getGridConfig()
-        const moving = this.plates.filter((plate) => drag.ids.has(plate.id))
-        const start = this.center(moving.find((plate) => plate.id === id)!)
-        const shift = shiftWithinLimits(moving, node.x() - start.x, node.y() - start.y, size)
+        // As bins do: this one snaps to the grid, by the corner of its cells and not of its
+        // padding, and the others keep their distance from it.
+        const lead = this.plates.find((plate) => plate.id === id)!
+        const rest = this.plates.filter((plate) => plate !== lead && drag.ids.has(plate.id))
+        const start = this.center(lead)
+        const shift = shiftOntoGrid(
+          [lead, ...rest],
+          node.x() - start.x,
+          node.y() - start.y,
+          this.deps.getGridConfig()
+        )
         Object.assign(drag, shift)
         this.deps.contents.carry(shift.dx, shift.dy)
       }
