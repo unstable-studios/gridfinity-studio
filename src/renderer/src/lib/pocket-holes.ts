@@ -1,8 +1,9 @@
 /**
  * How deep a pocket can go where its bin has magnet or screw holes under it.
  */
+import { cellHoles, cellsAlong } from '../../../shared/bin-cells'
 import { tooLargeToBuild } from '../../../shared/bin-limits'
-import { FLOOR_THICKNESS, MAGNET_HOLE_OFFSET } from '../../../shared/gridfinity-dimensions'
+import { FLOOR_THICKNESS } from '../../../shared/gridfinity-dimensions'
 import { binHoleParts, partReach } from '../../../shared/hole-parts'
 import type { HolePart } from '../../../shared/hole-parts'
 import { computeDefaultPocketDepth } from '../../../shared/types/project'
@@ -112,9 +113,8 @@ function holeCenters(units: number, baseUnit: number, low: number, high: number)
   const found: number[] = []
   const cell = (at: number): number => at / baseUnit + units / 2
   const first = Math.max(0, Math.floor(cell(low)))
-  for (let i = first; i < Math.min(units, cell(high)); i++) {
-    const edge = baseUnit * (i - units / 2)
-    for (const at of [edge + MAGNET_HOLE_OFFSET, edge + baseUnit - MAGNET_HOLE_OFFSET]) {
+  for (let i = first; i < Math.min(cellsAlong(units), cell(high)); i++) {
+    for (const at of cellHoles(i, units, baseUnit)) {
       if (at > low && at < high) found.push(at)
     }
   }
