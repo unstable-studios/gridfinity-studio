@@ -167,6 +167,18 @@ Choose the **Baseplate** tool, the last one in the top bar. While it is on, bins
 
 Each change is one step for **Edit > Undo**.
 
+### Fit a drawer
+
+With the **Baseplate** tool on, choose **Add drawer** in the sidebar and set its inside width and depth. The drawer is outlined on the canvas. **Clearance** is what stays free on every side, 0.5 mm to start with.
+
+- **Fill drawer** adds the largest baseplate that fits, where the alignment puts it.
+- **Left**, **Center** or **Right**, and **Front**, **Middle** or **Back**, line up the selected baseplates in the drawer, taken together. With **Move contents with baseplate** on, their bins go along. Choose the same one again after a move to line them up again.
+- **Pad to drawer** adds a solid frame around the selected baseplates, taken together, so they fill the drawer less its clearance. The alignment decides which sides get it: aligned left, it is all on the right. Set each side yourself under **Padding** in a baseplate's properties.
+
+Lining up a baseplate takes the grid along, so bins snap to its cells. Other baseplates and bins stay where they are, and can end up off the grid. Positions are still measured from the same place, marked on the canvas.
+
+A project has one drawer, saved with it.
+
 ### Magnet and screw holes
 
 A baseplate starts as an open grid. Select it and check what it needs under **Features**. The holes need solid plastic under the grid, so the baseplate gets thicker: with the sizes it starts with, by 3.4 mm for magnets, 3.3 mm for drawer screws, 4.8 mm for bin screws, or 7.2 mm for magnets and bin screws together.

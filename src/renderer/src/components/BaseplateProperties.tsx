@@ -12,6 +12,7 @@ import {
   BASEPLATE_OVERLAP_TEXT,
   baseplateName,
   resizeBaseplate,
+  setPadding,
   setFeatureField,
   toggleFeature
 } from '@/lib/baseplates'
@@ -21,6 +22,7 @@ import { editedValue, shared } from '@/lib/selection-fields'
 import { BASEPLATE_FEATURES, baseplateCuts } from '../../../shared/baseplate-features'
 import type { BaseplateFeatureModule, FeatureField } from '../../../shared/baseplate-features'
 import { BASEPLATE_LIMITS, overlappingBaseplates } from '../../../shared/baseplates'
+import type { BaseplatePadding } from '../../../shared/baseplates'
 import { DEFAULT_GRIDFINITY_CONFIG } from '../../../shared/types/project'
 import { FieldNote } from './FieldNote'
 import NameField from './NameField'
@@ -79,6 +81,37 @@ export default function BaseplateProperties({
     )
   }
 
+  const paddingStart = useRef<{ side: keyof BaseplatePadding; widths: number[] } | null>(null)
+  const paddingField = (label: string, side: keyof BaseplatePadding): React.JSX.Element => {
+    const widths = baseplates.map((plate) => plate.padding[side])
+    const { value, mixed } = shared(widths)
+    return (
+      <NumericInput
+        label={label}
+        ariaLabel={`Padding: ${label.toLowerCase()}`}
+        value={value}
+        mixed={mixed}
+        suffix="mm"
+        step={0.5}
+        fineStep={0.1}
+        coarseStep={5}
+        precision={2}
+        min={0}
+        max={BASEPLATE_LIMITS.padding}
+        onChange={(next, how) => {
+          if (paddingStart.current?.side !== side) paddingStart.current = { side, widths }
+          const from = paddingStart.current.widths
+          const ids = baseplates.map((plate) => plate.id)
+          setPadding(engine, ids, side, (i) => editedValue(how, next, from[i], from[0]))
+          if (how === 'typed') paddingStart.current = null
+        }}
+        onCommit={() => {
+          paddingStart.current = null
+        }}
+      />
+    )
+  }
+
   return (
     <div className="space-y-4">
       <SidebarSection
@@ -119,6 +152,15 @@ export default function BaseplateProperties({
               <span>{BASEPLATE_OVERLAP_TEXT}</span>
             </div>
           )}
+        </div>
+      </SidebarSection>
+
+      <SidebarSection title="Padding">
+        <div className="grid grid-cols-2 gap-1">
+          {paddingField('Left', 'left')}
+          {paddingField('Right', 'right')}
+          {paddingField('Front', 'front')}
+          {paddingField('Back', 'back')}
         </div>
       </SidebarSection>
 

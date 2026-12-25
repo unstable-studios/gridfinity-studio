@@ -2,7 +2,7 @@
 
 **Feature Branch**: `014-baseplates` (built in several PRs, see [Delivery](#delivery))
 **Created**: 2026-11-28
-**Status**: Agreed on 2026-12-22. Steps 1 to 3 of [Delivery](#delivery) are built; the rest is not.
+**Status**: Agreed on 2026-12-22. Steps 1 to 4 of [Delivery](#delivery) are built; the rest is not.
 **Input**: #601 "Generate baseplates", and the direction on it: modular and extensible, magnets
 and screw holes to start; baseplates handled like artboards in Illustrator, in their own mode;
 moving, copying or deleting a baseplate optionally takes its contents, set per project; drawer
@@ -114,6 +114,20 @@ drawer is drawn as an outline on the canvas. With a drawer set:
 
 Without a drawer set, the alignment and fill controls are disabled and say why.
 
+- A new drawer starts at the lower-left corner of the baseplates there are, or else at the canvas
+  origin. Changing its size keeps that corner. Changing the drawer moves no baseplate.
+- Choosing an alignment moves the selected baseplates along that axis only, with their padding
+  counted. The choice stays for Fill and Pad, and isn't saved. Choosing the one that is chosen
+  lines the baseplates up again.
+- Pad to drawer places the cells by the alignment and replaces the padding there was. With several
+  baseplates, only the sides along the outside of them all get padding. It is refused with the
+  reason when they are larger than the drawer, or a side would need more than 1,000 mm.
+- Aligning, filling and padding move the canvas grid to the baseplate when it is off the grid
+  ([decision 2](#decisions)). What isn't selected stays where it is, so other baseplates and bins
+  can end up off the grid.
+- An alignment or pad that would put a bin that goes along on one that stays changes nothing and
+  says so, as a drag does.
+
 **Acceptance**:
 
 1. **Given** a drawer 300 × 200 mm, **When** the person chooses Fill drawer with center
@@ -179,7 +193,8 @@ The cut logic is shared with splitting bins (#585, `lib/split-bin.ts`).
 
 ### Data model
 
-New in the project file, as format 0.11.0. The migration from 0.10.0 adds the empty parts:
+New in the project file, as format 0.11.0. The migration from 0.10.0 adds the empty parts. The
+drawer and the grid's origin are used from 0.12.0 on:
 
 ```ts
 // layoutSnapshot.baseplates — engine-agnostic, like groups
@@ -206,7 +221,7 @@ interface DrawerData {
 }
 
 // layoutSnapshot.gridConfig.origin — a corner of the canvas grid (decision 2). In the snapshot
-// for the same reason. 0, 0 until step 4.
+// for the same reason. The one nearest the canvas origin.
 type GridOrigin = { x: number; y: number }
 
 // project.baseplates — project-wide baseplate preferences, not part of undo
@@ -249,8 +264,8 @@ type BaseplateFeature =
 - **Steps 4 and 5 raise the format version**, each with a migration that has nothing to convert:
   step 4 for the grid's origin and the drawer, step 5 for cuts. The app before step 4 draws the
   grid from 0, 0 whatever the origin is, and the app before step 5 would export a split baseplate
-  whole. With the version raised, those apps refuse the file and say to update. Until then the app
-  writes no origin but 0, 0, no drawer and no cuts, so only a file changed by hand has them.
+  whole. With the version raised, those apps refuse the file and say to update. Until step 5 the
+  app writes no cuts, so only a file changed by hand has them.
 - The whole new format (baseplates with padding, features and cuts, the drawer and the
   preference) is defined, validated and saved from the first PR, even before the controls that
   set each part exist, so no release in between drops a part it does not know yet.
@@ -387,7 +402,8 @@ One PR per step, each usable on its own and passing `pnpm verify`:
 2. **Built.** Geometry: plain plate, magnet holes, screw holes; preview and export.
 3. **Built.** "Move contents with baseplate": moving, cutting, copying and pasting baseplates with
    the bins on them.
-4. Drawer bounds, alignment, Fill drawer, Pad to drawer. Raises the format version (see Data model).
+4. **Built.** Drawer bounds, alignment, Fill drawer, Pad to drawer, as format 0.12.0 (see Data
+   model).
 5. Split for print bed and the joint (with #585's cut logic). Raises the format version.
 6. Move the builder to replicad when #224 lands.
 

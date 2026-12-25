@@ -74,7 +74,7 @@ test('baseplates are drawn, moved, resized, copied and deleted in their own mode
   await expect(properties.getByText('Baseplate properties')).toBeVisible()
   expect(await topStep()).toBe('Add Baseplate 1')
   saved = await app.save(file)
-  expect(saved.schemaVersion).toBe('0.11.0')
+  expect(saved.schemaVersion).toBe('0.12.0')
   const [drawn] = saved.layoutSnapshot.baseplates
   expect(drawn).toMatchObject({ x: bin.x, y: bin.y, widthUnits: 3, depthUnits: 2 })
 
@@ -529,6 +529,89 @@ test('a project of only a baseplate previews, reopens with its features, and say
   await expect(
     page.getByText('Baseplate 1 is too large to build. Make it smaller in Design.')
   ).toBeVisible()
+
+  expect(app.errors, 'no renderer errors').toEqual([])
+})
+
+// eslint-disable-next-line no-empty-pattern
+test('a drawer is filled with a baseplate that is padded to its sides, with a bin on its cells', async ({}, testInfo) => {
+  app = await StudioApp.launch()
+  const { page } = app
+  const file = join(app.dir, 'drawer.gfstudio')
+  const sidebar = page.locator('aside')
+  const action = (name: string): ReturnType<typeof page.getByRole> =>
+    page.getByRole('button', { name, exact: true })
+  const setSide = async (name: RegExp, mm: string): Promise<void> => {
+    await page.getByRole('button', { name }).click()
+    await page.keyboard.type(mm)
+    await page.keyboard.press('Enter')
+  }
+
+  // ── Nothing to fill until there is a drawer ────────────────────────────────
+  await page.getByRole('button', { name: 'New project' }).click()
+  await app.selectTool('Baseplate')
+  await expect(action('Fill drawer')).toHaveAttribute('aria-disabled', 'true')
+  await expect(action('Fill drawer')).toHaveAccessibleDescription(
+    'Add a drawer to align and fill it.'
+  )
+  await action('Add drawer').click()
+  await setSide(/^Drawer width/, '300')
+  await setSide(/^Drawer depth/, '200')
+
+  // ── Filled, with what is left over split evenly ────────────────────────────
+  await action('Fill drawer').click()
+  await expect(sidebar.getByRole('button', { name: /^Baseplate 1/ })).toHaveAccessibleName(
+    'Baseplate 1 7×4'
+  )
+  let { layoutSnapshot } = await app.save(file)
+  expect(layoutSnapshot.drawer).toEqual({ x: 0, y: 0, width: 300, depth: 200, clearance: 0.5 })
+  expect(layoutSnapshot.baseplates).toMatchObject([{ x: 3, y: -16, widthUnits: 7, depthUnits: 4 }])
+
+  // ── To the left, and undone with the grid ──────────────────────────────────
+  await page.getByRole('radio', { name: 'Left', exact: true }).click()
+  const aligned = (await app.save(file)).layoutSnapshot
+  expect(aligned.baseplates).toMatchObject([{ x: 0.5, y: -16 }])
+  expect(aligned.gridConfig.origin).toEqual({ x: 0.5, y: -16 })
+  await app.menu('Edit', /^Undo/)
+  expect((await app.save(file)).layoutSnapshot).toEqual(layoutSnapshot)
+  await page.getByRole('radio', { name: 'Center', exact: true }).click()
+
+  // ── Padded out to the drawer ───────────────────────────────────────────────
+  await sidebar.getByRole('button', { name: /^Baseplate 1/ }).click()
+  await action('Pad to drawer').click()
+  const properties = page.getByRole('region', { name: 'Properties' })
+  await expect(properties.getByText('15.5')).toHaveCount(2)
+  // For a person to look at.
+  await page.screenshot({ path: testInfo.outputPath('drawer.png') })
+
+  // ── A bin goes on the cells, off the canvas origin ─────────────────────────
+  await app.selectTool('Select')
+  await page.getByRole('button', { name: '1×1', exact: true }).first().click()
+  await app.expectBinCount(1)
+  ;({ layoutSnapshot } = await app.save(file))
+  expect(layoutSnapshot.baseplates).toMatchObject([
+    { x: 3, y: -16, padding: { left: 2.5, right: 2.5, front: 15.5, back: 15.5 } }
+  ])
+  expect(layoutSnapshot.groups).toMatchObject([{ x: 3, y: -16 }])
+
+  // ── Reopened as it was, and built with its padding ─────────────────────────
+  await app.menu('File', 'New project')
+  await page.getByRole('button', { name: 'Create' }).click()
+  await app.stubOpenDialog(file)
+  await app.menu('File', 'Open project…')
+  await app.expectBinCount(1)
+  expect((await app.save(file)).layoutSnapshot).toEqual(layoutSnapshot)
+  await page.getByRole('radio', { name: 'Preview', exact: true }).click()
+  await expect(page.getByText(/\bReady$/)).toHaveCount(2, { timeout: 30_000 })
+  const path = join(app.dir, 'drawer.3mf')
+  await app.stubSaveDialog(path)
+  await app.exportAs('3MF')
+  const [bin, plate] = await partsInFile(path)
+  expect([bin.open, plate.open]).toEqual([0, 0])
+  // The drawer less its clearance, with the bin's foot in a socket.
+  expect(plate.max[0] - plate.min[0]).toBeCloseTo(299, 2)
+  expect(plate.max[1] - plate.min[1]).toBeCloseTo(199, 2)
+  expect(bin.min[2]).toBeLessThan(plate.max[2])
 
   expect(app.errors, 'no renderer errors').toEqual([])
 })

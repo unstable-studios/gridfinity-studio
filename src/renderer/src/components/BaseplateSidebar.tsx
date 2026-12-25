@@ -13,6 +13,7 @@ import {
 import { RENAME_ROW_CLASS, listRowClass } from '@/lib/list-row'
 import { selectionAfterClick } from '@/lib/list-selection'
 import { DEFAULT_BASEPLATE_SETTINGS, overlappingBaseplates } from '../../../shared/baseplates'
+import DrawerSection from './DrawerSection'
 import EditContextMenu from './EditContextMenu'
 import NameField from './NameField'
 import { SidebarSection } from './Sidebar'
@@ -54,8 +55,8 @@ export default function BaseplateSidebar(): React.JSX.Element {
         <GridPicker
           onChange={(widthUnits, depthUnits) => {
             if (!engine) return
-            const { size } = engine.getGridConfig()
-            const place = placeForNewBaseplate(plates, widthUnits, depthUnits, size)
+            const { size, origin } = engine.getGridConfig()
+            const place = placeForNewBaseplate(plates, widthUnits, depthUnits, size, origin)
             addBaseplate(engine, { ...place, widthUnits, depthUnits })
           }}
         />
@@ -68,6 +69,8 @@ export default function BaseplateSidebar(): React.JSX.Element {
         />
         Move contents with baseplate
       </label>
+
+      {engine && <DrawerSection engine={engine} plates={plates} />}
 
       {plates.length > 0 && (
         <SidebarSection title={`Baseplates (${plates.length})`}>

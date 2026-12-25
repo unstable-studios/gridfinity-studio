@@ -54,7 +54,13 @@ export interface SavedBaseplate {
 
 export interface SavedProject {
   schemaVersion?: string
-  layoutSnapshot: { shapes: SavedShape[]; groups: SavedGroup[]; baseplates: SavedBaseplate[] }
+  layoutSnapshot: {
+    shapes: SavedShape[]
+    groups: SavedGroup[]
+    baseplates: SavedBaseplate[]
+    drawer?: { x: number; y: number; width: number; depth: number; clearance: number }
+    gridConfig: { origin: Point }
+  }
   gridfinity?: { tolerance: number }
   baseplates?: { moveContents: boolean }
 }
