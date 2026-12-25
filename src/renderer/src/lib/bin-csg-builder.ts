@@ -29,10 +29,10 @@ import {
   LIP_INSET,
   LIP_OFFSET,
   LIP_PROFILE,
-  MAGNET_HOLE_OFFSET,
   OUTER_CORNER_RADIUS,
   WALL_THICKNESS
 } from '../../../shared/gridfinity-dimensions'
+import { binCellMiddles, binHoleCenters } from '../../../shared/bin-cells'
 import { binHoleParts, partReach } from '../../../shared/hole-parts'
 import type { HolePart } from '../../../shared/hole-parts'
 import type { Point } from '../../../shared/dividers'
@@ -328,34 +328,30 @@ function ringAt(
  */
 function buildBaseFeet(params: CSGBinParams, M: ManifoldModule): Manifold {
   const { Manifold } = M
-  const { widthUnits, depthUnits, baseUnit, tolerance } = params
+  const { baseUnit, tolerance } = params
 
   const cellHW = baseUnit / 2 - tolerance
   const cellHD = baseUnit / 2 - tolerance
   const maxInset = BASE_PROFILE[BASE_PROFILE.length - 1][0]
   const feet: Manifold[] = []
 
-  for (let gx = 0; gx < widthUnits; gx++) {
-    for (let gy = 0; gy < depthUnits; gy++) {
-      const ccx = baseUnit * (gx + 0.5 - widthUnits / 2)
-      const ccy = baseUnit * (gy + 0.5 - depthUnits / 2)
-      /** The foot's outline at a step of the profile. It is full size at the top step. */
-      const ring = (step: number): Array<[number, number, number]> => {
-        const [inset, z] = BASE_PROFILE[step]
-        const grow = inset - maxInset
-        return ringAt(
-          cellHW + grow,
-          cellHD + grow,
-          Math.max(0.01, OUTER_CORNER_RADIUS + grow),
-          ccx,
-          ccy,
-          z
-        )
-      }
+  for (const [ccx, ccy] of binCellMiddles(params, baseUnit)) {
+    /** The foot's outline at a step of the profile. It is full size at the top step. */
+    const ring = (step: number): Array<[number, number, number]> => {
+      const [inset, z] = BASE_PROFILE[step]
+      const grow = inset - maxInset
+      return ringAt(
+        cellHW + grow,
+        cellHD + grow,
+        Math.max(0.01, OUTER_CORNER_RADIUS + grow),
+        ccx,
+        ccy,
+        z
+      )
+    }
 
-      for (let step = 0; step < BASE_PROFILE.length - 1; step++) {
-        feet.push(keep(Manifold.hull([...ring(step), ...ring(step + 1)])))
-      }
+    for (let step = 0; step < BASE_PROFILE.length - 1; step++) {
+      feet.push(keep(Manifold.hull([...ring(step), ...ring(step + 1)])))
     }
   }
 
@@ -650,30 +646,12 @@ function partOutline(part: HolePart, [x, y]: Point2, M: ManifoldModule): CrossSe
 
 function subtractHoles(bin: Manifold, params: CSGBinParams, M: ManifoldModule): Manifold {
   const { Manifold } = M
-  const { widthUnits, depthUnits, baseUnit } = params
 
   const parts = binHoleParts(params)
   if (parts.length === 0) return bin
 
-  const cornerOffset = baseUnit / 2 - MAGNET_HOLE_OFFSET
   const holes: Manifold[] = []
-  const centers: Point2[] = []
-
-  for (let gx = 0; gx < widthUnits; gx++) {
-    for (let gy = 0; gy < depthUnits; gy++) {
-      const ccx = baseUnit * (gx + 0.5 - widthUnits / 2)
-      const ccy = baseUnit * (gy + 0.5 - depthUnits / 2)
-
-      const positions = [
-        [ccx - cornerOffset, ccy - cornerOffset],
-        [ccx + cornerOffset, ccy - cornerOffset],
-        [ccx + cornerOffset, ccy + cornerOffset],
-        [ccx - cornerOffset, ccy + cornerOffset]
-      ]
-
-      for (const [hx, hy] of positions) centers.push([hx, hy])
-    }
-  }
+  const centers = binHoleCenters(params, params.baseUnit)
 
   for (const part of parts) {
     const reach = partReach(part)

@@ -4,6 +4,8 @@
  * these limits (`file-limits.ts`).
  */
 
+import { cellsAlong } from './bin-cells'
+
 /** The sizes of a bin, as its `metadata` names them. */
 export type BinSizeKey = 'widthUnits' | 'depthUnits' | 'heightUnits'
 
@@ -39,7 +41,7 @@ export const BUILD_CELL_LIMIT = 1024
  * unit counts as one, as it does wherever a bin is gone through cell by cell.
  */
 export function binCells(size: { widthUnits: number; depthUnits: number }): number {
-  return Math.max(0, Math.ceil(size.widthUnits)) * Math.max(0, Math.ceil(size.depthUnits))
+  return cellsAlong(size.widthUnits) * cellsAlong(size.depthUnits)
 }
 
 /** Whether a bin is too large for Preview and export. */

@@ -298,6 +298,20 @@ describe('planStamps', () => {
     expect(copies.filter((i) => near.includes(i))).toEqual([])
   })
 
+  it('leaves out copies that open into a hole of a cell only partly under the bin', () => {
+    const screwHoles = { enabled: true, diameter: 3, depth: 6 }
+    const pockets = grid(10, 5.5, { depth: 15.1 })
+    const params = binParams({ depthUnits: 1.5, screwHoles, pockets })
+    // The cell at the back is the partial one. It has holes 18.5 mm behind the bin's middle.
+    const near = pockets.flatMap(({ posX, posY }, i) =>
+      Math.abs(Math.abs(posX) - 8) < 1 && Math.abs(posY - 18.5) < 1 ? [i] : []
+    )
+    expect(near).toHaveLength(2)
+    const copies = stampedCopies(params)
+    expect(copies.length).toBeGreaterThan(50)
+    expect(copies.filter((i) => near.includes(i))).toEqual([])
+  })
+
   it('leaves out a hollow bin and pockets that are not numbers', () => {
     expect(planStamps(binParams({ hollow: true, pockets: grid(6, 6) }))).toEqual([])
     expect(planStamps(binParams({ pockets: grid(6, 6, { depth: NaN }) }))).toEqual([])

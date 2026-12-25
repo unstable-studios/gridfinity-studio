@@ -18,10 +18,10 @@ import {
   BASE_HEIGHT,
   BASE_PROFILE_HEIGHT,
   LIP_INSET,
-  MAGNET_HOLE_OFFSET,
   OUTER_CORNER_RADIUS,
   WALL_THICKNESS
 } from '../../../shared/gridfinity-dimensions'
+import { cellHoles, cellsAlong } from '../../../shared/bin-cells'
 import { binHoleParts, partReach } from '../../../shared/hole-parts'
 
 /** Fewer copies than this are cut one by one: there is little time to save. */
@@ -159,10 +159,8 @@ function opensIntoAHole(
   const { baseUnit, widthUnits, depthUnits } = params
   /** Whether the span from `min` to `max` along one side of the bin comes near a hole's center. */
   const nearHole = (min: number, max: number, units: number): boolean =>
-    Array.from({ length: units }, (_, i) => baseUnit * (i - units / 2)).some((edge) =>
-      [edge + MAGNET_HOLE_OFFSET, edge + baseUnit - MAGNET_HOLE_OFFSET].some(
-        (center) => center + reach >= min && center - reach <= max
-      )
+    Array.from({ length: cellsAlong(units) }, (_, i) => cellHoles(i, units, baseUnit)).some(
+      (centers) => centers.some((center) => center + reach >= min && center - reach <= max)
     )
   return (
     nearHole(pocket.posX + cell.minX, pocket.posX + cell.maxX, widthUnits) &&

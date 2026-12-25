@@ -9,10 +9,11 @@
  * (matching how the engine positions children within groups).
  */
 
+import { binHoleCenters } from '../../../shared/bin-cells'
 import { binCells } from '../../../shared/bin-limits'
 import type { GridfinityConfig } from '../../../shared/types/project'
 import type { BinMetadata } from './types'
-import { LIP_INSET, MAGNET_HOLE_OFFSET as HOLE_OFFSET } from '../../../shared/gridfinity-dimensions'
+import { LIP_INSET } from '../../../shared/gridfinity-dimensions'
 
 // ─── Types ──────────────────────────────────────────────────────────────────
 
@@ -75,31 +76,14 @@ export function computeBinArtwork(
   const { baseUnit, magnetHoles, screwHoles } = config
   const circles: ArtworkCircle[] = []
 
-  const widthMm = meta.widthUnits * baseUnit
-  const depthMm = meta.depthUnits * baseUnit
-
-  // Hole positions: four corners of each grid cell, offset from cell edges.
-  // Coordinates relative to centroid (0,0 = center of bin).
-  for (let gx = 0; showHoles && gx < meta.widthUnits; gx++) {
-    for (let gy = 0; gy < meta.depthUnits; gy++) {
-      const cellLeft = gx * baseUnit - widthMm / 2
-      const cellBottom = gy * baseUnit - depthMm / 2
-
-      const corners = [
-        { cx: cellLeft + HOLE_OFFSET, cy: cellBottom + HOLE_OFFSET },
-        { cx: cellLeft + baseUnit - HOLE_OFFSET, cy: cellBottom + HOLE_OFFSET },
-        { cx: cellLeft + HOLE_OFFSET, cy: cellBottom + baseUnit - HOLE_OFFSET },
-        { cx: cellLeft + baseUnit - HOLE_OFFSET, cy: cellBottom + baseUnit - HOLE_OFFSET }
-      ]
-
-      for (const pos of corners) {
-        if (magnetHoles.enabled) {
-          circles.push({ cx: pos.cx, cy: pos.cy, radius: magnetHoles.diameter / 2, kind: 'magnet' })
-        }
-        if (screwHoles.enabled) {
-          circles.push({ cx: pos.cx, cy: pos.cy, radius: screwHoles.diameter / 2, kind: 'screw' })
-        }
-      }
+  for (const [cx, back] of showHoles ? binHoleCenters(meta, baseUnit) : []) {
+    // On the canvas y goes down, to the front of the bin.
+    const cy = -back
+    if (magnetHoles.enabled) {
+      circles.push({ cx, cy, radius: magnetHoles.diameter / 2, kind: 'magnet' })
+    }
+    if (screwHoles.enabled) {
+      circles.push({ cx, cy, radius: screwHoles.diameter / 2, kind: 'screw' })
     }
   }
 
