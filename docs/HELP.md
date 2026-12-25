@@ -166,7 +166,10 @@ Select two or more pockets of one bin, two or more loose ones, or two or more bi
 - **X** and **Y** in the group's properties are for the box around the group.
 - **Arrange** treats a group as one item. Rows keep it as it is, also with **Allow rotation**, and **Arrange > Auto-arrange bins…** packs a group of bins as one block. To line up the items in a group, double-click one and select the others with **Shift+click**.
 - **Move to bin**, **Take out of bin** and **Put in a bin** in the right-click menu move the whole group.
-- Pockets in a group are never cut in two bins. When you move the group, it goes in the bin its middle is in. An item you move on its own inside its bin stays in that bin. One you don't move, or move together with the bin, stays in the bin or out of it as it was. An item that isn't in the group's bin isn't cut: it is marked with a warning, and stays in the group. To put it in the bin, double-click it and drag it there.
+- Pockets in a group are never cut in two bins. An item that isn't in the group's bin isn't cut: it is marked with a warning, and stays in the group. To put it in the bin, double-click it and drag it there.
+- When you drag a whole group, it goes in the bin its middle is in. **Paste here** works the same way, and **Move to bin** and **Put in a bin** put it in the bin you choose. Everything else, such as **Align**, **X** and **Y**, paste and duplicate, leaves the group in its bin while an item that is cut there is still in it.
+- An item you don't move, or move together with the bin, stays in the bin or out of it as it was.
+- **Center** is grayed out when it would take a pocket that is cut out of the bin.
 - A group can't hold both pockets and bins, dividers, or other groups. When **Group** is grayed out, it says why. Grouping a group with more items makes one larger group.
 - To repeat one pocket of a group, double-click it and choose **Edit > Pattern…**. The pattern takes its place in the group. A whole group can't be patterned.
 - Copy, paste and duplicate make a new group. Copies of only some of its items are in no group.
