@@ -103,7 +103,7 @@ test('auto-arrange packs bins with no gaps, into the smallest area or a drawer',
     const input = dialog.getByRole('textbox', { name: side })
     await input.fill(String(mm))
     await input.press('Enter')
-    await expect(dialog.getByRole('button', { name: `${side}, ${mm}mm` })).toBeVisible()
+    await expect(dialog.getByRole('button', { name: `${side}, ${mm.toFixed(1)}mm` })).toBeVisible()
   }
   await dialog.getByRole('checkbox', { name: 'Allow rotation' }).check()
   await dialog.getByRole('button', { name: 'Arrange', exact: true }).click()
