@@ -45,7 +45,7 @@ const click = async ({ x, y }: Point): Promise<void> => {
   await app.page.mouse.click(x, y)
 }
 
-/** A 3 by 3 bin with two 12 mm pockets in it, and a loose one to its right. */
+/** A 3 by 3 bin with two 12 mm pockets in it. */
 async function startWithPockets(): Promise<void> {
   app = await StudioApp.launch()
   file = join(app.dir, 'groups.gfstudio')
