@@ -15,6 +15,7 @@ import type { ExportItem } from '@/lib/export-items'
 import { partInScene, plateCorners } from '@/lib/print-plates'
 import type { PlatePlan } from '@/lib/print-plates'
 import { LEFT_OUT_OPACITY, glowIntensity, isClick, leftOutColor } from '@/lib/preview-pick'
+import { withoutAmbientReflection } from '@/lib/preview-light'
 import type { OrbitControls as OrbitControlsImpl } from 'three-stdlib'
 
 const CAMERA_KEY = 'gfstudio:reviewCamera'
@@ -335,7 +336,11 @@ function ReviewScene({
         <group key={i} position={[x + width / 2, 0, z - depth / 2]}>
           <mesh position={[0, -BED_THICKNESS / 2, 0]} receiveShadow>
             <boxGeometry args={[width, BED_THICKNESS, depth]} />
-            <meshStandardMaterial color={colors.emptyState} roughness={1} />
+            <meshStandardMaterial
+              color={colors.emptyState}
+              roughness={1}
+              onBeforeCompile={withoutAmbientReflection}
+            />
           </mesh>
           <PlateLabel
             text={`Plate ${i + 1}`}
@@ -351,7 +356,11 @@ function ReviewScene({
         receiveShadow
       >
         <planeGeometry args={[floorSize, floorSize]} />
-        <meshStandardMaterial color={colors.reviewFloor} roughness={1} />
+        <meshStandardMaterial
+          color={colors.reviewFloor}
+          roughness={1}
+          onBeforeCompile={withoutAmbientReflection}
+        />
       </mesh>
     </>
   )
@@ -554,6 +563,7 @@ function BakedMeshPreview({
           metalness={0.15}
           roughness={0.35}
           side={THREE.FrontSide}
+          onBeforeCompile={withoutAmbientReflection}
         />
       </mesh>
       {wireframe && (
@@ -570,7 +580,13 @@ function EmptyState({ color }: { color: string }): React.JSX.Element {
   return (
     <mesh position={[0, 10, 0]}>
       <boxGeometry args={[20, 20, 20]} />
-      <meshStandardMaterial color={color} wireframe opacity={0.3} transparent />
+      <meshStandardMaterial
+        color={color}
+        wireframe
+        opacity={0.3}
+        transparent
+        onBeforeCompile={withoutAmbientReflection}
+      />
     </mesh>
   )
 }
