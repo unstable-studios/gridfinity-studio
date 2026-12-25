@@ -9,6 +9,7 @@ import type {
   GroupDecoration,
   GroupPlacement,
   LayoutPattern,
+  LayoutItemGroup,
   LayoutBaseplate
 } from './types'
 import type { HitResult } from './input-action-handler'
@@ -127,12 +128,45 @@ export interface LayoutEngine {
   getPattern(id: string): LayoutPattern | undefined
   getPatterns(): LayoutPattern[]
   /**
-   * When the one item selected is a level of a pattern, select the level one in from it: the
-   * pattern it repeats, or the root source. Returns whether the selection changed.
+   * Go one step into the item a double-click is on, `at`. A member of a group enters the group:
+   * it is selected on its own, and from then on a click or a drag takes a member at a time,
+   * until something outside the group, or nothing, is selected. Nothing else enters a group.
+   * Otherwise, when the one item selected is a level of a pattern, that selects the level one
+   * in from it: the pattern it repeats, or the root source. Returns whether the selection
+   * changed.
    */
-  stepIn(): boolean
-  /** Select the level one out from the one item selected. Returns whether it changed. */
+  stepIn(at?: string): boolean
+  /**
+   * Select the level one out from the one item selected, or, from members of a group, the whole
+   * group, and leave it. Returns whether the selection changed.
+   */
   stepOut(): boolean
+
+  // ─── Item groups ────────────────────────────────────────────────────────────
+  /**
+   * Make a group of these pockets or bins (spec 016), and return its id. A pattern is one item.
+   * A member of a group brings the whole group along, which is merged into the new one. Null,
+   * with nothing changed, when they can't be grouped (`planGrouping`). Without a name it keeps
+   * the one of a group merged into it, or is "Group" and the next number.
+   *
+   * The pockets of a group are in one bin at most. At the end of a change that moves any of
+   * them, those moved whose center is not in the group's bin are put in none
+   * (`binsForItemGroup`). The group keeps its bin while one of them is still in it. Only one
+   * dragged as a whole on the canvas goes by its middle.
+   */
+  groupItems(ids: readonly string[], name?: string): string | null
+  /** Take apart every group with one of these in it. Returns the ids of what was in them. */
+  ungroupItems(ids: readonly string[]): string[]
+  renameItemGroup(id: string, name: string): void
+  getItemGroups(): LayoutItemGroup[]
+  /** The group an item is in, or null. Any level of a pattern is in the group its outermost is. */
+  getItemGroupOf(id: string): string | null
+  /** The ids of what is in a group, a pattern by its outermost level. */
+  getItemGroupMembers(id: string): string[]
+  /** Select a whole group, from outside it. */
+  selectItemGroup(id: string): void
+  /** What a click on an item selects: its whole group, or only it when that is entered. */
+  selectionFor(id: string): string[]
 
   // ─── Baseplates ─────────────────────────────────────────────────────────────
   /** Add a baseplate (spec 014). It is drawn under every bin and shape. */

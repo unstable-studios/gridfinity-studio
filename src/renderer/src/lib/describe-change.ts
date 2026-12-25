@@ -2,9 +2,11 @@
  * What an edit did, in a few words, for the undo history: worked out from the layout before
  * and after it, so every way of making a change is named the same.
  */
+import { indexItemGroups } from '@/layout-engine/item-groups'
 import type {
   LayoutBaseplate,
   LayoutGroup,
+  LayoutItemGroup,
   LayoutPattern,
   LayoutShape,
   LayoutSnapshot
@@ -112,6 +114,40 @@ function joinedPhrase(bins: LayoutGroup[]): string {
     : binsPhrase(bins)
 }
 
+/** "3 pockets" or "2 bins": what is in an item group (spec 016), a pattern counted as one. */
+function membersPhrase(layout: LayoutSnapshot, { id, kind }: LayoutItemGroup): string {
+  return `${indexItemGroups(layout).membersOf(id).length} ${kind}`
+}
+
+/**
+ * Whether these shapes and bins, a pattern by its root source, are exactly what is in one item
+ * group.
+ */
+function isWholeItemGroup(layout: LayoutSnapshot, ids: ReadonlySet<string>): boolean {
+  if (layout.itemGroups.length === 0 || ids.size === 0) return false
+  const patterns = new Map(layout.patterns.map((pattern) => [pattern.id, pattern]))
+  const index = indexItemGroups(layout)
+  const [first] = ids
+  const itemGroup = index.groupOf(first)
+  if (itemGroup === null) return false
+  const roots = index.membersOf(itemGroup).map((id) => {
+    const pattern = patterns.get(id)
+    return pattern ? patternRoot(pattern, layout)?.id : id
+  })
+  return roots.length === ids.size && roots.every((id) => id !== undefined && ids.has(id))
+}
+
+/** What was done to the item groups themselves, when nothing else was. */
+function describeItemGroups(before: LayoutSnapshot, after: LayoutSnapshot): string | null {
+  const earlier = new Map(before.itemGroups.map((itemGroup) => [itemGroup.id, itemGroup]))
+  const ids = new Set(after.itemGroups.map(({ id }) => id))
+  const added = after.itemGroups.find(({ id }) => !earlier.has(id))
+  if (added) return `Group ${membersPhrase(after, added)}`
+  if (before.itemGroups.some(({ id }) => !ids.has(id))) return 'Ungroup'
+  const renamed = after.itemGroups.some(({ id, name }) => earlier.get(id)!.name !== name)
+  return renamed ? 'Rename group' : null
+}
+
 type Kind = 'Rename' | 'Resize' | 'Rotate' | 'Move' | 'Change'
 
 /**
@@ -138,7 +174,9 @@ function shapeChange(before: LayoutShape, after: LayoutShape): Kind | null {
     return 'Move'
   }
   if (storedName(before.metadata) !== storedName(after.metadata)) return 'Rename'
-  if (!same({ ...before, metadata: null }, { ...after, metadata: null })) return 'Change'
+  // Which item group it is in is no change to the shape itself.
+  const ownFields = { metadata: null, itemGroupId: undefined }
+  if (!same({ ...before, ...ownFields }, { ...after, ...ownFields })) return 'Change'
   if (!same(metadataWithoutName(before.metadata), metadataWithoutName(after.metadata))) {
     return 'Change'
   }
@@ -247,6 +285,14 @@ export function describeChange(
   const addedPatterns = after.patterns.filter((pattern) => !patternsBefore.has(pattern.id))
   const removedPatterns = before.patterns.filter((pattern) => !patternIdsAfter.has(pattern.id))
   const removedRoots = new Set(removedPatterns.map((pattern) => patternRoot(pattern, before)?.id))
+  if (added === 0 && removed > 0) {
+    // What was in the bins removed went with them.
+    const gone = [...removedBins, ...removedShapes.filter((s) => binsAfter.has(s.groupId ?? ''))]
+    const loose = removedShapes.filter((shape) => shape.groupId === null)
+    if (isWholeItemGroup(before, new Set([...gone, ...loose].map(({ id }) => id)))) {
+      return 'Delete group'
+    }
+  }
   if (added === 0 && removedBins.length === 0 && addedPatterns.length === 0) {
     if (removedPatterns.length > 0 && removedShapes.every((shape) => removedRoots.has(shape.id))) {
       return `Delete ${patternsPhrase(removedPatterns)}`
@@ -278,6 +324,10 @@ export function describeChange(
     const kind = shapeChange(shapesBefore.get(shape.id)!, shape)
     if (kind) changedShapes.push({ shape, kind })
   }
+
+  const moves = [...changedBins, ...changedShapes].every(({ kind }) => kind === 'Move')
+  const moved = [...changedBins.map(({ bin }) => bin.id), ...changedShapes.map((c) => c.shape.id)]
+  if (moves && isWholeItemGroup(after, new Set(moved))) return 'Move group'
 
   // Bins and shapes renamed together, from the properties of a mixed selection. A pocket never
   // takes a new name by riding along with its bin.
@@ -315,9 +365,15 @@ export function describeChange(
     return `${kind} ${shapesPhrase(changedShapes.map((change) => change.shape))}`
   }
   const changedPatterns = after.patterns.filter(
-    (pattern) => !same(patternsBefore.get(pattern.id), pattern)
+    (pattern) =>
+      !same(
+        { ...patternsBefore.get(pattern.id), itemGroupId: undefined },
+        { ...pattern, itemGroupId: undefined }
+      )
   )
   if (changedPatterns.length > 0) return `Change ${patternsPhrase(changedPatterns)}`
+  const itemGroups = describeItemGroups(before, after)
+  if (itemGroups) return itemGroups
   if (!same(before.drawer, after.drawer)) {
     return !before.drawer ? 'Add drawer' : after.drawer ? 'Change drawer' : 'Delete drawer'
   }

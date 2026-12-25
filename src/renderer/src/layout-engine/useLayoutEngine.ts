@@ -53,6 +53,7 @@ export function useEngineState(): EngineState {
         'groupResized',
         'patternsChanged',
         'patternAdjusting',
+        'itemGroupsChanged',
         'baseplatesChanged',
         'baseplatesAdjusting',
         'drawerChanged',

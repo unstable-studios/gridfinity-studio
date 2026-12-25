@@ -69,11 +69,14 @@ export interface InputActionHandler {
   /** Clear all selection. */
   clearSelection(): void
 
+  /** What a click on an item selects: the whole group it is in, or only the item. */
+  selectionFor(id: string): string[]
+
   /**
-   * When the one item selected is a pattern, select the level one in from it: the pattern it
-   * repeats, or its source. Returns whether the selection changed. A double-click calls this.
+   * Go one step into the item a double-click is on: from its group to the item, or from a
+   * pattern to what it repeats. Returns whether the selection changed.
    */
-  stepIn(): boolean
+  stepIn(at: string): boolean
 
   // ─── Rubber-Band Overlay ──────────────────────────────────────────────────
 

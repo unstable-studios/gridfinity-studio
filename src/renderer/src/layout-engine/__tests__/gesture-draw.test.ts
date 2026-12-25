@@ -37,6 +37,7 @@ beforeEach(() => {
     removeFromSelection: vi.fn(),
     getSelectedIds: () => [],
     clearSelection: vi.fn(),
+    selectionFor: (id) => [id],
     stepIn: vi.fn(() => true),
     // World units are half of a screen pixel.
     screenToWorld: (x, y) => ({ x: x / 2, y: y / 2 }),

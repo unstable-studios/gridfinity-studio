@@ -279,17 +279,18 @@ export class GestureRecognizer {
           if (this.startShift) {
             // Shift-click: toggle selection
             const selected = this.handler.getSelectedIds()
-            if (selected.includes(this.startTargetId)) {
-              this.handler.removeFromSelection([this.startTargetId])
+            const ids = this.handler.selectionFor(this.startTargetId)
+            if (ids.every((id) => selected.includes(id))) {
+              this.handler.removeFromSelection(ids)
             } else {
-              this.handler.addToSelection([this.startTargetId])
+              this.handler.addToSelection(ids)
             }
           } else {
-            this.handler.selectIds([this.startTargetId])
-            // A second click on the same item steps into it, as into a pattern.
+            this.handler.selectIds(this.handler.selectionFor(this.startTargetId))
+            // A second click on the same item steps into it, as into a group or a pattern.
             const now = e.timeStamp
             if (last && last.id === this.startTargetId && now - last.at <= DOUBLE_CLICK_MS) {
-              this.handler.stepIn()
+              this.handler.stepIn(this.startTargetId)
             } else {
               this.lastClick = { id: this.startTargetId, at: now }
             }

@@ -144,6 +144,7 @@ export function useEngineUndoRedo(engine: LayoutEngine | null): {
       'shapeUpdated',
       'groupChanged',
       'patternsChanged',
+      'itemGroupsChanged',
       'baseplatesChanged',
       'drawerChanged',
       'gridMoved'
