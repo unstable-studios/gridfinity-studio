@@ -184,12 +184,25 @@ describe('planPlates on a bed with an excluded corner', () => {
       const [w, d] = turned ? [depth, width] : [width, depth]
       return { minX: x - w / 2, maxX: x + w / 2, minY: y - d / 2, maxY: y + d / 2 }
     })
-  /** The least any part of the plan is from the excluded corner. Below 0, one reaches in. */
-  const nearest = (parts: PlatePart[], { plates }: PlatePlan): number =>
+  /**
+   * `boxes` where BambuStudio puts them when it opens a file: the box around all of them in the
+   * middle of the bed.
+   */
+  const opened = (boxes: Box[]): Box[] => {
+    const all = boxOf(boxes.flatMap((b) => [[b.minX, b.minY], [b.maxX, b.maxY]])) // prettier-ignore
+    const dx = (bed.width - all.minX - all.maxX) / 2
+    const dy = (bed.depth - all.minY - all.maxY) / 2
+    return boxes.map((b) => ({
+      minX: b.minX + dx,
+      maxX: b.maxX + dx,
+      minY: b.minY + dy,
+      maxY: b.maxY + dy
+    }))
+  }
+  /** The least any of `boxes` is from the excluded corner. Below 0, one reaches in. */
+  const nearest = (boxes: Box[]): number =>
     Math.min(
-      ...plates
-        .flatMap((plate) => boxesOf(parts, plate))
-        .map(({ minX, minY }) => Math.max(minX - excluded.width, minY - excluded.depth))
+      ...boxes.map(({ minX, minY }) => Math.max(minX - excluded.width, minY - excluded.depth))
     )
 
   it('lays parts that are clear of it out as on any bed', () => {
@@ -198,13 +211,28 @@ describe('planPlates on a bed with an excluded corner', () => {
     expect(plan).toEqual({ ...planPlates(parts, bare, DEFAULT_PLATE_SPACING), bed })
   })
 
-  it('moves a plate that reaches into it only as far as it needs to', () => {
-    // Centered, the front-left corner of 5×5 is at 23.25, 23.25: beside what is excluded.
-    const [[square]] = planPlates([bin('a', 5, 5)], bed, DEFAULT_PLATE_SPACING).plates
-    expect(square).toEqual({ id: 'a', x: 128, y: 128, turned: false })
-    const [[wide]] = planPlates([bin('a', 6, 5)], bed, DEFAULT_PLATE_SPACING).plates
-    expect(wide.x).toBe(128)
-    expect(wide.y).toBeCloseTo(28 + 2 + 209.5 / 2, 1)
+  it('turns a bin that would reach in, and leaves it in the middle', () => {
+    // Centered, the front left of 5×5 is at 23.25, 23.25, and of 5×6 at 23.25, 2.25: beside
+    // what is excluded. That of 6×5 is at 2.25, 23.25: inside.
+    const place = (width: number, depth: number): PlatePlan['plates'][number] =>
+      planPlates([bin('a', width, depth)], bed, DEFAULT_PLATE_SPACING).plates[0]
+    expect(place(5, 5)).toEqual([{ id: 'a', x: 128, y: 128, turned: false }])
+    expect(place(5, 6)).toEqual([{ id: 'a', x: 128, y: 128, turned: false }])
+    expect(place(6, 5)).toEqual([{ id: 'a', x: 128, y: 128, turned: true }])
+  })
+
+  it('puts what is free on a plate at the front left, before it turns the plate', () => {
+    // The first three fill a row at the front, and the last starts another behind it.
+    const parts = [part('a', 80, 120), part('b', 80, 120), part('c', 80, 120), part('d', 80, 100)]
+    const plan = planPlates(parts, bed, { margin: 2, gap: 2 })
+    expect(plan.plates).toHaveLength(1)
+    expect(plan.plates[0].map(({ turned }) => turned)).toEqual([false, false, false, false])
+    expect(nearest(opened(boxesOf(parts, plan.plates[0])))).toBeGreaterThan(2)
+    // Side by side these are 6 units wide, which fits only turned.
+    const pair = [bin('e', 3, 5), bin('f', 3, 5)]
+    const [turnedPlate, ...more] = planPlates(pair, bed, { margin: 1, gap: 2 }).plates
+    expect(more).toEqual([])
+    expect(turnedPlate.map(({ turned }) => turned)).toEqual([true, true])
   })
 
   it('takes four 3×3 bins off one plate, as one of them has to reach in', () => {
@@ -213,20 +241,25 @@ describe('planPlates on a bed with an excluded corner', () => {
     expect(planPlates(parts, bare, spacing).plates).toHaveLength(1)
     const plan = planPlates(parts, bed, spacing)
     expect(plan.plates.map((plate) => plate.length)).toEqual([3, 1])
-    expect(nearest(parts, plan)).toBeGreaterThan(0)
+    for (const plate of plan.plates) {
+      expect(nearest(opened(boxesOf(parts, plate)))).toBeGreaterThan(0)
+    }
   })
 
   it('names a part that can’t avoid it, and the margin another would fit with', () => {
     const plan = planPlates([bin('a', 6, 6)], bed, DEFAULT_PLATE_SPACING)
     expect(plan.plates).toEqual([])
     expect(plan.unplaced).toEqual([{ id: 'a', fitsMargin: null }])
-    // 240 - 18 - 215 leaves 7 mm beside the corner, 3.5 on each side of the part.
-    const near = part('b', 215, 230)
-    const small = { width: 240, depth: 240, excluded }
-    expect(planPlates([near], small, { margin: 4, gap: 0 }).unplaced).toEqual([
-      { id: 'b', fitsMargin: 3.4 }
+    // Clear of it only when moved off center, which it would not stay.
+    expect(planPlates([bin('b', 5.5, 6)], bed, none).unplaced).toEqual([
+      { id: 'b', fitsMargin: null }
     ])
-    expect(planPlates([near], small, { margin: 3.4, gap: 0 }).plates).toHaveLength(1)
+    // (256 - 211) / 2 leaves 22.5 mm beside the part, 4.5 more than what is excluded.
+    const near = part('c', 211, 240)
+    expect(planPlates([near], bed, { margin: 5, gap: 0 }).unplaced).toEqual([
+      { id: 'c', fitsMargin: 4.4 }
+    ])
+    expect(planPlates([near], bed, { margin: 4.4, gap: 0 }).plates).toHaveLength(1)
   })
 
   it('keeps random plates out of it and its margin, whatever the spacing', () => {
@@ -241,17 +274,46 @@ describe('planPlates on a bed with an excluded corner', () => {
       )
       const plan = planPlates(parts, bed, spacing)
       expectEachOnce(parts, plan)
-      if (plan.plates.length > 0) {
-        const where = JSON.stringify({ run, spacing, parts })
-        expect(nearest(parts, plan), where).toBeGreaterThan(spacing.margin)
+      const where = JSON.stringify({ run, spacing, parts })
+      for (const plate of plan.plates) {
+        const boxes = boxesOf(parts, plate)
+        expectClear(boxes, bed, spacing)
+        expect(nearest(boxes), where).toBeGreaterThan(spacing.margin)
+        expect(nearest(opened(boxes)), where).toBeGreaterThan(spacing.margin)
       }
-      for (const plate of plan.plates) expectClear(boxesOf(parts, plate), bed, spacing)
       const usual = planPlates(parts, bare, spacing)
       if (usual.plates.length < plan.plates.length) more++
       else if (JSON.stringify(usual.plates) !== JSON.stringify(plan.plates)) moved++
     }
     expect(moved).toBeGreaterThan(50)
     expect(more).toBeGreaterThan(50)
+  }, 60_000)
+
+  it('exports plates that BambuStudio finds clear of it: each object, once it is centered', async () => {
+    for (const sizes of [['6×5'], ['3×3', '3×3', '3×3', '3×3'], ['3×5', '3×5', '1×1']]) {
+      const bins = sizes.map((size, i) => {
+        const [widthUnits, depthUnits] = size.split('×').map(Number)
+        return binOf(`b${i}`, { widthUnits, depthUnits })
+      })
+      const plan = planPlates(bins.map(partOf), bed, { margin: 1, gap: 2 })
+      expectEachOnce(bins.map(partOf), plan)
+      expect(plan.unplaced).toEqual([])
+      for (const plate of plan.plates) {
+        const meshes = new Map(
+          plate.map(({ id }) => [id, bake(bins.find((b) => b.id === id)!)] as const)
+        )
+        const names = new Map(plate.map(({ id }) => [id, id]))
+        const file = await build3MFArrayBuffer(meshes, 'plate', placementsFromPlate(plate), names)
+        const objects = await readObjects(file!)
+        expect(objects.map(({ name }) => name)).toEqual(plate.map(({ id }) => id))
+        // All on the bed: objects at different heights would be taken for parts of one.
+        for (const { points } of objects) {
+          expect(Math.min(...points.map(([, , z]) => z))).toBeCloseTo(0, 5)
+        }
+        // The box around an object holds its outline, which is what is checked.
+        expect(nearest(opened(objects.map(({ points }) => boxOf(points))))).toBeGreaterThan(0)
+      }
+    }
   }, 60_000)
 })
 
@@ -339,6 +401,19 @@ interface Box {
 }
 
 type Point = [number, number, number]
+
+/** The objects in an exported 3MF: what a slicer lists, moves and checks on its own. */
+async function readObjects(buffer: ArrayBuffer): Promise<{ name: string; points: Point[] }[]> {
+  const xml = await (await JSZip.loadAsync(buffer)).file('3D/3dmodel.model')!.async('string')
+  return [...xml.matchAll(/<object [^>]*name="([^"]*)"[^]*?<\/object>/g)].map(([object, name]) => ({
+    name,
+    points: [...object.matchAll(/<vertex x="([^"]+)" y="([^"]+)" z="([^"]+)"/g)].map((m): Point => [
+      Number(m[1]),
+      Number(m[2]),
+      Number(m[3])
+    ])
+  }))
+}
 
 /** The vertices of each connected piece of an exported 3MF: one piece for each bin. */
 async function readPieces(buffer: ArrayBuffer): Promise<Point[][]> {

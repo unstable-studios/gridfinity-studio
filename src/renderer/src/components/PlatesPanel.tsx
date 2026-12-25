@@ -6,7 +6,7 @@ import { setPlateSpacing, usePlateSpacing } from '@/hooks/usePlateSpacing'
 import { useBedChoice } from '@/hooks/usePrintBed'
 import { useLayoutEngine } from '@/layout-engine'
 import { itemLabel, itemNoun } from '@/lib/export-items'
-import { PRINTERS, bedSizeText, fitsBed, tooBigText } from '@/lib/print-bed'
+import { PRINTERS, bedSizeText, noPlateText } from '@/lib/print-bed'
 import { NO_BED_TEXT, PLATE_SPACING_LIMITS, platesCount } from '@/lib/print-plates'
 import type { PlatePlan, PlateSpacing } from '@/lib/print-plates'
 import { SidebarSection } from './Sidebar'
@@ -119,9 +119,7 @@ export function NotOnPlates({ plan }: { plan: PlatePlan }): React.JSX.Element | 
         const name = itemLabel(item)
         const why =
           fitsMargin === null
-            ? !fitsBed(item.footprint, plan.bed)
-              ? `is ${tooBigText(item.footprint, plan.bed)}`
-              : 'fits the print bed only at an angle'
+            ? noPlateText(item.footprint, plan.bed)
             : fitsMargin === 0
               ? 'fits a plate only with no margin'
               : `fits a plate with a margin of ${fitsMargin} mm or less`

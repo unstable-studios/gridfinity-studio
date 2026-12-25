@@ -219,7 +219,7 @@ function PrinterTab(): React.JSX.Element {
       )}
       <p className="text-xs text-zinc-500 dark:text-zinc-400">
         {bed
-          ? 'Bins larger than the bed are marked in the bin list.'
+          ? 'Bins that don’t fit the bed are marked in the bin list.'
           : 'Choose a bed to mark bins that are too large to print.'}
       </p>
     </div>

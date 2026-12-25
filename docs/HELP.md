@@ -189,8 +189,9 @@ Choose **Plates** at the top of the sidebar to see the checked bins and baseplat
 
 - Choose a printer first, in **Edit > Preferences…**, under **Printer**.
 - **Margin** is kept free along each edge of the bed, and **Gap** between two items. Both start at 2 mm, and are kept on this computer, for every project.
-- The Bambu Lab P1 and X1 keep 18 × 28 mm free at the front left of the bed. Bins and baseplates stay out of it, with the margin.
-- Bins and baseplates are turned a quarter turn when that saves a plate, or when they fit no other way. The list says which are turned.
+- The Bambu Lab P1 and X1 keep 18 × 28 mm free at the front left of the bed. Bins and baseplates stay out of it, with the margin. Each plate is centered, as Bambu Studio centers a file it opens. A bin that fits the bed only off center is on no plate: export it with **File per bin** and move it in Bambu Studio.
+- For a P1 or X1, export plates as 3MF. Each bin and baseplate is an object of its own there. An STL file can't hold separate objects, so Bambu Studio can refuse one with several bins around the free corner.
+- Bins and baseplates are turned a quarter turn when that saves a plate, or when they fit no other way, as beside the free corner of a P1 or X1. The list says which are turned.
 - A bin too large for a plate is named. If it fits with a smaller margin, **Set margin to…** sets that one. If not, **Split in Design** goes to the bin, to [split it](#print-bed). A baseplate can't be split yet: make it smaller in Design.
 
 ## Export
@@ -201,7 +202,7 @@ With more than one bin or baseplate:
 
 - Uncheck one in the sidebar to leave it out, or click it in the 3D view. What is left out is shown gray and see-through.
 - Choose **File per bin** to save each bin as its own file in a folder. With baseplates in the project it is **File per item**.
-- In one file, bins are in place on their baseplates as in Preview, above the print bed. To print them, choose **File per plate** or **File per item**. A 3MF file with a baseplate has each bin and baseplate as an object of its own.
+- In one file, bins are in place on their baseplates as in Preview, above the print bed. To print them, choose **File per plate** or **File per item**. For a Bambu Lab P1 or X1, choose **File per plate**: only plates are kept out of the corner of the bed that the printer keeps free. A 3MF file with a baseplate has each bin and baseplate as an object of its own.
 - Choose **File per plate** to save each [print plate](#print-plates) as its own file in a folder. A bin or baseplate too large for a plate is left out and named.
 
 While **Plates** shows, Export saves a file per plate, with everything where Preview shows it.
@@ -217,6 +218,8 @@ Tolerance, unit height, and magnet and screw holes are set per project in **Edit
 ## Print bed
 
 Choose your printer in **Edit > Preferences…**, under **Printer**, or choose **Custom** and enter the bed's width and depth. A bin too large for the bed at any angle is outlined in amber on the canvas and marked with ⚠ in the bin list. On a Bambu Lab P1 or X1, so is a bin that can't stay out of the corner the printer keeps free, such as a 6×6. Preview names it when it is checked for export. It can still be made and exported.
+
+The Bambu Lab A1 keeps no corner free: choose **Bambu Lab A1** to use its whole bed.
 
 To print one anyway, select it and click **Split into … pieces that fit** under its settings. The bin is cut along grid lines into the fewest pieces that each fit on the bed, as even in size as can be. The button isn't there when that would take more than 1,000 pieces. The pieces sit where the bin was and keep its settings and pockets. A pocket that crosses a cut is cut with it, each part going to its piece, and is open where the pieces meet. Those parts are marked as leaving a thin wall. Put the pieces side by side and the pocket is whole again. If a [screw or magnet hole](#draw-pockets) in one piece makes a pocket on **Auto** shallower, or its top edge smaller, every part is set to that depth or size, so they still line up. A notice says how many pockets are no longer on **Auto**: their depth stays the same when the bin's height changes. To set them back, select them and turn on **Auto** next to **Depth**. A [pattern](#pattern-pockets) whose copies are all in one piece stays a pattern there. One that runs across pieces is unlocked into separate pockets, and a notice names it. For a pattern of a pattern, only the ones that run across pieces are unlocked. A divider that crosses a cut is cut there too, into one divider in each piece. One thicker than the bin's walls that lies along a cut, or close to it, becomes a thicker wall in each piece it shows in; under 0.4 mm of it is left out. A divider that shows in no piece is removed, and so is a part under 2 mm long. A notice says which. **Edit > Undo** puts the bin back in one step.
 

@@ -7,7 +7,7 @@
  * and the exported files have it. Sizes are the parts' own, not the grid cells they fill.
  */
 import { pack } from './pack'
-import type { PackItem, PackRect, PackResult } from './pack'
+import type { PackItem, PackRect } from './pack'
 import type { PrintBed } from './print-bed'
 
 /** Something to print: a bin, by the size of the box around it. Its mesh is centered on 0, 0. */
@@ -41,7 +41,7 @@ export interface PlacedPart {
 
 export interface UnplacedPart {
   id: string
-  /** The widest margin it would fit with, in mm to 0.1, or null when it is larger than the bed. */
+  /** The widest margin it would fit with, in mm to 0.1, or null when it fits with none. */
   fitsMargin: number | null
 }
 
@@ -59,51 +59,104 @@ const NEAR = 1e-6
 const CORNER_SLACK = 0.01
 
 /**
- * The widest margin a `width` by `depth` part leaves on `bed`, along its edges and around its
- * excluded corner. Below 0, it doesn't fit.
+ * The widest margin a `width` by `depth` part leaves in the middle of `bed`, along its edges and
+ * around its excluded corner. Below 0, it doesn't fit there.
  */
 function marginLeft(width: number, depth: number, bed: PrintBed): number {
-  const beside = bed.width - width
-  const behind = bed.depth - depth
+  const beside = (bed.width - width) / 2
+  const behind = (bed.depth - depth) / 2
   const edges = Math.min(beside, behind)
-  if (!bed.excluded) return edges / 2
-  const corner = Math.max(beside - bed.excluded.width, behind - bed.excluded.depth) - CORNER_SLACK
-  return Math.min(edges, corner) / 2
+  if (!bed.excluded) return edges
+  const { excluded } = bed
+  return Math.min(edges, Math.max(beside - excluded.width, behind - excluded.depth) - CORNER_SLACK)
+}
+
+/** A part in the middle of its plate, as far as `rect` says, turned from what `pack` was given. */
+interface Placed {
+  id: string
+  rect: PackRect
+  turned: boolean
+}
+
+/** `placed` with the box around it in the middle of `region`. */
+function centered(placed: readonly Placed[], region: { width: number; height: number }): Placed[] {
+  const side = (from: number, to: number, size: number): number => (size - from - to) / 2
+  const dx = side(
+    Math.min(...placed.map(({ rect }) => rect.x)),
+    Math.max(...placed.map(({ rect }) => rect.x + rect.width)),
+    region.width
+  )
+  const dy = side(
+    Math.min(...placed.map(({ rect }) => rect.y)),
+    Math.max(...placed.map(({ rect }) => rect.y + rect.height)),
+    region.height
+  )
+  return placed.map((part) => ({
+    ...part,
+    rect: { ...part.rect, x: part.rect.x + dx, y: part.rect.y + dy }
+  }))
 }
 
 /**
- * How far to move what is packed in `region` so that it is centered, or as near to that as
- * keeps it out of `corner`, the far corner of what is excluded at 0, 0. Null when it can't be
- * moved clear.
+ * The first way to put `placed`, already centered, in the middle of `region` that keeps it out
+ * of `corner`, the far corner of what is excluded at 0, 0: as it is, then mirrored so that
+ * another of its corners is at the front left, then the whole of it turned a quarter turn. Null
+ * when each of them reaches in.
  */
-function centering(
-  packed: PackResult,
-  rects: readonly PackRect[],
-  region: { width: number; height: number },
-  corner: { x: number; y: number } | null
-): { dx: number; dy: number } | null {
-  const dx = (region.width - packed.width) / 2
-  const dy = (region.height - packed.height) / 2
-  if (!corner) return { dx, dy }
-  const inCorner = (x: number, y: number): PackRect[] =>
-    rects.filter((r) => r.x + x < corner.x - NEAR && r.y + y < corner.y - NEAR)
-  const inside = inCorner(dx, dy)
-  if (inside.length === 0) return { dx, dy }
-  // As much room is left on the far sides as it was moved by.
-  const moveX = corner.x - dx - Math.min(...inside.map((r) => r.x))
-  const moveY = corner.y - dy - Math.min(...inside.map((r) => r.y))
-  const fitsX = moveX <= dx + NEAR
-  const fitsY = moveY <= dy + NEAR
-  if (fitsX && (moveX <= moveY || !fitsY)) return { dx: dx + moveX, dy }
-  if (fitsY) return { dx, dy: dy + moveY }
-  return inCorner(2 * dx, 2 * dy).length === 0 ? { dx: 2 * dx, dy: 2 * dy } : null
+function clearOf(
+  corner: { x: number; y: number },
+  placed: readonly Placed[],
+  region: { width: number; height: number }
+): Placed[] | null {
+  const mirrored = (parts: readonly Placed[], x: boolean, y: boolean): Placed[] =>
+    parts.map((part) => ({
+      ...part,
+      rect: {
+        ...part.rect,
+        x: x ? region.width - part.rect.x - part.rect.width : part.rect.x,
+        y: y ? region.height - part.rect.y - part.rect.height : part.rect.y
+      }
+    }))
+  const turned = centered(
+    placed.map(({ id, rect, turned }) => ({
+      id,
+      rect: { x: rect.y, y: rect.x, width: rect.height, height: rect.width },
+      turned: !turned
+    })),
+    region
+  )
+  for (const parts of [placed, turned]) {
+    const inside = parts.every(
+      ({ rect }) =>
+        rect.x > -NEAR &&
+        rect.y > -NEAR &&
+        rect.x + rect.width < region.width + NEAR &&
+        rect.y + rect.height < region.height + NEAR
+    )
+    if (!inside) continue
+    for (const [x, y] of [
+      [false, false],
+      [true, false],
+      [false, true],
+      [true, true]
+    ]) {
+      const way = mirrored(parts, x, y)
+      if (way.every(({ rect }) => rect.x >= corner.x - NEAR || rect.y >= corner.y - NEAR)) {
+        return way
+      }
+    }
+  }
+  return null
 }
 
 /**
  * Lay `parts` out on beds. Each plate takes every part that still fits, largest first, and
  * what is on it is centered. Parts are turned a quarter turn when that saves a plate, or when
- * they fit no other way. The same parts in the same order always give the same plan. Nothing
- * goes in the bed's excluded corner or within the margin of it.
+ * they fit no other way. The same parts in the same order always give the same plan.
+ *
+ * Nothing goes in the bed's excluded corner or within the margin of it, and no plate is moved off
+ * center for that: a slicer centers what it opens, so it would not stay there. BambuStudio does
+ * for a 3MF file from another program (`center_instances_around_point` in `Plater.cpp`).
  */
 export function planPlates(
   parts: readonly PlatePart[],
@@ -136,39 +189,56 @@ export function planPlates(
   const corner = bed.excluded
     ? { x: bed.excluded.width + CORNER_SLACK, y: bed.excluded.depth + CORNER_SLACK }
     : null
-  const rectsOf = (packed: PackResult): PackRect[] =>
-    packed.placed.map(({ id, x, y, turned }) => {
-      const { width, height } = sizes.get(id)!
-      return turned ? { x, y, width: height, height: width } : { x, y, width, height }
-    })
+  /** The next plate: what of `left` goes on it, and where. */
+  const nextPlate = (left: PackItem[], allowRotation: boolean): Placed[] => {
+    const packed = (
+      within: { width: number; height: number },
+      obstacles: PackRect[] = []
+    ): Placed[] => {
+      const { placed } = pack(left, { ...within, gap, allowRotation, obstacles })
+      const parts = placed.map(({ id, x, y, turned }) => {
+        const { width, height } = sizes.get(id)!
+        const rect = turned ? { x, y, width: height, height: width } : { x, y, width, height }
+        return { id, rect, turned: turned !== mustTurn.has(id) }
+      })
+      return centered(parts, region)
+    }
+    const full = packed(region)
+    if (!corner) return full
+    const clear = clearOf(corner, full, region)
+    if (clear) return clear
+    // Too full for that, so it is packed around the corner, or between it and as much on the
+    // far side, where all that is centered is clear of it. `pack` keeps `gap` from an obstacle,
+    // which is taken off here.
+    const obstacle = { x: -gap - 1, y: -gap - 1, width: corner.x + 1, height: corner.y + 1 }
+    const tries = [
+      packed(region, [obstacle]),
+      packed({ ...region, width: region.width - 2 * corner.x }),
+      packed({ ...region, height: region.height - 2 * corner.y })
+    ]
+    const area = (parts: Placed[]): number =>
+      parts.reduce((sum, { rect }) => sum + rect.width * rect.height, 0)
+    return tries
+      .map((parts) => clearOf(corner, parts, region) ?? [])
+      .reduce((most, parts) => (area(parts) > area(most) + NEAR ? parts : most))
+  }
   const fill = (allowRotation: boolean): PlacedPart[][] => {
     const plates: PlacedPart[][] = []
     let left = items
     while (left.length > 0) {
-      let packed = pack(left, { ...region, gap, allowRotation })
-      let rects = rectsOf(packed)
-      let move = centering(packed, rects, region, corner)
-      if (!move && corner) {
-        // Too full to be moved clear of the corner, so it is packed around it. `pack` keeps
-        // `gap` from an obstacle, which is taken off here.
-        const obstacle = { x: -gap - 1, y: -gap - 1, width: corner.x + 1, height: corner.y + 1 }
-        packed = pack(left, { ...region, gap, allowRotation, obstacles: [obstacle] })
-        rects = rectsOf(packed)
-        move = centering(packed, rects, region, corner)
-      }
+      const plate = nextPlate(left, allowRotation)
       // Never the case: each item fits an empty plate. It would otherwise go on forever.
-      if (packed.placed.length === 0 || !move) throw new Error('A part fits no plate')
-      const { dx, dy } = move
+      if (plate.length === 0) throw new Error('A part fits no plate')
       plates.push(
-        packed.placed.map(({ id, turned }, i) => ({
+        plate.map(({ id, rect, turned }) => ({
           id,
-          x: margin + dx + rects[i].x + rects[i].width / 2,
-          y: margin + dy + rects[i].y + rects[i].height / 2,
-          turned: turned !== mustTurn.has(id)
+          x: margin + rect.x + rect.width / 2,
+          y: margin + rect.y + rect.height / 2,
+          turned
         }))
       )
-      const next = new Set(packed.unplaced)
-      left = left.filter((item) => next.has(item.id))
+      const placed = new Set(plate.map(({ id }) => id))
+      left = left.filter((item) => !placed.has(item.id))
     }
     return plates
   }

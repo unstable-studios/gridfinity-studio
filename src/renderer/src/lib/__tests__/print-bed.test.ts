@@ -11,6 +11,8 @@ import {
   loadBedChoice,
   saveBedChoice,
   tooBigBinIds,
+  noPlateText,
+  tooBigPiecesText,
   tooBigText
 } from '../print-bed'
 
@@ -90,6 +92,16 @@ describe('loadBedChoice and saveBedChoice', () => {
     const { width, depth } = listed.bed
     saveBedChoice({ bed: { width, depth }, printer: null }, store)
     expect(loadBedChoice(store)).toEqual({ bed: { width, depth }, printer: null })
+  })
+
+  it('gives who had chosen the A1, P1 and X1 as one printer the bed that is safe on each', () => {
+    const store = memoryStore()
+    const saved = { width: 256, depth: 256, printer: 'bambu-a1-p1-x1' }
+    store.setItem('gfstudio:printBed', JSON.stringify(saved))
+    const choice = loadBedChoice(store)
+    expect(choice?.printer).toBe('bambu-a1-p1-x1')
+    expect(choice?.bed).toEqual(cornered)
+    expect(PRINTERS.find(({ id }) => id === choice?.printer)?.name).toBe('Bambu Lab P1, X1')
   })
 
   it('forgets the bed when none is saved over it', () => {
@@ -213,6 +225,31 @@ describe('a bed with an excluded corner', () => {
         expect(fitsBed({ width: long, depth: short }, cornered), `${long} × ${short}`).toBe(any)
       }
     }
+  })
+
+  it('counts the pieces of a split bin that are too large, for each reason', () => {
+    const units = (widthUnits: number, depthUnits: number) => ({ widthUnits, depthUnits })
+    const text = (...pieces: ReturnType<typeof units>[]): string | null =>
+      tooBigPiecesText(pieces, standard, cornered)
+    expect(text(units(7, 6), units(6, 6), units(5, 6))).toBe(
+      '1 piece is larger than the print bed. 1 piece is too large to clear the corner the printer keeps free.'
+    )
+    expect(text(units(6, 6), units(6, 6))).toBe(
+      '2 pieces are too large to clear the corner the printer keeps free.'
+    )
+    expect(text(units(5, 6))).toBeNull()
+  })
+
+  it('says why no plate takes a bin, as plates are centered', () => {
+    const no = 'too large to clear the corner the printer keeps free'
+    expect(noPlateText({ width: 251.5, depth: 251.5 }, cornered)).toBe(`is ${no}`)
+    // 5.5 units: 25.5 mm are left beside it, and it needs 18 on each side.
+    expect(noPlateText({ width: 230.5, depth: 251.5 }, cornered)).toBe(
+      'fits the print bed only off center'
+    )
+    expect(noPlateText({ width: 293.5, depth: 41.5 }, cornered)).toBe(
+      'fits the print bed only at an angle'
+    )
   })
 
   it('says which of the two a bin is: too large for the bed, or for the corner', () => {

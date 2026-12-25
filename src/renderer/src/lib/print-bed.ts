@@ -41,7 +41,9 @@ export const PRINTERS: readonly Printer[] = [
   { id: 'bambu-a1-mini', name: 'Bambu Lab A1 mini', bed: { width: 180, depth: 180 } },
   { id: 'bambu-a1', name: 'Bambu Lab A1', bed: { width: 256, depth: 256 } },
   {
-    id: 'bambu-p1-x1',
+    // The id of what was one printer with the A1. A saved choice of it gets the smaller of the
+    // two beds, which is safe on either.
+    id: 'bambu-a1-p1-x1',
     name: 'Bambu Lab P1, X1',
     bed: { width: 256, depth: 256, excluded: { width: 18, depth: 28 } }
   },
@@ -175,6 +177,17 @@ export function fitsBed(footprint: Size, bed: PrintBed): boolean {
   return sums * sums + differences * differences >= 2
 }
 
+/**
+ * What is said about a `footprint` that no plate takes, even with no margin, after its name and
+ * without a period. Plates are centered on the bed.
+ */
+export function noPlateText(footprint: Size, bed: PrintBed): string {
+  if (!fitsBed(footprint, bed)) return `is ${tooBigText(footprint, bed)}`
+  const straight =
+    Math.max(footprint.width, footprint.depth) <= Math.max(bed.width, bed.depth) + EPSILON
+  return `fits the print bed only ${straight ? 'off center' : 'at an angle'}`
+}
+
 /** Whether a bin is too big for `bed`. Never, when no bed is chosen. */
 export function binTooBig(
   bin: { widthUnits: number; depthUnits: number },
@@ -204,4 +217,25 @@ export function tooBigText(footprint: Size, { width, depth }: PrintBed): string 
   return fitsBed(footprint, { width, depth })
     ? 'too large to clear the corner the printer keeps free'
     : 'larger than the print bed'
+}
+
+/**
+ * How many of a split bin's `pieces` are too big for `bed`, with a sentence for each reason.
+ * Null when they all fit.
+ */
+export function tooBigPiecesText(
+  pieces: readonly { widthUnits: number; depthUnits: number }[],
+  gridfinity: Pick<GridfinityConfig, 'baseUnit' | 'tolerance'>,
+  bed: PrintBed
+): string | null {
+  const counts = new Map<string, number>()
+  for (const piece of pieces) {
+    if (!binTooBig(piece, gridfinity, bed)) continue
+    const why = tooBigText(binFootprint(piece, gridfinity), bed)
+    counts.set(why, (counts.get(why) ?? 0) + 1)
+  }
+  if (counts.size === 0) return null
+  return [...counts]
+    .map(([why, count]) => `${count === 1 ? '1 piece is' : `${count} pieces are`} ${why}.`)
+    .join(' ')
 }
