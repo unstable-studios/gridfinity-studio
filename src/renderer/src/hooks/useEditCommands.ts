@@ -172,7 +172,6 @@ export function useEditCommands(): EditCommands {
   const { selectedIds, tick } = useEngineState()
   const { mode, activeTool } = useAppMode()
   const baseplates = useBaseplateCommands()
-  const baseUnit = useProject((s) => s.project?.gridfinity.baseUnit ?? 42)
   const hasContent = useClipboard((s) => s.content !== null)
   const designing = mode === 'layout' && engine !== null
 
@@ -257,10 +256,12 @@ export function useEditCommands(): EditCommands {
     (content: ClipboardContent, offset: number): void => {
       if (!engine) return
       applyPaste(
-        planPaste(content, engine.getAllGroups(), baseUnit, offset, () => crypto.randomUUID())
+        planPaste(content, engine.getAllGroups(), engine.getGridConfig(), offset, () =>
+          crypto.randomUUID()
+        )
       )
     },
-    [engine, baseUnit, applyPaste]
+    [engine, applyPaste]
   )
 
   /** Null when nothing is copied, or a copied bin would land on another. */
@@ -269,11 +270,12 @@ export function useEditCommands(): EditCommands {
       const { content, nextOffset } = useClipboard.getState()
       if (!engine || !content) return null
       // After a cut the first paste puts back the things themselves, under their own names.
-      return planPasteAt(content, engine.getAllGroups(), baseUnit, point, nextOffset > 0, () =>
+      const grid = engine.getGridConfig()
+      return planPasteAt(content, engine.getAllGroups(), grid, point, nextOffset > 0, () =>
         crypto.randomUUID()
       )
     },
-    [engine, baseUnit]
+    [engine]
   )
 
   const canPasteAt = useCallback(

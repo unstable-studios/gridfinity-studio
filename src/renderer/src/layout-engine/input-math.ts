@@ -27,6 +27,21 @@ export function onGrid(value: number, size: number, origin: number): number {
   return origin + Math.round((value - origin) / size) * size
 }
 
+/** Nearer a grid line than this, in mm, is on it but for rounding. */
+const ON_LINE = 1e-6
+
+/** How far it is from a corner to the nearest one of the grid: 0 along an axis it is in line on. */
+export function offGrid(
+  corner: { x: number; y: number },
+  { size, origin }: Pick<GridConfig, 'size' | 'origin'>
+): { dx: number; dy: number } {
+  const along = (at: number, line: number): number => {
+    const by = onGrid(at, size, line) - at
+    return Math.abs(by) < ON_LINE ? 0 : by
+  }
+  return { dx: along(corner.x, origin.x), dy: along(corner.y, origin.y) }
+}
+
 // ─── Resize Quantization ─────────────────────────────────────────────────────
 
 /**

@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest'
 import { copySelection, PASTE_OFFSET, planPaste, planPasteAt } from '../clipboard'
 import type { LayoutGroup, LayoutPattern, LayoutShape } from '@/layout-engine/types'
 
+const GRID = { size: 42, origin: { x: 0, y: 0 } }
+
 type BinUnder = Parameters<typeof copySelection>[3]
 
 /** No shape copied on its own lies over a bin. */
@@ -106,7 +108,7 @@ describe('planPaste', () => {
 
   it('puts a pasted bin one unit to the right of every bin, with its shapes', () => {
     const content = copySelection(groups, shapes, ['a'], noBin)!
-    const plan = planPaste(content, groups, 42, 1, counter())
+    const plan = planPaste(content, groups, GRID, 1, counter())
 
     // Bins end at x = 210, so the copy starts at 252: moved by 252.
     expect(plan.groups[0]).toMatchObject({ id: 'n1', x: 252, y: 84, childIds: [] })
@@ -116,14 +118,14 @@ describe('planPaste', () => {
 
   it('keeps the arrangement of several pasted bins', () => {
     const content = copySelection(groups, shapes, ['a', 'b'], noBin)!
-    const plan = planPaste(content, groups, 42, 1, counter())
+    const plan = planPaste(content, groups, GRID, 1, counter())
 
     expect(plan.groups.map((g) => g.x)).toEqual([252, 378])
   })
 
   it('pastes a bin where it was when no bin is left on the canvas', () => {
     const content = copySelection(groups, shapes, ['a'], noBin)!
-    const plan = planPaste(content, [], 42, 0, counter())
+    const plan = planPaste(content, [], GRID, 0, counter())
 
     expect(plan.groups[0].x).toBe(0)
     expect(plan.shapes[0]).toMatchObject({ x: 47, y: 39 })
@@ -132,7 +134,7 @@ describe('planPaste', () => {
   it('pastes a cut bin back where it was when that space is still free', () => {
     const content = copySelection(groups, shapes, ['a'], noBin)!
     // Bin a was cut. Bin b is still there, and not in the way.
-    const plan = planPaste(content, [groups[1]], 42, 0, counter())
+    const plan = planPaste(content, [groups[1]], GRID, 0, counter())
 
     expect(plan.groups[0].x).toBe(0)
     expect(plan.shapes[0]).toMatchObject({ x: 47, y: 39 })
@@ -141,7 +143,7 @@ describe('planPaste', () => {
   it('moves a pasted bin clear when another bin has taken its place', () => {
     const content = copySelection(groups, shapes, ['a'], noBin)!
     const squatter = bin('c', 42)
-    const plan = planPaste(content, [groups[1], squatter], 42, 0, counter())
+    const plan = planPaste(content, [groups[1], squatter], GRID, 0, counter())
 
     // Bins end at x = 210, so the paste starts at 252.
     expect(plan.groups[0].x).toBe(252)
@@ -151,7 +153,28 @@ describe('planPaste', () => {
     const content = copySelection(groups, shapes, ['a'], noBin)!
     const neighbor = bin('c', 84)
 
-    expect(planPaste(content, [neighbor], 42, 0, counter()).groups[0].x).toBe(0)
+    expect(planPaste(content, [neighbor], GRID, 0, counter()).groups[0].x).toBe(0)
+  })
+
+  it('goes on the grid as it is now, clear of bins that are still off it', () => {
+    const grid = { size: 42, origin: { x: 3, y: -16 } }
+    const old = bin('old', 420)
+    const inLine = bin('in line', 3, { y: 68 })
+    const copy = planPaste(copySelection([inLine], [], ['in line'], noBin)!, [old, inLine], grid, 1, counter()) // prettier-ignore
+    // The old bin ends at 504. The first line of the grid at least a unit past that is 549.
+    expect(copy.groups[0]).toMatchObject({ x: 549, y: 68 })
+    // Copied while the grid was elsewhere, and there is room where it was.
+    const content = copySelection([bin('a', 0)], [rect('s', 5, -3, 'a')], ['a'], noBin)!
+    const back = planPaste(content, [old], grid, 1, counter())
+    expect(back.groups[0]).toMatchObject({ x: 3, y: 68 })
+    expect(back.shapes[0]).toMatchObject({ x: 50, y: 23 })
+  })
+
+  it('lets a pasted bin touch another, whatever the last digit of its place', () => {
+    const content = copySelection([bin('a', 0)], [], ['a'], noBin)!
+    const next = [bin('next', 84 - 1e-10)]
+    expect(planPaste(content, next, GRID, 0, counter()).groups[0].x).toBe(0)
+    expect(planPasteAt(content, next, GRID, { x: 42, y: 42 }, false, counter())).not.toBeNull()
   })
 
   it('does not invent a name for something that had none', () => {
@@ -160,7 +183,7 @@ describe('planPaste', () => {
     const plan = planPaste(
       copySelection(unnamed, loose, ['a', 's9'], noBin)!,
       unnamed,
-      42,
+      GRID,
       1,
       counter()
     )
@@ -172,30 +195,33 @@ describe('planPaste', () => {
   it('moves a shape copied on its own a step further with each paste', () => {
     const content = copySelection(groups, shapes, ['s2'], noBin)!
 
-    expect(planPaste(content, groups, 42, 0, counter()).shapes[0]).toMatchObject({ x: 300, y: 300 })
-    expect(planPaste(content, groups, 42, 2, counter()).shapes[0]).toMatchObject({
+    expect(planPaste(content, groups, GRID, 0, counter()).shapes[0]).toMatchObject({
+      x: 300,
+      y: 300
+    })
+    expect(planPaste(content, groups, GRID, 2, counter()).shapes[0]).toMatchObject({
       x: 300 + 2 * PASTE_OFFSET,
       y: 300 + 2 * PASTE_OFFSET
     })
-    expect(planPaste(content, groups, 42, 1, counter()).shapeGroup.size).toBe(0)
+    expect(planPaste(content, groups, GRID, 1, counter()).shapeGroup.size).toBe(0)
   })
 
   it('names copies so they can be told from the originals', () => {
     const content = copySelection(groups, shapes, ['a', 's2'], noBin)!
-    const plan = planPaste(content, groups, 42, 1, counter())
+    const plan = planPaste(content, groups, GRID, 1, counter())
 
     expect(plan.groups[0].metadata!.name).toBe('Bin a copy')
     // In a copied bin the shape keeps its name. Beside its original it does not.
     expect(plan.shapes.map((s) => s.metadata!.name)).toEqual(['Rectangle s1', 'Rectangle s2 copy'])
     expect(
-      planPaste(copySelection(plan.groups, [], ['n1'], noBin)!, [], 42, 1, counter()).groups[0]
+      planPaste(copySelection(plan.groups, [], ['n1'], noBin)!, [], GRID, 1, counter()).groups[0]
         .metadata!.name
     ).toBe('Bin a copy')
   })
 
   it('keeps names on the first paste after a cut', () => {
     const content = copySelection(groups, shapes, ['a', 's2'], noBin)!
-    const plan = planPaste(content, [groups[1]], 42, 0, counter())
+    const plan = planPaste(content, [groups[1]], GRID, 0, counter())
 
     expect(plan.groups[0].metadata!.name).toBe('Bin a')
     expect(plan.shapes.map((s) => s.metadata!.name)).toEqual(['Rectangle s1', 'Rectangle s2'])
@@ -203,7 +229,7 @@ describe('planPaste', () => {
 
   it('gives everything a new id', () => {
     const content = copySelection(groups, shapes, ['a', 'b', 's2'], noBin)!
-    const plan = planPaste(content, groups, 42, 1, counter())
+    const plan = planPaste(content, groups, GRID, 1, counter())
     const ids = [...plan.groups, ...plan.shapes].map((item) => item.id)
 
     expect(new Set(ids).size).toBe(4)
@@ -224,7 +250,7 @@ describe('a loose shape lying over a copied bin', () => {
 
   it('moves with the copy of the bin, and is marked as lying on it', () => {
     const content = copySelection(groups, shapes, ['a', 's3', 's2'], binUnder)!
-    const plan = planPaste(content, groups, 42, 1, counter())
+    const plan = planPaste(content, groups, GRID, 1, counter())
 
     // Bins end at x = 210, so the copy of a starts at 252: s3 moves by 252, s2 by the offset.
     expect(plan.groups[0]).toMatchObject({ id: 'n1', x: 252 })
@@ -241,13 +267,13 @@ describe('a loose shape lying over a copied bin', () => {
 describe('planPasteAt', () => {
   it('puts the middle of a copied shape at the point', () => {
     const content = copySelection([], [rect('s', 10, 20)], ['s'], noBin)!
-    const plan = planPasteAt(content, [], 42, { x: 100, y: 50 }, true, counter())!
+    const plan = planPasteAt(content, [], GRID, { x: 100, y: 50 }, true, counter())!
     expect(plan.shapes[0]).toMatchObject({ x: 100, y: 50, groupId: null })
   })
 
   it('keeps several shapes arranged as they were, around the point', () => {
     const content = copySelection([], [rect('s', 0, 0), rect('t', 20, 10)], ['s', 't'], noBin)!
-    const plan = planPasteAt(content, [], 42, { x: 100, y: 100 }, true, counter())!
+    const plan = planPasteAt(content, [], GRID, { x: 100, y: 100 }, true, counter())!
     expect(plan.shapes.map(({ x, y }) => ({ x, y }))).toEqual([
       { x: 90, y: 95 },
       { x: 110, y: 105 }
@@ -258,30 +284,39 @@ describe('planPasteAt', () => {
     const groups = [bin('a', 0)]
     const content = copySelection(groups, [rect('s', 5, -5, 'a')], ['a'], noBin)!
     // The bin's middle is at (42, 42). The point is 110 right and 95 down of it.
-    const plan = planPasteAt(content, groups, 42, { x: 152, y: 137 }, true, counter())!
+    const plan = planPasteAt(content, groups, GRID, { x: 152, y: 137 }, true, counter())!
     expect(plan.groups[0]).toMatchObject({ x: 126, y: 168, width: 84, height: 84 })
     // The pocket was at (47, 37) on the canvas and moved the same 126 and 84.
     expect(plan.shapes[0]).toMatchObject({ x: 173, y: 121 })
     expect(plan.shapeGroup.get(plan.shapes[0].id)).toBe(plan.groups[0].id)
   })
 
+  it('puts a bin on the grid as it is now', () => {
+    const grid = { size: 42, origin: { x: 3, y: -16 } }
+    const content = copySelection([bin('a', 0)], [rect('s', 5, -5, 'a')], ['a'], noBin)!
+    const plan = planPasteAt(content, [], grid, { x: 152, y: 137 }, true, counter())!
+    // Its corner would be at 110, 179: the nearest lines are 3 + 3 × 42 and -16 + 5 × 42.
+    expect(plan.groups[0]).toMatchObject({ x: 129, y: 194 })
+    expect(plan.shapes[0]).toMatchObject({ x: 176, y: 147 })
+  })
+
   it('refuses when a pasted bin would land on another', () => {
     const groups = [bin('a', 0)]
     const content = copySelection(groups, [], ['a'], noBin)!
-    expect(planPasteAt(content, groups, 42, { x: 60, y: 42 }, true, counter())).toBeNull()
+    expect(planPasteAt(content, groups, GRID, { x: 60, y: 42 }, true, counter())).toBeNull()
   })
 
   it('lets a pasted bin touch another', () => {
     const groups = [bin('a', 0)]
     const content = copySelection(groups, [], ['a'], noBin)!
-    const plan = planPasteAt(content, groups, 42, { x: 126, y: 42 }, true, counter())!
+    const plan = planPasteAt(content, groups, GRID, { x: 126, y: 42 }, true, counter())!
     expect(plan.groups[0].x).toBe(84)
   })
 
   it('names copies, and keeps names after a cut', () => {
     const content = copySelection([], [rect('s', 0, 0)], ['s'], noBin)!
-    const copy = planPasteAt(content, [], 42, { x: 5, y: 5 }, true, counter())!
-    const cut = planPasteAt(content, [], 42, { x: 5, y: 5 }, false, counter())!
+    const copy = planPasteAt(content, [], GRID, { x: 5, y: 5 }, true, counter())!
+    const cut = planPasteAt(content, [], GRID, { x: 5, y: 5 }, false, counter())!
     expect(copy.shapes[0].metadata?.name).toBe('Rectangle s copy')
     expect(cut.shapes[0].metadata?.name).toBe('Rectangle s')
   })
@@ -336,7 +371,7 @@ describe('patterns', () => {
   it('are pasted as new patterns of the new copies', () => {
     const content = copyOf(['outer', 'a'])!
     expect(content.patterns.map((p) => p.id)).toEqual(['inner', 'outer', 'p1'])
-    const plan = planPaste(content, groups, 42, 1, counter())
+    const plan = planPaste(content, groups, GRID, 1, counter())
     const [inBin, loose] = plan.shapes
     const [inner, outer, p1] = plan.patterns
     expect(p1.sourceId).toBe(inBin.id)
@@ -351,10 +386,10 @@ describe('patterns', () => {
 
   it('are named as copies with their pocket, and keep their names after a cut', () => {
     const content = copyOf(['outer'])!
-    const copied = planPaste(content, groups, 42, 1, counter())
+    const copied = planPaste(content, groups, GRID, 1, counter())
     expect(copied.shapes[0].metadata?.name).toBe('Rectangle s2 copy')
     expect(copied.patterns.map((p) => p.name)).toEqual(['Row copy', undefined])
-    const cut = planPaste(content, groups, 42, 0, counter())
+    const cut = planPaste(content, groups, GRID, 0, counter())
     expect(cut.shapes[0]).toMatchObject({ x: 300, y: 300, metadata: { name: 'Rectangle s2' } })
     expect(cut.patterns.map((p) => p.name)).toEqual(['Row', undefined])
   })
@@ -364,7 +399,7 @@ describe('patterns', () => {
       patterns: [row('p1', 's1', 3, 'Sockets')],
       options
     })!
-    expect(planPaste(content, groups, 42, 1, counter()).patterns[0].name).toBe('Sockets')
+    expect(planPaste(content, groups, GRID, 1, counter()).patterns[0].name).toBe('Sockets')
   })
 
   it('lie on a copied bin by the middle of all their copies', () => {
@@ -376,12 +411,12 @@ describe('patterns', () => {
     // Copies at 0, 20 and 40, and again 20 further: the middle is 30 from the source.
     expect(asked).toEqual([['s2', { x: 30, y: 0 }]])
     expect(content.liesOn).toEqual({ s2: 'a' })
-    const plan = planPaste(content, groups, 42, 1, counter())
+    const plan = planPaste(content, groups, GRID, 1, counter())
     expect(plan.patterns.map((p) => p.name)).toContain('Row')
   })
 
   it('go with the middle of all their copies at the point', () => {
-    const plan = planPasteAt(copyOf(['outer'])!, [], 42, { x: 100, y: 50 }, true, counter())!
+    const plan = planPasteAt(copyOf(['outer'])!, [], GRID, { x: 100, y: 50 }, true, counter())!
     expect(plan.shapes[0]).toMatchObject({ x: 70, y: 50 })
   })
 })

@@ -101,8 +101,8 @@ export function useBaseplateCommands(): EditCommands {
       const { copied, isCopy } = useBaseplateClipboard.getState()
       if (!engine || copied.plates.length === 0) return null
       const there = { plates: engine.getAllBaseplates(), bins: engine.getAllGroups() }
-      const { size } = engine.getGridConfig()
-      return planBaseplatePasteAt(copied, there, size, point, isCopy, newId)
+      const grid = engine.getGridConfig()
+      return planBaseplatePasteAt(copied, there, grid, point, isCopy, newId)
     },
     [engine]
   )
@@ -127,8 +127,8 @@ export function useBaseplateCommands(): EditCommands {
     ): BaseplatePastePlan | null => {
       if (!engine || copied.plates.length === 0) return null
       const there = { plates: engine.getAllBaseplates(), bins: engine.getAllGroups() }
-      const { size } = engine.getGridConfig()
-      const plan = planBaseplatePaste(copied, there, size, isCopy, newId)
+      const grid = engine.getGridConfig()
+      const plan = planBaseplatePaste(copied, there, grid, isCopy, newId)
       if (!plan) notifyNoRoomForBaseplates(how)
       return plan
     }

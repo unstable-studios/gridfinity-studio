@@ -42,7 +42,8 @@ A Baseplate tool joins the toolbar. Choosing it enters baseplate mode, like the 
   from its handles (whole cells only), copied, pasted and deleted, with the usual shortcuts and
   menus. Clicking a bin that is on a baseplate selects the baseplate under it.
 - A copy goes to the right of the baseplates, at least one cell clear of them. **Paste here**
-  is refused where the copy would overlap another baseplate.
+  is refused where the copy would overlap another baseplate. Either way it goes on the grid as it
+  is by then, which aligning can have moved since the baseplate was copied.
 - The left sidebar has a size picker that adds a baseplate, and lists them. The properties show
   the selected baseplate's name and size in cells, and from the steps that build them its
   features (step 2) and padding (step 4).

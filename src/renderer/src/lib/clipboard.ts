@@ -2,7 +2,9 @@
  * What copy and paste do to bins, shapes and patterns, worked out on plain data. The hook
  * `useEditCommands` applies the result to the layout engine.
  */
-import type { LayoutGroup, LayoutPattern, LayoutShape } from '@/layout-engine/types'
+import { checkGroupCollision } from '@/layout-engine/collision'
+import { offGrid } from '@/layout-engine/input-math'
+import type { GridConfig, LayoutGroup, LayoutPattern, LayoutShape } from '@/layout-engine/types'
 import {
   indexPatterns,
   patternLevels,
@@ -143,13 +145,6 @@ export interface PastePlan {
   patterns: LayoutPattern[]
 }
 
-/** Whether two groups cover any of the same area. Touching edges do not count. */
-function overlaps(a: LayoutGroup, b: LayoutGroup): boolean {
-  const apart =
-    a.x + a.width <= b.x || b.x + b.width <= a.x || a.y <= b.y - b.height || b.y <= a.y - a.height
-  return !apart
-}
-
 /** A copy of `metadata` under the name a paste gives it. No metadata stays no metadata. */
 function renamed(
   metadata: Record<string, unknown> | undefined,
@@ -172,11 +167,12 @@ export function copyName(name: unknown): string | undefined {
  * Where a paste puts things.
  *
  * Bins keep their arrangement. They go back where they were copied from when that space is
- * free, as after a cut. Otherwise they go to the right of every bin on the canvas, one grid
- * unit clear, so a pasted bin never lands on another. Shapes copied on their own land a
- * little down and to the right of where they were, further with each paste of the same copy,
- * unless they were lying over a copied bin: those keep their place on its copy. A pattern goes
- * with its shape.
+ * free, as after a cut. Otherwise they go to the right of every bin on the canvas, at least one
+ * grid unit clear, so a pasted bin never lands on another. Either way the first one goes on
+ * `grid`, which can have moved since, as when bins are dragged together. Shapes copied on
+ * their own land a little down and to the right of where they were, further with each paste of
+ * the same copy, unless they were lying over a copied bin: those keep their place on its copy.
+ * A pattern goes with its shape.
  *
  * `pasteCount` is how many paste offsets to apply: 0 for the first paste after a cut, which
  * lands in place, and 1 or more for copies.
@@ -184,7 +180,7 @@ export function copyName(name: unknown): string | undefined {
 export function planPaste(
   content: ClipboardContent,
   existingGroups: LayoutGroup[],
-  baseUnit: number,
+  grid: PasteGrid,
   pasteCount: number,
   newId: () => string
 ): PastePlan {
@@ -193,18 +189,36 @@ export function planPaste(
   const nameFor = (name: unknown): string | undefined =>
     pasteCount === 0 ? (typeof name === 'string' ? name : undefined) : copyName(name)
 
-  let binShift = 0
-  const spaceIsTaken = content.groups.some((copied) =>
-    existingGroups.some((existing) => overlaps(copied, existing))
-  )
-  if (spaceIsTaken) {
+  const binShift = shiftOntoGrid(content.groups, { x: 0, y: 0 }, grid)
+  if (landOnBins(content.groups, binShift, existingGroups)) {
     const rightEdge = Math.max(...existingGroups.map((g) => g.x + g.width))
-    const leftEdge = Math.min(...content.groups.map((g) => g.x))
-    binShift = rightEdge + baseUnit - leftEdge
+    const leftEdge = Math.min(...content.groups.map((g) => g.x)) + binShift.x
+    // Slightly fewer, so a place that is a unit clear but for rounding is far enough.
+    const cells = Math.ceil((rightEdge - leftEdge) / grid.size + 1 - 1e-6)
+    binShift.x += cells * grid.size
   }
   const looseShift = PASTE_OFFSET * pasteCount
 
-  return place(content, { x: binShift, y: 0 }, { x: looseShift, y: looseShift }, nameFor, newId)
+  return place(content, binShift, { x: looseShift, y: looseShift }, nameFor, newId)
+}
+
+/** The canvas grid, for pasted bins to go on. */
+type PasteGrid = Pick<GridConfig, 'size' | 'origin'>
+
+/** The move nearest `shift` that puts the first of `groups` on the grid. */
+function shiftOntoGrid(groups: LayoutGroup[], shift: Point, grid: PasteGrid): Point {
+  if (groups.length === 0) return shift
+  const { dx, dy } = offGrid({ x: groups[0].x + shift.x, y: groups[0].y + shift.y }, grid)
+  return { x: shift.x + dx, y: shift.y + dy }
+}
+
+/** Whether one of `groups`, moved by `shift`, would lie on a bin that is there. */
+function landOnBins(groups: LayoutGroup[], shift: Point, existing: LayoutGroup[]): boolean {
+  return groups.some((group) => {
+    const there = { ...group, x: group.x + shift.x, y: group.y + shift.y }
+    // A copied bin can still be on the canvas, and counts there like any other.
+    return checkGroupCollision(there, '', existing) !== null
+  })
 }
 
 /**
@@ -291,15 +305,15 @@ function place(
 
 /**
  * Where "Paste here" puts things: the middle of what was copied goes to `point`, and
- * everything keeps its arrangement. Copied bins move by whole grid squares, so they stay on
- * the grid. Null when a pasted bin would land on a bin that is already there.
+ * everything keeps its arrangement. With bins it goes as near as puts the first one on the
+ * grid. Null when a pasted bin would land on a bin that is already there.
  *
  * `asCopy` is false for the first paste after a cut, which keeps the names.
  */
 export function planPasteAt(
   content: ClipboardContent,
   existingGroups: LayoutGroup[],
-  baseUnit: number,
+  grid: PasteGrid,
   point: Point,
   asCopy: boolean,
   newId: () => string
@@ -318,13 +332,8 @@ export function planPasteAt(
     x: (Math.min(...xs) + Math.max(...xs)) / 2,
     y: (Math.min(...ys) + Math.max(...ys)) / 2
   }
-  const onGrid = (value: number): number =>
-    content.groups.length > 0 ? Math.round(value / baseUnit) * baseUnit : value
-  const shift = { x: onGrid(point.x - middle.x), y: onGrid(point.y - middle.y) }
-
-  const plan = planPasteBy(content, shift, asCopy, newId)
-  const blocked = plan.groups.some((pasted) =>
-    existingGroups.some((existing) => overlaps(pasted, existing))
-  )
-  return blocked ? null : plan
+  const wanted = { x: point.x - middle.x, y: point.y - middle.y }
+  const shift = shiftOntoGrid(content.groups, wanted, grid)
+  if (landOnBins(content.groups, shift, existingGroups)) return null
+  return planPasteBy(content, shift, asCopy, newId)
 }

@@ -89,7 +89,9 @@ describe('a snapshot from the canvas', () => {
 
     // A copy of the bin and its pockets, pasted as the app does it.
     const copied = copySelection(engine.getAllGroups(), engine.getAllShapes(), [bin], noBin)
-    const pasted = planPaste(copied!, engine.getAllGroups(), 42, 1, () => crypto.randomUUID())
+    const pasted = planPaste(copied!, engine.getAllGroups(), engine.getGridConfig(), 1, () =>
+      crypto.randomUUID()
+    )
     engine.batch(() => {
       for (const group of pasted.groups) engine.createGroup(group)
       for (const shape of pasted.shapes) engine.addShape(shape)

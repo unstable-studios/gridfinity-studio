@@ -576,6 +576,24 @@ test('a drawer is filled with a baseplate that is padded to its sides, with a bi
   expect((await app.save(file)).layoutSnapshot).toEqual(layoutSnapshot)
   await page.getByRole('radio', { name: 'Center', exact: true }).click()
 
+  // ── A bin that was cut goes on the grid as it is when pasted ───────────────
+  await app.selectTool('Select')
+  await page.getByRole('button', { name: '1×1', exact: true }).first().click()
+  await app.menu('Edit', 'Cut')
+  await app.expectBinCount(0)
+  await app.selectTool('Baseplate')
+  await sidebar.getByRole('button', { name: /^Baseplate 1/ }).click()
+  await page.getByRole('radio', { name: 'Left', exact: true }).click()
+  await app.selectTool('Select')
+  await app.menu('Edit', 'Paste')
+  await app.expectBinCount(1)
+  expect((await app.save(file)).layoutSnapshot.groups).toMatchObject([{ x: 0.5, y: -16 }])
+  // The paste, the alignment, the cut and the bin.
+  for (let step = 0; step < 4; step++) await app.menu('Edit', /^Undo/)
+  expect((await app.save(file)).layoutSnapshot).toEqual(layoutSnapshot)
+  await app.selectTool('Baseplate')
+  await page.getByRole('radio', { name: 'Center', exact: true }).click()
+
   // ── Padded out to the drawer ───────────────────────────────────────────────
   await sidebar.getByRole('button', { name: /^Baseplate 1/ }).click()
   await action('Pad to drawer').click()

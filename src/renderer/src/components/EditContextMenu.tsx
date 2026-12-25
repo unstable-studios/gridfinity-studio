@@ -184,7 +184,8 @@ function MenuItems({ canvasPoint, afterClose }: MenuItemsProps): React.JSX.Eleme
       : null
   // Beside a bin: an empty one the same size and height.
   const overLimit = target.kind === 'bin' && overBinLimits(target.bin.metadata)
-  const beside = target.kind === 'bin' && !overLimit ? placeBeside(target.bin, groups) : null
+  const beside =
+    target.kind === 'bin' && !overLimit && grid ? placeBeside(target.bin, groups, grid) : null
 
   // Pockets: the selected shapes that are in a bin, each with its bin and how deep that
   // bin lets a pocket go. A divider is not a pocket, and is never taken out of its bin.

@@ -3,7 +3,8 @@
  */
 import type { LayoutEngine } from '@/layout-engine/interface'
 import { checkGroupCollision } from '@/layout-engine/collision'
-import type { LayoutBaseplate, LayoutGroup } from '@/layout-engine/types'
+import { offGrid } from '@/layout-engine/input-math'
+import type { GridConfig, LayoutBaseplate, LayoutGroup } from '@/layout-engine/types'
 import {
   BASEPLATE_LIMITS,
   NO_PADDING,
@@ -287,11 +288,36 @@ function placed(
   }
 }
 
+/** The canvas grid, for pasted baseplates to go on. */
+type PasteGrid = Pick<GridConfig, 'size' | 'origin'>
+
+/**
+ * How far to move `plates` to be as near to `dx`, `dy` as the limits allow with the first of them
+ * on the grid. Cells can be so large that it has no place there within the limits: they then
+ * move by whole cells.
+ */
+function shiftOntoGrid(
+  plates: readonly LayoutBaseplate[],
+  dx: number,
+  dy: number,
+  grid: PasteGrid
+): { dx: number; dy: number } {
+  const off = offGrid(plates[0], grid)
+  const inLine = plates.map((plate) => ({ x: plate.x + off.dx, y: plate.y + off.dy }))
+  const by = shiftWithinLimits(inLine, dx - off.dx, dy - off.dy, grid.size)
+  const whole = shiftWithinLimits(plates, dx, dy, grid.size)
+  const fits = (at: number): boolean => Math.abs(at) <= BASEPLATE_LIMITS.position
+  return {
+    dx: plates.every((plate) => fits(plate.x + (off.dx + by.dx))) ? off.dx + by.dx : whole.dx,
+    dy: plates.every((plate) => fits(plate.y + (off.dy + by.dy))) ? off.dy + by.dy : whole.dy
+  }
+}
+
 /**
  * What a paste of baseplates adds. They keep their arrangement and go back where they were copied
  * from when that space is free, as after a cut, and otherwise to the right of every baseplate,
- * at least a cell clear, as far as the limits allow. They move by whole cells, so they stay on
- * the grid they were on. With bins on them they also go to the right of every bin, as pasted
+ * at least a cell clear, as far as the limits allow. Either way the first one goes on `grid`,
+ * which can have moved since. With bins on them they also go to the right of every bin, as pasted
  * bins do, and null is for when the limits leave no place where none lands on another bin.
  *
  * `isCopy` is false for the first paste after a cut, which puts back the things themselves.
@@ -299,11 +325,13 @@ function placed(
 export function planBaseplatePaste(
   copied: CopiedBaseplates,
   existing: Existing,
-  unit: number,
+  grid: PasteGrid,
   isCopy: boolean,
   newId: () => string
 ): BaseplatePastePlan | null {
-  const there = placed(copied, 0, 0, isCopy, newId)
+  const unit = grid.size
+  const back = shiftOntoGrid(copied.plates, 0, 0, grid)
+  const there = placed(copied, back.dx, back.dy, isCopy, newId)
   if (isFree(there, existing, unit)) return there
   const bins = copied.contents?.groups ?? []
   const inWay = bins.length > 0 ? existing.bins : []
@@ -311,31 +339,32 @@ export function planBaseplatePaste(
     boxAround(existing.plates, unit).maxX,
     ...inWay.map((bin) => bin.x + bin.width)
   )
-  const left = Math.min(boxAround(copied.plates, unit).minX, ...bins.map((bin) => bin.x))
+  const left = Math.min(boxAround(copied.plates, unit).minX, ...bins.map((bin) => bin.x)) + back.dx
   const cells = Math.ceil((right + unit - left) / unit - 1e-6)
-  const { dx } = shiftWithinLimits(copied.plates, cells * unit, 0, unit)
-  const plan = placed(copied, dx, 0, isCopy, newId)
+  const { dx, dy } = shiftOntoGrid(copied.plates, back.dx + cells * unit, 0, grid)
+  const plan = placed(copied, dx, dy, isCopy, newId)
   return binsAreFree(plan, existing) ? plan : null
 }
 
 /**
- * What a paste adds with the middle of all the baseplates near `point`, as near as whole cells
- * allow, or null when one would lie on another, or a bin on another bin.
+ * What a paste adds with the middle of all the baseplates near `point`, as near as puts the
+ * first one on the grid, or null when one would lie on another, or a bin on another bin.
  */
 export function planBaseplatePasteAt(
   copied: CopiedBaseplates,
   existing: Existing,
-  unit: number,
+  grid: PasteGrid,
   point: { x: number; y: number },
   isCopy: boolean,
   newId: () => string
 ): BaseplatePastePlan | null {
+  const unit = grid.size
   const box = boxAround(copied.plates, unit)
-  const { dx, dy } = shiftWithinLimits(
+  const { dx, dy } = shiftOntoGrid(
     copied.plates,
     point.x - (box.minX + box.maxX) / 2,
     point.y - (box.minY + box.maxY) / 2,
-    unit
+    grid
   )
   const plan = placed(copied, dx, dy, isCopy, newId)
   return isFree(plan, existing, unit) ? plan : null
