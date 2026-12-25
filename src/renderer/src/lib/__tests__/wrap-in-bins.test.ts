@@ -13,7 +13,7 @@ import {
 import type { ShapeAABB } from '@/layout-engine/containment'
 
 const UNIT = 42
-const OPTIONS = { unit: UNIT, tolerance: 0.5, maxGap: UNIT }
+const OPTIONS = { unit: UNIT, origin: { x: 0, y: 0 }, tolerance: 0.5, maxGap: UNIT }
 
 /** A box from its left and top edges and its size. Screen y grows downward. */
 const box = (left: number, top: number, width: number, height = width): ShapeAABB => ({
@@ -82,6 +82,17 @@ describe('binAround', () => {
     expect(binAround([item(box(10, -20, 10))], [0], OPTIONS)).toEqual({
       x: 0,
       y: 0,
+      width: UNIT,
+      height: UNIT
+    })
+  })
+
+  it('goes by a grid that has moved', () => {
+    const options = { ...OPTIONS, origin: { x: 15, y: -40 } }
+    // From 20 to 30 across and -60 to -50 down, in the cell from 15 and up from -40.
+    expect(binAround([item(box(20, -60, 10))], [0], options)).toEqual({
+      x: 15,
+      y: -40,
       width: UNIT,
       height: UNIT
     })

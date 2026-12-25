@@ -49,6 +49,16 @@ describe('placeForNewBin', () => {
     expect(placeForNewBin([], 2, 3, UNIT)).toEqual({ x: 0, y: 0 })
   })
 
+  it('goes by a grid that has moved', () => {
+    const at = { x: 3, y: -16 }
+    expect(placeForNewBin([], 1, 1, UNIT, at)).toEqual(at)
+    const there = { ...at, width: UNIT, height: UNIT }
+    expect(placeForNewBin([there], 1, 1, UNIT, at)).toEqual({ x: 3 + 2 * UNIT, y: -16 })
+    // One that is off the grid doesn't take the new one off it.
+    const off = { ...there, x: at.x + 5 }
+    expect((placeForNewBin([off], 1, 1, UNIT, at).x - at.x) % UNIT).toBeCloseTo(0, 9)
+  })
+
   it('puts the next bin one grid unit to the right', () => {
     expect(placeForNewBin([bin(0, 0)], 1, 1, UNIT)).toEqual({ x: 2 * UNIT, y: 0 })
     expect(placeForNewBin([bin(0, 0, 2)], 1, 1, UNIT)).toEqual({ x: 3 * UNIT, y: 0 })

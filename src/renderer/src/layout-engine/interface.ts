@@ -14,6 +14,7 @@ import type {
 import type { HitResult } from './input-action-handler'
 import type { ShapeAABB } from './containment'
 import type { ShapeMove } from './arrange'
+import type { DrawerData } from '../../../shared/baseplates'
 import type { SnapTargets } from '../../../shared/dividers'
 
 export interface LayoutEngine {
@@ -143,6 +144,19 @@ export interface LayoutEngine {
   getBaseplate(id: string): LayoutBaseplate | undefined
   getAllBaseplates(): LayoutBaseplate[]
   /**
+   * Move baseplates by this much, as one change, with the bins on them when contents move
+   * (`setMoveContents`). Returns whether it could: when a bin would land on one that stays,
+   * nothing moves and `baseplateMoveRefused` is emitted.
+   */
+  moveBaseplates(ids: readonly string[], dx: number, dy: number): boolean
+  /**
+   * Set the drawer the baseplates go in, or take it away with null. It is outlined in
+   * baseplate mode. With `transient` it is one step of a change still in progress: the last
+   * step has to be set again without it to be recorded.
+   */
+  setDrawer(drawer: DrawerData | null, options?: { transient?: boolean }): void
+  getDrawer(): DrawerData | null
+  /**
    * Work on the baseplates instead of the bins and shapes, or go back. While on, only
    * baseplates can be hit, selected, moved and resized, and the rest is dimmed; while off,
    * baseplates can't be. Changing it clears the selection. It is not part of a snapshot.
@@ -195,7 +209,10 @@ export interface LayoutEngine {
   setViewportInsets(insets: ViewportInsets): void
 
   // ─── Grid ───────────────────────────────────────────────────────────────────
+  /** Set the grid up. Not recorded for undo: `setGridOrigin` is. */
   setGridConfig(config: Partial<GridConfig>): void
+  /** Put a corner of the grid here. What is on the canvas stays where it is. */
+  setGridOrigin(origin: { x: number; y: number }): void
   getGridConfig(): GridConfig
 
   // ─── Events ─────────────────────────────────────────────────────────────────

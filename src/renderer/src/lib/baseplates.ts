@@ -12,7 +12,7 @@ import {
   resizedBaseplate,
   shiftWithinLimits
 } from '../../../shared/baseplates'
-import type { BaseplateFeature, BaseplateRect } from '../../../shared/baseplates'
+import type { BaseplateFeature, BaseplatePadding, BaseplateRect } from '../../../shared/baseplates'
 import { BASEPLATE_FEATURES, featureModule } from '../../../shared/baseplate-features'
 import { intoRange } from '../../../shared/file-limits'
 import type { GridfinityConfig } from '../../../shared/types/project'
@@ -38,13 +38,33 @@ export function nextBaseplateName(plates: readonly LayoutBaseplate[]): string {
 }
 
 /**
- * The baseplate a drag draws, as a bin is drawn: every cell from the one under `start` to the
- * one under `current`, up to the limits on its size and place.
+ * The grid lines a baseplate's corner can be on along one axis, counted from the one at `origin`.
+ * Cells can be so large that none of those is within the limits, and then they count from 0.
  */
-export function baseplateFromDrag(start: Point, current: Point, unit: number): DrawnBin {
-  // The grid lines a corner can be on are this many from 0, either way.
-  let last = Math.floor(BASEPLATE_LIMITS.position / unit)
-  if (last * unit > BASEPLATE_LIMITS.position) last--
+function cornerLines(
+  origin: number,
+  unit: number
+): { origin: number; first: number; last: number } {
+  const limit = BASEPLATE_LIMITS.position
+  let first = Math.ceil((-limit - origin) / unit)
+  if (origin + first * unit < -limit) first++
+  let last = Math.floor((limit - origin) / unit)
+  if (origin + last * unit > limit) last--
+  return first <= last ? { origin, first, last } : cornerLines(0, unit)
+}
+
+/**
+ * The baseplate a drag draws, as a bin is drawn: every cell from the one under `start` to the
+ * one under `current`, up to the limits on its size and place. `origin` is a corner of the grid.
+ */
+export function baseplateFromDrag(
+  start: Point,
+  current: Point,
+  unit: number,
+  origin: Point = { x: 0, y: 0 }
+): DrawnBin {
+  const across = cornerLines(origin.x, unit)
+  const deep = cornerLines(origin.y, unit)
   /** The first and last cell along one axis, where the corner can be from line `min` to `max`. */
   const cells = (from: number, to: number, min: number, max: number): [number, number] => {
     const cell = (at: number): number => Math.min(max, Math.max(min, Math.floor(at / unit)))
@@ -53,14 +73,24 @@ export function baseplateFromDrag(start: Point, current: Point, unit: number): D
     const end = Math.min(first + reach, Math.max(first - reach, cell(to)))
     return [Math.min(first, end), Math.max(first, end)]
   }
-  const [left, right] = cells(start.x, current.x, -last, last)
+  const [left, right] = cells(
+    start.x - across.origin,
+    current.x - across.origin,
+    across.first,
+    across.last
+  )
   // The corner is at the front, the far side of the last row.
-  const [back, front] = cells(start.y, current.y, -last - 1, last - 1)
+  const [back, front] = cells(
+    start.y - deep.origin,
+    current.y - deep.origin,
+    deep.first - 1,
+    deep.last - 1
+  )
   const widthUnits = right - left + 1
   const depthUnits = front - back + 1
   return {
-    x: left * unit,
-    y: (front + 1) * unit,
+    x: across.origin + left * unit,
+    y: deep.origin + (front + 1) * unit,
     width: widthUnits * unit,
     height: depthUnits * unit,
     widthUnits,
@@ -76,19 +106,20 @@ export function placeForNewBaseplate(
   plates: readonly LayoutBaseplate[],
   widthUnits: number,
   depthUnits: number,
-  unit: number
+  unit: number,
+  origin: Point = { x: 0, y: 0 }
 ): { x: number; y: number } {
   const taken = plates.map((plate) => {
     const { minX, maxX, minY, maxY } = outerRect(plate, unit)
     return { x: minX, y: maxY, width: maxX - minX, height: maxY - minY }
   })
-  const place = placeForNewBin(taken, widthUnits, depthUnits, unit)
+  const place = placeForNewBin(taken, widthUnits, depthUnits, unit, origin)
   const { dx, dy } = shiftWithinLimits([place], 0, 0, unit)
   return { x: place.x + dx, y: place.y + dy }
 }
 
-/** Add a plain baseplate and select it. One undo step. */
-export function addBaseplate(engine: LayoutEngine, place: NewBin): void {
+/** Add a plain baseplate, select it, and return its id. One undo step. */
+export function addBaseplate(engine: LayoutEngine, place: NewBin): string {
   const id = crypto.randomUUID()
   engine.addBaseplate({
     id,
@@ -101,6 +132,7 @@ export function addBaseplate(engine: LayoutEngine, place: NewBin): void {
     features: []
   })
   engine.select([id])
+  return id
 }
 
 /** Give a baseplate another size. Its lower-left corner stays put, as a bin's does. */
@@ -115,6 +147,26 @@ export function resizeBaseplate(
   const next = resizedBaseplate(plate, { ...to, ...size }, engine.getGridConfig().size)
   // Named, so that cuts that are gone are taken away.
   engine.updateBaseplate(id, { ...next, cuts: next.cuts })
+}
+
+/**
+ * Set the padding on one side of each of these baseplates, as one change. `valueFor` gives the
+ * width for each of `ids` by its place there, and it goes as near as the limits allow.
+ */
+export function setPadding(
+  engine: LayoutEngine,
+  ids: readonly string[],
+  side: keyof BaseplatePadding,
+  valueFor: (index: number) => number
+): void {
+  engine.batch(() => {
+    ids.forEach((id, i) => {
+      const plate = engine.getBaseplate(id)
+      if (!plate) return
+      const width = Math.min(BASEPLATE_LIMITS.padding, Math.max(0, valueFor(i)))
+      engine.updateBaseplate(id, { padding: { ...plate.padding, [side]: width } })
+    })
+  })
 }
 
 /**
@@ -191,7 +243,7 @@ interface Existing {
 }
 
 /** The box around several baseplates. */
-function boxAround(plates: readonly LayoutBaseplate[], unit: number): BaseplateRect {
+export function boxAround(plates: readonly LayoutBaseplate[], unit: number): BaseplateRect {
   const rects = plates.map((plate) => outerRect(plate, unit))
   return {
     minX: Math.min(...rects.map((rect) => rect.minX)),

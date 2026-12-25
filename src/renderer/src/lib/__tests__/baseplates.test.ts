@@ -224,6 +224,19 @@ describe('baseplateFromDrag', () => {
   })
 })
 
+describe('on a grid that has moved', () => {
+  const at = { x: 3, y: -16 }
+
+  it('draws and adds in line with it', () => {
+    expect(baseplateFromDrag({ x: 4, y: -17 }, { x: 44, y: -17 }, UNIT, at)).toMatchObject({
+      ...at,
+      widthUnits: 2,
+      depthUnits: 1
+    })
+    expect(placeForNewBaseplate([], 2, 2, UNIT, at)).toEqual(at)
+  })
+})
+
 describe('nothing makes a baseplate that a file may not hold', () => {
   // Always the same numbers, so a failure comes back.
   let seed = 1
@@ -236,7 +249,12 @@ describe('nothing makes a baseplate that a file may not hold', () => {
   const place = (): number =>
     pick([0, position, -position, 1e308, -1e308]) + (random() - 0.5) * pick([10, 9000, 1e6])
 
-  it.each([0.7, 10, 41.3, 42, 90_000, 250_000, 1e9])('with a base unit of %d', (unit) => {
+  const units = [0.7, 10, 41.3, 42, 90_000, 250_000, 1e9]
+  const cases = units.flatMap((unit) =>
+    [0, Math.min(0.4 * unit, BASEPLATE_LIMITS.position)].map((line) => [unit, line])
+  )
+  it.each(cases)('with a base unit of %d and a grid from %d', (unit, line) => {
+    const origin = { x: line, y: -line }
     const project = createEmptyProject()
     let plates: LayoutBaseplate[] = []
     for (let step = 0; step < 400; step++) {
@@ -247,11 +265,15 @@ describe('nothing makes a baseplate that a file may not hold', () => {
       const there = { plates, bins: [] }
       const copied = { plates: plate ? [plate] : [], contents: null }
       if (!plate || act === 'draw' || act === 'add') {
-        const drawn = baseplateFromDrag({ x, y }, { x: place(), y: place() }, unit)
+        const drawn = baseplateFromDrag({ x, y }, { x: place(), y: place() }, unit, origin)
         const at =
           act === 'draw'
             ? drawn
-            : { ...placeForNewBaseplate(plates, 6, 5, unit), widthUnits: 6, depthUnits: 5 }
+            : {
+                ...placeForNewBaseplate(plates, 6, 5, unit, origin),
+                widthUnits: 6,
+                depthUnits: 5
+              }
         const { widthUnits, depthUnits } = at
         const added = { x: at.x, y: at.y, widthUnits, depthUnits }
         plates.push({ id: newId(), ...added, padding: NO_PADDING, features: [] })

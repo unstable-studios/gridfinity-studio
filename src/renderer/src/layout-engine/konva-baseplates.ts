@@ -4,6 +4,7 @@ import {
   overlappingBaseplates,
   resizedBaseplate,
   shiftWithinLimits,
+  type DrawerData,
   type LayoutBaseplateData
 } from '../../../shared/baseplates'
 import { computeEdgeAnchor } from './input-math'
@@ -42,6 +43,8 @@ const FILL = 'rgba(20, 184, 166, 0.06)'
 const STROKE = '#14b8a6'
 const OVERLAP_STROKE = '#f59e0b'
 const PREVIEW_DASH = [6, 3]
+/** Neither a bin nor a baseplate, on a dark canvas and a light one. */
+const DRAWER_STROKE = '#a1a1aa'
 /** The red a bin turns when it can't go where it was dropped. */
 const REFUSED_STROKE = '#ef4444'
 const REFUSED_FILL = 'rgba(239, 68, 68, 0.25)'
@@ -49,6 +52,7 @@ const REFUSED_MS = 1000
 
 const NODE_NAME = 'baseplate'
 const CELLS_NAME = '__cells'
+const DRAWER_NAME = 'drawer'
 
 interface Drag {
   /** The plate under the pointer: the others go as far as it does. */
@@ -84,7 +88,9 @@ export class KonvaBaseplates {
   })
   private drag: Drag | null = null
   private resizePreview: Konva.Rect | null = null
+  private active = false
   private refused: { marks: Konva.Rect[]; timer: ReturnType<typeof setTimeout> } | null = null
+  private drawer: Konva.Rect | null = null
   private dragEnabled = true
   private deps: KonvaBaseplatesDeps
 
@@ -133,6 +139,13 @@ export class KonvaBaseplates {
     return true
   }
 
+  move(ids: readonly string[], dx: number, dy: number): void {
+    this.plates = this.plates.map((plate) =>
+      ids.includes(plate.id) ? { ...plate, x: plate.x + dx, y: plate.y + dy } : plate
+    )
+    this.redraw()
+  }
+
   remove(id: string): boolean {
     if (!this.plates.some((p) => p.id === id)) return false
     this.plates = this.plates.filter((p) => p.id !== id)
@@ -145,6 +158,8 @@ export class KonvaBaseplates {
   setActive(active: boolean): void {
     this.clearRefused()
     this.layer.listening(active)
+    this.active = active
+    this.drawer?.visible(active)
     this.transformer.nodes([])
     // The handles have to be reachable, so in baseplate mode the plates are on top. Their
     // fill is nearly clear, so what stands on them shows through.
@@ -220,6 +235,29 @@ export class KonvaBaseplates {
     this.transformer.nodes([])
     this.select(selected.filter((id) => present.has(id)))
     this.transformer.moveToTop()
+    this.layer.batchDraw()
+  }
+
+  /** Outline the drawer under the baseplates, in baseplate mode only. */
+  drawDrawer(drawer: DrawerData | null): void {
+    this.drawer?.destroy()
+    this.drawer = null
+    if (drawer) {
+      this.drawer = new Konva.Rect({
+        name: DRAWER_NAME,
+        x: drawer.x,
+        y: drawer.y - drawer.depth,
+        width: drawer.width,
+        height: drawer.depth,
+        stroke: DRAWER_STROKE,
+        strokeWidth: 2,
+        strokeScaleEnabled: false,
+        listening: false,
+        visible: this.active
+      })
+      this.layer.add(this.drawer)
+      this.drawer.moveToBottom()
+    }
     this.layer.batchDraw()
   }
 
@@ -356,10 +394,7 @@ export class KonvaBaseplates {
       if (!drag) return
       const moved = this.deps.contents.drop(drag.dx, drag.dy, () => {
         this.drag = null
-        this.plates = this.plates.map((plate) =>
-          drag.ids.has(plate.id) ? { ...plate, x: plate.x + drag.dx, y: plate.y + drag.dy } : plate
-        )
-        this.redraw()
+        this.move([...drag.ids], drag.dx, drag.dy)
         this.deps.onChanged([...drag.ids])
       })
       if (moved && !this.selectedIds().includes(drag.lead)) {

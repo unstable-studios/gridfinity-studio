@@ -69,14 +69,16 @@ export function AutoArrangeDialog({
         : choice === 'bed' && bed
           ? { kind: 'size', width: bed.width, depth: bed.depth }
           : { kind: 'size', width: drawer.width, depth: drawer.depth }
+    const { size, origin } = engine.getGridConfig()
     const plan = planAutoArrange(
       engine.getAllGroups(),
       bins.map((bin) => bin.id),
       target,
       allowRotation,
-      engine.getGridConfig().size,
+      size,
       tolerance,
-      looseBoxes(engine)
+      looseBoxes(engine),
+      origin
     )
     if (!engine.placeGroups(plan.placements)) {
       notifyArrangeBlocked()

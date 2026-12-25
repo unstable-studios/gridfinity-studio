@@ -53,7 +53,10 @@ export function useEngineState(): EngineState {
         'groupResized',
         'patternsChanged',
         'patternAdjusting',
-        'baseplatesChanged'
+        'baseplatesChanged',
+        'drawerChanged',
+        'gridMoved',
+        'drawerAdjusting'
       ]
 
       for (const event of stateEvents) {

@@ -346,6 +346,20 @@ describe('describeChange for baseplates', () => {
     ).toBe('Move 2 baseplates')
   })
 
+  it('names what was done to the drawer and the grid, after what is in them', () => {
+    const drawer = { x: 0, y: 0, width: 300, depth: 200, clearance: 0.5 }
+    const { gridConfig } = layout()
+    const moved = { gridConfig: { ...gridConfig, origin: { x: 3, y: 0 } } }
+    const before = { ...on(), drawer }
+    expect(describeChange(on(), before)).toBe('Add drawer')
+    expect(describeChange(before, { ...on(), drawer: { ...drawer, width: 301 } })).toBe(
+      'Change drawer'
+    )
+    expect(describeChange(before, on())).toBe('Delete drawer')
+    expect(describeChange(on(), { ...on(), ...moved })).toBe('Move grid')
+    expect(describeChange(before, { ...on(plate('1')), ...moved, drawer })).toBe('Add Baseplate 1')
+  })
+
   describe('with the bins on them', () => {
     const layoutOf = (baseplates: LayoutBaseplate[], groups: LayoutGroup[]): LayoutSnapshot => ({
       ...layout(groups),

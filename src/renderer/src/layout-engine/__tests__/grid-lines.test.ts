@@ -18,11 +18,11 @@ globalThis.ResizeObserver = class ResizeObserver {
 }
 
 /** Where the upright lines of a grid of this size are, from left to right. */
-function uprights(size: number): number[] {
+function uprights(size: number, x = 0): number[] {
   const engine = createLayoutEngine()
   engine.mount(document.body.appendChild(document.createElement('div')))
   const line = vi.spyOn(Konva, 'Line')
-  engine.setGridConfig({ size, enabled: true, visible: true })
+  engine.setGridConfig({ size, enabled: true, visible: true, origin: { x, y: 0 } })
   const points = line.mock.calls.map(([config]) => config!.points as number[])
   line.mockRestore()
   engine.dispose()
@@ -43,4 +43,12 @@ it.each([
   expect(lines.length).toBeLessThanOrEqual(20_001)
   const first = lines.findIndex((x) => x === 0)
   expect(lines[first + 1]).toBeCloseTo(apart, 6)
+})
+
+it('draws the grid from its origin, and marks where positions are measured from', () => {
+  const lines = uprights(42, 3)
+  const first = lines.findIndex((x) => x >= 0)
+  expect(lines[first]).toBe(0)
+  const near = lines.slice(first - 1, first + 4).map((x) => Math.round(x * 1e6) / 1e6)
+  expect(near).toEqual([-7.5, 0, 3, 13.5, 24])
 })

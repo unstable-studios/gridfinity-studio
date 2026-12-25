@@ -176,9 +176,12 @@ function MenuItems({ canvasPoint, afterClose }: MenuItemsProps): React.JSX.Eleme
   const arrangeOffered = arrangeCommands(arrange).filter((c) => c.offered)
 
   // On empty canvas: a 1×1 bin in the grid square under the pointer, if it is free.
-  const cell = engine?.getGridConfig().size ?? gridfinity.baseUnit
+  const grid = engine?.getGridConfig()
+  const cell = grid?.size ?? gridfinity.baseUnit
   const binHere =
-    target.kind === 'none' && canvasPoint ? binFromDrag(canvasPoint, canvasPoint, cell) : null
+    target.kind === 'none' && canvasPoint
+      ? binFromDrag(canvasPoint, canvasPoint, cell, grid?.origin)
+      : null
   // Beside a bin: an empty one the same size and height.
   const overLimit = target.kind === 'bin' && overBinLimits(target.bin.metadata)
   const beside = target.kind === 'bin' && !overLimit ? placeBeside(target.bin, groups) : null
