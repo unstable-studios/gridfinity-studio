@@ -26,7 +26,7 @@ import { storedPocketDepth } from './pocket-depth'
 import { pocketReach } from './pocket-reach'
 import { shapeToPocketOutline } from './pocket-vertices'
 import { enginePatternLayout, refusesPocketCount } from './pattern-edits'
-import { clearAreas } from './print-bed'
+import { largestInMiddle } from './print-plates'
 import type { PrintBed } from './print-bed'
 import { patternLevelsByRoot } from './pattern-tree'
 import {
@@ -89,10 +89,10 @@ function evenCuts(units: number, pieces: number): number[] {
 }
 
 /**
- * The cuts that split a bin into the fewest pieces that each fit square on `bed`, with the
- * pieces as even as can be. Pieces may lie either way round on the bed, whichever needs fewer.
- * Null when no piece would fit, as the bed is narrower than one grid unit, or when it would
- * take more than `MAX_PIECES`.
+ * The cuts that split a bin into the fewest pieces that each fit square in the middle of `bed`,
+ * where a print plate has them, with the pieces as even as can be. Pieces may lie either way
+ * round on the bed, whichever needs fewer. Null when no piece would fit, as the bed is narrower
+ * than one grid unit, or when it would take more than `MAX_PIECES`.
  */
 export function autoCuts(
   bin: { widthUnits: number; depthUnits: number },
@@ -104,7 +104,7 @@ export function autoCuts(
     const ny = Math.ceil(bin.depthUnits / maxY)
     return { nx, ny, pieces: nx * ny }
   }
-  const plans = clearAreas(bed).flatMap(({ width, depth }) => {
+  const plans = largestInMiddle(bed).flatMap(({ width, depth }) => {
     const alongWidth = unitsAlong(width, gridfinity)
     const alongDepth = unitsAlong(depth, gridfinity)
     if (Math.min(alongWidth, alongDepth) < 1) return []

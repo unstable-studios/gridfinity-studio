@@ -22,6 +22,9 @@ import type { LayoutShape } from '@/layout-engine/types'
 import { addBin, nextBinName } from '../new-bin'
 import { autoCuts, clipToBox, pieceNames, splitBin } from '../split-bin'
 import { MAX_NAME_LENGTH } from '../item-name'
+import { PRINTERS, binFootprint, binTooBig } from '../print-bed'
+import { planPlates } from '../print-plates'
+import { cutPieces } from '../split-cuts'
 import { DEFAULT_GRIDFINITY_CONFIG, DEFAULT_NEW_BIN } from '../../../../shared/types/project'
 import { notifyDividersRemoved, notifyPocketLimit } from '../project-notices'
 
@@ -62,6 +65,31 @@ describe('autoCuts', () => {
     const cuts = autoCuts({ widthUnits: 6, depthUnits: 6 }, GRID, bed)!
     expect((cuts.x.length + 1) * (cuts.y.length + 1)).toBe(2)
     expect(autoCuts({ widthUnits: 12, depthUnits: 5 }, GRID, bed)).toEqual({ x: [6], y: [] })
+  })
+
+  it('makes pieces that a print plate takes, on every bed and grid', () => {
+    // Two pieces of 11 × 12 clear the corner of a P1 only when they are off center.
+    const small = { baseUnit: 21, tolerance: 0.25 }
+    const p1 = { width: 256, depth: 256, excluded: { width: 18, depth: 28 } }
+    expect(autoCuts({ widthUnits: 22, depthUnits: 12 }, small, p1)).toEqual({ x: [8, 15], y: [] })
+
+    for (const { name, bed } of PRINTERS) {
+      for (const baseUnit of [21, 24.5, 30, 42, 50]) {
+        const grid = { baseUnit, tolerance: 0.25 }
+        for (let widthUnits = 1; widthUnits <= 24; widthUnits++) {
+          for (let depthUnits = 1; depthUnits <= widthUnits; depthUnits++) {
+            const bin = { widthUnits, depthUnits }
+            if (!binTooBig(bin, grid, bed)) continue
+            const parts = cutPieces(autoCuts(bin, grid, bed)!, bin).map((piece, i) => ({
+              id: `${i}`,
+              ...binFootprint(piece, grid)
+            }))
+            const { unplaced } = planPlates(parts, bed, { margin: 0, gap: 0 })
+            expect(unplaced, `${widthUnits} × ${depthUnits} at ${baseUnit} mm, ${name}`).toEqual([])
+          }
+        }
+      }
+    }
   })
 
   it('gives none when not even one unit fits', () => {
