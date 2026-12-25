@@ -461,6 +461,232 @@ describe('holes drawn as outlines of their own', () => {
     })
   })
 
+  describe('keeps a white hole that shows', () => {
+    const [red, white] = ['fill="red"', 'fill="white"']
+    const none = (body: string): SvgDrawing => lines(body, 'stroke="none"')
+    const plate = '<rect x="10" y="10" width="80" height="80"/>'
+    const defs =
+      '<defs><linearGradient id="g"><stop stop-color="red" stop-opacity="0"/>' +
+      '<stop offset="1" stop-color="red"/></linearGradient>' +
+      '<clipPath id="c"><rect width="20" height="20"/></clipPath></defs>'
+    const over = (paint: string): string => `<rect width="100" height="100" ${paint}/>`
+    /** The plate with its hole, and the shape over it. */
+    const holed = [6400 - ring(20, 0), 10_000]
+
+    it.each([
+      ['a hit area', 'fill="white" fill-opacity="0.01"'],
+      ['one that is clear', 'fill="white" fill-opacity="0"'],
+      ['a tint', 'fill="rgba(255, 0, 0, 0.1)"'],
+      ['a tint in hexadecimal', 'fill="#ff000080"'],
+      ['a color with an opacity', 'fill="red" opacity="0.5"'],
+      ['a color with none', 'fill="transparent"'],
+      ['a color that is not known', 'fill="currentColor"'],
+      ['a gradient', 'fill="url(#g)"'],
+      ['a clipped color', 'fill="red" clip-path="url(#c)"'],
+      ['a blended color', 'fill="red" style="mix-blend-mode:multiply"']
+    ])('under %s', (_, paint) => {
+      const drawing = none(defs + plate + circle(20, white) + over(paint))
+      near(drawing, holed)
+      expect(drawing).toMatchObject({ holes: 1 })
+      expect(drawing.leftOut).toEqual({})
+      // The size of the plate, and of the hole.
+      const again = none(defs + plate + circle(20, white) + plate.replace('/>', ` ${paint}/>`))
+      near(again, [6400 - ring(20, 0)])
+      near(none(defs + plate + circle(20, white) + circle(20, paint)), [
+        6400 - ring(20, 0),
+        ring(20, 0)
+      ])
+      // With nothing under it, it is one shape and not two.
+      near(none(defs + circle(20, white) + circle(20, paint)), [ring(20, 0)])
+    })
+
+    it('but not under a solid color, or one in the same see-through or clipped group', () => {
+      const both = circle(20, white) + over(red)
+      for (const body of [
+        plate + both,
+        `${defs}<g opacity="0.5">${plate + both}</g>`,
+        `${defs}<g clip-path="url(#c)">${plate + both}</g>`
+      ]) {
+        const drawing = none(body)
+        near(drawing, [6400, 10_000])
+        expect(drawing.leftOut).toEqual({ hidden: 1 })
+      }
+    })
+
+    it('in a see-through group that is over another color', () => {
+      const group = `<g opacity="0.5">${plate}${circle(20, white)}</g>`
+      const drawing = none(over(red) + group)
+      near(drawing, [10_000, 6400 - ring(20, 0)])
+      expect(drawing).toMatchObject({ holes: 1 })
+      // White on that is a hole in both.
+      near(none(over(red) + group + circle(18, white)), [10_000 - ring(18, 0), 6400 - ring(20, 0)])
+      // Also with the same outline.
+      near(none(plate.replace('/>', ` ${red}/>`) + group), [6400, 6400 - ring(20, 0)])
+      // Over the edge of the color in the group, that alone is cut.
+      const half = `<rect x="50" width="40" height="100" fill="black"/>`
+      const notched = none(over(red) + `<g opacity="0.5">${half}${circle(20, white)}</g>`)
+      near(notched, [10_000, 4000 - ring(20, 0) / 2])
+      // The other color can be the smaller of the two.
+      near(none(circle(30, red) + group), [ring(30, 0), 6400 - ring(20, 0)])
+    })
+
+    it('along the hole or the edge of another shape', () => {
+      const washer = `<path fill-rule="evenodd" ${red} d="M20 50a30 30 0 1 0 60 0a30 30 0 1 0-60 0zM40 50a10 10 0 1 0 20 0a10 10 0 1 0-20 0z"/>`
+      const inHole = none(plate + washer + circle(10, white))
+      near(inHole, [6400 - ring(10, 0), ring(30, 10)])
+      expect(inHole).toMatchObject({ holes: 1 })
+      near(none(plate + circle(30, white) + washer), [6400 - ring(30, 0), ring(30, 10)])
+      // What is on it stands on its own, and so does a line around both.
+      const line = 'fill="none" stroke="black"'
+      const lined = washer + circle(10, `${white} stroke="black"`)
+      near(none(lined + circle(5, line)), [ring(30, 10), ring(5, 0)])
+      const tinted = circle(20, white) + circle(20, `${red} opacity="0.5"`)
+      near(none(circle(40, line) + tinted), [ring(40, 0), ring(20, 0)])
+      // Along one of the holes of a white shape, it is cut already.
+      const two = `<path ${white} d="M20 20h10v10h-10zM60 60h10v10h-10z"/>`
+      const again = none(plate + two + `<path ${white} d="M20 20h10v10h-10z"/>`)
+      exactly(again, 6400 - 200)
+      expect(again).toMatchObject({ holes: 1 })
+      expect(again.leftOut).toEqual({})
+      // Also when a clip can leave out some of both, and where only it is on another color.
+      const clipped = (shapes: string): string =>
+        `<clipPath id="c"><circle cx="50" cy="50" r="30"/></clipPath><g clip-path="url(#c)">${shapes}</g>`
+      const twice = none(plate + clipped(two + `<path ${white} d="M20 20h10v10h-10z"/>`))
+      exactly(twice, 6400 - 200)
+      const group = `<g opacity="0.5">${plate}${two}</g><path ${white} d="M20 20h10v10h-10z"/>`
+      expect(areas(none(over(red) + group))).toEqual([10_000 - 100, 6400 - 200])
+      // With nothing under both, it is none.
+      near(none(washer + circle(10, white)), [ring(30, 10)])
+      near(none(circle(30, white) + washer), [ring(30, 10)])
+    })
+
+    it('between two shapes that are the same, where a clip leaves some of the second', () => {
+      const drawing = none(
+        defs + plate + circle(20, white) + plate.replace('/>', ' opacity=".5"/>')
+      )
+      near(drawing, [6400 - ring(20, 0)])
+      const twice = none(
+        `${defs}${circle(20, white)}${over(`${red} opacity="0.5"`)}` +
+          circle(20, `${white} clip-path="url(#c)"`)
+      )
+      near(twice, [10_000 - ring(20, 0)])
+    })
+
+    it('on a color that is between it and a larger white shape', () => {
+      const page = `<rect x="5" y="5" width="90" height="90" ${white}/>`
+      const drawing = none(page + over(`${red} opacity="0.5"`) + circle(20, white))
+      near(drawing, [8100, 10_000 - ring(20, 0)])
+      expect(drawing).toMatchObject({ holes: 1 })
+      // Also where it runs over a hole in that.
+      const holed = page.replace(
+        /<rect.*/,
+        `<path fill-rule="evenodd" ${white} d="M5 5h90v90h-90zM45 60h10v20h-10z"/>`
+      )
+      near(none(holed + over(`${red} opacity="0.5"`) + circle(20, white)), [
+        8100 - 200,
+        10_000 - ring(20, 0)
+      ])
+    })
+
+    it('in the color it shares a clip with, and not in one that the clip can leave', () => {
+      const group = `<g clip-path="url(#c)">${over(red)}${circle(20, white)}</g>`
+      near(none(defs + plate + group), [6400, 10_000 - ring(20, 0)])
+    })
+
+    it('under a tint of the outline of a color that another color hides', () => {
+      const tint = plate.replace('/>', ` ${red} opacity="0.5"/>`)
+      const drawing = none(plate + over('fill="black"') + circle(20, white) + tint)
+      near(drawing, [6400, 10_000 - ring(20, 0)])
+    })
+
+    it('and a tint past the edge that white cuts of the same outline', () => {
+      const cover = `<rect x="50" y="0" width="50" height="100" ${white}/>`
+      const tint = plate.replace('/>', ` ${red} opacity="0.5"/>`)
+      expect(areas(none(plate + cover + tint))).toEqual([3200, 6400])
+    })
+
+    it('and a tint in a window over a hole of the same outline', () => {
+      const disc = 'M30 50a20 20 0 1 0 40 0a20 20 0 1 0 -40 0z'
+      const tint = plate.replace('/>', ` ${red} opacity="0.5"/>`)
+      const page = `<path fill-rule="evenodd" ${white} d="M0 0h100v100h-100z${disc}"/>`
+      near(none(plate + circle(20, white) + tint + page), [ring(20, 0)])
+    })
+
+    it('and the color a clipped white shape of the same outline leaves', () => {
+      near(none(defs + circle(20, red) + circle(20, `${white} clip-path="url(#c)"`)), [ring(20, 0)])
+    })
+
+    it('and the color around a hole that a clipped white shape is drawn over the edge of', () => {
+      const cover = `<rect x="45" y="45" width="35" height="10" ${white}`
+      const holed = '<path fill-rule="evenodd" d="M10 10h80v80h-80zM40 40v20h20v-20z"/>'
+      near(none(holed + cover + '/>'), [6400 - 400 - 200])
+      expect(areas(none(defs + holed + cover + ' clip-path="url(#c)"/>'))[0]).toBe(6000)
+    })
+
+    it('and a tint of the outline of a faint white sheet', () => {
+      const sheet = over(`${white} fill-opacity="0.01"`) + circle(20, white)
+      const tint = over(`${red} opacity="0.9"`)
+      const spot = '<circle cx="10" cy="10" r="5" fill="black"/>'
+      const drawing = none(`${spot}<g opacity="0.3">${sheet}${tint}</g>`)
+      expect(Math.max(...areas(drawing))).toBeCloseTo(10_000)
+    })
+
+    it.each([
+      'fill="transparent"',
+      'fill="rgba(0, 0, 0, 0)"',
+      'fill="#0000"',
+      'fill="red" fill-opacity="0"',
+      'fill="red" opacity="0"'
+    ])('but not in a tint of the outline of one that doesn’t show under it: %s', (clear) => {
+      const tint = over(`${red} opacity="0.9"`)
+      const dot = ring(20, 0)
+      near(none(over(clear) + circle(20, white) + tint), [10_000, dot])
+      // One that can show is one shape with the tint, and so are two that don’t.
+      const fading = '<rect width="100" height="100" fill="url(#g)"/>'
+      near(none(defs + fading + circle(20, white) + tint), [10_000 - dot])
+      near(none(over(clear) + circle(20, white) + over(clear)), [10_000 - dot])
+    })
+
+    it('but in no color that white in the same see-through group hides', () => {
+      const group = over('fill="black"') + over(white) + circle(20, white)
+      near(none(`${over(red)}<g opacity="0.3">${group}</g>`), [10_000, ring(20, 0)])
+    })
+
+    it('in the color drawn again in a see-through group, not in the one under the group', () => {
+      const again = over('fill="black"') + circle(20, white) + over('fill="black" opacity="0.5"')
+      const group = `${again}<rect x="5" y="5" width="10" height="10" ${white}/>`
+      const holes = ring(20, 0) + 100
+      near(none(`${over(red)}<g opacity="0.3">${group}</g>`), [10_000, 10_000 - holes])
+    })
+  })
+
+  describe('with a viewport inside the drawing', () => {
+    const [red, white] = ['fill="red"', 'fill="white"']
+    const none = (body: string): SvgDrawing => lines(body, 'stroke="none"')
+    const nested = (body: string, attributes = ''): string =>
+      `<svg width="100" height="50" ${attributes}>${body}</svg>`
+    const symbol = (body: string, attributes = ''): string =>
+      `<symbol id="s" ${attributes}>${body}</symbol><use href="#s" width="100" height="50"/>`
+
+    it.each([
+      ['a nested one', nested],
+      ['a symbol', symbol]
+    ])('takes a shape in it for clipped: %s', (_, inside) => {
+      const [covered, cover] = [circle(20, red), circle(40, white)]
+      expect(none(covered + inside(cover)).leftOut).toEqual({})
+      expect(none(covered + inside(cover))).toMatchObject({ notApplied: {} })
+      for (const shown of ['overflow="visible"', 'style="overflow:visible"']) {
+        expect(none(covered + inside(cover, shown)).leftOut).toEqual({ hidden: 1 })
+      }
+      expect(none(inside(covered + cover)).leftOut).toEqual({ hidden: 1 })
+      const plate = '<rect x="10" y="10" width="80" height="80"/>'
+      near(none(plate + circle(20, white) + inside(circle(45, red))), [
+        6400 - ring(20, 0),
+        ring(45, 0)
+      ])
+    })
+  })
+
   it('reads a color of any length in one pass', () => {
     const color = `rgb(${' '.repeat(300_000)}1`
     expect(lines(circle(20, `fill="${color}"`), '').outlines).toHaveLength(1)

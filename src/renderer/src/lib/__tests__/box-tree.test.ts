@@ -76,7 +76,9 @@ describe('nestOutlines', () => {
           fillRule: 'evenodd',
           paint: 'none',
           whiteness: 0,
+          isClear: false,
           lined: true,
+          veils: [],
           clips: [],
           area: width * height,
           box

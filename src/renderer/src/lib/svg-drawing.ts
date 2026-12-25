@@ -16,7 +16,13 @@ import { CURVE_TOLERANCE } from './curve-segments'
 import { boxAround, type Box } from './box-tree'
 import type { CutOut } from './cut-out'
 import { JOIN_GAP, joinLines } from './join-lines'
-import { colorOffWhite, nestOutlines, type Paint, type PaintedOutline } from './nest-outlines'
+import {
+  colorOffWhite,
+  colorSeeThrough,
+  nestOutlines,
+  type Paint,
+  type PaintedOutline
+} from './nest-outlines'
 import {
   filledArea,
   flattenPath,
@@ -481,7 +487,9 @@ const PROPERTIES = [
   'mask',
   'transform',
   'transform-origin',
-  'transform-box'
+  'transform-box',
+  'overflow',
+  'mix-blend-mode'
 ] as const
 
 type Declarations = Partial<Record<(typeof PROPERTIES)[number], string>>
@@ -729,9 +737,15 @@ function whitenessOf(color: string): number {
   return least >= LEAST_WHITE && opacity * 255 >= LEAST_WHITE ? Math.min(least, 255) : 0
 }
 
-/** The least of a color's red, green and blue, up to 255, and its opacity, up to 1. */
+/**
+ * The least of a color's red, green and blue, up to 255, and its opacity, up to 1. That is NaN for
+ * a gradient, a pattern and what can't be read, which can be see-through.
+ */
 function leastChannel(color: string): [least: number, opacity: number] {
-  if (color.toLowerCase() === 'white') return [255, 1]
+  const word = color.toLowerCase()
+  if (word === 'white') return [255, 1]
+  if (word === 'transparent') return [0, 0]
+  if (/^[a-z]+$/.test(word)) return [0, word === 'currentcolor' ? NaN : 1]
   if (HEX.test(color)) {
     const digits = color.length < 6 ? color.slice(1).replace(/./g, '$&$&') : color.slice(1)
     const channels = digits.match(/../g)!.map((pair) => parseInt(pair, 16))
@@ -739,7 +753,7 @@ function leastChannel(color: string): [least: number, opacity: number] {
   }
   const [, name, list] = COLOR_FUNCTION.exec(color) ?? []
   const parts = list?.trim().split(/\s*[,/]\s*|\s+/) ?? []
-  if (parts.length < 3 || parts.length > 4) return [0, 1]
+  if (parts.length < 3 || parts.length > 4) return [0, NaN]
   /** A part as a share of `whole`, which 100% is. */
   const share = (part: string, whole: number): number =>
     parseFloat(part) / (part.endsWith('%') ? 100 : whole)
@@ -751,34 +765,21 @@ function leastChannel(color: string): [least: number, opacity: number] {
   return [(lightness - saturation * Math.min(lightness, 1 - lightness)) * 255, opacity]
 }
 
-/** Whether an opacity lets what is under it show. One that can't be read counts for nothing. */
-function isSeeThrough(opacity: string | undefined): boolean {
-  if (!opacity) return false
-  const value = Number(opacity.replace(/%$/, '') || NaN) / (opacity.endsWith('%') ? 100 : 1)
-  return value * 255 < LEAST_WHITE
-}
+/** An opacity, up to 1, or NaN when there is none or it can't be read. */
+const readOpacity = (opacity = ''): number =>
+  Number(opacity.replace(/%$/, '') || NaN) / (opacity.endsWith('%') ? 100 : 1)
 
-/**
- * Take white that color shows through for a color. An opacity is of a whole group, so what is
- * under a shape in the same group doesn't show through it. With only bare paper under it, white
- * is white. The shapes are in the order drawn, the lowest first.
- */
-function colorSeeThrough<T extends PaintedOutline & Veiled>(shapes: readonly T[]): T[] {
-  const out: T[] = []
-  for (const shape of shapes) {
-    const { box, veils, paint } = shape
-    const shows = (under: T): boolean =>
-      under.paint === 'color' &&
-      under.box.minX < box.maxX &&
-      under.box.maxX > box.minX &&
-      under.box.minY < box.maxY &&
-      under.box.maxY > box.minY &&
-      veils.some((veil) => !under.veils.includes(veil))
-    const isWhite = paint === 'white' || paint === 'white-with-line'
-    out.push(isWhite && veils.length > 0 && out.some(shows) ? { ...shape, paint: 'color' } : shape)
-  }
-  return out
-}
+/** Whether an opacity lets what is under it show. One that can't be read counts for nothing. */
+const isSeeThrough = (opacity: string | undefined): boolean =>
+  readOpacity(opacity) * 255 < LEAST_WHITE
+
+/** Whether a fill lets what is under it show, by its own opacity or the one set beside it. */
+const isSeeThroughFill = (fill: string, opacity: string): boolean =>
+  isSeeThrough(opacity) || !(leastChannel(fill)[1] * 255 >= LEAST_WHITE)
+
+/** Whether nothing of a fill shows. */
+const isClearFill = (fill: string, opacity: string): boolean =>
+  readOpacity(opacity) <= 0 || leastChannel(fill)[1] <= 0
 
 function paintOf(fill: string, stroke: string): Paint {
   if (fill === 'none') return 'none'
@@ -843,11 +844,6 @@ function isBackground(lowest: PaintedOutline, page: Box, all: readonly PaintedOu
   return paint === 'white' && covers && isRectangle && all.some(isOnIt)
 }
 
-interface Veiled {
-  /** The see-through elements it is in, itself too when it is one. */
-  veils: readonly number[]
-}
-
 /** A shape to bring in, where it is in the drawing. */
 interface PlacedShape {
   path: PathCommand[]
@@ -864,7 +860,9 @@ interface Context {
   fillOpacity: string
   stroke: string
   fillRule: FillRule
-  /** The see-through elements it is in, and those with a clip or mask, by when they are read. */
+  /** Whether nothing in it shows, its opacity being 0. */
+  isClear: boolean
+  /** The see-through elements it is in, and those that can leave out some of it, as numbers. */
   veils: readonly number[]
   clips: readonly number[]
   visible: boolean
@@ -897,7 +895,7 @@ function readDrawing(
     if (count > 0) notApplied[kind] = (notApplied[kind] ?? 0) + count
   }
   ignore('style', notFollowed)
-  const found: Array<PaintedOutline & Veiled & { path: PathCommand[] }> = []
+  const found: Array<PaintedOutline & { path: PathCommand[] }> = []
   /** How many of them, from the first, are under every line: they can be pages the rest is on. */
   let underLines = 0
   const loose: PathCommand[][] = []
@@ -931,18 +929,22 @@ function readDrawing(
     if (loose.length > MAX_LINES) throw new Refused('too-complex')
     if (commands.length > 0) {
       const { fill, stroke, fillRule } = context
-      const veils = isSeeThrough(context.fillOpacity) ? [...context.veils, elements] : context.veils
+      const veils = isSeeThroughFill(fill, context.fillOpacity)
+        ? [...context.veils, elements]
+        : context.veils
       const paint = paintOf(fill, stroke)
       const lined = stroke !== 'none' && !whitenessOf(stroke)
       const { clips } = context
-      addOutline(commands, { fillRule, paint, whiteness: whitenessOf(fill), lined, veils, clips })
+      const whiteness = whitenessOf(fill)
+      const isClear = context.isClear || isClearFill(fill, context.fillOpacity)
+      addOutline(commands, { fillRule, paint, whiteness, isClear, lined, veils, clips })
     }
     if (loose.length === 0) underLines = found.length
   }
 
   const addOutline = (
     path: PathCommand[],
-    look: Omit<PaintedOutline & Veiled, 'corners' | 'area' | 'box'>
+    look: Omit<PaintedOutline, 'corners' | 'area' | 'box'>
   ): void => {
     const corners = flattenPath(path, CURVE_TOLERANCE, MAX_DRAWING_POINTS - points)
     // The larger a curve, the more points it takes to follow it.
@@ -1016,6 +1018,7 @@ function readDrawing(
       fill: set(own.fill, around.fill),
       fillOpacity: set(own['fill-opacity'], around.fillOpacity),
       stroke: set(own.stroke, around.stroke),
+      isClear: around.isClear || readOpacity(own.opacity) <= 0,
       veils: isSeeThrough(own.opacity) ? [...around.veils, elements] : around.veils,
       fillRule: set(own['fill-rule'], around.fillRule) === 'evenodd' ? 'evenodd' : 'nonzero',
       visible: set(own.visibility, around.visible ? 'visible' : 'hidden') === 'visible',
@@ -1027,10 +1030,14 @@ function readDrawing(
     const transform = transformOf(own, budget.read(el, 'transform'), around.view)
     if (!transform) return leave(isShape ? 'damaged' : 'group')
     context.matrix = multiply(around.matrix, transform)
-    if ([own['clip-path'], own.mask].some((value) => value && value !== 'none')) {
-      ignore('clip')
-      context.clips = [...around.clips, elements]
-    }
+    const isClipped = [own['clip-path'], own.mask].some((value) => value && value !== 'none')
+    if (isClipped) ignore('clip')
+    // One with its own viewport is clipped to that, and blending can make any of it disappear.
+    const canLeaveOut =
+      isClipped ||
+      (isViewport && own.overflow !== 'visible') ||
+      (own['mix-blend-mode'] ?? 'normal') !== 'normal'
+    if (canLeaveOut) context.clips = [...around.clips, elements]
 
     if (isShape) addShape(el, context)
     else if (isViewport) visitViewport(el, context, usedBy ?? el)
@@ -1060,7 +1067,8 @@ function readDrawing(
     view,
     fill: own.fill ?? 'black',
     fillOpacity: own['fill-opacity'] ?? '1',
-    // Nothing is under the drawing as a whole.
+    // Nothing is under the drawing as a whole, and all of it is imported however faint it is.
+    isClear: false,
     veils: [],
     clips: [],
     stroke: own.stroke ?? 'none',
@@ -1071,8 +1079,8 @@ function readDrawing(
   })
 
   const { loops, open, closestEnds } = joinLines(loose)
-  const line = { paint: 'none', whiteness: 0, lined: true, veils: [], clips: [] } as const
-  for (const loop of loops) addOutline(loop, { ...line, fillRule: 'nonzero' })
+  const line = { paint: 'none', whiteness: 0, isClear: false, lined: true } as const
+  for (const loop of loops) addOutline(loop, { ...line, veils: [], clips: [], fillRule: 'nonzero' })
   leave('line', open)
   if (found.length === 0 && leftOut.far)
     throw new Refused(isLarge(beyond) ? 'too-large' : 'too-far')
