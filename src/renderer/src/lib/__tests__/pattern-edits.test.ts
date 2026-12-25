@@ -301,9 +301,9 @@ describe('pattern edits', () => {
         { ...row('p', 'socket').axes[0], spacing: { mode: 'pitch', value: 5, measure: 'center' } }
       ]
     })
-    expect(enginePatternWarnings(engine).get('p')).toEqual(['overlap'])
+    expect(enginePatternWarnings(engine).get('p')).toEqual(['no-bin', 'overlap'])
 
     engine.updatePattern('p', { axes: row('p', 'socket').axes })
-    expect(enginePatternWarnings(engine).has('p')).toBe(false)
+    expect(enginePatternWarnings(engine).get('p')).toEqual(['no-bin'])
   })
 })

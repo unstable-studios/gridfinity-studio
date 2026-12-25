@@ -253,7 +253,8 @@ an array. Values are in mm, along +X right and +Y up (in whole grid units for a 
 
 Instances may hang outside their bin, and (proposal: Mike's answer says "maybe") overlap each
 other. Neither is refused: the pattern is marked with a warning in the sidebar and the
-properties, saying which.
+properties, saying which. A pattern in no bin is marked the same way, as none of it is cut, and
+Preview counts the copies that are wholly outside their bin.
 
 There is no minimum or maximum count beyond "at least 1". (Proposal) The count fields cap how
 many instances one outermost pattern holds, nested levels multiplied, only to keep the app

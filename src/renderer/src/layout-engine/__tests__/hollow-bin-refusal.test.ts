@@ -16,9 +16,10 @@ globalThis.ResizeObserver = class ResizeObserver {
   disconnect(): void {}
 }
 
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type Konva from 'konva'
 import { KonvaEngine } from '../konva-engine'
+import type { KonvaPatternRenderer } from '../konva-pattern-renderer'
 import type { EngineEventMap, LayoutGroup, LayoutShape } from '../types'
 
 /** A 2×2 bin whose lower-left corner is at (x, 84): it covers y 0..84. */
@@ -193,6 +194,30 @@ describe('a hollow bin', () => {
     node('a').x(node('a').x() - 200)
     node('a').fire('dragmove')
     expect(highlighted()).toBe('solid')
+  })
+
+  it('is passed over for the solid bin a pattern drops in, which is lit up', () => {
+    // Its copies are at 70, 220 and 370: the source is over the solid bin, and their middle
+    // over the hollow one.
+    engine.addShape(makeRect('a', 90))
+    const spacing = { mode: 'pitch', value: 150, measure: 'center' } as const
+    const axes = [{ direction: { x: 1, y: 0 }, count: 3, spacing }]
+    engine.addPattern({ id: 'p', sourceId: 'a', groupId: null, axes })
+    const { patternRenderer } = engine as unknown as { patternRenderer: KonvaPatternRenderer }
+    const group = patternRenderer.node('p')!
+    const highlighted = (): string | null =>
+      (engine as unknown as { highlightedGroupId: string | null }).highlightedGroupId
+
+    group.fire('dragstart')
+    group.x(group.x() - 20)
+    // A pattern can have thousands of copies: a move goes over them once.
+    const boxes = vi.spyOn(engine as unknown as { copyBoxes: () => unknown }, 'copyBoxes')
+    group.fire('dragmove')
+    expect(boxes).toHaveBeenCalledTimes(1)
+    expect(highlighted()).toBe('solid')
+    group.fire('dragend')
+    expect(engine.getShape('a')!.groupId).toBe('solid')
+    expect(refused).toEqual([])
   })
 
   it('is made solid when created with pockets, keeping them', () => {

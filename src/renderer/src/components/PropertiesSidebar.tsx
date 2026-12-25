@@ -21,6 +21,7 @@ import { canPlaceCuts } from '@/lib/split-cuts'
 import { shapeTypeLabel } from '@/lib/shape-labels'
 import { storedName } from '@/lib/item-name'
 import { shapeWallIssue, wallIssueText } from '@/lib/wall-clearance'
+import { looseSelectionText } from '@/lib/loose-pockets'
 import {
   FLOOR_ISSUES,
   binFloorWarnings,
@@ -727,6 +728,7 @@ function ShapeFields({
   // A divider has a length, an angle and a thickness instead of a size and a depth.
   const dividers = shapes.filter(isDivider)
   const pockets = shapes.filter((shape) => !isDivider(shape))
+  const loose = looseSelectionText(pockets)
 
   const wallIssue = useMemo(() => {
     const bin = single?.groupId ? engine.getGroup(single.groupId) : undefined
@@ -802,10 +804,10 @@ function ShapeFields({
       {dividers.length > 0 && (
         <DividerFields engine={engine} dividers={dividers} disabled={disabled} />
       )}
-      {wallIssue && (
+      {(loose || wallIssue) && (
         <div className={WARNING_CLASS}>
           <span aria-hidden="true">⚠</span>
-          <span>{sentence(wallIssueText(wallIssue))}</span>
+          <span>{loose ?? (wallIssue && sentence(wallIssueText(wallIssue)))}</span>
         </div>
       )}
     </div>

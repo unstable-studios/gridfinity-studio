@@ -4,7 +4,7 @@
  * pocket pattern, nested levels expanded, reaches them as a plain shape.
  */
 import type { ShapeAABB } from '@/layout-engine/containment'
-import type { LayoutPattern, LayoutShape } from '@/layout-engine/types'
+import type { LayoutGroup, LayoutPattern, LayoutShape } from '@/layout-engine/types'
 import {
   expandPattern,
   indexPatterns,
@@ -18,9 +18,10 @@ import { grownBox, pocketReach } from './pocket-reach'
 import type { PocketOptions } from './pocket-reach'
 import { shapeToPocketOutline } from './pocket-vertices'
 
-/** A layout with the shapes in full, as the bake loop reads it from the engine. */
+/** A layout with the shapes and bins in full, as the bake loop reads it from the engine. */
 export interface PocketLayout extends PatternLayout {
   shapes: readonly LayoutShape[]
+  groups: readonly LayoutGroup[]
   patterns: readonly LayoutPattern[]
 }
 
@@ -42,42 +43,77 @@ export function binPocketShapes(
   layout: PocketLayout,
   options: PocketOptions
 ): LayoutShape[] {
+  const copies: LayoutShape[] = []
+  const leftOut = new Set<string>()
+  for (const { source, index, x, y, outside } of copiesInBin(binId, layout, options)) {
+    // The copy whose index is all zeros is the source, already in the bin.
+    if (index.every((place) => place === 0)) {
+      if (outside) leftOut.add(source.id)
+      continue
+    }
+    if (outside) continue
+    const name = storedName(source.metadata)
+    const metadata = name ? { ...source.metadata, name: `${name} copy` } : source.metadata
+    copies.push({ ...source, id: `${source.id}@${index.join('.')}`, x, y, metadata })
+  }
   const inBin = layout.shapes.filter((shape) => shape.groupId === binId)
+  return [...inBin.filter((shape) => !leftOut.has(shape.id)), ...copies]
+}
+
+/**
+ * Preview's warnings about the copies `binPocketShapes` leaves out of a bin as they are outside
+ * it: one for each pattern that has any.
+ */
+export function uncutCopyWarnings(
+  binId: string,
+  layout: PocketLayout,
+  options: PocketOptions
+): string[] {
+  const uncut = new Map<LayoutShape, number>()
+  for (const { source, outside } of copiesInBin(binId, layout, options)) {
+    if (outside) uncut.set(source, (uncut.get(source) ?? 0) + 1)
+  }
+  const bin = storedName(layout.groups.find((group) => group.id === binId)?.metadata)
+  return [...uncut].map(([source, count]) => {
+    const copies = `${count.toLocaleString('en-US')} ${count === 1 ? 'copy' : 'copies'}`
+    const of = storedName(source.metadata) ?? 'a shape'
+    const rest =
+      count === 1 ? 'is outside the bin, so it isn’t' : 'are outside the bin, so they aren’t'
+    return `${bin ? `${bin}: ` : ''}${copies} of ${of} ${rest} cut.`
+  })
+}
+
+/** Every copy of the patterned shapes in a bin, the source's own place included. */
+function* copiesInBin(
+  binId: string,
+  layout: PocketLayout,
+  options: PocketOptions
+): Generator<{ source: LayoutShape; index: number[]; x: number; y: number; outside: boolean }> {
   // Every level of a pattern is in its root source's bin.
   const patterns = layout.patterns.filter((pattern) => pattern.groupId === binId)
   const bin = layout.groups.find((group) => group.id === binId)
-  if (patterns.length === 0 || !bin) return inBin
+  if (patterns.length === 0 || !bin) return
+  const inBin = layout.shapes.filter((shape) => shape.groupId === binId)
   const byId = new Map(inBin.map((shape) => [shape.id, shape]))
   const live = { ...layout, patterns: livePatterns({ ...layout, patterns }) }
-  const copies: LayoutShape[] = []
-  const leftOut = new Set<string>()
-  const index = indexPatterns(live)
+  const patternIndex = indexPatterns(live)
   for (const pattern of outermostPatterns(live)) {
-    const root = sourceChain(pattern, live, index).root
+    const root = sourceChain(pattern, live, patternIndex).root
     const source = root?.kind === 'shape' ? byId.get(root.id) : undefined
     if (!source) continue
     // A shape in a bin is stored from the bin's center.
     const box = grownBox(boxFromPosition(source), pocketReach(source, options.tolerance))
-    const name = storedName(source.metadata)
-    const metadata = name ? { ...source.metadata, name: `${name} copy` } : source.metadata
-    for (const instance of expandPattern(pattern, live, options, index)) {
-      const x = source.x + instance.dx
-      const y = source.y + instance.dy
+    for (const { index, dx, dy } of expandPattern(pattern, live, options, patternIndex)) {
+      const x = source.x + dx
+      const y = source.y + dy
       const outside =
         x + box.minX >= bin.width / 2 ||
         x + box.maxX <= -bin.width / 2 ||
         y + box.minY >= bin.height / 2 ||
         y + box.maxY <= -bin.height / 2
-      // The copy whose index is all zeros is the source, already in the bin.
-      if (instance.index.every((place) => place === 0)) {
-        if (outside) leftOut.add(source.id)
-        continue
-      }
-      if (outside) continue
-      copies.push({ ...source, id: `${source.id}@${instance.index.join('.')}`, x, y, metadata })
+      yield { source, index, x, y, outside }
     }
   }
-  return [...inBin.filter((shape) => !leftOut.has(shape.id)), ...copies]
 }
 
 /**

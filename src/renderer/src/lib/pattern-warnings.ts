@@ -1,6 +1,7 @@
 /**
- * Warnings on a pattern of pockets (spec 015, Warnings): copies that reach outside their bin,
- * and copies that overlap each other. Neither is refused; the sidebar marks the pattern.
+ * Warnings on a pattern of pockets (spec 015, Warnings): one in no bin, copies that reach
+ * outside their bin, and copies that overlap each other. None is refused; the sidebar marks the
+ * pattern.
  */
 import {
   expandPattern,
@@ -9,6 +10,7 @@ import {
   type PatternLayout
 } from '../../../shared/patterns'
 import type { LayoutPatternData } from '../../../shared/types/project'
+import { LOOSE_POCKET_TEXT } from './loose-pockets'
 
 /** A box on the canvas, in world units with Y down, as `getShapeBounds` gives it. */
 export interface Box {
@@ -26,14 +28,14 @@ export interface BinOutline {
   height: number
 }
 
-export type PatternWarning = 'outside-bin' | 'overlap'
+export type PatternWarning = 'no-bin' | 'outside-bin' | 'overlap'
 
 /** Copies closer than this are touching, not overlapping, in mm. */
 const NEAR = 1e-6
 
 /**
- * What is wrong with a pattern's copies, if anything: `outside-bin` when a copy reaches past
- * its bin's outline, `overlap` when two copies' boxes overlap. `rootBox` is the box around
+ * What is wrong with a pattern's copies, if anything: `no-bin` when it is in none, so nothing
+ * is cut, `outside-bin` when a copy reaches past its bin's outline, `overlap` when two copies' boxes overlap. `rootBox` is the box around
  * the pattern's root source on the canvas, and `bin` the bin the pattern is in, if any. Give
  * the layout's `index` when checking many patterns.
  */
@@ -47,7 +49,8 @@ export function patternWarnings(
 ): PatternWarning[] {
   const copies = expandPattern(pattern, layout, options, index)
   const warnings: PatternWarning[] = []
-  if (bin && copies.some((copy) => outside(rootBox, copy, bin))) warnings.push('outside-bin')
+  if (!bin) warnings.push('no-bin')
+  else if (copies.some((copy) => outside(rootBox, copy, bin))) warnings.push('outside-bin')
   if (overlaps(rootBox, copies)) warnings.push('overlap')
   return warnings
 }
@@ -96,5 +99,11 @@ export function overlaps(box: Box, copies: { dx: number; dy: number }[]): boolea
 
 /** A warning as the sidebar says it. */
 export function patternWarningText(warning: PatternWarning): string {
-  return warning === 'outside-bin' ? 'Copies reach outside the bin.' : 'Copies overlap.'
+  return PATTERN_WARNING_TEXT[warning]
+}
+
+const PATTERN_WARNING_TEXT: Record<PatternWarning, string> = {
+  'no-bin': LOOSE_POCKET_TEXT,
+  'outside-bin': 'Copies reach outside the bin.',
+  overlap: 'Copies overlap.'
 }

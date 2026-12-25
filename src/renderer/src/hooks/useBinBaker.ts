@@ -33,7 +33,7 @@ import { buildBinParams } from '@/lib/bin-params'
 import { buildBaseplateParams } from '@/lib/baseplate-params'
 import { BuildCrash } from '@/lib/build-crash'
 import { BuildFailure, cannotBuild, manyCopiesText } from '@/lib/build-limit'
-import { binPocketShapes } from '@/lib/pattern-pockets'
+import { binPocketShapes, uncutCopyWarnings } from '@/lib/pattern-pockets'
 import { engineExpandOptions } from '@/lib/pattern-edits'
 import { useProject } from './useProject'
 import { DEFAULT_GRIDFINITY_CONFIG } from '../../../shared/types/project'
@@ -78,13 +78,18 @@ export function useBinBaker(enabled: boolean): void {
         if (!bin || !isBinGroup(bin)) return null
         // Every copy of a pocket pattern is cut as a pocket of its own (spec 015), from the
         // layout as it is saved: a preview in the Pattern dialog is not cut.
-        const childShapes = binPocketShapes(id, engine.toSnapshot(), engineExpandOptions(engine))
+        const [layout, options] = [engine.toSnapshot(), engineExpandOptions(engine)]
+        const childShapes = binPocketShapes(id, layout, options)
+        const uncut = uncutCopyWarnings(id, layout, options)
         editsRef.current.start(id)
-        return bakePockets(buildBinParams(bin, childShapes, config)).catch((cause: unknown) => {
-          // Any other failure, or one of another bin, says nothing about the copies.
-          const text = cause instanceof BuildCrash ? manyCopiesText(bin, childShapes) : null
-          throw text ? new BuildFailure(text, { cause }) : cause
-        })
+        return bakePockets(buildBinParams(bin, childShapes, config)).then(
+          (output) => ({ ...output, warnings: [...uncut, ...output.warnings] }),
+          (cause: unknown) => {
+            // Any other failure, or one of another bin, says nothing about the copies.
+            const text = cause instanceof BuildCrash ? manyCopiesText(bin, childShapes) : null
+            throw text ? new BuildFailure(text, { cause }) : cause
+          }
+        )
       },
       onStart: (binId) => useProject.getState().setBakeStatus(binId, 'baking'),
       onDone: (binId, result) => {

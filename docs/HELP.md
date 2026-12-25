@@ -29,7 +29,7 @@ Choose **Rectangle**, **Ellipse** or **Polygon** and draw inside a bin. Each poc
 - **Ctrl** (Command on a Mac) snaps to 1 mm.
 - With the **Polygon** tool, click to add points. Click the first point or press **Enter** to finish, and **Esc** to cancel.
 
-Select a pocket to set its depth, top edge, size and position in its properties. A pocket drawn too close to the wall or the stacking lip is marked with a warning.
+Select a pocket to set its depth, top edge, size and position in its properties. A pocket drawn too close to the wall or the stacking lip is marked with a warning. So is one in no bin, as it isn't cut: its outline is a heavy amber dashed line until it is put in a bin.
 
 - **W** and **H** are a rectangle's or an ellipse's width and height in mm, and **Ø** a circle's diameter. With a circle selected together with other shapes, its W and H are its diameter, and changing one makes it an ellipse. They are the pocket's own size, before it is turned: a pocket turned 90° keeps its W and H. A resize keeps the pocket's center in place, so with a corner or side picked as the reference point, its X and Y change with the size.
 - **Auto** depth is the most the bin allows, with a 1 mm floor above the base, and follows the bin's height.
@@ -143,8 +143,8 @@ Select a pocket and choose **Edit > Pattern…**, or **Pattern…** in the right
 - Double-click to step in: to the pattern it repeats, if it repeats one, and then to the pocket. Change that pocket's size, depth, top edge or name and every copy follows. Where some copies have less room for the edge, only those are cut smaller. Copies that overlap may all be cut smaller alike. **Esc** steps back out one level.
 - Pattern a pocket that is already in a pattern, or a pattern itself, and the whole pattern is repeated: a row of 4 patterned 3 times up makes 12 pockets.
 - **Arrange** treats a pocket and all its copies as one: centering, spacing and rows go by the box around them. Copies that don't fit inside the bin's walls can't be centered.
-- A pattern whose copies reach outside the bin, or overlap each other, is marked with a warning. It is kept as it is.
-- **Edit > Unlock pattern**, also in the right-click menu, turns the copies into separate pockets in the same places. Each can then be moved, changed or deleted on its own, and the pattern is gone. One **Undo** brings it back. A copy outside the bin that cuts none of it becomes a pocket in no bin.
+- A pattern that is in no bin, or whose copies reach outside the bin or overlap each other, is marked with a warning. It is kept as it is.
+- **Edit > Unlock pattern**, also in the right-click menu, turns the copies into separate pockets in the same places. Each can then be moved, changed or deleted on its own, and the pattern is gone. One **Undo** brings it back. A copy outside the bin that cuts none of it becomes a pocket in no bin, marked with a warning.
 - Unlocking a pattern of a pattern leaves a pattern in each place, separate from the others: a row of 4 patterned 3 times up becomes 3 rows of 4. Unlock the outer pattern first, then the ones inside it.
 - **Delete** on a pattern removes it together with the pocket it repeats.
 - Cut, copy, paste and duplicate take a pattern together with the pocket it repeats, and a bin together with the patterns in it. The copy is a pattern of its own: changing one leaves the other as it was. A pasted pattern goes in the same bin as one dropped there. To copy only the pocket, double-click to step in to it first.
@@ -194,7 +194,7 @@ Holes that don't fit in a cell, or are too close to other holes, are left out. T
 
 Switch to **Preview** to see the bins and baseplates in 3D, with the stacking lip, feet, and magnet and screw holes. A bin on a baseplate sits in it. One that isn't in line with the baseplate's cells rests on top. One across several baseplates stands on the highest. Drag to orbit, scroll to zoom, and drag with the right button to pan.
 
-The sidebar lists each bin and baseplate and says when it is ready. One of more than 1,024 cells is too large to build. Thousands of overlapping copies of a pocket can keep a bin from being built. The message then names the pocket: use fewer copies, or space them farther apart. Warnings about pockets that could not be cut, that leave a thin wall, or whose top edge is cut smaller are listed below.
+The sidebar lists each bin and baseplate and says when it is ready. One of more than 1,024 cells is too large to build. Thousands of overlapping copies of a pocket can keep a bin from being built. The message then names the pocket: use fewer copies, or space them farther apart. Warnings about pockets that could not be cut, that leave a thin wall, or whose top edge is cut smaller are listed below. So are pockets in no bin, every copy in a pattern counted, and copies that are wholly outside their pattern's bin, as they aren't cut.
 
 ### Print plates
 

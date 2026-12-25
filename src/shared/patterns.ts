@@ -213,7 +213,25 @@ export function layoutInstanceCount(layout: PatternLayout): number {
   return countPockets(layout, livePatterns(layout))
 }
 
+/** How many pockets are in no bin, every copy counted. They are drawn and never cut. */
+export function loosePocketCount(layout: PatternLayout): number {
+  return pocketsByBin(layout, livePatterns(layout)).pocketsIn.get(null) ?? 0
+}
+
 function countPockets(layout: PatternLayout, live: LayoutPatternData[]): number {
+  const { pocketsIn, binCopies } = pocketsByBin(layout, live)
+  let total = 0
+  for (const [bin, pockets] of pocketsIn) {
+    total += pockets * (bin === null ? 1 : (binCopies.get(bin) ?? 1))
+  }
+  return total
+}
+
+/** The pockets in each bin, `null` for no bin, and the copies of each bin in a pattern of bins. */
+function pocketsByBin(
+  layout: PatternLayout,
+  live: LayoutPatternData[]
+): { pocketsIn: Map<string | null, number>; binCopies: Map<string, number> } {
   const index = indexLayout(layout, live)
   const roots = new Set<string>()
   const pocketsIn = new Map<string | null, number>()
@@ -235,12 +253,7 @@ function countPockets(layout: PatternLayout, live: LayoutPatternData[]): number 
   for (const shape of layout.shapes) {
     if (isPocket(shape) && !roots.has(shape.id)) add(shape.groupId, 1)
   }
-
-  let total = 0
-  for (const [bin, pockets] of pocketsIn) {
-    total += pockets * (bin === null ? 1 : (binCopies.get(bin) ?? 1))
-  }
-  return total
+  return { pocketsIn, binCopies }
 }
 
 /** A limit in `PATTERN_LIMITS` that a layout goes past. */
