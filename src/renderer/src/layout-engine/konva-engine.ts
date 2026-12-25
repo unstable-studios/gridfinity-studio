@@ -3007,7 +3007,7 @@ export class KonvaEngine implements LayoutEngine {
     // A pattern added takes the place of a level of it, selected in the sidebar.
     const outermost = outermostFinder(this.patterns)
     const added = new Set(ids.map(outermost))
-    const kept = this.getSelectedIds().filter((id) => !added.has(outermost(id)))
+    const kept = this.getSelectedIds().filter((id) => ids.includes(id) || !added.has(outermost(id)))
     const merged = new Set([...kept, ...ids])
     this.changeSelection([...merged])
   }

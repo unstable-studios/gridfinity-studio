@@ -304,6 +304,12 @@ describe('item groups on the canvas', () => {
       expect(selected()).toEqual(['a', 'b'])
     })
 
+    it('keeps the order of what is selected when it is added again', () => {
+      engine.select(['right'])
+      engine.addToSelection(['left', 'right'])
+      expect(engine.getSelectedIds()).toEqual(['right', 'left'])
+    })
+
     it('adds and takes out the whole group on Shift+click', () => {
       group('a', 'b')
       click('c')
