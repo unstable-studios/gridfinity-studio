@@ -16,8 +16,9 @@ import { storedName } from '@/lib/item-name'
 import { buildProblems, cannotBuild } from '@/lib/build-limit'
 import { itemLabel, itemNoun } from '@/lib/export-items'
 import type { ExportItem } from '@/lib/export-items'
+import { LOOSE_POCKET_TEXT, isLoosePocket, loosePocketsText } from '@/lib/loose-pockets'
 import { patternCounts, patternLabel, patternLevelsByRoot } from '@/lib/pattern-tree'
-import { enginePatternWarnings } from '@/lib/pattern-edits'
+import { enginePatternLayout, enginePatternWarnings } from '@/lib/pattern-edits'
 import { patternWarningText } from '@/lib/pattern-warnings'
 import { shapeWallIssue, wallIssueText, type WallIssue } from '@/lib/wall-clearance'
 import { usePrintBed } from '@/hooks/usePrintBed'
@@ -39,6 +40,7 @@ import {
   useEngineState,
   isBinGroup
 } from '@/layout-engine'
+import { loosePocketCount } from '../../../shared/patterns'
 import type { BinMetadata } from '@/layout-engine'
 import { useExport } from '@/hooks/useExport'
 import { DEFAULT_GRIDFINITY_CONFIG, newBinDefaults } from '../../../shared/types/project'
@@ -257,6 +259,10 @@ function LayoutSidebar(): React.JSX.Element {
               {shapes.map((shape) => {
                 const isSelected = selectedIds.includes(shape.id)
                 const levels = patternLevels.get(shape.id) ?? []
+                const wallIssue = wallIssues.get(shape.id)
+                const warning = isLoosePocket(shape)
+                  ? LOOSE_POCKET_TEXT
+                  : wallIssue && sentence(wallIssueText(wallIssue))
                 if (renamingId === shape.id) {
                   return (
                     <NameField
@@ -285,15 +291,13 @@ function LayoutSidebar(): React.JSX.Element {
                       {storedName(shape.metadata) ?? shapeTypeLabel(shape.type)}
                     </span>{' '}
                     <span className="ml-1 opacity-60">{shapeTypeLabel(shape.type)}</span>
-                    {wallIssues.has(shape.id) && (
+                    {warning && (
                       <span
                         className={`float-right pl-2 ${isSelected ? 'text-white' : 'text-amber-700 dark:text-amber-400'}`}
-                        title={sentence(wallIssueText(wallIssues.get(shape.id)!))}
+                        title={warning}
                       >
                         <span aria-hidden="true">⚠</span>
-                        <span className="sr-only">
-                          , {sentence(wallIssueText(wallIssues.get(shape.id)!))}
-                        </span>
+                        <span className="sr-only">, {warning}</span>
                       </span>
                     )}
                   </button>
@@ -345,6 +349,8 @@ function LayoutSidebar(): React.JSX.Element {
 // ─── Preview Sidebar ────────────────────────────────────────
 
 function PreviewSidebar(): React.JSX.Element {
+  const engine = useLayoutEngine()
+  const { tick } = useEngineState()
   const bakeResults = useProject((s) => s.bakeResults)
   const bakeStatus = useProject((s) => s.bakeStatus)
   const bakeReasons = useProject((s) => s.bakeReasons)
@@ -357,6 +363,11 @@ function PreviewSidebar(): React.JSX.Element {
   const printBed = usePrintBed()
   // The plates name what doesn't fit themselves.
   const platesShown = view === 'plates' && plates !== null
+  const loose = useMemo(
+    () => loosePocketsText(engine ? loosePocketCount(enginePatternLayout(engine)) : 0),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [engine, tick]
+  )
   const warnings = useMemo(
     () =>
       chosen.flatMap((item) => [
@@ -393,6 +404,8 @@ function PreviewSidebar(): React.JSX.Element {
           {problem}
         </p>
       ))}
+
+      {loose && <p className="text-[10px] text-amber-700 dark:text-amber-500">{loose}</p>}
 
       {warnings.length > 0 && (
         <ul className="space-y-0.5 text-[10px] text-amber-700 dark:text-amber-500">

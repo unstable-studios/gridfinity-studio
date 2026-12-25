@@ -5,6 +5,7 @@ import {
   expandPattern,
   layoutInstanceCount,
   livePatterns,
+  loosePocketCount,
   outermostPatterns,
   patternInstanceCount,
   patternLimitBreaches,
@@ -205,6 +206,22 @@ describe('chains', () => {
     const onLost = pattern('onLost', 'lost', [axis(X, 2, pitch(15))])
     const live = livePatterns(layoutOf([inner, twin, a, b, onLost, lost, outer]))
     expect(live.map(({ id }) => id)).toEqual(['inner', 'outer'])
+  })
+})
+
+describe('loosePocketCount', () => {
+  it('counts the pockets in no bin, every copy of one in a pattern, and no divider', () => {
+    const shapes = [
+      { id: 'socket', type: 'rect', groupId: null },
+      { id: 'alone', type: 'circle', groupId: null },
+      { id: 'cut', type: 'rect', groupId: 'bin' },
+      { id: 'wall', type: 'divider', groupId: null }
+    ]
+    const inner = pattern('inner', 'socket', [axis(X, 4, pitch(15))])
+    const outer = pattern('outer', 'inner', [axis(Y, 3, pitch(20))])
+    const row = pattern('row', 'cut', [axis(X, 5, pitch(15))], 'bin')
+    expect(loosePocketCount(layoutOf([inner, outer, row], shapes))).toBe(13)
+    expect(loosePocketCount(layoutOf([row], [shapes[2]]))).toBe(0)
   })
 })
 

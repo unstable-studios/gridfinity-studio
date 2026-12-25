@@ -348,6 +348,51 @@ test('a pocket too close to the wall is marked in Design and named in Preview', 
   expect(app.errors, 'no renderer errors').toEqual([])
 })
 
+test('a pocket in no bin is marked in Design and counted in Preview', async () => {
+  app = await StudioApp.launch()
+  const { page } = app
+  const preview = page.getByRole('radio', { name: 'Preview', exact: true })
+  const design = page.getByRole('radio', { name: 'Design', exact: true })
+  const row = page.getByRole('button', { name: /^Rectangle/, pressed: true })
+
+  await page.getByRole('button', { name: 'New project' }).click()
+  await page.getByRole('button', { name: '2×2', exact: true }).first().click()
+  await app.expectBinCount(1)
+  await app.selectTool('Rectangle')
+  await app.drag({ x: 400, y: 600 }, { x: 440, y: 640 })
+  await app.expectShapeCount(1)
+  await expect(
+    page.getByRole('button', { name: 'Center horizontally in bin' }),
+    'it is in the bin'
+  ).toBeVisible()
+  await expect(row).not.toHaveAccessibleName(/no bin/)
+  await preview.click()
+  await expect(page.getByText(/\bReady$/)).toHaveCount(1, { timeout: 30_000 })
+  await expect(page.getByText(/in no bin/)).toHaveCount(0)
+
+  await design.click()
+  await app.selectTool('Rectangle')
+  await app.drag({ x: 700, y: 300 }, { x: 740, y: 340 })
+  await app.expectShapeCount(2)
+  await expect(row).toHaveAccessibleName(/In no bin, so it isn’t cut\.$/)
+  await preview.click()
+  await expect(
+    page.getByText('1 pocket is in no bin, so it isn’t cut. Put it in a bin in Design.')
+  ).toBeVisible()
+
+  // A copy of it isn't cut either.
+  await design.click()
+  await app.menu('Edit', /^Copy/)
+  await app.menu('Edit', /^Paste/)
+  await app.expectShapeCount(3)
+  await preview.click()
+  await expect(
+    page.getByText('2 pockets are in no bin, so they aren’t cut. Put them in a bin in Design.')
+  ).toBeVisible()
+
+  expect(app.errors, 'no renderer errors').toEqual([])
+})
+
 test('the Add bin section gets out of the way, and remembers being opened or closed', async () => {
   app = await StudioApp.launch()
   const { page } = app
