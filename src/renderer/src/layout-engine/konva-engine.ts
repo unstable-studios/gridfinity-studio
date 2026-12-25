@@ -941,7 +941,7 @@ export class KonvaEngine implements LayoutEngine {
     return konvaShapeBounds(node, this.mainLayer)
   }
 
-  translateShapes(moves: ShapeMove[]): void {
+  translateShapes(moves: ShapeMove[], options?: { into?: string }): void {
     this.callOffDrag()
     if (this.disposed) return
     this.batch(() => {
@@ -963,6 +963,9 @@ export class KonvaEngine implements LayoutEngine {
         this.mainLayer?.batchDraw()
         return
       }
+      // Each counts as having been in the bin named, so that is the one its group keeps. Also one
+      // that is where it should be already.
+      if (options?.into) for (const { id } of moves) this.movedShapes.set(id, options.into)
       // Reassign after every shape is in place, then report final positions. A divider
       // stays inside the walls of the bin it ends up in.
       for (const id of moved.keys()) this.reassignByCentroid(id)
@@ -2795,6 +2798,10 @@ export class KonvaEngine implements LayoutEngine {
   selectItemGroup(id: string): void {
     this.enteredGroup = null
     this.select(this.getItemGroupMembers(id))
+  }
+
+  getEnteredItemGroup(): string | null {
+    return this.enteredGroup
   }
 
   selectionFor(id: string): string[] {

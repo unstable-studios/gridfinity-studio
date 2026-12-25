@@ -49,9 +49,11 @@ export interface LayoutEngine {
    * Move shapes by world-space offsets as one change. A shape whose center
    * lands in a different bin, or outside every bin, is reassigned. A pattern's source
    * stays in its bin while the middle of its copies is in it and a copy is over it, and goes
-   * to the solid bin there when its own center is in none.
+   * to the solid bin there when its own center is in none. A group of pockets keeps its bin
+   * while a member is still in it (`binsForItemGroup`). With `into`, the bin a command names,
+   * it goes in that bin instead, wherever it was.
    */
-  translateShapes(moves: ShapeMove[]): void
+  translateShapes(moves: ShapeMove[], options?: { into?: string }): void
 
   // ─── Group Operations ───────────────────────────────────────────────────────
   /** Add a group. A hollow bin given pockets is added solid, keeping them. */
@@ -165,6 +167,8 @@ export interface LayoutEngine {
   getItemGroupMembers(id: string): string[]
   /** Select a whole group, from outside it. */
   selectItemGroup(id: string): void
+  /** The group that is entered, or null. */
+  getEnteredItemGroup(): string | null
   /** What a click on an item selects: its whole group, or only it when that is entered. */
   selectionFor(id: string): string[]
 

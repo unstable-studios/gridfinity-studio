@@ -3,6 +3,7 @@
  * pocket is arranged as a whole with its copies, which follow their source.
  */
 import type { LayoutEngine } from '@/layout-engine/interface'
+import { movedBox } from '@/layout-engine/containment'
 import type { ShapeAABB } from '@/layout-engine/containment'
 import {
   expandPattern,
@@ -90,19 +91,31 @@ export function looseBoxes(engine: LayoutEngine): ShapeAABB[] {
 
 /** The box around every shape in the bin `binId`, or in none for null, and every copy of one. */
 export function copyBoxes(engine: LayoutEngine, binId: string | null): ShapeAABB[] {
+  const shapes = engine.getAllShapes().filter((shape) => shape.groupId === binId)
+  return shapeCopies(
+    engine,
+    shapes.map(({ id }) => id)
+  ).flatMap(({ boxes }) => boxes)
+}
+
+/** A shape by every copy of it. */
+export interface ShapeCopies {
+  id: string
+  isPattern: boolean
+  /** The box around each copy, the shape's own among them. */
+  boxes: ShapeAABB[]
+}
+
+/** The copies of each of these shapes. An id that names no shape is left out. */
+export function shapeCopies(engine: LayoutEngine, shapeIds: readonly string[]): ShapeCopies[] {
   const rooted = engine.getPatterns().length > 0 ? rootedPatterns(engine) : null
   const options = rooted && engineExpandOptions(engine)
-  return engine.getAllShapes().flatMap((shape) => {
-    const box = shape.groupId === binId ? engine.getShapeBounds(shape.id) : undefined
+  return shapeIds.flatMap((id): ShapeCopies[] => {
+    const box = engine.getShapeBounds(id)
     if (!box) return []
-    const pattern = rooted?.byRoot.get(shape.id)?.pattern
-    if (!rooted || !options || !pattern) return [box]
-    // The source is one of the copies.
-    return expandPattern(pattern, rooted.layout, options, rooted.index).map(({ dx, dy }) => ({
-      minX: box.minX + dx,
-      minY: box.minY + dy,
-      maxX: box.maxX + dx,
-      maxY: box.maxY + dy
-    }))
+    const pattern = rooted?.byRoot.get(id)?.pattern
+    if (!rooted || !options || !pattern) return [{ id, isPattern: false, boxes: [box] }]
+    const offsets = expandPattern(pattern, rooted.layout, options, rooted.index)
+    return [{ id, isPattern: true, boxes: offsets.map(({ dx, dy }) => movedBox(box, dx, dy)) }]
   })
 }

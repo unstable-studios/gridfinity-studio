@@ -14,10 +14,11 @@ globalThis.ResizeObserver = class ResizeObserver {
 }
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import Konva from 'konva'
+import { wholeBlocks } from '../item-blocks'
 import { KonvaEngine } from '../konva-engine'
 import { PATTERN_COPY, type KonvaPatternRenderer } from '../konva-pattern-renderer'
 import type { LayoutGroup, LayoutPattern, LayoutShape } from '../types'
-import { positionAdjuster, shownPosition, type PositionView } from '@/lib/position-adjuster'
+import { positionAdjuster, shownPositions, type PositionView } from '@/lib/position-adjuster'
 import { binForCopies, binsUnderCopies, movedBox } from '../containment'
 import { axisCount, expandPattern } from '../../../../shared/patterns'
 import {
@@ -247,20 +248,13 @@ describe('drawing and dragging patterns', () => {
 
     it('moves to the bin chosen in the menu, though its middle stays in the old one', () => {
       engine.createGroup({ ...bin(), id: 'next', x: 216 })
-      const at = (): Array<{
-        id: string
-        minX: number
-        minY: number
-        maxX: number
-        maxY: number
-      }> => [{ id: 's', ...engine.getShapeBounds('s')! }]
-      moveIntoBin(engine, at(), engine.getGroup('next')!)
+      moveIntoBin(engine, wholeBlocks(engine, ['s']), engine.getGroup('next')!)
       expect(binOf('s')).toBe('next')
       // Its source in the middle of the bin, 258, and its copies with it.
       expect(engine.getShapeBounds('s')!.minX).toBeCloseTo(248)
       expect(copies()).toContain('288,42')
 
-      takeOutOfBins(engine, at(), engine.getAllGroups())
+      takeOutOfBins(engine, wholeBlocks(engine, ['s']), engine.getAllGroups())
       expect(binOf('s')).toBeNull()
       expect(engine.getPattern('p')!.groupId).toBeNull()
     })
@@ -578,8 +572,9 @@ describe('drawing and dragging patterns', () => {
         () => {
           const view = (): PositionView => ({ frame: 'canvas', point: 'center' })
           const adjuster = positionAdjuster(engine, view)
-          const { x } = shownPosition(engine, engine.getShape('s')!, view())
-          adjuster.adjust(['s'], 'x', x + 1, 'typed')
+          const s = { id: 's', shapeIds: ['s'], isGroup: false }
+          const { x } = shownPositions(engine, [s], view())[0].shown
+          adjuster.adjust([s], 'x', x + 1, 'typed')
           adjuster.commit('x')
         }
       ]
@@ -617,8 +612,7 @@ describe('drawing and dragging patterns', () => {
       const [axis] = spaced(110).axes
       engine.updatePattern('p', { axes: [{ ...axis, direction: { x: -1, y: 0 } }] })
       expect(binOf()).toBe('b')
-      const box = { id: 's', ...engine.getShapeBounds('s')! }
-      takeOutOfBins(engine, [box], engine.getAllGroups())
+      takeOutOfBins(engine, wholeBlocks(engine, ['s']), engine.getAllGroups())
       expect(binOf()).toBeNull()
       expect(engine.getShapeBounds('s')!.minX).toBeCloseTo(478)
       expect(refused).not.toHaveBeenCalled()
@@ -851,10 +845,10 @@ describe('drawing and dragging patterns', () => {
     engine.createGroup(bin())
     engine.addShape(socket('s', 342, 42))
     expect(engine.getShape('s')!.groupId).toBeNull()
-    const box = { id: 's', ...engine.getShapeBounds('s')! }
-    moveIntoBin(engine, [box], engine.getGroup('bin')!)
+    const { minX } = engine.getShapeBounds('s')!
+    moveIntoBin(engine, wholeBlocks(engine, ['s']), engine.getGroup('bin')!)
     expect(engine.getShape('s')!.groupId).toBe('bin')
-    expect(engine.getShapeBounds('s')!.minX).toBeCloseTo(box.minX)
+    expect(engine.getShapeBounds('s')!.minX).toBeCloseTo(minX)
   })
 
   it('keeps a pattern in the bin its source is in, though its middle is outside it', () => {

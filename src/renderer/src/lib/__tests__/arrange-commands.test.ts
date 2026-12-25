@@ -7,7 +7,9 @@ const box = (id: string, minX: number, w: number): ArrangeTarget['boxes'][number
   minX,
   minY: 0,
   maxX: minX + w,
-  maxY: 10
+  maxY: 10,
+  shapeIds: [id],
+  isGroup: false
 })
 const frame = { minX: 0, minY: 0, maxX: 100, maxY: 15 }
 

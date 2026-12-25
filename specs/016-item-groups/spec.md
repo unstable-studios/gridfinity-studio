@@ -54,11 +54,17 @@ Where a change moves members, in any way, their bins are settled once, at the en
 
    The center decides at once, whatever is still in the bin, only where the person puts the whole
    group somewhere: when they drag all of it on the canvas, and with **Paste here**. A command that
-   names a bin or makes one, such as **Move to bin**, puts the group in that bin. Every other
-   change of a whole group keeps the bin: paste and duplicate, the align, center and distribute
-   commands, the number fields, and the handles. Without this, centering a group in its bin or
-   nudging a pocket there could stop cutting a pocket that never left, because the rest of the group
-   lies outside.
+   names a bin or makes one, such as **Move to bin**, puts the group in that bin, whatever is still
+   in the old one: the person chose the bin. Every other change of a whole group keeps the bin:
+   paste and duplicate, the align, center and distribute commands, the number fields, and the
+   handles. Without this, centering a group in its bin or nudging a pocket there could stop cutting
+   a pocket that never left, because the rest of the group lies outside.
+
+   Those commands and fields keep to what is cut, not to the group's middle, which can lie outside
+   the bin. **Center** is off when a pocket, or a copy of a pattern, whose center is in the bin would
+   leave it. X and Y relative to the bin keep the middle in the bin, or no further out than it is,
+   and stop where the last pocket that is cut would leave. **Move to bin** is grayed out for a bin
+   that no pocket of the group would be in, and offered when some would.
 
    A member that moves with the group's bin counts as one that didn't move, in the bin or outside
    it, whether both are dragged or a baseplate carries the bin. Bins snap to the grid, and in a drag

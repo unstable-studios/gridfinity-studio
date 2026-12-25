@@ -17,7 +17,7 @@ export function useArrangeShortcuts(): {
   run: (id: string) => void
 } {
   const engine = useLayoutEngine()
-  const { selectedIds, tick } = useEngineState()
+  const { selectedIds, enteredGroup, tick } = useEngineState()
   const { mode } = useAppMode()
   const designing = mode === 'layout' && engine !== null
   const tolerance =
@@ -27,7 +27,7 @@ export function useArrangeShortcuts(): {
   const commands = useMemo(
     () => arrangeCommands(designing ? arrangeTarget(engine, selectedIds, tolerance) : null),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [designing, engine, selectedIds, tick, tolerance]
+    [designing, engine, selectedIds, enteredGroup, tick, tolerance]
   )
 
   const run = useCallback(

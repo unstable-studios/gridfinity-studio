@@ -129,6 +129,15 @@ export function boxCenter(box: ShapeAABB): { x: number; y: number } {
   return { x: (box.minX + box.maxX) / 2, y: (box.minY + box.maxY) / 2 }
 }
 
+/** Whether the center of a box is in a group. */
+export function isCenterIn(
+  group: Pick<LayoutGroup, 'x' | 'y' | 'width' | 'height'>,
+  box: ShapeAABB
+): boolean {
+  const { x, y } = boxCenter(box)
+  return groupContainsPoint(group, x, y)
+}
+
 /**
  * Find the best bin for a newly drawn shape, given its AABB.
  *

@@ -1,12 +1,17 @@
 import { describe, expect, it } from 'vitest'
 import type { LayoutEngine, LayoutShape } from '@/layout-engine'
-import { positionAdjuster, shownPosition } from '../position-adjuster'
+import { positionAdjuster, shownPositions } from '../position-adjuster'
 import type { PositionView } from '../position-adjuster'
+import type { ItemBlock } from '@/layout-engine/item-blocks'
 
-type PositionEngine = Parameters<typeof positionAdjuster>[0]
+/** What the adjuster uses of the engine for shapes in no group. */
+type PositionEngine = Pick<
+  LayoutEngine,
+  'getShape' | 'getGroup' | 'getShapeBounds' | 'updateShape' | 'translateShapes' | 'batch'
+>
 
 /** Loose shapes in a map; each change that would be an undo step is noted, by batch. */
-function fakeEngine(shapes: LayoutShape[]): { engine: PositionEngine; steps: string[][] } {
+function fakeEngine(shapes: LayoutShape[]): { engine: LayoutEngine; steps: string[][] } {
   const byId = new Map(shapes.map((shape) => [shape.id, shape]))
   const steps: string[][] = []
   let open: string[] | null = null
@@ -14,7 +19,7 @@ function fakeEngine(shapes: LayoutShape[]): { engine: PositionEngine; steps: str
     if (open) open.push(...ids)
     else steps.push(ids)
   }
-  const engine: PositionEngine = {
+  const engine = {
     getShape: (id) => byId.get(id),
     getGroup: () => undefined,
     getShapeBounds: () => undefined,
@@ -35,8 +40,8 @@ function fakeEngine(shapes: LayoutShape[]): { engine: PositionEngine; steps: str
       if (open.length > 0) steps.push(open)
       open = null
     }
-  } satisfies Pick<LayoutEngine, keyof PositionEngine>
-  return { engine, steps }
+  } satisfies PositionEngine
+  return { engine: engine as unknown as LayoutEngine, steps }
 }
 
 const loose = (id: string, x: number, y: number): LayoutShape => ({
@@ -54,16 +59,20 @@ const loose = (id: string, x: number, y: number): LayoutShape => ({
 })
 
 const view = (): PositionView => ({ frame: 'canvas', point: 'center' })
+const blocks = (...ids: string[]): ItemBlock[] =>
+  ids.map((id) => ({ id, shapeIds: [id], isGroup: false }))
+const shownAt = (engine: LayoutEngine, id: string): { x: number; y: number } =>
+  shownPositions(engine, blocks(id), view())[0].shown
 
 describe('positionAdjuster', () => {
   it('puts every shape at a typed X, as one undo step', () => {
     const { engine, steps } = fakeEngine([loose('a', 10, 0), loose('b', 50, 30)])
     const adjuster = positionAdjuster(engine, view)
-    adjuster.adjust(['a', 'b'], 'x', 25, 'typed')
+    adjuster.adjust(blocks('a', 'b'), 'x', 25, 'typed')
     adjuster.commit('x')
-    expect(shownPosition(engine, engine.getShape('a')!, view()).x).toBe(25)
-    expect(shownPosition(engine, engine.getShape('b')!, view()).x).toBe(25)
-    expect(shownPosition(engine, engine.getShape('b')!, view()).y, 'Y untouched').toBe(-30)
+    expect(shownAt(engine, 'a').x).toBe(25)
+    expect(shownAt(engine, 'b').x).toBe(25)
+    expect(shownAt(engine, 'b').y, 'Y untouched').toBe(-30)
     expect(steps).toEqual([['a', 'b']])
   })
 
@@ -71,7 +80,7 @@ describe('positionAdjuster', () => {
     const { engine } = fakeEngine([loose('a', 10, 0), loose('b', 50, 30)])
     const adjuster = positionAdjuster(engine, view)
     // Y is shown upward: a step from the first shape's 0 to 3 moves both 3 mm up.
-    for (const y of [1, 2, 3]) adjuster.adjust(['a', 'b'], 'y', y, 'stepped')
+    for (const y of [1, 2, 3]) adjuster.adjust(blocks('a', 'b'), 'y', y, 'stepped')
     adjuster.commit('y')
     expect(engine.getShape('a')).toMatchObject({ x: 10, y: -3 })
     expect(engine.getShape('b')).toMatchObject({ x: 50, y: 27 })
@@ -86,8 +95,8 @@ describe('positionAdjuster', () => {
       translate(m)
     }
     const adjuster = positionAdjuster(engine, view)
-    adjuster.adjust(['a'], 'x', 12)
-    adjuster.adjust(['a'], 'x', 14)
+    adjuster.adjust(blocks('a'), 'x', 12)
+    adjuster.adjust(blocks('a'), 'x', 14)
     expect(moves, 'nothing is recorded mid-adjustment').toEqual([])
     adjuster.commit('x')
     expect(moves).toEqual([{ id: 'a', dx: 4, dy: 0 }])
@@ -96,11 +105,11 @@ describe('positionAdjuster', () => {
   it('keeps Y open when X ends late, so Y is one undo step', () => {
     const { engine, steps } = fakeEngine([loose('a', 10, 0)])
     const adjuster = positionAdjuster(engine, view)
-    adjuster.adjust(['a'], 'x', 12)
+    adjuster.adjust(blocks('a'), 'x', 12)
     // Y starts before X's end comes: X is recorded then.
-    adjuster.adjust(['a'], 'y', 1)
+    adjuster.adjust(blocks('a'), 'y', 1)
     adjuster.commit('x')
-    adjuster.adjust(['a'], 'y', 2)
+    adjuster.adjust(blocks('a'), 'y', 2)
     adjuster.commit('y')
     expect(steps, 'one step for X, one for the whole of Y').toEqual([['a'], ['a']])
     expect(engine.getShape('a')).toMatchObject({ x: 12, y: -2 })
@@ -109,8 +118,8 @@ describe('positionAdjuster', () => {
   it('records nothing for an adjustment that ends where it began', () => {
     const { engine, steps } = fakeEngine([loose('a', 10, 0)])
     const adjuster = positionAdjuster(engine, view)
-    adjuster.adjust(['a'], 'x', 12)
-    adjuster.adjust(['a'], 'x', 10)
+    adjuster.adjust(blocks('a'), 'x', 12)
+    adjuster.adjust(blocks('a'), 'x', 10)
     adjuster.commit('x')
     expect(steps).toEqual([])
   })

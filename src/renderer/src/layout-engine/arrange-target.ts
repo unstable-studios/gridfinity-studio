@@ -1,23 +1,31 @@
 import type { LayoutEngine } from './interface'
 import type { ShapeAABB } from './containment'
 import { ALIGN_MODES } from './arrange'
-import type { AlignMode, ArrangeBox } from './arrange'
+import type { AlignMode } from './arrange'
+import { blockBoxes, selectionBlocks, wholeBlocks } from './item-blocks'
+import type { BlockBox } from './item-blocks'
 import { isBinGroup, isDivider } from './types'
 import type { LayoutGroup } from './types'
 import { DEFAULT_CLEARANCE } from '../lib/bin-params'
-import { patternedShapes, wholeShapeBounds } from '../lib/pattern-bounds'
+import { patternedShapes, shapeCopies } from '../lib/pattern-bounds'
+import type { ShapeCopies } from '../lib/pattern-bounds'
 import { safeInset } from '../lib/wall-clearance'
 
 export interface ArrangeTarget {
   /**
    * What is arranged: shapes selected together, one shape selected in a bin, or the pockets
-   * of the one bin selected.
+   * of the one bin selected. A whole group (spec 016) is arranged as one shape would be.
    */
   kind: 'shapes' | 'shapeInBin' | 'binPockets'
-  /** The box around each shape, all its copies included when it is patterned. */
-  boxes: ArrangeBox[]
+  /** The box around each shape or group, all copies included of what is patterned. */
+  boxes: BlockBox[]
   /** Whether any of the shapes is patterned, so its box holds copies too. */
   patterned: boolean
+  /**
+   * With a group among `boxes`: the bin, and what is cut in it, each with the block it moves with.
+   * The group's box can hold members outside the bin, so it doesn't say what stays in it.
+   */
+  cut?: { bin: LayoutGroup; items: Array<ShapeCopies & { blockId: string }> }
   /**
    * What the shapes align to. Absent means the box that encloses them. In a bin, it is the
    * part of the bin pockets can take while leaving the wall, and the stacking lip if the bin
@@ -59,6 +67,20 @@ export function binFrame(bin: LayoutGroup, clearance: number, tolerance: number)
   }
 }
 
+/** What `ArrangeTarget.cut` is for these blocks in `bin`. */
+function cutIn(
+  engine: LayoutEngine,
+  bin: LayoutGroup,
+  boxes: readonly BlockBox[]
+): ArrangeTarget['cut'] {
+  if (!boxes.some(({ isGroup }) => isGroup)) return undefined
+  const items = boxes.flatMap((block) => {
+    const inIt = block.shapeIds.filter((id) => engine.getShape(id)?.groupId === bin.id)
+    return shapeCopies(engine, inIt).map((copies) => ({ ...copies, blockId: block.id }))
+  })
+  return { bin, items }
+}
+
 /**
  * What the current selection can be aligned to. Two or more shapes align to each other. One
  * shape in a bin can be centered in that bin; its edges are not offered, since a pocket flush
@@ -76,11 +98,14 @@ export function arrangeTarget(
     if (bin) return binPocketsTarget(engine, bin, tolerance)
   }
 
-  const bounds = wholeShapeBounds(engine, selectedIds)
-  if (selectedIds.some((id) => !bounds.has(id))) return null
-  const boxes: ArrangeBox[] = selectedIds.map((id) => ({ id, ...bounds.get(id)! }))
+  const blocks = selectionBlocks(engine, selectedIds)
+  // A pattern on its own isn't arranged, only its source.
+  if (blocks.some(({ id, shapeIds, isGroup }) => !isGroup && shapeIds[0] !== id)) return null
+  const boxes = blockBoxes(engine, blocks)
+  if (boxes.length < blocks.length) return null
+  const shapeIds = boxes.flatMap((box) => box.shapeIds)
 
-  const patterned = patternedShapes(engine, selectedIds).length > 0
+  const patterned = patternedShapes(engine, shapeIds).length > 0
   if (boxes.length >= 2) {
     return {
       kind: 'shapes',
@@ -91,14 +116,15 @@ export function arrangeTarget(
     }
   }
   if (boxes.length === 1) {
-    const groupId = engine.getShape(boxes[0].id)?.groupId
+    const groupId = shapeIds.flatMap((id) => engine.getShape(id)?.groupId ?? [])[0]
     const bin = groupId ? engine.getGroup(groupId) : undefined
     if (!bin) return null
     return {
       kind: 'shapeInBin',
       boxes,
       patterned,
-      frame: binFrame(bin, largestClearance(engine, [boxes[0].id]), tolerance),
+      cut: cutIn(engine, bin, boxes),
+      frame: binFrame(bin, largestClearance(engine, shapeIds), tolerance),
       modes: ['centerX', 'centerY'],
       canDistribute: false
     }
@@ -117,23 +143,16 @@ function binPocketsTarget(
     const shape = engine.getShape(id)
     return shape && !isDivider(shape)
   })
-  const boxes: ArrangeBox[] = [...wholeShapeBounds(engine, pockets)].map(([id, bounds]) => ({
-    id,
-    ...bounds
-  }))
+  // A group comes with its members outside the bin.
+  const boxes = blockBoxes(engine, wholeBlocks(engine, pockets))
   if (boxes.length === 0) return null
+  const shapeIds = boxes.flatMap((box) => box.shapeIds)
   return {
     kind: 'binPockets',
     boxes,
-    patterned: patternedShapes(engine, pockets).length > 0,
-    frame: binFrame(
-      bin,
-      largestClearance(
-        engine,
-        boxes.map((b) => b.id)
-      ),
-      tolerance
-    ),
+    patterned: patternedShapes(engine, shapeIds).length > 0,
+    cut: cutIn(engine, bin, boxes),
+    frame: binFrame(bin, largestClearance(engine, shapeIds), tolerance),
     modes: ['centerX', 'centerY'],
     canDistribute: boxes.length >= 2
   }

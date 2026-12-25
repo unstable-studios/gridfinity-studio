@@ -345,6 +345,7 @@ export function randomLayout(
     read,
     itemGroupOf,
     pocketsIn,
+    copiesOf,
     isIn,
     expectedBins,
     refusals

@@ -28,6 +28,7 @@ import { useEditCommands, useRenaming } from '@/hooks/useEditCommands'
 import type { EditCommands } from '@/hooks/useEditCommands'
 import { useGroupShortcuts } from '@/hooks/useGroupCommands'
 import type { GroupCommands } from '@/hooks/useGroupCommands'
+import { usePositionFrame } from '@/hooks/usePositionFrame'
 import { useProject } from '@/hooks/useProject'
 import { createEmptyProject } from '../../../../shared/types/project'
 import PropertiesSidebar from '../PropertiesSidebar'
@@ -379,6 +380,20 @@ describe('item groups in the panels', () => {
       }
     })
 
+    it('have one X and Y, of the box around all of it', async () => {
+      await act(async () => usePositionFrame.setState({ frame: 'canvas', point: 'center' }))
+      const xs = (): number[] =>
+        [...properties.querySelectorAll('button[aria-label^="X, "]')].map((field) =>
+          Number.parseFloat(field.getAttribute('aria-label')!.slice(3))
+        )
+      await select('b')
+      const [ofOne] = xs()
+      await makeGroup('b', 'c')
+      await select('b', 'c')
+      // c is 20 mm to the right of b.
+      expect(xs()).toEqual([ofOne + 10])
+    })
+
     it('say why one with a pattern can’t be turned, also with only patterns in it', async () => {
       const axis = {
         direction: { x: 0, y: 1 },
@@ -414,12 +429,32 @@ describe('item groups in the panels', () => {
       await pattern('bs', 'b')
       await select('bs', 'c')
       const note = 'Patterned pockets keep their size, depth and edge.'
+      const loose = 'Patterned pockets keep their position, size, depth and edge.'
       expect(properties.textContent).toContain('2 shapes selected')
       expect(properties.textContent).toContain(note)
       expect(properties.textContent).not.toContain('Shape properties')
+      await select('bs', 'c', 'a')
+      expect(properties.textContent).toContain(note)
+      // X and Y don't move one that is selected without its group.
+      await select('bs', 'a')
+      expect(properties.textContent).toContain(loose)
       await select('c')
       expect(properties.textContent).toContain('Shape properties')
       expect(properties.textContent).not.toContain(note)
+    })
+
+    it('say what a pattern and a bin selected together leave out', async () => {
+      await pattern('bs', 'b')
+      const note = 'Only bins have these. Select only bins to change them.'
+      const width = (): boolean =>
+        properties.querySelector<HTMLButtonElement>('[aria-label^="Width, "]')!.disabled
+      await select('two')
+      expect(properties.textContent).not.toContain(note)
+      expect(width()).toBe(false)
+      await select('two', 'bs')
+      expect(properties.textContent).toContain('2 items selected')
+      expect(properties.textContent).toContain(note)
+      expect(width()).toBe(true)
     })
 
     it('say on the pattern that it isn’t in the group’s bin', async () => {
@@ -434,6 +469,86 @@ describe('item groups in the panels', () => {
       await select('outs')
       expect(properties.textContent).toContain(outside)
     })
+  })
+
+  it('go to another bin and out of their own from the right-click menu, whole', async () => {
+    const items = (): HTMLElement[] => [
+      ...document.querySelectorAll<HTMLElement>('[role="menuitem"]')
+    ]
+    const names = (): string[] => items().map((item) => item.textContent!)
+    const choose = async (name: string): Promise<void> => {
+      await act(async () =>
+        items()
+          .find((item) => item.textContent === name)!
+          .click()
+      )
+    }
+    const open = async (row: string): Promise<void> => {
+      await act(async () => {
+        rowOf(row).dispatchEvent(new MouseEvent('contextmenu', { bubbles: true }))
+      })
+    }
+    const binOf = (...ids: string[]): Array<string | null> =>
+      ids.map((id) => engine.getShape(id)!.groupId)
+    await makeGroup('b', 'c')
+    await click('b')
+    await open('b')
+    await choose('Move to bin')
+    // Not the one all of it is in.
+    expect(names()).toContain('Bin two')
+    expect(names()).not.toContain('Bin one')
+    await choose('Bin two')
+    expect(binOf('b', 'c')).toEqual(['two', 'two'])
+
+    await click('c')
+    await open('c')
+    await choose('Take out of bin')
+    expect(binOf('b', 'c')).toEqual([null, null])
+    expect(engine.getItemGroupOf('b')).not.toBeNull()
+  })
+
+  it('are grayed out for a bin that none of it would be cut in, and say so', async () => {
+    addPocket('far', 400)
+    await makeGroup('b', 'far')
+    await click('b')
+    const items = (): HTMLElement[] => [
+      ...document.querySelectorAll<HTMLElement>('[role="menuitem"]')
+    ]
+    await act(async () => {
+      rowOf('b').dispatchEvent(new MouseEvent('contextmenu', { bubbles: true }))
+    })
+    await act(async () =>
+      items()
+        .find((item) => item.textContent === 'Move to bin')!
+        .click()
+    )
+    const two = items().find((item) => item.textContent!.startsWith('Bin two'))!
+    expect(two.textContent).toBe('Bin twoThe group’s pockets would all land outside it.')
+    expect(two.getAttribute('aria-disabled')).toBe('true')
+  })
+
+  it('arrange as one again after Esc leaves the group with all of it selected', async () => {
+    await makeGroup('b', 'c')
+    await act(async () => {
+      engine.stepIn('b')
+      engine.selectIds(['b', 'c'])
+    })
+    const align = (): Element | null => properties.querySelector('[aria-label="Align left"]')
+    expect(align()).not.toBeNull()
+    await act(async () => void engine.stepOut())
+    expect(selected()).toEqual(['b', 'c'])
+    expect(align()).toBeNull()
+  })
+
+  it('count as one of the three it takes to distribute', async () => {
+    await makeGroup('b', 'c')
+    await select('a', 'b', 'c')
+    expect(properties.textContent).toContain('A group counts as one. Select 3 or more')
+    await act(async () => void engine.ungroupItems(['b']))
+    expect(properties.textContent).not.toContain('Select 3 or more')
+    await select('a', 'b')
+    expect(properties.textContent).toContain('Select 3 or more')
+    expect(properties.textContent).not.toContain('A group counts as one.')
   })
 
   it('offer to pattern a member, not the group', async () => {

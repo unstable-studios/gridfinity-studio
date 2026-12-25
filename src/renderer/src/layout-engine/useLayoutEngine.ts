@@ -17,6 +17,8 @@ export function useLayoutEngine(): LayoutEngine | null {
 
 interface EngineState {
   selectedIds: string[]
+  /** The item group that is entered, or null. Leaving it can keep the selection as it was. */
+  enteredGroup: string | null
   viewport: ViewportState
   /** Monotonic tick that increments on any engine mutation (group/shape change) */
   tick: number
@@ -26,6 +28,7 @@ export function useEngineState(): EngineState {
   const { engine } = useLayoutEngineContext()
   const stateRef = useRef<EngineState>({
     selectedIds: [],
+    enteredGroup: null,
     viewport: { panX: 0, panY: 0, zoom: 1 },
     tick: 0
   })
@@ -91,6 +94,7 @@ export function useEngineState(): EngineState {
 
     const newState: EngineState = {
       selectedIds: engine.getSelectedIds(),
+      enteredGroup: engine.getEnteredItemGroup(),
       viewport: engine.getViewport(),
       tick: tickRef.current
     }
@@ -99,6 +103,7 @@ export function useEngineState(): EngineState {
     const prev = stateRef.current
     if (
       prev.tick === newState.tick &&
+      prev.enteredGroup === newState.enteredGroup &&
       prev.selectedIds.length === newState.selectedIds.length &&
       prev.selectedIds.every((id, i) => id === newState.selectedIds[i]) &&
       prev.viewport.panX === newState.viewport.panX &&

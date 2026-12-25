@@ -25,6 +25,10 @@ import {
 } from '@/layout-engine/arrange'
 import type { AlignMode, DistributeAxis, ShapeMove } from '@/layout-engine/arrange'
 import { arrangeTarget } from '@/layout-engine/arrange-target'
+import { isCenterIn, movedBox } from '@/layout-engine/containment'
+import type { ShapeAABB } from '@/layout-engine/containment'
+import { shapeMoves } from '@/layout-engine/item-blocks'
+import { isInBin } from '@/layout-engine/item-groups'
 import type { ArrangeTarget } from '@/layout-engine/arrange-target'
 import { commandKey } from './canvas-keys'
 import type { KeyPress } from './canvas-keys'
@@ -138,15 +142,38 @@ function actionKey(action: ArrangeAction): string {
 export const COPIES_DONT_FIT_TEXT =
   'The copies don’t fit inside the bin’s walls. Make the bin bigger or the pattern smaller.'
 
+export const LEAVES_BIN_TEXT =
+  'Centering would take a pocket out of the bin, and it would no longer be cut. Move the group’s pockets closer together, or ungroup them.'
+
 /**
- * Whether centering patterned pockets leaves every copy inside the bin's walls. Copies that
- * don't fit would reach past them wherever they are put, so Center is off and says so. A
- * pocket with no copies can always be centered, however big.
+ * Why these can't be centered in their bin, if they can't.
+ *
+ * Patterned pockets can when every copy stays inside the bin's walls. Copies that don't fit would
+ * reach past them wherever they are put. A pocket with no copies can always be centered, however
+ * big.
+ *
+ * With a group among them, its members outside the bin don't have to fit. What is cut in the bin
+ * has to stay in it: every pocket, and every copy of a pattern whose center is there.
  */
-function canCenter(target: ArrangeTarget, mode: AlignMode): boolean {
-  if (!target.patterned || !target.frame) return true
+function whyNotCenter(target: ArrangeTarget, mode: AlignMode): string | undefined {
+  const { boxes, cut, frame } = target
+  if (!frame) return undefined
   const axis = mode === 'centerX' ? 'horizontal' : 'vertical'
-  return fitsAcross([{ id: '', ...boundsOf(target.boxes) }], axis, target.frame)
+  const fits = (all: readonly ShapeAABB[]): boolean =>
+    fitsAcross([{ id: '', ...boundsOf(all) }], axis, frame)
+  if (!cut) return target.patterned && !fits(boxes) ? COPIES_DONT_FIT_TEXT : undefined
+
+  if (cut.items.some((item) => item.isPattern && !fits(item.boxes))) return COPIES_DONT_FIT_TEXT
+  const moves = new Map(movesFor(target, { type: 'align', mode }).map((move) => [move.id, move]))
+  const stays = cut.items.every(({ blockId, isPattern, boxes: copies }) => {
+    const { dx, dy } = moves.get(blockId) ?? { dx: 0, dy: 0 }
+    const after = copies.map((box) => movedBox(box, dx, dy))
+    return (
+      isInBin({ isPattern, boxes: () => after }, cut.bin) &&
+      copies.every((box, i) => !isCenterIn(cut.bin, box) || isCenterIn(cut.bin, after[i]))
+    )
+  })
+  return stays ? undefined : LEAVES_BIN_TEXT
 }
 
 /** Every align and distribute command, and whether `target` allows each. */
@@ -160,9 +187,8 @@ export function arrangeCommands(target: ArrangeTarget | null): ArrangeCommand[] 
     if (!target) return command
     if (spec.action.type === 'align') {
       const offered = target.modes.includes(spec.action.mode)
-      return offered && !canCenter(target, spec.action.mode)
-        ? { ...command, offered, disabledReason: COPIES_DONT_FIT_TEXT }
-        : { ...command, offered }
+      const disabledReason = offered ? whyNotCenter(target, spec.action.mode) : undefined
+      return { ...command, offered, ...(disabledReason && { disabledReason }) }
     }
     if (!target.canDistribute) return command
     if (target.kind === 'binPockets' && target.frame) {
@@ -211,7 +237,7 @@ export function runArrangeCommand(
   const target = arrangeTarget(engine, selectedIds, tolerance)
   const command = arrangeCommands(target).find((c) => c.id === id)
   if (!target || !command || !canRun(command)) return
-  const moves = movesFor(target, command.action)
+  const moves = shapeMoves(target.boxes, movesFor(target, command.action))
   if (moves.length > 0) engine.translateShapes(moves)
 }
 

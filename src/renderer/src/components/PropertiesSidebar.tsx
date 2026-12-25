@@ -42,10 +42,11 @@ import { updateBin } from '@/lib/bin-update'
 import { depthAdjuster, shapeAutoDepth, shapeRoom, storedPocketDepth } from '@/lib/pocket-depth'
 import { EDGE_SIZE, edgeAdjuster, storedPocketEdge, type EdgeStyle } from '@/lib/pocket-edge'
 import { autoPocketDepth } from '@/lib/pocket-holes'
-import { positionAdjuster, shownPosition } from '@/lib/position-adjuster'
+import { positionAdjuster, shownPositions } from '@/lib/position-adjuster'
 import {
   BINS_ONLY_NOTE,
   DEPTH_NOTE,
+  LOOSE_PATTERNS_NOTE,
   PATTERNS_NOTE,
   SHAPES_ONLY_NOTE,
   editedValue,
@@ -54,7 +55,8 @@ import {
   shared
 } from '@/lib/selection-fields'
 import { arrangeTarget } from '@/layout-engine/arrange-target'
-import { referenceOffset, shownPositionLimits } from '@/layout-engine/position-frame'
+import { selectionBlocks, wholeBlocks } from '@/layout-engine/item-blocks'
+import type { ItemBlock } from '@/layout-engine/item-blocks'
 import type { PositionFrame } from '@/layout-engine/position-frame'
 import { usePositionFrame } from '@/hooks/usePositionFrame'
 import { usePrintBed } from '@/hooks/usePrintBed'
@@ -154,7 +156,7 @@ export default function PropertiesSidebar(): React.JSX.Element | null {
   const { mode } = useAppMode()
   const engine = useLayoutEngine()
   const { sidebarRef } = useLayoutEngineContext()
-  const { selectedIds, tick } = useEngineState()
+  const { selectedIds, enteredGroup, tick } = useEngineState()
 
   const { bins, shapes, baseplates } = useMemo(() => {
     const picked = {
@@ -287,6 +289,7 @@ export default function PropertiesSidebar(): React.JSX.Element | null {
           key={selectedIds.join(' ')}
           engine={engine}
           selectedIds={selectedIds}
+          enteredGroup={enteredGroup}
           itemGroup={itemGroup}
           bins={bins}
           shapes={shapes}
@@ -324,7 +327,7 @@ function PatternPanel({
   )
 }
 
-/** The name of the selected item group (spec 016), and why it can't be turned if it can't. */
+/** The name and place of the selected item group (spec 016), and why it can't be turned if so. */
 function ItemGroupFields({
   engine,
   itemGroup,
@@ -353,6 +356,9 @@ function ItemGroupFields({
             {itemGroupCount(itemGroup, members.length)}
           </span>
         </div>
+        {itemGroup.kind === 'pockets' && (
+          <PositionFields engine={engine} blocks={wholeBlocks(engine, members)} />
+        )}
         {hasPattern && (
           <FieldNote>A pattern in it can’t be turned, so the group can’t be turned.</FieldNote>
         )}
@@ -364,12 +370,14 @@ function ItemGroupFields({
 function Properties({
   engine,
   selectedIds,
+  enteredGroup,
   itemGroup,
   bins,
   shapes
 }: {
   engine: LayoutEngine
   selectedIds: string[]
+  enteredGroup: string | null
   itemGroup: LayoutItemGroup | null
   bins: Bin[]
   shapes: LayoutShape[]
@@ -385,16 +393,27 @@ function Properties({
         : shapes.some(isDivider)
           ? 'Divider properties'
           : 'Shape properties'
-  const mixedKinds = bins.length > 0 && shapes.length > 0
+  const mixedKinds = bins.length > 0 && shapes.length + patterns > 0
 
   // Which arrange buttons to offer. Follows the items so it is not measured again on every
   // pan and zoom.
   const arrange = useMemo(
     () => arrangeTarget(engine, selectedIds, gridfinity.tolerance),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [engine, selectedIds, bins, shapes, gridfinity.tolerance]
+    [engine, selectedIds, enteredGroup, bins, shapes, gridfinity.tolerance]
   )
   const joinCommand = useJoinCommand()
+  const blocks = useMemo(
+    () => selectionBlocks(engine, selectedIds),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [engine, selectedIds, enteredGroup, bins, shapes]
+  )
+  // Patterns selected on their own are left out: they have no fields among others.
+  const placed = blocks.filter(({ id, shapeIds, isGroup }) =>
+    isGroup ? shapeIds.every((shapeId) => engine.getShape(shapeId)) : engine.getShape(id)
+  )
+  // A whole group has an X and Y that move its patterns too.
+  const movesPatterns = itemGroup !== null || placed.length === blocks.length
 
   return (
     <div className="space-y-4">
@@ -405,7 +424,7 @@ function Properties({
           <div className="space-y-3 text-xs">
             {patterns === 0 && <NameRow engine={engine} bins={bins} shapes={shapes} />}
             {patterns > 0 && !mixedKinds && shapes.length > 0 && (
-              <FieldNote>{PATTERNS_NOTE}</FieldNote>
+              <FieldNote>{movesPatterns ? PATTERNS_NOTE : LOOSE_PATTERNS_NOTE}</FieldNote>
             )}
             {bins.length > 0 && (
               <FieldGroup
@@ -420,7 +439,12 @@ function Properties({
                 title={mixedKinds ? 'Shapes' : undefined}
                 note={mixedKinds ? SHAPES_ONLY_NOTE : undefined}
               >
-                <ShapeFields engine={engine} shapes={shapes} disabled={mixedKinds} />
+                <ShapeFields
+                  engine={engine}
+                  shapes={shapes}
+                  placed={itemGroup ? [] : placed}
+                  disabled={mixedKinds}
+                />
               </FieldGroup>
             )}
           </div>
@@ -747,67 +771,37 @@ function BinFields({
 
 // ─── Shapes ─────────────────────────────────────────────────
 
-function ShapeFields({
+/**
+ * X and Y of the selected shapes and groups. They are shown on the canvas unless the person asks
+ * for them relative to the bin. On the canvas the numbers keep their meaning when a shape moves
+ * into or out of a bin. Shown with the origin at the lower left and Y increasing upward, of the
+ * chosen point of each shape's bounding box, as it is turned, or of the box around a group.
+ */
+function PositionFields({
   engine,
-  shapes,
-  disabled
+  blocks,
+  disabled = false
 }: {
   engine: LayoutEngine
-  shapes: LayoutShape[]
-  disabled: boolean
+  blocks: ItemBlock[]
+  disabled?: boolean
 }): React.JSX.Element {
-  const gridfinity = useProject((s) => s.project?.gridfinity) ?? DEFAULT_GRIDFINITY_CONFIG
-  const single = shapes.length === 1 ? shapes[0] : null
-  const type = shared(shapes.map((shape) => shapeTypeLabel(shape.type)))
-
-  // X and Y are shown on the canvas unless the person asks for them relative to the bin. On
-  // the canvas the numbers keep their meaning when a shape moves into or out of a bin.
-  // Shown with the origin at the lower left and Y increasing upward, of the chosen point of
-  // each shape's bounding box, as it is turned.
   const positionFrame = usePositionFrame((s) => s.frame)
   const setPositionFrame = usePositionFrame((s) => s.setFrame)
   const referencePoint = usePositionFrame((s) => s.point)
   const setReferencePoint = usePositionFrame((s) => s.setPoint)
   const view = { frame: positionFrame, point: referencePoint }
   const [positions] = useState(() => positionAdjuster(engine, () => usePositionFrame.getState()))
-  const shown = shapes.map((shape) => shownPosition(engine, shape, view))
-  const x = shared(shown.map((point) => point.x))
-  const y = shared(shown.map((point) => point.y))
+  const shown = shownPositions(engine, blocks, view)
+  const x = shared(shown.map((position) => position.shown.x))
+  const y = shared(shown.map((position) => position.shown.y))
   // One shape relative to its bin stays inside it. Several are each kept inside their own.
-  const singleBin = single?.groupId ? engine.getGroup(single.groupId) : undefined
-  const limits = single
-    ? shownPositionLimits(
-        single,
-        singleBin,
-        positionFrame,
-        referenceOffset(single, singleBin, engine.getShapeBounds(single.id), referencePoint)
-      )
-    : null
-  const ids = shapes.map((shape) => shape.id)
-  // Why the depth and top edge are disabled when only some of the shapes have them.
-  const depthNoteId = useId()
-  // A divider has a length, an angle and a thickness instead of a size and a depth.
-  const dividers = shapes.filter(isDivider)
-  const pockets = shapes.filter((shape) => !isDivider(shape))
-  const loose = looseSelectionText(
-    pockets,
-    single && single.groupId === null ? looseInItsGroup(engine) : undefined
-  )
-
-  const wallIssue = useMemo(() => {
-    const bin = single?.groupId ? engine.getGroup(single.groupId) : undefined
-    return single && bin && isBinGroup(bin) ? shapeWallIssue(bin, single, gridfinity) : null
-  }, [engine, single, gridfinity])
+  const limits = shown.length === 1 ? shown[0].limits : null
+  const isInBin = blocks.some(({ shapeIds }) => shapeIds.some((id) => engine.getShape(id)?.groupId))
 
   return (
-    <div className="space-y-2">
-      <div className="flex items-center justify-between">
-        <span className="text-zinc-500">Type</span>
-        <span className="text-zinc-700 dark:text-zinc-300">
-          {type.mixed ? 'Mixed' : type.value}
-        </span>
-      </div>
-      {shapes.some((shape) => shape.groupId) && (
+    <>
+      {isInBin && (
         <div className="flex items-center justify-between">
           <span className="text-zinc-500">Relative to</span>
           <ToggleGroup
@@ -840,7 +834,7 @@ function ShapeFields({
             precision={1}
             min={limits?.min.x ?? -typedReach(x.value)}
             max={limits?.max.x ?? typedReach(x.value)}
-            onChange={(v, how) => positions.adjust(ids, 'x', v, how)}
+            onChange={(v, how) => positions.adjust(blocks, 'x', v, how)}
             onCommit={() => positions.commit('x')}
           />
           <NumericInput
@@ -853,11 +847,55 @@ function ShapeFields({
             precision={1}
             min={limits?.min.y ?? -typedReach(y.value)}
             max={limits?.max.y ?? typedReach(y.value)}
-            onChange={(v, how) => positions.adjust(ids, 'y', v, how)}
+            onChange={(v, how) => positions.adjust(blocks, 'y', v, how)}
             onCommit={() => positions.commit('y')}
           />
         </div>
       </div>
+    </>
+  )
+}
+
+function ShapeFields({
+  engine,
+  shapes,
+  placed,
+  disabled
+}: {
+  engine: LayoutEngine
+  shapes: LayoutShape[]
+  /** What X and Y are for. Empty for a group, which has them in its own properties. */
+  placed: ItemBlock[]
+  disabled: boolean
+}): React.JSX.Element {
+  const gridfinity = useProject((s) => s.project?.gridfinity) ?? DEFAULT_GRIDFINITY_CONFIG
+  const single = shapes.length === 1 ? shapes[0] : null
+  const type = shared(shapes.map((shape) => shapeTypeLabel(shape.type)))
+
+  // Why the depth and top edge are disabled when only some of the shapes have them.
+  const depthNoteId = useId()
+  // A divider has a length, an angle and a thickness instead of a size and a depth.
+  const dividers = shapes.filter(isDivider)
+  const pockets = shapes.filter((shape) => !isDivider(shape))
+  const loose = looseSelectionText(
+    pockets,
+    single && single.groupId === null ? looseInItsGroup(engine) : undefined
+  )
+
+  const wallIssue = useMemo(() => {
+    const bin = single?.groupId ? engine.getGroup(single.groupId) : undefined
+    return single && bin && isBinGroup(bin) ? shapeWallIssue(bin, single, gridfinity) : null
+  }, [engine, single, gridfinity])
+
+  return (
+    <div className="space-y-2">
+      <div className="flex items-center justify-between">
+        <span className="text-zinc-500">Type</span>
+        <span className="text-zinc-700 dark:text-zinc-300">
+          {type.mixed ? 'Mixed' : type.value}
+        </span>
+      </div>
+      {placed.length > 0 && <PositionFields engine={engine} blocks={placed} disabled={disabled} />}
       {pockets.length > 0 && (
         <>
           <ShapeSizeFields shapes={pockets} engine={engine} disabled={disabled} />

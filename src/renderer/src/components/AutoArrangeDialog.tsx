@@ -12,9 +12,11 @@ import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { Checkbox } from '@/components/ui/checkbox'
 import { NumericInput } from '@/components/ui/numeric-input'
 import { useEngineState, useLayoutEngine } from '@/layout-engine'
+import { groupingLayout, indexItemGroups } from '@/layout-engine/item-groups'
 import { usePrintBed } from '@/hooks/usePrintBed'
 import { binsToArrange, planAutoArrange } from '@/lib/auto-arrange'
 import type { ArrangeInto } from '@/lib/auto-arrange'
+import { itemGroupLabel } from '@/lib/item-group-commands'
 import { storedName } from '@/lib/item-name'
 import { looseBoxes } from '@/lib/pattern-bounds'
 import { notifyArrangeBlocked, notifyBinsLeftOut } from '@/lib/project-notices'
@@ -54,16 +56,23 @@ export function AutoArrangeDialog({
   const drawer = own && typed.over !== ownSize ? own : typed
   const typeDrawer = (to: { width?: number; depth?: number }): void =>
     setTyped({ width: drawer.width, depth: drawer.depth, ...to, over: ownSize })
-  const bins = engine ? binsToArrange(engine.getAllGroups(), selectedIds) : []
-  const selected = bins.length > 0 && bins.every((bin) => selectedIds.includes(bin.id))
+  const itemGroups = engine && indexItemGroups(groupingLayout(engine))
+  const itemGroupOf = (id: string): string | null => itemGroups?.groupOf(id) ?? null
+  const bins = engine ? binsToArrange(engine.getAllGroups(), selectedIds, itemGroupOf) : []
+  const selected = bins.filter((bin) => selectedIds.includes(bin.id)).length
+  // The others come along with their groups.
   const scope =
-    bins.length === 1
-      ? selected
-        ? 'The selected bin goes'
-        : 'The bin goes'
-      : selected
-        ? `The ${bins.length} selected bins go`
-        : `All ${bins.length} bins go`
+    selected > 0 && selected < bins.length
+      ? selected === 1
+        ? 'The selected bin and the rest of its group go'
+        : `The ${selected} selected bins and the rest of their groups go`
+      : bins.length === 1
+        ? selected
+          ? 'The selected bin goes'
+          : 'The bin goes'
+        : selected
+          ? `The ${bins.length} selected bins go`
+          : `All ${bins.length} bins go`
   // No bed chosen: there's none to pack into.
   const choice: Into = into === 'bed' && !bed ? 'smallest' : into
 
@@ -84,7 +93,8 @@ export function AutoArrangeDialog({
       size,
       tolerance,
       looseBoxes(engine),
-      origin
+      origin,
+      itemGroupOf
     )
     if (!engine.placeGroups(plan.placements)) {
       notifyArrangeBlocked()
@@ -94,7 +104,11 @@ export function AutoArrangeDialog({
       notifyBinsLeftOut(
         plan.left.map((bin) => storedName(bin.metadata)),
         choice === 'bed' ? 'bed' : 'drawer',
-        allowRotation
+        allowRotation,
+        engine
+          .getItemGroups()
+          .filter(({ id }) => plan.groupsTooLarge.includes(id))
+          .map(itemGroupLabel)
       )
     }
     onOpenChange(false)

@@ -12,6 +12,8 @@ export interface PackItem {
   id: string
   width: number
   height: number
+  /** Never turned, though others may be. */
+  isFixed?: boolean
 }
 
 /** A rectangle in the frame, by its lower-left corner. */
@@ -117,6 +119,17 @@ export interface PackResult {
   height: number
 }
 
+/** The ways an item may go in: as it is, and turned a quarter turn if it may be. */
+function sizesOf(
+  { width, height, isFixed }: PackItem,
+  allowRotation: boolean
+): Array<{ width: number; height: number; turned: boolean }> {
+  const asIs = { width, height, turned: false }
+  return allowRotation && !isFixed && width !== height
+    ? [asIs, { width: height, height: width, turned: true }]
+    : [asIs]
+}
+
 function apart(a: PackRect, b: PackRect, gap: number): boolean {
   return (
     a.x + a.width + gap <= b.x + NEAR ||
@@ -193,7 +206,7 @@ export function pack(items: readonly PackItem[], options: PackOptions): PackResu
   const noRoom = new Set<string>()
 
   for (const item of packingOrder(items, allowRotation)) {
-    const sizeKey = `${item.width}x${item.height}`
+    const sizeKey = `${item.width}x${item.height}${item.isFixed ? ' fixed' : ''}`
     if (noRoom.has(sizeKey)) {
       left.add(item.id)
       continue
@@ -202,14 +215,8 @@ export function pack(items: readonly PackItem[], options: PackOptions): PackResu
     // Lowest first, then leftmost, so the first place that fits is the best for its size.
     const xs = candidates([...(cells?.rights ?? []), ...taken.map((r) => r.x + r.width + gap)])
     const ys = candidates([...(cells?.tops ?? []), ...taken.map((r) => r.y + r.height + gap)])
-    const sizes: Array<{ width: number; height: number; turned: boolean }> = [
-      { width: item.width, height: item.height, turned: false }
-    ]
-    if (allowRotation && item.width !== item.height) {
-      sizes.push({ width: item.height, height: item.width, turned: true })
-    }
     let best: (PackRect & { turned: boolean }) | null = null
-    for (const size of sizes) {
+    for (const size of sizesOf(item, allowRotation)) {
       const found = firstFit(xs, ys, size, taken, gap, options, cells)
       if (
         found &&
@@ -256,15 +263,9 @@ export function packSmallest(
   const gap = options.gap ?? 0
   const allowRotation = options.allowRotation ?? false
   if (items.length === 0) return { placed: [], unplaced: [], width: 0, height: 0 }
-  const narrowest = Math.max(
-    ...items.map((item) => (allowRotation ? Math.min(item.width, item.height) : item.width))
-  )
-  const widest =
-    items.reduce(
-      (sum, item) => sum + (allowRotation ? Math.max(item.width, item.height) : item.width),
-      0
-    ) +
-    gap * (items.length - 1)
+  const widths = items.map((item) => sizesOf(item, allowRotation).map(({ width }) => width))
+  const narrowest = Math.max(...widths.map((ways) => Math.min(...ways)))
+  const widest = widths.reduce((sum, ways) => sum + Math.max(...ways), 0) + gap * (items.length - 1)
   let best: PackResult | null = null
   const score = (r: PackResult): [number, number, number] => [
     r.width * r.height,
@@ -334,12 +335,8 @@ export function packRows(
   }
 
   for (const item of packingOrder(items, allowRotation)) {
-    const sizes = [{ width: item.width, height: item.height, turned: false }]
-    if (allowRotation && item.width !== item.height) {
-      sizes.push({ width: item.height, height: item.width, turned: true })
-    }
     let placed = false
-    for (const size of sizes) {
+    for (const size of sizesOf(item, allowRotation)) {
       // An existing row, which may grow taller if the rows still fit.
       const row = rows.find(
         (r) =>
