@@ -100,7 +100,7 @@ test('a bin stops at the size limit, and a file with a larger one opens or is re
   await app.openExport()
   await expect(page.getByText('100 bins are too large to build.')).toHaveCount(2)
   await expect(page.getByRole('button', { name: 'Export STL…' })).toBeDisabled()
-  await page.keyboard.press('Escape')
+  await app.closeExport()
   await page.getByRole('radio', { name: 'Design', exact: true }).click()
 
   await openWith(1_000_000_000_000)

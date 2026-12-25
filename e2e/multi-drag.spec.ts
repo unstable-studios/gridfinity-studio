@@ -178,6 +178,16 @@ test('after Select all, a drag by a pocket moves everything', async () => {
     )
     expect(without.shapes, where).toEqual(start.shapes)
   }
+
+  // Taken out and put back in the sidebar, it goes along again, and so does the pocket.
+  await app.menu('Edit', /^Undo/)
+  await page.keyboard.press('ControlOrMeta+a')
+  await row.click({ modifiers: ['ControlOrMeta'] })
+  await row.click({ modifiers: ['ControlOrMeta'] })
+  await dragThrough(down)
+  const putBack = await layout()
+  expect(placesIn(putBack)).toEqual(shifted)
+  expect(putBack.shapes).toEqual(start.shapes)
 })
 
 test('the only bin goes with its pocket after Select all, and stays when it was clicked', async () => {

@@ -172,7 +172,7 @@ test('the 3D view holds still during an export, so the files do not wait for its
   await app.openExport()
   await expect(page.getByRole('button', { name: 'Export 3MF…' })).toBeDisabled()
   await expect(page.getByText('Exporting…', { exact: true })).toBeVisible()
-  await page.keyboard.press('Escape')
+  await app.closeExport()
 
   // The view still follows the sidebar.
   const middle = async (): Promise<Buffer> => {

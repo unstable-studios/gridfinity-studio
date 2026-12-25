@@ -155,6 +155,7 @@ function anyLayout(dice: Dice): LayoutSnapshot {
     shapes: [],
     groups: [],
     patterns: [],
+    itemGroups: [],
     baseplates: [],
     // Its lines take longer to draw than everything else here.
     gridConfig: { ...engine.getGridConfig(), enabled: true, visible: false }

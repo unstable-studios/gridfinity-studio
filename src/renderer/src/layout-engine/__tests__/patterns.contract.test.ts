@@ -272,6 +272,7 @@ describe('Patterns in the engine', () => {
       shapes: [socket()],
       groups: [],
       patterns: [row('p', 'socket')],
+      itemGroups: [],
       baseplates: [],
       gridConfig: engine.getGridConfig()
     }
@@ -280,6 +281,25 @@ describe('Patterns in the engine', () => {
 
     expect(engine.getPatterns().map((p) => p.id)).toEqual(['p'])
     expect(itemsAt(engine, 60, 0)).toEqual(['p'])
+  })
+
+  it('gives back the item groups of a snapshot it loads, and none of the last one', () => {
+    const group = { id: 'g', name: 'Sockets', kind: 'pockets' as const, parentId: null }
+    const empty = engine.toSnapshot()
+    const snapshot = {
+      ...empty,
+      shapes: [socket({ itemGroupId: 'g' }), socket({ id: 'other', itemGroupId: 'g' })],
+      groups: [],
+      itemGroups: [group]
+    }
+
+    engine.loadSnapshot(snapshot)
+
+    expect(engine.toSnapshot().itemGroups).toEqual([group])
+    expect(engine.toSnapshot().shapes.map(({ itemGroupId }) => itemGroupId)).toEqual(['g', 'g'])
+
+    engine.loadSnapshot(empty)
+    expect(engine.toSnapshot().itemGroups).toEqual([])
   })
 
   it('keeps a selected pattern selected when its copies are drawn again', () => {

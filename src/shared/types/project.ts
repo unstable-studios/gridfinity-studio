@@ -14,7 +14,7 @@ import type { BaseplateSettings, DrawerData, LayoutBaseplateData } from '../base
  * the format changes in a way an older app would misread. Raising it needs a step in
  * `validation/migrations.ts`, so files written before the change still open.
  */
-export const CURRENT_SCHEMA_VERSION = '0.12.0'
+export const CURRENT_SCHEMA_VERSION = '0.13.0'
 
 /**
  * Global settings for the project
@@ -133,6 +133,8 @@ export interface LayoutShapeData {
   stroke: string
   strokeWidth: number
   groupId: string | null
+  /** The item group the shape is in; null or absent when it is in none. */
+  itemGroupId?: string | null
   scaleX?: number
   scaleY?: number
   lockAspectRatio?: boolean
@@ -160,6 +162,8 @@ export interface LayoutGroupData {
   height: number
   rotation: number
   childIds: string[]
+  /** The item group the bin is in; null or absent when it is in none. */
+  itemGroupId?: string | null
   style: {
     fill: string
     stroke: string
@@ -208,11 +212,25 @@ export interface LayoutPatternData {
   axes: PatternAxis[]
 }
 
+/**
+ * Pockets, or whole bins, selected and moved as one (spec 016). Its members carry its id as
+ * their `itemGroupId`; how they are kept in step is in `shared/item-groups.ts`.
+ */
+export interface ItemGroupData {
+  id: string
+  name?: string
+  /** What it holds. Never both. */
+  kind: 'pockets' | 'bins'
+  /** The group it is in. Always null: kept so groups can nest without a new format. */
+  parentId: string | null
+}
+
 export interface LayoutSnapshotData {
   version: string
   shapes: LayoutShapeData[]
   groups: LayoutGroupData[]
   patterns: LayoutPatternData[]
+  itemGroups: ItemGroupData[]
   /** Under the bins. Which bins stand on one is worked out, not stored (spec 014). */
   baseplates: LayoutBaseplateData[]
   /** Absent when the project has none set. */
@@ -300,6 +318,7 @@ export function createEmptyProject(
       shapes: [],
       groups: [],
       patterns: [],
+      itemGroups: [],
       baseplates: [],
       gridConfig: {
         size: gridfinity.baseUnit,

@@ -629,6 +629,7 @@ describe('LayoutEngine contract', () => {
         'baseplates',
         'gridConfig',
         'groups',
+        'itemGroups',
         'patterns',
         'shapes',
         'version'

@@ -68,6 +68,16 @@ const addBaseplates: Migration = {
   }
 }
 
+/** 0.13.0 adds item groups (spec 016): an `itemGroups` list in the layout, empty before. */
+const addItemGroups: Migration = {
+  to: '0.13.0',
+  migrate: (project) => {
+    const layout = project.layoutSnapshot
+    if (!isRecord(layout) || 'itemGroups' in layout) return project
+    return { ...project, layoutSnapshot: { ...layout, itemGroups: [] } }
+  }
+}
+
 /** Steps by the version they convert from. */
 export const MIGRATIONS: Record<string, Migration> = {
   /**
@@ -101,7 +111,8 @@ export const MIGRATIONS: Record<string, Migration> = {
    * An app that reads 0.11.0 would draw the grid from 0, 0 and snap bins to that, off the
    * baseplates, which is why the version is raised.
    */
-  '0.11.0': { to: '0.12.0', migrate: (project) => project }
+  '0.11.0': { to: '0.12.0', migrate: (project) => project },
+  '0.12.0': addItemGroups
 }
 
 export type UpToDate =

@@ -10,6 +10,7 @@ const ONE_OF_EACH: { [Kind in keyof Required<Items>]: Pick<Required<Items>, Kind
   shapes: { shapes: [{} as Items['shapes'][number]] },
   groups: { groups: [{} as Items['groups'][number]] },
   patterns: { patterns: [{} as Items['patterns'][number]] },
+  itemGroups: { itemGroups: [{} as Items['itemGroups'][number]] },
   baseplates: { baseplates: [{} as Items['baseplates'][number]] },
   drawer: { drawer: {} as NonNullable<Items['drawer']> }
 }

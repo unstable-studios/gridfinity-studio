@@ -1,6 +1,6 @@
 # Project file format
 
-A Gridfinity Studio project is one JSON file with the `.gfstudio` extension. This describes schema version `0.12.0`.
+A Gridfinity Studio project is one JSON file with the `.gfstudio` extension. This describes schema version `0.13.0`.
 
 The types in [`src/shared/types/project.ts`](../src/shared/types/project.ts) are the source of truth. If this document and the types disagree, the types are right.
 
@@ -8,7 +8,7 @@ The types in [`src/shared/types/project.ts`](../src/shared/types/project.ts) are
 
 ```typescript
 interface ProjectData {
-  schemaVersion: string // "0.12.0"
+  schemaVersion: string // "0.13.0"
   settings: GlobalSettings
   gridfinity: GridfinityConfig
   baseplates: BaseplateSettings
@@ -53,7 +53,7 @@ Choices about baseplates that hold for the whole project. The baseplates themsel
 
 ## `layoutSnapshot`
 
-The 2D layout: bins, the shapes drawn in and around them, the patterns that repeat them, the baseplates under them, and the grid. It holds nothing specific to the canvas library.
+The 2D layout: bins, the shapes drawn in and around them, the patterns that repeat them, the item groups that hold them together, the baseplates under them, and the grid. It holds nothing specific to the canvas library.
 
 ```typescript
 interface LayoutSnapshotData {
@@ -61,6 +61,7 @@ interface LayoutSnapshotData {
   shapes: LayoutShapeData[]
   groups: LayoutGroupData[]
   patterns: LayoutPatternData[]
+  itemGroups: ItemGroupData[]
   baseplates: LayoutBaseplateData[]
   drawer?: DrawerData
   gridConfig: {
@@ -80,17 +81,18 @@ X grows to the right and **Y grows downward**, as on screen. The app shows posit
 
 ### Groups: bins
 
-Each group is a bin.
+Each group is a bin. Bins or pockets grouped by the person are [item groups](#item-groups).
 
-| Field             | Type     | Notes                                                                                                                                |
-| ----------------- | -------- | ------------------------------------------------------------------------------------------------------------------------------------ |
-| `id`              | string   | Unique.                                                                                                                              |
-| `x`, `y`          | number   | The **lower-left corner**: the smallest x and the largest y. The bin reaches right by `width` and up, toward smaller y, by `height`. |
-| `width`, `height` | number   | `widthUnits × baseUnit` and `depthUnits × baseUnit`.                                                                                 |
-| `rotation`        | number   | Always 0. Bins are not rotated. Up to 1.34.0 the app could save ±180: see [What is put right](#what-is-put-right).                   |
-| `childIds`        | string[] | The ids of the shapes in the bin.                                                                                                    |
-| `style`           | object   | `fill`, `stroke`, `strokeWidth`, and optionally `cornerRadius`. How the bin is drawn on the canvas.                                  |
-| `metadata`        | object   | See below.                                                                                                                           |
+| Field             | Type           | Notes                                                                                                                                |
+| ----------------- | -------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| `id`              | string         | Unique.                                                                                                                              |
+| `x`, `y`          | number         | The **lower-left corner**: the smallest x and the largest y. The bin reaches right by `width` and up, toward smaller y, by `height`. |
+| `width`, `height` | number         | `widthUnits × baseUnit` and `depthUnits × baseUnit`.                                                                                 |
+| `rotation`        | number         | Always 0. Bins are not rotated. Up to 1.34.0 the app could save ±180: see [What is put right](#what-is-put-right).                   |
+| `childIds`        | string[]       | The ids of the shapes in the bin.                                                                                                    |
+| `itemGroupId`     | string or null | Optional. The [item group](#item-groups) the bin is in.                                                                              |
+| `style`           | object         | `fill`, `stroke`, `strokeWidth`, and optionally `cornerRadius`. How the bin is drawn on the canvas.                                  |
+| `metadata`        | object         | See below.                                                                                                                           |
 
 Bin `metadata`:
 
@@ -115,6 +117,7 @@ Fields every shape has:
 | `x`, `y`                        | number                 | The shape's center, or for an `svgPath` the path's origin. For a shape in a bin, measured **from the center of the bin**. Otherwise, a position on the canvas. |
 | `rotation`                      | number                 | Degrees, clockwise as seen on screen, about the shape's center.                                                                                                |
 | `groupId`                       | string or null         | The bin the shape is in, or null. A bin's `childIds` follows from it.                                                                                          |
+| `itemGroupId`                   | string or null         | Optional. The [item group](#item-groups) the shape is in.                                                                                                      |
 | `fill`, `stroke`, `strokeWidth` | string, string, number | How the shape is drawn on the canvas.                                                                                                                          |
 | `metadata`                      | object                 | Optional. See below.                                                                                                                                           |
 | `lockAspectRatio`               | boolean                | Optional. Keeps the shape's proportions when it is resized.                                                                                                    |
@@ -149,11 +152,11 @@ A pattern repeats one item, its **source**, along one or more axes. The source i
 
 | Field         | Type           | Notes                                                                                                                                   |
 | ------------- | -------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
-| `id`          | string         | Unique across bins, shapes and patterns.                                                                                                |
+| `id`          | string         | Unique across bins, shapes, patterns, item groups and baseplates.                                                                       |
 | `name`        | string         | Optional. Shown in the sidebar.                                                                                                         |
 | `sourceId`    | string         | The item repeated: a shape, a bin or a pattern. No two patterns repeat the same item.                                                   |
 | `groupId`     | string or null | The bin the pattern is in: its root source's (the shape or bin at the end of the chain). Null for a pattern of bins or of loose shapes. |
-| `itemGroupId` | string or null | Optional. The item group the pattern is in. A pattern's source is never in one: the pattern is the member.                              |
+| `itemGroupId` | string or null | Optional. The [item group](#item-groups) the pattern is in. A pattern's source is never in one: the outermost pattern is the member.    |
 | `axes`        | object[]       | One per direction, each `direction`, `count` and `spacing`, below. Two axes make a grid.                                                |
 
 Each axis:
@@ -180,9 +183,29 @@ When a file is opened, patterns are put back in step, in this order:
 1. Of two patterns that repeat the same item, the first is kept.
 2. A pattern whose chain loops back to itself, or ends at an id that names no pocket or bin, is dropped, with every pattern that repeats it. A divider can't be patterned, so a pattern of one is dropped.
 3. Every pattern's `groupId` is set to its root source's: the shape's bin, or null for a bin.
-4. Innermost first, a source's `itemGroupId` moves to its pattern, unless the pattern has one, and the source's is cleared.
-5. An array axis's `count` is set to its number of values, and `values[0]` to 0.
-6. A pattern of bins' spacing is rounded to whole units, and to at least 1 where it must be above 0.
+4. An array axis's `count` is set to its number of values, and `values[0]` to 0.
+5. A pattern of bins' spacing is rounded to whole units, and to at least 1 where it must be above 0.
+
+### Item groups
+
+Pockets, or whole bins, that are selected and moved as one. An item says which group it is in with its own `itemGroupId`, so it is in one at most. Item groups change nothing in Preview or in what is exported.
+
+| Field      | Type   | Notes                                                                                                                              |
+| ---------- | ------ | ---------------------------------------------------------------------------------------------------------------------------------- |
+| `id`       | string | Unique across bins, shapes, patterns, item groups and baseplates.                                                                  |
+| `name`     | string | Optional. Shown in the sidebar.                                                                                                    |
+| `kind`     | string | `"pockets"` or `"bins"`: what it holds, never both. A pattern counts as what it repeats in the end. A divider is in no item group. |
+| `parentId` | null   | The item group this one is in. The app doesn't nest them, and writes null.                                                         |
+
+The bin a group of pockets is in is not stored: it is the one its members in a bin share. Members left outside that bin are in none (`groupId` null), and aren't cut.
+
+When a file is opened, item groups are put back in step ([`src/shared/item-groups.ts`](../src/shared/item-groups.ts)), after its patterns and in this order:
+
+1. A `parentId` is set to null.
+2. The `itemGroupId` of a pattern's source, or of a pattern inside another, moves to the outermost pattern, unless that has one. When they name different item groups, the nearest to the outermost pattern counts: an inner pattern's before the source's.
+3. An `itemGroupId` that names no item group, or one of the other kind, is cleared, and so is a divider's.
+4. Of a group of pockets in several bins, those in the bin that holds the most of them stay, on a tie the first one's. The pockets in other bins leave the group and stay where they are.
+5. An item group with fewer than two members is removed, and the last member's `itemGroupId` is cleared.
 
 ### Baseplates
 
@@ -190,7 +213,7 @@ A baseplate is the grid bins stand on: a plate of whole cells, `gridfinity.baseU
 
 | Field                      | Type     | Notes                                                                                                                          |
 | -------------------------- | -------- | ------------------------------------------------------------------------------------------------------------------------------ |
-| `id`                       | string   | Unique across bins, shapes, patterns and baseplates.                                                                           |
+| `id`                       | string   | Unique across bins, shapes, patterns, item groups and baseplates.                                                              |
 | `name`                     | string   | Optional. Shown in the sidebar.                                                                                                |
 | `x`, `y`                   | number   | The lower-left corner of the cells, as for a bin. The padding is outside it. From -100,000 to 100,000.                         |
 | `widthUnits`, `depthUnits` | number   | Size in cells. Whole numbers from 1 to 100.                                                                                    |
@@ -214,7 +237,7 @@ A 2×1 bin with one rectangular pocket in the middle of its left half.
 
 ```json
 {
-  "schemaVersion": "0.12.0",
+  "schemaVersion": "0.13.0",
   "settings": {
     "name": "Workbench drawer",
     "description": "",
@@ -275,6 +298,7 @@ A 2×1 bin with one rectangular pocket in the middle of its left half.
       }
     ],
     "patterns": [],
+    "itemGroups": [],
     "baseplates": [],
     "gridConfig": { "size": 42, "enabled": true, "visible": true, "origin": { "x": 0, "y": 0 } }
   }
@@ -292,13 +316,14 @@ The bin's lower-left corner is at (0, 0), so it covers x from 0 to 84 and y from
 - `settings`: a name, two dates as text, and a known unit.
 - `gridfinity`: the four numbers, both hole settings, and `newBin` if it is there.
 - `baseplates`: `moveContents` is `true` or `false`.
-- `layoutSnapshot`: `version` is text, `gridConfig` has a size greater than 0, its two switches and its origin, and `shapes`, `groups`, `patterns` and `baseplates` are lists.
-- Every bin, shape, pattern and baseplate has an id, and no id is used twice across them.
+- `layoutSnapshot`: `version` is text, `gridConfig` has a size greater than 0, its two switches and its origin, and `shapes`, `groups`, `patterns`, `itemGroups` and `baseplates` are lists.
+- Every bin, shape, pattern, item group and baseplate has an id, and no id is used twice across them.
 - Positions, sizes and rotations are numbers. A shape has a known `type` and the fields that type needs.
 - A bin's `hollow`, if it is there, is `true` or `false`.
 - A bin's `rotation` is 0, or half a turn, which is put right. No version of the app saved any other.
 - Every number is within the limits [below](#how-far-numbers-can-go).
-- A pattern's `sourceId` is an id, `groupId` an id or null, `itemGroupId` an id, null or absent. It has at least one axis, each with a direction, a whole `count` of 1 or more, and spacing the app writes: no value below 0, a center pitch and every offset after the first above 0. The first array value must be a number; its sign is not checked.
+- A pattern's `sourceId` is an id, and `groupId` an id or null. It has at least one axis, each with a direction, a whole `count` of 1 or more, and spacing the app writes: no value below 0, a center pitch and every offset after the first above 0. The first array value must be a number; its sign is not checked.
+- An item group's `kind` is one of the two, its `parentId` an id or null, and its `name`, if it is there, text. The `itemGroupId` of a bin, shape or pattern is an id, null or absent.
 - Patterns stay within the nesting limits: no source chain more than 4 patterns deep, no outermost pattern holding more than 10,000 copies, and no more than 50,000 pockets in the layout, every copy counted. Dividers don't count.
 - A divider's `length` and `thickness` are numbers.
 - A baseplate's fields are as [Baseplates](#baseplates-1) describes, and so are the drawer's if there is one. A feature of a type the app doesn't know makes the file invalid: the plate would come out different from what the file says.
@@ -327,10 +352,10 @@ Copies of a pattern can lie on each other. In Preview, a bin with more than 50,0
 
 ### What is put right
 
-Apart from the nesting limits, bins, shapes and patterns are not checked against each other. When a file is opened they are put back in step:
+Apart from the nesting limits, bins, shapes, patterns and item groups are not checked against each other. When a file is opened they are put back in step:
 
 - A shape whose `groupId` names no bin is in no bin, and each bin's `childIds` is rebuilt from its shapes.
-- Patterns are repaired as [Patterns](#patterns) describes.
+- Patterns are repaired as [Patterns](#patterns) describes, and then item groups as [Item groups](#item-groups) does.
 - A hollow bin with pockets in it is made solid, so its pockets are kept. A solid bin holding only dividers is made hollow, so its dividers are kept.
 - A divider in no bin, or in a bin with pockets, is removed.
 - A divider that reaches past its bin's edge is cut back to it, keeping its angle, and one with less than 2 mm inside the bin is removed.
@@ -348,7 +373,7 @@ A file's `schemaVersion` decides what happens when it is opened.
 | Older than `0.5.0`     | Not opened. The notice says it was made with an early version                                                                      |
 | Newer than the app     | Not opened. The notice says to update the app                                                                                      |
 
-`0.5.0` is the first format with a `layoutSnapshot`. Earlier ones kept bins and entities in their own lists. `0.6.0` added `hollow` to bin `metadata`; a `0.5.0` bin has none and opens solid, as it was. `0.7.0` adds `patterns`; an older file opens with none. `0.8.0` adds dividers, shapes of type `divider` in hollow bins; a `0.7.0` file has none and opens as it was. `0.9.0` cuts `svgPath` shapes into bins and gives them a `fillRule`; the app made none before, so a `0.8.0` file opens as it was. `0.10.0` adds `edge` to a shape's `metadata.pocket`; a `0.9.0` pocket has none and stays sharp. `0.11.0` adds baseplates, with the grid's `origin`, the `drawer` and the `baseplates` settings; an older file opens with none, and its grid at 0, 0. `0.12.0` moves the grid to its `origin` and shows the `drawer`; the app wrote neither before, so a `0.11.0` file opens as it was.
+`0.5.0` is the first format with a `layoutSnapshot`. Earlier ones kept bins and entities in their own lists. `0.6.0` added `hollow` to bin `metadata`; a `0.5.0` bin has none and opens solid, as it was. `0.7.0` adds `patterns`; an older file opens with none. `0.8.0` adds dividers, shapes of type `divider` in hollow bins; a `0.7.0` file has none and opens as it was. `0.9.0` cuts `svgPath` shapes into bins and gives them a `fillRule`; the app made none before, so a `0.8.0` file opens as it was. `0.10.0` adds `edge` to a shape's `metadata.pocket`; a `0.9.0` pocket has none and stays sharp. `0.11.0` adds baseplates, with the grid's `origin`, the `drawer` and the `baseplates` settings; an older file opens with none, and its grid at 0, 0. `0.12.0` moves the grid to its `origin` and shows the `drawer`; the app wrote neither before, so a `0.11.0` file opens as it was. `0.13.0` adds item groups; an older file opens with none.
 
 ### Changing the format
 
