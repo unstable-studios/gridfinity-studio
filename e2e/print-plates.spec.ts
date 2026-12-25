@@ -210,7 +210,7 @@ test('the plates change no other export, and one bin has a plate too', async () 
   // Plates can be exported from the layout too.
   await files('File per plate').click()
   await expect(page.getByText('2 of 2 bins, 1 plate', { exact: true })).toBeVisible()
-  await page.keyboard.press('Escape')
+  await app.closeExport()
 
   // A bin exported on its own from Design is that bin, not a plate.
   await show('Plates')
