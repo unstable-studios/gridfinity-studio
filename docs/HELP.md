@@ -106,13 +106,13 @@ Preview and the exported file have the dividers joined to the floor and the wall
 - Click to select, and drag to move. Where shapes overlap, a click selects the smallest one under the pointer.
 - Press **Esc** before letting go to put back the bins, shapes, patterns or baseplates you are moving or resizing. Any other command, such as Copy or Join, puts them back too, and then works from there.
 - **Shift+click** adds to the selection.
-- Drag any selected item to move everything selected. Pockets in a selected bin keep their place in it. If a bin would land on another, or a pocket where it can't go, everything goes back. An item that isn't selected moves on its own.
-- **Edit > Select all** and a selection box select the pockets in the bins too: drag any of them to move everything. A click on a bin doesn't select its pockets, so a pocket you then drag moves on its own.
+- Drag any selected item to move everything selected. Pockets in a selected bin keep their place in it. If a bin would land on another, or a pocket where it can't go, everything goes back. An item that isn't selected moves on its own, or with its [group](#group-pockets-or-bins).
+- **Edit > Select all** and a selection box select the pockets in the bins too: drag any of them to move everything. A click on a bin doesn't select its pockets, so a pocket you then drag moves without the bin.
 - The properties of what is selected open at the right of the canvas, and close when nothing is selected. They float over the canvas, which stays where it is.
 - With several items selected, a field they all have shows their value, or **Mixed** when they differ. Type a value and every one of them takes it; scrub or scroll a field and each moves by the same step, as far as its own limit. **Edit > Undo** takes back a typed value in one step for all of them, and a scrub or scroll of a shape's field once you let go or stop scrolling. A bin's width, depth and height change a step at a time, so each step is its own undo.
 - Fields only some of the selected items have are shown grayed out, with a note saying which items have them: a bin and a pocket share only their name, and only pockets in a bin have a depth and a top edge. Select only those items to change them.
-- When you drop pockets, each one goes to the bin its center is in. A pattern goes to the bin the middle of all its copies is in, or its first pocket's when no copy is over that bin. A pattern keeps its bin while you change its spacing, counts or pocket size, as long as a copy is over it. Otherwise it goes to another bin that a copy is over, or stays, marked with a warning, when there is none with room for it.
-- When you resize a bin, pockets whose center is inside it join it, and its pockets whose center is now outside it leave it, for the bin their center is in if there is one. A pattern in the bin also stays while the middle of its copies is inside and a copy is over the bin. If a size set in the properties or the right-click menu doesn't fit where the bin is, the bin moves with its pockets and takes in the pockets at its new spot.
+- When you drop pockets, each one goes to the bin its center is in. Pockets in a [group](#group-pockets-or-bins) share one bin instead. A pattern goes to the bin the middle of all its copies is in, or its first pocket's when no copy is over that bin. A pattern keeps its bin while you change its spacing, counts or pocket size, as long as a copy is over it. Otherwise it goes to another bin that a copy is over, or stays, marked with a warning, when there is none with room for it.
+- When you resize a bin, pockets whose center is inside it join it, and its pockets whose center is now outside it leave it, for the bin their center is in if there is one. Pockets in a group share one bin here too. A pattern in the bin also stays while the middle of its copies is inside and a copy is over the bin. If a size set in the properties or the right-click menu doesn't fit where the bin is, the bin moves with its pockets and takes in the pockets at its new spot.
 - **Arrange**, in the menu bar and the properties, lines pockets up and spaces them evenly. Two or more selected pockets align to each other, and three or more can be spaced evenly. One pocket can be centered in its bin.
 - Select a bin to arrange its pockets: center them together, or space them evenly across the bin. Spacing keeps them clear of the wall and, if the bin has one, the stacking lip, with equal gaps between them and to the margin the walls need.
 - **Arrange in rows**, in the Arrange section of a selected bin's properties, or **Arrange > Arrange pockets in rows**, packs its pockets into rows inside that margin, with equal gaps between pockets, between rows and at the ends. Pockets stay at least a wall apart, plus their clearance; when space is tight they keep that gap and the margin takes what is left. With **Allow rotation**, a pocket may turn a quarter turn to fit. Pockets with no room are taken out of the bin and put loose beside it, clear of other bins and their pockets, shapes and pattern copies, and a notice names them. A pocket with a pattern takes its copies with it. **Edit > Undo** puts every pocket back in one step.
@@ -152,6 +152,29 @@ Select a pocket and choose **Edit > Pattern…**, or **Pattern…** in the right
 - A pattern holds at most 10,000 copies and nests at most 4 levels deep, and a layout holds at most 50,000 pockets.
 - Preview and the 3MF and STL exports cut every copy, nested patterns included. A copy cuts the part of it that is over the bin, even when its center is outside the bin, as the copies drawn there show. A copy wholly outside the bin cuts it only where its clearance or top edge reaches in.
 - Bins can't be patterned yet.
+
+## Group pockets or bins
+
+A group keeps pockets, or bins, together while you work. Grouping changes nothing in Preview or in the exported files.
+
+Select two or more pockets of one bin, two or more loose ones, or two or more bins, and choose **Edit > Group** (**Ctrl+G**, or Command+G on a Mac), or **Group** in the right-click menu. **Ungroup** (**Ctrl+Shift+G**, or Command+Shift+G) takes the group apart and leaves everything where it is.
+
+- **Click** any item in a group to select all of it. Drag it to move it as one.
+- **Double-click** an item to enter the group: from then on a click selects and a drag moves one item at a time. **Esc** goes back to the whole group. Selecting anything outside the group leaves it too.
+- The sidebar lists a group with its items under it. Click the group to select it, or one of its items to change that one on its own. Double-click the group to rename it.
+- Pockets turn together, about the middle of the group. A group with a pattern in it can't be turned, and neither can a group of bins.
+- **X** and **Y** in the properties of a group of pockets are for the box around it. With **Relative to** set to **Bin**, they keep at least one of its pockets in the bin.
+- **Arrange** treats a group as one item. Rows keep it as it is, also with **Allow rotation**, and **Arrange > Auto-arrange bins…** packs a group of bins as one block. To line up the pockets in a group, double-click one and select the others with **Shift+click**.
+- Pockets in a group are never cut in two bins. One that isn't in the group's bin isn't cut: it is marked with a warning, and stays in the group.
+- When you drag a whole group without its bin, it goes in the bin its middle is in. **Paste here** works the same way.
+- To cut a pocket that is left out, double-click it and drag it into the group's bin. When none of the group is in a bin, drag the whole group to one, or ungroup it, click an empty spot, and drag each pocket.
+- **Move to bin** in the right-click menu puts the whole group in the bin you choose. A bin that none of its pockets would be in is grayed out. **Put in a bin** makes a new bin for a group that is in none. **Take out of bin** takes the whole group out.
+- Other changes, such as **Align**, **X** and **Y**, paste and duplicate, leave a group in its bin while one of its pockets is still in it. **Center** is grayed out when it would move a cut pocket, or a cut copy of one, outside the bin.
+- A group can't hold both pockets and bins, dividers, or other groups. When **Group** is grayed out, it says why. Grouping a group with more items makes one larger group.
+- To repeat one pocket of a group, double-click it and choose **Edit > Pattern…**. The pattern takes its place in the group. A whole group can't be patterned.
+- Copy, paste and duplicate make a new group. Copies of only some of its items are in no group.
+- When you join bins, the groups of pockets in them stay. When you split a bin, each piece keeps its pockets as a group of its own.
+- A group with one item left is no longer a group.
 
 ## Add baseplates
 
