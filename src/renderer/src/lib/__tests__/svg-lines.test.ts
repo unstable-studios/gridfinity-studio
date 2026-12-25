@@ -66,7 +66,8 @@ describe('files from drawing and CAD programs', () => {
 
   it('reads a part, its holes and its pocket from Fusion, by Shaper Origin', () => {
     const drawing = read(cad.SHAPER)
-    expect(drawing).toMatchObject({ holes: 2, leftOut: {} })
+    expect(drawing).toMatchObject({ holes: 2 })
+    expect(drawing.leftOut).toEqual({})
     expect(drawing.width).toBeCloseTo(60)
     const [plate, pocket] = drawing.outlines
     expect(drawing.outlines).toHaveLength(2)
@@ -332,9 +333,10 @@ describe('holes drawn as outlines of their own', () => {
     const drawing = lines(circle(40) + circle(30, red) + circle(10, white), 'fill="black"')
     near(drawing, [ring(40, 10), ring(30, 10)])
     expect(drawing).toMatchObject({ holes: 1, notches: 0 })
-    // Not out of one it is drawn under, or where a larger hole is already.
+    // Not out of one it is drawn under, where nothing shows of it, or where a larger hole is.
     const under = lines(circle(40) + circle(10, white) + circle(30, red), 'fill="black"')
-    near(under, [ring(40, 0), ring(30, 10)])
+    near(under, [ring(40, 0), ring(30, 0)])
+    expect(under).toMatchObject({ holes: 0, leftOut: { hidden: 1 } })
     const within = lines(
       circle(40) + circle(30, white) + circle(20, red) + circle(10, white),
       'fill="black"'
@@ -363,6 +365,107 @@ describe('holes drawn as outlines of their own', () => {
     near(lines(covered + circle(10, red), 'fill="black"'), [ring(40, 20), ring(10, 0)])
   })
 
+  describe('leaves nothing out that shows', () => {
+    const [red, white] = ['fill="red"', 'fill="white"']
+    const none = (body: string): SvgDrawing => lines(body, 'stroke="none"')
+    const sheet = (window: string): string =>
+      `<path fill-rule="evenodd" ${white} d="M-50-50h300v300h-300z${window}"/>`
+
+    it.each([
+      ['a triangle', 'M0 20L20 20L10 0Z', 200],
+      ['a square', 'M10 10h20v20h-20z', 400],
+      ['a slanted one', 'M10.1 7.3L33.7 12.9L28.3 41.7L3.3 30.1Z', null],
+      ['a disc', 'M30 50a20 20 0 1 0 40 0a20 20 0 1 0-40 0z', Math.PI * 400]
+    ])('in a window of just its size: %s', (_, shape, area) => {
+      const drawing = none(`<path ${red} d="${shape}"/>` + sheet(shape))
+      expect(drawing).toMatchObject({ notches: 0 })
+      expect(drawing.leftOut).toEqual({})
+      // The sheet is over bare paper, where it is a shape of its own.
+      expect(drawing.outlines).toHaveLength(2)
+      if (area !== null) near(none(`<path ${red} d="${shape}"/>`), [area])
+    })
+
+    it('beside white in a window of it', () => {
+      const drawing = none(
+        `<path fill-rule="evenodd" ${red} d="M0 0h50v50h-50zM10 10h20v20h-20z"/>` +
+          `<path ${white} d="M10 30L30 30L30 10Z"/>`
+      )
+      expect(areas(drawing)).toEqual([2500 - 400, 200])
+      expect(drawing).toMatchObject({ holes: 0, notches: 0 })
+      expect(drawing.leftOut).toEqual({})
+    })
+
+    it('over white with a line around it', () => {
+      const drawing = none(circle(10, `${white} stroke="black"`) + circle(30, red))
+      near(drawing, [ring(10, 0), ring(30, 0)])
+      expect(drawing.leftOut).toEqual({})
+    })
+
+    it('beside white it shares an edge with', () => {
+      const drawing = none(
+        `<path ${red} d="M20 20h20v20h-20z"/><path ${white} d="M40 10h30v40h-30z"/>` +
+          `<path ${white} d="M10 40h60v20h-60z"/>`
+      )
+      expect(areas(drawing)).toEqual([400, 1200, 1200])
+      expect(drawing.leftOut).toEqual({})
+    })
+
+    it.each([
+      ['a fill opacity', `<g ${white} fill-opacity="0.01">`],
+      ['one in percent', `<g ${white} fill-opacity="50%">`],
+      ['one in a style', `<g ${white} style="fill-opacity:.5">`],
+      ['an opacity', `<g ${white} opacity="0.5">`]
+    ])('under white with %s', (_, group) => {
+      const covered = circle(20, red)
+      const drawing = none(`${covered}${group}${circle(40)}${circle(30)}</g>`)
+      expect(drawing).toMatchObject({ holes: 0, notches: 0 })
+      expect(drawing.leftOut).toEqual({})
+      expect(drawing.outlines).toHaveLength(3)
+      const notched = none(`${covered}${group}<rect x="50" y="0" width="50" height="100"/></g>`)
+      expect(notched).toMatchObject({ notches: 0 })
+      expect(notched.leftOut).toEqual({})
+    })
+
+    it('but takes the opacity of a group for all of it, and one that is full for none', () => {
+      const plate = circle(40, red) + circle(20, white)
+      for (const group of ['opacity="0.5"', 'opacity="1"', 'fill-opacity="100%"', 'opacity="x"']) {
+        near(none(`<g ${group}>${plate}</g>`), [ring(40, 20)])
+      }
+      // The same shape, shown twice: one does not hide the other.
+      const twice =
+        `<defs><circle id="c" cx="50" cy="50" r="20" fill-opacity="0.5"/></defs>` +
+        `<use href="#c" ${red}/><use href="#c" ${white} transform="translate(-50 -50) scale(2)"/>`
+      expect(none(twice)).toMatchObject({ holes: 0, notches: 0 })
+      expect(none(twice).leftOut).toEqual({})
+    })
+
+    it('under white that a clip leaves only part of', () => {
+      const clip = 'clip-path="url(#c)"'
+      const over = `<g ${clip}>${circle(40, white)}</g>`
+      expect(none(circle(20, red) + over).leftOut).toEqual({})
+      // One clip on both, as Figma puts on every frame, leaves the white over the color.
+      const both = none(`<g ${clip}>${circle(20, red)}${circle(40, white)}</g>`)
+      expect(both.leftOut).toEqual({ hidden: 1 })
+    })
+
+    it('around a colored shape: its line', () => {
+      const lined = '<rect x="20" y="20" width="20" height="20" fill="red" stroke="black"/>'
+      const cover = `<rect x="20" y="20" width="30" height="30" ${white}/>`
+      expect(none(lined + cover)).toMatchObject({ notches: 0 })
+      expect(none(lined + cover).leftOut).toEqual({})
+      const halves =
+        `<rect x="10" y="10" width="20" height="50" ${white}/>` +
+        `<rect x="30" y="10" width="20" height="50" ${white}/>`
+      expect(areas(none(lined + halves))).toContain(400)
+      expect(none(lined.replace('black', 'white') + cover).leftOut).toEqual({ hidden: 1 })
+    })
+  })
+
+  it('reads a color of any length in one pass', () => {
+    const color = `rgb(${' '.repeat(300_000)}1`
+    expect(lines(circle(20, `fill="${color}"`), '').outlines).toHaveLength(1)
+  })
+
   describe('over a hole in the path of the outline', () => {
     const plate =
       '<path fill-rule="evenodd" d="M10 10h80v80h-80zM40 50a10 10 0 1 0 20 0a10 10 0 1 0-20 0z"/>'
@@ -377,10 +480,12 @@ describe('holes drawn as outlines of their own', () => {
       const over = `<g ${hole}>`
       const larger = lines(plate + over + circle(20) + '</g>', body)
       exactly(larger, 6400 - Math.PI * 400)
-      expect(larger).toMatchObject({ holes: 1, notches: 0, leftOut: {} })
+      expect(larger).toMatchObject({ holes: 1, notches: 0 })
+      expect(larger.leftOut).toEqual({})
       const across = lines(plate + over + slot + '</g>', body)
       exactly(across, 6400 - Math.PI * 100 - 300 + shared)
-      expect(across).toMatchObject({ holes: 1, notches: 0, leftOut: {} })
+      expect(across).toMatchObject({ holes: 1, notches: 0 })
+      expect(across.leftOut).toEqual({})
       // A hole larger than what is left around it, and a larger one over that.
       const frame =
         '<path fill-rule="evenodd" d="M10 10h80v80h-80zM15 15h70v70h-70z"/>' +
@@ -404,7 +509,8 @@ describe('holes drawn as outlines of their own', () => {
       const sheet = '<rect x="5" y="5" width="90" height="90"/>'
       const over = filled(sheet + `<g ${white}>${plate}${circle(20)}</g>`)
       exactly(over, 8100 - 6400)
-      expect(over).toMatchObject({ holes: 2, leftOut: {} })
+      expect(over).toMatchObject({ holes: 2 })
+      expect(over.leftOut).toEqual({})
       const through = filled(circle(20, red) + `<g ${white}>${plate}</g>`)
       exactly(through, Math.PI * 100)
       expect(through.leftOut).toEqual({})
@@ -443,7 +549,8 @@ describe('holes drawn as outlines of their own', () => {
     it('cuts a notch', () => {
       const drawing = filled(plate + rect(70, 40, 40, 20))
       exactly(drawing, 6400 - 400)
-      expect(drawing).toMatchObject({ holes: 0, notches: 1, leftOut: {}, width: 80, height: 80 })
+      expect(drawing).toMatchObject({ holes: 0, notches: 1, width: 80, height: 80 })
+      expect(drawing.leftOut).toEqual({})
       // The place is that of what is left.
       const end = filled(plate + rect(70, 0, 40, 100))
       exactly(end, 60 * 80)
@@ -500,7 +607,8 @@ describe('holes drawn as outlines of their own', () => {
     expect(detail.outlines).toHaveLength(3)
     const sheet = '<rect x="5" y="5" width="190" height="190" fill="white" stroke="none"/>'
     const page = lines(sheet + circle(20))
-    expect(page).toMatchObject({ holes: 0, leftOut: {} })
+    expect(page).toMatchObject({ holes: 0 })
+    expect(page.leftOut).toEqual({})
     expect(page.outlines).toHaveLength(2)
   })
 
@@ -677,15 +785,18 @@ describe('holes drawn as outlines of their own', () => {
     // What of the slot is in the circle: from its middle to its edge, 5 mm to either side.
     const shared = 5 * Math.sqrt(20 ** 2 - 5 ** 2) + 20 ** 2 * Math.asin(5 / 20)
     exactly(drawing, 6400 - Math.PI * 400 - 350 + shared)
-    expect(drawing).toMatchObject({ holes: 2, leftOut: {} })
+    expect(drawing).toMatchObject({ holes: 2 })
+    expect(drawing.leftOut).toEqual({})
     // Sides along each other, with none that cross.
     const [a, b] = [20, 40].map((x) => `<rect x="${x}" y="20" width="30" height="20"/>`)
     const along = lines(plate + a + b)
     exactly(along, 6400 - 50 * 20)
-    expect(along).toMatchObject({ holes: 2, leftOut: {} })
+    expect(along).toMatchObject({ holes: 2 })
+    expect(along.leftOut).toEqual({})
     // Only touching, they are two holes.
     const [c, d] = [20, 50].map((x) => `<rect x="${x}" y="20" width="30" height="20"/>`)
-    expect(lines(plate + c + d)).toMatchObject({ holes: 2, leftOut: {} })
+    expect(lines(plate + c + d)).toMatchObject({ holes: 2 })
+    expect(lines(plate + c + d).leftOut).toEqual({})
   })
 
   describe('that cross themselves', () => {
@@ -707,13 +818,15 @@ describe('holes drawn as outlines of their own', () => {
         lines(plate + star('fill="white"'), 'fill="black"')
       ]) {
         exactly(drawing, 6400 - whole)
-        expect(drawing).toMatchObject({ holes: 1, leftOut: {} })
+        expect(drawing).toMatchObject({ holes: 1 })
+        expect(drawing.leftOut).toEqual({})
       }
     })
 
     it('keeps one whose middle is cut in the file', () => {
       const drawing = lines(plate + star('fill-rule="evenodd"'))
-      expect(drawing).toMatchObject({ holes: 1, leftOut: {} })
+      expect(drawing).toMatchObject({ holes: 1 })
+      expect(drawing.leftOut).toEqual({})
       const [{ pathData }] = lines(star('fill-rule="evenodd"')).outlines
       const cut = filledArea(flattenPath(parsePath(pathData)!, 0.005, 100_000)!, 'evenodd')
       near(drawing, [6400 - cut])
@@ -721,7 +834,8 @@ describe('holes drawn as outlines of their own', () => {
 
     it('keeps one that crosses itself and covers nothing twice', () => {
       const eight = lines(plate + '<path d="M30 30L70 70L70 30L30 70z"/>')
-      expect(eight).toMatchObject({ holes: 1, leftOut: {} })
+      expect(eight).toMatchObject({ holes: 1 })
+      expect(eight.leftOut).toEqual({})
       near(eight, [6400 - 800])
     })
 
@@ -729,7 +843,8 @@ describe('holes drawn as outlines of their own', () => {
       // Two squares in one path, 40 mm of each in the other, and the hole where they overlap.
       const body = '<path d="M10 10h60v60h-60zM30 30h60v60h-60z"/>'
       const drawing = lines(body + circle(5))
-      expect(drawing).toMatchObject({ holes: 1, leftOut: {} })
+      expect(drawing).toMatchObject({ holes: 1 })
+      expect(drawing.leftOut).toEqual({})
       exactly(drawing, 2 * 3600 - 1600 - Math.PI * 25)
     })
 
@@ -751,11 +866,10 @@ describe('holes drawn as outlines of their own', () => {
 
     it('does not mind an end that runs past the start', () => {
       const overrun = '<path d="M10 10H90V90H10V10.01L10.01 10H30"/>'
-      expect(lines(overrun + circle(20), 'fill="black"')).toMatchObject({ leftOut: {} })
-      expect(lines(overrun + circle(20, 'fill="white"'), 'fill="black"')).toMatchObject({
-        holes: 1,
-        leftOut: {}
-      })
+      expect(lines(overrun + circle(20), 'fill="black"').leftOut).toEqual({})
+      const holed = lines(overrun + circle(20, 'fill="white"'), 'fill="black"')
+      expect(holed.holes).toBe(1)
+      expect(holed.leftOut).toEqual({})
     })
   })
 

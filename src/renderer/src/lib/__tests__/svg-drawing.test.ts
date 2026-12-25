@@ -563,7 +563,7 @@ describe('files made to take long', () => {
 describe('what is not applied', () => {
   it('names clipping, style rules it can’t follow and a transform of the whole drawing', () => {
     const { outlines, leftOut, notApplied } = drawing(
-      `<style>g .k{fill:none} .a:hover{opacity:1} .a{fill:red}</style>${SQUARE.replace('/', ' clip-path="url(#c)"/')}`,
+      `<style>g .k{fill:none} .a:hover{cursor:pointer} .a{fill:red}</style>${SQUARE.replace('/', ' clip-path="url(#c)"/')}`,
       'width="100mm" height="100mm" viewBox="0 0 100 100" transform="scale(2)"'
     )
     expect(outlines).toHaveLength(1)

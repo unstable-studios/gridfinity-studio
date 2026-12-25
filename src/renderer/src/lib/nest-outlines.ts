@@ -6,6 +6,8 @@
  */
 import { filledArea, type FillRule, type PathPoint } from '../../../shared/svg-path'
 import { boxAround, BoxTree, type Box } from './box-tree'
+import { CURVE_TOLERANCE } from './curve-segments'
+import type { CutOut } from './cut-out'
 import { JOIN_GAP } from './join-lines'
 
 /**
@@ -24,6 +26,10 @@ export interface PaintedOutline {
   paint: Paint
   /** How white its fill is, up to 255, when its paint is white. */
   whiteness: number
+  /** Whether a line in a color is drawn along its edge, which shows beyond it. */
+  lined: boolean
+  /** The elements with a clip or mask it is in: not all of it has to show. */
+  clips: readonly number[]
   /** What it encloses, in mm². */
   area: number
   box: Box
@@ -48,10 +54,30 @@ export interface NestedOutline<T> {
 const PURE_WHITE = 255
 /** Outlines whose areas are this close can be one drawn twice, in mm². */
 const SAME_AREA = 0.01
+/** How far two lines along the same curve can be apart, each cut into segments, in mm. */
+const CURVES_APART = 2 * CURVE_TOLERANCE
 /** Closer than this to a line is on it, in mm. */
 const ON_LINE = 0.001
 /** How far beside a side to look, in mm. An overlap narrower is an end run past its start. */
 const BESIDE = JOIN_GAP
+
+/** How much of an outline another one covers. */
+type Cover = 'none' | 'part' | 'all'
+
+type Side = [PathPoint, PathPoint]
+
+const middleOf = ([a, b]: Side): PathPoint => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 })
+
+/** The places to either side of the middle of a side. */
+function besideMiddle([a, b]: Side): [PathPoint, PathPoint] {
+  const [dx, dy] = [b.x - a.x, b.y - a.y]
+  const by = BESIDE / (Math.hypot(dx, dy) || 1)
+  const { x, y } = middleOf([a, b])
+  return [
+    { x: x - dy * by, y: y + dx * by },
+    { x: x + dy * by, y: y - dx * by }
+  ]
+}
 
 /** One closed line of an outline, set up so that a place on it is found without going around it. */
 class Ring {
@@ -71,17 +97,17 @@ class Ring {
     this.tree = new BoxTree(sides.map(boxAround))
   }
 
-  side(index: number): [PathPoint, PathPoint] {
+  side(index: number): Side {
     return [this.corners[index], this.corners[(index + 1) % this.corners.length]]
   }
 
-  sides(): Array<[PathPoint, PathPoint]> {
+  sides(): Side[] {
     return this.corners.map((_, i) => this.side(i))
   }
 
   /** The middle of every side. */
   middles(): PathPoint[] {
-    return this.sides().map(([a, b]) => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }))
+    return this.sides().map(middleOf)
   }
 
   /** Every corner, and the middle of every side. */
@@ -119,7 +145,7 @@ class Ring {
   }
 
   /** Whether a side from `p` to `q` passes through one of these. Touching is not crossing. */
-  isCrossedBy([p, q]: [PathPoint, PathPoint]): boolean {
+  isCrossedBy([p, q]: Side): boolean {
     const line = boxAround([p, q])
     let crossed = false
     this.tree.visit((box, first, end) => {
@@ -145,6 +171,18 @@ class Ring {
     return near
   }
 
+  /** Whether any of its sides near `place` is as asked. */
+  hasSide(place: Box, isAsked: (side: Side) => boolean): boolean {
+    let found = false
+    this.tree.visit((box, first, end) => {
+      if (found || !overlap(box, place)) return false
+      if (end - first > 1) return true
+      found = isAsked(this.side(first))
+      return false
+    })
+    return found
+  }
+
   /** Whether it goes where `other` does, wherever each starts and whichever way each goes. */
   follows(other: Ring): boolean {
     if (!within(this.box, grown(other.box, JOIN_GAP))) return false
@@ -167,10 +205,13 @@ class Placed<T extends PaintedOutline> {
   /** What it encloses with its holes, in mm². */
   readonly extent: number
   paint: Paint
+  /** When it was last filled, counting from the first outline drawn. */
+  turn: number
   private overlaps: boolean | undefined
 
-  constructor(outline: T) {
+  constructor(outline: T, turn: number) {
     this.outline = outline
+    this.turn = turn
     this.rings = outline.corners.map((corners) => new Ring(corners))
     this.holeRings = this.rings.filter(
       (ring) => this.rings.filter((other) => other.goesAround(ring)).length % 2 !== 0
@@ -205,13 +246,7 @@ class Placed<T extends PaintedOutline> {
 
   /** The places to either side of the middle of every side. */
   private besideMiddles(): PathPoint[] {
-    return this.rings.flatMap((ring) =>
-      ring.sides().flatMap(([a, b]) => {
-        const [dx, dy] = [b.x - a.x, b.y - a.y]
-        const by = BESIDE / (Math.hypot(dx, dy) || 1)
-        return [by, -by].map((k) => ({ x: (a.x + b.x) / 2 - dy * k, y: (a.y + b.y) / 2 + dx * k }))
-      })
-    )
+    return this.rings.flatMap((ring) => ring.sides().flatMap(besideMiddle))
   }
 
   isFilledAt(point: PathPoint): boolean {
@@ -239,6 +274,68 @@ class Placed<T extends PaintedOutline> {
           (point) => b.isFilledAt(point) && !b.rings.some((ring) => ring.isNear(point, ON_LINE))
         )
     return this.crosses(other.rings) || reachesInto(this, other) || reachesInto(other, this)
+  }
+
+  /** Whether any line of one crosses a line of the other, or only comes to it. */
+  private meets(other: Placed<T>): boolean {
+    const comesTo = (a: Ring, b: Ring): boolean =>
+      a.hasSide(grown(b.box, ON_LINE), ([corner]) => b.isNear(corner, ON_LINE))
+    // Every side of one is looked for in the other: the one with the fewest.
+    const isShorter = this.outline.corners.flat().length <= other.outline.corners.flat().length
+    return (
+      (isShorter ? this.crosses(other.rings) : other.crosses(this.rings)) ||
+      this.rings.some((ring) =>
+        other.rings.some((theirs) => comesTo(ring, theirs) || comesTo(theirs, ring))
+      )
+    )
+  }
+
+  /** Whether its edge runs through what the other fills, clear of the other's own lines. */
+  private runsInto(other: Placed<T>): boolean {
+    const isThrough = (side: Side): boolean => {
+      const middle = middleOf(side)
+      const [left, right] = besideMiddle(side)
+      return (
+        other.isFilledAt(middle) &&
+        this.isFilledAt(left) !== this.isFilledAt(right) &&
+        !other.rings.some((ring) => ring.isNear(middle, JOIN_GAP))
+      )
+    }
+    return this.rings.some((ring) => ring.hasSide(other.outline.box, isThrough))
+  }
+
+  /**
+   * How much of it `other` covers. Where their lines meet, a place on them can be taken for either
+   * side, so what is left is cut out and measured.
+   */
+  coveredBy(other: Placed<T>, cutOut: CutOut): Cover {
+    if (!overlap(this.outline.box, other.outline.box)) return 'none'
+    // To one side of that edge it is covered, and to the other it is not.
+    if (other.runsInto(this)) return 'part'
+    if (this.meets(other)) {
+      const left = cutOut(this.outline, [other.outline]).filter(
+        (corners) => filledArea([corners], 'nonzero') > SAME_AREA
+      )
+      if (left.length === 0) return 'all'
+      const length = (one: Placed<T>): number =>
+        one.rings.reduce((sum, ring) => sum + ring.length, 0)
+      const slivers = CURVES_APART * Math.min(length(this), length(other)) + SAME_AREA
+      return this.outline.area - filledArea(left, 'nonzero') > slivers ? 'part' : 'none'
+    }
+    // Each line is all to one side of every line of the other: one place on it tells which.
+    const isIn = (ring: Ring, one: Placed<T>): boolean => one.isFilledAt(ring.side(0)[0])
+    if (other.rings.some((ring) => isIn(ring, this))) return 'part'
+    const covered = this.rings.filter((ring) => isIn(ring, other)).length
+    return covered === 0 ? 'none' : covered === this.rings.length ? 'all' : 'part'
+  }
+
+  /** Whether `other` covers all of it. Most that are not have a place that is clearly outside. */
+  isCoveredBy(other: Placed<T>, cutOut: CutOut): boolean {
+    if (!within(this.outline.box, grown(other.outline.box, CURVES_APART))) return false
+    const isOutside = (spot: PathPoint): boolean =>
+      !other.isFilledAt(spot) && !other.rings.some((ring) => ring.isNear(spot, JOIN_GAP))
+    if (this.rings.some((ring) => ring.spots().some(isOutside))) return false
+    return this.coveredBy(other, cutOut) === 'all'
   }
 
   isInside(outer: Placed<T>): boolean {
@@ -276,7 +373,7 @@ class Placed<T extends PaintedOutline> {
     )
   }
 
-  private canBeIn(outer: Placed<T>): boolean {
+  canBeIn(outer: Placed<T>): boolean {
     return outer.extent - this.extent > SAME_AREA && within(this.outline.box, outer.outline.box)
   }
 }
@@ -289,19 +386,25 @@ class Placed<T extends PaintedOutline> {
  *
  * `holes` is how many are a hole in others, and `notches` how many white ones are cut into an edge
  * and are no hole as well. `unseen` is how many were left out as nothing shows of them: white ones
- * inside a white hole, and colored ones that a white one covers.
+ * inside a white hole, colored ones that a white one covers, and white ones that a color does.
  */
 export function nestOutlines<T extends PaintedOutline>(
-  outlines: readonly T[]
+  outlines: readonly T[],
+  cutOut: CutOut
 ): { nested: NestedOutline<T>[]; holes: number; notches: number; unseen: number } {
-  const drawn = outlines.map((outline) => new Placed(outline))
-  const seen = drawn.filter((one, i) => !isCovered(one, drawn.slice(i + 1)))
+  const drawn = outlines.map((outline, turn) => new Placed(outline, turn))
+  // White under a color shows as little as color under white.
+  const isCovered = (one: Placed<T>, over: Placed<T>): boolean =>
+    (one.paint === 'color' ? hides(over, one) : over.paint === 'color' && isOver(over, one)) &&
+    one.isCoveredBy(over, cutOut)
+  const seen = drawn.filter(
+    (one) =>
+      one.paint === 'none' || one.outline.lined || !drawn.some((over) => isCovered(one, over))
+  )
   const placed = withoutRepeats(seen)
-  const order = new Map(placed.map((one, i) => [one, i]))
-  const isOver = (one: Placed<T>, other: Placed<T>): boolean => order.get(one)! > order.get(other)!
   const bySize = [...placed].sort((a, b) => b.extent - a.extent)
   const holesIn = new Map<Placed<T>, Placed<T>[]>()
-  const notchesIn = findNotches(placed)
+  const notchesIn = findNotches(placed, cutOut)
   const notching = new Set([...notchesIn.values()].flat())
   const inner = new Set(notching)
   const needCutting = new Set(notchesIn.keys())
@@ -323,24 +426,30 @@ export function nestOutlines<T extends PaintedOutline>(
     holesIn.set(around, [...others, one])
   }
 
+  /**
+   * Whether there is color between a white one and the white hole it is in: through a hole in that
+   * one's own path, or drawn over it.
+   */
+  const isBeyond = (one: Placed<T>, hole: Placed<T>): boolean =>
+    one.sharesHoleOf(hole) ||
+    placed.some(
+      (between) =>
+        between.paint === 'color' &&
+        isOver(between, hole) &&
+        isOver(one, between) &&
+        isIn(one, between, cutOut)
+    )
+
   for (const [i, one] of bySize.entries()) {
     // The smallest outline around it is the last before it that holds it.
     let around: Placed<T> | undefined
     for (let k = i - 1; k >= 0 && !around; k--) {
       const other = bySize[k]
       const canCrossHoles = !inner.has(other) && (one.paint === 'none' || isOver(one, other))
-      // White is no part of a white hole when there is color between them: through a hole in that
-      // one's own path, or drawn over it.
-      const isBeyond =
-        isWhite(one.paint) &&
-        inner.has(other) &&
-        (one.sharesHoleOf(other) ||
-          placed
-            .slice(order.get(other)! + 1, order.get(one))
-            .some((between) => between.paint === 'color' && isIn(one, between)))
-      if (one.isInside(other) ? !isBeyond : canCrossHoles && one.isInsideButForHoles(other)) {
-        around = other
-      }
+      const isHeld = isInside(one, other, cutOut)
+        ? !(isWhite(one.paint) && inner.has(other) && isBeyond(one, other))
+        : canCrossHoles && one.isInsideButForHoles(other)
+      if (isHeld) around = other
     }
     if (!around) continue
     if (inner.has(around)) {
@@ -357,9 +466,13 @@ export function nestOutlines<T extends PaintedOutline>(
     addHole(one, around)
     if (!isWhite(one.paint) || !isOver(one, around)) continue
     // The paper shows through every color under it, not only the nearest.
-    for (const under of placed.slice(0, order.get(one))) {
-      if (under === around || under.paint !== 'color' || !isIn(one, under)) continue
-      if (!holesIn.get(under)?.some((hole) => isAllIn(one, hole))) addHole(one, under)
+    for (const under of placed) {
+      if (under === around || under.paint !== 'color' || !hides(one, under)) continue
+      if (!isIn(one, under, cutOut)) continue
+      const isCut = holesIn
+        .get(under)
+        ?.some((hole) => one.isInside(hole) && !one.sharesHoleOf(hole))
+      if (!isCut) addHole(one, under)
     }
   }
   const outlinesOf = (list: Placed<T>[] = []): T[] => list.map(({ outline }) => outline)
@@ -374,25 +487,49 @@ export function nestOutlines<T extends PaintedOutline>(
   return { nested, holes, notches, unseen }
 }
 
-/** Whether one is inside another, and shows through no hole in that one's own path. */
-const isAllIn = <T extends PaintedOutline>(one: Placed<T>, outer: Placed<T>): boolean =>
-  one.isInside(outer) && !one.sharesHoleOf(outer)
+/** Whether one is drawn later than another. */
+const isOver = <T extends PaintedOutline>(one: Placed<T>, other: Placed<T>): boolean =>
+  one.turn > other.turn
+
+/** Whether nothing shows of one where a white one is drawn over it. */
+const hides = <T extends PaintedOutline>(over: Placed<T>, under: Placed<T>): boolean =>
+  isWhite(over.paint) &&
+  isOver(over, under) &&
+  over.outline.clips.every((clip) => under.outline.clips.includes(clip))
+
+/**
+ * Whether one is inside another. White is only in a color it is drawn on. It is cut out of that,
+ * so it has to be certain: all of it is on the color, or on that and a hole in its own path.
+ */
+const isInside = <T extends PaintedOutline>(
+  one: Placed<T>,
+  outer: Placed<T>,
+  cutOut: CutOut
+): boolean =>
+  isWhite(one.paint) && outer.paint === 'color'
+    ? isOver(one, outer) &&
+      one.canBeIn(outer) &&
+      (one.isCoveredBy(outer, cutOut) || (one.isInside(outer) && one.sharesHoleOf(outer)))
+    : one.isInside(outer)
 
 /** Whether one is inside another, or would be but for a hole in that one's own path. */
-const isIn = <T extends PaintedOutline>(one: Placed<T>, outer: Placed<T>): boolean =>
-  one.isInside(outer) || one.isInsideButForHoles(outer)
+const isIn = <T extends PaintedOutline>(
+  one: Placed<T>,
+  outer: Placed<T>,
+  cutOut: CutOut
+): boolean => isInside(one, outer, cutOut) || one.isInsideButForHoles(outer)
 
 /**
  * Take a shape that is not quite white for a colored one when a whiter one is drawn right on it:
  * that is a light part with holes. Not when it is on a color itself, as it is a hole there. The
  * outlines are in the order drawn, the lowest first.
  */
-export function colorOffWhite<T extends PaintedOutline>(outlines: T[]): T[] {
+export function colorOffWhite<T extends PaintedOutline>(outlines: T[], cutOut: CutOut): T[] {
   const isOffWhite = ({ paint, whiteness }: T): boolean => isWhite(paint) && whiteness < PURE_WHITE
   if (!outlines.some(isOffWhite)) return outlines
-  const drawn = outlines.map((outline) => new Placed(outline))
+  const drawn = outlines.map((outline, turn) => new Placed(outline, turn))
   const isOnColor = (one: Placed<T>, under: readonly Placed<T>[]): boolean =>
-    under.some((other) => other.paint === 'color' && isIn(one, other))
+    under.some((other) => other.paint === 'color' && isIn(one, other, cutOut))
   for (const [i, one] of drawn.entries()) {
     if (!isOffWhite(one.outline) || isOnColor(one, drawn.slice(0, i))) continue
     const isPart = drawn.some(
@@ -408,26 +545,20 @@ export function colorOffWhite<T extends PaintedOutline>(outlines: T[]): T[] {
   return drawn.map(({ outline, paint }) => ({ ...outline, paint }))
 }
 
-/** Whether a white shape drawn later covers all of a colored one. */
-const isCovered = <T extends PaintedOutline>(
-  one: Placed<T>,
-  later: readonly Placed<T>[]
-): boolean =>
-  one.paint === 'color' && later.some((over) => isWhite(over.paint) && isAllIn(one, over))
-
 /**
  * The white outlines drawn over part of a colored one and past its edge, by the one they are over:
- * the paper shows there. `drawn` is in the order drawn, the lowest first.
+ * the paper shows there.
  */
 function findNotches<T extends PaintedOutline>(
-  drawn: readonly Placed<T>[]
+  placed: readonly Placed<T>[],
+  cutOut: CutOut
 ): Map<Placed<T>, Placed<T>[]> {
   const found = new Map<Placed<T>, Placed<T>[]>()
-  for (const [i, over] of drawn.entries()) {
+  for (const over of placed) {
     if (!isWhite(over.paint)) continue
-    for (const under of drawn.slice(0, i)) {
-      if (under.paint !== 'color' || isIn(over, under) || isAllIn(under, over)) continue
-      if (!over.overlapsWith(under)) continue
+    for (const under of placed) {
+      if (under.paint !== 'color' || !hides(over, under) || isIn(over, under, cutOut)) continue
+      if (under.coveredBy(over, cutOut) !== 'part') continue
       found.set(under, [...(found.get(under) ?? []), over])
     }
   }
@@ -452,8 +583,10 @@ function withoutRepeats<T extends PaintedOutline>(all: readonly Placed<T>[]): Pl
     const same = kept.find(
       (other) => other.rings.length === one.rings.length && sameArea(one, other) && repeats(other)
     )
-    if (same) same.paint = paintedOver(same.paint, one.paint)
-    else if (
+    if (same) {
+      same.paint = paintedOver(same.paint, one.paint)
+      if (one.paint !== 'none') same.turn = Math.max(same.turn, one.turn)
+    } else if (
       one.paint === 'color' ||
       !kept.some((other) => other.rings.length > one.rings.length && repeats(other))
     ) {

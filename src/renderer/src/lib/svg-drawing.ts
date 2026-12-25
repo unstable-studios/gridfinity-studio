@@ -468,11 +468,13 @@ function fitViewBox(
 
 // ─── Styles ─────────────────────────────────────────────────────────────────
 
-/** The properties that decide what is brought in. Color and the rest are not read. */
+/** The properties that decide what is brought in. The rest are not read. */
 const PROPERTIES = [
   'fill',
+  'fill-opacity',
   'fill-rule',
   'stroke',
+  'opacity',
   'display',
   'visibility',
   'clip-path',
@@ -717,7 +719,7 @@ function enclosesArea(part: readonly PathCommand[], budget: StepBudget): boolean
 /** Three, four, six or eight hexadecimal digits: the fourth or the last two are the opacity. */
 const HEX = /^#(?:[\da-f]{3,4}|[\da-f]{6}|[\da-f]{8})$/i
 /** `rgb()` and `hsl()`, with commas or spaces, and with an opacity or without. */
-const COLOR_FUNCTION = /^(rgb|hsl)a?\(\s*([^()]*?)\s*\)$/i
+const COLOR_FUNCTION = /^(rgb|hsl)a?\(([^()]*)\)$/i
 /** Red, green and blue from here up to 255 look white. */
 const LEAST_WHITE = 250
 
@@ -736,7 +738,7 @@ function leastChannel(color: string): [least: number, opacity: number] {
     return [Math.min(...channels.slice(0, 3)), (channels[3] ?? 255) / 255]
   }
   const [, name, list] = COLOR_FUNCTION.exec(color) ?? []
-  const parts = list?.split(/\s*[,/]\s*|\s+/) ?? []
+  const parts = list?.trim().split(/\s*[,/]\s*|\s+/) ?? []
   if (parts.length < 3 || parts.length > 4) return [0, 1]
   /** A part as a share of `whole`, which 100% is. */
   const share = (part: string, whole: number): number =>
@@ -747,6 +749,35 @@ function leastChannel(color: string): [least: number, opacity: number] {
   }
   const [saturation, lightness] = [share(parts[1], 100), share(parts[2], 100)]
   return [(lightness - saturation * Math.min(lightness, 1 - lightness)) * 255, opacity]
+}
+
+/** Whether an opacity lets what is under it show. One that can't be read counts for nothing. */
+function isSeeThrough(opacity: string | undefined): boolean {
+  if (!opacity) return false
+  const value = Number(opacity.replace(/%$/, '') || NaN) / (opacity.endsWith('%') ? 100 : 1)
+  return value * 255 < LEAST_WHITE
+}
+
+/**
+ * Take white that color shows through for a color. An opacity is of a whole group, so what is
+ * under a shape in the same group doesn't show through it. With only bare paper under it, white
+ * is white. The shapes are in the order drawn, the lowest first.
+ */
+function colorSeeThrough<T extends PaintedOutline & Veiled>(shapes: readonly T[]): T[] {
+  const out: T[] = []
+  for (const shape of shapes) {
+    const { box, veils, paint } = shape
+    const shows = (under: T): boolean =>
+      under.paint === 'color' &&
+      under.box.minX < box.maxX &&
+      under.box.maxX > box.minX &&
+      under.box.minY < box.maxY &&
+      under.box.maxY > box.minY &&
+      veils.some((veil) => !under.veils.includes(veil))
+    const isWhite = paint === 'white' || paint === 'white-with-line'
+    out.push(isWhite && veils.length > 0 && out.some(shows) ? { ...shape, paint: 'color' } : shape)
+  }
+  return out
 }
 
 function paintOf(fill: string, stroke: string): Paint {
@@ -812,6 +843,11 @@ function isBackground(lowest: PaintedOutline, page: Box, all: readonly PaintedOu
   return paint === 'white' && covers && isRectangle && all.some(isOnIt)
 }
 
+interface Veiled {
+  /** The see-through elements it is in, itself too when it is one. */
+  veils: readonly number[]
+}
+
 /** A shape to bring in, where it is in the drawing. */
 interface PlacedShape {
   path: PathCommand[]
@@ -825,8 +861,12 @@ interface Context {
   matrix: Matrix
   view: View
   fill: string
+  fillOpacity: string
   stroke: string
   fillRule: FillRule
+  /** The see-through elements it is in, and those with a clip or mask, by when they are read. */
+  veils: readonly number[]
+  clips: readonly number[]
   visible: boolean
   /** False inside something with `display: none`, which nothing inside can undo. */
   shown: boolean
@@ -857,7 +897,7 @@ function readDrawing(
     if (count > 0) notApplied[kind] = (notApplied[kind] ?? 0) + count
   }
   ignore('style', notFollowed)
-  const found: Array<PaintedOutline & { path: PathCommand[] }> = []
+  const found: Array<PaintedOutline & Veiled & { path: PathCommand[] }> = []
   /** How many of them, from the first, are under every line: they can be pages the rest is on. */
   let underLines = 0
   const loose: PathCommand[][] = []
@@ -891,26 +931,29 @@ function readDrawing(
     if (loose.length > MAX_LINES) throw new Refused('too-complex')
     if (commands.length > 0) {
       const { fill, stroke, fillRule } = context
-      addOutline(commands, fillRule, paintOf(fill, stroke), whitenessOf(fill))
+      const veils = isSeeThrough(context.fillOpacity) ? [...context.veils, elements] : context.veils
+      const paint = paintOf(fill, stroke)
+      const lined = stroke !== 'none' && !whitenessOf(stroke)
+      const { clips } = context
+      addOutline(commands, { fillRule, paint, whiteness: whitenessOf(fill), lined, veils, clips })
     }
     if (loose.length === 0) underLines = found.length
   }
 
   const addOutline = (
     path: PathCommand[],
-    fillRule: FillRule,
-    paint: Paint,
-    whiteness = 0
+    look: Omit<PaintedOutline & Veiled, 'corners' | 'area' | 'box'>
   ): void => {
     const corners = flattenPath(path, CURVE_TOLERANCE, MAX_DRAWING_POINTS - points)
     // The larger a curve, the more points it takes to follow it.
     if (!corners) throw new Refused(isLarge(within) ? 'too-large' : 'too-complex')
     const count = corners.reduce((sum, outline) => sum + outline.length, 0)
     budget.spend(count * STEPS_PER_POINT)
-    const area = filledArea(corners, fillRule)
+    const area = filledArea(corners, look.fillRule)
     if (area < MIN_AREA) return leave('line')
     points += count
-    found.push({ path, corners, fillRule, paint, whiteness, area, box: boxAround(corners.flat()) })
+    const box = boxAround(corners.flat())
+    found.push({ ...look, path, corners, area, box })
   }
 
   const visitChildren = (el: Element, context: Context): void => {
@@ -971,7 +1014,9 @@ function readDrawing(
     const context: Context = {
       ...around,
       fill: set(own.fill, around.fill),
+      fillOpacity: set(own['fill-opacity'], around.fillOpacity),
       stroke: set(own.stroke, around.stroke),
+      veils: isSeeThrough(own.opacity) ? [...around.veils, elements] : around.veils,
       fillRule: set(own['fill-rule'], around.fillRule) === 'evenodd' ? 'evenodd' : 'nonzero',
       visible: set(own.visibility, around.visible ? 'visible' : 'hidden') === 'visible',
       shown: around.shown && own.display !== 'none',
@@ -982,7 +1027,10 @@ function readDrawing(
     const transform = transformOf(own, budget.read(el, 'transform'), around.view)
     if (!transform) return leave(isShape ? 'damaged' : 'group')
     context.matrix = multiply(around.matrix, transform)
-    if ([own['clip-path'], own.mask].some((value) => value && value !== 'none')) ignore('clip')
+    if ([own['clip-path'], own.mask].some((value) => value && value !== 'none')) {
+      ignore('clip')
+      context.clips = [...around.clips, elements]
+    }
 
     if (isShape) addShape(el, context)
     else if (isViewport) visitViewport(el, context, usedBy ?? el)
@@ -1011,6 +1059,10 @@ function readDrawing(
     matrix: toMm,
     view,
     fill: own.fill ?? 'black',
+    fillOpacity: own['fill-opacity'] ?? '1',
+    // Nothing is under the drawing as a whole.
+    veils: [],
+    clips: [],
     stroke: own.stroke ?? 'none',
     fillRule: own['fill-rule'] === 'evenodd' ? 'evenodd' : 'nonzero',
     visible: (own.visibility ?? 'visible') === 'visible',
@@ -1019,17 +1071,18 @@ function readDrawing(
   })
 
   const { loops, open, closestEnds } = joinLines(loose)
-  for (const loop of loops) addOutline(loop, 'nonzero', 'none')
+  const line = { paint: 'none', whiteness: 0, lined: true, veils: [], clips: [] } as const
+  for (const loop of loops) addOutline(loop, { ...line, fillRule: 'nonzero' })
   leave('line', open)
   if (found.length === 0 && leftOut.far)
     throw new Refused(isLarge(beyond) ? 'too-large' : 'too-far')
   const page = shows && placedBox(shows, toMm)
-  const painted = colorOffWhite(found)
+  const painted = colorOffWhite(colorSeeThrough(found), cutOut)
   for (; page && underLines > 0 && isBackground(painted[0], page, painted); underLines--) {
     painted.shift()
     leave('page')
   }
-  const { nested, holes, notches, unseen } = nestOutlines(painted)
+  const { nested, holes, notches, unseen } = nestOutlines(painted, cutOut)
   leave('hidden', unseen)
   if (nested.length > MAX_DRAWING_OUTLINES) throw new Refused('too-complex')
 
@@ -1050,7 +1103,11 @@ function readDrawing(
     const corners = left.flat()
     // Lines that cross have more corners cut out of each other than apart.
     if (corners.length > MAX_DRAWING_POINTS) throw new Refused('too-complex')
-    if (corners.length === 0) return null
+    if (corners.length === 0) {
+      // The line around it can still show.
+      const { path, box, fillRule, lined } = outline
+      return lined ? { path, box, fillRule } : null
+    }
     return { path: pathThrough(left), box: boxAround(corners), fillRule: 'nonzero' }
   }
   const shapes = nested.flatMap((one) => shapeOf(one) ?? [])
