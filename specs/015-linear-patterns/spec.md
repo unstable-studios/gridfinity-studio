@@ -141,10 +141,8 @@ is refused (`collision.ts`). (Proposal, to confirm before this story is built)
   refused.
 - Copies are derived, so nothing can be dropped onto one: a pocket dropped on a copy, or a bin
   dragged onto a copy, is refused and goes back where it was. The source bin takes drops as
-  any bin does, pocket patterns included. (Proposal) For a group (spec 016), the group's center
-  decides: a group move whose center lands on a copy is refused as a unit, and every member
-  goes back. A member whose own center lands on a copy while the group's center does not gets
-  `groupId: null` and is flagged, as a member left outside a bin is.
+  any bin does, pocket patterns included. For a group (spec 016), one member on a copy, or the
+  group's center, refuses the whole drop, and every member goes back.
 
 **Acceptance**:
 
@@ -520,15 +518,12 @@ type PatternSpacing =
   3. moves a pattern to its source's bin if they disagree, innermost pattern first, so every
      level ends with its root source's `groupId` (null for a pattern of bins). It runs once the
      chains are known to end at a shape or bin, and before anything reads `groupId`;
-  4. when the pattern has no `itemGroupId` and its source has one, moves it to the pattern;
-     then clears the source's `itemGroupId`. Innermost first, so a nested pattern's membership
-     ends on the outermost pattern, and a file that put the source in a group keeps the
-     grouping (016 checks the pattern's membership after this);
-  5. sets an array axis's `count` from its list and `values[0]` to 0;
-  6. rounds a bin pattern's spacing to whole units, at least 1 where the value must be above 0.
+  4. sets an array axis's `count` from its list and `values[0]` to 0;
+  5. rounds a bin pattern's spacing to whole units, at least 1 where the value must be above 0.
 
   Each step only removes patterns or sets fields from ones that earlier steps have settled, so
-  a second pass changes nothing.
+  a second pass changes nothing. The group a source is in moves to its outermost pattern in the
+  group repair (spec 016).
 
 - The source stays where it is today: a pocket stays in its bin's `childIds` with its own
   `groupId`, a bin stays in `groups`, an inner pattern stays in `patterns`. The tree levels
