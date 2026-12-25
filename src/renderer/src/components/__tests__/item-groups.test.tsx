@@ -451,6 +451,53 @@ describe('item groups in the panels', () => {
     })
   })
 
+  it('go to another bin and out of their own from the right-click menu, whole', async () => {
+    const items = (): HTMLElement[] => [
+      ...document.querySelectorAll<HTMLElement>('[role="menuitem"]')
+    ]
+    const names = (): string[] => items().map((item) => item.textContent!)
+    const choose = async (name: string): Promise<void> => {
+      await act(async () =>
+        items()
+          .find((item) => item.textContent === name)!
+          .click()
+      )
+    }
+    const open = async (row: string): Promise<void> => {
+      await act(async () => {
+        rowOf(row).dispatchEvent(new MouseEvent('contextmenu', { bubbles: true }))
+      })
+    }
+    const binOf = (...ids: string[]): Array<string | null> =>
+      ids.map((id) => engine.getShape(id)!.groupId)
+    await makeGroup('b', 'c')
+    await click('b')
+    await open('b')
+    await choose('Move to bin')
+    // Not the one all of it is in.
+    expect(names()).toContain('Bin two')
+    expect(names()).not.toContain('Bin one')
+    await choose('Bin two')
+    expect(binOf('b', 'c')).toEqual(['two', 'two'])
+
+    await click('c')
+    await open('c')
+    await choose('Take out of bin')
+    expect(binOf('b', 'c')).toEqual([null, null])
+    expect(engine.getItemGroupOf('b')).not.toBeNull()
+  })
+
+  it('count as one of the three it takes to distribute', async () => {
+    await makeGroup('b', 'c')
+    await select('a', 'b', 'c')
+    expect(properties.textContent).toContain('A group counts as one. Select 3 or more')
+    await act(async () => void engine.ungroupItems(['b']))
+    expect(properties.textContent).not.toContain('Select 3 or more')
+    await select('a', 'b')
+    expect(properties.textContent).toContain('Select 3 or more')
+    expect(properties.textContent).not.toContain('A group counts as one.')
+  })
+
   it('offer to pattern a member, not the group', async () => {
     await makeGroup('b', 'c')
     await select('b', 'c')

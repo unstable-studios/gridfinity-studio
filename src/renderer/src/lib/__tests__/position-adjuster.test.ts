@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { LayoutEngine, LayoutShape } from '@/layout-engine'
-import { positionAdjuster, shownPosition } from '../position-adjuster'
+import { positionAdjuster, shownPositions } from '../position-adjuster'
 import type { PositionView } from '../position-adjuster'
 import type { ItemBlock } from '@/layout-engine/item-blocks'
 
@@ -62,7 +62,7 @@ const view = (): PositionView => ({ frame: 'canvas', point: 'center' })
 const blocks = (...ids: string[]): ItemBlock[] =>
   ids.map((id) => ({ id, shapeIds: [id], isGroup: false }))
 const shownAt = (engine: LayoutEngine, id: string): { x: number; y: number } =>
-  shownPosition(engine, blocks(id)[0], view())!.shown
+  shownPositions(engine, blocks(id), view())[0].shown
 
 describe('positionAdjuster', () => {
   it('puts every shape at a typed X, as one undo step', () => {

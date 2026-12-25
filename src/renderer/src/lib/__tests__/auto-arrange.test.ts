@@ -100,9 +100,21 @@ describe('planAutoArrange', () => {
       expect(Math.max(...ys) - Math.min(...ys)).toBe(4)
     })
 
-    it('leaves all of it where there is no room, and does not turn it', () => {
-      const { placements, left } = plan({ kind: 'size', width: 2 * U, depth: 8 * U }, true)
+    it('is not too large when only another bin is in its way', () => {
+      // It fits in 3 by 2, but one that isn't arranged is there.
+      const all = [...groups.slice(0, 2), bin('x', 6, 4)]
+      const into: ArrangeInto = { kind: 'size', width: 3 * U, depth: 2 * U }
+      const args = [into, false, U, 0, [], undefined, itemGroupOf] as const
+      const { left, isGroupTooLarge } = planAutoArrange(all, ['a', 'b'], ...args)
       expect(left.map((g) => g.id)).toEqual(['a', 'b'])
+      expect(isGroupTooLarge).toBe(false)
+    })
+
+    it('leaves all of it where there is no room, and does not turn it', () => {
+      const into: ArrangeInto = { kind: 'size', width: 2 * U, depth: 8 * U }
+      const { placements, left, isGroupTooLarge } = plan(into, true)
+      expect(left.map((g) => g.id)).toEqual(['a', 'b'])
+      expect(isGroupTooLarge).toBe(true)
       expect(placements.map(({ id, turn }) => [id, turn])).toEqual([
         ['c', true],
         ['d', true]

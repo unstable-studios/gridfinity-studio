@@ -19,6 +19,8 @@ export interface ArrangePlan {
   placements: GroupPlacement[]
   /** Bins with no room in the size, left where they are. */
   left: LayoutGroup[]
+  /** Whether a group of bins among those is larger than the size, so it has room in none. */
+  isGroupTooLarge: boolean
 }
 
 /** Which item group a bin is in, or null. */
@@ -100,7 +102,7 @@ export function planAutoArrange(
   itemGroupOf: ItemGroupOf = NO_GROUPS
 ): ArrangePlan {
   const bins = groups.filter((group) => binIds.includes(group.id))
-  if (bins.length === 0) return { placements: [], left: [] }
+  if (bins.length === 0) return { placements: [], left: [], isGroupTooLarge: false }
   // On grid lines, so every packed bin is on the grid even if one was off it.
   const lowest = Math.max(...bins.map((bin) => bin.y))
   const leftmost = Math.min(...bins.map((bin) => bin.x))
@@ -200,6 +202,10 @@ export function planAutoArrange(
         turn: turned
       }))
     }),
-    left: bins.filter((bin) => plan.left.some((block) => block.bins.includes(bin)))
+    left: bins.filter((bin) => plan.left.some((block) => block.bins.includes(bin))),
+    isGroupTooLarge: plan.left.some((block) => {
+      const { width, height, isFixed } = itemOf(block)
+      return isFixed && region !== null && (width > region.width || height > region.height)
+    })
   }
 }

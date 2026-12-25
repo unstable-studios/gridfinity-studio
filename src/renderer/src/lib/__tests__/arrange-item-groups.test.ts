@@ -22,10 +22,15 @@ import { wholeBlocks } from '@/layout-engine/item-blocks'
 import type { ReferencePoint } from '@/layout-engine/position-frame'
 import type { LayoutGroup, LayoutPattern, LayoutShape } from '@/layout-engine/types'
 import { DEFAULT_GRIDFINITY_CONFIG } from '../../../../shared/types/project'
-import { runArrangeCommand } from '../arrange-commands'
+import {
+  arrangeCommands,
+  COPIES_DONT_FIT_TEXT,
+  LEAVES_BIN_TEXT,
+  runArrangeCommand
+} from '../arrange-commands'
 import { arrangeBinPockets, planPocketRows } from '../arrange-pockets'
 import { moveIntoBin, takeOutOfBins } from '../menu-actions'
-import { positionAdjuster, shownPosition } from '../position-adjuster'
+import { positionAdjuster, shownPositions } from '../position-adjuster'
 import { SHAPE_STYLE } from '../shape-style'
 import { planWrapSelection, shapesInBins, wrapSelection } from '../wrap-in-bins'
 
@@ -180,6 +185,70 @@ describe('a group of pockets as one', () => {
     })
   })
 
+  describe('with a member outside its bin', () => {
+    const why = (id: string, ...ids: string[]): string | undefined =>
+      arrangeCommands(target(...ids)).find((command) => command.id === id)!.disabledReason
+
+    it('stays in its bin when it is centered, wherever its middle is', () => {
+      // The middle of the two is in no bin, and then in the hollow one below.
+      add(pocket('a', 20, 20), pocket('out', 20, 200))
+      group('a', 'out')
+      run('align-centerX', 'left')
+      expect([at('a'), at('out')]).toEqual([
+        [42, 20],
+        [42, 200]
+      ])
+      expect(binOf('a', 'out')).toEqual(['left', null])
+      const below = { ...bin('below', 0), y: 4 * U }
+      engine.createGroup({ ...below, metadata: { ...below.metadata, hollow: true } })
+      engine.translateShapes([{ id: 'out', dx: -10, dy: 0 }])
+      run('align-centerX', 'a', 'out')
+      expect([at('a')[0], at('out')[0]]).toEqual([47, 37])
+      expect(binOf('a', 'out')).toEqual(['left', null])
+    })
+
+    it('stays in its bin when it is distributed there', () => {
+      add(pocket('a', 20, 20), pocket('out', 20, 150), pocket('c', 70, 60))
+      group('a', 'out')
+      engine.createGroup({ ...bin('below', 0), y: 4 * U })
+      run('distribute-horizontal', 'left')
+      expect(at('a')[0]).not.toBe(20)
+      expect(binOf('a', 'out', 'c')).toEqual(['left', null, 'left'])
+    })
+
+    it('can’t be centered when that takes a pocket out of the bin, and says so', () => {
+      add(pocket('a', 20), pocket('out', 120), pocket('c', 70))
+      group('a', 'out')
+      // From 15 to 125 it is wider than the bin, and a stays in it: at 42 - 50.
+      expect(why('align-centerX', 'left')).toBe(LEAVES_BIN_TEXT)
+      expect(why('align-centerX', 'a', 'out')).toBe(LEAVES_BIN_TEXT)
+      expect(why('align-centerY', 'left')).toBeUndefined()
+      run('align-centerX', 'left')
+      expect(at('a')[0]).toBe(20)
+      engine.ungroupItems(['a'])
+      expect(why('align-centerX', 'left')).toBeUndefined()
+    })
+
+    it('can be centered though it is wider than the bin, while what is cut stays in it', () => {
+      add(pocket('a', 30), pocket('p1', 40, 60), pocket('out', 110))
+      engine.addPattern(row('p', 'p1'))
+      group('a', 'p', 'out')
+      expect(why('align-centerX', 'left')).toBeUndefined()
+      run('align-centerX', 'left')
+      expect([at('a')[0], at('p1')[0], at('out')[0]]).toEqual([2, 12, 82])
+      expect(binOf('a', 'p1')).toEqual(['left', 'left'])
+    })
+
+    it('can’t be centered with a pattern wider than the bin', () => {
+      add(pocket('a', 40), pocket('p1', 10, 60))
+      const pattern = row('p', 'p1')
+      const [axis] = pattern.axes
+      engine.addPattern({ ...pattern, axes: [{ ...axis, count: 7 }] })
+      group('a', 'p')
+      expect(why('align-centerX', 'left')).toBe(COPIES_DONT_FIT_TEXT)
+    })
+  })
+
   describe('with its bin selected', () => {
     it('is centered with its member outside the bin', () => {
       add(pocket('a', 30), pocket('out', 95))
@@ -280,6 +349,34 @@ describe('a group of pockets as one', () => {
       ])
     })
 
+    it('takes it to the bin that is named, also when some of it stays over the old one', () => {
+      // Centered in the right bin, a is still over the left one.
+      add(pocket('a', 60), pocket('b', 160), pocket('c', 320))
+      group('a', 'b', 'c')
+      expect(binOf('a', 'b', 'c')).toEqual(['left', null, null])
+      moveIntoBin(engine, wholeBlocks(engine, ['a']), engine.getGroup('right')!)
+      expect([at('a')[0], at('b')[0], at('c')[0]]).toEqual([80, 180, 340])
+      expect(binOf('a', 'b', 'c')).toEqual([null, 'right', null])
+    })
+
+    it('takes it to the bin that is named when it is in the middle of it already', () => {
+      add(pocket('a', 70), pocket('c', 350))
+      engine.addShape(pocket('b', 210))
+      group('a', 'b', 'c')
+      expect(binOf('a', 'b', 'c')).toEqual(['left', null, null])
+      moveIntoBin(engine, wholeBlocks(engine, ['a']), engine.getGroup('right')!)
+      expect(at('b')[0]).toBe(210)
+      expect(binOf('a', 'b', 'c')).toEqual([null, 'right', null])
+    })
+
+    it('takes the pocket of a pattern that is selected on its own', () => {
+      add(pocket('p1', 20, 20))
+      engine.addPattern(row('p', 'p1'))
+      moveIntoBin(engine, wholeBlocks(engine, ['p']), engine.getGroup('right')!)
+      expect(at('p1')).toEqual([210, 42])
+      expect(binOf('p1')).toEqual(['right'])
+    })
+
     it('takes a group with a pattern out by the first of its copies', () => {
       add(pocket('a', 20, 20), pocket('p1', 60, 60))
       const pattern = row('p', 'p1')
@@ -338,8 +435,8 @@ describe('a group of pockets as one', () => {
       ids: string[],
       frame: 'canvas' | 'bin' = 'canvas',
       point: ReferencePoint = 'center'
-    ): ReturnType<typeof shownPosition> =>
-      shownPosition(engine, wholeBlocks(engine, ids)[0], { frame, point })
+    ): ReturnType<typeof shownPositions>[number] =>
+      shownPositions(engine, wholeBlocks(engine, ids), { frame, point })[0]
     const type = (ids: string[], axis: 'x' | 'y', value: number, frame: 'canvas' | 'bin'): void => {
       const adjuster = positionAdjuster(engine, () => ({ frame, point: 'center' }))
       adjuster.adjust(wholeBlocks(engine, ids), axis, value, 'typed')
@@ -357,12 +454,12 @@ describe('a group of pockets as one', () => {
     })
 
     it('are of the box around the group, Y up', () => {
-      expect(show(['a', 'b'])!.shown).toEqual(near(30, -35))
-      expect(show(['a', 'b'], 'canvas', 'bottom-left')!.shown).toEqual(near(15, -55))
+      expect(show(['a', 'b']).shown).toEqual(near(30, -35))
+      expect(show(['a', 'b'], 'canvas', 'bottom-left').shown).toEqual(near(15, -55))
       // The bin's lower left corner is at 0, 84.
-      expect(show(['a', 'b'], 'bin')!.shown).toEqual(near(30, 49))
-      expect(show(['a', 'b'], 'canvas')!.limits).toBeNull()
-      expect(show(['a', 'b'], 'bin')!.limits).toEqual({ min: near(0, 0), max: near(84, 84) })
+      expect(show(['a', 'b'], 'bin').shown).toEqual(near(30, 49))
+      expect(show(['a', 'b'], 'canvas').limits).toBeNull()
+      expect(show(['a', 'b'], 'bin').limits).toEqual({ min: near(0, 0), max: near(84, 84) })
     })
 
     it('move all of it together', () => {
@@ -382,6 +479,7 @@ describe('a group of pockets as one', () => {
     it('keep its middle in its bin when they are of the bin', () => {
       type(['a', 'b'], 'x', 500, 'bin')
       expect([at('a')[0], at('b')[0]]).toEqual([74, 94])
+      expect(binOf('a', 'b')).toEqual(['left', null])
       // On the canvas it can go anywhere, here to the other bin.
       type(['a', 'b'], 'x', 210, 'canvas')
       expect(binOf('a', 'b')).toEqual(['right', 'right'])

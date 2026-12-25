@@ -24,7 +24,7 @@ export interface ShapeMove {
 const EPSILON = 1e-6
 
 /** The box that encloses all of `boxes`. */
-export function boundsOf(boxes: ShapeAABB[]): ShapeAABB {
+export function boundsOf(boxes: readonly ShapeAABB[]): ShapeAABB {
   return {
     minX: Math.min(...boxes.map((b) => b.minX)),
     minY: Math.min(...boxes.map((b) => b.minY)),

@@ -42,7 +42,7 @@ import { updateBin } from '@/lib/bin-update'
 import { depthAdjuster, shapeAutoDepth, shapeRoom, storedPocketDepth } from '@/lib/pocket-depth'
 import { EDGE_SIZE, edgeAdjuster, storedPocketEdge, type EdgeStyle } from '@/lib/pocket-edge'
 import { autoPocketDepth } from '@/lib/pocket-holes'
-import { positionAdjuster, shownPosition } from '@/lib/position-adjuster'
+import { positionAdjuster, shownPositions } from '@/lib/position-adjuster'
 import {
   BINS_ONLY_NOTE,
   DEPTH_NOTE,
@@ -400,8 +400,13 @@ function Properties({
   )
   const joinCommand = useJoinCommand()
   // Patterns selected on their own are left out: they have no fields among others.
-  const placed = selectionBlocks(engine, selectedIds).filter(({ id, shapeIds, isGroup }) =>
-    isGroup ? shapeIds.every((shapeId) => engine.getShape(shapeId)) : engine.getShape(id)
+  const placed = useMemo(
+    () =>
+      selectionBlocks(engine, selectedIds).filter(({ id, shapeIds, isGroup }) =>
+        isGroup ? shapeIds.every((shapeId) => engine.getShape(shapeId)) : engine.getShape(id)
+      ),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [engine, selectedIds, bins, shapes]
   )
 
   return (
@@ -781,7 +786,7 @@ function PositionFields({
   const setReferencePoint = usePositionFrame((s) => s.setPoint)
   const view = { frame: positionFrame, point: referencePoint }
   const [positions] = useState(() => positionAdjuster(engine, () => usePositionFrame.getState()))
-  const shown = blocks.flatMap((block) => shownPosition(engine, block, view) ?? [])
+  const shown = shownPositions(engine, blocks, view)
   const x = shared(shown.map((position) => position.shown.x))
   const y = shared(shown.map((position) => position.shown.y))
   // One shape relative to its bin stays inside it. Several are each kept inside their own.

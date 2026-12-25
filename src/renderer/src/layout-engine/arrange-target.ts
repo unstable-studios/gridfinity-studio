@@ -7,7 +7,8 @@ import type { BlockBox } from './item-blocks'
 import { isBinGroup, isDivider } from './types'
 import type { LayoutGroup } from './types'
 import { DEFAULT_CLEARANCE } from '../lib/bin-params'
-import { patternedShapes } from '../lib/pattern-bounds'
+import { patternedShapes, shapeCopies } from '../lib/pattern-bounds'
+import type { ShapeCopies } from '../lib/pattern-bounds'
 import { safeInset } from '../lib/wall-clearance'
 
 export interface ArrangeTarget {
@@ -20,6 +21,11 @@ export interface ArrangeTarget {
   boxes: BlockBox[]
   /** Whether any of the shapes is patterned, so its box holds copies too. */
   patterned: boolean
+  /**
+   * With a group among `boxes`: the bin, and what is cut in it, each with the block it moves with.
+   * The group's box can hold members outside the bin, so it doesn't say what stays in it.
+   */
+  cut?: { bin: LayoutGroup; items: Array<ShapeCopies & { blockId: string }> }
   /**
    * What the shapes align to. Absent means the box that encloses them. In a bin, it is the
    * part of the bin pockets can take while leaving the wall, and the stacking lip if the bin
@@ -59,6 +65,20 @@ export function binFrame(bin: LayoutGroup, clearance: number, tolerance: number)
     maxX: bin.x + bin.width - inset,
     maxY: bin.y - inset
   }
+}
+
+/** What `ArrangeTarget.cut` is for these blocks in `bin`. */
+function cutIn(
+  engine: LayoutEngine,
+  bin: LayoutGroup,
+  boxes: readonly BlockBox[]
+): ArrangeTarget['cut'] {
+  if (!boxes.some(({ isGroup }) => isGroup)) return undefined
+  const items = boxes.flatMap((block) => {
+    const inIt = block.shapeIds.filter((id) => engine.getShape(id)?.groupId === bin.id)
+    return shapeCopies(engine, inIt).map((copies) => ({ ...copies, blockId: block.id }))
+  })
+  return { bin, items }
 }
 
 /**
@@ -103,6 +123,7 @@ export function arrangeTarget(
       kind: 'shapeInBin',
       boxes,
       patterned,
+      cut: cutIn(engine, bin, boxes),
       frame: binFrame(bin, largestClearance(engine, shapeIds), tolerance),
       modes: ['centerX', 'centerY'],
       canDistribute: false
@@ -130,6 +151,7 @@ function binPocketsTarget(
     kind: 'binPockets',
     boxes,
     patterned: patternedShapes(engine, shapeIds).length > 0,
+    cut: cutIn(engine, bin, boxes),
     frame: binFrame(bin, largestClearance(engine, shapeIds), tolerance),
     modes: ['centerX', 'centerY'],
     canDistribute: boxes.length >= 2

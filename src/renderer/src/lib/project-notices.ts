@@ -401,20 +401,26 @@ function namesList(names: readonly string[]): string {
 
 /**
  * Auto-arrange had no room for some bins on the print bed or in the drawer, and left them
- * where they were. `names` are their names, undefined for a bin with none.
+ * where they were. `names` are their names, undefined for a bin with none. `isGroupTooLarge` is
+ * whether some are one group larger than the bed or the drawer, which only ungrouping helps on a
+ * bed: a group isn't turned.
  */
 export function notifyBinsLeftOut(
   names: ReadonlyArray<string | undefined>,
   into: 'bed' | 'drawer',
-  rotationAllowed: boolean
+  rotationAllowed: boolean,
+  isGroupTooLarge = false
 ): void {
   const one = names.length === 1
   const named = names.every((name) => name !== undefined)
   const who = named ? namesList(names as string[]) : one ? 'A bin' : `${names.length} bins`
   const place = into === 'bed' ? 'on the print bed' : 'in the drawer'
   const them = one ? 'it' : 'them'
-  const advice =
-    into === 'drawer'
+  const advice = isGroupTooLarge
+    ? into === 'drawer'
+      ? 'Make the drawer larger, or ungroup them.'
+      : 'Ungroup them to arrange each on its own.'
+    : into === 'drawer'
       ? rotationAllowed
         ? 'Make the drawer larger.'
         : 'Make the drawer larger, or allow rotation.'

@@ -18,7 +18,7 @@ import { wholeBlocks } from '../item-blocks'
 import { KonvaEngine } from '../konva-engine'
 import { PATTERN_COPY, type KonvaPatternRenderer } from '../konva-pattern-renderer'
 import type { LayoutGroup, LayoutPattern, LayoutShape } from '../types'
-import { positionAdjuster, shownPosition, type PositionView } from '@/lib/position-adjuster'
+import { positionAdjuster, shownPositions, type PositionView } from '@/lib/position-adjuster'
 import { binForCopies, binsUnderCopies, movedBox } from '../containment'
 import { axisCount, expandPattern } from '../../../../shared/patterns'
 import {
@@ -573,7 +573,7 @@ describe('drawing and dragging patterns', () => {
           const view = (): PositionView => ({ frame: 'canvas', point: 'center' })
           const adjuster = positionAdjuster(engine, view)
           const s = { id: 's', shapeIds: ['s'], isGroup: false }
-          const { x } = shownPosition(engine, s, view())!.shown
+          const { x } = shownPositions(engine, [s], view())[0].shown
           adjuster.adjust([s], 'x', x + 1, 'typed')
           adjuster.commit('x')
         }

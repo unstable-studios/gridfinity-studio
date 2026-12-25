@@ -58,15 +58,20 @@ export function AutoArrangeDialog({
   const itemGroups = engine && indexItemGroups(groupingLayout(engine))
   const itemGroupOf = (id: string): string | null => itemGroups?.groupOf(id) ?? null
   const bins = engine ? binsToArrange(engine.getAllGroups(), selectedIds, itemGroupOf) : []
-  const selected = bins.some((bin) => selectedIds.includes(bin.id))
+  const selected = bins.filter((bin) => selectedIds.includes(bin.id)).length
+  // The others come along with their groups.
   const scope =
-    bins.length === 1
-      ? selected
-        ? 'The selected bin goes'
-        : 'The bin goes'
-      : selected
-        ? `The ${bins.length} selected bins go`
-        : `All ${bins.length} bins go`
+    selected > 0 && selected < bins.length
+      ? selected === 1
+        ? 'The selected bin and the rest of its group go'
+        : `The ${selected} selected bins and the rest of their groups go`
+      : bins.length === 1
+        ? selected
+          ? 'The selected bin goes'
+          : 'The bin goes'
+        : selected
+          ? `The ${bins.length} selected bins go`
+          : `All ${bins.length} bins go`
   // No bed chosen: there's none to pack into.
   const choice: Into = into === 'bed' && !bed ? 'smallest' : into
 
@@ -98,7 +103,8 @@ export function AutoArrangeDialog({
       notifyBinsLeftOut(
         plan.left.map((bin) => storedName(bin.metadata)),
         choice === 'bed' ? 'bed' : 'drawer',
-        allowRotation
+        allowRotation,
+        plan.isGroupTooLarge
       )
     }
     onOpenChange(false)

@@ -29,41 +29,53 @@ export interface PositionView {
   point: ReferencePoint
 }
 
-/** Where a shape or a group is, and what its position is measured from. */
+/** Where a shape or a group is, what its position is measured from, and its shapes. */
 interface Placed {
   position: Pick<LayoutShape, 'groupId' | 'x' | 'y'>
   bin: LayoutGroup | undefined
   /** How far the reference point is from the position. */
   offset: Point
   shown: Point
+  shapes: Array<{ id: string; x: number; y: number }>
 }
 
-/** Where a block is: a group by the box around all of it, copies included. */
-function placedIn(engine: LayoutEngine, block: ItemBlock, view: PositionView): Placed | null {
-  const shapes = block.shapeIds.flatMap((id) => engine.getShape(id) ?? [])
-  if (shapes.length === 0) return null
-  // The members of a group are in one bin at most, and some may be in none.
-  const groupId = shapes.find((shape) => shape.groupId !== null)?.groupId
-  const bin = groupId ? engine.getGroup(groupId) : undefined
-  const bounds = block.isGroup
-    ? blockBoxes(engine, [block])[0]
-    : engine.getShapeBounds(shapes[0].id)
-  if (block.isGroup && !bounds) return null
-  const position = block.isGroup ? boxPosition(bounds!, bin) : shapes[0]
-  const offset = referenceOffset(position, bin, bounds, view.point)
-  return { position, bin, offset, shown: toShownPosition(position, bin, view.frame, offset) }
-}
-
-/** The position a shape or a group is shown at in `view`, and the range it can be typed in. */
-export function shownPosition(
+/** Where blocks are: a group by the box around all of it, copies included. */
+function placedIn(
   engine: LayoutEngine,
-  block: ItemBlock,
+  blocks: readonly ItemBlock[],
   view: PositionView
-): { shown: Point; limits: { min: Point; max: Point } | null } | null {
-  const placed = placedIn(engine, block, view)
-  if (!placed) return null
-  const { position, bin, offset, shown } = placed
-  return { shown, limits: shownPositionLimits(position, bin, view.frame, offset) }
+): Placed[] {
+  const boxes = new Map(
+    blockBoxes(
+      engine,
+      blocks.filter(({ isGroup }) => isGroup)
+    ).map((box) => [box.id, box])
+  )
+  return blocks.flatMap((block) => {
+    const shapes = block.shapeIds.flatMap((id) => engine.getShape(id) ?? [])
+    if (shapes.length === 0) return []
+    // The members of a group are in one bin at most, and some may be in none.
+    const groupId = shapes.find((shape) => shape.groupId !== null)?.groupId
+    const bin = groupId ? engine.getGroup(groupId) : undefined
+    const bounds = block.isGroup ? boxes.get(block.id) : engine.getShapeBounds(shapes[0].id)
+    if (block.isGroup && !bounds) return []
+    const position = block.isGroup ? boxPosition(bounds!, bin) : { ...shapes[0] }
+    const offset = referenceOffset(position, bin, bounds, view.point)
+    const shown = toShownPosition(position, bin, view.frame, offset)
+    return [{ position, bin, offset, shown, shapes: shapes.map(({ id, x, y }) => ({ id, x, y })) }]
+  })
+}
+
+/** The positions shapes and groups are shown at in `view`, and the range each can be typed in. */
+export function shownPositions(
+  engine: LayoutEngine,
+  blocks: readonly ItemBlock[],
+  view: PositionView
+): Array<{ shown: Point; limits: { min: Point; max: Point } | null }> {
+  return placedIn(engine, blocks, view).map(({ position, bin, offset, shown }) => ({
+    shown,
+    limits: shownPositionLimits(position, bin, view.frame, offset)
+  }))
 }
 
 export interface PositionAdjuster {
@@ -79,13 +91,8 @@ export interface PositionAdjuster {
 const clamp = (value: number, min: number, max: number): number =>
   Math.min(max, Math.max(min, value))
 
-/** Where a block was when the adjustment began, and each of its shapes. */
-interface Start extends Placed {
-  shapes: Array<{ id: string; x: number; y: number }>
-}
-
 export function positionAdjuster(engine: LayoutEngine, view: () => PositionView): PositionAdjuster {
-  let open: { ids: string[]; axis: Axis; view: PositionView; starts: Start[] } | null = null
+  let open: { ids: string[]; axis: Axis; view: PositionView; starts: Placed[] } | null = null
 
   const finish = (): void => {
     const start = open
@@ -114,15 +121,7 @@ export function positionAdjuster(engine: LayoutEngine, view: () => PositionView)
       if (open && (!isSame || open.axis !== axis)) finish()
       if (!open) {
         const now = view()
-        const starts = blocks.flatMap((block) => {
-          const placed = placedIn(engine, block, now)
-          const shapes = block.shapeIds.flatMap((id) => {
-            const shape = engine.getShape(id)
-            return shape ? [{ id, x: shape.x, y: shape.y }] : []
-          })
-          return placed ? [{ ...placed, position: { ...placed.position }, shapes }] : []
-        })
-        open = { ids, axis, view: now, starts }
+        open = { ids, axis, view: now, starts: placedIn(engine, blocks, now) }
       }
       const { frame } = open.view
       const first = open.starts[0]?.shown[axis] ?? 0

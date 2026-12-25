@@ -67,7 +67,10 @@ export default function ArrangeControls({
         </p>
       )}
       {target.kind === 'shapes' && !target.canDistribute && (
-        <p className="text-[11px] text-zinc-500">Select 3 or more to distribute.</p>
+        <p className="text-[11px] text-zinc-500">
+          {target.boxes.some(({ isGroup }) => isGroup) && 'A group counts as one. '}
+          Select 3 or more to distribute.
+        </p>
       )}
       {target.kind === 'binPockets' && !target.canDistribute && (
         <p className="text-[11px] text-zinc-500">

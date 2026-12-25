@@ -7,7 +7,7 @@ import type { ArrangeBox, ShapeMove } from './arrange'
 import type { ShapeAABB } from './containment'
 import type { LayoutEngine } from './interface'
 import { groupingLayout, indexItemGroups } from './item-groups'
-import { patternRoot } from '../../../shared/patterns'
+import { indexPatterns, sourceChain } from '../../../shared/patterns'
 import { wholeShapeBounds } from '../lib/pattern-bounds'
 
 export interface ItemBlock {
@@ -28,10 +28,10 @@ function blocksOf(
   isOne: (members: readonly string[]) => boolean
 ): ItemBlock[] {
   const layout = groupingLayout(engine)
-  const patterns = new Map(layout.patterns.map((pattern) => [pattern.id, pattern]))
+  const patterns = indexPatterns(layout)
   const rootOf = (id: string): string => {
-    const pattern = patterns.get(id)
-    return (pattern && patternRoot(pattern, layout)?.id) ?? id
+    const pattern = patterns.patterns.get(id)
+    return (pattern && sourceChain(pattern, layout, patterns).root?.id) ?? id
   }
   const index = indexItemGroups(layout)
   // The block of each group met so far, or null for one whose members go on their own.
@@ -59,11 +59,13 @@ function blocksOf(
  */
 export function selectionBlocks(engine: LayoutEngine, ids: readonly string[]): ItemBlock[] {
   const selected = new Set(ids)
+  // Nothing outside an entered group is selected, so only one that is all there is can be entered.
+  const isEntered = (members: readonly string[]): boolean =>
+    members.length === selected.size && engine.selectionFor(members[0]).length === 1
   return blocksOf(
     engine,
     ids,
-    (members) =>
-      members.every((id) => selected.has(id)) && engine.selectionFor(members[0]).length > 1
+    (members) => members.every((id) => selected.has(id)) && !isEntered(members)
   )
 }
 
@@ -77,6 +79,7 @@ export type BlockBox = ArrangeBox & ItemBlock
 
 /** The boxes around blocks. One with something in it that isn't a shape is left out. */
 export function blockBoxes(engine: LayoutEngine, blocks: readonly ItemBlock[]): BlockBox[] {
+  if (blocks.length === 0) return []
   const bounds = wholeShapeBounds(
     engine,
     blocks.flatMap(({ shapeIds }) => shapeIds)

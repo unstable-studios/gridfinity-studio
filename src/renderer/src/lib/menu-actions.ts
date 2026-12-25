@@ -115,7 +115,7 @@ const shapesOf = (blocks: readonly ItemBlock[]): string[] =>
 /**
  * Move pockets and groups into `bin` (`movesIntoBin`), as one change. A patterned pocket goes
  * too, though the middle of its copies may still be in the bin it was in, which a plain move
- * keeps it in.
+ * keeps it in. So does a group with a member that is still in its old bin.
  */
 export function moveIntoBin(
   engine: LayoutEngine,
@@ -123,7 +123,8 @@ export function moveIntoBin(
   bin: LayoutGroup
 ): void {
   engine.batch(() => {
-    engine.translateShapes(shapeMoves(blocks, movesIntoBin(boxesToMove(engine, blocks), bin)))
+    const moves = shapeMoves(blocks, movesIntoBin(boxesToMove(engine, blocks), bin))
+    engine.translateShapes(moves, { into: bin.id })
     for (const id of shapesOf(blocks)) {
       const bounds = engine.getShapeBounds(id)
       if (!bounds || engine.getShape(id)?.groupId === bin.id) continue
