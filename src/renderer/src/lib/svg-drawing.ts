@@ -14,8 +14,15 @@
 import { DOMParser, Node, ParseError, type Document, type Element } from '@xmldom/xmldom'
 import { CURVE_TOLERANCE } from './curve-segments'
 import { boxAround, type Box } from './box-tree'
+import type { CutOut } from './cut-out'
 import { JOIN_GAP, joinLines } from './join-lines'
-import { nestOutlines, type Paint, type PaintedOutline } from './nest-outlines'
+import {
+  colorOffWhite,
+  colorSeeThrough,
+  nestOutlines,
+  type Paint,
+  type PaintedOutline
+} from './nest-outlines'
 import {
   filledArea,
   flattenPath,
@@ -25,7 +32,8 @@ import {
   transformPath,
   type FillRule,
   type Matrix,
-  type PathCommand
+  type PathCommand,
+  type PathPoint
 } from '../../../shared/svg-path'
 
 /** One shape of the drawing. */
@@ -43,29 +51,15 @@ export interface DrawingOutline {
  * What an SVG can hold that is not brought in.
  * - `line`: a line that joins no others into an outline, or one that encloses nothing. Lines
  *   that meet count as one.
- * - `overlap`: a hole that overlaps another. Cut together, what they share would be filled.
- * - `crossing`: a hole that overlaps itself, or is in an outline that does. Cut together, what
- *   is gone around twice would come out the wrong way.
  * - `page`: a white background the size of the page, with the drawing on it.
  * - `far`: a shape that reaches farther than `MAX_REACH`.
- * - `hidden`: drawn with no fill and no stroke, or not shown.
+ * - `hidden`: drawn with no fill and no stroke, white on white, covered, or not shown.
  * - `link`: a `<use>` of something in another file, or missing.
  * - `damaged`: a shape that can't be read, or whose transform can't.
  * - `group`: a group whose transform can't be read, with all that is in it.
  */
 export type LeftOutKind =
-  | 'text'
-  | 'image'
-  | 'object'
-  | 'line'
-  | 'overlap'
-  | 'crossing'
-  | 'page'
-  | 'far'
-  | 'hidden'
-  | 'link'
-  | 'damaged'
-  | 'group'
+  'text' | 'image' | 'object' | 'line' | 'page' | 'far' | 'hidden' | 'link' | 'damaged' | 'group'
 
 /**
  * What is ignored, so that what is brought in may not look as it does in the file.
@@ -82,6 +76,8 @@ export interface SvgDrawing {
   height: number
   /** How many outlines drawn inside another were made holes in it. */
   holes: number
+  /** How many white outlines were cut into the edge of ones they are drawn over. */
+  notches: number
   leftOut: Partial<Record<LeftOutKind, number>>
   notApplied: Partial<Record<NotAppliedKind, number>>
   /** How far apart the closest ends are of the lines left out, in mm. Null when not known. */
@@ -99,9 +95,11 @@ export interface SvgDrawing {
  * - `entities`: it defines entities, which are not expanded.
  * - `too-complex`: more shapes, points or elements than the limits below.
  * - `too-slow`: more work to read than its size, or stopped for the time it took.
- * - `too-large`: it reaches farther than `LARGE_REACH`, and can't be brought in for that.
+ * - `too-large`: it is larger than `LARGE_SIZE`, and can't be brought in for that.
+ * - `too-far`: it is not, but all of it is farther away than `MAX_REACH`.
  */
-export type SvgProblem = 'not-svg' | 'entities' | 'too-complex' | 'too-slow' | 'too-large'
+export type SvgProblem =
+  'not-svg' | 'entities' | 'too-complex' | 'too-slow' | 'too-large' | 'too-far'
 
 export type SvgReading = { ok: true; drawing: SvgDrawing } | { ok: false; problem: SvgProblem }
 
@@ -135,6 +133,8 @@ const PT = 25.4 / 72
  * The comment Illustrator writes ahead of the drawing. It works in points and writes them as
  * plain units or as pixels, so its 10 cm is 283.46 of them:
  * https://community.adobe.com/questions-652/incorrect-size-when-exporting-svg-file-772724
+ *
+ * Inkscape keeps the comment when it saves such a file, but gives it a size of its own.
  */
 const ILLUSTRATOR = /^\s*Generator: Adobe Illustrator/
 
@@ -144,8 +144,10 @@ const MIN_AREA = 0.01
 const MAX_LINES = 20_000
 /** The farthest from the drawing's origin an outline can reach, in mm. */
 const MAX_REACH = 100_000
-/** A drawing that reaches farther than this, in mm, was likely not meant to be read in mm. */
-const LARGE_REACH = 5_000
+/** A drawing larger than this, in mm, was likely not meant to be read in mm. */
+const LARGE_SIZE = 5_000
+/** How far a background can stop short of the edges of the page, in mm. */
+const PAGE_GAP = 0.2
 /** The largest coordinate read, in the file's units, before its transforms are applied. */
 const MAX_FILE_COORDINATE = 1e12
 
@@ -184,8 +186,8 @@ export class StepBudget {
   }
 }
 
-/** `budget` is a new one for each file. */
-export function readSvg(text: string, budget = new StepBudget()): SvgReading {
+/** `cutOut` takes notches, and holes that overlap, out of a shape. `budget` is new for each file. */
+export function readSvg(text: string, cutOut: CutOut, budget = new StepBudget()): SvgReading {
   try {
     budget.spend(text.length)
     if (text.includes('<!ENTITY')) return { ok: false, problem: 'entities' }
@@ -194,10 +196,12 @@ export function readSvg(text: string, budget = new StepBudget()): SvgReading {
     const doc = parseXml(source)
     const root = doc?.documentElement
     if (!doc || root?.localName !== 'svg') return { ok: false, problem: 'not-svg' }
-    const fromIllustrator = [...doc.childNodes].some(
-      (node) => node.nodeType === Node.COMMENT_NODE && ILLUSTRATOR.test(node.nodeValue ?? '')
-    )
-    return { ok: true, drawing: readDrawing(root, fromIllustrator, budget) }
+    const fromIllustrator =
+      budget.read(root, 'inkscape:version') === null &&
+      [...doc.childNodes].some(
+        (node) => node.nodeType === Node.COMMENT_NODE && ILLUSTRATOR.test(node.nodeValue ?? '')
+      )
+    return { ok: true, drawing: readDrawing(root, fromIllustrator, cutOut, budget) }
   } catch (error) {
     if (error instanceof Refused) return { ok: false, problem: error.problem }
     throw error
@@ -470,18 +474,22 @@ function fitViewBox(
 
 // ─── Styles ─────────────────────────────────────────────────────────────────
 
-/** The properties that decide what is brought in. Color and the rest are not read. */
+/** The properties that decide what is brought in. The rest are not read. */
 const PROPERTIES = [
   'fill',
+  'fill-opacity',
   'fill-rule',
   'stroke',
+  'opacity',
   'display',
   'visibility',
   'clip-path',
   'mask',
   'transform',
   'transform-origin',
-  'transform-box'
+  'transform-box',
+  'overflow',
+  'mix-blend-mode'
 ] as const
 
 type Declarations = Partial<Record<(typeof PROPERTIES)[number], string>>
@@ -716,25 +724,98 @@ function enclosesArea(part: readonly PathCommand[], budget: StepBudget): boolean
   return filledArea(outlines, 'nonzero') >= MIN_AREA
 }
 
-/** White however it is written, as far as drawing apps write it. */
-const WHITE =
-  /^(?:white|#fff|#ffffff|rgb\(\s*(?:255\s*,\s*255\s*,\s*255|100%\s*,\s*100%\s*,\s*100%)\s*\))$/i
+/** Three, four, six or eight hexadecimal digits: the fourth or the last two are the opacity. */
+const HEX = /^#(?:[\da-f]{3,4}|[\da-f]{6}|[\da-f]{8})$/i
+/** `rgb()` and `hsl()`, with commas or spaces, and with an opacity or without. */
+const COLOR_FUNCTION = /^(rgb|hsl)a?\(([^()]*)\)$/i
+/** Red, green and blue from here up to 255 look white. */
+const LEAST_WHITE = 250
+
+/** How white a color is, however drawing apps write it: 255 for white, and 0 when it isn't. */
+function whitenessOf(color: string): number {
+  const [least, opacity] = leastChannel(color)
+  return least >= LEAST_WHITE && opacity * 255 >= LEAST_WHITE ? Math.min(least, 255) : 0
+}
+
+/**
+ * The least of a color's red, green and blue, up to 255, and its opacity, up to 1. That is NaN for
+ * a gradient, a pattern and what can't be read, which can be see-through.
+ */
+function leastChannel(color: string): [least: number, opacity: number] {
+  const word = color.toLowerCase()
+  if (word === 'white') return [255, 1]
+  if (word === 'transparent') return [0, 0]
+  if (/^[a-z]+$/.test(word)) return [0, word === 'currentcolor' ? NaN : 1]
+  if (HEX.test(color)) {
+    const digits = color.length < 6 ? color.slice(1).replace(/./g, '$&$&') : color.slice(1)
+    const channels = digits.match(/../g)!.map((pair) => parseInt(pair, 16))
+    return [Math.min(...channels.slice(0, 3)), (channels[3] ?? 255) / 255]
+  }
+  const [, name, list] = COLOR_FUNCTION.exec(color) ?? []
+  const parts = list?.trim().split(/\s*[,/]\s*|\s+/) ?? []
+  if (parts.length < 3 || parts.length > 4) return [0, NaN]
+  /** A part as a share of `whole`, which 100% is. */
+  const share = (part: string, whole: number): number =>
+    parseFloat(part) / (part.endsWith('%') ? 100 : whole)
+  const opacity = parts[3] === undefined ? 1 : share(parts[3], 1)
+  if (name.toLowerCase() === 'rgb') {
+    return [Math.min(...parts.slice(0, 3).map((part) => share(part, 255) * 255)), opacity]
+  }
+  const [saturation, lightness] = [share(parts[1], 100), share(parts[2], 100)]
+  return [(lightness - saturation * Math.min(lightness, 1 - lightness)) * 255, opacity]
+}
+
+/** An opacity, up to 1, or NaN when there is none or it can't be read. */
+const readOpacity = (opacity = ''): number =>
+  Number(opacity.replace(/%$/, '') || NaN) / (opacity.endsWith('%') ? 100 : 1)
+
+/** Whether an opacity lets what is under it show. One that can't be read counts for nothing. */
+const isSeeThrough = (opacity: string | undefined): boolean =>
+  readOpacity(opacity) * 255 < LEAST_WHITE
+
+/** Whether a fill lets what is under it show, by its own opacity or the one set beside it. */
+const isSeeThroughFill = (fill: string, opacity: string): boolean =>
+  isSeeThrough(opacity) || !(leastChannel(fill)[1] * 255 >= LEAST_WHITE)
+
+/** Whether nothing of a fill shows. */
+const isClearFill = (fill: string, opacity: string): boolean =>
+  readOpacity(opacity) <= 0 || leastChannel(fill)[1] <= 0
 
 function paintOf(fill: string, stroke: string): Paint {
   if (fill === 'none') return 'none'
-  if (!WHITE.test(fill)) return 'color'
-  return stroke === 'none' ? 'white' : 'white-with-line'
+  if (!whitenessOf(fill)) return 'color'
+  // A white line around it is only more of it.
+  return stroke === 'none' || whitenessOf(stroke) ? 'white' : 'white-with-line'
 }
 
 // ─── The drawing ────────────────────────────────────────────────────────────
 
-/** The farthest any corner is from the origin, along either axis. NaN when one is not a number. */
-function reachOf(path: readonly PathCommand[]): number {
-  return path.reduce(
-    (most, c) => (c.type === 'Z' ? most : Math.max(most, Math.abs(c.x), Math.abs(c.y))),
-    0
-  )
-}
+/** The box around the corners of a path. Its sides are NaN when one is not a number. */
+const cornerBox = (path: readonly PathCommand[]): Box =>
+  boxAround(path.flatMap((c) => (c.type === 'Z' ? [] : c)))
+
+/** The farthest any side of a box is from the origin. */
+const reachOf = ({ minX, minY, maxX, maxY }: Box): number =>
+  Math.max(...[minX, minY, maxX, maxY].map(Math.abs))
+
+const joined = (a: Box, b: Box): Box => ({
+  minX: Math.min(a.minX, b.minX),
+  minY: Math.min(a.minY, b.minY),
+  maxX: Math.max(a.maxX, b.maxX),
+  maxY: Math.max(a.maxY, b.maxY)
+})
+
+const NO_BOX: Box = boxAround([])
+
+const isLarge = ({ minX, minY, maxX, maxY }: Box): boolean =>
+  Math.max(maxX - minX, maxY - minY) > LARGE_SIZE
+
+/** Straight lines through the corners of each outline, each closed. */
+const pathThrough = (outlines: readonly PathPoint[][]): PathCommand[] =>
+  outlines.flatMap((corners) => [
+    ...corners.map(({ x, y }, i): PathCommand => ({ type: i === 0 ? 'M' : 'L', x, y })),
+    { type: 'Z' as const }
+  ])
 
 /** A box after a transform that keeps it upright, as a `viewBox` does. */
 function placedBox({ minX, minY, maxX, maxY }: Box, [a, , , d, e, f]: Matrix): Box {
@@ -748,10 +829,10 @@ function placedBox({ minX, minY, maxX, maxY }: Box, [a, , , d, e, f]: Matrix): B
 function isBackground(lowest: PaintedOutline, page: Box, all: readonly PaintedOutline[]): boolean {
   const { box, area, paint, corners } = lowest
   const covers =
-    box.minX <= page.minX + JOIN_GAP &&
-    box.minY <= page.minY + JOIN_GAP &&
-    box.maxX >= page.maxX - JOIN_GAP &&
-    box.maxY >= page.maxY - JOIN_GAP
+    box.minX <= page.minX + PAGE_GAP &&
+    box.minY <= page.minY + PAGE_GAP &&
+    box.maxX >= page.maxX - PAGE_GAP &&
+    box.maxY >= page.maxY - PAGE_GAP
   const [width, height] = [box.maxX - box.minX, box.maxY - box.minY]
   const isRectangle = corners.length === 1 && width * height - area < MIN_AREA
   const isOnIt = (other: PaintedOutline): boolean =>
@@ -763,21 +844,39 @@ function isBackground(lowest: PaintedOutline, page: Box, all: readonly PaintedOu
   return paint === 'white' && covers && isRectangle && all.some(isOnIt)
 }
 
+/** A shape to bring in, where it is in the drawing. */
+interface PlacedShape {
+  path: PathCommand[]
+  box: Box
+  fillRule: FillRule
+}
+
 /** What an element takes from the ones around it. */
 interface Context {
   /** From the element's units to mm. */
   matrix: Matrix
   view: View
   fill: string
+  fillOpacity: string
   stroke: string
   fillRule: FillRule
+  /** Whether nothing in it shows, its opacity being 0. */
+  isClear: boolean
+  /** The see-through elements it is in, and those that can leave out some of it, as numbers. */
+  veils: readonly number[]
+  clips: readonly number[]
   visible: boolean
   /** False inside something with `display: none`, which nothing inside can undo. */
   shown: boolean
   depth: number
 }
 
-function readDrawing(root: Element, fromIllustrator: boolean, budget: StepBudget): SvgDrawing {
+function readDrawing(
+  root: Element,
+  fromIllustrator: boolean,
+  cutOut: CutOut,
+  budget: StepBudget
+): SvgDrawing {
   const all = root.getElementsByTagName('*')
   if (all.length > MAX_ELEMENTS) throw new Refused('too-complex')
   const byId = new Map<string, Element>()
@@ -797,13 +896,14 @@ function readDrawing(root: Element, fromIllustrator: boolean, budget: StepBudget
   }
   ignore('style', notFollowed)
   const found: Array<PaintedOutline & { path: PathCommand[] }> = []
-  /** The first of them, when it can be the page the rest is on. */
-  let lowest: PaintedOutline | undefined
+  /** How many of them, from the first, are under every line: they can be pages the rest is on. */
+  let underLines = 0
   const loose: PathCommand[][] = []
   let points = 0
   let elements = 0
-  /** How far from the drawing's origin any of it is, in mm. */
-  let reach = 0
+  /** The box around what is read, in mm, and the one around what is too far away to be. */
+  let within = NO_BOX
+  let beyond = NO_BOX
 
   const addShape = (el: Element, context: Context): void => {
     const filled = context.fill !== 'none'
@@ -816,30 +916,46 @@ function readDrawing(root: Element, fromIllustrator: boolean, budget: StepBudget
     if (own.length > MAX_PATH_COMMANDS / 2) throw new Refused('too-complex')
 
     const placed = transformPath(own, context.matrix)
-    const farthest = reachOf(placed)
+    const box = cornerBox(placed)
+    const farthest = reachOf(box)
     if (!Number.isFinite(farthest)) return leave('damaged')
-    if (farthest > MAX_REACH) return leave('far')
-    reach = Math.max(reach, farthest)
+    if (farthest > MAX_REACH) {
+      beyond = joined(beyond, box)
+      return leave('far')
+    }
+    within = joined(within, box)
     const { commands, lines } = closedParts(placed, filled, budget)
     for (const line of lines) loose.push(line)
     if (loose.length > MAX_LINES) throw new Refused('too-complex')
-    const isFirst = found.length === 0 && loose.length === 0
     if (commands.length > 0) {
-      addOutline(commands, context.fillRule, paintOf(context.fill, context.stroke))
-      if (isFirst) lowest = found[0]
+      const { fill, stroke, fillRule } = context
+      const veils = isSeeThroughFill(fill, context.fillOpacity)
+        ? [...context.veils, elements]
+        : context.veils
+      const paint = paintOf(fill, stroke)
+      const lined = stroke !== 'none' && !whitenessOf(stroke)
+      const { clips } = context
+      const whiteness = whitenessOf(fill)
+      const isClear = context.isClear || isClearFill(fill, context.fillOpacity)
+      addOutline(commands, { fillRule, paint, whiteness, isClear, lined, veils, clips })
     }
+    if (loose.length === 0) underLines = found.length
   }
 
-  const addOutline = (path: PathCommand[], fillRule: FillRule, paint: Paint): void => {
+  const addOutline = (
+    path: PathCommand[],
+    look: Omit<PaintedOutline, 'corners' | 'area' | 'box'>
+  ): void => {
     const corners = flattenPath(path, CURVE_TOLERANCE, MAX_DRAWING_POINTS - points)
     // The larger a curve, the more points it takes to follow it.
-    if (!corners) throw new Refused(reach > LARGE_REACH ? 'too-large' : 'too-complex')
+    if (!corners) throw new Refused(isLarge(within) ? 'too-large' : 'too-complex')
     const count = corners.reduce((sum, outline) => sum + outline.length, 0)
     budget.spend(count * STEPS_PER_POINT)
-    const area = filledArea(corners, fillRule)
+    const area = filledArea(corners, look.fillRule)
     if (area < MIN_AREA) return leave('line')
     points += count
-    found.push({ path, corners, fillRule, paint, area, box: boxAround(corners.flat()) })
+    const box = boxAround(corners.flat())
+    found.push({ ...look, path, corners, area, box })
   }
 
   const visitChildren = (el: Element, context: Context): void => {
@@ -900,7 +1016,10 @@ function readDrawing(root: Element, fromIllustrator: boolean, budget: StepBudget
     const context: Context = {
       ...around,
       fill: set(own.fill, around.fill),
+      fillOpacity: set(own['fill-opacity'], around.fillOpacity),
       stroke: set(own.stroke, around.stroke),
+      isClear: around.isClear || readOpacity(own.opacity) <= 0,
+      veils: isSeeThrough(own.opacity) ? [...around.veils, elements] : around.veils,
       fillRule: set(own['fill-rule'], around.fillRule) === 'evenodd' ? 'evenodd' : 'nonzero',
       visible: set(own.visibility, around.visible ? 'visible' : 'hidden') === 'visible',
       shown: around.shown && own.display !== 'none',
@@ -911,7 +1030,14 @@ function readDrawing(root: Element, fromIllustrator: boolean, budget: StepBudget
     const transform = transformOf(own, budget.read(el, 'transform'), around.view)
     if (!transform) return leave(isShape ? 'damaged' : 'group')
     context.matrix = multiply(around.matrix, transform)
-    if ([own['clip-path'], own.mask].some((value) => value && value !== 'none')) ignore('clip')
+    const isClipped = [own['clip-path'], own.mask].some((value) => value && value !== 'none')
+    if (isClipped) ignore('clip')
+    // One with its own viewport is clipped to that, and blending can make any of it disappear.
+    const canLeaveOut =
+      isClipped ||
+      (isViewport && own.overflow !== 'visible') ||
+      (own['mix-blend-mode'] ?? 'normal') !== 'normal'
+    if (canLeaveOut) context.clips = [...around.clips, elements]
 
     if (isShape) addShape(el, context)
     else if (isViewport) visitViewport(el, context, usedBy ?? el)
@@ -940,6 +1066,11 @@ function readDrawing(root: Element, fromIllustrator: boolean, budget: StepBudget
     matrix: toMm,
     view,
     fill: own.fill ?? 'black',
+    fillOpacity: own['fill-opacity'] ?? '1',
+    // Nothing is under the drawing as a whole, and all of it is imported however faint it is.
+    isClear: false,
+    veils: [],
+    clips: [],
     stroke: own.stroke ?? 'none',
     fillRule: own['fill-rule'] === 'evenodd' ? 'evenodd' : 'nonzero',
     visible: (own.visibility ?? 'visible') === 'visible',
@@ -947,37 +1078,58 @@ function readDrawing(root: Element, fromIllustrator: boolean, budget: StepBudget
     depth: 0
   })
 
-  const joined = joinLines(loose)
-  for (const loop of joined.loops) addOutline(loop, 'nonzero', 'none')
-  leave('line', joined.open)
-  if (found.length === 0 && leftOut.far) throw new Refused('too-large')
-  if (lowest && shows && isBackground(lowest, placedBox(shows, toMm), found)) {
-    found.shift()
+  const { loops, open, closestEnds } = joinLines(loose)
+  const line = { paint: 'none', whiteness: 0, isClear: false, lined: true } as const
+  for (const loop of loops) addOutline(loop, { ...line, veils: [], clips: [], fillRule: 'nonzero' })
+  leave('line', open)
+  if (found.length === 0 && leftOut.far)
+    throw new Refused(isLarge(beyond) ? 'too-large' : 'too-far')
+  const page = shows && placedBox(shows, toMm)
+  const painted = colorOffWhite(colorSeeThrough(found), cutOut)
+  for (; page && underLines > 0 && isBackground(painted[0], page, painted); underLines--) {
+    painted.shift()
     leave('page')
   }
-  const { nested, overlapping, crossing } = nestOutlines(found)
-  leave('overlap', overlapping)
-  leave('crossing', crossing)
+  const { nested, holes, notches, unseen } = nestOutlines(painted, cutOut)
+  leave('hidden', unseen)
   if (nested.length > MAX_DRAWING_OUTLINES) throw new Refused('too-complex')
-  // An outline and its holes are one path, which has to fit in a project.
-  const parts = nested.flatMap(({ outline, holes }) => [outline, ...holes])
-  const commands = parts.reduce((sum, { path }) => sum + path.length, 0)
+
+  /** An outline and what is taken out of it as one path. Null when nothing is left. */
+  const shapeOf = (one: (typeof nested)[number]): PlacedShape | null => {
+    const { outline, needsCutting } = one
+    if (!needsCutting) {
+      const path = [outline, ...one.holes].flatMap((part) => part.path)
+      return {
+        path,
+        box: outline.box,
+        fillRule: one.holes.length > 0 ? 'evenodd' : outline.fillRule
+      }
+    }
+    const left = cutOut(outline, [...one.holes, ...one.notches]).filter(
+      (corners) => filledArea([corners], 'nonzero') >= MIN_AREA
+    )
+    const corners = left.flat()
+    // Lines that cross have more corners cut out of each other than apart.
+    if (corners.length > MAX_DRAWING_POINTS) throw new Refused('too-complex')
+    if (corners.length === 0) {
+      // The line around it can still show.
+      const { path, box, fillRule, lined } = outline
+      return lined ? { path, box, fillRule } : null
+    }
+    return { path: pathThrough(left), box: boxAround(corners), fillRule: 'nonzero' }
+  }
+  const shapes = nested.flatMap((one) => shapeOf(one) ?? [])
+  leave('hidden', nested.length - shapes.length)
+  // They have to fit in a project.
+  const commands = shapes.reduce((sum, { path }) => sum + path.length, 0)
   if (commands > MAX_PATH_COMMANDS) throw new Refused('too-complex')
 
-  const box = { minX: Infinity, minY: Infinity, maxX: -Infinity, maxY: -Infinity }
-  for (const { outline: shape } of nested) {
-    box.minX = Math.min(box.minX, shape.box.minX)
-    box.minY = Math.min(box.minY, shape.box.minY)
-    box.maxX = Math.max(box.maxX, shape.box.maxX)
-    box.maxY = Math.max(box.maxY, shape.box.maxY)
-  }
+  const box = shapes.reduce((sum, shape) => joined(sum, shape.box), NO_BOX)
   const middle = { x: (box.minX + box.maxX) / 2, y: (box.minY + box.maxY) / 2 }
   return {
-    outlines: nested.map(({ outline, holes }) => {
-      const x = (outline.box.minX + outline.box.maxX) / 2
-      const y = (outline.box.minY + outline.box.maxY) / 2
-      const path = [outline, ...holes].flatMap((part) => part.path)
-      const fillRule = holes.length > 0 ? 'evenodd' : outline.fillRule
+    outlines: shapes.map(({ path, box: own, fillRule }) => {
+      const x = (own.minX + own.maxX) / 2
+      const y = (own.minY + own.maxY) / 2
       return {
         pathData: formatPath(transformPath(path, [1, 0, 0, 1, -x, -y])),
         ...(fillRule === 'evenodd' && { fillRule }),
@@ -985,12 +1137,13 @@ function readDrawing(root: Element, fromIllustrator: boolean, budget: StepBudget
         y: y - middle.y
       }
     }),
-    width: found.length > 0 ? box.maxX - box.minX : 0,
-    height: found.length > 0 ? box.maxY - box.minY : 0,
-    holes: parts.length - nested.length,
+    width: shapes.length > 0 ? box.maxX - box.minX : 0,
+    height: shapes.length > 0 ? box.maxY - box.minY : 0,
+    holes,
+    notches,
     leftOut,
     notApplied,
-    closestEnds: joined.closestEnds,
+    closestEnds,
     assumedUnit
   }
 }

@@ -7,12 +7,12 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   MAX_DRAWING_OUTLINES,
   MAX_DRAWING_POINTS,
-  readSvg,
   StepBudget,
   type SvgDrawing,
   type SvgReading
 } from '../svg-drawing'
 import { flattenPath, parsePath } from '../../../../shared/svg-path'
+import { readSvg } from './read-svg'
 
 const PX = 25.4 / 96
 
@@ -83,6 +83,13 @@ describe('units', () => {
       expect(sized.assumedUnit).toBe('px-as-pt')
       expect(from('', size)).toMatchObject({ assumedUnit: null })
       expect(from('', size).width).toBeCloseTo(75, 2)
+      // Saved again by Inkscape, which keeps the comment, it is as large as Inkscape shows it.
+      const again = from(
+        generator,
+        `${size} xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape" inkscape:version="1.3.2"`
+      )
+      expect(again).toMatchObject({ assumedUnit: null })
+      expect(again.width).toBeCloseTo(75, 2)
     }
   })
 
@@ -404,11 +411,23 @@ describe('files that are not sound', () => {
       Array.from({ length: 40 }, (_, i) => `<circle cx="${size}" cy="${i}" r="${size}"/>`).join('')
     expect(read(circles(45_000))).toEqual(large)
     expect(read(circles(45))).toMatchObject({ ok: true })
+    // 90 m long, and all of it far away.
+    expect(read('<rect x="9e5" width="90000" height="9"/>')).toEqual(large)
     // One stray shape does not keep the rest out.
     expect(drawing(SQUARE + '<rect x="9e5" width="9" height="9"/>')).toMatchObject({
       outlines: [{}],
       leftOut: { far: 1 }
     })
+  })
+
+  it('says so when a small drawing is only far away', () => {
+    expect(read('<rect x="9e5" width="9" height="9"/>')).toEqual({ ok: false, problem: 'too-far' })
+    // 90 m from the origin, with too many shapes to read: that is not its size.
+    const row = Array.from(
+      { length: MAX_DRAWING_POINTS },
+      (_, i) => `<rect x="${90_000 + (i % 100) * 2}" width="1" height="1"/>`
+    )
+    expect(read(row.join(''))).toEqual({ ok: false, problem: 'too-complex' })
   })
 
   it('leaves out numbers past any size', () => {
@@ -544,7 +563,7 @@ describe('files made to take long', () => {
 describe('what is not applied', () => {
   it('names clipping, style rules it can’t follow and a transform of the whole drawing', () => {
     const { outlines, leftOut, notApplied } = drawing(
-      `<style>g .k{fill:none} .a:hover{opacity:1} .a{fill:red}</style>${SQUARE.replace('/', ' clip-path="url(#c)"/')}`,
+      `<style>g .k{fill:none} .a:hover{cursor:pointer} .a{fill:red}</style>${SQUARE.replace('/', ' clip-path="url(#c)"/')}`,
       'width="100mm" height="100mm" viewBox="0 0 100 100" transform="scale(2)"'
     )
     expect(outlines).toHaveLength(1)

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { PathPoint } from '../../../../shared/svg-path'
 import { NearPoints } from '../box-tree'
 import { nestOutlines, type PaintedOutline } from '../nest-outlines'
+import { cutOut } from './read-svg'
 
 /** Points that count how often they are read. */
 function counted(): { reads: () => number; point: (x: number, y: number) => PathPoint } {
@@ -70,7 +71,18 @@ describe('nestOutlines', () => {
       const outline = (corners: PathPoint[], width: number, height: number): PaintedOutline => {
         const { x, y } = corners[0]
         const box = { minX: x, minY: y, maxX: x + width, maxY: y + height }
-        return { corners: [corners], fillRule: 'evenodd', paint: 'none', area: width * height, box }
+        return {
+          corners: [corners],
+          fillRule: 'evenodd',
+          paint: 'none',
+          whiteness: 0,
+          isClear: false,
+          lined: true,
+          veils: [],
+          clips: [],
+          area: width * height,
+          box
+        }
       }
       // A comb, and a triangle over each of its teeth.
       const comb = [point(0, 0)]
@@ -82,7 +94,7 @@ describe('nestOutlines', () => {
         outline([point(i + 0.2, 9), point(i + 0.6, 9), point(i + 0.6, 9.4)], 0.4, 0.4)
       )
       const before = reads()
-      const { nested } = nestOutlines([outline(comb, count, 90), ...triangles])
+      const { nested } = nestOutlines([outline(comb, count, 90), ...triangles], cutOut)
       expect(nested).toHaveLength(1)
       expect(nested[0].holes).toHaveLength(count)
       return (reads() - before) / count

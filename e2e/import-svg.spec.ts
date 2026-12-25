@@ -201,6 +201,48 @@ test('lines drawn one by one become one pocket with its hole', async () => {
   expect(app.errors).toEqual([])
 })
 
+test('holes that overlap and white over the edge are cut out of the pocket', async () => {
+  const { page } = app
+  await page.getByRole('button', { name: 'New project' }).click()
+  await page.getByRole('button', { name: '2×2', exact: true }).first().click()
+  await page.getByRole('button', { name: /^Bin 1/ }).click()
+
+  // A black plate, 60 × 40 mm. Two white circles share 4 mm at its middle, and a white
+  // square is drawn over its right edge.
+  await importFile(
+    'plate.svg',
+    `<svg xmlns="http://www.w3.org/2000/svg" width="80mm" height="60mm" viewBox="0 0 80 60">
+      <rect x="10" y="10" width="60" height="40"/>
+      <g fill="#fefefe">
+        <circle cx="32" cy="30" r="10"/><circle cx="48" cy="30" r="10"/>
+        <rect x="62" y="22" width="16" height="16"/>
+      </g>
+    </svg>`
+  )
+  await app.expectShapeCount(1)
+  await expect(
+    page.getByText('1 outline, 60 × 40 mm. 2 inner outlines became holes. 1 white shape became a notch.') // prettier-ignore
+  ).toBeVisible()
+
+  await page.getByRole('radio', { name: 'Preview', exact: true }).click()
+  await expect(page.getByText(/\bReady$/)).toBeVisible({ timeout: 30_000 })
+  const stlPath = join(app.dir, 'plate.stl')
+  await app.stubSaveDialog(stlPath)
+  await app.exportAs('STL')
+  const stl = await readWhenComplete(stlPath, async (bytes) => {
+    if (bytes.length < 84 || bytes.length !== 84 + bytes.readUInt32LE(80) * 50) {
+      throw new Error(`STL is ${bytes.length} bytes`)
+    }
+    return bytes
+  })
+  const top = heightAt(stl, 38, 0.5)
+  expect(heightAt(stl, 0, 0.5), 'where the holes overlap').toBeCloseTo(top, 3)
+  expect(heightAt(stl, -8, 0.5), 'in a hole').toBeCloseTo(top, 3)
+  expect(heightAt(stl, 26, 0.5), 'in the notch').toBeCloseTo(top, 3)
+  expect(heightAt(stl, 0, 15), 'the plate is cut').toBeLessThan(top - 10)
+  expect(app.errors).toEqual([])
+})
+
 test('an import that takes long can be canceled, and the window works meanwhile', async () => {
   const { page } = app
   await page.getByRole('button', { name: 'New project' }).click()
