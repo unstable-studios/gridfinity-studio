@@ -153,6 +153,26 @@ Select a pocket and choose **Edit > Pattern…**, or **Pattern…** in the right
 - Preview and the 3MF and STL exports cut every copy, nested patterns included. A copy cuts the part of it that is over the bin, even when its center is outside the bin, as the copies drawn there show. A copy wholly outside the bin cuts it only where its clearance or top edge reaches in.
 - Bins can't be patterned yet.
 
+## Group pockets or bins
+
+A group keeps pockets, or bins, together while you work. It changes nothing in Preview or in the exported files.
+
+Select two or more pockets of one bin, two or more loose ones, or two or more bins, and choose **Edit > Group** (**Ctrl+G**, or Command+G on a Mac), or **Group** in the right-click menu. **Ungroup** (**Ctrl+Shift+G**, or Command+Shift+G) takes the group apart and leaves everything where it is.
+
+- **Click** any item in a group to select all of it. Drag it to move it as one.
+- **Double-click** an item to enter the group: from then on a click selects and a drag moves one item at a time. **Esc** goes back to the whole group. Selecting anything outside the group leaves it too.
+- The sidebar lists a group with its items under it. Click the group to select it, or one of its items to change that one on its own. Double-click the group to rename it.
+- Pockets turn together, about the middle of the group. A group with a pattern in it can't be turned, and neither can a group of bins.
+- **X** and **Y** in the group's properties are for the box around the group.
+- **Arrange** treats a group as one item. Rows keep it as it is, also with **Allow rotation**, and **Arrange > Auto-arrange bins…** packs a group of bins as one block. To line up the items in a group, double-click one and select the others with **Shift+click**.
+- **Move to bin**, **Take out of bin** and **Put in a bin** in the right-click menu move the whole group.
+- Pockets in a group are never cut in two bins. When you move the group, it goes in the bin its middle is in. An item you move on its own inside its bin stays in that bin. One you don't move, or move together with the bin, stays in the bin or out of it as it was. An item that isn't in the group's bin isn't cut: it is marked with a warning, and stays in the group. To put it in the bin, double-click it and drag it there.
+- A group can't hold both pockets and bins, dividers, or other groups. When **Group** is grayed out, it says why. Grouping a group with more items makes one larger group.
+- To repeat one pocket of a group, double-click it and choose **Edit > Pattern…**. The pattern takes its place in the group. A whole group can't be patterned.
+- Copy, paste and duplicate make a new group. Copies of only some of its items are in no group.
+- When you join bins, the groups of pockets in them stay. When you split a bin, each piece keeps its pockets as a group of its own.
+- A group with one item left is no longer a group.
+
 ## Add baseplates
 
 A baseplate is the grid that bins stand on. Lay it out in Design, then [preview](#preview) and [export](#export) it like a bin.
