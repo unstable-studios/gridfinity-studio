@@ -167,6 +167,8 @@ export interface LayoutEngine {
   getItemGroupMembers(id: string): string[]
   /** Select a whole group, from outside it. */
   selectItemGroup(id: string): void
+  /** The group that is entered, or null. */
+  getEnteredItemGroup(): string | null
   /** What a click on an item selects: its whole group, or only it when that is entered. */
   selectionFor(id: string): string[]
 

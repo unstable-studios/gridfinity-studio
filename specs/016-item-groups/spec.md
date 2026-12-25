@@ -60,6 +60,12 @@ Where a change moves members, in any way, their bins are settled once, at the en
    handles. Without this, centering a group in its bin or nudging a pocket there could stop cutting
    a pocket that never left, because the rest of the group lies outside.
 
+   Those commands and fields keep to what is cut, not to the group's middle, which can lie outside
+   the bin. **Center** is off when a pocket, or a copy of a pattern, whose center is in the bin would
+   leave it. X and Y relative to the bin keep the middle in the bin, or no further out than it is,
+   and stop where the last pocket that is cut would leave. **Move to bin** is grayed out for a bin
+   that no pocket of the group would be in, and offered when some would.
+
    A member that moves with the group's bin counts as one that didn't move, in the bin or outside
    it, whether both are dragged or a baseplate carries the bin. Bins snap to the grid, and in a drag
    with its bin a group moves as far as that does. So dragging a bin and its group together changes

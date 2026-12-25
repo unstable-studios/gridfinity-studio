@@ -105,16 +105,16 @@ describe('planAutoArrange', () => {
       const all = [...groups.slice(0, 2), bin('x', 6, 4)]
       const into: ArrangeInto = { kind: 'size', width: 3 * U, depth: 2 * U }
       const args = [into, false, U, 0, [], undefined, itemGroupOf] as const
-      const { left, isGroupTooLarge } = planAutoArrange(all, ['a', 'b'], ...args)
+      const { left, groupsTooLarge } = planAutoArrange(all, ['a', 'b'], ...args)
       expect(left.map((g) => g.id)).toEqual(['a', 'b'])
-      expect(isGroupTooLarge).toBe(false)
+      expect(groupsTooLarge).toEqual([])
     })
 
     it('leaves all of it where there is no room, and does not turn it', () => {
       const into: ArrangeInto = { kind: 'size', width: 2 * U, depth: 8 * U }
-      const { placements, left, isGroupTooLarge } = plan(into, true)
+      const { placements, left, groupsTooLarge } = plan(into, true)
       expect(left.map((g) => g.id)).toEqual(['a', 'b'])
-      expect(isGroupTooLarge).toBe(true)
+      expect(groupsTooLarge).toEqual([itemGroupOf('a')])
       expect(placements.map(({ id, turn }) => [id, turn])).toEqual([
         ['c', true],
         ['d', true]

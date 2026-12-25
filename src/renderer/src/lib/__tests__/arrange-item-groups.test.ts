@@ -29,7 +29,7 @@ import {
   runArrangeCommand
 } from '../arrange-commands'
 import { arrangeBinPockets, planPocketRows } from '../arrange-pockets'
-import { moveIntoBin, takeOutOfBins } from '../menu-actions'
+import { binsMissed, moveIntoBin, takeOutOfBins } from '../menu-actions'
 import { positionAdjuster, shownPositions } from '../position-adjuster'
 import { SHAPE_STYLE } from '../shape-style'
 import { planWrapSelection, shapesInBins, wrapSelection } from '../wrap-in-bins'
@@ -239,6 +239,28 @@ describe('a group of pockets as one', () => {
       expect(binOf('a', 'p1')).toEqual(['left', 'left'])
     })
 
+    it('can’t be centered when that takes one copy of a pattern out of the bin', () => {
+      // From 15 to 125, so all of it goes 28 to the left, and the first of the copies is at -8.
+      add(pocket('p1', 20), pocket('out', 120, 60))
+      engine.addPattern(row('p', 'p1'))
+      group('p', 'out')
+      expect(binOf('p1', 'out')).toEqual(['left', null])
+      expect(why('align-centerX', 'left')).toBe(LEAVES_BIN_TEXT)
+      expect(why('align-centerX', 'p', 'out')).toBe(LEAVES_BIN_TEXT)
+      expect(why('align-centerY', 'left')).toBeUndefined()
+    })
+
+    it('can be centered when a copy that was outside the bin already stays there', () => {
+      // The copies are at -2, 13 and 28, and go 17 to the right, to 45.
+      add(pocket('p1', 13), pocket('b', 60, 60))
+      const pattern = row('p', 'p1')
+      engine.addPattern(pattern)
+      group('p', 'b')
+      engine.translateShapes([{ id: 'p1', dx: -15, dy: 0 }])
+      expect(binOf('p1', 'b')).toEqual(['left', 'left'])
+      expect(why('align-centerX', 'left')).toBeUndefined()
+    })
+
     it('can’t be centered with a pattern wider than the bin', () => {
       add(pocket('a', 40), pocket('p1', 10, 60))
       const pattern = row('p', 'p1')
@@ -369,6 +391,22 @@ describe('a group of pockets as one', () => {
       expect(binOf('a', 'b', 'c')).toEqual([null, 'right', null])
     })
 
+    it('is not for a bin that none of it would be cut in', () => {
+      add(pocket('a', 20), pocket('out', 320))
+      const missed = (...ids: string[]): string[] => [
+        ...binsMissed(engine, wholeBlocks(engine, ids), engine.getAllGroups())
+      ]
+      // On their own both go to the middle.
+      expect(missed('a', 'out')).toEqual([])
+      group('a', 'out')
+      expect(missed('a')).toEqual(['left', 'right'])
+      // 150 to each side of the middle, and one more near it.
+      engine.addShape(pocket('b', 160, 60))
+      expect(missed('a', 'b')).toEqual(['left', 'right'])
+      engine.groupItems(['a', 'b'])
+      expect(missed('a')).toEqual([])
+    })
+
     it('takes the pocket of a pattern that is selected on its own', () => {
       add(pocket('p1', 20, 20))
       engine.addPattern(row('p', 'p1'))
@@ -474,6 +512,53 @@ describe('a group of pockets as one', () => {
         [60, 55]
       ])
       expect(binOf('a', 'b')).toEqual(['left', 'left'])
+    })
+
+    describe('of the bin, with its middle outside', () => {
+      const step = (axis: 'x' | 'y', by: number): void => {
+        const { shown, limits } = show(['c'], 'bin')
+        const to = shown[axis] + by
+        type(['c'], axis, Math.min(limits!.max[axis], Math.max(limits!.min[axis], to)), 'bin')
+      }
+
+      beforeEach(() => {
+        add(pocket('c', 20, 20), pocket('out', 20, 200))
+        group('c', 'out')
+      })
+
+      it('go up to where it is, so a step is a step', () => {
+        // Its middle is at 110, below the bin, which ends at 84. c can go up by 20.
+        const { shown, limits } = show(['c'], 'bin')
+        expect(shown).toEqual(near(20, -26))
+        expect(limits).toEqual({ min: near(0, -26), max: near(84, -6) })
+        step('y', 1)
+        expect([at('c')[1], at('out')[1]]).toEqual([19, 199])
+        expect(binOf('c', 'out')).toEqual(['left', null])
+        step('y', -10)
+        expect(at('c')[1]).toBe(19)
+        step('x', 1)
+        expect(at('c')).toEqual([21, 19])
+      })
+
+      it.each([
+        ['down and left', -60, 200, { min: near(0, -26), max: near(64, 34) }],
+        ['up and right', 130, -200, { min: near(15, 90), max: near(84, 154) }]
+      ] as const)('go as far as the last of those that are cut, with one %s', (_, x, y, range) => {
+        engine.translateShapes([{ id: 'out', dx: x - 20, dy: y - 200 }])
+        add(pocket('d', 60, 60))
+        engine.groupItems(['c', 'out', 'd'])
+        expect(binOf('c', 'd', 'out')).toEqual(['left', 'left', null])
+        expect(show(['c'], 'bin').limits).toEqual(range)
+      })
+
+      it('end where nothing of it would be cut any more', () => {
+        type(['c'], 'y', 40, 'bin')
+        expect(at('c')[1]).toBe(0)
+        expect(binOf('c', 'out')).toEqual(['left', null])
+        // On the canvas it can go anywhere.
+        type(['c'], 'y', -42, 'canvas')
+        expect(binOf('c', 'out')).toEqual([null, null])
+      })
     })
 
     it('keep its middle in its bin when they are of the bin', () => {

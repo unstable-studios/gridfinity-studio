@@ -2800,6 +2800,10 @@ export class KonvaEngine implements LayoutEngine {
     this.select(this.getItemGroupMembers(id))
   }
 
+  getEnteredItemGroup(): string | null {
+    return this.enteredGroup
+  }
+
   selectionFor(id: string): string[] {
     if (this.baseplateMode) return [id]
     const index = this.itemGroupIndex()

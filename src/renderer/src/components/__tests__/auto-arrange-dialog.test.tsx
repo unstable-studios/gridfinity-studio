@@ -115,9 +115,16 @@ describe('with a group of bins', () => {
     await setDrawer(100, 100)
     await act(async () => button('Arrange').click())
     expect(info).toHaveBeenCalledWith('a and b don’t fit in the drawer', {
-      description: 'They’re left where they were. Make the drawer larger, or ungroup them.',
+      description: 'They’re left where they were. Make the drawer larger, or ungroup Group 1.',
       id: 'bins-left-out'
     })
     expect([xOf('a'), xOf('b')]).toEqual([0, 84])
+    // One that is in no group, and has no room either, is not what to ungroup.
+    await act(async () => engine.updateGroup('c', { width: 126 }))
+    await act(async () => button('Arrange').click())
+    expect(info).toHaveBeenLastCalledWith('a, b, and c don’t fit in the drawer', {
+      description: 'They’re left where they were. Make the drawer larger, or ungroup Group 1.',
+      id: 'bins-left-out'
+    })
   })
 })

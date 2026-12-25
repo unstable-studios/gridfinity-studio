@@ -25,7 +25,7 @@ import {
 } from '@/layout-engine/arrange'
 import type { AlignMode, DistributeAxis, ShapeMove } from '@/layout-engine/arrange'
 import { arrangeTarget } from '@/layout-engine/arrange-target'
-import { movedBox } from '@/layout-engine/containment'
+import { isCenterIn, movedBox } from '@/layout-engine/containment'
 import type { ShapeAABB } from '@/layout-engine/containment'
 import { shapeMoves } from '@/layout-engine/item-blocks'
 import { isInBin } from '@/layout-engine/item-groups'
@@ -153,7 +153,7 @@ export const LEAVES_BIN_TEXT =
  * big.
  *
  * With a group among them, its members outside the bin don't have to fit. What is cut in the bin
- * has to stay in it.
+ * has to stay in it: every pocket, and every copy of a pattern whose center is there.
  */
 function whyNotCenter(target: ArrangeTarget, mode: AlignMode): string | undefined {
   const { boxes, cut, frame } = target
@@ -167,7 +167,11 @@ function whyNotCenter(target: ArrangeTarget, mode: AlignMode): string | undefine
   const moves = new Map(movesFor(target, { type: 'align', mode }).map((move) => [move.id, move]))
   const stays = cut.items.every(({ blockId, isPattern, boxes: copies }) => {
     const { dx, dy } = moves.get(blockId) ?? { dx: 0, dy: 0 }
-    return isInBin({ isPattern, boxes: () => copies.map((box) => movedBox(box, dx, dy)) }, cut.bin)
+    const after = copies.map((box) => movedBox(box, dx, dy))
+    return (
+      isInBin({ isPattern, boxes: () => after }, cut.bin) &&
+      copies.every((box, i) => !isCenterIn(cut.bin, box) || isCenterIn(cut.bin, after[i]))
+    )
   })
   return stays ? undefined : LEAVES_BIN_TEXT
 }

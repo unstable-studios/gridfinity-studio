@@ -429,12 +429,32 @@ describe('item groups in the panels', () => {
       await pattern('bs', 'b')
       await select('bs', 'c')
       const note = 'Patterned pockets keep their size, depth and edge.'
+      const loose = 'Patterned pockets keep their position, size, depth and edge.'
       expect(properties.textContent).toContain('2 shapes selected')
       expect(properties.textContent).toContain(note)
       expect(properties.textContent).not.toContain('Shape properties')
+      await select('bs', 'c', 'a')
+      expect(properties.textContent).toContain(note)
+      // X and Y don't move one that is selected without its group.
+      await select('bs', 'a')
+      expect(properties.textContent).toContain(loose)
       await select('c')
       expect(properties.textContent).toContain('Shape properties')
       expect(properties.textContent).not.toContain(note)
+    })
+
+    it('say what a pattern and a bin selected together leave out', async () => {
+      await pattern('bs', 'b')
+      const note = 'Only bins have these. Select only bins to change them.'
+      const width = (): boolean =>
+        properties.querySelector<HTMLButtonElement>('[aria-label^="Width, "]')!.disabled
+      await select('two')
+      expect(properties.textContent).not.toContain(note)
+      expect(width()).toBe(false)
+      await select('two', 'bs')
+      expect(properties.textContent).toContain('2 items selected')
+      expect(properties.textContent).toContain(note)
+      expect(width()).toBe(true)
     })
 
     it('say on the pattern that it isn’t in the group’s bin', async () => {
@@ -485,6 +505,39 @@ describe('item groups in the panels', () => {
     await choose('Take out of bin')
     expect(binOf('b', 'c')).toEqual([null, null])
     expect(engine.getItemGroupOf('b')).not.toBeNull()
+  })
+
+  it('are grayed out for a bin that none of it would be cut in, and say so', async () => {
+    addPocket('far', 400)
+    await makeGroup('b', 'far')
+    await click('b')
+    const items = (): HTMLElement[] => [
+      ...document.querySelectorAll<HTMLElement>('[role="menuitem"]')
+    ]
+    await act(async () => {
+      rowOf('b').dispatchEvent(new MouseEvent('contextmenu', { bubbles: true }))
+    })
+    await act(async () =>
+      items()
+        .find((item) => item.textContent === 'Move to bin')!
+        .click()
+    )
+    const two = items().find((item) => item.textContent!.startsWith('Bin two'))!
+    expect(two.textContent).toBe('Bin twoThe group’s pockets would all land outside it.')
+    expect(two.getAttribute('aria-disabled')).toBe('true')
+  })
+
+  it('arrange as one again after Esc leaves the group with all of it selected', async () => {
+    await makeGroup('b', 'c')
+    await act(async () => {
+      engine.stepIn('b')
+      engine.selectIds(['b', 'c'])
+    })
+    const align = (): Element | null => properties.querySelector('[aria-label="Align left"]')
+    expect(align()).not.toBeNull()
+    await act(async () => void engine.stepOut())
+    expect(selected()).toEqual(['b', 'c'])
+    expect(align()).toBeNull()
   })
 
   it('count as one of the three it takes to distribute', async () => {

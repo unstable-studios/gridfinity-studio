@@ -8,6 +8,9 @@
  */
 import type { LayoutEngine, LayoutGroup, LayoutShape } from '@/layout-engine'
 import type { NumericChange } from '@/components/ui/numeric-input'
+import { boundsOf } from '@/layout-engine/arrange'
+import { boxCenter, isCenterIn } from '@/layout-engine/containment'
+import type { ShapeAABB } from '@/layout-engine/containment'
 import { blockBoxes } from '@/layout-engine/item-blocks'
 import type { ItemBlock } from '@/layout-engine/item-blocks'
 import {
@@ -19,6 +22,7 @@ import {
 } from '@/layout-engine/position-frame'
 import type { Point, PositionFrame, ReferencePoint } from '@/layout-engine/position-frame'
 import { typedReach } from '../../../shared/file-limits'
+import { shapeCopies } from './pattern-bounds'
 import { editedValue } from './selection-fields'
 
 type Axis = 'x' | 'y'
@@ -29,6 +33,11 @@ export interface PositionView {
   point: ReferencePoint
 }
 
+interface Limits {
+  min: Point
+  max: Point
+}
+
 /** Where a shape or a group is, what its position is measured from, and its shapes. */
 interface Placed {
   position: Pick<LayoutShape, 'groupId' | 'x' | 'y'>
@@ -36,7 +45,49 @@ interface Placed {
   /** How far the reference point is from the position. */
   offset: Point
   shown: Point
+  /** The range it can be put in, or null for any. */
+  limits: Limits | null
   shapes: Array<{ id: string; x: number; y: number }>
+}
+
+/**
+ * The range a group can be put in relative to its bin. Its middle stays in the bin, or, on an axis
+ * where it is outside, goes no further out than it is, so a small step stays a small step. And one
+ * of the pockets that are cut there stays in the bin, a pattern by its copies: with the middle
+ * alone, all of them could leave it.
+ */
+function groupLimits(
+  engine: LayoutEngine,
+  shapeIds: readonly string[],
+  bin: LayoutGroup,
+  bounds: ShapeAABB,
+  shown: Point,
+  limits: Limits
+): Limits {
+  const [left, right, top, bottom] = [bin.x, bin.x + bin.width, bin.y - bin.height, bin.y]
+  const min = { x: Math.min(limits.min.x, shown.x), y: Math.min(limits.min.y, shown.y) }
+  const max = { x: Math.max(limits.max.x, shown.x), y: Math.max(limits.max.y, shown.y) }
+  // With all of it in the bin, some of it is while its middle is.
+  const isInside =
+    bounds.minX >= left && bounds.maxX <= right && bounds.minY >= top && bounds.maxY <= bottom
+  if (isInside) return { min, max }
+  const cut = shapeIds.filter((id) => engine.getShape(id)?.groupId === bin.id)
+  const centers = shapeCopies(engine, cut).flatMap(({ boxes }) =>
+    boxes.filter((box) => isCenterIn(bin, box)).map(boxCenter)
+  )
+  if (centers.length === 0) return { min, max }
+  const from = boundsOf(centers.map(({ x, y }) => ({ minX: x, maxX: x, minY: y, maxY: y })))
+  // Shown, Y is up.
+  return {
+    min: {
+      x: Math.max(min.x, shown.x + left - from.maxX),
+      y: Math.max(min.y, shown.y + from.minY - bottom)
+    },
+    max: {
+      x: Math.min(max.x, shown.x + right - from.minX),
+      y: Math.min(max.y, shown.y + from.maxY - top)
+    }
+  }
 }
 
 /** Where blocks are: a group by the box around all of it, copies included. */
@@ -62,7 +113,13 @@ function placedIn(
     const position = block.isGroup ? boxPosition(bounds!, bin) : { ...shapes[0] }
     const offset = referenceOffset(position, bin, bounds, view.point)
     const shown = toShownPosition(position, bin, view.frame, offset)
-    return [{ position, bin, offset, shown, shapes: shapes.map(({ id, x, y }) => ({ id, x, y })) }]
+    const range = shownPositionLimits(position, bin, view.frame, offset)
+    const limits =
+      range && block.isGroup
+        ? groupLimits(engine, block.shapeIds, bin!, bounds!, shown, range)
+        : range
+    const starts = shapes.map(({ id, x, y }) => ({ id, x, y }))
+    return [{ position, bin, offset, shown, limits, shapes: starts }]
   })
 }
 
@@ -71,11 +128,8 @@ export function shownPositions(
   engine: LayoutEngine,
   blocks: readonly ItemBlock[],
   view: PositionView
-): Array<{ shown: Point; limits: { min: Point; max: Point } | null }> {
-  return placedIn(engine, blocks, view).map(({ position, bin, offset, shown }) => ({
-    shown,
-    limits: shownPositionLimits(position, bin, view.frame, offset)
-  }))
+): Array<{ shown: Point; limits: Limits | null }> {
+  return placedIn(engine, blocks, view).map(({ shown, limits }) => ({ shown, limits }))
 }
 
 export interface PositionAdjuster {
@@ -125,8 +179,7 @@ export function positionAdjuster(engine: LayoutEngine, view: () => PositionView)
       }
       const { frame } = open.view
       const first = open.starts[0]?.shown[axis] ?? 0
-      for (const { position, bin, offset, shown, shapes } of open.starts) {
-        const limits = shownPositionLimits(position, bin, frame, offset)
+      for (const { position, bin, offset, shown, limits, shapes } of open.starts) {
         const reach = typedReach(shown[axis])
         const target = clamp(
           editedValue(how, value, shown[axis], first),

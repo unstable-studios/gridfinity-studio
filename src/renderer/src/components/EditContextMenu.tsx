@@ -27,7 +27,14 @@ import { planWrapSelection, shapesInBins, wrapSelection } from '@/lib/wrap-in-bi
 import { notifyBinTooLarge, notifyShapesMovedForBins } from '@/lib/project-notices'
 import { overBinLimits } from '../../../shared/bin-limits'
 import { updateBin } from '@/lib/bin-update'
-import { depthChoices, moveIntoBin, sizeSteps, takeOutOfBins } from '@/lib/menu-actions'
+import {
+  binsMissed,
+  depthChoices,
+  LANDS_OUTSIDE_TEXT,
+  moveIntoBin,
+  sizeSteps,
+  takeOutOfBins
+} from '@/lib/menu-actions'
 import { shapeAutoDepth, withPocketDepth } from '@/lib/pocket-depth'
 import { storedName } from '@/lib/item-name'
 import { useAppMode } from '@/hooks/useAppMode'
@@ -239,6 +246,7 @@ function MenuItems({ canvasPoint, afterClose }: MenuItemsProps): React.JSX.Eleme
           (bin) => bin.id !== home && selectedShapes.every((shape) => canHold(bin, shape))
         )
       : []
+  const missed = engine ? binsMissed(engine, blocks, otherBins) : new Set<string>()
   // Loose shapes among the selection go in new bins: one per cluster of shapes near each other.
   const wrapPlan =
     engine && target.kind === 'shapes' ? planWrapSelection(engine, selectedIds, gridfinity) : null
@@ -381,8 +389,15 @@ function MenuItems({ canvasPoint, afterClose }: MenuItemsProps): React.JSX.Eleme
           <ContextMenuSubTrigger>Move to bin</ContextMenuSubTrigger>
           <ContextMenuSubContent>
             {otherBins.map((bin) => (
-              <ContextMenuItem key={bin.id} onSelect={() => moveIntoBin(engine, blocks, bin)}>
-                {storedName(bin.metadata) ?? 'Bin'}
+              <ContextMenuItem
+                key={bin.id}
+                disabled={missed.has(bin.id)}
+                onSelect={() => moveIntoBin(engine, blocks, bin)}
+              >
+                <ReasonedItemLabel
+                  label={storedName(bin.metadata) ?? 'Bin'}
+                  reason={missed.has(bin.id) ? LANDS_OUTSIDE_TEXT : null}
+                />
               </ContextMenuItem>
             ))}
           </ContextMenuSubContent>

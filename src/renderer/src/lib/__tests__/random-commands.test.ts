@@ -2,7 +2,8 @@
  * @vitest-environment jsdom
  *
  * Align, center, distribute, arrange in rows, X and Y, Move to bin, Take out of bin and Put in a
- * bin in random layouts (spec 016): which bin each pocket is in after them. Each layout comes from
+ * bin in random layouts (spec 016), with bins resized in between: which bin each pocket is in after
+ * them, and which copies are still cut. Each layout comes from
  * its number, so one that fails can be run again on its own.
  */
 import 'vitest-canvas-mock'
@@ -23,16 +24,20 @@ import { arrangeTarget } from '@/layout-engine/arrange-target'
 import { createLayoutEngine } from '@/layout-engine/create-engine'
 import type { LayoutEngine } from '@/layout-engine/interface'
 import { wholeBlocks } from '@/layout-engine/item-blocks'
+import type { ItemBlock } from '@/layout-engine/item-blocks'
+import { REFERENCE_POINTS } from '@/layout-engine/position-frame'
+import type { PositionView } from '../position-adjuster'
 import { DEFAULT_GRIDFINITY_CONFIG } from '../../../../shared/types/project'
 import { arrangeCommands, canRun, runArrangeCommand } from '../arrange-commands'
 import { arrangeBinPockets } from '../arrange-pockets'
-import { moveIntoBin, takeOutOfBins } from '../menu-actions'
-import { positionAdjuster } from '../position-adjuster'
+import { binsMissed, moveIntoBin, takeOutOfBins } from '../menu-actions'
+import { positionAdjuster, shownPositions } from '../position-adjuster'
 import { wrapSelection } from '../wrap-in-bins'
 
 const LAYOUTS = 60
 const COMMANDS = 6
 const TOLERANCE = 0.25
+const U = 42
 
 describe('random commands', () => {
   let engine: LayoutEngine
@@ -98,6 +103,50 @@ describe('random commands', () => {
     }
   }
 
+  /**
+   * How far inside its bin the center of each copy of these pockets is, the copies that are cut by
+   * their center only. In the order of the copies, null for the others.
+   */
+  const depthsIn = (ids: readonly string[], { at, binOf }: State): Array<number | null> =>
+    ids.flatMap((id) => {
+      const bin = engine.getGroup(binOf.get(id) ?? '')
+      return layout.copiesOf(id, at.get(id)!).map(({ minX, minY }) => {
+        if (!bin) return null
+        const [x, y] = [minX + 5, minY + 5]
+        const depth = Math.min(
+          x - bin.x,
+          bin.x + bin.width - x,
+          bin.y - y,
+          y - (bin.y - bin.height)
+        )
+        return depth >= -1e-6 ? depth : null
+      })
+    })
+
+  /** Every copy of these pockets that was cut, `by` or more inside the bin, still is. */
+  const checkCopies = (
+    ids: readonly string[],
+    before: State,
+    what: string,
+    by = -Infinity
+  ): void => {
+    const [was, is] = [depthsIn(ids, before), depthsIn(ids, layout.read())]
+    for (const [i, depth] of was.entries()) {
+      if (depth === null || depth < by) continue
+      expect(is[i], `${what}: copy ${i} of ${ids} is still cut`).not.toBeNull()
+    }
+  }
+
+  /** Bins get smaller and larger, and let go of pockets and take them in. */
+  const resizeBin = (): void => {
+    const [width, height] = [random.pick([U, 2 * U]), random.pick([U, 2 * U])]
+    engine.updateGroup(random.pick(layout.bins), { width, height })
+    for (const { id } of engine.getItemGroups()) {
+      const is = layout.pocketsIn(id).flatMap((pocket) => engine.getShape(pocket)!.groupId ?? [])
+      expect(new Set(is).size, `the bins of ${id} after a resize`).toBeLessThan(2)
+    }
+  }
+
   /** Select a bin, or pockets: whole groups, some of their members, or in one that is entered. */
   const choose = (): void => {
     const { bins, pockets, whole, itemGroupOf } = layout
@@ -129,11 +178,12 @@ describe('random commands', () => {
     runArrangeCommand(engine, selected, id, TOLERANCE)
     checkBins(before, id)
     // Center is off when something would leave the bin.
-    if (id.startsWith('align-center')) {
-      for (const item of target!.cut?.items ?? []) {
-        expect(engine.getShape(item.id)!.groupId, `${id} keeps ${item.id}`).toBe(
-          target!.cut!.bin.id
-        )
+    if (id.startsWith('align-center') && target!.frame) {
+      const centered = target!.boxes.flatMap(({ shapeIds }) => shapeIds)
+      checkCopies(centered, before, id)
+      for (const shapeId of centered) {
+        const was = before.binOf.get(shapeId)!
+        if (was) expect(engine.getShape(shapeId)!.groupId, `${id} keeps ${shapeId}`).toBe(was)
       }
     }
   }
@@ -159,14 +209,65 @@ describe('random commands', () => {
     }
     adjuster.commit(axis)
     checkBins(before, `${axis} in the ${frame}`)
+    if (frame === 'bin') for (const block of blocks) checkStaysCut(block, before, axis)
+  }
+
+  /** Relative to its bin, a group goes nowhere where nothing of it is cut any more. */
+  const checkStaysCut = ({ shapeIds, isGroup }: ItemBlock, before: State, what: string): void => {
+    if (!isGroup || depthsIn(shapeIds, before).every((depth) => depth === null)) return
+    const is = shapeIds.map((id) => engine.getShape(id)!.groupId)
+    expect(is, `${what}: some of ${shapeIds} is still cut`).toContain(
+      shapeIds.map((id) => before.binOf.get(id)!).find((id) => id !== null)
+    )
+  }
+
+  /** One step of the wheel in X or Y, as the field makes it. */
+  const step = (before: State): void => {
+    const { oneIn, pick } = random
+    const [block] = wholeBlocks(engine, engine.getSelectedIds())
+    if (!block) return
+    const view: PositionView = {
+      frame: pick(['canvas', 'bin', 'bin'] as const),
+      point: pick(REFERENCE_POINTS)
+    }
+    const axis = pick(['x', 'y'] as const)
+    const by = pick([0.1, 1, 10]) * (oneIn(2) ? 1 : -1)
+    const what = `a step of ${by} in ${axis} in the ${view.frame}`
+    const [{ shown, limits }] = shownPositions(engine, [block], view)
+    const wanted = Math.round((shown[axis] + by) * 10) / 10
+    const { min, max } = limits ?? { min: { x: -1e6, y: -1e6 }, max: { x: 1e6, y: 1e6 } }
+    const adjuster = positionAdjuster(engine, () => view)
+    adjuster.adjust([block], axis, Math.min(max[axis], Math.max(min[axis], wanted)))
+    adjuster.commit(axis)
+    checkBins(before, what)
+    checkCopies(block.shapeIds, before, what, 10.06)
+    if (view.frame === 'bin') checkStaysCut(block, before, what)
+    // The pocket of a pattern on its own can be outside its bin, and is put back in it.
+    if (!block.isGroup && layout.patternOf.has(block.shapeIds[0])) return
+    const { at } = layout.read()
+    for (const id of block.shapeIds) {
+      const [from, to] = [before.at.get(id)!, at.get(id)!]
+      const moves = { x: to.x - from.x, y: from.y - to.y }
+      expect(moves[axis === 'x' ? 'y' : 'x'], what).toBeCloseTo(0, 6)
+      // Rounded to the 0.1 mm that is shown, and less at a limit.
+      const along = moves[axis] * Math.sign(by)
+      expect(along, `${what}: ${id}`).toBeGreaterThan(-0.051)
+      expect(along, `${what}: ${id}`).toBeLessThan(Math.abs(by) + 0.051)
+    }
   }
 
   const toBin = (): void => {
     const { isHollow, isIn } = layout
     const blocks = wholeBlocks(engine, engine.getSelectedIds())
     const named = random.pick(engine.getAllGroups().filter((bin) => !isHollow(bin)))
+    const isMissed = binsMissed(engine, blocks, [named]).has(named.id)
     moveIntoBin(engine, blocks, named)
     const { at, binOf } = layout.read()
+    // It is grayed out when nothing of a group would be cut in it.
+    const isNoneIn = blocks.some(
+      ({ shapeIds, isGroup }) => isGroup && !shapeIds.some((id) => isIn(named, id, at.get(id)!))
+    )
+    expect(isMissed, `${named.id} is grayed out`).toBe(isNoneIn)
     for (const { shapeIds, isGroup } of blocks) {
       for (const id of shapeIds) {
         const goesTo = !isGroup || isIn(named, id, at.get(id)!) ? named.id : null
@@ -202,6 +303,7 @@ describe('random commands', () => {
     let refused = false
     engine.on('shapesRefused', () => (refused = true))
     for (let i = 0; i < COMMANDS; i++) {
+      if (random.oneIn(3)) resizeBin()
       choose()
       const before = layout.read()
       const selected = engine.getSelectedIds()
@@ -209,7 +311,7 @@ describe('random commands', () => {
       refused = false
       const run = isBin
         ? random.pick([arrange, () => inRows(selected[0])])
-        : random.pick([arrange, arrange, typePosition, typePosition, toBin, outOfBins, inNewBins])
+        : random.pick([arrange, arrange, typePosition, step, step, toBin, outOfBins, inNewBins])
       try {
         run(before)
       } catch (error) {

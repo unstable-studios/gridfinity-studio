@@ -3,13 +3,15 @@
  * `EditContextMenu` offers them and applies the result to the layout engine.
  */
 import type { ShapeMove } from '@/layout-engine/arrange'
-import { boxCenter, groupContainsPoint } from '@/layout-engine/containment'
+import { isCenterIn, movedBox } from '@/layout-engine/containment'
 import type { ShapeAABB } from '@/layout-engine/containment'
 import type { LayoutEngine } from '@/layout-engine/interface'
 import { blockBoxes, shapeMoves } from '@/layout-engine/item-blocks'
 import type { BlockBox, ItemBlock } from '@/layout-engine/item-blocks'
+import { isInBin } from '@/layout-engine/item-groups'
 import type { BinMetadata, LayoutGroup } from '@/layout-engine/types'
 import { PASTE_OFFSET } from './clipboard'
+import { shapeCopies } from './pattern-bounds'
 import { BIN_LIMITS, type BinSizeKey } from '../../../shared/bin-limits'
 
 export interface SizeStep {
@@ -108,6 +110,39 @@ function boxesToMove(engine: LayoutEngine, blocks: readonly ItemBlock[]): BlockB
   })
 }
 
+export const LANDS_OUTSIDE_TEXT = 'The group’s pockets would all land outside it.'
+
+/**
+ * Those of `bins` that `moveIntoBin` would take a group to with none of its pockets in the bin, by
+ * id. A group that is longer than the bin goes there by its middle, and its pockets can lie around
+ * the bin: then nothing of it would be cut.
+ */
+export function binsMissed(
+  engine: LayoutEngine,
+  blocks: readonly ItemBlock[],
+  bins: readonly LayoutGroup[]
+): Set<string> {
+  const groups = blocks
+    .filter(({ isGroup }) => isGroup)
+    .map(({ id, shapeIds }) => ({ id, members: shapeCopies(engine, shapeIds) }))
+  if (groups.length === 0) return new Set()
+  const boxes = boxesToMove(engine, blocks)
+  const isMissed = (bin: LayoutGroup): boolean => {
+    const moves = new Map(movesIntoBin(boxes, bin).map((move) => [move.id, move]))
+    return groups.some(({ id, members }) => {
+      const move = moves.get(id)
+      if (!move) return false
+      return !members.some(({ isPattern, boxes: copies }) =>
+        isInBin(
+          { isPattern, boxes: () => copies.map((box) => movedBox(box, move.dx, move.dy)) },
+          bin
+        )
+      )
+    })
+  }
+  return new Set(bins.filter(isMissed).map(({ id }) => id))
+}
+
 /** Every shape of the blocks. A group's settle in one bin when the change ends. */
 const shapesOf = (blocks: readonly ItemBlock[]): string[] =>
   blocks.flatMap(({ shapeIds }) => shapeIds)
@@ -129,8 +164,7 @@ export function moveIntoBin(
       const bounds = engine.getShapeBounds(id)
       if (!bounds || engine.getShape(id)?.groupId === bin.id) continue
       // Not there when the move was refused.
-      const { x, y } = boxCenter(bounds)
-      if (groupContainsPoint(bin, x, y)) engine.addToGroup(id, bin.id)
+      if (isCenterIn(bin, bounds)) engine.addToGroup(id, bin.id)
     }
   })
 }

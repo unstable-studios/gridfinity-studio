@@ -46,6 +46,7 @@ import { positionAdjuster, shownPositions } from '@/lib/position-adjuster'
 import {
   BINS_ONLY_NOTE,
   DEPTH_NOTE,
+  LOOSE_PATTERNS_NOTE,
   PATTERNS_NOTE,
   SHAPES_ONLY_NOTE,
   editedValue,
@@ -155,7 +156,7 @@ export default function PropertiesSidebar(): React.JSX.Element | null {
   const { mode } = useAppMode()
   const engine = useLayoutEngine()
   const { sidebarRef } = useLayoutEngineContext()
-  const { selectedIds, tick } = useEngineState()
+  const { selectedIds, enteredGroup, tick } = useEngineState()
 
   const { bins, shapes, baseplates } = useMemo(() => {
     const picked = {
@@ -288,6 +289,7 @@ export default function PropertiesSidebar(): React.JSX.Element | null {
           key={selectedIds.join(' ')}
           engine={engine}
           selectedIds={selectedIds}
+          enteredGroup={enteredGroup}
           itemGroup={itemGroup}
           bins={bins}
           shapes={shapes}
@@ -368,12 +370,14 @@ function ItemGroupFields({
 function Properties({
   engine,
   selectedIds,
+  enteredGroup,
   itemGroup,
   bins,
   shapes
 }: {
   engine: LayoutEngine
   selectedIds: string[]
+  enteredGroup: string | null
   itemGroup: LayoutItemGroup | null
   bins: Bin[]
   shapes: LayoutShape[]
@@ -389,25 +393,27 @@ function Properties({
         : shapes.some(isDivider)
           ? 'Divider properties'
           : 'Shape properties'
-  const mixedKinds = bins.length > 0 && shapes.length > 0
+  const mixedKinds = bins.length > 0 && shapes.length + patterns > 0
 
   // Which arrange buttons to offer. Follows the items so it is not measured again on every
   // pan and zoom.
   const arrange = useMemo(
     () => arrangeTarget(engine, selectedIds, gridfinity.tolerance),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [engine, selectedIds, bins, shapes, gridfinity.tolerance]
+    [engine, selectedIds, enteredGroup, bins, shapes, gridfinity.tolerance]
   )
   const joinCommand = useJoinCommand()
-  // Patterns selected on their own are left out: they have no fields among others.
-  const placed = useMemo(
-    () =>
-      selectionBlocks(engine, selectedIds).filter(({ id, shapeIds, isGroup }) =>
-        isGroup ? shapeIds.every((shapeId) => engine.getShape(shapeId)) : engine.getShape(id)
-      ),
+  const blocks = useMemo(
+    () => selectionBlocks(engine, selectedIds),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [engine, selectedIds, bins, shapes]
+    [engine, selectedIds, enteredGroup, bins, shapes]
   )
+  // Patterns selected on their own are left out: they have no fields among others.
+  const placed = blocks.filter(({ id, shapeIds, isGroup }) =>
+    isGroup ? shapeIds.every((shapeId) => engine.getShape(shapeId)) : engine.getShape(id)
+  )
+  // A whole group has an X and Y that move its patterns too.
+  const movesPatterns = itemGroup !== null || placed.length === blocks.length
 
   return (
     <div className="space-y-4">
@@ -418,7 +424,7 @@ function Properties({
           <div className="space-y-3 text-xs">
             {patterns === 0 && <NameRow engine={engine} bins={bins} shapes={shapes} />}
             {patterns > 0 && !mixedKinds && shapes.length > 0 && (
-              <FieldNote>{PATTERNS_NOTE}</FieldNote>
+              <FieldNote>{movesPatterns ? PATTERNS_NOTE : LOOSE_PATTERNS_NOTE}</FieldNote>
             )}
             {bins.length > 0 && (
               <FieldGroup

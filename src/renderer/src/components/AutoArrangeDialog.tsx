@@ -16,6 +16,7 @@ import { groupingLayout, indexItemGroups } from '@/layout-engine/item-groups'
 import { usePrintBed } from '@/hooks/usePrintBed'
 import { binsToArrange, planAutoArrange } from '@/lib/auto-arrange'
 import type { ArrangeInto } from '@/lib/auto-arrange'
+import { itemGroupLabel } from '@/lib/item-group-commands'
 import { storedName } from '@/lib/item-name'
 import { looseBoxes } from '@/lib/pattern-bounds'
 import { notifyArrangeBlocked, notifyBinsLeftOut } from '@/lib/project-notices'
@@ -104,7 +105,10 @@ export function AutoArrangeDialog({
         plan.left.map((bin) => storedName(bin.metadata)),
         choice === 'bed' ? 'bed' : 'drawer',
         allowRotation,
-        plan.isGroupTooLarge
+        engine
+          .getItemGroups()
+          .filter(({ id }) => plan.groupsTooLarge.includes(id))
+          .map(itemGroupLabel)
       )
     }
     onOpenChange(false)
