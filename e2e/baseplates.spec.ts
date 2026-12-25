@@ -634,6 +634,50 @@ test('a drawer is filled with a baseplate that is padded to its sides, with a bi
   expect(app.errors, 'no renderer errors').toEqual([])
 })
 
+test('a baseplate left off the grid by lining up another goes back on it when it is dragged', async () => {
+  app = await StudioApp.launch()
+  const { page } = app
+  const file = join(app.dir, 'snap.gfstudio')
+  await page.getByRole('button', { name: 'New project' }).click()
+  // A loose rectangle, to find places on screen from the saved file.
+  const looseFrom = { x: 860, y: 140 }
+  const looseTo = { x: 900, y: 170 }
+  await app.selectTool('Rectangle')
+  await app.drag(looseFrom, looseTo)
+  await app.expectShapeCount(1)
+  let { layoutSnapshot } = await app.save(file)
+  const toScreen = mappingFromDrawnRect(layoutSnapshot.shapes[0], looseFrom, looseTo)
+
+  await app.selectTool('Baseplate')
+  const small = page.locator('aside').getByRole('button', { name: '1×1', exact: true }).first()
+  await small.click()
+  await small.click()
+  await expect(page.getByText('Baseplates (2)', { exact: true })).toBeVisible()
+  await page.getByRole('button', { name: 'Add drawer', exact: true }).click()
+  // The second one is selected, and takes the grid along.
+  await page.getByRole('radio', { name: 'Center', exact: true }).click()
+  ;({ layoutSnapshot } = await app.save(file))
+  const [left, aligned] = layoutSnapshot.baseplates
+  const { origin } = layoutSnapshot.gridConfig
+  const cellsFrom = (at: number, line: number): number => (at - line) / CELL
+  const isWhole = (cells: number): boolean => Math.abs(cells - Math.round(cells)) < 1e-6
+  expect(isWhole(cellsFrom(aligned.x, origin.x))).toBe(true)
+  expect(isWhole(cellsFrom(left.x, origin.x)), 'the other is off the grid').toBe(false)
+
+  const middle = { x: left.x + CELL / 2, y: left.y - CELL / 2 }
+  await app.drag(toScreen(middle), toScreen({ x: middle.x + CELL, y: middle.y }))
+  ;({ layoutSnapshot } = await app.save(file))
+  const [dragged, other] = layoutSnapshot.baseplates
+  expect(other).toEqual(aligned)
+  expect(dragged.x).not.toBe(left.x)
+  expect(isWhole(cellsFrom(dragged.x, origin.x)), 'it is on the grid').toBe(true)
+  expect(isWhole(cellsFrom(dragged.y, origin.y))).toBe(true)
+
+  await app.menu('Edit', /^Undo/)
+  expect((await app.save(file)).layoutSnapshot.baseplates).toEqual([left, aligned])
+  expect(app.errors, 'no renderer errors').toEqual([])
+})
+
 test('files from before baseplates open as they are, and a damaged baseplate is refused', async () => {
   app = await StudioApp.launch()
   const { page } = app

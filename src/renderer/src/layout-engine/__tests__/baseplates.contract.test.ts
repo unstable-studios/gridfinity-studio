@@ -393,7 +393,7 @@ describe('baseplates in the engine', () => {
       expect(engine.getSelectedIds()).toEqual(['a'])
     })
 
-    it('moves one by whole cells, and leaves the bin on it when contents stay', () => {
+    it('moves one to the grid, and leaves the bin on it when contents stay', () => {
       engine.setMoveContents(false)
       const before = engine.getGroup('bin')
       drag('a', 50, -30)
@@ -423,10 +423,64 @@ describe('baseplates in the engine', () => {
       expect(changes).toEqual([])
     })
 
-    it('keeps a baseplate that is off the grid as far off it', () => {
-      engine.updateBaseplate('a', { x: 7 })
-      drag('a', 45, 0)
-      expect(engine.getBaseplate('a')!.x).toBe(49)
+    describe('off the grid', () => {
+      const place = (id: string): number[] => {
+        const { x, y } = engine.getBaseplate(id)!
+        return [x, y]
+      }
+
+      it('snaps the corner of its cells to the grid where that is, whatever its padding', () => {
+        engine.setGridOrigin({ x: 3, y: -16 })
+        engine.updateBaseplate('a', { padding: { left: 5, right: 0, front: 11, back: 0 } })
+        drag('a', 45, 0)
+        // Grid lines are at 3 + 42n across and 26 + 42n down.
+        expect(place('a')).toEqual([45, 68])
+      })
+
+      it('goes to the nearest corner of the grid, however little it is dragged', () => {
+        engine.updateBaseplate('a', { x: 7, y: 80 })
+        drag('a', 1, 1)
+        expect(place('a')).toEqual([0, 84])
+      })
+
+      it('shows it on the grid while it is dragged', () => {
+        engine.updateBaseplate('a', { x: 7 })
+        node('a').fire('dragstart')
+        node('a').position({ x: node('a').x() + 30, y: node('a').y() })
+        node('a').fire('dragmove')
+        // Its middle, 63 from its corner.
+        expect(node('a').x()).toBe(42 + 63)
+      })
+
+      it('stays where it is until it is dragged', () => {
+        engine.updateBaseplate('a', { x: 7 })
+        engine.setGridOrigin({ x: 3, y: -16 })
+        const saved = engine.toSnapshot()
+        engine.loadSnapshot(saved)
+        drag('b', 42, 0)
+        expect(place('a')).toEqual([7, 84])
+      })
+
+      it('goes by the one under the pointer, and the others keep their distance from it', () => {
+        engine.updateBaseplate('a', { x: 7 })
+        engine.updateBaseplate('b', { x: 430 })
+        engine.select(['a', 'b'])
+        drag('b', 45, 0)
+        expect([place('a')[0], place('b')[0]]).toEqual([39, 462])
+        drag('a', 1, 0)
+        expect([place('a')[0], place('b')[0]]).toEqual([42, 465])
+      })
+
+      it('brings the bins on it along, so they stay in its cells', () => {
+        engine.updateBaseplate('a', { x: 7 })
+        engine.loadSnapshot({
+          ...engine.toSnapshot(),
+          groups: engine.toSnapshot().groups.map((group) => ({ ...group, x: group.x + 7 }))
+        })
+        drag('a', 45, 0)
+        expect(place('a')).toEqual([42, 84])
+        expect(engine.getGroup('bin')).toMatchObject({ x: 42, y: 84 })
+      })
     })
 
     it('calls a drag off when an undo changes the layout under it', () => {

@@ -38,7 +38,8 @@ A Baseplate tool joins the toolbar. Choosing it enters baseplate mode, like the 
 - Dragging on empty canvas, or over a bin that is on no baseplate, draws a new baseplate,
   snapped to whole cells. A plain drag can't also be the rubber band, so that is Shift+drag, as
   it already is over bins.
-- A baseplate can be selected (click, Shift+drag, shift-click), moved by whole cells, resized
+- A baseplate can be selected (click, Shift+drag, shift-click), moved, which snaps the corner of
+  its cells to the grid as a bin's does while others selected keep their distance from it, resized
   from its handles (whole cells only), copied, pasted and deleted, with the usual shortcuts and
   menus. Clicking a bin that is on a baseplate selects the baseplate under it.
 - A copy goes to the right of the baseplates, at least one cell clear of them. **Paste here**
