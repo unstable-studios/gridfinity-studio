@@ -280,7 +280,11 @@ describe('holes drawn as outlines of their own', () => {
   })
 
   it('makes white on a color a hole', () => {
-    for (const white of ['white', '#FFF', '#ffffff', 'rgb(255, 255, 255)']) {
+    for (const white of [
+      ...['white', '#FFF', '#ffffff', '#ffff', '#FFFFFFFF', 'rgb(255, 255, 255)'],
+      ...['rgb(255 255 255)', 'rgba(255, 255, 255, 1)', 'rgb(100% 100% 100% / 100%)'],
+      ...['hsl(0, 0%, 100%)', 'hsla(120deg 50% 100% / 1)']
+    ]) {
       near(lines(circle(40) + circle(20, `fill="${white}"`), 'fill="black"'), [ring(40, 20)])
     }
   })
@@ -289,9 +293,118 @@ describe('holes drawn as outlines of their own', () => {
     for (const white of ['#FEFEFE', '#fafafa', 'rgb(254, 254, 254)', 'rgb(99%, 99%, 99%)']) {
       expect(lines(circle(40) + circle(20, `fill="${white}"`), 'fill="black"').holes).toBe(1)
     }
-    for (const color of ['#eee', '#ffc', '#f0f0f0', 'rgb(254, 254, 200)', 'rgb(90%, 90%, 90%)']) {
+    for (const color of [
+      ...['#eee', '#ffc', '#f0f0f0', 'rgb(254, 254, 200)', 'rgb(90%, 90%, 90%)'],
+      ...['#ffffff80', '#fff8', 'rgba(255, 255, 255, 0.5)', 'hsl(60, 100%, 95%)', 'rgb(255 255)']
+    ]) {
       expect(lines(circle(40) + circle(20, `fill="${color}"`), 'fill="black"').holes).toBe(0)
     }
+  })
+
+  it('makes holes of white in a part that is nearly white', () => {
+    const [light, white] = ['fill="#fafafa"', 'fill="#fff"']
+    for (const stroke of ['stroke="none"', 'stroke="black"']) {
+      near(lines(circle(40, light) + circle(20, white), stroke), [ring(40, 20)])
+    }
+    // The size of the page, it is still no background.
+    const sheet = lines(`<rect width="200" height="200" ${light}/>` + circle(20, white), '')
+    exactly(sheet, 200 * 200 - Math.PI * 400)
+    expect(sheet.leftOut).toEqual({})
+    // It is one when the white is on a part.
+    const page = `<rect width="200" height="200" ${light}/>` + circle(40) + circle(20, white)
+    expect(lines(page, 'stroke="none"')).toMatchObject({ holes: 1, leftOut: { page: 1 } })
+    // On a color it is a hole itself.
+    const hole = lines(circle(40) + circle(20, light) + circle(10, white), 'fill="black"')
+    near(hole, [ring(40, 20)])
+    expect(hole).toMatchObject({ holes: 1, leftOut: { hidden: 1 } })
+  })
+
+  it('takes white with a white line around it for white with none', () => {
+    const white = 'fill="#fff" stroke="white"'
+    const drawing = lines(circle(40) + circle(20, white) + circle(10, white), 'fill="black"')
+    near(drawing, [ring(40, 20)])
+    const sheet = `<rect width="200" height="200" ${white}/>`
+    expect(lines(sheet + circle(20)).leftOut).toEqual({ page: 1 })
+  })
+
+  it('cuts white out of every color under it, and counts it once', () => {
+    const [red, white] = ['fill="red"', 'fill="white"']
+    const drawing = lines(circle(40) + circle(30, red) + circle(10, white), 'fill="black"')
+    near(drawing, [ring(40, 10), ring(30, 10)])
+    expect(drawing).toMatchObject({ holes: 1, notches: 0 })
+    // Not out of one it is drawn under, or where a larger hole is already.
+    const under = lines(circle(40) + circle(10, white) + circle(30, red), 'fill="black"')
+    near(under, [ring(40, 0), ring(30, 10)])
+    const within = lines(
+      circle(40) + circle(30, white) + circle(20, red) + circle(10, white),
+      'fill="black"'
+    )
+    near(within, [ring(40, 30), ring(20, 10)])
+    expect(within.outlines.map(({ fillRule }) => fillRule)).toEqual(['evenodd', 'evenodd'])
+  })
+
+  it('leaves out a colored shape that white covers', () => {
+    const [red, white] = ['fill="red"', 'fill="white"']
+    const covered = circle(40) + circle(10, red) + circle(20, white)
+    const drawing = lines(covered, 'fill="black"')
+    near(drawing, [ring(40, 20)])
+    expect(drawing).toMatchObject({ holes: 1, leftOut: { hidden: 1 } })
+    // Drawn again on the white, it shows.
+    near(lines(covered + circle(10, red), 'fill="black"'), [ring(40, 20), ring(10, 0)])
+  })
+
+  describe('over a hole in the path of the outline', () => {
+    const plate =
+      '<path fill-rule="evenodd" d="M10 10h80v80h-80zM40 50a10 10 0 1 0 20 0a10 10 0 1 0-20 0z"/>'
+    // From the middle of the hole out past it, and what of it is in the hole.
+    const slot = '<rect x="50" y="45" width="30" height="10"/>'
+    const shared = 5 * Math.sqrt(10 ** 2 - 5 ** 2) + 10 ** 2 * Math.asin(5 / 10)
+
+    it.each([
+      ['white', 'fill="black"', 'fill="white"'],
+      ['lines', 'fill="none" stroke="black"', '']
+    ])('leaves standing what either covers, in %s', (_, body, hole) => {
+      const over = `<g ${hole}>`
+      const larger = lines(plate + over + circle(20) + '</g>', body)
+      exactly(larger, 6400 - Math.PI * 400)
+      expect(larger).toMatchObject({ holes: 1, notches: 0, leftOut: {} })
+      const across = lines(plate + over + slot + '</g>', body)
+      exactly(across, 6400 - Math.PI * 100 - 300 + shared)
+      expect(across).toMatchObject({ holes: 1, notches: 0, leftOut: {} })
+      // A hole larger than what is left around it, and a larger one over that.
+      const frame =
+        '<path fill-rule="evenodd" d="M10 10h80v80h-80zM15 15h70v70h-70z"/>' +
+        `${over}<rect x="14" y="14" width="72" height="72"/></g>`
+      exactly(lines(frame, body), 6400 - 72 * 72)
+    })
+
+    it('keeps a line inside the hole, and one on an island in it, as they were', () => {
+      const inside = lines(plate + circle(5))
+      near(inside, [6400 - ring(10, 0), ring(5, 0)])
+      const island =
+        '<path fill-rule="evenodd" d="M10 10h80v80h-80zM20 20h60v60h-60zM40 40h20v20h-20z"/>'
+      const drawing = lines(island + '<rect x="50" y="45" width="20" height="10"/>')
+      expect(areas(drawing)).toEqual([6400 - 3600 + 400, 200])
+      expect(drawing.holes).toBe(0)
+    })
+
+    it('cuts white over the hole of a white hole, and keeps color that shows through one', () => {
+      const [white, red] = ['fill="white"', 'fill="red"']
+      const filled = (body: string): SvgDrawing => lines(body, 'fill="black"')
+      const sheet = '<rect x="5" y="5" width="90" height="90"/>'
+      const over = filled(sheet + `<g ${white}>${plate}${circle(20)}</g>`)
+      exactly(over, 8100 - 6400)
+      expect(over).toMatchObject({ holes: 2, leftOut: {} })
+      const through = filled(circle(20, red) + `<g ${white}>${plate}</g>`)
+      exactly(through, Math.PI * 100)
+      expect(through.leftOut).toEqual({})
+    })
+
+    it('leaves one beside the hole a curve', () => {
+      const drawing = lines(plate + '<circle cx="25" cy="25" r="5"/>')
+      expect(drawing.holes).toBe(1)
+      expect(drawing.outlines[0]).toMatchObject({ fillRule: 'evenodd' })
+    })
   })
 
   it('makes no pocket of white in a white hole, where nothing shows of it', () => {

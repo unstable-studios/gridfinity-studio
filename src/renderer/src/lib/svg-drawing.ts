@@ -16,7 +16,7 @@ import { CURVE_TOLERANCE } from './curve-segments'
 import { boxAround, type Box } from './box-tree'
 import type { CutOut } from './cut-out'
 import { JOIN_GAP, joinLines } from './join-lines'
-import { nestOutlines, type Paint, type PaintedOutline } from './nest-outlines'
+import { colorOffWhite, nestOutlines, type Paint, type PaintedOutline } from './nest-outlines'
 import {
   filledArea,
   flattenPath,
@@ -714,29 +714,46 @@ function enclosesArea(part: readonly PathCommand[], budget: StepBudget): boolean
   return filledArea(outlines, 'nonzero') >= MIN_AREA
 }
 
-/** Three or six hexadecimal digits. */
-const HEX = /^#(?:([\da-f])([\da-f])([\da-f])|([\da-f]{2})([\da-f]{2})([\da-f]{2}))$/i
-const RGB = /^rgb\(\s*([\d.]+)(%?)\s*,\s*([\d.]+)%?\s*,\s*([\d.]+)%?\s*\)$/i
+/** Three, four, six or eight hexadecimal digits: the fourth or the last two are the opacity. */
+const HEX = /^#(?:[\da-f]{3,4}|[\da-f]{6}|[\da-f]{8})$/i
+/** `rgb()` and `hsl()`, with commas or spaces, and with an opacity or without. */
+const COLOR_FUNCTION = /^(rgb|hsl)a?\(\s*([^()]*?)\s*\)$/i
 /** Red, green and blue from here up to 255 look white. */
 const LEAST_WHITE = 250
 
-/** Whether a color is white, or as good as, however drawing apps write it. */
-function isWhite(color: string): boolean {
-  if (color.toLowerCase() === 'white') return true
-  const hex = HEX.exec(color)
-  const rgb = RGB.exec(color)
-  const channels = hex
-    ? hex.slice(1).flatMap((digits) => (digits ? parseInt(digits.padEnd(2, digits), 16) : []))
-    : rgb
-      ? [rgb[1], rgb[3], rgb[4]].map((part) => Number(part) * (rgb[2] ? 2.55 : 1))
-      : [0]
-  return channels.every((channel) => channel >= LEAST_WHITE)
+/** How white a color is, however drawing apps write it: 255 for white, and 0 when it isn't. */
+function whitenessOf(color: string): number {
+  const [least, opacity] = leastChannel(color)
+  return least >= LEAST_WHITE && opacity * 255 >= LEAST_WHITE ? Math.min(least, 255) : 0
+}
+
+/** The least of a color's red, green and blue, up to 255, and its opacity, up to 1. */
+function leastChannel(color: string): [least: number, opacity: number] {
+  if (color.toLowerCase() === 'white') return [255, 1]
+  if (HEX.test(color)) {
+    const digits = color.length < 6 ? color.slice(1).replace(/./g, '$&$&') : color.slice(1)
+    const channels = digits.match(/../g)!.map((pair) => parseInt(pair, 16))
+    return [Math.min(...channels.slice(0, 3)), (channels[3] ?? 255) / 255]
+  }
+  const [, name, list] = COLOR_FUNCTION.exec(color) ?? []
+  const parts = list?.split(/\s*[,/]\s*|\s+/) ?? []
+  if (parts.length < 3 || parts.length > 4) return [0, 1]
+  /** A part as a share of `whole`, which 100% is. */
+  const share = (part: string, whole: number): number =>
+    parseFloat(part) / (part.endsWith('%') ? 100 : whole)
+  const opacity = parts[3] === undefined ? 1 : share(parts[3], 1)
+  if (name.toLowerCase() === 'rgb') {
+    return [Math.min(...parts.slice(0, 3).map((part) => share(part, 255) * 255)), opacity]
+  }
+  const [saturation, lightness] = [share(parts[1], 100), share(parts[2], 100)]
+  return [(lightness - saturation * Math.min(lightness, 1 - lightness)) * 255, opacity]
 }
 
 function paintOf(fill: string, stroke: string): Paint {
   if (fill === 'none') return 'none'
-  if (!isWhite(fill)) return 'color'
-  return stroke === 'none' ? 'white' : 'white-with-line'
+  if (!whitenessOf(fill)) return 'color'
+  // A white line around it is only more of it.
+  return stroke === 'none' || whitenessOf(stroke) ? 'white' : 'white-with-line'
 }
 
 // ─── The drawing ────────────────────────────────────────────────────────────
@@ -873,12 +890,18 @@ function readDrawing(
     for (const line of lines) loose.push(line)
     if (loose.length > MAX_LINES) throw new Refused('too-complex')
     if (commands.length > 0) {
-      addOutline(commands, context.fillRule, paintOf(context.fill, context.stroke))
+      const { fill, stroke, fillRule } = context
+      addOutline(commands, fillRule, paintOf(fill, stroke), whitenessOf(fill))
     }
     if (loose.length === 0) underLines = found.length
   }
 
-  const addOutline = (path: PathCommand[], fillRule: FillRule, paint: Paint): void => {
+  const addOutline = (
+    path: PathCommand[],
+    fillRule: FillRule,
+    paint: Paint,
+    whiteness = 0
+  ): void => {
     const corners = flattenPath(path, CURVE_TOLERANCE, MAX_DRAWING_POINTS - points)
     // The larger a curve, the more points it takes to follow it.
     if (!corners) throw new Refused(isLarge(within) ? 'too-large' : 'too-complex')
@@ -887,7 +910,7 @@ function readDrawing(
     const area = filledArea(corners, fillRule)
     if (area < MIN_AREA) return leave('line')
     points += count
-    found.push({ path, corners, fillRule, paint, area, box: boxAround(corners.flat()) })
+    found.push({ path, corners, fillRule, paint, whiteness, area, box: boxAround(corners.flat()) })
   }
 
   const visitChildren = (el: Element, context: Context): void => {
@@ -1001,22 +1024,27 @@ function readDrawing(
   if (found.length === 0 && leftOut.far)
     throw new Refused(isLarge(beyond) ? 'too-large' : 'too-far')
   const page = shows && placedBox(shows, toMm)
-  for (; page && underLines > 0 && isBackground(found[0], page, found); underLines--) {
-    found.shift()
+  const painted = colorOffWhite(found)
+  for (; page && underLines > 0 && isBackground(painted[0], page, painted); underLines--) {
+    painted.shift()
     leave('page')
   }
-  const { nested, notches, unseen } = nestOutlines(found)
+  const { nested, holes, notches, unseen } = nestOutlines(painted)
   leave('hidden', unseen)
   if (nested.length > MAX_DRAWING_OUTLINES) throw new Refused('too-complex')
 
   /** An outline and what is taken out of it as one path. Null when nothing is left. */
   const shapeOf = (one: (typeof nested)[number]): PlacedShape | null => {
-    const { outline, holes, needsCutting } = one
+    const { outline, needsCutting } = one
     if (!needsCutting) {
-      const path = [outline, ...holes].flatMap((part) => part.path)
-      return { path, box: outline.box, fillRule: holes.length > 0 ? 'evenodd' : outline.fillRule }
+      const path = [outline, ...one.holes].flatMap((part) => part.path)
+      return {
+        path,
+        box: outline.box,
+        fillRule: one.holes.length > 0 ? 'evenodd' : outline.fillRule
+      }
     }
-    const left = cutOut(outline, [...holes, ...one.notches]).filter(
+    const left = cutOut(outline, [...one.holes, ...one.notches]).filter(
       (corners) => filledArea([corners], 'nonzero') >= MIN_AREA
     )
     const corners = left.flat()
@@ -1046,7 +1074,7 @@ function readDrawing(
     }),
     width: shapes.length > 0 ? box.maxX - box.minX : 0,
     height: shapes.length > 0 ? box.maxY - box.minY : 0,
-    holes: nested.reduce((sum, { holes }) => sum + holes.length, 0),
+    holes,
     notches,
     leftOut,
     notApplied,

@@ -70,7 +70,14 @@ describe('nestOutlines', () => {
       const outline = (corners: PathPoint[], width: number, height: number): PaintedOutline => {
         const { x, y } = corners[0]
         const box = { minX: x, minY: y, maxX: x + width, maxY: y + height }
-        return { corners: [corners], fillRule: 'evenodd', paint: 'none', area: width * height, box }
+        return {
+          corners: [corners],
+          fillRule: 'evenodd',
+          paint: 'none',
+          whiteness: 0,
+          area: width * height,
+          box
+        }
       }
       // A comb, and a triangle over each of its teeth.
       const comb = [point(0, 0)]
