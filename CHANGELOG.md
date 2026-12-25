@@ -1,5 +1,14 @@
 # Changelog
 
+## [1.35.1](https://github.com/unstable-studios/gridfinity-studio/compare/v1.35.0...v1.35.1) (2026-12-24)
+
+
+### Bug Fixes
+
+* **core:** drop several dragged items as one clean change ([#786](https://github.com/unstable-studios/gridfinity-studio/issues/786)) ([7954b2c](https://github.com/unstable-studios/gridfinity-studio/commit/7954b2cf0615860dfbbdd1a73a038fc9971bb0f7))
+* **core:** open a bin saved upside down with its pockets as shown ([#785](https://github.com/unstable-studios/gridfinity-studio/issues/785)) ([7d2cb5e](https://github.com/unstable-studios/gridfinity-studio/commit/7d2cb5e9f3f2f2b13b78bccbc8762e1151b465d0))
+* **ui:** settle fields before saving and close export on any press ([#787](https://github.com/unstable-studios/gridfinity-studio/issues/787)) ([0d6c7fb](https://github.com/unstable-studios/gridfinity-studio/commit/0d6c7fb54abdc0570fe3616b21f7a311d22a1422))
+
 ## [1.35.0](https://github.com/unstable-studios/gridfinity-studio/compare/v1.34.0...v1.35.0) (2026-12-24)
 
 
