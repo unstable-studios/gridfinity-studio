@@ -1,11 +1,13 @@
 import { tooLargeToBuild } from '../../../shared/bin-limits'
 import { BASEPLATE_LEAST_UNIT } from '../../../shared/baseplates'
+import type { ShapeAABB } from '@/layout-engine/containment'
 import type { LayoutGroup, LayoutShape } from '@/layout-engine/types'
 import { itemLabel, itemNoun } from './export-items'
 import type { ExportItem, ItemKind } from './export-items'
 import { storedName } from './item-name'
 import { boxFromPosition, copySourceId } from './pattern-pockets'
 import { overlaps } from './pattern-warnings'
+import { clearanceOf, grownBox } from './pocket-reach'
 
 /** Why a bin or baseplate is not sent to be built, or null when it can be. */
 export function cannotBuild(
@@ -47,7 +49,8 @@ const MANY_COPIES = 500
 /**
  * Said in Preview when the build of a bin with these pockets crashed, or null when no pattern
  * has so many copies on top of each other that they could be why. Names the pattern with the
- * most.
+ * most. It goes by the box around each cut, which can overlap where slanted ones don't touch,
+ * so it says what can be the cause and not what is.
  */
 export function manyCopiesText(
   bin: Pick<LayoutGroup, 'metadata'>,
@@ -63,14 +66,18 @@ export function manyCopiesText(
   const piled = [...copies.values()]
     .filter((all) => all.length >= MANY_COPIES)
     .sort((a, b) => b.length - a.length)
-    .find((all) => overlaps(boxFromPosition(all[0]), all.map(({ x, y }) => ({ dx: x, dy: y })))) // prettier-ignore
+    .find((all) => overlaps(cutBox(all[0]), all.map(({ x, y }) => ({ dx: x, dy: y })))) // prettier-ignore
   if (!piled) return null
   const binName = storedName(bin.metadata)
   // The source is not among them when it lies outside the bin.
   const source = piled.find(({ id }) => copySourceId(id) === id) ?? piled[0]
-  const name = storedName(source.metadata) ?? 'A pattern'
-  return `${binName ? `${binName}: ` : ''}${name} has too many copies to build. Use fewer copies, or space them so they don’t overlap.`
+  const name = storedName(source.metadata) ?? 'one pocket'
+  return `Couldn’t build ${binName ?? 'a bin'}. Too many overlapping copies of ${name} can cause this. Use fewer copies, or space them farther apart.`
 }
+
+/** The box around what a pocket cuts, its clearance included, from its position. */
+const cutBox = (pocket: LayoutShape): ShapeAABB =>
+  grownBox(boxFromPosition(pocket), clearanceOf(pocket))
 
 /** Said in Preview and in Export about those of `chosen` that are not built, one text for each. */
 export function buildProblems(

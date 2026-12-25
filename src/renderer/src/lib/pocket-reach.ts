@@ -14,11 +14,16 @@ export interface PocketOptions extends ExpandOptions {
   tolerance: number
 }
 
+const configOf = (shape: Pick<LayoutShape, 'metadata'>): Partial<PocketConfig> | undefined =>
+  (shape.metadata as { pocket?: Partial<PocketConfig> } | undefined)?.pocket
+
+/** How much wider than it is drawn a pocket is cut on every side, in mm. */
+export const clearanceOf = (shape: Pick<LayoutShape, 'metadata'>): number =>
+  Math.max(0, configOf(shape)?.clearance ?? DEFAULT_CLEARANCE)
+
 /** How far past a bin's edge on the canvas a pocket outside it can be and still cut it, in mm. */
 export function pocketReach(shape: Pick<LayoutShape, 'metadata'>, tolerance: number): number {
-  const pocket = (shape.metadata as { pocket?: Partial<PocketConfig> } | undefined)?.pocket
-  const clearance = Math.max(0, pocket?.clearance ?? DEFAULT_CLEARANCE)
-  return Math.max(0, clearance + (pocket?.edge?.size ?? 0) - tolerance)
+  return Math.max(0, clearanceOf(shape) + (configOf(shape)?.edge?.size ?? 0) - tolerance)
 }
 
 /** A box `by` mm larger on every side. */

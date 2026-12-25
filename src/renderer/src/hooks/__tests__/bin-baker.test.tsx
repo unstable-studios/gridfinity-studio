@@ -146,7 +146,7 @@ it('builds each baseplate again when it changes, except one with too many cells'
 })
 
 it.each([
-  ['names the pattern when a bin with too many copies crashes', new BuildCrash('memory access out of bounds'), 'grid: Slot has too many copies to build. Use fewer copies, or space them so they don’t overlap.'], // prettier-ignore
+  ['names the pattern when a bin with too many copies crashes', new BuildCrash('memory access out of bounds'), 'Couldn’t build grid. Too many overlapping copies of Slot can cause this. Use fewer copies, or space them farther apart.'], // prettier-ignore
   ['gives no reason when the build was called off', new Error('Nothing is left of the bin after cutting its pockets.'), undefined] // prettier-ignore
 ])('%s, and builds the other bins', async (_, failure, reason) => {
   const engine = createLayoutEngine()

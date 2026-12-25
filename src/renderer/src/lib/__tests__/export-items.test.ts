@@ -138,7 +138,7 @@ describe('cannotBuildText', () => {
 })
 
 describe('manyCopiesText', () => {
-  /** A 5 mm square and its copies, each `apart` mm from the one before. */
+  /** A 5 mm square and its copies, each `apart` mm from the one before. It is cut 5.5 mm wide. */
   const pockets = (source: string, count: number, apart: number, name?: string): LayoutShape[] =>
     Array.from({ length: count }, (_, i) => ({
       id: i === 0 ? source : `${source}@${i}`,
@@ -159,15 +159,31 @@ describe('manyCopiesText', () => {
   it('names the pattern with the most copies and says what to change', () => {
     const several = [...pockets('a', 600, 0.1, 'Slot'), ...pockets('b', 900, 4.9, 'Cup')]
     expect(manyCopiesText(tray, several)).toBe(
-      'Tray: Cup has too many copies to build. Use fewer copies, or space them so they don’t overlap.'
+      'Couldn’t build Tray. Too many overlapping copies of Cup can cause this. Use fewer copies, or space them farther apart.'
     )
-    expect(manyCopiesText(tray, pockets('a', 600, 0.1))).toMatch(/^Tray: A pattern has too/)
+    expect(manyCopiesText(bin('', 0, 0), pockets('a', 600, 0.1))).toMatch(
+      /^Couldn’t build a bin\. Too many overlapping copies of one pocket can/
+    )
   })
 
   it('passes over a pattern whose copies are clear of each other, however many it has', () => {
-    const apart = pockets('b', 900, 5, 'Cup')
+    const apart = pockets('b', 900, 5.5, 'Cup')
     expect(manyCopiesText(tray, apart)).toBeNull()
-    expect(manyCopiesText(tray, [...apart, ...pockets('a', 600, 0.1, 'Slot')])).toMatch(/^Tray: Slot/) // prettier-ignore
+    expect(manyCopiesText(tray, [...apart, ...pockets('a', 600, 0.1, 'Slot')])).toMatch(/copies of Slot can/) // prettier-ignore
+  })
+
+  it('goes by what is cut: copies that only touch overlap by their clearance', () => {
+    const circles = (clearance?: number): LayoutShape[] =>
+      pockets('a', 600, 4, 'Bit').map((pocket) => ({
+        ...pocket,
+        type: 'circle',
+        radiusX: 2,
+        radiusY: 2,
+        metadata: { ...pocket.metadata, ...(clearance !== undefined && { pocket: { clearance } }) }
+      }))
+    expect(manyCopiesText(tray, circles())).toMatch(/copies of Bit can/)
+    expect(manyCopiesText(tray, circles(0.1))).toMatch(/copies of Bit can/)
+    expect(manyCopiesText(tray, circles(0))).toBeNull()
   })
 
   it('says nothing of a few copies, or of many pockets that are not copies', () => {
