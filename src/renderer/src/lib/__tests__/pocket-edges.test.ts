@@ -577,6 +577,18 @@ describe('edges on copies that lie on each other', () => {
   })
 })
 
+describe('edges on copies that lie on each other, in a bin without a lip', () => {
+  it('stop at the wall, for the copies that reach it', () => {
+    // 0.95 mm of the wall stays, up to 40.55: only the last of these, out to 40, gets there.
+    const pockets = Array.from({ length: 10 }, (_, i) =>
+      pocket(rect(10, 20), { posX: 26 + i, clearance: 0, edge: chamfer(1.5) })
+    )
+    const params = binParams({ hasLip: false, pockets })
+    const { edgeLimits } = expectAsReference(params, { stop: 0.95 })
+    expect(edgeLimits.map(({ pocket, issue }) => [pocket, issue])).toEqual([[9, 'wall']])
+  })
+})
+
 describe('edges on many copies', () => {
   const grid = (columns: number, spacing: number, more: Partial<PocketSpec>): PocketSpec[] =>
     Array.from({ length: columns * columns }, (_, i) =>

@@ -165,6 +165,8 @@ describe('pockets on almost the same spot', () => {
     expect(build(binParams({ pockets })).mesh.skippedPockets).toEqual([40])
   })
 
+  // Thousands of copies with an edge used to crash: 4,900 circles did, 2,500 did not. Those take
+  // half a minute now, too long for here: `pnpm bench:pattern-cut 4900 --only=overlapping-chamfer`.
   it.each(['chamfer', 'fillet'] as const)('are cut as one with a %s around them', (style) => {
     const edge = { style, size: 1 }
     const params = binParams({ pockets: row(100, 0.05, { edge }) })
