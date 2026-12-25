@@ -45,6 +45,8 @@ interface CaseResult extends Measured {
   /** How far any point of a pocket is from its place, in mm. Null for copies that merge. */
   outOfPlace: number | null
   skipped: number
+  /** Pockets whose edge is cut smaller or left off. */
+  edgesLimited: number
 }
 
 interface FailedCase {
@@ -68,7 +70,19 @@ const shape = {
   strokeWidth: 1,
   groupId: 'bin'
 }
-const shapes: Record<string, { shape: object; clearance: number; edge?: PocketEdge }> = {
+interface Kind {
+  shape: object
+  clearance: number
+  edge?: PocketEdge
+  /** Millimeters between copies' centers, when not `SPACING`. */
+  spacing?: number
+}
+/** Copies that run into each other: 4.5 mm wide, 4 mm apart. */
+const overlapping: Kind = {
+  shape: { ...shape, type: 'circle', radiusX: 2, radiusY: 2 },
+  clearance: 0.25
+}
+const shapes: Record<string, Kind> = {
   rectangle: { shape: { ...shape, type: 'rect', width: 3, height: 2.5 }, clearance: 0.25 },
   circle: { shape: { ...shape, type: 'circle', radiusX: 1.5, radiusY: 1.5 }, clearance: 0.25 },
   chamfer: {
@@ -81,12 +95,17 @@ const shapes: Record<string, { shape: object; clearance: number; edge?: PocketEd
     clearance: 0.25,
     edge: { style: 'fillet', size: 0.5 }
   },
-  // Copies that run into each other: 4.5 mm wide, 4 mm apart.
-  overlapping: { shape: { ...shape, type: 'circle', radiusX: 2, radiusY: 2 }, clearance: 0.25 }
+  overlapping,
+  'overlapping-chamfer': { ...overlapping, edge: { style: 'chamfer', size: 0.3 } },
+  'overlapping-fillet': { ...overlapping, edge: { style: 'fillet', size: 0.3 } },
+  // Copies nearly on one spot.
+  stacked: { ...overlapping, spacing: 0.01 },
+  'stacked-chamfer': { ...overlapping, spacing: 0.01, edge: { style: 'chamfer', size: 1 } },
+  'stacked-fillet': { ...overlapping, spacing: 0.01, edge: { style: 'fillet', size: 1 } }
 }
 
 function paramsFor(kind: string, count: number, shapeToPocketVertices: ToVertices): CSGBinParams {
-  const { shape, clearance, edge } = shapes[kind]
+  const { shape, clearance, edge, spacing = SPACING } = shapes[kind]
   const columns = Math.ceil(Math.sqrt(count))
   const pockets = Array.from({ length: count }, (_, i) => ({
     name: 'Pocket copy',
@@ -94,8 +113,8 @@ function paramsFor(kind: string, count: number, shapeToPocketVertices: ToVertice
     depth: 10,
     clearance,
     ...(edge && { edge }),
-    posX: ((i % columns) - (columns - 1) / 2) * SPACING,
-    posY: (Math.floor(i / columns) - (columns - 1) / 2) * SPACING,
+    posX: ((i % columns) - (columns - 1) / 2) * spacing,
+    posY: (Math.floor(i / columns) - (columns - 1) / 2) * spacing,
     zTop: 42
   }))
   return {
@@ -187,9 +206,10 @@ async function runCase(kind: string, count: number): Promise<CaseResult> {
     megabytes,
     triangles: mesh.indices.length / 3,
     skipped: mesh.skippedPockets.length,
+    edgesLimited: mesh.edgeLimits.length,
     // Infinity, for points missing or left over, is not a number in JSON.
     outOfPlace:
-      kind === 'overlapping'
+      /^(overlapping|stacked)/.test(kind)
         ? null
         : Math.min(farthestOutOfPlace(mesh, alone, params.pockets), Number.MAX_VALUE),
     ...measure(mesh)
@@ -198,12 +218,12 @@ async function runCase(kind: string, count: number): Promise<CaseResult> {
 
 function printRow(result: CaseResult | FailedCase): void {
   if ('error' in result) {
-    console.log(`${result.kind.padEnd(12)}${String(result.count).padStart(7)}  ${result.error}`)
+    console.log(`${result.kind.padEnd(20)} ${String(result.count).padStart(7)}  ${result.error}`)
     return
   }
   console.log(
     [
-      result.kind.padEnd(12),
+      result.kind.padEnd(20),
       String(result.count).padStart(6),
       `${result.seconds.toFixed(2)} s`.padStart(10),
       `cpu ${result.cpuSeconds.toFixed(2)} s`.padStart(13),
@@ -212,6 +232,7 @@ function printRow(result: CaseResult | FailedCase): void {
       `${result.volume.toFixed(2)} mm³`.padStart(15),
       `${result.openEdges} open`,
       `${result.flat} flat`,
+      ...(result.edgesLimited > 0 ? [`${result.edgesLimited} edges limited`] : []),
       result.outOfPlace === null
         ? 'merged'
         : result.outOfPlace === Number.MAX_VALUE
