@@ -71,6 +71,19 @@ function marginLeft(width: number, depth: number, bed: PrintBed): number {
   return Math.min(edges, Math.max(beside - excluded.width, behind - excluded.depth) - CORNER_SLACK)
 }
 
+/** The largest parts that fit in the middle of `bed` with no margin: see `marginLeft`. */
+export function largestInMiddle({
+  width,
+  depth,
+  excluded
+}: PrintBed): Array<{ width: number; depth: number }> {
+  if (!excluded) return [{ width, depth }]
+  return [
+    { width: width - 2 * (excluded.width + CORNER_SLACK), depth },
+    { width, depth: depth - 2 * (excluded.depth + CORNER_SLACK) }
+  ]
+}
+
 /** A part in the middle of its plate, as far as `rect` says, turned from what `pack` was given. */
 interface Placed {
   id: string

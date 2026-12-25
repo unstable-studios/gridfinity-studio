@@ -155,20 +155,29 @@ test('after Select all, a drag by a pocket moves everything', async () => {
   expect(dropped.shapes, 'the pocket keeps its place in its bin').toEqual(start.shapes)
   await expectOneStep(dropped)
 
-  // Undo leaves nothing selected, and from the keyboard it works the same.
-  await app.menu('Edit', /^Undo/)
-  await page.keyboard.press('ControlOrMeta+a')
   // The last bin, taken out of the selection, stays. The rest still goes as one.
-  await page.keyboard.down('Shift')
-  await page.mouse.click(inBin(bins[2]).x, inBin(bins[2]).y)
-  await page.keyboard.up('Shift')
-  await dragThrough(down)
-  const without = await layout()
-  const [first, second] = shifted
-  expect(placesIn(without)).toEqual(
-    [first, second, { id: bins[2].id, x: bins[2].x, y: bins[2].y }].sort((a, b) => a.x - b.x)
-  )
-  expect(without.shapes).toEqual(start.shapes)
+  const row = page.locator('aside button[aria-pressed]').filter({ hasText: /^Bin 3/ })
+  const takeOut = {
+    'on the canvas': async () => {
+      await page.keyboard.down('Shift')
+      await page.mouse.click(inBin(bins[2]).x, inBin(bins[2]).y)
+      await page.keyboard.up('Shift')
+    },
+    'in the sidebar': () => row.click({ modifiers: ['ControlOrMeta'] })
+  }
+  for (const [where, take] of Object.entries(takeOut)) {
+    // Undo leaves nothing selected, and from the keyboard it works the same.
+    await app.menu('Edit', /^Undo/)
+    await page.keyboard.press('ControlOrMeta+a')
+    await take()
+    await dragThrough(down)
+    const without = await layout()
+    const [first, second] = shifted
+    expect(placesIn(without), where).toEqual(
+      [first, second, { id: bins[2].id, x: bins[2].x, y: bins[2].y }].sort((a, b) => a.x - b.x)
+    )
+    expect(without.shapes, where).toEqual(start.shapes)
+  }
 })
 
 test('the only bin goes with its pocket after Select all, and stays when it was clicked', async () => {

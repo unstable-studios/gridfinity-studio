@@ -129,6 +129,7 @@ function LayoutSidebar(): React.JSX.Element {
   const listAnchorRef = useRef<string | null>(null)
   const handleRowClick = (id: string, e: React.MouseEvent): void => {
     if (!engine) return
+    const toggle = e.metaKey || e.ctrlKey
     const next = selectionAfterClick({
       order: [
         ...binGroups.map((g) => g.id),
@@ -138,10 +139,14 @@ function LayoutSidebar(): React.JSX.Element {
       clicked: id,
       anchor: listAnchorRef.current,
       shift: e.shiftKey,
-      toggle: e.metaKey || e.ctrlKey
+      toggle
     })
     listAnchorRef.current = next.anchor
-    engine.select(next.selected)
+    // Pockets can be selected together with their bin, and only the bin is listed as selected.
+    // Changing the selection keeps them, where selecting the listed ones again would not.
+    if (!toggle) engine.select(next.selected)
+    else if (next.selected.includes(id)) engine.addToSelection(next.selected)
+    else engine.removeFromSelection([id])
   }
 
   // The row being renamed in place, after a double-click.
