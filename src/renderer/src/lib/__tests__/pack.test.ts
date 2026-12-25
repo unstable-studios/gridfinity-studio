@@ -53,6 +53,13 @@ describe('pack', () => {
     expectApart(rects(items, result))
   })
 
+  it('turns an item also after one of its size that may not turn found no room', () => {
+    const items = [{ ...item('fixed', 3, 1), isFixed: true }, item('free', 3, 1)]
+    const result = pack(items, { width: 1, height: 3, allowRotation: true })
+    expect(result.unplaced).toEqual(['fixed'])
+    expect(result.placed).toMatchObject([{ id: 'free', turned: true }])
+  })
+
   it('turns an item a quarter turn only when allowed and it helps', () => {
     const items = [item('tall', 1, 3)]
     expect(pack(items, { width: 3, height: 1 }).unplaced).toEqual(['tall'])

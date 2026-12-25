@@ -5,8 +5,10 @@
  */
 import type { ShapeAABB } from '@/layout-engine/containment'
 import type { LayoutEngine } from '@/layout-engine/interface'
+import { blockBoxes, shapeMoves, wholeBlocks } from '@/layout-engine/item-blocks'
+import type { ItemBlock } from '@/layout-engine/item-blocks'
 import { addBin } from './new-bin'
-import { DEFAULT_CLEARANCE } from './bin-params'
+import { largestClearance } from '@/layout-engine/arrange-target'
 import { BIN_LIMITS } from '../../../shared/bin-limits'
 import type { GridfinityConfig } from '../../../shared/types/project'
 import { newBinDefaults } from '../../../shared/types/project'
@@ -24,7 +26,7 @@ export interface BinBox {
   height: number
 }
 
-/** A shape to put in a bin: where it is drawn, and how much bigger its pocket is cut. */
+/** A shape or a group to put in a bin: where it is drawn, and how much bigger it is cut. */
 export interface WrapItem {
   bounds: ShapeAABB
   clearance: number
@@ -295,24 +297,39 @@ export function planWrap(
   })
 }
 
-/** The selected shapes that are in no bin, with what a plan needs to know about each. */
-function looseItems(engine: LayoutEngine, ids: string[]): Array<WrapItem & { id: string }> {
-  return ids.flatMap((id) => {
-    const shape = engine.getShape(id)
-    const bounds = shape && shape.groupId === null ? engine.getShapeBounds(id) : undefined
-    if (!shape || !bounds) return []
-    const pocket = (shape.metadata as { pocket?: { clearance?: number } } | undefined)?.pocket
-    return [{ id, bounds, clearance: pocket?.clearance ?? DEFAULT_CLEARANCE }]
+/**
+ * The selected shapes that are in no bin, with what a plan needs to know about each. A group
+ * goes in one bin, with those of its members that aren't selected. One with a member in a bin
+ * has a bin already.
+ */
+function looseItems(engine: LayoutEngine, ids: string[]): Array<WrapItem & { block: ItemBlock }> {
+  const blocks = wholeBlocks(engine, ids).filter(({ id, shapeIds, isGroup }) => {
+    // A pattern on its own is not put in a bin, only its source.
+    if (!isGroup && shapeIds[0] !== id) return false
+    return shapeIds.every((shapeId) => engine.getShape(shapeId)?.groupId === null)
+  })
+  const whole = new Map(blockBoxes(engine, blocks).map((box) => [box.id, box]))
+  return blocks.flatMap((block) => {
+    const { shapeIds, isGroup } = block
+    const bounds = isGroup ? whole.get(block.id) : engine.getShapeBounds(shapeIds[0])
+    return bounds ? [{ block, bounds, clearance: largestClearance(engine, shapeIds) }] : []
   })
 }
 
 export interface WrapSelectionPlan {
   bins: PlannedBin[]
   /**
-   * The loose shapes the plan is for: `members` index into this. Those in no bin's `members`
-   * would need one past the size limit, and stay loose.
+   * The loose shapes and groups the plan is for: `members` index into this. Those in no bin's
+   * `members` would need one past the size limit, and stay loose.
    */
-  ids: string[]
+  blocks: ItemBlock[]
+}
+
+/** How many shapes these bins of a plan hold. */
+export function shapesInBins(plan: WrapSelectionPlan, bins: readonly PlannedBin[]): number {
+  return bins
+    .flatMap(({ members }) => members)
+    .reduce((sum, member) => sum + plan.blocks[member].shapeIds.length, 0)
 }
 
 /**
@@ -327,10 +344,10 @@ export function planWrapSelection(
   const items = looseItems(engine, ids)
   if (items.length === 0) return null
   // Loose shapes that stay loose: a bin that has to move keeps off them.
-  const selected = new Set(ids)
+  const going = new Set(items.flatMap(({ block }) => block.shapeIds))
   const others = engine
     .getAllShapes()
-    .filter((shape) => shape.groupId === null && !selected.has(shape.id))
+    .filter((shape) => shape.groupId === null && !going.has(shape.id))
     .flatMap((shape) => {
       const bounds = engine.getShapeBounds(shape.id)
       return bounds ? [bounds] : []
@@ -346,7 +363,7 @@ export function planWrapSelection(
     },
     others
   )
-  return { bins, ids: items.map((item) => item.id) }
+  return { bins, blocks: items.map(({ block }) => block) }
 }
 
 /**
@@ -370,13 +387,14 @@ export function wrapSelection(
         adoptShapes: bin.dx === 0 && bin.dy === 0
       })
       created.push(binId)
-      const members = bin.members.map((member) => plan.ids[member])
+      const members = bin.members.map((member) => plan.blocks[member])
       if (bin.dx !== 0 || bin.dy !== 0) {
         // Each shape joins the bin its center lands in, which is this one.
-        engine.translateShapes(members.map((id) => ({ id, dx: bin.dx, dy: bin.dy })))
+        const moves = members.map(({ id }) => ({ id, dx: bin.dx, dy: bin.dy }))
+        engine.translateShapes(shapeMoves(members, moves))
       }
       // A shape's stored position need not be its middle, so make sure each one is in.
-      for (const id of members) {
+      for (const id of members.flatMap(({ shapeIds }) => shapeIds)) {
         if (engine.getShape(id)?.groupId !== binId) engine.addToGroup(id, binId)
       }
     }

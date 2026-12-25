@@ -50,6 +50,13 @@ describe('binsToArrange', () => {
     expect(binsToArrange(groups, ['b', 'shape']).map((g) => g.id)).toEqual(['b'])
     expect(binsToArrange(groups, ['shape']).map((g) => g.id)).toEqual(['a', 'b', 'c'])
   })
+
+  it('takes the others of a selected bin’s group along', () => {
+    const groups = [bin('a', 0, 1), bin('b', 3, 1), bin('c', 6, 1)]
+    const itemGroupOf = (id: string): string | null => (id === 'b' ? null : 'g')
+    expect(binsToArrange(groups, ['c'], itemGroupOf).map((g) => g.id)).toEqual(['a', 'c'])
+    expect(binsToArrange(groups, ['b'], itemGroupOf).map((g) => g.id)).toEqual(['b'])
+  })
 })
 
 describe('planAutoArrange', () => {
@@ -70,6 +77,37 @@ describe('planAutoArrange', () => {
     for (const p of plan.placements) {
       expect(Number.isInteger(p.x / U) && Number.isInteger(p.y / U)).toBe(true)
     }
+  })
+
+  describe('with a group of bins', () => {
+    const itemGroupOf = (id: string): string | null => (id === 'a' || id === 'b' ? 'g' : null)
+    // Together a and b are 3 wide and 2 high, with a gap in the middle.
+    const groups = [bin('a', 5, 4), bin('b', 7, 3), bin('c', 0, 9, 3, 1), bin('d', 9, 9, 3, 1)]
+    const ids = groups.map((g) => g.id)
+    const plan = (into: ArrangeInto, allowRotation = false): ReturnType<typeof planAutoArrange> =>
+      planAutoArrange(groups, ids, into, allowRotation, U, 0, [], undefined, itemGroupOf)
+
+    it('packs it as one, each bin in its place in it', () => {
+      const { placements, left } = plan({ kind: 'smallest' })
+      const places = after(groups, placements)
+      expect(left).toEqual([])
+      expectNoOverlap(places)
+      const [[ax, ay], [bx, by]] = [places.get('a')!, places.get('b')!]
+      expect([bx - ax, by - ay]).toEqual([2, -1])
+      const xs = [...places.values()].flatMap(([x, , w]) => [x, x + w])
+      const ys = [...places.values()].flatMap(([, y, , h]) => [y, y - h])
+      expect(Math.max(...xs) - Math.min(...xs)).toBe(3)
+      expect(Math.max(...ys) - Math.min(...ys)).toBe(4)
+    })
+
+    it('leaves all of it where there is no room, and does not turn it', () => {
+      const { placements, left } = plan({ kind: 'size', width: 2 * U, depth: 8 * U }, true)
+      expect(left.map((g) => g.id)).toEqual(['a', 'b'])
+      expect(placements.map(({ id, turn }) => [id, turn])).toEqual([
+        ['c', true],
+        ['d', true]
+      ])
+    })
   })
 
   it('packs on a grid that has moved', () => {

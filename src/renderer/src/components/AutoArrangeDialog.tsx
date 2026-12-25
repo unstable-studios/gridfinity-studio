@@ -12,6 +12,7 @@ import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { Checkbox } from '@/components/ui/checkbox'
 import { NumericInput } from '@/components/ui/numeric-input'
 import { useEngineState, useLayoutEngine } from '@/layout-engine'
+import { groupingLayout, indexItemGroups } from '@/layout-engine/item-groups'
 import { usePrintBed } from '@/hooks/usePrintBed'
 import { binsToArrange, planAutoArrange } from '@/lib/auto-arrange'
 import type { ArrangeInto } from '@/lib/auto-arrange'
@@ -54,8 +55,10 @@ export function AutoArrangeDialog({
   const drawer = own && typed.over !== ownSize ? own : typed
   const typeDrawer = (to: { width?: number; depth?: number }): void =>
     setTyped({ width: drawer.width, depth: drawer.depth, ...to, over: ownSize })
-  const bins = engine ? binsToArrange(engine.getAllGroups(), selectedIds) : []
-  const selected = bins.length > 0 && bins.every((bin) => selectedIds.includes(bin.id))
+  const itemGroups = engine && indexItemGroups(groupingLayout(engine))
+  const itemGroupOf = (id: string): string | null => itemGroups?.groupOf(id) ?? null
+  const bins = engine ? binsToArrange(engine.getAllGroups(), selectedIds, itemGroupOf) : []
+  const selected = bins.some((bin) => selectedIds.includes(bin.id))
   const scope =
     bins.length === 1
       ? selected
@@ -84,7 +87,8 @@ export function AutoArrangeDialog({
       size,
       tolerance,
       looseBoxes(engine),
-      origin
+      origin,
+      itemGroupOf
     )
     if (!engine.placeGroups(plan.placements)) {
       notifyArrangeBlocked()

@@ -6,6 +6,8 @@ import type { ShapeMove } from '@/layout-engine/arrange'
 import { boxCenter, groupContainsPoint } from '@/layout-engine/containment'
 import type { ShapeAABB } from '@/layout-engine/containment'
 import type { LayoutEngine } from '@/layout-engine/interface'
+import { blockBoxes, shapeMoves } from '@/layout-engine/item-blocks'
+import type { BlockBox, ItemBlock } from '@/layout-engine/item-blocks'
 import type { BinMetadata, LayoutGroup } from '@/layout-engine/types'
 import { PASTE_OFFSET } from './clipboard'
 import { BIN_LIMITS, type BinSizeKey } from '../../../shared/bin-limits'
@@ -97,14 +99,32 @@ export function movesOutOfBins(boxes: Box[], bins: LayoutGroup[]): ShapeMove[] {
   return boxes.map(({ id }) => ({ id, dx, dy: 0 }))
 }
 
+/** The boxes to move blocks by: a group's with its copies, and a patterned pocket's own. */
+function boxesToMove(engine: LayoutEngine, blocks: readonly ItemBlock[]): BlockBox[] {
+  const boxes = new Map(blockBoxes(engine, blocks).map((box) => [box.id, box]))
+  return blocks.flatMap((block) => {
+    const box = block.isGroup ? boxes.get(block.id) : engine.getShapeBounds(block.shapeIds[0])
+    return box ? [{ ...box, ...block }] : []
+  })
+}
+
+/** Every shape of the blocks. A group's settle in one bin when the change ends. */
+const shapesOf = (blocks: readonly ItemBlock[]): string[] =>
+  blocks.flatMap(({ shapeIds }) => shapeIds)
+
 /**
- * Move shapes into `bin` (`movesIntoBin`), as one change. A patterned pocket goes too, though
- * the middle of its copies may still be in the bin it was in, which a plain move keeps it in.
+ * Move pockets and groups into `bin` (`movesIntoBin`), as one change. A patterned pocket goes
+ * too, though the middle of its copies may still be in the bin it was in, which a plain move
+ * keeps it in.
  */
-export function moveIntoBin(engine: LayoutEngine, boxes: Box[], bin: LayoutGroup): void {
+export function moveIntoBin(
+  engine: LayoutEngine,
+  blocks: readonly ItemBlock[],
+  bin: LayoutGroup
+): void {
   engine.batch(() => {
-    engine.translateShapes(movesIntoBin(boxes, bin))
-    for (const { id } of boxes) {
+    engine.translateShapes(shapeMoves(blocks, movesIntoBin(boxesToMove(engine, blocks), bin)))
+    for (const id of shapesOf(blocks)) {
       const bounds = engine.getShapeBounds(id)
       if (!bounds || engine.getShape(id)?.groupId === bin.id) continue
       // Not there when the move was refused.
@@ -114,10 +134,15 @@ export function moveIntoBin(engine: LayoutEngine, boxes: Box[], bin: LayoutGroup
   })
 }
 
-/** Take shapes out of every bin (`movesOutOfBins`), as one change, patterned ones too. */
-export function takeOutOfBins(engine: LayoutEngine, boxes: Box[], bins: LayoutGroup[]): void {
+/** Take pockets and groups out of every bin (`movesOutOfBins`), as one change. */
+export function takeOutOfBins(
+  engine: LayoutEngine,
+  blocks: readonly ItemBlock[],
+  bins: LayoutGroup[]
+): void {
   engine.batch(() => {
-    engine.translateShapes(movesOutOfBins(boxes, bins))
-    for (const { id } of boxes) if (engine.getShape(id)?.groupId) engine.removeFromGroup(id)
+    engine.translateShapes(shapeMoves(blocks, movesOutOfBins(boxesToMove(engine, blocks), bins)))
+    // A patterned pocket stays in the bin the middle of its copies is in.
+    for (const id of shapesOf(blocks)) if (engine.getShape(id)?.groupId) engine.removeFromGroup(id)
   })
 }

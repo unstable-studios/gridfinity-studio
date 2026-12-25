@@ -3,7 +3,8 @@
  * the selected ones, or all of them when none are selected. They go into the smallest
  * rectangle, or into a set size such as the print bed or a drawer, from the lower-left
  * corner of where they are now. Other bins stay where they are and are kept clear of. Bins
- * that don't fit are left where they are.
+ * that don't fit are left where they are. A group of bins (spec 016) is packed as one, and isn't
+ * turned.
  */
 import type { ShapeAABB } from '@/layout-engine/containment'
 import type { GroupPlacement, LayoutGroup } from '@/layout-engine/types'
@@ -20,14 +21,50 @@ export interface ArrangePlan {
   left: LayoutGroup[]
 }
 
-/** The bins to arrange: the selected bins, or every bin when no bin is selected. */
+/** Which item group a bin is in, or null. */
+type ItemGroupOf = (binId: string) => string | null
+
+const NO_GROUPS: ItemGroupOf = () => null
+
+/**
+ * The bins to arrange: the selected bins, with the others of their groups, or every bin when no
+ * bin is selected.
+ */
 export function binsToArrange(
   groups: readonly LayoutGroup[],
-  selectedIds: readonly string[]
+  selectedIds: readonly string[],
+  itemGroupOf: ItemGroupOf = NO_GROUPS
 ): LayoutGroup[] {
   const bins = groups.filter(isBinGroup)
   const selected = bins.filter((bin) => selectedIds.includes(bin.id))
-  return selected.length > 0 ? selected : bins
+  if (selected.length === 0) return bins
+  const itemGroups = new Set(selected.flatMap(({ id }) => itemGroupOf(id) ?? []))
+  return bins.filter((bin) => selected.includes(bin) || itemGroups.has(itemGroupOf(bin.id) ?? ''))
+}
+
+/** What is packed as one: a bin, or a group of them, with the box around it. */
+interface Block {
+  id: string
+  bins: LayoutGroup[]
+  x: number
+  y: number
+  width: number
+  height: number
+}
+
+function blocksOf(bins: readonly LayoutGroup[], itemGroupOf: ItemGroupOf): Block[] {
+  const byGroup = new Map<string, LayoutGroup[]>()
+  for (const bin of bins) {
+    const key = itemGroupOf(bin.id) ?? bin.id
+    byGroup.set(key, [...(byGroup.get(key) ?? []), bin])
+  }
+  return [...byGroup].map(([id, members]) => {
+    const x = Math.min(...members.map((bin) => bin.x))
+    const y = Math.max(...members.map((bin) => bin.y))
+    const right = Math.max(...members.map((bin) => bin.x + bin.width))
+    const top = Math.min(...members.map((bin) => bin.y - bin.height))
+    return { id, bins: members, x, y, width: right - x, height: y - top }
+  })
 }
 
 const NEAR = 1e-6
@@ -49,7 +86,7 @@ export function unitsIn(mm: number, unit: number, tolerance: number): number {
  * frame (y up) starts at the grid line at or below the lowest left edge. `looseShapes` are
  * the boxes around shapes in no bin and their pattern copies (`looseBoxes`): bins are kept
  * clear of them, since a bin packed over one would seem to hold it but not cut it. `grid` is a
- * corner of the grid.
+ * corner of the grid. The bins of a group keep their places in it.
  */
 export function planAutoArrange(
   groups: readonly LayoutGroup[],
@@ -59,7 +96,8 @@ export function planAutoArrange(
   unit: number,
   tolerance = 0,
   looseShapes: readonly ShapeAABB[] = [],
-  grid: { x: number; y: number } = { x: 0, y: 0 }
+  grid: { x: number; y: number } = { x: 0, y: 0 },
+  itemGroupOf: ItemGroupOf = NO_GROUPS
 ): ArrangePlan {
   const bins = groups.filter((group) => binIds.includes(group.id))
   if (bins.length === 0) return { placements: [], left: [] }
@@ -93,10 +131,11 @@ export function planAutoArrange(
     ...shapes.filter((rect) => rect.height > MAX_ROWS)
   ]
   // Whole cells, as `inFrame` counts them: a joined bin can be off the grid's size.
-  const itemOf = (bin: LayoutGroup): PackItem => ({
-    id: bin.id,
-    width: Math.ceil(bin.width / unit - NEAR),
-    height: Math.ceil(bin.height / unit - NEAR)
+  const itemOf = (block: Block): PackItem => ({
+    id: block.id,
+    width: Math.ceil(block.width / unit - NEAR),
+    height: Math.ceil(block.height / unit - NEAR),
+    isFixed: block.bins.length > 1
   })
   const region =
     into.kind === 'smallest'
@@ -111,38 +150,39 @@ export function planAutoArrange(
    * packed again clear of them, until no more are left out.
    */
   const packAll = (
-    packing: LayoutGroup[],
+    packing: Block[],
     obstacles: PackRect[]
-  ): { placed: PackResult['placed']; left: LayoutGroup[] } => {
+  ): { placed: PackResult['placed']; left: Block[] } => {
     const left = new Set<string>()
     for (;;) {
-      const keptOut = packing.filter((bin) => left.has(bin.id)).map(inFrame)
-      const items = packing.filter((bin) => !left.has(bin.id)).map(itemOf)
+      const keptOut = packing.filter(({ id }) => left.has(id)).map(inFrame)
+      const items = packing.filter(({ id }) => !left.has(id)).map(itemOf)
       const options = { allowRotation, obstacles: [...obstacles, ...keptOut], cells }
       const result = region ? pack(items, { ...options, ...region }) : packSmallest(items, options)
       if (result.unplaced.length === 0) {
-        return { placed: result.placed, left: packing.filter((bin) => left.has(bin.id)) }
+        return { placed: result.placed, left: packing.filter(({ id }) => left.has(id)) }
       }
       for (const id of result.unplaced) left.add(id)
     }
   }
 
-  let plan = packAll(bins, others)
+  const blocks = blocksOf(bins, itemGroupOf)
+  let plan = packAll(blocks, others)
   if (region && plan.left.length > 0) {
     // A bin left out inside the region stands in the way of the rest, and which ones are left
     // out follows their order, not their places. Packing the bins already inside first, then
     // the rest around them, may leave out only bins that are outside it.
-    const inside = (bin: LayoutGroup): boolean => {
-      const r = inFrame(bin)
+    const inside = (block: Block): boolean => {
+      const r = inFrame(block)
       return r.x < region.width && r.y < region.height
     }
-    const first = packAll(bins.filter(inside), others)
+    const first = packAll(blocks.filter(inside), others)
     const firstRects = first.placed.map(({ id, x, y, turned }) => {
-      const { width, height } = itemOf(bins.find((bin) => bin.id === id)!)
+      const { width, height } = itemOf(blocks.find((block) => block.id === id)!)
       return turned ? { x, y, width: height, height: width } : { x, y, width, height }
     })
     const rest = packAll(
-      bins.filter((bin) => !inside(bin)),
+      blocks.filter((block) => !inside(block)),
       [...others, ...first.left.map(inFrame), ...firstRects]
     )
     if (first.left.length + rest.left.length < plan.left.length) {
@@ -151,12 +191,15 @@ export function planAutoArrange(
   }
 
   return {
-    placements: plan.placed.map(({ id, x, y, turned }) => ({
-      id,
-      x: originX + x * unit,
-      y: originY - y * unit,
-      turn: turned
-    })),
-    left: bins.filter((bin) => plan.left.includes(bin))
+    placements: plan.placed.flatMap(({ id, x, y, turned }) => {
+      const block = blocks.find((other) => other.id === id)!
+      return block.bins.map((bin) => ({
+        id: bin.id,
+        x: originX + x * unit + (bin.x - block.x),
+        y: originY - y * unit + (bin.y - block.y),
+        turn: turned
+      }))
+    }),
+    left: bins.filter((bin) => plan.left.some((block) => block.bins.includes(bin)))
   }
 }

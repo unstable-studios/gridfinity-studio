@@ -1,3 +1,4 @@
+import { boxCenter } from './containment'
 import type { ShapeAABB } from './containment'
 import type { LayoutGroup, LayoutShape } from './types'
 
@@ -120,6 +121,17 @@ export function toStoredPosition(
     ...(shown.x !== undefined && { x: shown.x - origin.x - offset.x }),
     ...(shown.y !== undefined && { y: origin.y - shown.y - offset.y })
   }
+}
+
+/** The center of a box on the canvas as a stored position: what a group is placed by. */
+export function boxPosition(
+  bounds: ShapeAABB,
+  bin: (BinBox & Pick<LayoutGroup, 'id'>) | undefined
+): Pick<LayoutShape, 'groupId' | 'x' | 'y'> {
+  const at = { groupId: bin?.id ?? null, x: 0, y: 0 }
+  const { x, y } = boxCenter(bounds)
+  // Shown on the canvas, Y is up.
+  return { ...at, ...toStoredPosition({ x, y: 0 - y }, at, bin, 'canvas') }
 }
 
 /**

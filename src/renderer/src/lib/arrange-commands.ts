@@ -25,6 +25,7 @@ import {
 } from '@/layout-engine/arrange'
 import type { AlignMode, DistributeAxis, ShapeMove } from '@/layout-engine/arrange'
 import { arrangeTarget } from '@/layout-engine/arrange-target'
+import { shapeMoves } from '@/layout-engine/item-blocks'
 import type { ArrangeTarget } from '@/layout-engine/arrange-target'
 import { commandKey } from './canvas-keys'
 import type { KeyPress } from './canvas-keys'
@@ -211,7 +212,7 @@ export function runArrangeCommand(
   const target = arrangeTarget(engine, selectedIds, tolerance)
   const command = arrangeCommands(target).find((c) => c.id === id)
   if (!target || !command || !canRun(command)) return
-  const moves = movesFor(target, command.action)
+  const moves = shapeMoves(target.boxes, movesFor(target, command.action))
   if (moves.length > 0) engine.translateShapes(moves)
 }
 

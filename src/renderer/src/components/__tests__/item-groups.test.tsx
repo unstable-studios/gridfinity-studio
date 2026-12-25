@@ -28,6 +28,7 @@ import { useEditCommands, useRenaming } from '@/hooks/useEditCommands'
 import type { EditCommands } from '@/hooks/useEditCommands'
 import { useGroupShortcuts } from '@/hooks/useGroupCommands'
 import type { GroupCommands } from '@/hooks/useGroupCommands'
+import { usePositionFrame } from '@/hooks/usePositionFrame'
 import { useProject } from '@/hooks/useProject'
 import { createEmptyProject } from '../../../../shared/types/project'
 import PropertiesSidebar from '../PropertiesSidebar'
@@ -377,6 +378,20 @@ describe('item groups in the panels', () => {
         await select(...more)
         expect(name()).toBeNull()
       }
+    })
+
+    it('have one X and Y, of the box around all of it', async () => {
+      await act(async () => usePositionFrame.setState({ frame: 'canvas', point: 'center' }))
+      const xs = (): number[] =>
+        [...properties.querySelectorAll('button[aria-label^="X, "]')].map((field) =>
+          Number.parseFloat(field.getAttribute('aria-label')!.slice(3))
+        )
+      await select('b')
+      const [ofOne] = xs()
+      await makeGroup('b', 'c')
+      await select('b', 'c')
+      // c is 20 mm to the right of b.
+      expect(xs()).toEqual([ofOne + 10])
     })
 
     it('say why one with a pattern can’t be turned, also with only patterns in it', async () => {

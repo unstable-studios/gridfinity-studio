@@ -23,7 +23,7 @@ import { binFromDrag, binOverlaps } from '@/lib/draw-bin'
 import type { Point } from '@/lib/draw-box'
 import { menuTarget, placeBeside } from '@/lib/menu-target'
 import { addBin } from '@/lib/new-bin'
-import { planWrapSelection, wrapSelection } from '@/lib/wrap-in-bins'
+import { planWrapSelection, shapesInBins, wrapSelection } from '@/lib/wrap-in-bins'
 import { notifyBinTooLarge, notifyShapesMovedForBins } from '@/lib/project-notices'
 import { overBinLimits } from '../../../shared/bin-limits'
 import { updateBin } from '@/lib/bin-update'
@@ -34,7 +34,7 @@ import { useAppMode } from '@/hooks/useAppMode'
 import { exportOnly } from '@/hooks/useExport'
 import { isBinGroup, isDivider } from '@/layout-engine/types'
 import { canHold, canHoldPockets } from '@/layout-engine/bin-contents'
-import type { ShapeAABB } from '@/layout-engine/containment'
+import { wholeBlocks } from '@/layout-engine/item-blocks'
 import { DEFAULT_GRIDFINITY_CONFIG, newBinDefaults } from '../../../shared/types/project'
 
 interface EditContextMenuProps {
@@ -214,24 +214,24 @@ function MenuItems({ canvasPoint, afterClose }: MenuItemsProps): React.JSX.Eleme
     })
   }
 
-  /** Where the selected shapes are on the canvas, for moving them as they are arranged. */
-  const boxes = (ids: string[]): Array<ShapeAABB & { id: string }> =>
-    ids.flatMap((id) => {
-      const bounds = engine?.getShapeBounds(id)
-      return bounds ? [{ id, ...bounds }] : []
+  // What moves to a bin or out of one: the whole of each group with a member selected.
+  const blocks = engine && target.kind === 'shapes' ? wholeBlocks(engine, selectedIds) : []
+  const movingIds = blocks.flatMap(({ shapeIds }) => shapeIds)
+  const selectedShapes = movingIds.flatMap((id) => engine?.getShape(id) ?? [])
+  const leaving = blocks.filter(({ shapeIds }) =>
+    shapeIds.some((id) => {
+      const shape = engine?.getShape(id)
+      return shape && shape.groupId !== null && !isDivider(shape)
     })
-  const selectedShapes = selectedIds.flatMap((id) => {
-    const shape = engine?.getShape(id)
-    return shape ? [shape] : []
-  })
-  // A bin every selected shape is already in is not somewhere to move them to.
+  )
+  // A bin all of them are already in is not somewhere to move them to.
   const homes = new Set(selectedShapes.map((shape) => shape.groupId))
   const [onlyHome] = homes
   const home =
-    selectedShapes.length > 0 && selectedShapes.length === selectedIds.length && homes.size === 1
+    selectedShapes.length > 0 && selectedShapes.length === movingIds.length && homes.size === 1
       ? onlyHome
       : null
-  // Only a bin that can hold every selected shape is offered: a solid bin for pockets, a
+  // Only a bin that can hold all of them is offered: a solid bin for pockets, a
   // hollow one for dividers.
   const otherBins =
     target.kind === 'shapes'
@@ -381,10 +381,7 @@ function MenuItems({ canvasPoint, afterClose }: MenuItemsProps): React.JSX.Eleme
           <ContextMenuSubTrigger>Move to bin</ContextMenuSubTrigger>
           <ContextMenuSubContent>
             {otherBins.map((bin) => (
-              <ContextMenuItem
-                key={bin.id}
-                onSelect={() => moveIntoBin(engine, boxes(selectedIds), bin)}
-              >
+              <ContextMenuItem key={bin.id} onSelect={() => moveIntoBin(engine, blocks, bin)}>
                 {storedName(bin.metadata) ?? 'Bin'}
               </ContextMenuItem>
             ))}
@@ -392,12 +389,8 @@ function MenuItems({ canvasPoint, afterClose }: MenuItemsProps): React.JSX.Eleme
         </ContextMenuSub>
       )}
 
-      {engine && pockets.length > 0 && (
-        <ContextMenuItem
-          onSelect={() =>
-            takeOutOfBins(engine, boxes(pockets.map((pocket) => pocket.shape.id)), bins)
-          }
-        >
+      {engine && leaving.length > 0 && (
+        <ContextMenuItem onSelect={() => takeOutOfBins(engine, leaving, bins)}>
           Take out of bin
         </ContextMenuItem>
       )}
@@ -406,11 +399,14 @@ function MenuItems({ canvasPoint, afterClose }: MenuItemsProps): React.JSX.Eleme
         <ContextMenuItem
           onSelect={() => {
             const plan = wrapSelection(engine, selectedIds, gridfinity)
-            const moved = plan?.bins.filter((bin) => bin.dx !== 0 || bin.dy !== 0) ?? []
-            const count = moved.reduce((sum, bin) => sum + bin.members.length, 0)
-            if (count > 0) notifyShapesMovedForBins(count)
-            const wrapped = plan?.bins.reduce((sum, bin) => sum + bin.members.length, 0) ?? 0
-            const left = (plan?.ids.length ?? 0) - wrapped
+            if (!plan) return
+            const moved = shapesInBins(
+              plan,
+              plan.bins.filter((bin) => bin.dx !== 0 || bin.dy !== 0)
+            )
+            if (moved > 0) notifyShapesMovedForBins(moved)
+            const all = plan.blocks.reduce((sum, { shapeIds }) => sum + shapeIds.length, 0)
+            const left = all - shapesInBins(plan, plan.bins)
             if (left > 0) notifyBinTooLarge(left)
           }}
         >
