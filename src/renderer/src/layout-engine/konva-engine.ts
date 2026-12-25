@@ -22,10 +22,9 @@ import type { HitResult } from './input-action-handler'
 import { largestFirst } from './stacking'
 import {
   NO_ITEM_GROUPS,
-  binForItemGroup,
+  binsForItemGroup,
   binUnderItemGroup,
   indexItemGroups,
-  isInItemGroupsBin,
   nextItemGroupName,
   planGrouping,
   refusingItemGroup
@@ -2158,9 +2157,10 @@ export class KonvaEngine implements LayoutEngine {
 
   /**
    * A pattern's group was dragged: move its root source by as much, and put the source in the
-   * bin the pattern is over (`patternDropBin`). The copies follow on the next draw.
+   * bin the pattern is over (`patternDropBin`), unless it stays in the one it has. The copies
+   * follow on the next draw.
    */
-  private commitPatternMove(outerId: string): void {
+  private commitPatternMove(outerId: string, keepsBin = false): void {
     this.clearDropHighlight()
     const drawn = this.patternRenderer.outermost().find((o) => o.id === outerId)
     const rest = this.patternRenderer.restingOffset(outerId)
@@ -2172,7 +2172,7 @@ export class KonvaEngine implements LayoutEngine {
     const dy = drawn.group.y() - rest.y
     if (dx === 0 && dy === 0) return
 
-    const target = this.patternDropBin(outerId)
+    const target = keepsBin ? data.groupId : this.patternDropBin(outerId)
     // The group and the root source are in the same parent.
     node.position({ x: node.x() + dx, y: node.y() + dy })
     this.moveToBin(drawn.rootId, target)
@@ -2390,9 +2390,10 @@ export class KonvaEngine implements LayoutEngine {
 
   /**
    * Let go of several items, as one change: all of them move, or none does. The first bin snaps
-   * to the grid and the others keep their distance from it. A bin on one that stays, or a shape
-   * or pattern where it can't go, puts everything back. Each shape and pattern then goes in the
-   * bin it is over. What is in a bin that moves keeps its place there.
+   * to the grid, and the other bins and the pockets in item groups keep their distance from it.
+   * A bin on one that stays, or a shape or pattern where it can't go, puts everything back. Each
+   * shape and pattern then goes in the bin it is over. What is in a bin that moves keeps its
+   * place there, and a pocket outside its group's bin that moves with it stays outside.
    */
   private dropTogether(moving: ReadonlySet<Konva.Node>): void {
     this.moveTogether()
@@ -2407,12 +2408,14 @@ export class KonvaEngine implements LayoutEngine {
     const patternIds = idsOf(PATTERN_NODE).filter((id) => !shapeIds.includes(roots.get(id)!))
 
     if (this.gridConfig.enabled && binIds.length > 0) {
-      const [first, ...rest] = this.nodesFor(binIds)
+      const [first] = this.nodesFor(binIds)
       this.rendererMap.get(first.id())!.snapToGrid(this.gridConfig)
       const from = this.startOf(first)
-      for (const node of rest) {
-        const { x, y } = this.startOf(node)
-        node.position({ x: x + first.x() - from.x, y: y + first.y() - from.y })
+      this.gesture.moved = { x: first.x() - from.x, y: first.y() - from.y }
+      const index = this.itemGroupIndex()
+      for (const node of moving) {
+        const follows = node.name() === 'group' || index.groupOf(node.id()) !== null
+        if (follows && node !== first) this.placeDragged(node)
       }
     }
 
@@ -2429,13 +2432,22 @@ export class KonvaEngine implements LayoutEngine {
       }
       return
     }
-    if (this.refuseMove(shapeIds, patternIds) || this.refusesPocketLimit(shapeIds, patternIds)) {
+    // Measured from its group's bin, a pocket that moves with that has not moved.
+    const carried = new Set(
+      [...shapeIds, ...patternIds].filter((id) => going.has(this.binOfItemGroup(id) ?? ''))
+    )
+    const droppedShapes = shapeIds.filter((id) => !carried.has(id))
+    const droppedPatterns = patternIds.filter((id) => !carried.has(id))
+    if (
+      this.refuseMove(droppedShapes, droppedPatterns) ||
+      this.refusesPocketLimit(droppedShapes, droppedPatterns)
+    ) {
       this.putBack(nodes.keys())
       return
     }
 
     this.batch(() => {
-      for (const id of shapeIds) {
+      for (const id of droppedShapes) {
         this.reassignByCentroid(id)
         this.fitDivider(id, 'moved')
       }
@@ -2450,7 +2462,8 @@ export class KonvaEngine implements LayoutEngine {
         Object.assign(this.shapeMap.get(id)!, { x, y })
         this.emit('shapeMoved', { id, x, y })
       }
-      for (const id of patternIds) this.commitPatternMove(id)
+      for (const id of patternIds) this.commitPatternMove(id, carried.has(id))
+      for (const id of carried) this.movedShapes.delete(this.rootOf(id))
     })
     this.transformer?.forceUpdate()
     this.mainLayer?.batchDraw()
@@ -2561,6 +2574,15 @@ export class KonvaEngine implements LayoutEngine {
       under.set(itemGroup, binUnderItemGroup(members, this.getAllGroups())?.id ?? null)
     }
     return under
+  }
+
+  /** The bin the group of a pocket or pattern is in, if it is in a group and that is in one. */
+  private binOfItemGroup(id: string): string | null {
+    const index = this.itemGroupIndex()
+    const itemGroup = index.groupOf(id)
+    if (itemGroup === null) return null
+    const bins = index.membersOf(itemGroup).map((m) => this.shapeMap.get(this.rootOf(m))?.groupId)
+    return bins.find((bin) => bin) ?? null
   }
 
   private holdsPockets(itemGroup: string): boolean {
@@ -2837,14 +2859,12 @@ export class KonvaEngine implements LayoutEngine {
       index.membersOf(itemGroup),
       new Set([this.rootOf(member)])
     ).map((placed) => (placed.id === member ? { ...placed, boxes } : placed))
-    const bin = binForItemGroup(members, this.getAllGroups())
-    const own = members.find((placed) => placed.id === member)
-    return bin && own && isInItemGroupsBin(own, bin) ? bin.id : null
+    return binsForItemGroup(members, this.getAllGroups()).get(member)?.id ?? null
   }
 
   /**
    * Put the pockets of every group with one that moved in the group's bin, or in none: a group
-   * is never cut in two bins (`binForItemGroup`). `batch` runs this last, so a drag, a resized
+   * is never cut in two bins (`binsForItemGroup`). `batch` runs this last, so a drag, a resized
    * bin and every other way of moving a pocket settle it as part of their own undo step.
    */
   private settleItemGroupBins(): void {
@@ -2856,12 +2876,9 @@ export class KonvaEngine implements LayoutEngine {
     for (const { id, kind } of this.itemGroups) {
       if (kind !== 'pockets' || !groups.has(id)) continue
       const members = this.placedMembers(index.membersOf(id), moved)
-      const bin = binForItemGroup(members, this.getAllGroups())
+      const bins = binsForItemGroup(members, this.getAllGroups())
       const binFor = new Map(
-        members.map((member) => [
-          this.rootOf(member.id),
-          bin && isInItemGroupsBin(member, bin) ? bin.id : null
-        ])
+        [...bins].map(([member, bin]) => [this.rootOf(member), bin?.id ?? null])
       )
       const tooMany = this.exceedsPocketLimit(binFor)
       for (const [shapeId, binId] of binFor) this.moveToBin(shapeId, tooMany ? null : binId)

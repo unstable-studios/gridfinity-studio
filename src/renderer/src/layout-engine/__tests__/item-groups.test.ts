@@ -887,6 +887,69 @@ describe('item groups on the canvas', () => {
         expect(steps).toHaveLength(before + 2)
       })
 
+      it.each([30, 15, -30])('keeps one just outside the wall there, dragged %i mm', (dx) => {
+        start([socket('a', 20)])
+        engine.addShape(socket('b', 94))
+        engine.addShape(socket('c', 94, 200))
+        engine.addShape(socket('d', 60, 300))
+        if (kind === 'pattern') {
+          // Its copies end just outside the wall too.
+          engine.addPattern(row('p', 'b', 2))
+          engine.addPattern(row('q', 'c', 2))
+        }
+        const [b, c] = kind === 'pattern' ? ['p', 'q'] : ['b', 'c']
+        group('a', b)
+        engine.select(['left', b, c, 'd'])
+        const before = steps.length
+        drag('left', dx)
+        // The bin goes to the nearest place on the grid, and what is in a group with it.
+        const snapped = Math.round(dx / U) * U
+        expect([x('a'), x('b')]).toEqual([20 + snapped, 94 + snapped])
+        expect([binOf('a'), binOf('b')]).toEqual(['left', null])
+        expect([isMarked('a'), isMarked('b')]).toEqual([false, true])
+        // What is in no group moves as far as the pointer.
+        expect([x('c'), x('d')]).toEqual([94 + dx, 60 + dx])
+        expect(steps).toHaveLength(before + 1)
+        undo()
+        expect([x('a'), x('b'), binOf('b')]).toEqual([20, 94, null])
+      })
+
+      /** a in the only bin, which was dragged on its own to under b, or a pattern of it. */
+      const oneLooseOverIt = (): string => {
+        start([socket('a', 20)], [bin('left', 0)])
+        engine.addShape(socket('b', 50 + U))
+        if (kind === 'pattern') engine.addPattern(row('p', 'b', 2))
+        const member = kind === 'pattern' ? 'p' : 'b'
+        group('a', member)
+        engine.clearSelection()
+        drag('left', U)
+        expect([binOf('a'), binOf('b'), isMarked('b')]).toEqual(['left', null, true])
+        return member
+      }
+
+      it('leaves a loose one over the bin loose when another is nudged', () => {
+        const member = oneLooseOverIt()
+        doubleClick('a')
+        drag('a', 1)
+        expect([binOf('a'), binOf('b'), isMarked('b')]).toEqual(['left', null, true])
+        engine.translateShapes([{ id: 'a', dx: 1, dy: 0 }])
+        expect([binOf('a'), binOf('b')]).toEqual(['left', null])
+        // Moved itself, it goes in.
+        doubleClick(member)
+        drag(member, 1)
+        expect([binOf('a'), binOf('b'), isMarked('b')]).toEqual(['left', 'left', false])
+      })
+
+      it('leaves a loose one over the bin loose when both are dragged', () => {
+        const member = oneLooseOverIt()
+        for (const grabbed of ['left', member]) {
+          engine.select(['left', 'a', member])
+          drag(grabbed, U)
+          expect([binOf('a'), binOf('b'), isMarked('b')]).toEqual(['left', null, true])
+        }
+        expect([x('a'), x('b')]).toEqual([20 + 3 * U, 50 + 3 * U])
+      })
+
       it('keeps its places when a baseplate carries its bin', () => {
         oneOutside()
         const at = { x: -8 * U, y: 2 * U }
@@ -988,6 +1051,21 @@ describe('item groups on the canvas', () => {
         expect([binOf('a'), binOf('far')]).toEqual([null, null])
         expect(isMarked('a')).toBe(true)
       })
+    })
+
+    it('leaves a loose pattern that grew into the bin loose when another member is nudged', () => {
+      start([socket('a', 60)])
+      engine.addShape(socket('b', -60))
+      engine.addPattern(row('p', 'b', 2))
+      group('a', 'p')
+      engine.updatePattern('p', { axes: row('p', 'b', 5).axes })
+      expect([binOf('a'), binOf('b')]).toEqual(['left', null])
+      doubleClick('a')
+      drag('a', 1)
+      expect([binOf('a'), binOf('b')]).toEqual(['left', null])
+      doubleClick('p')
+      drag('p', 1)
+      expect([binOf('a'), binOf('b')]).toEqual(['left', 'left'])
     })
 
     describe('when a pattern in it changes', () => {

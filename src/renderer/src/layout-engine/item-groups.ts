@@ -146,19 +146,40 @@ export function binUnderItemGroup(
   return findContainingBinGroup([...bins], x, y)
 }
 
-/**
- * The bin a group of pockets goes in after a change that moved some of its members: the one
- * the members that stayed are in, or, when none of them is in one, the one a moved member is
- * still in (`binOfThoseStillIn`), or else the one under the middle of the whole group that can
- * hold pockets.
- */
-export function binForItemGroup(
+/** The bin a group of pockets keeps after a change that moved some of its members, if any. */
+function binKept(
   members: readonly PlacedMember[],
   bins: readonly LayoutGroup[]
 ): LayoutGroup | null {
   const stayed = binOfThoseThatStayed(members)
-  if (stayed !== null) return bins.find(({ id }) => id === stayed) ?? null
-  return binOfThoseStillIn(members, bins) ?? binUnderItemGroup(members, bins.filter(canHoldPockets))
+  return bins.find(({ id }) => id === stayed) ?? binOfThoseStillIn(members, bins)
+}
+
+/** Whether a member is where `bin` holds it: its center is, or a copy of its pattern reaches it. */
+function isInBin({ isPattern, boxes }: PlacedMember, bin: LayoutGroup): boolean {
+  return isPattern
+    ? boxes().some((box) => isOverGroup(box, bin))
+    : binForCopies([bin], boxes()) !== null
+}
+
+/**
+ * The bin of each member of a group of pockets, or null, after a change that moved some of them.
+ * The group's bin is the one the members that stayed are in, or, when none of them is in one, the
+ * one a moved member is still in (`binOfThoseStillIn`). The members that stayed are then left as
+ * they were, in it or in none. When it has neither, the bin is the one under the middle of the
+ * whole group that can hold pockets, and every member goes by its own place.
+ */
+export function binsForItemGroup(
+  members: readonly PlacedMember[],
+  bins: readonly LayoutGroup[]
+): Map<string, LayoutGroup | null> {
+  const kept = binKept(members, bins)
+  const bin = kept ?? binUnderItemGroup(members, bins.filter(canHoldPockets))
+  const holds = (member: PlacedMember): boolean => {
+    if (!bin) return false
+    return kept && !member.moved ? member.binId === bin.id : isInBin(member, bin)
+  }
+  return new Map(members.map((member) => [member.id, holds(member) ? bin : null]))
 }
 
 /**
@@ -170,19 +191,7 @@ export function refusingItemGroup(
   members: readonly PlacedMember[],
   bins: readonly LayoutGroup[]
 ): LayoutGroup | null {
-  if (binOfThoseThatStayed(members) !== null || binOfThoseStillIn(members, bins)) return null
+  if (binKept(members, bins)) return null
   const under = binUnderItemGroup(members, bins)
   return under && !canHoldPockets(under) ? under : null
-}
-
-/**
- * Whether a member is in its group's bin: its center is, or for a pattern a copy reaches it.
- * One the change left in that bin stays there.
- */
-export function isInItemGroupsBin(member: PlacedMember, bin: LayoutGroup): boolean {
-  if (!member.moved && member.binId === bin.id) return true
-  const boxes = member.boxes()
-  return member.isPattern
-    ? boxes.some((box) => isOverGroup(box, bin))
-    : binForCopies([bin], boxes) !== null
 }

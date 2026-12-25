@@ -48,9 +48,13 @@ Where a change moves members, in any way, their bins are settled once, at the en
 
 1. The bin is the one under the group's center when every member moved. Otherwise it is the one the
    members that stayed are in. When none of them is in one, it is the one a moved member was in, if
-   the member's own center is still there, and else the one under the group's center. The center is that of the box around the members, every copy of a pattern included. A member
-   whose bin moves with it stays in that bin, whether both are dragged or a baseplate carries the
-   bin. So dragging everything together changes nothing that is cut, also with a member left outside.
+   the member's own center is still there, and else the one under the group's center. The center is
+   that of the box around the members, every copy of a pattern included.
+
+   A member that moves with the group's bin counts as one that stayed, in the bin or outside it,
+   whether both are dragged or a baseplate carries the bin. The first bin in a drag snaps to the
+   grid, and everything in a group moves as far as that bin does. So dragging everything together
+   changes nothing that is cut, also with a member left just outside the wall.
 
    A member still in the bin it was in keeps the group there, for a pocket whose group is outside
    the bin, as after the bin was dragged away from them. Without that, nudging or resizing the
@@ -59,9 +63,10 @@ Where a change moves members, in any way, their bins are settled once, at the en
    same for every way to move or change some of the members: a drag, the handles, the arrange
    commands and the number fields. Moving the whole group still goes by its center.
 
-2. A member whose own center is in that bin is in it, and so is one that was in it and didn't move. A
-   pattern is in it when one of its copies reaches it. Every other member is in no bin, also over
-   another bin.
+2. A member that moved is in that bin when its own center is, and a pattern when one of its copies
+   reaches it. Otherwise it is in no bin, also over another bin. A member that didn't move stays as
+   it was, in the bin or in none: nudging one pocket never starts or stops cutting another. Only
+   where the group goes by its center does every member go by its own place, moved or not.
 3. Where the group goes by its center, a hollow bin there, which can't hold pockets, refuses the drop:
    everything goes back, unless the center was over that bin already. Only moving the group is
    refused. When a bin is resized and lets go of every member, or a hollow bin is added or resized
