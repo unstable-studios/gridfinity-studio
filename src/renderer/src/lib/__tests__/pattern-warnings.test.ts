@@ -62,17 +62,20 @@ describe('patternWarnings', () => {
     ).toEqual([])
   })
 
-  it('has nothing to say outside a bin when the pattern is in none', () => {
+  it('says only that a pattern is in no bin when it is in none', () => {
     const layout = {
       shapes: [{ id: 'socket', type: 'rect', groupId: null }],
       groups: [],
       patterns: []
     }
     const loose = { ...row(20, center(15)), groupId: null }
-    expect(patternWarnings(loose, { ...layout, patterns: [loose] }, options, box, null)).toEqual([])
+    expect(patternWarnings(loose, { ...layout, patterns: [loose] }, options, box, null)).toEqual([
+      'no-bin'
+    ])
   })
 
   it('says which warning it is', () => {
+    expect(patternWarningText('no-bin')).toBe('In no bin, so it isn’t cut.')
     expect(patternWarningText('outside-bin')).toBe('Copies reach outside the bin.')
     expect(patternWarningText('overlap')).toBe('Copies overlap.')
   })

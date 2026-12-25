@@ -49,6 +49,7 @@ const socket = (id: string, x: number): LayoutShape => ({
 interface EngineInternals {
   konvaMap: Map<string, Konva.Shape>
   mainLayer: Konva.Layer
+  transformer: Konva.Transformer
 }
 
 describe('a pocket in no bin', () => {
@@ -57,9 +58,13 @@ describe('a pocket in no bin', () => {
 
   const internals = (): EngineInternals => engine as unknown as EngineInternals
   const isMarked = (node: Konva.Shape): boolean => {
-    const { fill, stroke } = node.attrs
-    if (stroke === LOOSE_POCKET_STYLE.stroke && fill === LOOSE_POCKET_STYLE.fill) return true
-    expect({ fill, stroke }).toEqual({ fill: SHAPE_STYLE.fill, stroke: SHAPE_STYLE.stroke })
+    const { fill, stroke, strokeWidth, dash } = node.attrs
+    if (stroke === LOOSE_POCKET_STYLE.stroke) {
+      expect({ fill, stroke, strokeWidth, dash }).toEqual(LOOSE_POCKET_STYLE)
+      return true
+    }
+    expect(SHAPE_STYLE).toMatchObject({ fill, stroke, strokeWidth })
+    expect(dash).toEqual([])
     return false
   }
   const marked = (id: string): boolean => isMarked(internals().konvaMap.get(id)!)
@@ -120,10 +125,22 @@ describe('a pocket in no bin', () => {
     expect(copies()).toEqual([false, false, false])
   })
 
+  it('is resized by its own size, not with its heavier line', () => {
+    engine.addShape(socket('a', 120))
+    engine.select(['a'])
+    // The frame is measured on the screen.
+    const { transformer, mainLayer } = internals()
+    const { x, y } = mainLayer.getAbsoluteScale()
+    expect(transformer.width() / x).toBeCloseTo(10, 6)
+    expect(transformer.height() / y).toBeCloseTo(10, 6)
+  })
+
   it('keeps its own colors in the file, and stays marked as they change', () => {
     engine.addShape(socket('a', 120))
     expect(engine.getShape('a')).toMatchObject(SHAPE_STYLE)
     engine.updateShape('a', { stroke: '#123456' })
+    expect(marked('a')).toBe(true)
+    engine.updateShape('a', { strokeWidth: 1 })
     expect(marked('a')).toBe(true)
     expect(engine.toSnapshot().shapes[0]).toMatchObject({ ...SHAPE_STYLE, stroke: '#123456' })
     engine.loadSnapshot(engine.toSnapshot())

@@ -110,12 +110,15 @@ const DIMMED_OPACITY = 0.35
 
 /**
  * How a pocket in no bin is drawn. Amber, like the mark on a bin that carries a warning
- * (`WARNING_MARK_STYLE`): it isn't cut.
+ * (`WARNING_MARK_STYLE`): it isn't cut. The line is heavier than a pocket's own and dashed, so
+ * it stands out by more than its color, and dark enough for a light canvas.
  */
 export const LOOSE_POCKET_STYLE = {
   fill: 'rgba(245, 158, 11, 0.14)',
-  stroke: '#f59e0b'
-} as const
+  stroke: '#d97706',
+  strokeWidth: 2,
+  dash: [8, 4]
+}
 
 const ZERO_EXTENT = { width: 0, height: 0 }
 
@@ -391,7 +394,9 @@ export class KonvaEngine implements LayoutEngine {
       anchorSize: 8,
       anchorCornerRadius: 2,
       rotateAnchorOffset: 20,
-      padding: 2
+      padding: 2,
+      // A resize is of the shape alone, however heavy its line is.
+      ignoreStroke: true
     })
     this.mainLayer.add(this.transformer)
     this.transformer.on('transformstart', () => {
@@ -811,7 +816,7 @@ export class KonvaEngine implements LayoutEngine {
     ].some((key) => key in patch)
     if (resized && !options?.transient) this.restackShapes(node.getParent())
 
-    if (['metadata', 'fill', 'stroke'].some((key) => key in patch)) {
+    if (['metadata', 'fill', 'stroke', 'strokeWidth'].some((key) => key in patch)) {
       this.applyBinLook(updated, node)
     }
 
@@ -835,8 +840,8 @@ export class KonvaEngine implements LayoutEngine {
    */
   private applyBinLook(shape: LayoutShape, node: Konva.Shape): void {
     const loose = shape.groupId === null && !isDivider(shape)
-    const { fill, stroke } = loose ? LOOSE_POCKET_STYLE : shape
-    node.setAttrs({ fill, stroke })
+    const { fill, stroke, strokeWidth } = shape
+    node.setAttrs(loose ? LOOSE_POCKET_STYLE : { fill, stroke, strokeWidth, dash: [] })
     if (!shape.groupId) {
       node.opacity(1)
       return
@@ -2014,7 +2019,9 @@ export class KonvaEngine implements LayoutEngine {
     group.on('dragmove', () => {
       if (this.gesture.moving) return
       // A bin that would refuse its pockets is not lit up as somewhere to drop it.
-      const targetId = this.patternRefusedBy(outerId) ? null : this.patternDropBin(outerId)
+      const copies = this.patternCopies(outerId)
+      const refused = this.patternRefusedBy(outerId, copies) !== null
+      const targetId = refused ? null : this.patternDropBin(outerId, copies)
       if (targetId === this.highlightedGroupId) return
       if (this.highlightedGroupId) this.rendererMap.get(this.highlightedGroupId)?.unhighlight()
       if (targetId) this.rendererMap.get(targetId)?.highlight()
@@ -2023,20 +2030,29 @@ export class KonvaEngine implements LayoutEngine {
   }
 
   /**
-   * The bin of `groups` an outermost pattern goes in where its group is now, if any
-   * (`binForCopies`): of all of them to tell what a drop is refused for, and of those that can
-   * hold pockets for a drop that isn't.
+   * The box around each copy of an outermost pattern where its group is now. A pattern can have
+   * thousands: what asks more than one thing about the same place works them out once.
    */
-  private patternBinUnder(outerId: string, groups = this.getAllGroups()): LayoutGroup | null {
+  private patternCopies(outerId: string): ShapeAABB[] | null {
     const drawn = this.patternRenderer.outermost().find((o) => o.id === outerId)
     const rest = this.patternRenderer.restingOffset(outerId)
     const boxes = drawn && this.copyBoxes(drawn.rootId)
     if (!drawn || !rest || !boxes) return null
     // While the group is dragged the source stays where it was.
-    const copies = boxes.map((box) =>
-      movedBox(box, drawn.group.x() - rest.x, drawn.group.y() - rest.y)
-    )
-    return binForCopies(groups, copies)
+    return boxes.map((box) => movedBox(box, drawn.group.x() - rest.x, drawn.group.y() - rest.y))
+  }
+
+  /**
+   * The bin of `groups` an outermost pattern goes in where its group is now, if any
+   * (`binForCopies`): of all of them to tell what a drop is refused for, and of those that can
+   * hold pockets for a drop that isn't.
+   */
+  private patternBinUnder(
+    outerId: string,
+    groups = this.getAllGroups(),
+    copies = this.patternCopies(outerId)
+  ): LayoutGroup | null {
+    return copies && binForCopies(groups, copies)
   }
 
   /**
@@ -2044,17 +2060,21 @@ export class KonvaEngine implements LayoutEngine {
    * hollow bin is passed over: a drop it is a reason to refuse has been refused before
    * (`patternRefusedBy`).
    */
-  private patternDropBin(outerId: string): string | null {
-    return this.patternBinUnder(outerId, this.getAllGroups().filter(canHoldPockets))?.id ?? null
+  private patternDropBin(outerId: string, copies = this.patternCopies(outerId)): string | null {
+    const solid = this.getAllGroups().filter(canHoldPockets)
+    return this.patternBinUnder(outerId, solid, copies)?.id ?? null
   }
 
   /**
    * The bin that refuses an outermost pattern where its group is now, if any: one that can't
    * hold its pockets, and that it was not over when the drag started.
    */
-  private patternRefusedBy(outerId: string): { groupId: string; rootId: string } | null {
+  private patternRefusedBy(
+    outerId: string,
+    copies = this.patternCopies(outerId)
+  ): { groupId: string; rootId: string } | null {
     const rootId = this.patternRenderer.outermost().find((o) => o.id === outerId)?.rootId
-    const target = this.patternBinUnder(outerId)
+    const target = this.patternBinUnder(outerId, this.getAllGroups(), copies)
     if (!rootId || !target || canHoldPockets(target)) return null
     if (target.id === this.shapeMap.get(rootId)?.groupId) return null
     return this.gesture.bins.get(outerId) === target.id ? null : { groupId: target.id, rootId }

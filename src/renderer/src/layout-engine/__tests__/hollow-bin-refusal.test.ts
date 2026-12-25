@@ -16,7 +16,7 @@ globalThis.ResizeObserver = class ResizeObserver {
   disconnect(): void {}
 }
 
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type Konva from 'konva'
 import { KonvaEngine } from '../konva-engine'
 import type { KonvaPatternRenderer } from '../konva-pattern-renderer'
@@ -210,7 +210,10 @@ describe('a hollow bin', () => {
 
     group.fire('dragstart')
     group.x(group.x() - 20)
+    // A pattern can have thousands of copies: a move goes over them once.
+    const boxes = vi.spyOn(engine as unknown as { copyBoxes: () => unknown }, 'copyBoxes')
     group.fire('dragmove')
+    expect(boxes).toHaveBeenCalledTimes(1)
     expect(highlighted()).toBe('solid')
     group.fire('dragend')
     expect(engine.getShape('a')!.groupId).toBe('solid')

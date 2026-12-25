@@ -201,6 +201,18 @@ it.each([
     reasons: reason ? { grid: reason } : {}
   })
 
+  // A copy outside the bin isn't cut, and is said with the build's own warnings.
+  bakePockets.mockResolvedValue({ warnings: ['From the build.'] })
+  const wide = { mode: 'pitch' as const, value: 100, measure: 'center' as const }
+  await act(async () =>
+    engine.updatePattern('row', { axes: [{ ...axes[0], count: 3, spacing: wide }] })
+  )
+  await act(async () => vi.advanceTimersByTimeAsync(1000))
+  expect(useProject.getState().bakeResults.get('grid')?.warnings).toEqual([
+    'grid: 2 copies of Slot are outside the bin, so they aren’t cut.',
+    'From the build.'
+  ])
+
   await act(async () => engine.removePattern('row'))
   await act(async () => vi.advanceTimersByTimeAsync(1000))
   expect(state()).toEqual({ status: { grid: 'ready', other: 'ready' }, reasons: {} })

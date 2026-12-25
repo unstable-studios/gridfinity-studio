@@ -375,6 +375,10 @@ test('a pocket in no bin is marked in Design and counted in Preview', async () =
   await app.drag({ x: 700, y: 300 }, { x: 740, y: 340 })
   await app.expectShapeCount(2)
   await expect(row).toHaveAccessibleName(/In no bin, so it isn’t cut\.$/)
+  await expect(
+    page.getByText('In no bin, so it isn’t cut.', { exact: true }),
+    'the properties say it too'
+  ).toBeVisible()
   await preview.click()
   await expect(
     page.getByText('1 pocket is in no bin, so it isn’t cut. Put it in a bin in Design.')

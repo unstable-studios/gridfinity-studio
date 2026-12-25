@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { binPocketShapes, type PocketLayout } from '../pattern-pockets'
+import { binPocketShapes, uncutCopyWarnings, type PocketLayout } from '../pattern-pockets'
 import type { PocketOptions } from '../pocket-reach'
 import { buildBinParams } from '../bin-params'
 import { DEFAULT_GRIDFINITY_CONFIG } from '../../../../shared/types/project'
@@ -250,5 +250,37 @@ describe('binPocketShapes', () => {
       options
     )
     expect(shapes.map((s) => s.id)).toEqual(['s'])
+  })
+})
+
+describe('uncutCopyWarnings', () => {
+  const named = { ...bin('bin'), metadata: { ...bin('bin').metadata, name: 'Bin 1' } }
+  const warnings = (shapes: LayoutShape[], patterns: LayoutPattern[]): string[] =>
+    uncutCopyWarnings('bin', { ...layout(shapes, patterns), groups: [named] }, options)
+
+  it('counts exactly the copies that are left out', () => {
+    // The bin reaches 63 mm from its center: the copy at 60 crosses the wall and is cut.
+    const row = (count: number): LayoutPattern => pattern('p', 's', [along(1, 0, count, 30)])
+    const shapes = [pocket('s', 'bin')]
+    expect(warnings(shapes, [row(3)])).toEqual([])
+    expect(warnings(shapes, [row(4)])).toEqual([
+      'Bin 1: 1 copy of Pocket s is outside the bin, so it isn’t cut.'
+    ])
+    expect(warnings(shapes, [row(1003)])).toEqual([
+      'Bin 1: 1,000 copies of Pocket s are outside the bin, so they aren’t cut.'
+    ])
+  })
+
+  it('counts the source too, says it once for each pattern, and passes over other bins', () => {
+    const shapes = [pocket('s', 'bin', -90), pocket('t', 'bin'), pocket('u', 'other', 200)]
+    const patterns = [
+      pattern('p', 's', [along(1, 0, 3, 60)]),
+      pattern('q', 't', [along(1, 0, 2, 100)]),
+      { ...pattern('r', 'u', [along(1, 0, 2, 100)]), groupId: 'other' }
+    ]
+    expect(warnings(shapes, patterns)).toEqual([
+      'Bin 1: 1 copy of Pocket s is outside the bin, so it isn’t cut.',
+      'Bin 1: 1 copy of Pocket t is outside the bin, so it isn’t cut.'
+    ])
   })
 })
