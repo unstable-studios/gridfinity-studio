@@ -436,7 +436,7 @@ test('a baseplate with holes is previewed with its bin on it, and each exports',
   // ── In one file they are where Preview shows them ──────────────────────────
   await app.openExport()
   await expect(page.getByText(/^This file shows bins in place on their baseplates\./)).toBeVisible()
-  await page.keyboard.press('Escape')
+  await app.closeExport()
   const both = await save3MF('both.3mf')
   expect(await app.lastSaveDialogDefault()).toBe('kit.3mf')
   await expect(page.getByText('Bins are in place on their baseplates')).toBeVisible()
@@ -454,7 +454,7 @@ test('a baseplate with holes is previewed with its bin on it, and each exports',
   await app.openExport()
   await expect(page.getByText('1 of 2 items')).toBeVisible()
   await expect(page.getByText(/^This file shows bins in place/)).toHaveCount(0)
-  await page.keyboard.press('Escape')
+  await app.closeExport()
   const plate = await save3MF('plate.3mf')
   expect(plate.map(({ name, open }) => [name, open])).toEqual([['Baseplate 1', 0]])
   expect(plate.map(box)).toEqual([[126, 84, 0, 11.85]])

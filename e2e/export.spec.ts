@@ -79,7 +79,7 @@ test('export every bin or only the checked ones', async () => {
   await expect(page.getByText('0 of 3 bins')).toBeVisible()
   await expect(page.getByRole('button', { name: 'Export STL…' })).toBeDisabled()
   await expect(page.getByText('Check a bin to export it.')).toBeVisible()
-  await page.keyboard.press('Escape')
+  await app.closeExport()
 
   // One bin: a third of the triangles, named after the bin.
   await bin('Bin 2').click()
@@ -100,7 +100,7 @@ test('export every bin or only the checked ones', async () => {
   await bin('Bin 3').click()
   await app.openExport()
   await expect(page.getByText('2 of 3 bins')).toBeVisible()
-  await page.keyboard.press('Escape')
+  await app.closeExport()
   const twoPath = join(app.dir, 'two.stl')
   await app.stubSaveDialog(twoPath)
   await page.getByRole('menuitem', { name: 'File', exact: true }).click()
@@ -233,7 +233,7 @@ test('click a bin in the 3D view to check or uncheck it', async () => {
   await expect(allBins).toHaveAttribute('aria-checked', 'mixed')
   await app.openExport()
   await expect(page.getByText('2 of 3 bins')).toBeVisible()
-  await page.keyboard.press('Escape')
+  await app.closeExport()
   await page.screenshot({ path: test.info().outputPath('one-left-out.png') })
 
   // Clicking it again checks it.

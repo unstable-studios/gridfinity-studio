@@ -62,7 +62,7 @@ test('the plates shown are the plates exported, and the project stays as it was'
   await expect(page.getByText(/^Choose a printer in Edit > Preferences…/)).toBeVisible()
   await app.openExport()
   await expect(page.getByRole('button', { name: 'Export 3MF…' })).toBeDisabled()
-  await page.keyboard.press('Escape')
+  await app.closeExport()
 
   await app.menu('Edit', /^Preferences/)
   await page.getByRole('tab', { name: 'Printer' }).click()
