@@ -2502,13 +2502,14 @@ export class KonvaEngine implements LayoutEngine {
     const nodes = this.nodesFor(ids)
 
     const groupIds = ids.filter((id) => this.rendererMap.has(id))
-    const isSingleBin = groupIds.length === 1 && ids.length === 1
     // A pattern is moved as a whole. Its size and turn come from its source.
     const hasPattern = ids.some((id) => this.patternRenderer.node(id))
     // A pattern's source is drawn as itself only while it is selected.
     this.patternRenderer.showSources(ids.filter((id) => this.patternRenderer.isRoot(id)))
 
     this.transformer.nodes(nodes)
+    // The handles are on a bin alone when what is in it is selected with it.
+    const isSingleBin = groupIds.length === 1 && this.transformer.nodes().length === 1
     // Konva mirrors what is pulled past its opposite edge by turning it 180°. A shape can be
     // mirrored. A bin is never turned.
     this.transformer.flipEnabled(!isSingleBin)

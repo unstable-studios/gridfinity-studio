@@ -139,3 +139,61 @@ for (const by of ['pocket', 'bin'] as const) {
     await expectOneStep(dropped)
   })
 }
+
+test('after Select all, a drag by a pocket moves everything', async () => {
+  const { page } = app
+  await app.menu('Edit', /^Select all/)
+  const cell = toScreen({ x: 42, y: 0 }).x - toScreen({ x: 0, y: 0 }).x
+  const down = [pocketAt, { x: pocketAt.x + cell, y: pocketAt.y + cell * 2 }]
+  await dragThrough(down)
+
+  const dropped = await layout()
+  const shifted = bins.map(({ id, x, y }) => ({ id, x: x + 42, y: y + 84 }))
+  const placesIn = (from: Layout): Array<{ id: string; x: number; y: number }> =>
+    from.groups.map(({ id, x, y }) => ({ id, x, y })).sort((a, b) => a.x - b.x)
+  expect(placesIn(dropped)).toEqual(shifted)
+  expect(dropped.shapes, 'the pocket keeps its place in its bin').toEqual(start.shapes)
+  await expectOneStep(dropped)
+
+  // Undo leaves nothing selected, and from the keyboard it works the same.
+  await app.menu('Edit', /^Undo/)
+  await page.keyboard.press('ControlOrMeta+a')
+  // The last bin, taken out of the selection, stays. The rest still goes as one.
+  await page.keyboard.down('Shift')
+  await page.mouse.click(inBin(bins[2]).x, inBin(bins[2]).y)
+  await page.keyboard.up('Shift')
+  await dragThrough(down)
+  const without = await layout()
+  const [first, second] = shifted
+  expect(placesIn(without)).toEqual(
+    [first, second, { id: bins[2].id, x: bins[2].x, y: bins[2].y }].sort((a, b) => a.x - b.x)
+  )
+  expect(without.shapes).toEqual(start.shapes)
+})
+
+test('the only bin goes with its pocket after Select all, and stays when it was clicked', async () => {
+  const { page } = app
+  await select([inBin(bins[1]), inBin(bins[2])])
+  await page.keyboard.press('Delete')
+  await app.expectBinCount(1)
+  start = await layout()
+  stepsAtStart = await steps()
+  const [bin] = start.groups
+  const cell = toScreen({ x: 42, y: 0 }).x - toScreen({ x: 0, y: 0 }).x
+  const far = { x: pocketAt.x + cell * 2, y: pocketAt.y + cell * 2 }
+
+  await select([inBin(bin)])
+  await dragThrough([pocketAt, far])
+  const alone = await layout()
+  expect(alone.groups[0]).toMatchObject({ x: bin.x, y: bin.y })
+  expect(alone.shapes[0].groupId, 'the pocket is out of the bin').toBeNull()
+  await expectOneStep(alone)
+  await app.menu('Edit', /^Undo/)
+
+  await app.menu('Edit', /^Select all/)
+  await dragThrough([pocketAt, far])
+  const together = await layout()
+  expect(together.groups[0]).toMatchObject({ x: bin.x + 84, y: bin.y + 84 })
+  expect(together.shapes).toEqual(start.shapes)
+  await expectOneStep(together)
+})

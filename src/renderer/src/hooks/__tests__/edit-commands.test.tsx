@@ -478,6 +478,33 @@ describe('edit commands with patterns', () => {
     expect(steps().slice(1)).toEqual(['Rename Socket', 'Change Socket', 'Change pattern'])
   })
 
+  it('leaves the only bin its handles after Select all, whatever is in it', async () => {
+    engine.createGroup(bin('a', 0))
+    engine.addShape(rect('s', 20, 40))
+    engine.addPattern(row('p', 's', 2))
+    engine.addToGroup('s', 'a')
+    await start()
+
+    const handles = (): Record<string, unknown> => {
+      // Baseplates have one of their own.
+      const all = Konva.stages.at(-1)!.find<Konva.Transformer>('Transformer')
+      const transformer = all.find((one) => one.nodes().length > 0)!
+      return {
+        resizeEnabled: transformer.resizeEnabled(),
+        rotateEnabled: transformer.rotateEnabled(),
+        flipEnabled: transformer.flipEnabled(),
+        keepRatio: transformer.keepRatio()
+      }
+    }
+    await act(async () => engine.select(['a']))
+    const clicked = handles()
+    expect(clicked.resizeEnabled).toBe(true)
+    await act(async () => engine.clearSelection())
+    await act(async () => commands.selectAll())
+    expect(engine.getSelectedIds()).toEqual(['a'])
+    expect(handles()).toEqual(clicked)
+  })
+
   it('keeps a loose pattern loose on the copy of the bin it lies on', async () => {
     engine.createGroup(bin('a', 0))
     engine.addShape(rect('s', 20, 40))
