@@ -56,6 +56,14 @@ describe('autoCuts', () => {
     })
   })
 
+  it('makes pieces that clear the corner the printer keeps free', () => {
+    // 6 × 6 fits the bare bed, but not beside the corner or behind it: 5 units do.
+    const bed = { width: 256, depth: 256, excluded: { width: 18, depth: 28 } }
+    const cuts = autoCuts({ widthUnits: 6, depthUnits: 6 }, GRID, bed)!
+    expect((cuts.x.length + 1) * (cuts.y.length + 1)).toBe(2)
+    expect(autoCuts({ widthUnits: 12, depthUnits: 5 }, GRID, bed)).toEqual({ x: [6], y: [] })
+  })
+
   it('gives none when not even one unit fits', () => {
     expect(autoCuts({ widthUnits: 3, depthUnits: 3 }, GRID, { width: 30, depth: 300 })).toBeNull()
   })

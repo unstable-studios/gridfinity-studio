@@ -252,7 +252,7 @@ test('a bin larger than the print bed is marked, and can still be made', async (
   // is told from a new one.
   const marked = await canvasPicture()
   await expect.poll(() => canvasMatches(marked), 'the canvas is still').toBe(true)
-  await choosePrinter('Bambu Lab A1, P1, X1')
+  await choosePrinter('Bambu Lab A1')
   await expect(page.getByTitle(tooBig)).toHaveCount(0)
   await expect.poll(() => canvasMatches(marked), 'the mark is gone from the canvas').toBe(false)
 

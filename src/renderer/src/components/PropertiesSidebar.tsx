@@ -28,7 +28,7 @@ import {
   floorIssue,
   floorIssueText
 } from '@/lib/pocket-floor'
-import { TOO_BIG_TEXT, bedSizeText, binTooBig } from '@/lib/print-bed'
+import { bedSizeText, binFootprint, binTooBig, tooBigText } from '@/lib/print-bed'
 import { removeItems } from '@/lib/remove-items'
 import { updateBin } from '@/lib/bin-update'
 import { depthAdjuster, shapeAutoDepth, shapeRoom, storedPocketDepth } from '@/lib/pocket-depth'
@@ -671,7 +671,8 @@ function BinFields({
         <div className={WARNING_CLASS}>
           <span aria-hidden="true">⚠</span>
           <span>
-            {sentence(TOO_BIG_TEXT)} The bed is {bedSizeText(printBed)}.
+            {sentence(tooBigText(binFootprint(single.metadata, gridfinity), printBed))} The bed is{' '}
+            {bedSizeText(printBed)}.
           </span>
         </div>
       )}

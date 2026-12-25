@@ -263,6 +263,13 @@ describe('export3MF — object name', () => {
     expect(xml).toContain('name="Gridfinity Bin 2x3"')
   })
 
+  it('leaves out characters that XML can’t hold, which would make the file unreadable', async () => {
+    const geo = makeGeometry(singleTrianglePositions)
+    const zip = await unzip(await write(geo, 'A\u0000\u0008B\uD800 \uFFFF✓🔧'))
+    const xml = await readEntry(zip, '3D/3dmodel.model')
+    expect(xml).toContain('name="AB ✓🔧"')
+  })
+
   it('XML-special characters in the name are escaped correctly', async () => {
     const geo = makeGeometry(singleTrianglePositions)
     const zip = await unzip(await write(geo, 'Bin <1> & "2"'))

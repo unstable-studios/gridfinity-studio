@@ -152,15 +152,16 @@ function PrinterTab(): React.JSX.Element {
     if (value === 'none') {
       setBedChoice(null)
     } else if (value === 'custom') {
-      setBedChoice({ bed: bed ?? STARTING_CUSTOM_BED, printer: null })
+      const { width, depth } = bed ?? STARTING_CUSTOM_BED
+      setBedChoice({ bed: { width, depth }, printer: null })
     } else {
       const printer = PRINTERS.find((p) => p.id === value)
       if (printer) setBedChoice({ bed: printer.bed, printer: printer.id })
     }
   }
   // A size typed in is the person's own, whichever printer it started from.
-  const resize = (side: Partial<PrintBed>): void => {
-    if (bed) setBedChoice({ bed: { ...bed, ...side }, printer: null })
+  const resize = (side: { width?: number; depth?: number }): void => {
+    if (bed) setBedChoice({ bed: { width: bed.width, depth: bed.depth, ...side }, printer: null })
   }
 
   return (
@@ -211,9 +212,14 @@ function PrinterTab(): React.JSX.Element {
           />
         </div>
       )}
+      {bed?.excluded && (
+        <p className="text-xs text-zinc-500 dark:text-zinc-400">
+          The printer keeps {bed.excluded.width} × {bed.excluded.depth} mm free at the front left.
+        </p>
+      )}
       <p className="text-xs text-zinc-500 dark:text-zinc-400">
         {bed
-          ? 'Bins larger than the bed are marked in the bin list.'
+          ? 'Bins that don’t fit the bed are marked in the bin list.'
           : 'Choose a bed to mark bins that are too large to print.'}
       </p>
     </div>

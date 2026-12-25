@@ -29,6 +29,7 @@ import { NO_PADDING } from '../../../../shared/baseplates'
 import { createEmptyProject } from '../../../../shared/types/project'
 import { useExport } from '../useExport'
 import type { ExportCommands } from '../useExport'
+import { setBedChoice } from '../usePrintBed'
 import { useProject } from '../useProject'
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
@@ -136,6 +137,27 @@ it('writes one object, and says nothing, without the baseplate', async () => {
   expect(await objects()).toEqual(['Tray'])
   expect(toast.info).not.toHaveBeenCalled()
   await act(async () => commands.setChecked('plate', true))
+})
+
+it('writes an object for each bin on a print plate, so a slicer checks each on its own', async () => {
+  const baked = useProject.getState().bakeResults.get('bin')!
+  await act(async () => {
+    setBedChoice({ bed: { width: 256, depth: 256 }, printer: null })
+    engine.createGroup({ ...engine.getGroup('bin')!, id: 'second', x: 84 })
+    useProject.setState((s) => ({
+      bakeResults: new Map([...s.bakeResults, ['second', baked]]),
+      bakeStatus: new Map([...s.bakeStatus, ['second', 'ready']])
+    }))
+    commands.setFiles('perPlate')
+    commands.setChecked('plate', false)
+  })
+  await run()
+  await act(async () => {
+    setBedChoice(null)
+    commands.setFiles('one')
+    commands.setChecked('plate', true)
+  })
+  expect(await objects()).toEqual(['Tray', 'Tray'])
 })
 
 it.each<[string, Error, string]>([

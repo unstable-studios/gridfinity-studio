@@ -22,37 +22,20 @@ interface Box {
   maxY: number
 }
 
-/** The box around each bin in a 3MF file: triangles that share vertices are one bin. */
+/** The box around each object in a 3MF file. On a plate, each bin is one. */
 async function binsInFile(path: string): Promise<Box[]> {
   return readWhenComplete(path, async (bytes) => {
     const xml = await (await JSZip.loadAsync(bytes)).file('3D/3dmodel.model')!.async('string')
-    const vertices = [...xml.matchAll(/<vertex x="([^"]+)" y="([^"]+)"/g)].map((m) => [
-      Number(m[1]),
-      Number(m[2])
-    ])
-    const parent = vertices.map((_, i) => i)
-    const find = (i: number): number => {
-      while (parent[i] !== i) {
-        parent[i] = parent[parent[i]]
-        i = parent[i]
+    return [...xml.matchAll(/<object [^]*?<\/object>/g)].map(([object]) => {
+      const box = { minX: Infinity, maxX: -Infinity, minY: Infinity, maxY: -Infinity }
+      for (const m of object.matchAll(/<vertex x="([^"]+)" y="([^"]+)"/g)) {
+        box.minX = Math.min(box.minX, Number(m[1]))
+        box.maxX = Math.max(box.maxX, Number(m[1]))
+        box.minY = Math.min(box.minY, Number(m[2]))
+        box.maxY = Math.max(box.maxY, Number(m[2]))
       }
-      return i
-    }
-    for (const m of xml.matchAll(/<triangle v1="(\d+)" v2="(\d+)" v3="(\d+)"/g)) {
-      parent[find(Number(m[1]))] = find(Number(m[2]))
-      parent[find(Number(m[2]))] = find(Number(m[3]))
-    }
-    const boxes = new Map<number, Box>()
-    vertices.forEach(([x, y], i) => {
-      const box = boxes.get(find(i)) ?? { minX: x, maxX: x, minY: y, maxY: y }
-      boxes.set(find(i), {
-        minX: Math.min(box.minX, x),
-        maxX: Math.max(box.maxX, x),
-        minY: Math.min(box.minY, y),
-        maxY: Math.max(box.maxY, y)
-      })
+      return box
     })
-    return [...boxes.values()]
   })
 }
 
@@ -242,6 +225,74 @@ test('the plates change no other export, and one bin has a plate too', async () 
   await app.exportAs('3MF')
   expect(await binsInFile(one)).toHaveLength(1)
   expect(await app.lastSaveDialogDefault()).toBe('Bin 1.3mf')
+
+  expect(app.errors, 'no renderer errors').toEqual([])
+})
+
+test('a printer that keeps a corner of its bed free gets no bin in it', async () => {
+  app = await StudioApp.launch()
+  const { page } = app
+  await page.evaluate(() =>
+    localStorage.setItem('gfstudio:plateSpacing', JSON.stringify({ margin: 1, gap: 2 }))
+  )
+  await page.reload()
+  await page.getByRole('button', { name: 'New project' }).click()
+  for (const [i, size] of ['3×3', '3×3', '3×3', '3×3', '6×6'].entries()) {
+    await page.getByRole('button', { name: size, exact: true }).first().click()
+    await app.expectBinCount(i + 1)
+  }
+  await app.save(join(app.dir, 'kit.gfstudio'))
+  const printer = page.getByRole('combobox', { name: 'Print bed' })
+  const choosePrinter = async (name: string): Promise<void> => {
+    await app.menu('Edit', /^Preferences/)
+    await page.getByRole('tab', { name: 'Printer' }).click()
+    await printer.click()
+    await page.getByRole('option', { name, exact: true }).click()
+    await expect(printer).toHaveText(name)
+  }
+
+  await page.getByRole('radio', { name: 'Preview', exact: true }).click()
+  await page.getByRole('radio', { name: 'Plates', exact: true }).click()
+  await expect(page.getByText(/\bReady$/)).toHaveCount(5, { timeout: 30_000 })
+  // The A1 keeps nothing free: one plate for the four bins, and one for the large bin.
+  await choosePrinter('Bambu Lab A1')
+  await page.keyboard.press('Escape')
+  await expect(page.getByText('Plates (2)', { exact: true })).toBeVisible()
+  const leftOut = page.getByRole('list', { name: 'Not on a plate' })
+  await expect(leftOut).toHaveCount(0)
+
+  await choosePrinter('Bambu Lab P1, X1')
+  await expect(page.getByText('The printer keeps 18 × 28 mm free at the front left.')).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(
+    leftOut.getByText('Bin 5 is too large to clear the corner the printer keeps free.')
+  ).toBeVisible()
+  await expect(page.getByText('Plates (2)', { exact: true })).toBeVisible()
+
+  const folder = join(app.dir, 'plates')
+  await mkdir(folder)
+  await app.stubOpenDialog(folder)
+  await app.exportAs('3MF')
+  await expect(page.getByText('Exported 2 files to plates')).toBeVisible()
+  let exported = 0
+  for (const plate of ['kit - plate 1.3mf', 'kit - plate 2.3mf']) {
+    const boxes = await binsInFile(join(folder, plate))
+    exported += boxes.length
+    // BambuStudio puts the box around all of them in the middle of the bed when it opens a file.
+    const dx = 128 - (Math.min(...boxes.map((b) => b.minX)) + Math.max(...boxes.map((b) => b.maxX))) / 2 // prettier-ignore
+    const dy = 128 - (Math.min(...boxes.map((b) => b.minY)) + Math.max(...boxes.map((b) => b.maxY))) / 2 // prettier-ignore
+    for (const { minX, minY } of boxes) {
+      expect(minX + dx > 18.99 || minY + dy > 28.99, `${plate}: ${minX}, ${minY}`).toBe(true)
+    }
+  }
+  expect(exported).toBe(4)
+
+  // Split, it fits.
+  await leftOut.getByRole('button', { name: 'Split Bin 5 in Design' }).click()
+  await page.getByRole('button', { name: 'Split into 2 pieces that fit' }).click()
+  await app.expectBinCount(6)
+  await page.getByRole('radio', { name: 'Preview', exact: true }).click()
+  await expect(leftOut).toHaveCount(0)
 
   expect(app.errors, 'no renderer errors').toEqual([])
 })
