@@ -298,6 +298,8 @@ export class KonvaEngine implements LayoutEngine {
   private drawer: DrawerData | null = null
   /** Whether the drawer has a transient change that is not recorded yet. */
   private drawerAdjusted = false
+  /** The baseplates with a transient change that is not recorded yet. */
+  private adjustedBaseplates = new Set<string>()
   private patterns: LayoutPattern[] = []
   private patternRenderer = new KonvaPatternRenderer({
     layout: () => this.patternLayout(),
@@ -1458,15 +1460,28 @@ export class KonvaEngine implements LayoutEngine {
     this.emit('baseplatesChanged', { ids: [plate.id] })
   }
 
-  updateBaseplate(id: string, patch: Partial<Omit<LayoutBaseplate, 'id'>>): void {
+  updateBaseplate(
+    id: string,
+    patch: Partial<Omit<LayoutBaseplate, 'id'>>,
+    options?: { transient?: boolean }
+  ): void {
     if (this.disposed) return
     this.callOffDrag()
-    if (this.baseplates.update(id, patch)) this.emit('baseplatesChanged', { ids: [id] })
+    const changed = this.baseplates.update(id, patch)
+    if (options?.transient) {
+      if (!changed) return
+      this.adjustedBaseplates.add(id)
+      this.emit('baseplatesAdjusting', { ids: [id] })
+      return
+    }
+    const unrecorded = this.adjustedBaseplates.delete(id)
+    if (changed || unrecorded) this.emit('baseplatesChanged', { ids: [id] })
   }
 
   removeBaseplate(id: string): void {
     if (this.disposed) return
     this.callOffDrag()
+    this.adjustedBaseplates.delete(id)
     if (this.baseplates.remove(id)) this.emit('baseplatesChanged', { ids: [id] })
   }
 
@@ -2965,6 +2980,7 @@ export class KonvaEngine implements LayoutEngine {
     if (origin.x !== x || origin.y !== y) this.emit('gridMoved', {})
     const plates = [...this.baseplates.getAll(), ...snapshot.baseplates]
     this.baseplates.setAll(snapshot.baseplates)
+    this.adjustedBaseplates.clear()
     this.setDrawer(snapshot.drawer ?? null)
     if (plates.length > 0) {
       this.emit('baseplatesChanged', { ids: [...new Set(plates.map((plate) => plate.id))] })

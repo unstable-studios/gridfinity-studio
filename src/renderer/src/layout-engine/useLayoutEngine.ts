@@ -54,6 +54,7 @@ export function useEngineState(): EngineState {
         'patternsChanged',
         'patternAdjusting',
         'baseplatesChanged',
+        'baseplatesAdjusting',
         'drawerChanged',
         'gridMoved',
         'drawerAdjusting'

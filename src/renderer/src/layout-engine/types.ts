@@ -280,6 +280,8 @@ export type EngineEventMap = {
   patternAdjusting: { ids: string[] }
   /** Baseplates were added, changed or removed. Recorded for undo and saved with the project. */
   baseplatesChanged: { ids: string[] }
+  /** A transient change to baseplates: drawn, but not recorded for undo or saved. */
+  baseplatesAdjusting: { ids: string[] }
   /** The drawer was set, changed or removed. Recorded for undo and saved with the project. */
   drawerChanged: Record<string, never>
   /** A transient change to the drawer: drawn, but not recorded for undo or saved. */

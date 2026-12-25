@@ -141,6 +141,21 @@ describe('baseplates in the engine', () => {
     expect(changes).toEqual([['a'], ['a'], ['a']])
   })
 
+  it('records a scrub once, when it ends where the last step left it', () => {
+    const adjusting: string[][] = []
+    engine.on('baseplatesAdjusting', ({ ids }) => adjusting.push(ids))
+    engine.addBaseplate(plate('a'))
+    changes = []
+    engine.updateBaseplate('a', { x: 1 }, { transient: true })
+    engine.updateBaseplate('a', { x: 2 }, { transient: true })
+    engine.updateBaseplate('a', { x: 2 }, { transient: true })
+    expect([adjusting, changes]).toEqual([[['a'], ['a']], []])
+    engine.updateBaseplate('a', {})
+    engine.updateBaseplate('a', {})
+    expect(changes).toEqual([['a']])
+    expect(engine.getBaseplate('a')).toEqual(plate('a', { x: 2 }))
+  })
+
   it('hands out copies, so changing one does not change the layout', () => {
     engine.addBaseplate(plate('a'))
     engine.getAllBaseplates()[0].padding.left = 9

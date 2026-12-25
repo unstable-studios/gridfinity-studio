@@ -137,8 +137,16 @@ export interface LayoutEngine {
   // ─── Baseplates ─────────────────────────────────────────────────────────────
   /** Add a baseplate (spec 014). It is drawn under every bin and shape. */
   addBaseplate(plate: LayoutBaseplate): void
-  /** Change a baseplate. A patch that changes nothing is not a change. */
-  updateBaseplate(id: string, patch: Partial<Omit<LayoutBaseplate, 'id'>>): void
+  /**
+   * Change a baseplate. A patch that changes nothing is not a change. With `transient` it is one
+   * step of a change still in progress: finish with a call that is not transient, which records
+   * it even with an empty patch.
+   */
+  updateBaseplate(
+    id: string,
+    patch: Partial<Omit<LayoutBaseplate, 'id'>>,
+    options?: { transient?: boolean }
+  ): void
   /** Remove a baseplate. What stands on it stays. */
   removeBaseplate(id: string): void
   getBaseplate(id: string): LayoutBaseplate | undefined
