@@ -531,6 +531,52 @@ describe('an edge with too little room', () => {
   })
 })
 
+describe('edges on copies that lie on each other', () => {
+  const copies = (
+    count: number,
+    outline: number[],
+    at: (i: number) => Partial<PocketSpec>
+  ): PocketSpec[] => Array.from({ length: count }, (_, i) => pocket(outline, at(i)))
+
+  it('run around them and the four islands between', () => {
+    const round = copies(9, circle(7), (i) => ({
+      posX: ((i % 3) - 1) * 13,
+      posY: (Math.floor(i / 3) - 1) * 13,
+      edge: chamfer(0.8)
+    }))
+    asSet(expectAsReference(binParams({ pockets: round })))
+  })
+
+  it('run around crossing copies, with those across shallower and rounded', () => {
+    const bars = copies(8, [], (i) => {
+      const at = (Math.floor(i / 2) - 1.5) * 8
+      return i % 2 === 0
+        ? { vertices: new Float32Array(rect(3, 30)), posX: at, edge: chamfer(1) }
+        : { vertices: new Float32Array(rect(30, 3)), posY: at, depth: 5, edge: fillet(0.5) }
+    })
+    asSet(expectAsReference(binParams({ pockets: bars })))
+  })
+
+  it('run around copies that are each turned a little more', () => {
+    const turned = copies(50, [], (i) => ({
+      vertices: new Float32Array(placed(rect(24, 10), i)),
+      edge: chamfer(1.5)
+    }))
+    asSet(expectAsReference(binParams({ pockets: turned })))
+  })
+
+  it('stop at the stacking lip, for the copies that reach it', () => {
+    // The lip reaches in to 38.65: the last of these ends 1 mm short of it.
+    const pockets = copies(10, rect(10, 20), (i) => ({
+      posX: 23.65 + i,
+      clearance: 0,
+      edge: chamfer(1.5)
+    }))
+    const { edgeLimits } = expectAsReference(binParams({ pockets }), { stop: 2.85 })
+    expect(edgeLimits.map(({ pocket, issue }) => [pocket, issue])).toEqual([[9, 'lip']])
+  })
+})
+
 describe('edges on many copies', () => {
   const grid = (columns: number, spacing: number, more: Partial<PocketSpec>): PocketSpec[] =>
     Array.from({ length: columns * columns }, (_, i) =>

@@ -19,8 +19,8 @@ export const MIN_EDGE_SIZE = 0.1
 
 /**
  * The most pairs of pockets that lie on each other in a bin whose pockets keep their edges.
- * Every pair takes time to fit and to cut: this many copies of a circle take about half a
- * minute, and thousands of copies on one spot would take hours.
+ * Every pair is gone through to fit the edges: 300 copies on one spot have nearly this many
+ * and take a few seconds, but thousands have millions.
  */
 export const EDGE_PAIR_LIMIT = 50_000
 
@@ -37,6 +37,16 @@ export interface FitWork {
  * pockets, the most a layout can hold, takes a fifth of it.
  */
 export const FIT_LIMITS: Readonly<FitWork> = { pairs: 2_000_000, compared: 100_000_000 }
+
+/** How many pockets have to lie on each other for those with the same edge to be cut as one. */
+export const MIN_PILED_EDGES = 8
+
+/**
+ * The most outlines gone through to fit the edges of a pile pocket by pocket. The copies in a
+ * grid need few, because most have the same pockets around them. Copies nearly on one spot
+ * all differ, and each has all the others around it: they are fitted together.
+ */
+const ONE_BY_ONE_LIMIT = 2000
 
 /** Thrown by `closePockets` past `FIT_LIMITS`. */
 class TooManyPairs extends Error {}
@@ -83,11 +93,29 @@ export interface PocketCuts {
   clearsHoles(pocket: PocketSpec): ((size: number) => boolean) | null
   /** Whether the edge of the pocket at this place in the bin has to end at the lip or the wall. */
   stopOf(pocket: PocketSpec, index: number): 'lip' | 'wall' | null
+  /** What pockets are cut to together, in the bin. Null when they cut nothing. */
+  outlinesOfAll(pockets: PocketSpec[]): Outline[] | null
+  /** The pockets of a pile whose edges have to end at the lip or the wall. */
+  stopsOf(pile: EdgedPile): Map<number, 'lip' | 'wall'>
+}
+
+/**
+ * Pockets that lie on each other and have the same depth and edge. The edge around what they
+ * make together is all that is left of the edges around each, so they are cut as one pocket.
+ */
+export interface EdgedPile {
+  /** Their places in the bin's `pockets`. */
+  pockets: number[]
+  /** What they are cut to together, in the bin, with the pile on the left along each. */
+  outlines: Outline[]
+  edge: PocketEdge
 }
 
 interface FittedEdges {
   pockets: PocketSpec[]
   limits: EdgeLimit[]
+  /** The pockets with an edge to cut together. The others are cut one by one. */
+  piles: EdgedPile[]
 }
 
 /**
@@ -99,7 +127,7 @@ export function fitEdges(
   cuts: PocketCuts,
   work: FitWork = { pairs: 0, compared: 0 }
 ): FittedEdges {
-  if (!pockets.some((pocket) => pocket.edge)) return { pockets, limits: [] }
+  if (!pockets.some((pocket) => pocket.edge)) return { pockets, limits: [], piles: [] }
   try {
     return fitEach(pockets, cuts, work)
   } catch (error) {
@@ -107,7 +135,7 @@ export function fitEdges(
     const limits = pockets.flatMap(({ edge }, pocket): EdgeLimit[] =>
       edge ? [{ pocket, issue: 'crowded', wanted: edge, size: 0 }] : []
     )
-    return { pockets: pockets.map(withoutEdge), limits }
+    return { pockets: pockets.map(withoutEdge), limits, piles: [] }
   }
 }
 
@@ -219,10 +247,62 @@ function fitEach(pockets: PocketSpec[], cuts: PocketCuts, work: FitWork): Fitted
       joined.has(i) ? boxAt(i, 2 * (fits[i].size + MIN_LAND)) : null
     for (const [a, b] of closePockets(pockets, wide, apart, work)) {
       if (leaderOf(a) !== leaderOf(b)) continue
-      beside.set(a, [...(beside.get(a) ?? []), b])
-      beside.set(b, [...(beside.get(b) ?? []), a])
+      for (const [one, other] of [
+        [a, b],
+        [b, a]
+      ]) {
+        const known = beside.get(one)
+        if (known) known.push(other)
+        else beside.set(one, [other])
+      }
     }
     return beside
+  }
+
+  /** The pockets that lie on each other, by the one all of them lead to. */
+  const touching = new Map<number, number[]>()
+  for (const index of [...joined].sort((a, b) => a - b)) {
+    const known = touching.get(leaderOf(index))
+    if (known) known.push(index)
+    else touching.set(leaderOf(index), [index])
+  }
+
+  /** The pockets to cut as one with their edges at these sizes. */
+  const pilesAt = (fits: Room[]): number[][] => {
+    const piles = new Map<string, number[]>()
+    for (const [first, members] of touching) {
+      if (members.length < MIN_PILED_EDGES) continue
+      for (const index of members) {
+        const { edge, depth, zTop } = pockets[index]
+        if (!edge || fits[index].size < MIN_EDGE_SIZE) continue
+        const key = [first, edge.style, fits[index].size, depth, zTop].join()
+        const known = piles.get(key)
+        if (known) known.push(index)
+        else piles.set(key, [index])
+      }
+    }
+    return [...piles.values()].filter((pile) => pile.length > 1)
+  }
+  const outlinesKnown = new Map<string, Outline[]>()
+  const outlinesOfAll = (members: number[]): Outline[] => {
+    const key = members.join()
+    const known = outlinesKnown.get(key)
+    if (known) return known
+    const outlines = cuts.outlinesOfAll(members.map((index) => pockets[index])) ?? []
+    outlinesKnown.set(key, outlines)
+    return outlines
+  }
+  /** The room a pile's edge has around all of it, up to what each pocket in it has. */
+  const settledPile = (pile: number[], { size }: Room): Room => {
+    const own = new Set(pile)
+    const others = touching.get(leaderOf(pile[0]))!.filter((index) => !own.has(index))
+    const room: Room = { size, issue: null }
+    settle(room, cuts, {
+      outlines: outlinesOfAll(pile),
+      style: pockets[pile[0]].edge!.style,
+      near: others.length > 0 ? outlinesOfAll(others) : []
+    })
+    return room
   }
 
   // An edge can fit at one size and not at a smaller one: around a jagged notch, or beside
@@ -230,15 +310,35 @@ function fitEach(pockets: PocketSpec[], cuts: PocketCuts, work: FitWork): Fitted
   // have lowered is checked as if it had been set. One that is then lower still leaves them
   // more room, so they share it again.
   const settled = new Map<string, Room>()
+  /** The same for every pocket of a kind with the same pockets the same way from it. */
+  const settledKey = (index: number, fit: Room, others: number[]): string => {
+    const places = others.map((other) => placeKey(other, offset(index, other))).sort()
+    return [kindOf[index], fit.size, ...places].join()
+  }
+  /** Whether a pile's pockets can be settled one by one in little time. */
+  const isQuick = (pile: number[], fits: Room[], beside: Map<number, number[]>): boolean => {
+    const keys = new Set<string>()
+    let outlines = 0
+    for (const index of pile) {
+      const others = beside.get(index) ?? []
+      const key = settledKey(index, fits[index], others)
+      if (keys.has(key)) continue
+      keys.add(key)
+      outlines += others.length + 1
+      if (outlines > ONE_BY_ONE_LIMIT) return false
+    }
+    return true
+  }
   const settledAt = (index: number, fit: Room, others: number[]): Room => {
-    const placed = others.map((other) => ({ other, by: offset(index, other) }))
-    const places = placed.map(({ other, by }) => placeKey(other, by)).sort()
-    const key = [kindOf[index], fit.size, ...places].join()
+    const key = settledKey(index, fit, others)
     const known = settled.get(key)
     if (known) return known
-    const near = placed.flatMap(({ other, by: [x, y] }) =>
-      shapeAt(other)!.outlines.map((outline) => outline.map(([px, py]): Point => [px + x, py + y]))
-    )
+    const near = others.flatMap((other) => {
+      const [x, y] = offset(index, other)
+      return shapeAt(other)!.outlines.map((outline) =>
+        outline.map(([px, py]): Point => [px + x, py + y])
+      )
+    })
     const { outlines, style } = shapeAt(index)!
     const room: Room = { size: fit.size, issue: null }
     settle(room, cuts, { outlines, style, near })
@@ -246,20 +346,51 @@ function fitEach(pockets: PocketSpec[], cuts: PocketCuts, work: FitWork): Fitted
     return room
   }
   let fits: Room[]
+  let piled: number[][]
   let again: boolean
   do {
     again = false
     fits = shareRoom()
+    piled = pilesAt(fits)
     const beside = openWith(fits)
-    fits.forEach((fit, index) => {
-      const others = beside.get(index) ?? []
-      if (fit.size <= 0 || (!fit.issue && others.length === 0)) return
-      const room = settledAt(index, fit, others)
-      if (room.size === fit.size) return
+    const settleAt = (index: number, room: Room): void => {
+      if (room.size === fits[index].size) return
       most[index] = room
       again = true
+    }
+    const together = new Set<number>()
+    for (const pile of piled) {
+      if (isQuick(pile, fits, beside)) continue
+      const room = settledPile(pile, fits[pile[0]])
+      for (const index of pile) {
+        together.add(index)
+        settleAt(index, room)
+      }
+    }
+    fits.forEach((fit, index) => {
+      const others = beside.get(index) ?? []
+      if (together.has(index) || fit.size <= 0 || (!fit.issue && others.length === 0)) return
+      settleAt(index, settledAt(index, fit, others))
     })
+    if (again) continue
+    // Each of these can be carried around its own pocket. That says nothing of the whole pile.
+    for (const pile of piled) {
+      if (together.has(pile[0])) continue
+      const [{ size }, { style }] = [fits[pile[0]], pockets[pile[0]].edge!]
+      const follows = (at: number): boolean =>
+        cuts.canFollow(outlinesOfAll(pile), { style, size: at })
+      const room: Room = { size, issue: null }
+      lower(room, roomFor(size, follows), 'tight')
+      for (const index of pile) settleAt(index, room)
+    }
   } while (again)
+
+  const piles = piled.map((pile): EdgedPile => {
+    const edge = { ...pockets[pile[0]].edge!, size: fits[pile[0]].size }
+    return { pockets: pile, outlines: outlinesOfAll(pile), edge }
+  })
+  const inPile = new Set(piled.flat())
+  const stops = new Map(piles.flatMap((pile) => [...cuts.stopsOf(pile)]))
 
   const limits: EdgeLimit[] = []
   const fitted = pockets.map((pocket, index): PocketSpec => {
@@ -272,11 +403,11 @@ function fitEach(pockets: PocketSpec[], cuts: PocketCuts, work: FitWork): Fitted
     if (issue) limits.push({ pocket: index, issue, wanted, size })
     if (size === 0) return sharp
     const cut = { ...pocket, edge: { ...wanted, size } }
-    const stop = cuts.stopOf(cut, index)
+    const stop = inPile.has(index) ? stops.get(index) : cuts.stopOf(cut, index)
     if (stop) limits.push({ pocket: index, issue: stop, wanted, size })
     return cut
   })
-  return { pockets: fitted, limits }
+  return { pockets: fitted, limits, piles }
 }
 
 /** How large an edge can be, and what keeps it from being larger. */
