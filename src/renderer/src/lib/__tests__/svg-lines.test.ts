@@ -6,9 +6,10 @@
  */
 import { describe, expect, it } from 'vitest'
 import { joinLines } from '../join-lines'
-import { MAX_DRAWING_OUTLINES, readSvg, type DrawingOutline, type SvgDrawing } from '../svg-drawing'
+import { MAX_DRAWING_OUTLINES, type DrawingOutline, type SvgDrawing } from '../svg-drawing'
 import { filledArea, flattenPath, parsePath } from '../../../../shared/svg-path'
 import * as cad from './cad-svg-files'
+import { readSvg } from './read-svg'
 
 /**
  * The time limit, in ms, for the tests that join thousands of lines and count each read of them.
@@ -265,6 +266,12 @@ describe('holes drawn as outlines of their own', () => {
     }
   }
 
+  /** One shape, of this area to within the straight sides its curves become. */
+  const exactly = (drawing: SvgDrawing, area: number): void => {
+    expect(drawing.outlines).toHaveLength(1)
+    expect(Math.abs(areaOf(drawing.outlines[0]) - area)).toBeLessThan(0.6)
+  }
+
   it('makes a line inside another a hole, and one inside the hole an outline again', () => {
     const drawing = lines(circle(10) + circle(40) + circle(20))
     near(drawing, [ring(10, 0), ring(40, 20)])
@@ -276,6 +283,92 @@ describe('holes drawn as outlines of their own', () => {
     for (const white of ['white', '#FFF', '#ffffff', 'rgb(255, 255, 255)']) {
       near(lines(circle(40) + circle(20, `fill="${white}"`), 'fill="black"'), [ring(40, 20)])
     }
+  })
+
+  it('takes a color as good as white for white', () => {
+    for (const white of ['#FEFEFE', '#fafafa', 'rgb(254, 254, 254)', 'rgb(99%, 99%, 99%)']) {
+      expect(lines(circle(40) + circle(20, `fill="${white}"`), 'fill="black"').holes).toBe(1)
+    }
+    for (const color of ['#eee', '#ffc', '#f0f0f0', 'rgb(254, 254, 200)', 'rgb(90%, 90%, 90%)']) {
+      expect(lines(circle(40) + circle(20, `fill="${color}"`), 'fill="black"').holes).toBe(0)
+    }
+  })
+
+  it('makes no pocket of white in a white hole, where nothing shows of it', () => {
+    const white = 'fill="white"'
+    const drawing = lines(circle(40) + circle(20, white) + circle(10, white), 'fill="black"')
+    near(drawing, [ring(40, 20)])
+    expect(drawing).toMatchObject({ holes: 1, leftOut: { hidden: 1 } })
+    // A line around it shows, and so does a color on it.
+    const lined = `${white} stroke="black"`
+    near(lines(circle(40) + circle(20, white) + circle(10, lined), 'fill="black"'), [
+      ring(40, 20),
+      ring(10, 0)
+    ])
+    near(lines(circle(40) + circle(20, white) + circle(10, white) + circle(5), 'fill="black"'), [
+      ring(40, 20),
+      ring(5, 0)
+    ])
+  })
+
+  describe('white over an edge', () => {
+    const rect = (x: number, y: number, w: number, h: number, paint = 'fill="white"'): string =>
+      `<rect x="${x}" y="${y}" width="${w}" height="${h}" ${paint}/>`
+    const plate = rect(10, 10, 80, 80, '')
+    const filled = (body: string): SvgDrawing => lines(body, 'fill="black"')
+
+    it('cuts a notch', () => {
+      const drawing = filled(plate + rect(70, 40, 40, 20))
+      exactly(drawing, 6400 - 400)
+      expect(drawing).toMatchObject({ holes: 0, notches: 1, leftOut: {}, width: 80, height: 80 })
+      // The place is that of what is left.
+      const end = filled(plate + rect(70, 0, 40, 100))
+      exactly(end, 60 * 80)
+      expect(end.width).toBeCloseTo(60)
+    })
+
+    it('cuts one with sides along those of the plate', () => {
+      exactly(filled(plate + rect(10, 60, 80, 40)), 80 * 50)
+      exactly(filled(plate + rect(70, 10, 40, 80)), 60 * 80)
+    })
+
+    it('cuts it with the holes, one of which it runs into', () => {
+      const drawing = filled(plate + rect(30, 30, 20, 20) + rect(40, 40, 60, 10))
+      exactly(drawing, 6400 - 400 - 400)
+      expect(drawing).toMatchObject({ holes: 1, notches: 1 })
+    })
+
+    it('cuts what is over two of them out of both', () => {
+      const drawing = filled(
+        rect(10, 10, 40, 40, '') + rect(60, 10, 40, 40, '') + rect(40, 20, 30, 10)
+      )
+      expect(areas(drawing)).toEqual([1500, 1500])
+      expect(drawing.notches).toBe(1)
+    })
+
+    it('leaves a plate in two pieces as one shape', () => {
+      const drawing = filled(plate + rect(0, 40, 100, 20))
+      exactly(drawing, 80 * 60)
+    })
+
+    it('counts one that is a hole in what is around it as that', () => {
+      const detail = rect(20, 20, 20, 20, 'fill="red"')
+      const drawing = filled(plate + detail + rect(30, 25, 30, 10))
+      expect(areas(drawing)).toEqual([6400 - 300, 400 - 100])
+      expect(drawing).toMatchObject({ holes: 1, notches: 0 })
+    })
+
+    it('cuts nothing out of what is drawn over it, only touches it or is a line', () => {
+      for (const body of [
+        rect(70, 40, 40, 20) + plate,
+        plate + rect(90, 40, 40, 20),
+        rect(10, 10, 80, 80, 'fill="none" stroke="black"') + rect(70, 40, 40, 20)
+      ]) {
+        const drawing = filled(body)
+        expect(drawing.notches).toBe(0)
+        expect(areas(drawing).sort()).toEqual([6400, 800])
+      }
+    })
   })
 
   it('does not take a detail, or what is on a white page, for a hole', () => {
@@ -307,6 +400,20 @@ describe('holes drawn as outlines of their own', () => {
       )
       expect(drawing.outlines).toHaveLength(1)
       expect(drawing.leftOut).toEqual({ page: 1 })
+    })
+
+    it.each([
+      ['nearly white', '<rect width="200" height="200" fill="#FEFEFE"/>', 1],
+      [
+        '0.1 mm short of the page',
+        '<rect x=".05" y=".05" width="199.9" height="199.9" fill="white"/>',
+        1
+      ],
+      ['two sheets', '<rect width="200" height="200" fill="white"/>'.repeat(2), 2]
+    ])('leaves it out when it is %s', (_, sheet, count) => {
+      const drawing = lines(sheet + circle(40) + circle(20), 'stroke="none"')
+      expect(drawing.leftOut).toEqual({ page: count })
+      expect(drawing.width).toBeCloseTo(80, 1)
     })
 
     it.each<[string, string, count: number]>([
@@ -439,15 +546,20 @@ describe('holes drawn as outlines of their own', () => {
     })
   })
 
-  it('leaves out a hole that overlaps another, which would fill in what they share', () => {
+  it('cuts holes that overlap as one, with what they share', () => {
     const plate = '<rect x="10" y="10" width="80" height="80"/>'
+    // From the middle of the circle out past it.
     const slot = '<rect x="50" y="45" width="35" height="10"/>'
     const drawing = lines(plate + circle(20) + slot)
-    near(drawing, [6400 - ring(20, 0)])
-    expect(drawing).toMatchObject({ holes: 1, leftOut: { overlap: 1 } })
+    // What of the slot is in the circle: from its middle to its edge, 5 mm to either side.
+    const shared = 5 * Math.sqrt(20 ** 2 - 5 ** 2) + 20 ** 2 * Math.asin(5 / 20)
+    exactly(drawing, 6400 - Math.PI * 400 - 350 + shared)
+    expect(drawing).toMatchObject({ holes: 2, leftOut: {} })
     // Sides along each other, with none that cross.
     const [a, b] = [20, 40].map((x) => `<rect x="${x}" y="20" width="30" height="20"/>`)
-    expect(lines(plate + a + b)).toMatchObject({ holes: 1, leftOut: { overlap: 1 } })
+    const along = lines(plate + a + b)
+    exactly(along, 6400 - 50 * 20)
+    expect(along).toMatchObject({ holes: 2, leftOut: {} })
     // Only touching, they are two holes.
     const [c, d] = [20, 50].map((x) => `<rect x="${x}" y="20" width="30" height="20"/>`)
     expect(lines(plate + c + d)).toMatchObject({ holes: 2, leftOut: {} })
@@ -464,14 +576,16 @@ describe('holes drawn as outlines of their own', () => {
       return `<polygon points="${points.join(' ')}" ${paint}/>`
     }
 
-    it('leaves out a hole whose middle would be cut', () => {
-      const drawing = lines(plate + star())
-      near(drawing, [6400])
-      expect(drawing).toMatchObject({ holes: 0, leftOut: { crossing: 1 } })
-      expect(lines(plate + star('fill="white"'), 'fill="black"')).toMatchObject({
-        holes: 0,
-        leftOut: { crossing: 1 }
-      })
+    it('leaves the middle of a hole standing, as it is drawn', () => {
+      const [{ pathData }] = lines(star()).outlines
+      const whole = filledArea(flattenPath(parsePath(pathData)!, 0.005, 100_000)!, 'nonzero')
+      for (const drawing of [
+        lines(plate + star()),
+        lines(plate + star('fill="white"'), 'fill="black"')
+      ]) {
+        exactly(drawing, 6400 - whole)
+        expect(drawing).toMatchObject({ holes: 1, leftOut: {} })
+      }
     })
 
     it('keeps one whose middle is cut in the file', () => {
@@ -488,12 +602,12 @@ describe('holes drawn as outlines of their own', () => {
       near(eight, [6400 - 800])
     })
 
-    it('leaves out the holes in an outline that overlaps itself, and makes no pocket of them', () => {
-      // Two squares in one path, 40 mm of each in the other.
+    it('cuts a hole where an outline overlaps itself', () => {
+      // Two squares in one path, 40 mm of each in the other, and the hole where they overlap.
       const body = '<path d="M10 10h60v60h-60zM30 30h60v60h-60z"/>'
       const drawing = lines(body + circle(5))
-      expect(drawing).toMatchObject({ holes: 0, leftOut: { crossing: 1 } })
-      near(drawing, [2 * 3600 - 1600])
+      expect(drawing).toMatchObject({ holes: 1, leftOut: {} })
+      exactly(drawing, 2 * 3600 - 1600 - Math.PI * 25)
     })
 
     it('finds a small overlap in an outline of many corners', () => {
@@ -504,7 +618,12 @@ describe('holes drawn as outlines of their own', () => {
           return `${cx + r * Math.sin(angle)} ${50 - r * Math.cos(angle)}`
         }).join('L')
       const disc = `<path d="M${around(3_000, 40, 1, 50)}zM${around(60, 1, 2, 89.5)}z"/>`
-      expect(lines(disc + circle(5))).toMatchObject({ holes: 0, leftOut: { crossing: 1 } })
+      const drawing = lines(disc + circle(5))
+      expect(drawing.holes).toBe(1)
+      // What of the loop is past the disc is kept. By the even-odd rule it would be left out.
+      const past = areaOf(drawing.outlines[0]) - Math.PI * (40 ** 2 - 5 ** 2)
+      expect(past).toBeCloseTo(Math.acos(0.5) - 0.5 * Math.sqrt(0.75), 0)
+      expect(past).toBeGreaterThan(0.3)
     })
 
     it('does not mind an end that runs past the start', () => {

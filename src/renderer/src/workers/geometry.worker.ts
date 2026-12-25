@@ -7,12 +7,7 @@ import { baseplateWarnings } from '../lib/baseplate-params'
 import { buildBinCSG } from '../lib/bin-csg-builder'
 import { isCrash } from '../lib/build-crash'
 import type { CSGMesh } from '../lib/bin-csg-builder'
-// Imported as a URL so Vite emits a hashed asset (manifold-XXXX.wasm) and
-// returns its URL — works in both dev (HTTP) and Electron production
-// (file:// protocol). A bare `/manifold.wasm` fails in production because
-// `self.location.origin` is empty under file://, leaving the path resolved
-// against filesystem root.
-import manifoldWasmUrl from 'manifold-3d/manifold.wasm?url'
+import { loadManifold } from '../lib/load-manifold'
 
 // Worker globals
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -27,11 +22,7 @@ let manifoldModule: any = null
 
 async function initManifold(): Promise<boolean> {
   try {
-    const Module = (await import('manifold-3d')).default
-    manifoldModule = await Module({
-      locateFile: () => manifoldWasmUrl
-    })
-    manifoldModule.setup()
+    manifoldModule = await loadManifold()
     console.log('[geometry.worker] Manifold WASM initialized successfully')
     return true
   } catch (err) {

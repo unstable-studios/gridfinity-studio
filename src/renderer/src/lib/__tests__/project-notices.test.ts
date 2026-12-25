@@ -235,6 +235,7 @@ describe('notifyImported', () => {
     width: 120.46,
     height: 80,
     holes: 0,
+    notches: 0,
     leftOut: {},
     notApplied: {},
     closestEnds: null,
@@ -250,6 +251,28 @@ describe('notifyImported', () => {
       })
     )
     expect(toast.info).not.toHaveBeenCalled()
+  })
+
+  it('says how many white shapes were cut into an edge', () => {
+    notifyImported('wrench.svg', { ...sized, holes: 1, notches: 1 })
+    expect(toast.success).toHaveBeenLastCalledWith(
+      'Imported wrench.svg',
+      expect.objectContaining({
+        description:
+          '1 outline, 120.5 × 80 mm. 1 inner outline became a hole. 1 white shape became a notch.'
+      })
+    )
+  })
+
+  it('says what to do when the white background was the part', () => {
+    notifyImported('wrench.svg', { ...sized, leftOut: { page: 1 } })
+    expect(toast.info).toHaveBeenLastCalledWith(
+      'Imported wrench.svg',
+      expect.objectContaining({
+        description:
+          '1 outline, 120.5 × 80 mm. Left out: the white background. If the white background is your part, draw a line around it and import the file again.'
+      })
+    )
   })
 
   it('says which unit was used for a file with no size', () => {
@@ -277,6 +300,7 @@ describe('notifyImported', () => {
       width: 10,
       height: 10,
       holes: 0,
+      notches: 0,
       leftOut: { line: 1, text: 3, image: 2 },
       notApplied: { clip: 2, style: 3 },
       closestEnds: 40,
@@ -295,7 +319,8 @@ describe('notifySvgNotImported', () => {
   it.each([
     ['too-complex', 'It has too many shapes or points.'],
     ['too-slow', 'It takes too long to read.'],
-    ['too-large', 'It is more than 5 m in size.']
+    ['too-large', 'It is more than 5 m in size.'],
+    ['too-far', 'It is more than 100 m from the origin of the page.']
   ] as const)('says why a file is refused: %s', (problem, why) => {
     notifySvgNotImported('map.svg', problem)
     expect(toast.error).toHaveBeenLastCalledWith(

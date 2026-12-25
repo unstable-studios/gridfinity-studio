@@ -119,8 +119,6 @@ const LEFT_OUT: KindNames<LeftOutKind> = {
   image: ['1 image', 'images'],
   object: ['1 embedded object', 'embedded objects'],
   line: ['1 open line', 'open lines'],
-  overlap: ['1 hole that overlaps another', 'holes that overlap others'],
-  crossing: ['1 hole where an outline crosses itself', 'holes where outlines cross themselves'],
   page: ['the white background', 'the white background'],
   far: ['1 shape more than 100 m away', 'shapes more than 100 m away'],
   hidden: ['1 hidden shape', 'hidden shapes'],
@@ -148,7 +146,11 @@ type LeftOut = Pick<SvgDrawing, 'leftOut' | 'closestEnds'>
  * how far apart they are, since the gap is easily too small to see.
  */
 function leftOutText({ leftOut, closestEnds }: LeftOut): string {
-  const list = listText('Left out', LEFT_OUT, leftOut)
+  // Nothing tells a white part that fills the page from a background.
+  const page = leftOut.page
+    ? ' If the white background is your part, draw a line around it and import the file again.'
+    : ''
+  const list = listText('Left out', LEFT_OUT, leftOut) + page
   if (closestEnds === null || closestEnds > NEAR_MISS) return list
   const apart = closestEnds < 0.1 ? 'under 0.1' : mm(closestEnds)
   return `${list} The closest line ends are ${apart} mm apart. Up to ${JOIN_GAP} mm is joined.`
@@ -182,7 +184,7 @@ const ASSUMED = {
  * not the ones meant.
  */
 export function notifyImported(file: string, drawing: SvgDrawing): void {
-  const { outlines, width, height, holes, notApplied, assumedUnit } = drawing
+  const { outlines, width, height, holes, notches, notApplied, assumedUnit } = drawing
   const count = outlines.length === 1 ? '1 outline' : `${outlines.length} outlines`
   const inner =
     holes === 0
@@ -190,9 +192,15 @@ export function notifyImported(file: string, drawing: SvgDrawing): void {
       : holes === 1
         ? ' 1 inner outline became a hole.'
         : ` ${holes} inner outlines became holes.`
+  const cut =
+    notches === 0
+      ? ''
+      : notches === 1
+        ? ' 1 white shape became a notch.'
+        : ` ${notches} white shapes became notches.`
   const unsized = assumedUnit ? ASSUMED[assumedUnit] : ''
   const left = leftOutText(drawing) + listText('Not applied', NOT_APPLIED, notApplied)
-  const description = `${count}, ${mm(width)} × ${mm(height)} mm.${inner}${unsized}${left}`
+  const description = `${count}, ${mm(width)} × ${mm(height)} mm.${inner}${cut}${unsized}${left}`
   // Something to act on stays until it has been read.
   if (unsized || left) {
     toast.info(`Imported ${file}`, { description, ...untilDismissed('imported') })
@@ -231,6 +239,8 @@ export function notifySvgNotImported(
       'It takes too long to read. Simplify it or split it into several files, then import it again.',
     'too-large':
       'It is more than 5 m in size. Set the units and page size in the drawing app, then import it again.',
+    'too-far':
+      'It is more than 100 m from the origin of the page. Move it onto the page in the drawing app, then import it again.',
     'no-outlines': `It has no closed outlines.${leftOutText(left)} Convert text to paths and close open lines, then import it again.`
   }[problem]
   toast.error(`Couldn’t import ${file}`, { description, ...untilDismissed('import-failed') })

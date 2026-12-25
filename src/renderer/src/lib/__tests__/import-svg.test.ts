@@ -27,7 +27,8 @@ import {
   notifySvgNotImported
 } from '../project-notices'
 import { readSvgInWorker } from '../read-svg-in-worker'
-import { readSvg, type SvgReading } from '../svg-drawing'
+import type { SvgReading } from '../svg-drawing'
+import { readSvg } from './read-svg'
 import type { SvgFile } from '../../../../shared/types/import'
 import { createEmptyProject, DEFAULT_NEW_BIN } from '../../../../shared/types/project'
 import { validateProject } from '../../../../shared/validation/project-validator'
