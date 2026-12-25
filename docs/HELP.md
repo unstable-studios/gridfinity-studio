@@ -164,10 +164,10 @@ Select two or more pockets of one bin, two or more loose ones, or two or more bi
 - The sidebar lists a group with its items under it. Click the group to select it, or one of its items to change that one on its own. Double-click the group to rename it.
 - Pockets turn together, about the middle of the group. A group with a pattern in it can't be turned, and neither can a group of bins.
 - **X** and **Y** in the properties of a group of pockets are for the box around it. With **Relative to** set to **Bin**, they keep at least one of its pockets in the bin.
-- **Arrange** treats a group as one item. Rows keep it as it is, also with **Allow rotation**, and **Arrange > Auto-arrange bins…** packs a group of bins as one block. To line up the items in a group, double-click one and select the others with **Shift+click**.
+- **Arrange** treats a group as one item. Rows keep it as it is, also with **Allow rotation**, and **Arrange > Auto-arrange bins…** packs a group of bins as one block. To line up the pockets in a group, double-click one and select the others with **Shift+click**.
 - Pockets in a group are never cut in two bins. One that isn't in the group's bin isn't cut: it is marked with a warning, and stays in the group.
 - When you drag a whole group without its bin, it goes in the bin its middle is in. **Paste here** works the same way.
-- To cut a pocket that is left out, double-click it and drag it into the group's bin. When none of the group is in a bin, drag the whole group to one, or ungroup it and drag each pocket.
+- To cut a pocket that is left out, double-click it and drag it into the group's bin. When none of the group is in a bin, drag the whole group to one, or ungroup it, click an empty spot, and drag each pocket.
 - **Move to bin** in the right-click menu puts the whole group in the bin you choose. A bin that none of its pockets would be in is grayed out. **Put in a bin** makes a new bin for a group that is in none. **Take out of bin** takes the whole group out.
 - Other changes, such as **Align**, **X** and **Y**, paste and duplicate, leave a group in its bin while one of its pockets is still in it. **Center** is grayed out when it would move a cut pocket, or a cut copy of one, outside the bin.
 - A group can't hold both pockets and bins, dividers, or other groups. When **Group** is grayed out, it says why. Grouping a group with more items makes one larger group.
