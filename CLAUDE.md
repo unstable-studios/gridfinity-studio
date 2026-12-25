@@ -158,7 +158,7 @@ Help > About lists the open-source packages the app is built with (`AboutDialog.
 - **Runtime**: Electron 45, Node v24 (pinned by `devEngines.runtime`; pnpm downloads it and runs scripts with it), pnpm
 - **Frontend**: React 19, Tailwind CSS 4, Shadcn/ui
 - **2D Canvas**: Konva 10 (imperative), behind the LayoutEngine interface
-- **3D Preview**: Three.js via @react-three/fiber and @react-three/drei
+- **3D Preview**: Three.js via @react-three/fiber and @react-three/drei. Its standard materials take `withoutAmbientReflection` (`lib/preview-light.ts`), so ambient light brightens them evenly
 - **CSG**: Manifold (WASM) for solid geometry
 - **Build**: electron-vite, Vite 8, TypeScript 6
 - **Release**: release-please for automated versioning and CHANGELOG. `feat`, `fix`, `perf`, `docs`, `refactor` and `build` commits appear in the changelog and trigger a release; `chore`, `ci`, `test` and `style` do not. A release PR may change only the version, the changelog and the manifest; CI's "Release changes only the version" check fails otherwise (`.github/scripts/release-guard.sh`), and then the PR must not be merged until Release Please rebuilds it. The check compares the release branch with the commit it was built on. A release is published before its installers exist, so Release Please leaves the Latest mark on the release before it (`mark-latest: false`), `build-release.yml` checks that it did and moves the mark once the new one's installers are attached, and the app shows "A new version is on its way" (and looks again in five minutes) if it meets a release with none
