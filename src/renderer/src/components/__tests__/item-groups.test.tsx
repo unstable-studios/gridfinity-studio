@@ -191,6 +191,34 @@ describe('item groups in the panels', () => {
       )
     })
 
+    it('say nothing while the key is held down after it grouped them', async () => {
+      const info = vi.spyOn(toast, 'info').mockReturnValue('')
+      await select('a', 'b')
+      await press({ key: 'g' })
+      await press({ key: 'g', repeat: true })
+      expect(engine.getItemGroups()).toHaveLength(1)
+      expect(info).not.toHaveBeenCalled()
+    })
+
+    it('are in the right-click menu', async () => {
+      const item = (name: string): HTMLElement | undefined =>
+        [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find((each) =>
+          each.textContent!.startsWith(name)
+        )
+      const choose = async (row: string, name: string): Promise<void> => {
+        await act(async () => {
+          rowOf(row).dispatchEvent(new MouseEvent('contextmenu', { bubbles: true }))
+        })
+        await act(async () => item(name)!.click())
+      }
+      await select('a', 'b')
+      await choose('b', 'Group')
+      expect(engine.getItemGroupMembers(engine.getItemGroups()[0].id).sort()).toEqual(['a', 'b'])
+      await choose('Group 1', 'Ungroup')
+      expect(engine.getItemGroups()).toEqual([])
+      expect(selected()).toEqual(['a', 'b'])
+    })
+
     it('do nothing with nothing selected, or in a field', async () => {
       const info = vi.spyOn(toast, 'info').mockReturnValue('')
       await press({ key: 'g' })
@@ -229,6 +257,39 @@ describe('item groups in the panels', () => {
       await act(async () => engine.renameItemGroup(id, 'Sockets'))
       await makeGroup('one', 'two')
       expect(shown().slice(0, 5)).toEqual(['Group 1', '> Bin one', '> Bin two', 'a', 'Sockets'])
+    })
+
+    it('leave the rows there and the keyboard on one of them', async () => {
+      const nextFrame = async (): Promise<void> =>
+        act(async () => new Promise((resolve) => requestAnimationFrame(() => resolve())))
+      const focused = (): string | null | undefined =>
+        document.activeElement?.firstElementChild?.textContent
+      const [a, b, c, d] = ['a', 'b', 'c', 'd'].map(rowOf)
+      await select('a', 'b')
+      a.focus()
+      await press({ key: 'g' })
+      await nextFrame()
+      expect(['a', 'b', 'c', 'd'].map(rowOf)).toEqual([a, b, c, d])
+      expect(focused()).toMatch(/^(a|Group 1)$/)
+      rowOf('Group 1').focus()
+      await press({ key: 'G', shiftKey: true })
+      await nextFrame()
+      expect(['a', 'b', 'c', 'd'].map(rowOf)).toEqual([a, b, c, d])
+      expect(focused()).toBe('a')
+
+      // Without a row that had it, the keyboard is left alone.
+      a.blur()
+      await press({ key: 'g' })
+      await nextFrame()
+      expect(document.activeElement).toBe(document.body)
+    })
+
+    it('keep the keyboard on a row when the one before it is deleted, without groups', async () => {
+      const [b, c] = ['b', 'c'].map(rowOf)
+      c.focus()
+      await act(async () => engine.removeShape('a'))
+      expect(rowOf('b')).toBe(b)
+      expect(document.activeElement).toBe(c)
     })
 
     it('are selected whole by their row, and a member alone by its own', async () => {
@@ -335,6 +396,43 @@ describe('item groups in the panels', () => {
         'A pattern in it can’t be turned, so the group can’t be turned.'
       )
       expect(properties.textContent).toContain('2 pockets')
+    })
+  })
+
+  describe('with a pattern in them', () => {
+    const pattern = async (id: string, sourceId: string): Promise<void> => {
+      const axis = {
+        direction: { x: 0, y: 1 },
+        count: 2,
+        spacing: { mode: 'pitch', value: 15, measure: 'center' }
+      } as const
+      await act(async () => engine.addPattern({ id, sourceId, groupId: null, axes: [axis] }))
+    }
+
+    it('count it, and say what an edit leaves out', async () => {
+      await makeGroup('b', 'c')
+      await pattern('bs', 'b')
+      await select('bs', 'c')
+      const note = 'Patterned pockets keep their size, depth and edge.'
+      expect(properties.textContent).toContain('2 shapes selected')
+      expect(properties.textContent).toContain(note)
+      expect(properties.textContent).not.toContain('Shape properties')
+      await select('c')
+      expect(properties.textContent).toContain('Shape properties')
+      expect(properties.textContent).not.toContain(note)
+    })
+
+    it('say on the pattern that it isn’t in the group’s bin', async () => {
+      addPocket('out', 300)
+      await pattern('outs', 'out')
+      const loose = 'In no bin, so it isn’t cut.'
+      const outside = 'Not in its group’s bin, so it isn’t cut.'
+      expect(rowOf('Pattern').textContent).toContain(loose)
+      await makeGroup('b', 'outs')
+      expect(rowOf('Pattern').textContent).toContain(outside)
+      expect(rowOf('Pattern').textContent).not.toContain(loose)
+      await select('outs')
+      expect(properties.textContent).toContain(outside)
     })
   })
 

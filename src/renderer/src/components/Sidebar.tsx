@@ -1,4 +1,4 @@
-import { Fragment, useMemo, useRef, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import { ChevronDownIcon, ChevronRightIcon } from 'lucide-react'
 import { Checkbox } from '@/components/ui/checkbox'
 import { allCheckedState } from '@/lib/export-plan'
@@ -28,6 +28,7 @@ import {
   listSections,
   outsideItemGroupsBin
 } from '@/lib/item-group-commands'
+import type { ListSection } from '@/lib/item-group-commands'
 import { indexItemGroups } from '@/layout-engine/item-groups'
 import type { LayoutGroup, LayoutItemGroup, LayoutShape } from '@/layout-engine/types'
 import { patternCounts, patternLabel, patternLevelsByRoot } from '@/lib/pattern-tree'
@@ -227,6 +228,7 @@ function LayoutSidebar(): React.JSX.Element {
       <button
         key={id}
         type="button"
+        data-row={id}
         aria-pressed={isSelected}
         className={listRowClass(isSelected)}
         onClick={(e) => handleRowClick(id, e)}
@@ -262,6 +264,7 @@ function LayoutSidebar(): React.JSX.Element {
       <button
         key={group.id}
         type="button"
+        data-row={group.id}
         data-bin-row={group.id}
         aria-pressed={isSelected}
         className={listRowClass(isSelected)}
@@ -291,7 +294,7 @@ function LayoutSidebar(): React.JSX.Element {
   }
 
   /** The rows of a shape and of the patterns on it, `depth` steps into the tree. */
-  const shapeRow = (shape: LayoutShape, depth: number): React.JSX.Element => {
+  const shapeRows = (shape: LayoutShape, depth: number): React.JSX.Element[] => {
     const isSelected = selectedIds.includes(shape.id)
     const levels = patternLevels.get(shape.id) ?? []
     const wallIssue = wallIssues.get(shape.id)
@@ -301,7 +304,7 @@ function LayoutSidebar(): React.JSX.Element {
         : LOOSE_POCKET_TEXT
       : wallIssue && sentence(wallIssueText(wallIssue))
     if (renamingId === shape.id) {
-      return (
+      return [
         <NameField
           key={shape.id}
           autoFocus
@@ -311,12 +314,13 @@ function LayoutSidebar(): React.JSX.Element {
           onRename={(name) => renameShape(shape.id, name)}
           onDone={() => setRenamingId(null)}
         />
-      )
+      ]
     }
     const row = (
       <button
         key={shape.id}
         type="button"
+        data-row={shape.id}
         aria-pressed={isSelected}
         className={listRowClass(isSelected)}
         style={treeIndent(depth + levels.length)}
@@ -339,42 +343,53 @@ function LayoutSidebar(): React.JSX.Element {
         )}
       </button>
     )
-    if (levels.length === 0) return row
     // A pattern's levels, outermost first, then its source.
-    return (
-      <Fragment key={shape.id}>
-        {levels.map((pattern, level) => {
-          const patternSelected = selectedIds.includes(pattern.id)
-          const issues = patternIssues.get(pattern.id)
-          const issueText = issues?.map(patternWarningText).join(' ')
-          return (
-            <button
-              key={pattern.id}
-              type="button"
-              aria-pressed={patternSelected}
-              className={listRowClass(patternSelected)}
-              style={treeIndent(depth + level)}
-              onClick={(e) => handleRowClick(pattern.id, e)}
-              onContextMenu={() => selectForMenu(pattern.id)}
-            >
-              <span className="font-medium">{patternLabel(pattern)}</span>{' '}
-              <span className="ml-1 opacity-60">{patternCounts(pattern)}</span>
-              {issueText && (
-                <span
-                  className={`float-right pl-2 ${patternSelected ? 'text-white' : 'text-amber-700 dark:text-amber-400'}`}
-                  title={issueText}
-                >
-                  <span aria-hidden="true">⚠</span>
-                  <span className="sr-only">, {issueText}</span>
-                </span>
-              )}
-            </button>
-          )
-        })}
-        {row}
-      </Fragment>
-    )
+    return [
+      ...levels.map((pattern, level) => {
+        const patternSelected = selectedIds.includes(pattern.id)
+        const issues = patternIssues.get(pattern.id)
+        const issueText = issues?.map(patternWarningText).join(' ')
+        return (
+          <button
+            key={pattern.id}
+            type="button"
+            data-row={pattern.id}
+            aria-pressed={patternSelected}
+            className={listRowClass(patternSelected)}
+            style={treeIndent(depth + level)}
+            onClick={(e) => handleRowClick(pattern.id, e)}
+            onContextMenu={() => selectForMenu(pattern.id)}
+          >
+            <span className="font-medium">{patternLabel(pattern)}</span>{' '}
+            <span className="ml-1 opacity-60">{patternCounts(pattern)}</span>
+            {issueText && (
+              <span
+                className={`float-right pl-2 ${patternSelected ? 'text-white' : 'text-amber-700 dark:text-amber-400'}`}
+                title={issueText}
+              >
+                <span aria-hidden="true">⚠</span>
+                <span className="sr-only">, {issueText}</span>
+              </span>
+            )}
+          </button>
+        )
+      }),
+      row
+    ]
   }
+
+  /**
+   * The rows of a list, all side by side: a row in a fragment of its own would be drawn anew, and
+   * lose the keyboard, when the items around it are grouped or deleted.
+   */
+  const listRows = <Item extends { id: string }>(
+    sections: ListSection<Item>[],
+    rowsOf: (item: Item, depth: number) => React.JSX.Element[]
+  ): React.JSX.Element[] =>
+    sections.flatMap(({ itemGroup, items }) => [
+      ...(itemGroup ? [itemGroupRow(itemGroup)] : []),
+      ...items.flatMap((item) => rowsOf(item, itemGroup ? 1 : 0))
+    ])
 
   const libraryOpen = usePocketLibrary((s) => s.open)
 
@@ -413,12 +428,7 @@ function LayoutSidebar(): React.JSX.Element {
         <SidebarSection title={`Bins (${binGroups.length})`}>
           <EditContextMenu>
             <div className="space-y-0.5">
-              {binSections.map(({ itemGroup, items }) => (
-                <Fragment key={itemGroup?.id ?? items[0].id}>
-                  {itemGroup && itemGroupRow(itemGroup)}
-                  {items.map((group) => binRow(group, itemGroup ? 1 : 0))}
-                </Fragment>
-              ))}
+              {listRows(binSections, (group, depth) => [binRow(group, depth)])}
             </div>
           </EditContextMenu>
         </SidebarSection>
@@ -428,14 +438,7 @@ function LayoutSidebar(): React.JSX.Element {
       {shapes.length > 0 && (
         <SidebarSection title={`Shapes (${shapes.length})`}>
           <EditContextMenu>
-            <div className="space-y-0.5">
-              {shapeSections.map(({ itemGroup, items }) => (
-                <Fragment key={itemGroup?.id ?? items[0].id}>
-                  {itemGroup && itemGroupRow(itemGroup)}
-                  {items.map((shape) => shapeRow(shape, itemGroup ? 1 : 0))}
-                </Fragment>
-              ))}
-            </div>
+            <div className="space-y-0.5">{listRows(shapeSections, shapeRows)}</div>
           </EditContextMenu>
         </SidebarSection>
       )}

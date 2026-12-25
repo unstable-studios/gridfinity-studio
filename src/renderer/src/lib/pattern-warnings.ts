@@ -10,7 +10,7 @@ import {
   type PatternLayout
 } from '../../../shared/patterns'
 import type { LayoutPatternData } from '../../../shared/types/project'
-import { LOOSE_POCKET_TEXT } from './loose-pockets'
+import { LOOSE_POCKET_TEXT, OUTSIDE_GROUPS_BIN_TEXT } from './loose-pockets'
 
 /** A box on the canvas, in world units with Y down, as `getShapeBounds` gives it. */
 export interface Box {
@@ -28,7 +28,8 @@ export interface BinOutline {
   height: number
 }
 
-export type PatternWarning = 'no-bin' | 'outside-bin' | 'overlap'
+/** `not-in-groups-bin` is `no-bin` for one whose item group is in a bin (spec 016). */
+export type PatternWarning = 'no-bin' | 'not-in-groups-bin' | 'outside-bin' | 'overlap'
 
 /** Copies closer than this are touching, not overlapping, in mm. */
 const NEAR = 1e-6
@@ -104,6 +105,7 @@ export function patternWarningText(warning: PatternWarning): string {
 
 const PATTERN_WARNING_TEXT: Record<PatternWarning, string> = {
   'no-bin': LOOSE_POCKET_TEXT,
+  'not-in-groups-bin': OUTSIDE_GROUPS_BIN_TEXT,
   'outside-bin': 'Copies reach outside the bin.',
   overlap: 'Copies overlap.'
 }

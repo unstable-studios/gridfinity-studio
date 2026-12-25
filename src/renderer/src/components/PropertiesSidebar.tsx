@@ -25,7 +25,7 @@ import { looseSelectionText } from '@/lib/loose-pockets'
 import {
   itemGroupCount,
   itemGroupLabel,
-  outsideItemGroupsBin,
+  looseInItsGroup,
   selectedItemGroup
 } from '@/lib/item-group-commands'
 import {
@@ -35,6 +35,7 @@ import {
   floorIssue,
   floorIssueText
 } from '@/lib/pocket-floor'
+import { focusRow } from '@/lib/focus-row'
 import { bedSizeText, binFootprint, binTooBig, tooBigText } from '@/lib/print-bed'
 import { removeItems } from '@/lib/remove-items'
 import { updateBin } from '@/lib/bin-update'
@@ -45,6 +46,7 @@ import { positionAdjuster, shownPosition } from '@/lib/position-adjuster'
 import {
   BINS_ONLY_NOTE,
   DEPTH_NOTE,
+  PATTERNS_NOTE,
   SHAPES_ONLY_NOTE,
   editedValue,
   fieldReach,
@@ -56,7 +58,7 @@ import { referenceOffset, shownPositionLimits } from '@/layout-engine/position-f
 import type { PositionFrame } from '@/layout-engine/position-frame'
 import { usePositionFrame } from '@/hooks/usePositionFrame'
 import { usePrintBed } from '@/hooks/usePrintBed'
-import { JOIN_KEY, focusBinRow, useJoinCommand } from '@/hooks/useJoinBins'
+import { JOIN_KEY, useJoinCommand } from '@/hooks/useJoinBins'
 import { MOD_KEY } from '@/lib/platform'
 import { useProject } from '@/hooks/useProject'
 import { useAppMode } from '@/hooks/useAppMode'
@@ -373,10 +375,11 @@ function Properties({
   shapes: LayoutShape[]
 }): React.JSX.Element {
   const gridfinity = useProject((s) => s.project?.gridfinity) ?? DEFAULT_GRIDFINITY_CONFIG
-  const count = bins.length + shapes.length
+  // A pattern stands for the pocket it repeats, which isn't among `shapes` and isn't changed here.
+  const patterns = selectedIds.filter((id) => engine.getPattern(id)).length
   const title =
-    count > 1
-      ? `${selectionTitle(bins.length, shapes.length)} selected`
+    bins.length + shapes.length + patterns > 1
+      ? `${selectionTitle(bins.length, shapes.length + patterns)} selected`
       : bins.length === 1
         ? 'Bin properties'
         : shapes.some(isDivider)
@@ -397,10 +400,13 @@ function Properties({
     <div className="space-y-4">
       {itemGroup && <ItemGroupFields engine={engine} itemGroup={itemGroup} members={selectedIds} />}
       {/* A group of patterns only has none of these. */}
-      {count > 0 && (
+      {bins.length + shapes.length > 0 && (
         <SidebarSection title={title}>
           <div className="space-y-3 text-xs">
-            <NameRow engine={engine} bins={bins} shapes={shapes} />
+            {patterns === 0 && <NameRow engine={engine} bins={bins} shapes={shapes} />}
+            {patterns > 0 && !mixedKinds && shapes.length > 0 && (
+              <FieldNote>{PATTERNS_NOTE}</FieldNote>
+            )}
             {bins.length > 0 && (
               <FieldGroup
                 title={mixedKinds ? 'Bins' : undefined}
@@ -429,7 +435,7 @@ function Properties({
             className="w-full text-xs"
             title={`Join bins (${MOD_KEY}+${JOIN_KEY.label})`}
             // The button goes with the selection, so the joined bin's row takes the keyboard.
-            onClick={() => joinCommand.join(focusBinRow)}
+            onClick={() => joinCommand.join(focusRow)}
           >
             Join bins
           </Button>
@@ -785,9 +791,7 @@ function ShapeFields({
   const pockets = shapes.filter((shape) => !isDivider(shape))
   const loose = looseSelectionText(
     pockets,
-    single && single.groupId === null && engine.getItemGroupOf(single.id) !== null
-      ? outsideItemGroupsBin(engine.getAllShapes(), (id) => engine.getItemGroupOf(id))
-      : undefined
+    single && single.groupId === null ? looseInItsGroup(engine) : undefined
   )
 
   const wallIssue = useMemo(() => {

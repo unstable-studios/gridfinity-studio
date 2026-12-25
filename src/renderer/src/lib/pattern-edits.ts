@@ -12,6 +12,7 @@ import {
   sourceChain,
   type PatternLayout
 } from '../../../shared/patterns'
+import { looseInItsGroup } from './item-group-commands'
 import type { PocketOptions } from './pocket-reach'
 import { notifyPocketLimit } from './project-notices'
 import { patternLimitHint } from './pattern-settings'
@@ -187,6 +188,7 @@ export function enginePatternWarnings(engine: LayoutEngine): Map<string, Pattern
   const layout = enginePatternLayout(engine)
   const options = engineExpandOptions(engine)
   const index = indexPatterns(layout)
+  const outside = looseInItsGroup(engine)
   const found = new Map<string, PatternWarning[]>()
   for (const pattern of layout.patterns) {
     const root = sourceChain(pattern, layout, index).root
@@ -194,7 +196,12 @@ export function enginePatternWarnings(engine: LayoutEngine): Map<string, Pattern
     if (!box) continue
     const bin = pattern.groupId ? (engine.getGroup(pattern.groupId) ?? null) : null
     const warnings = patternWarnings(pattern, layout, options, box, bin, index)
-    if (warnings.length > 0) found.set(pattern.id, warnings)
+    if (warnings.length === 0) continue
+    const isOutside = outside.has(root!.id)
+    found.set(
+      pattern.id,
+      warnings.map((warning) => (warning === 'no-bin' && isOutside ? 'not-in-groups-bin' : warning))
+    )
   }
   return found
 }

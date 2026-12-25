@@ -2,6 +2,7 @@ import { useCallback, useEffect } from 'react'
 import { useEngineState, useLayoutEngine } from '@/layout-engine'
 import { commandKey, reachesCanvas } from '@/lib/canvas-keys'
 import type { KeyPress } from '@/lib/canvas-keys'
+import { focusRow } from '@/lib/focus-row'
 import { GROUPING_HINTS, groupingProblem, isAnyGrouped } from '@/lib/item-group-commands'
 import { notifyNotGrouped } from '@/lib/project-notices'
 import { useAppMode } from './useAppMode'
@@ -22,6 +23,10 @@ export interface GroupCommands {
   ungroup: () => void
 }
 
+/** Whether a control has the keyboard, which the lists can lose while their rows change places. */
+const hasFocus = (): boolean =>
+  document.activeElement !== null && document.activeElement !== document.body
+
 /** Grouping what is selected, as the Edit menu, the right-click menu and the keyboard offer it. */
 export function useGroupCommands(): GroupCommands {
   const engine = useLayoutEngine()
@@ -31,13 +36,19 @@ export function useGroupCommands(): GroupCommands {
 
   const group = useCallback(() => {
     if (!engine) return
+    const hadFocus = hasFocus()
     const id = engine.groupItems(engine.getSelectedIds())
-    if (id) engine.selectItemGroup(id)
+    if (!id) return
+    engine.selectItemGroup(id)
+    if (hadFocus) focusRow(id, { ifLost: true })
   }, [engine])
 
   const ungroup = useCallback(() => {
     if (!engine) return
-    engine.addToSelection(engine.ungroupItems(engine.getSelectedIds()))
+    const hadFocus = hasFocus()
+    const items = engine.ungroupItems(engine.getSelectedIds())
+    engine.addToSelection(items)
+    if (hadFocus && items.length > 0) focusRow(items[0], { ifLost: true })
   }, [engine])
 
   // `tick` is read so this is worked out again after every change to the canvas.
@@ -80,8 +91,9 @@ export function useGroupShortcuts(): GroupCommands {
         return
       }
       const problem = groupingProblem(engine, ids)
-      if (problem) notifyNotGrouped(GROUPING_HINTS[problem])
-      else group()
+      if (!problem) group()
+      // Held down, the key asks again for what it has just done.
+      else if (!e.repeat) notifyNotGrouped(GROUPING_HINTS[problem])
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)

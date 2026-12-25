@@ -33,6 +33,7 @@ function engineWithRows(rows: number): { engine: LayoutEngine; idReads: () => nu
     getAllShapes: () => shapes,
     getAllGroups: () => [],
     getPatterns: () => patterns,
+    getItemGroups: () => [],
     getGridConfig: () => ({ size: 42 }),
     getTolerance: () => 0.25,
     getShapeBounds: () => ({ minX: 0, minY: 0, maxX: 10, maxY: 10 })

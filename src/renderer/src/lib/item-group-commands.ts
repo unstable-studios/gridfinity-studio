@@ -63,6 +63,13 @@ export function outsideItemGroupsBin(
   )
 }
 
+/** The shapes on the canvas that are in no bin while others of their group are in one. */
+export function looseInItsGroup(engine: LayoutEngine): Set<string> {
+  if (engine.getItemGroups().length === 0) return new Set()
+  const layout = groupingLayout(engine)
+  return outsideItemGroupsBin(engine.getAllShapes(), indexItemGroups(layout).groupOf)
+}
+
 /** Part of a list: items in no group, or a group with its members, which go under its row. */
 export interface ListSection<Item> {
   itemGroup: LayoutItemGroup | null
