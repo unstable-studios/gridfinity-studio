@@ -49,11 +49,21 @@ Where a change moves members, in any way, their bins are settled once, at the en
 1. The bin is the one under the group's center when every member moved. Otherwise it is the one the
    members that stayed are in, and when none of them is in one, the one under the group's center.
    The center is that of the box around the members, every copy of a pattern included.
-2. A member whose own center is in that bin is in it. A pattern is in it when one of its copies
-   reaches it, as for a pattern dropped on its own. Every other member is in no bin, also over
+2. A member whose own center is in that bin is in it, and so is one that was in it and didn't move. A
+   pattern is in it when one of its copies reaches it. Every other member is in no bin, also over
    another bin.
-3. A bin that can't hold pockets, a hollow one, refuses the drop, as today: everything goes back when
-   the group's center or any member's is newly over one.
+3. Where the group goes by its center, a hollow bin there, which can't hold pockets, refuses the drop:
+   everything goes back, unless the center was over that bin already. A member over a hollow bin
+   refuses nothing. It is in no bin, as over any bin that isn't the group's, and has the mark.
+4. A member the bin lets go of when it is resized counts as moved. While another member is still in the
+   bin, that is the group's bin. A pattern with a copy still in it stays in it, and every other member
+   let go of is in none, even when its center, or the middle of its pattern, is over another bin. When
+   the bin lets go of all of them, the group goes by its center.
+5. A pattern in the group's bin whose count, spacing or list changes keeps it when it would keep a bin
+   of its own. Where it would go to another bin, it is in none while another member is in the group's
+   bin. A pattern in no bin stays in none until it is moved, as one on its own does.
+6. Turning the bin, or joining or splitting it, moves no member: each stays in the bin it was in, or
+   in the one that takes its place.
 
 ## Selecting
 
@@ -89,7 +99,8 @@ menu, each one undo step. Group takes what is selected:
 - two or more bins.
 
 A pattern counts as one item. **Selected members bring their whole group along, and it is merged into
-the new one:** groups don't nest. The file has a parent field, so they can later without a new format.
+the new one:** groups don't nest. When only one group is among them, the new one keeps its name. The
+file has a parent field, so groups can nest later without a new format.
 
 When Group can't be used it is grayed out, and a hint says why and what to do:
 
@@ -111,44 +122,56 @@ A group left with fewer than two members is removed in the same change.
 Each one either treats a group as one, or clearly takes it apart. "One" means that it works on every
 member, whether or not they are all selected. A group is "selected" when all of its members are.
 
-| Action                                       | With a group                                                                                                                                               | Its members stay grouped                      |
-| -------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------- |
-| Drag                                         | One. In an entered group only the members selected                                                                                                         | Yes                                           |
-| Resize with the handles                      | The selected members, as any selection                                                                                                                     | Yes                                           |
-| Turn with the handles                        | A selected group of pockets turns about its center. One with a pattern in it has no turning handle, and its properties say why. Bins aren't turned by hand | Yes                                           |
-| X and Y                                      | A selected group moves as one. One member on its own: that member                                                                                          | Yes                                           |
-| Size, depth, top edge, angle                 | The selected members, as any selection                                                                                                                     | Yes                                           |
-| Align, distribute, arrange in rows           | A selected group is one block. Inside an entered group: the members selected                                                                               | Yes                                           |
-| Move to bin, Put in a bin, Take out of bin   | One, whichever members are selected: a group is in one bin                                                                                                 | Yes                                           |
-| Auto-arrange                                 | A group of bins is one block                                                                                                                               | Yes                                           |
-| Rotate with Auto-arrange                     | A group of bins isn't turned                                                                                                                               | Yes                                           |
-| Delete, Cut                                  | The selected members                                                                                                                                       | Yes, while two are left                       |
-| Copy, paste, Duplicate                       | A selected group: a new group. Some members, from an entered group or the sidebar: ordinary copies in no group                                             | Yes                                           |
-| Copy or duplicate a bin                      | Its groups of pockets are copied as new groups, with the members in the bin                                                                                | Yes                                           |
-| Pattern a member                             | The pattern takes the member's place                                                                                                                       | Yes                                           |
-| Pattern a group                              | Not offered: it says to double-click a member to pattern it                                                                                                | -                                             |
-| Unlock a pattern in a group                  | Every pocket it becomes is in the group                                                                                                                    | Yes                                           |
-| Drag, resize or delete the bin it is in      | As for its pockets on their own. A member outside the bin stays where it is                                                                                | Yes, while two are left                       |
-| A bin added, or resized, over a loose group  | The group goes in the bin when its center is in it                                                                                                         | Yes                                           |
-| A bin added, or resized, over a loose member | Only the group's own bin takes it                                                                                                                          | Yes                                           |
-| Join the bin it is in                        | Its members are in the joined bin                                                                                                                          | Yes                                           |
-| Join bins of a group of bins                 | The joined bin is in the group                                                                                                                             | Yes, while two are left                       |
-| Split the bin it is in                       | **Takes it apart:** every piece keeps its members as a group of its own. A pocket cut in two is in both. A piece with one member has no group              | In each piece. Loose ones go with the largest |
-| Split a bin of a group of bins               | Every piece is in the group                                                                                                                                | Yes                                           |
-| Ungroup                                      | **Takes it apart**                                                                                                                                         | No                                            |
-| Undo, redo                                   | Each of the above is one step                                                                                                                              | As it was                                     |
+| Action                                                     | With a group                                                                                                                                               | Its members stay grouped                      |
+| ---------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------- |
+| Drag                                                       | One. In an entered group only the members selected                                                                                                         | Yes                                           |
+| Resize with the handles                                    | The selected members, as any selection                                                                                                                     | Yes                                           |
+| Turn with the handles                                      | A selected group of pockets turns about its center. One with a pattern in it has no turning handle, and its properties say why. Bins aren't turned by hand | Yes                                           |
+| X and Y                                                    | A selected group moves as one. One member on its own: that member                                                                                          | Yes                                           |
+| Size, depth, top edge, angle                               | The selected members, as any selection                                                                                                                     | Yes                                           |
+| Align, distribute, arrange in rows                         | A selected group is one block. Inside an entered group: the members selected                                                                               | Yes                                           |
+| Center, distribute, arrange in rows, with the bin selected | A group in the bin is one block, its members outside the bin included                                                                                      | Yes                                           |
+| Move to bin, Put in a bin, Take out of bin                 | One, whichever members are selected: a group is in one bin                                                                                                 | Yes                                           |
+| Auto-arrange                                               | A group of bins is one block                                                                                                                               | Yes                                           |
+| Rotate with Auto-arrange                                   | A group of bins isn't turned                                                                                                                               | Yes                                           |
+| Delete, Cut                                                | The selected members                                                                                                                                       | Yes, while two are left                       |
+| Copy, paste, Duplicate                                     | A selected group: a new group. Some members, from an entered group or the sidebar: ordinary copies in no group                                             | Yes                                           |
+| Copy or duplicate a bin                                    | Its groups of pockets are copied as new groups, with the members in the bin and any others that are selected                                               | Yes                                           |
+| Pattern a member                                           | The pattern takes the member's place                                                                                                                       | Yes                                           |
+| Pattern a group                                            | Not offered: it says to double-click a member to pattern it                                                                                                | -                                             |
+| Change a pattern in a group                                | It stays in the group's bin or in none                                                                                                                     | Yes                                           |
+| Unlock a pattern in a group                                | Every pocket it becomes is in the group                                                                                                                    | Yes                                           |
+| Drag or delete the bin it is in                            | As for its pockets on their own. A member outside the bin stays where it is                                                                                | Yes, while two are left                       |
+| Resize the bin it is in                                    | A member the bin lets go of is in no bin. When it lets go of all of them, the group goes by its center                                                     | Yes                                           |
+| A bin added, or resized, over a loose group                | The group goes in the bin when its center is in it                                                                                                         | Yes                                           |
+| A bin added, or resized, over a loose member               | Only the group's own bin takes it                                                                                                                          | Yes                                           |
+| Join the bin it is in                                      | Its members in the bin are in the joined bin, and so is one outside with its center in the joined bin                                                      | Yes                                           |
+| Join bins over a loose member                              | It goes in the joined bin only when its group is in no other bin. A group in no bin goes by its center                                                     | Yes                                           |
+| Join bins, one or more of them in a group                  | The joined bin is in the group of the first one that is in one                                                                                             | Yes, while two are left                       |
+| Split the bin it is in                                     | **Takes it apart:** every piece keeps its members as a group of its own. A pocket cut in two is in both. A piece with one member has no group              | In each piece. Loose ones go with the largest |
+| Split a bin of a group of bins                             | Every piece is in the group                                                                                                                                | Yes                                           |
+| Move or line up a baseplate with its contents              | The bins on it move, as today, also when others of their group aren't on it                                                                                | Yes                                           |
+| Cut a baseplate with its contents                          | As Cut with the bins on it selected                                                                                                                        | Yes, while two are left                       |
+| Copy or duplicate a baseplate, contents too                | As Copy with the bins on it selected: a whole group is a new group, some of its bins are in no group                                                       | Yes                                           |
+| Ungroup                                                    | **Takes it apart**                                                                                                                                         | No                                            |
+| Undo, redo                                                 | Each of the above is one step                                                                                                                              | As it was                                     |
 
 **Drops onto a copy of a bin.** Copies in a pattern of bins can't hold pockets of their own (spec 015,
-[User Story 3](../015-linear-patterns/spec.md#user-story-3---pattern-a-bin-p2)). A group whose center,
-or any of whose members, lands on one is refused as a whole and goes back, as a single pocket is. A
-member lying over a copy, uncut, would look like part of the copy. Bins can't be patterned yet, so
-this comes with that.
+[User Story 3](../015-linear-patterns/spec.md#user-story-3---pattern-a-bin-p2)). A group whose center
+lands on one is refused as a whole and goes back, as a single pocket is. A member over a copy is in no
+bin and has the mark, which tells it from the copy's own pockets. Bins can't be patterned yet, so this
+comes with that.
+
+**Joining bins of different groups.** The joined bin keeps the first bin's name and settings, unless
+other ones are picked, and its group with them. A first bin in no group has none to keep, so the next
+one's counts: without that, joining a loose bin with a grouped one would take the bin out of the group
+or not, by which was selected first.
 
 ## The sidebar and the properties
 
-- The sidebar lists stay flat. A group's row is in the list of the bin it is in, or of loose pockets,
-  or among the bins, with its members' rows indented under it. A member outside the bin is listed
-  with its group, with the icon of a loose pocket.
+- A group's row is in the list of what it holds, Shapes or Bins, where its first member was, with its
+  members' rows indented under it. A member outside the bin is listed with its group, with the
+  warning of a loose pocket.
 - The row shows the group's name and how many items it holds. Double-click, or **Rename** in its menu,
   renames it. New groups are named "Group 1", "Group 2" and so on.
 - With a group selected, the properties show its name above the fields of the selection.
@@ -187,7 +210,8 @@ itemGroupId?: string | null
 
 1. A `parentId` is set to null.
 2. The outermost pattern takes the `itemGroupId` of its source, or of a pattern inside it, unless it
-   has one. The source's is cleared.
+   has one. When those name different groups, the nearest to the outermost pattern counts: an inner
+   pattern's before the source's. Theirs are cleared.
 3. An `itemGroupId` that names no group, or a group of the other kind, is cleared, and a divider's.
 4. A group of pockets in several bins, which the app never writes, stays with the bin that holds the
    most of its members, on a tie the first one's. The members in the others leave the group, and are

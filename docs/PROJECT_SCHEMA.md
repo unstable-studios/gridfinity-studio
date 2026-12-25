@@ -202,7 +202,7 @@ The bin a group of pockets is in is not stored: it is the one its members in a b
 When a file is opened, item groups are put back in step ([`src/shared/item-groups.ts`](../src/shared/item-groups.ts)), after its patterns and in this order:
 
 1. A `parentId` is set to null.
-2. The `itemGroupId` of a pattern's source moves to the outermost pattern, unless that has one, and the source's is cleared.
+2. The `itemGroupId` of a pattern's source, or of a pattern inside another, moves to the outermost pattern, unless that has one. When they name different item groups, the nearest to the outermost pattern counts: an inner pattern's before the source's.
 3. An `itemGroupId` that names no item group, or one of the other kind, is cleared, and so is a divider's.
 4. Of a group of pockets in several bins, those in the bin that holds the most of them stay, on a tie the first one's. The pockets in other bins leave the group and stay where they are.
 5. An item group with fewer than two members is removed, and the last member's `itemGroupId` is cleared.
