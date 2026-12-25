@@ -111,6 +111,9 @@ selected in the sidebar can be edited and resized on its own, but its group is n
 it, or any member, on the canvas moves the whole group, and a click selects the group. The same goes
 for a selection of a member and something outside its group.
 
+What is selected together with its bin goes with the bin. A pocket that has left the bin since, as
+when the bin was made smaller, stays where it is, unless it is in a group that goes.
+
 ## Grouping
 
 **Group** (Cmd/Ctrl+G) and **Ungroup** (Cmd/Ctrl+Shift+G) are in the Edit menu and the right-click

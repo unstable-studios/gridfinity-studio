@@ -423,6 +423,85 @@ describe('item groups on the canvas', () => {
       expect([binOf('a'), binOf('b')]).toEqual(['left', null])
     })
 
+    describe('with its bin, which it has left since', () => {
+      const wide = { ...bin('left', 0, { widthUnits: 3 }), width: 3 * U }
+      const bins = [wide, bin('right', 5 * U)]
+      const leave: Record<string, () => void> = {
+        'as the bin was made narrower': () => engine.updateGroup('left', { width: 2 * U }),
+        'as the bin was made narrower during a drag': () => {
+          grab('left')
+          moveBy(0, U)
+          engine.updateGroup('left', { width: 2 * U })
+        },
+        'as it was taken out': () => engine.removeFromGroup('a'),
+        'as it was moved': () => engine.translateShapes([{ id: 'a', dx: 40, dy: 0 }]),
+        'as it was put in another bin': () => engine.addToGroup('a', 'right')
+      }
+
+      it.each(Object.keys(leave))('stays where it is, in no group, %s', (how) => {
+        start([socket('a', 105)], bins)
+        engine.select(['left', 'a'])
+        leave[how]()
+        const [at, inBin] = [x('a'), binOf('a')]
+        expect(inBin).not.toBe('left')
+        drag('left', 3 * U, 4 * U)
+        expect(engine.getGroup('left')!.x).toBe(3 * U)
+        expect([x('a'), binOf('a')]).toEqual([at, inBin])
+      })
+
+      it('stays where it is with its group when all of that has', () => {
+        start([socket('a', 105), socket('b', 95)], bins)
+        group('a', 'b')
+        engine.select(['left', 'a', 'b'])
+        engine.updateGroup('left', { width: 2 * U })
+        drag('left', 3 * U)
+        expect([x('a'), x('b')]).toEqual([105, 95])
+        expect([binOf('a'), binOf('b')]).toEqual([null, null])
+      })
+
+      it.each([
+        [['left', 'a'], 105],
+        [['left', 'a', 'b'], 105 + U]
+      ])('goes with its group only for a member still in the bin: %j', (ids, at) => {
+        start([socket('a', 105), socket('b', 20)], bins)
+        group('a', 'b')
+        engine.select(ids)
+        engine.updateGroup('left', { width: 2 * U })
+        drag('left', U)
+        expect([x('a'), x('b')]).toEqual([at, 20 + U])
+        expect([binOf('a'), binOf('b')]).toEqual([null, 'left'])
+      })
+    })
+
+    // With a pattern in the layout, everything is drawn again after the change.
+    describe.each([false, true])(
+      'with a bin that has taken it in since (a pattern: %s)',
+      (drawn) => {
+        it.each(['left', 'a'])('goes once, dragged by %s, and so does its group', (grabbed) => {
+          start(
+            [socket('a', 105), socket('b', 140), socket('c', 20), socket('d', 110)],
+            [bin('left', 0), bin('right', 5 * U)]
+          )
+          if (drawn) engine.addPattern(row('p', 'd', 2, 5))
+          for (const grouped of [false, true]) {
+            if (grouped) group('a', 'b')
+            engine.updateGroup('left', { width: 2 * U })
+            expect(binOf('a')).toBeNull()
+            engine.select(['left', 'a'])
+            engine.updateGroup('left', { width: 3 * U })
+            expect(binOf('a')).toBe('left')
+            const [a, b, c] = [x('a'), x('b'), x('c')]
+            drag(grabbed, 0, 2 * U)
+            drag(grabbed, 0, -2 * U)
+            drag(grabbed, U)
+            expect([x('a'), x('b'), x('c')]).toEqual([a + U, grouped ? b + U : b, c + U])
+            expect(binOf('a')).toBe('left')
+            drag('left', -U)
+          }
+        })
+      }
+    )
+
     it('that is the pocket of a pattern moves the pattern and the group once', () => {
       engine.addPattern(row('p', 'a', 2, 5))
       expect(members()).toEqual(['b', 'p'])

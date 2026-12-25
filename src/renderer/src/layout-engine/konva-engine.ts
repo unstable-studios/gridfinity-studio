@@ -2001,6 +2001,9 @@ export class KonvaEngine implements LayoutEngine {
     if (!this.patternRenderer.sync(this.patternLayout())) return
     const nodes = this.nodesFor(selected)
     this.transformer.nodes(nodes)
+    // The handles leave out what a selected bin has taken in since.
+    const kept = new Set(this.getSelectedIds())
+    for (const node of nodes) if (!kept.has(node.id())) this.selectedInBins.add(node.id())
     if (nodes.length !== selected.length) {
       this.emit('selectionChanged', { ids: nodes.map((node) => node.id()) })
     }
@@ -2222,9 +2225,11 @@ export class KonvaEngine implements LayoutEngine {
     }
     const selected = this.transformer?.nodes() ?? []
     const moving = new Set(selected.map(whole))
-    const inBin = this.nodesFor([...this.selectedInBins]).map(whole)
-    const bin = grabbed.getParent()
-    const withBin = inBin.includes(grabbed) && bin !== null && moving.has(bin)
+    // One that has left its bin since it was selected stays where it is.
+    const inBin = this.nodesFor([...this.selectedInBins])
+      .map(whole)
+      .filter((node) => moving.has(node.getParent()!))
+    const withBin = inBin.includes(grabbed)
     const inSelection = withBin || moving.has(grabbed)
     // One selected in a bin that goes too brings its group along.
     const together = this.withItemGroups(new Set(inSelection ? [...moving, ...inBin] : [grabbed]))
