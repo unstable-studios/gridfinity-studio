@@ -329,8 +329,15 @@ export function nestOutlines<T extends PaintedOutline>(
     for (let k = i - 1; k >= 0 && !around; k--) {
       const other = bySize[k]
       const canCrossHoles = !inner.has(other) && (one.paint === 'none' || isOver(one, other))
-      // What shows through a hole in a white hole is what that one is in.
-      const isBeyond = isWhite(one.paint) && inner.has(other) && one.sharesHoleOf(other)
+      // White is no part of a white hole when there is color between them: through a hole in that
+      // one's own path, or drawn over it.
+      const isBeyond =
+        isWhite(one.paint) &&
+        inner.has(other) &&
+        (one.sharesHoleOf(other) ||
+          placed
+            .slice(order.get(other)! + 1, order.get(one))
+            .some((between) => between.paint === 'color' && isIn(one, between)))
       if (one.isInside(other) ? !isBeyond : canCrossHoles && one.isInsideButForHoles(other)) {
         around = other
       }

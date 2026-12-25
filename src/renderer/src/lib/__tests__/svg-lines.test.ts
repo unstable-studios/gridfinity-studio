@@ -341,6 +341,16 @@ describe('holes drawn as outlines of their own', () => {
     )
     near(within, [ring(40, 30), ring(20, 10)])
     expect(within.outlines.map(({ fillRule }) => fillRule)).toEqual(['evenodd', 'evenodd'])
+    // Out of a color that is drawn over a smaller white one, which is a notch in what is under it.
+    const over = lines(
+      '<rect x="10" y="10" width="40" height="40"/>' +
+        `<rect x="30" y="20" width="40" height="20" ${white}/>` +
+        `<rect x="20" y="15" width="40" height="30" ${red}/>` +
+        `<rect x="35" y="28" width="10" height="4" ${white}/>`,
+      'fill="black"'
+    )
+    expect(areas(over)).toEqual([1600 - 400, 1200 - 40])
+    expect(over).toMatchObject({ holes: 1, notches: 1 })
   })
 
   it('leaves out a colored shape that white covers', () => {
