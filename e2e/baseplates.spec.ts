@@ -74,7 +74,7 @@ test('baseplates are drawn, moved, resized, copied and deleted in their own mode
   await expect(properties.getByText('Baseplate properties')).toBeVisible()
   expect(await topStep()).toBe('Add Baseplate 1')
   saved = await app.save(file)
-  expect(saved.schemaVersion).toBe('0.12.0')
+  expect(saved.schemaVersion).toBe('0.13.0')
   const [drawn] = saved.layoutSnapshot.baseplates
   expect(drawn).toMatchObject({ x: bin.x, y: bin.y, widthUnits: 3, depthUnits: 2 })
 

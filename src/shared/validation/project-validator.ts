@@ -22,6 +22,7 @@ import {
 import { parsePath } from '../svg-path'
 import { validateBaseplate, validateDrawer } from '../baseplates'
 import { binStands, straightenBins } from '../turned-bins'
+import { settleItemGroups } from '../item-groups'
 
 export interface ValidationError {
   field: string
@@ -330,11 +331,15 @@ function validateLayout(layout: unknown, all: ValidationError[]): void {
   if (!shapes) add('shapes', 'shapes must be a list', layout.shapes)
   if (!groups) add('groups', 'groups must be a list', layout.groups)
   if (!patterns) add('patterns', 'patterns must be a list', layout.patterns)
+  if (!Array.isArray(layout.itemGroups)) {
+    add('itemGroups', 'itemGroups must be a list', layout.itemGroups)
+  }
   if (!Array.isArray(layout.baseplates)) {
     add('baseplates', 'baseplates must be a list', layout.baseplates)
   }
 
-  // Bins, shapes, patterns and baseplates share one set of ids: the canvas looks them up by id.
+  // Bins, shapes, patterns, item groups and baseplates share one set of ids: the canvas looks
+  // them up by id.
   const seen = new Set<string>()
   const checkId = (field: string, id: unknown): id is string => {
     if (typeof id !== 'string' || id === '') {
@@ -380,6 +385,7 @@ function validateLayout(layout: unknown, all: ValidationError[]): void {
         rotation
       )
     }
+    checkItemGroupId(field, group, add)
     if (!Array.isArray(group.childIds) || group.childIds.some((id) => typeof id !== 'string')) {
       add(`${field}.childIds`, 'childIds must be a list of ids', group.childIds)
     }
@@ -461,6 +467,7 @@ function validateLayout(layout: unknown, all: ValidationError[]): void {
     if (shape.groupId !== null && typeof shape.groupId !== 'string') {
       add(`${field}.groupId`, 'groupId must be an id or null', shape.groupId)
     }
+    checkItemGroupId(field, shape, add)
   })
 
   patterns?.forEach((pattern, i) => {
@@ -469,6 +476,23 @@ function validateLayout(layout: unknown, all: ValidationError[]): void {
     checkId(field, pattern.id)
     validatePattern(field, pattern, add)
   })
+
+  if (Array.isArray(layout.itemGroups)) {
+    layout.itemGroups.forEach((group: unknown, i) => {
+      const field = `itemGroups[${i}]`
+      if (!isRecord(group)) return add(field, 'An item group must be an object', group)
+      checkId(field, group.id)
+      if (group.name !== undefined && typeof group.name !== 'string') {
+        add(`${field}.name`, 'name must be text', group.name)
+      }
+      if (group.kind !== 'pockets' && group.kind !== 'bins') {
+        add(`${field}.kind`, 'kind must be "pockets" or "bins"', group.kind)
+      }
+      if (group.parentId !== null && typeof group.parentId !== 'string') {
+        add(`${field}.parentId`, 'parentId must be an id or null', group.parentId)
+      }
+    })
+  }
 
   if (Array.isArray(layout.baseplates)) {
     layout.baseplates.forEach((plate: unknown, i) => {
@@ -515,6 +539,14 @@ const LIMIT_MESSAGES: Record<PatternLimitBreach['limit'], (value: number, max: n
   }
 
 type AddError = (field: string, message: string, value?: unknown) => void
+
+/** Report an item group that is no id. Whether it names one is put right on open. */
+function checkItemGroupId(field: string, item: Record<string, unknown>, add: AddError): void {
+  const { itemGroupId } = item
+  if (itemGroupId !== undefined && itemGroupId !== null && typeof itemGroupId !== 'string') {
+    add(`${field}.itemGroupId`, 'itemGroupId must be an id or null', itemGroupId)
+  }
+}
 
 /** Report a field that is no number, or goes too far. */
 function checkNumber(
@@ -572,10 +604,7 @@ function validatePattern(field: string, pattern: Record<string, unknown>, add: A
   if (pattern.groupId !== null && typeof pattern.groupId !== 'string') {
     add(`${field}.groupId`, 'groupId must be an id or null', pattern.groupId)
   }
-  const itemGroupId = pattern.itemGroupId
-  if (itemGroupId !== undefined && itemGroupId !== null && typeof itemGroupId !== 'string') {
-    add(`${field}.itemGroupId`, 'itemGroupId must be an id or null', itemGroupId)
-  }
+  checkItemGroupId(field, pattern, add)
   if (!Array.isArray(pattern.axes) || pattern.axes.length === 0) {
     add(`${field}.axes`, 'axes must be a list with at least one axis', pattern.axes)
     return
@@ -652,8 +681,8 @@ function validateAxis(field: string, axis: unknown, add: AddError): void {
 }
 
 /**
- * Put a layout's bins, shapes and patterns back in step. A shape's `groupId` is what the
- * canvas goes by, so drift is put right, not refused:
+ * Put a layout's bins, shapes, patterns and item groups back in step. A shape's `groupId` is
+ * what the canvas goes by, so drift is put right, not refused:
  * - A shape whose `groupId` names no bin is in no bin.
  * - A divider goes in a hollow bin. One in no bin, or in a bin with pockets, is removed. One
  *   that reaches past its bin's edge is cut back to it, and one entirely outside it is
@@ -662,7 +691,7 @@ function validateAxis(field: string, axis: unknown, add: AddError): void {
  *   it had, with shapes it did not list added at the end.
  * - A hollow bin holds no pockets. One with pockets in it is made solid, so the pockets
  *   are kept. A solid bin holding only dividers is made hollow, so the dividers are kept.
- * - Patterns are then put right by `repairPatterns`.
+ * - Patterns are then put right by `repairPatterns`, and item groups by `settleItemGroups`.
  * - Last, a bin saved upside down is set upright, with what is in it where the canvas showed
  *   it (`straightenBins`).
  *
@@ -714,7 +743,25 @@ export function repairLayout(layout: LayoutSnapshotData): LayoutSnapshotData {
   })
   const repaired = changed ? { ...layout, shapes, groups } : layout
   const patterns = repairPatterns(repaired)
-  return straightenBins(patterns === layout.patterns ? repaired : { ...repaired, patterns })
+  const patterned = patterns === layout.patterns ? repaired : { ...repaired, patterns }
+  return straightenBins(repairItemGroups(patterned))
+}
+
+/** The layout with its item groups as `settleItemGroups` says, the same one when they were. */
+function repairItemGroups(layout: LayoutSnapshotData): LayoutSnapshotData {
+  const { itemGroups, changed } = settleItemGroups(layout)
+  if (changed.size === 0 && itemGroups === layout.itemGroups) return layout
+  const settled = <T extends { id: string }>(items: T[]): T[] =>
+    items.map((item) =>
+      changed.has(item.id) ? { ...item, itemGroupId: changed.get(item.id) } : item
+    )
+  return {
+    ...layout,
+    shapes: settled(layout.shapes),
+    groups: settled(layout.groups),
+    patterns: settled(layout.patterns),
+    itemGroups
+  }
 }
 
 /**
@@ -723,11 +770,8 @@ export function repairLayout(layout: LayoutSnapshotData): LayoutSnapshotData {
  * 2. A pattern whose source chain loops, or ends at a divider or at an id that names no shape
  *    or bin, is dropped, along with every pattern that repeats it.
  * 3. Every pattern is in its root source's bin: the shape's `groupId`, or null for a bin.
- * 4. Innermost first, an item group a pattern's source is in moves to the pattern, unless the
- *    pattern is in one already, and the source's is cleared. Today only patterns carry
- *    `itemGroupId`, so this moves it from an inner pattern to the one around it.
- * 5. An array axis's `count` is its number of values, and its first value, the source, is 0.
- * 6. A pattern of bins is spaced in whole grid units: values are rounded, and kept at 1 or
+ * 4. An array axis's `count` is its number of values, and its first value, the source, is 0.
+ * 5. A pattern of bins is spaced in whole grid units: values are rounded, and kept at 1 or
  *    more where they must be above 0 (a center pitch, an offset after the source).
  * Each step only removes patterns or sets fields from what the steps before it settled, so a
  * second pass changes nothing. Expects shapes' `groupId` to be repaired already.
@@ -739,7 +783,6 @@ function repairPatterns(layout: LayoutSnapshotData): LayoutPatternData[] {
   const patterns = livePatterns(layout).map((pattern) => structuredClone(pattern))
   const working = { ...layout, patterns }
   const shapeBin = new Map(layout.shapes.map((shape) => [shape.id, shape.groupId]))
-  const byId = new Map(patterns.map((pattern) => [pattern.id, pattern]))
   const chains = settledChains(working)
 
   for (const pattern of patterns) {
@@ -748,12 +791,12 @@ function repairPatterns(layout: LayoutSnapshotData): LayoutPatternData[] {
     pattern.groupId = root?.kind === 'shape' ? (shapeBin.get(root.id) ?? null) : null
 
     for (const axis of pattern.axes) {
-      // Step 5.
+      // Step 4.
       if (axis.spacing.mode === 'array') {
         axis.count = axis.spacing.values.length
         axis.spacing.values[0] = 0
       }
-      // Step 6.
+      // Step 5.
       if (root?.kind === 'bin') {
         const spacing = axis.spacing
         if (spacing.mode === 'pitch') {
@@ -767,17 +810,6 @@ function repairPatterns(layout: LayoutSnapshotData): LayoutPatternData[] {
         }
       }
     }
-  }
-
-  // Step 4, innermost first: a pattern's own chain is shorter than any pattern around it.
-  const innermostFirst = [...patterns].sort(
-    (a, b) => (chains.get(a.id)?.depth ?? 0) - (chains.get(b.id)?.depth ?? 0)
-  )
-  for (const pattern of innermostFirst) {
-    const source = byId.get(pattern.sourceId)
-    if (!source || typeof source.itemGroupId !== 'string') continue
-    if (typeof pattern.itemGroupId !== 'string') pattern.itemGroupId = source.itemGroupId
-    source.itemGroupId = null
   }
 
   const same =

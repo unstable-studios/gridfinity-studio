@@ -323,32 +323,7 @@ describe('repairing patterns', () => {
     ])
   })
 
-  it('4. moves an inner pattern’s item group to the outermost pattern, innermost first', () => {
-    const repaired = repairLayout(
-      layoutWith([
-        pattern('outer', 'middle', 'bin'),
-        pattern('middle', 'inner', 'bin'),
-        pattern('inner', 'socket', 'bin', { itemGroupId: 'group' })
-      ])
-    )
-    expect(repaired.patterns.map(({ id, itemGroupId }) => [id, itemGroupId])).toEqual([
-      ['outer', 'group'],
-      ['middle', null],
-      ['inner', null]
-    ])
-  })
-
-  it('4. keeps a pattern’s own item group and clears its source’s', () => {
-    const repaired = repairLayout(
-      layoutWith([
-        pattern('inner', 'socket', 'bin', { itemGroupId: 'theirs' }),
-        pattern('outer', 'inner', 'bin', { itemGroupId: 'mine' })
-      ])
-    )
-    expect(repaired.patterns.map(({ itemGroupId }) => itemGroupId)).toEqual([null, 'mine'])
-  })
-
-  it('5. sets an array axis’s count from its values, and its first value to 0', () => {
+  it('4. sets an array axis’s count from its values, and its first value to 0', () => {
     const repaired = repairLayout(
       layoutWith([
         pattern('row', 'socket', 'bin', {
@@ -368,7 +343,7 @@ describe('repairing patterns', () => {
     })
   })
 
-  it('6. rounds a pattern of bins to whole units, at least 1 where it must be above 0', () => {
+  it('5. rounds a pattern of bins to whole units, at least 1 where it must be above 0', () => {
     const repaired = repairLayout(
       layoutWith([
         pattern('bins', 'bin', null, {
@@ -406,7 +381,6 @@ describe('repairing patterns', () => {
       patterns: [
         pattern('outer', 'inner', 'elsewhere', { itemGroupId: null }),
         pattern('inner', 'socket', null, {
-          itemGroupId: 'group',
           axes: [{ ...alongX(9), spacing: { mode: 'array', values: [4, 10, 20], measure: 'gap' } }]
         }),
         pattern('twin', 'socket', 'bin'),
@@ -421,6 +395,6 @@ describe('repairing patterns', () => {
     expect(repairLayout(once)).toBe(once)
     // The file as read is left alone.
     expect(messy.patterns).toHaveLength(7)
-    expect(messy.patterns[1].itemGroupId).toBe('group')
+    expect(messy.patterns[1].axes[0].count).toBe(9)
   })
 })

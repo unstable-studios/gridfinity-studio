@@ -6,6 +6,7 @@ import type {
   LayoutGroup,
   LayoutSnapshot,
   LayoutPattern,
+  LayoutItemGroup,
   LayoutBaseplate,
   GridConfig,
   ViewportState,
@@ -318,6 +319,7 @@ export class KonvaEngine implements LayoutEngine {
   /** The baseplates with a transient change that is not recorded yet, as they were before it. */
   private adjustedBaseplates = new Map<string, LayoutBaseplate>()
   private patterns: LayoutPattern[] = []
+  private itemGroups: LayoutItemGroup[] = []
   private patternRenderer = new KonvaPatternRenderer({
     layout: () => this.patternLayout(),
     shapeNode: (id) => this.konvaMap.get(id),
@@ -3007,6 +3009,7 @@ export class KonvaEngine implements LayoutEngine {
       groups: this.getAllGroups(),
       // A preview is drawn, never saved or recorded.
       patterns: structuredClone(this.patterns.filter((p) => !this.previewPatternIds.has(p.id))),
+      itemGroups: structuredClone(this.itemGroups),
       baseplates: this.baseplates.getAll(),
       ...(this.drawer && { drawer: structuredClone(this.drawer) }),
       gridConfig: this.getGridConfig()
@@ -3057,6 +3060,7 @@ export class KonvaEngine implements LayoutEngine {
       this.emit('baseplatesChanged', { ids: [...new Set(plates.map((plate) => plate.id))] })
     }
     this.patterns = structuredClone(snapshot.patterns)
+    this.itemGroups = structuredClone(snapshot.itemGroups)
     this.previewPatternIds.clear()
     this.selectedInBins.clear()
 

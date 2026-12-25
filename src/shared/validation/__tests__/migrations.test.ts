@@ -256,6 +256,37 @@ describe('the steps the app ships with', () => {
     expect(repaired.layoutSnapshot.groups[0].metadata.hollow).toBe(true)
   })
 
+  it('opens a 0.12.0 project with no item groups, and the rest of its layout as it was', () => {
+    const project = createEmptyProject()
+    const shape: LayoutShapeData = {
+      id: 'socket',
+      type: 'circle',
+      x: 5,
+      y: 5,
+      radiusX: 4,
+      radiusY: 4,
+      rotation: 0,
+      fill: '#000',
+      stroke: '#000',
+      strokeWidth: 1,
+      groupId: null
+    }
+    const layoutSnapshot: Partial<ProjectData['layoutSnapshot']> = {
+      ...project.layoutSnapshot,
+      shapes: [shape]
+    }
+    delete layoutSnapshot.itemGroups
+    const result = bringUpToDate({ ...project, schemaVersion: '0.12.0', layoutSnapshot })
+    if (!result.ok) throw new Error(`not brought up to date: ${result.reason}`)
+    const opened = result.project as ProjectData
+    expect(opened.schemaVersion).toBe(CURRENT_SCHEMA_VERSION)
+    expect(validateProject(opened).valid).toBe(true)
+    expect(opened.layoutSnapshot).toEqual({ ...layoutSnapshot, itemGroups: [] })
+    // Nothing in it needs putting right either.
+    expect(repairProject(opened)).toBe(opened)
+    expect(layoutSnapshot).not.toHaveProperty('itemGroups')
+  })
+
   it.each([
     ['0.7.0', 'it has no dividers'],
     ['0.8.0', 'its paths, if any, were put there by hand'],

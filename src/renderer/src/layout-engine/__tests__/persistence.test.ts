@@ -62,6 +62,7 @@ describe('Layout snapshot persistence', () => {
           ]
         }
       ],
+      itemGroups: [],
       baseplates: [],
       gridConfig: { size: 42, enabled: true, visible: true, origin: { x: 0, y: 0 } }
     }

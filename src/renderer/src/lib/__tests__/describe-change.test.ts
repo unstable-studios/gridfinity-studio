@@ -50,6 +50,7 @@ function layout(groups: LayoutGroup[] = [], shapes: LayoutShape[] = []): LayoutS
     groups,
     shapes,
     patterns: [],
+    itemGroups: [],
     baseplates: [],
     gridConfig: { size: 42, enabled: true, visible: true, origin: { x: 0, y: 0 } }
   }

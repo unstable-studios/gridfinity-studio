@@ -1,5 +1,5 @@
 import type { FillRule } from '../../../shared/svg-path'
-import type { LayoutPatternData } from '../../../shared/types/project'
+import type { ItemGroupData, LayoutPatternData } from '../../../shared/types/project'
 import type { DrawerData, LayoutBaseplateData } from '../../../shared/baseplates'
 
 // ─── Shape Types (discriminated union) ──────────────────────────────────────
@@ -13,6 +13,8 @@ export interface BaseShape {
   stroke: string
   strokeWidth: number
   groupId: string | null
+  /** The item group it is in, or null or absent for none. See `LayoutItemGroup`. */
+  itemGroupId?: string | null
   scaleX?: number
   scaleY?: number
   lockAspectRatio?: boolean
@@ -104,6 +106,8 @@ export interface LayoutGroup {
   height: number
   rotation: number
   childIds: string[]
+  /** The item group it is in, or null or absent for none. See `LayoutItemGroup`. */
+  itemGroupId?: string | null
   style: GroupStyle
   metadata?: Record<string, unknown>
 }
@@ -213,6 +217,14 @@ export interface ViewportState {
 /** A linear pattern (spec 015). The file format defines it; the engine holds it as it is. */
 export type LayoutPattern = LayoutPatternData
 
+// ─── Item group ─────────────────────────────────────────────────────────────
+
+/**
+ * Pockets, or bins, selected and moved as one (spec 016). Not a `LayoutGroup`, which is a bin.
+ * The file format defines it; the engine holds it as it is.
+ */
+export type LayoutItemGroup = ItemGroupData
+
 // ─── Baseplate ──────────────────────────────────────────────────────────────
 
 /** A baseplate (spec 014). The file format defines it; the engine holds it as it is. */
@@ -225,6 +237,7 @@ export interface LayoutSnapshot {
   shapes: LayoutShape[]
   groups: LayoutGroup[]
   patterns: LayoutPattern[]
+  itemGroups: LayoutItemGroup[]
   baseplates: LayoutBaseplate[]
   drawer?: DrawerData
   gridConfig: GridConfig
