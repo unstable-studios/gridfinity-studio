@@ -349,6 +349,8 @@ export class KonvaEngine implements LayoutEngine {
    * are settled at the end of the change.
    */
   private movedShapes = new Map<string, string | null>()
+  /** Whether item groups moved as a whole go by their middle: only in a drag on the canvas. */
+  private groupsByCenter = false
   /** Set when a change may have left the item groups out of step, until the end of it. */
   private itemGroupsStale = false
   private patternRenderer = new KonvaPatternRenderer({
@@ -2224,7 +2226,8 @@ export class KonvaEngine implements LayoutEngine {
     const bin = grabbed.getParent()
     const withBin = inBin.includes(grabbed) && bin !== null && moving.has(bin)
     const inSelection = withBin || moving.has(grabbed)
-    const together = this.withItemGroups(inSelection ? moving : new Set([grabbed]))
+    // One selected in a bin that goes too brings its group along.
+    const together = this.withItemGroups(new Set(inSelection ? [...moving, ...inBin] : [grabbed]))
     const several = withBin || (inSelection && selected.length > 1) || together.size > 1
     return several ? together : null
   }
@@ -2236,7 +2239,6 @@ export class KonvaEngine implements LayoutEngine {
     const groups = new Set([...nodes].map((node) => index.groupOf(node.id())))
     groups.delete(null)
     groups.delete(this.enteredGroup)
-    if (groups.size === 0) return all
     // A pattern goes by its pocket when that is selected, in the sidebar: it is what shows.
     const selected = new Set(this.transformer?.nodes())
     for (const group of groups) {
@@ -2390,10 +2392,11 @@ export class KonvaEngine implements LayoutEngine {
 
   /**
    * Let go of several items, as one change: all of them move, or none does. The first bin snaps
-   * to the grid, and the other bins and the pockets in item groups keep their distance from it.
-   * A bin on one that stays, or a shape or pattern where it can't go, puts everything back. Each
-   * shape and pattern then goes in the bin it is over. What is in a bin that moves keeps its
-   * place there, and a pocket outside its group's bin that moves with it stays outside.
+   * to the grid, and the others keep their distance from it, as do the pockets outside a bin
+   * that moves when the rest of their item group is in it. Every other pocket stays where it was
+   * let go of. A bin on one that stays, or a shape or pattern where it can't go, puts everything
+   * back. Each shape and pattern then goes in the bin it is over. What is in a bin that moves
+   * keeps its place there, and a pocket outside its group's bin that moves with it stays outside.
    */
   private dropTogether(moving: ReadonlySet<Konva.Node>): void {
     this.moveTogether()
@@ -2407,20 +2410,22 @@ export class KonvaEngine implements LayoutEngine {
     const roots = new Map(this.patternRenderer.outermost().map(({ id, rootId }) => [id, rootId]))
     const patternIds = idsOf(PATTERN_NODE).filter((id) => !shapeIds.includes(roots.get(id)!))
 
+    const going = new Set(binIds)
+    // Measured from its group's bin, a pocket that moves with that has not moved.
+    const carried = this.withTheirGroupsBin([...shapeIds, ...patternIds], going)
+
     if (this.gridConfig.enabled && binIds.length > 0) {
       const [first] = this.nodesFor(binIds)
       this.rendererMap.get(first.id())!.snapToGrid(this.gridConfig)
       const from = this.startOf(first)
       this.gesture.moved = { x: first.x() - from.x, y: first.y() - from.y }
-      const index = this.itemGroupIndex()
       for (const node of moving) {
-        const follows = node.name() === 'group' || index.groupOf(node.id()) !== null
+        const follows = going.has(node.id()) || carried.has(node.id())
         if (follows && node !== first) this.placeDragged(node)
       }
     }
 
     const groups = this.getAllGroups()
-    const going = new Set(binIds)
     const collides = groups.some(
       (group) => going.has(group.id) && checkGroupCollision(group, group.id, groups, going)
     )
@@ -2432,14 +2437,10 @@ export class KonvaEngine implements LayoutEngine {
       }
       return
     }
-    // Measured from its group's bin, a pocket that moves with that has not moved.
-    const carried = new Set(
-      [...shapeIds, ...patternIds].filter((id) => going.has(this.binOfItemGroup(id) ?? ''))
-    )
     const droppedShapes = shapeIds.filter((id) => !carried.has(id))
     const droppedPatterns = patternIds.filter((id) => !carried.has(id))
     if (
-      this.refuseMove(droppedShapes, droppedPatterns) ||
+      this.refuseMove(droppedShapes, droppedPatterns, this.gesture.bins, true) ||
       this.refusesPocketLimit(droppedShapes, droppedPatterns)
     ) {
       this.putBack(nodes.keys())
@@ -2447,6 +2448,7 @@ export class KonvaEngine implements LayoutEngine {
     }
 
     this.batch(() => {
+      this.groupsByCenter = true
       for (const id of droppedShapes) {
         this.reassignByCentroid(id)
         this.fitDivider(id, 'moved')
@@ -2576,13 +2578,14 @@ export class KonvaEngine implements LayoutEngine {
     return under
   }
 
-  /** The bin the group of a pocket or pattern is in, if it is in a group and that is in one. */
-  private binOfItemGroup(id: string): string | null {
+  /** Those of these pockets and patterns whose item group is in one of `bins`. */
+  private withTheirGroupsBin(ids: readonly string[], bins: ReadonlySet<string>): Set<string> {
+    if (bins.size === 0 || ids.length === 0) return new Set()
     const index = this.itemGroupIndex()
-    const itemGroup = index.groupOf(id)
-    if (itemGroup === null) return null
-    const bins = index.membersOf(itemGroup).map((m) => this.shapeMap.get(this.rootOf(m))?.groupId)
-    return bins.find((bin) => bin) ?? null
+    const inThem = [...this.shapeMap.values()].filter(({ groupId }) => bins.has(groupId ?? ''))
+    const itemGroups = new Set(inThem.map(({ id }) => index.groupOf(id)))
+    itemGroups.delete(null)
+    return new Set(ids.filter((id) => itemGroups.has(index.groupOf(id))))
   }
 
   private holdsPockets(itemGroup: string): boolean {
@@ -2592,14 +2595,16 @@ export class KonvaEngine implements LayoutEngine {
   /**
    * Whether these shapes and outermost patterns can't go where they are now: over a bin that
    * can't hold them, and that they were not over before the move (`startBins`, the gesture's
-   * unless given). One in a group of pockets goes by the middle of the group instead, so one that
-   * is alone over such a bin is not refused. Says so for each such bin, with `shapesRefused`
-   * naming the shapes, a pattern by its root source, as moves.
+   * unless given). One in a group of pockets goes by the group instead (`refusingItemGroup`, with
+   * `groupsByCenter` as its `byCenter`), so one that is alone over such a bin is not refused. Says
+   * so for each such bin, with `shapesRefused` naming the shapes, a pattern by its root source, as
+   * moves.
    */
   private refuseMove(
     shapeIds: string[],
     outerIds: string[] = [],
-    startBins = this.gesture.bins
+    startBins = this.gesture.bins,
+    groupsByCenter = false
   ): boolean {
     const byBin = new Map<string | null, string[]>()
     const refuse = (bin: string | null, ids: string[]): void => {
@@ -2626,7 +2631,7 @@ export class KonvaEngine implements LayoutEngine {
           ? { ...member, boxes: () => this.patternCopies(member.id) ?? member.boxes() }
           : member
       )
-      const bin = refusingItemGroup(members, this.getAllGroups())
+      const bin = refusingItemGroup(members, this.getAllGroups(), groupsByCenter)
       if (bin && startBins.get(itemGroup) !== bin.id) refuse(bin.id, [...moved])
     }
     for (const [groupId, ids] of byBin) {
@@ -2876,7 +2881,7 @@ export class KonvaEngine implements LayoutEngine {
     for (const { id, kind } of this.itemGroups) {
       if (kind !== 'pockets' || !groups.has(id)) continue
       const members = this.placedMembers(index.membersOf(id), moved)
-      const bins = binsForItemGroup(members, this.getAllGroups())
+      const bins = binsForItemGroup(members, this.getAllGroups(), this.groupsByCenter)
       const binFor = new Map(
         [...bins].map(([member, bin]) => [this.rootOf(member), bin?.id ?? null])
       )
@@ -3312,6 +3317,7 @@ export class KonvaEngine implements LayoutEngine {
       }
       if (this.batchDepth === 1 && this.sourcesToCheck.size > 0) this.checkSourceBins()
       if (this.batchDepth === 1 && this.movedShapes.size > 0) this.settleItemGroupBins()
+      if (this.batchDepth === 1) this.groupsByCenter = false
       if (this.batchDepth === 1 && this.itemGroupsStale) this.settleItemGroupMembers()
       this.batchDepth--
       if (this.batchDepth === 0) {

@@ -151,8 +151,8 @@ export interface LayoutEngine {
    *
    * The pockets of a group are in one bin at most. At the end of a change that moves any of
    * them, those moved whose center is not in the group's bin are put in none
-   * (`binsForItemGroup`). A member moved on its own inside its bin stays in it, wherever the rest
-   * of the group is.
+   * (`binsForItemGroup`). The group keeps its bin while one of them is still in it. Only one
+   * dragged as a whole on the canvas goes by its middle.
    */
   groupItems(ids: readonly string[], name?: string): string | null
   /** Take apart every group with one of these in it. Returns the ids of what was in them. */

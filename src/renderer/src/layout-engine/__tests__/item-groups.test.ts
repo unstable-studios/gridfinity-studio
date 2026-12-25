@@ -411,6 +411,18 @@ describe('item groups on the canvas', () => {
       expect([y('a'), y('b'), y('out')]).toEqual([U - 5 + U, U - 5 + U, U - 5 + U])
     })
 
+    it('takes the rest of its group along when its bin is selected with it', () => {
+      start([socket('a', 20)])
+      engine.addShape(socket('b', 300))
+      group('a', 'b')
+      for (const grabbed of ['left', 'a']) {
+        engine.select(['left', 'a'])
+        drag(grabbed, -U)
+      }
+      expect([x('a'), x('b')]).toEqual([20 - 2 * U, 300 - 2 * U])
+      expect([binOf('a'), binOf('b')]).toEqual(['left', null])
+    })
+
     it('that is the pocket of a pattern moves the pattern and the group once', () => {
       engine.addPattern(row('p', 'a', 2, 5))
       expect(members()).toEqual(['b', 'p'])
@@ -737,7 +749,75 @@ describe('item groups on the canvas', () => {
       expect([binOf('c'), binOf('d')]).toEqual(['left', 'left'])
     })
 
-    it('goes by the middle when all of it is resized, polygons too', () => {
+    it('stays while a member nobody moved is in it, even one that isn’t over it', () => {
+      start([socket('a', 20), socket('b', 50)])
+      group('a', 'b')
+      engine.updateShape('a', { x: -100 })
+      expect(binOf('a')).toBe('left')
+      engine.translateShapes([{ id: 'b', dx: 60, dy: 0 }])
+      expect([binOf('a'), binOf('b')]).toEqual(['left', null])
+    })
+
+    it('stays while a member is in it when all of it is moved, but not in a drag', () => {
+      /** a and b in the left bin at 20 and 50, and one far below them. */
+      const wide = (): void => {
+        start([socket('a', 20), socket('b', 50)])
+        engine.addShape(socket('far', 20, 400))
+        group('a', 'b', 'far')
+      }
+      const all = [
+        { id: 'a', dx: 40, dy: 0 },
+        { id: 'b', dx: 40, dy: 0 },
+        { id: 'far', dx: 40, dy: 0 }
+      ]
+      const bins = (): Array<string | null | undefined> => ['a', 'b', 'far'].map(binOf)
+      wide()
+      engine.translateShapes(all)
+      // b is at 90, out of it.
+      expect(bins()).toEqual(['left', null, null])
+      expect(['a', 'b', 'far'].map(isMarked)).toEqual([false, true, true])
+      // None is left in it, and the middle is in none.
+      engine.translateShapes(all)
+      expect(bins()).toEqual([null, null, null])
+
+      engine.loadSnapshot({ ...engine.toSnapshot(), shapes: [], groups: [], itemGroups: [] })
+      wide()
+      engine.clearSelection()
+      drag('a', 1)
+      expect(bins()).toEqual([null, null, null])
+    })
+
+    it('stays with a copy of a pattern in it when all of it is moved', () => {
+      start([socket('a', 20)])
+      engine.addPattern(row('p', 'a', 3))
+      engine.addShape(socket('far', 20, 400))
+      group('p', 'far')
+      const by = (dx: number): void =>
+        engine.translateShapes(['a', 'far'].map((id) => ({ id, dx, dy: 0 })))
+      // The last copy, at 5, is the only one in it, and then that is out too.
+      by(-55)
+      expect([binOf('a'), binOf('far')]).toEqual(['left', null])
+      by(-10)
+      expect([binOf('a'), binOf('far')]).toEqual([null, null])
+    })
+
+    it('is not refused by a hollow bin under its middle while a member is in its own', () => {
+      start([socket('a', 40)], [bin('left', 0), bin('right', 3 * U, { hollow: true })])
+      engine.addShape(socket('b', 200))
+      group('a', 'b')
+      const refused = vi.fn()
+      engine.on('shapesRefused', refused)
+      // The middle goes from 120, over neither bin, to 150.
+      engine.translateShapes(['a', 'b'].map((id) => ({ id, dx: 30, dy: 0 })))
+      expect(refused).not.toHaveBeenCalled()
+      expect([x('a'), binOf('a'), binOf('b')]).toEqual([70, 'left', null])
+      undo()
+      drag('a', 30)
+      expect(refused).toHaveBeenCalledTimes(1)
+      expect([x('a'), binOf('a')]).toEqual([40, 'left'])
+    })
+
+    it('goes by the middle when all of it is resized out of its bin, polygons too', () => {
       start([socket('a', 70)])
       engine.addShape({
         ...SHAPE_STYLE,
@@ -759,10 +839,10 @@ describe('item groups on the canvas', () => {
       const { transformer } = internals()
       transformer.fire('transformstart')
       node('a').x(node('a').x() + 130)
-      node('b').x(node('b').x() + 40)
+      node('b').x(node('b').x() + 50)
       transformer.fire('transformend')
-      expect([x('a'), x('b')]).toEqual([200, 80])
-      // The middle, at 140, is over the right bin.
+      expect([x('a'), x('b')]).toEqual([200, 90])
+      // The middle, at 145, is over the right bin.
       expect([binOf('a'), binOf('b')]).toEqual(['right', null])
     })
 
@@ -1050,6 +1130,33 @@ describe('item groups on the canvas', () => {
         expect([x('a'), x('far')]).toEqual([21, 901])
         expect([binOf('a'), binOf('far')]).toEqual([null, null])
         expect(isMarked('a')).toBe(true)
+      })
+    })
+
+    describe('dragged with a bin that is not its own', () => {
+      /** An empty bin and one its group can be in, too far apart for a drag here to touch. */
+      const bins = [bin('empty', 0), bin('other', 5 * U)]
+
+      it('lands where it is let go of, short of the bin', () => {
+        start([socket('a', 120), socket('b', 140)], bins)
+        group('a', 'b')
+        engine.select(['empty', 'a', 'b'])
+        drag('empty', 64)
+        expect(engine.getGroup('empty')!.x).toBe(2 * U)
+        // With the bin, by 84, their middle and b would be in the other one.
+        expect([x('a'), x('b')]).toEqual([184, 204])
+        expect([binOf('a'), binOf('b')]).toEqual([null, null])
+      })
+
+      it('goes by its middle where it is let go of, also when the bin goes back', () => {
+        start([socket('a', 5 * U + 10)], bins)
+        engine.addShape(socket('b', 5 * U + 90))
+        group('a', 'b')
+        engine.select(['empty', 'a', 'b'])
+        drag('empty', 15)
+        expect(engine.getGroup('empty')!.x).toBe(0)
+        expect([x('a'), x('b')]).toEqual([5 * U + 25, 5 * U + 105])
+        expect([binOf('a'), binOf('b')]).toEqual(['other', null])
       })
     })
 

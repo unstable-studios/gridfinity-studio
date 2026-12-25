@@ -115,28 +115,6 @@ export interface PlacedMember {
   moved: boolean
 }
 
-/** The bin the members of a group that stayed are in, or null when none of them is in one. */
-const binOfThoseThatStayed = (members: readonly PlacedMember[]): string | null =>
-  members.find(({ moved, binId }) => !moved && binId !== null)?.binId ?? null
-
-/**
- * The bin a group keeps because a member was moved or changed inside it, on its own or with some
- * of the others: its middle is still in the bin it was in. Without this, a pocket nudged in its
- * bin would stop being cut when the rest of its group is outside. A group moved as a whole goes
- * by its own middle, so it keeps none this way.
- */
-function binOfThoseStillIn(
-  members: readonly PlacedMember[],
-  bins: readonly LayoutGroup[]
-): LayoutGroup | null {
-  if (members.every(({ moved }) => moved)) return null
-  for (const { moved, binId, boxes } of members) {
-    const bin = moved && binId !== null && bins.find(({ id }) => id === binId)
-    if (bin && binForCopies([bin], boxes())) return bin
-  }
-  return null
-}
-
 /** The bin under the middle of a whole group, if any. */
 export function binUnderItemGroup(
   members: readonly PlacedMember[],
@@ -144,15 +122,6 @@ export function binUnderItemGroup(
 ): LayoutGroup | null {
   const { x, y } = boxCenter(boundsOf(members.flatMap(({ boxes }) => boxes())))
   return findContainingBinGroup([...bins], x, y)
-}
-
-/** The bin a group of pockets keeps after a change that moved some of its members, if any. */
-function binKept(
-  members: readonly PlacedMember[],
-  bins: readonly LayoutGroup[]
-): LayoutGroup | null {
-  const stayed = binOfThoseThatStayed(members)
-  return bins.find(({ id }) => id === stayed) ?? binOfThoseStillIn(members, bins)
 }
 
 /** Whether a member is where `bin` holds it: its center is, or a copy of its pattern reaches it. */
@@ -163,17 +132,39 @@ function isInBin({ isPattern, boxes }: PlacedMember, bin: LayoutGroup): boolean 
 }
 
 /**
- * The bin of each member of a group of pockets, or null, after a change that moved some of them.
- * The group's bin is the one the members that stayed are in, or, when none of them is in one, the
- * one a moved member is still in (`binOfThoseStillIn`). The members that stayed are then left as
- * they were, in it or in none. When it has neither, the bin is the one under the middle of the
- * whole group that can hold pockets, and every member goes by its own place.
+ * The bin a group of pockets keeps after a change: the one a member that stayed is in, or one that
+ * moved was in and still is. Without the second, a pocket nudged in its bin would stop being cut
+ * when the rest of its group is outside, and so would one lined up in it with the whole group.
+ *
+ * With `byCenter` a change that moved every member keeps none: the person put the group there, as
+ * on the canvas.
+ */
+function binKept(
+  members: readonly PlacedMember[],
+  bins: readonly LayoutGroup[],
+  byCenter: boolean
+): LayoutGroup | null {
+  if (byCenter && members.every(({ moved }) => moved)) return null
+  for (const member of members) {
+    const bin = bins.find(({ id }) => id === member.binId)
+    if (bin && (!member.moved || isInBin(member, bin))) return bin
+  }
+  return null
+}
+
+/**
+ * The bin of each member of a group of pockets, or null, after a change that moved some or all of
+ * them. While the group keeps its bin (`binKept`), a member that moved goes by its own place, and
+ * one that didn't is left as it was, in the bin or in none. When it keeps none, its bin is the one
+ * under the middle of the whole group that can hold pockets, and every member goes by its own
+ * place.
  */
 export function binsForItemGroup(
   members: readonly PlacedMember[],
-  bins: readonly LayoutGroup[]
+  bins: readonly LayoutGroup[],
+  byCenter = false
 ): Map<string, LayoutGroup | null> {
-  const kept = binKept(members, bins)
+  const kept = binKept(members, bins, byCenter)
   const bin = kept ?? binUnderItemGroup(members, bins.filter(canHoldPockets))
   const holds = (member: PlacedMember): boolean => {
     if (!bin) return false
@@ -183,15 +174,16 @@ export function binsForItemGroup(
 }
 
 /**
- * The bin that refuses a drop of some members, if any: one under the middle of the group that
- * can't hold pockets, when that is the bin it would go in. A member over such a bin refuses
+ * The bin that refuses a move of some or all members, if any: one under the middle of the group
+ * that can't hold pockets, when that is the bin it would go in. A member over such a bin refuses
  * nothing: it is only in no bin.
  */
 export function refusingItemGroup(
   members: readonly PlacedMember[],
-  bins: readonly LayoutGroup[]
+  bins: readonly LayoutGroup[],
+  byCenter = false
 ): LayoutGroup | null {
-  if (binKept(members, bins)) return null
+  if (binKept(members, bins, byCenter)) return null
   const under = binUnderItemGroup(members, bins)
   return under && !canHoldPockets(under) ? under : null
 }

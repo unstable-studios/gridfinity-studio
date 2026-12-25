@@ -25,9 +25,10 @@ Groups are for editing only: Preview and 3MF and STL files are the same with or 
 
 ### The bin of a group of pockets
 
-**A group's pockets are never cut in two bins.** The whole group joins the bin under its center, as a
-pattern does. A member left outside that bin isn't blocked, and isn't cut anywhere: it is in no bin,
-is drawn with the mark of a loose pocket and gets its warning (#802), and stays in the group.
+**A group's pockets are never cut in two bins.** Dragged as a whole, the group joins the bin
+under its center, as a pattern does. A member left outside that bin isn't blocked, and isn't cut
+anywhere: it is in no bin, is drawn with the mark of a loose pocket and gets its warning (#802), and
+stays in the group.
 
 So the group's bin is the one its members in a bin share. It is worked out, not stored. The first
 draft of this spec stored it on the group, and let a member that landed in a second bin be cut there.
@@ -46,22 +47,24 @@ the bin is dragged on its own.
 
 Where a change moves members, in any way, their bins are settled once, at the end of it:
 
-1. The bin is the one under the group's center when every member moved. Otherwise it is the one the
-   members that stayed are in. When none of them is in one, it is the one a moved member was in, if
-   the member's own center is still there, and else the one under the group's center. The center is
-   that of the box around the members, every copy of a pattern included.
+1. The group keeps its bin while a member is still in it: one that didn't move, or one that moved and
+   still has its own center there, or a copy there when it is a pattern. When none is left in it, or
+   the group had no bin, it goes in the bin under the group's center. The center is that of the box
+   around the members, every copy of a pattern included.
 
-   A member that moves with the group's bin counts as one that stayed, in the bin or outside it,
-   whether both are dragged or a baseplate carries the bin. The first bin in a drag snaps to the
-   grid, and everything in a group moves as far as that bin does. So dragging everything together
-   changes nothing that is cut, also with a member left just outside the wall.
+   The center decides at once, whatever is still in the bin, only where the person puts the whole
+   group somewhere: when they drag all of it on the canvas, and with **Paste here**. A command that
+   names a bin or makes one, such as **Move to bin**, puts the group in that bin. Every other
+   change of a whole group keeps the bin: paste and duplicate, the align, center and distribute
+   commands, the number fields, and the handles. Without this, centering a group in its bin or
+   nudging a pocket there could stop cutting a pocket that never left, because the rest of the group
+   lies outside.
 
-   A member still in the bin it was in keeps the group there, for a pocket whose group is outside
-   the bin, as after the bin was dragged away from them. Without that, nudging or resizing the
-   pocket by 1 mm inside its bin would send the group by its center, which is over no bin, and the
-   pocket would stop being cut though it never left. This never picks another bin, and it is the
-   same for every way to move or change some of the members: a drag, the handles, the arrange
-   commands and the number fields. Moving the whole group still goes by its center.
+   A member that moves with the group's bin counts as one that didn't move, in the bin or outside
+   it, whether both are dragged or a baseplate carries the bin. Bins snap to the grid, and in a drag
+   with its bin a group moves as far as that does. So dragging a bin and its group together changes
+   nothing that is cut, also with a member left just outside the wall. A group whose bin isn't in
+   the drag, or that is in none, lands where it was let go of, as a pocket in no group does.
 
 2. A member that moved is in that bin when its own center is, and a pattern when one of its copies
    reaches it. Otherwise it is in no bin, also over another bin. A member that didn't move stays as
