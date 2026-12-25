@@ -246,6 +246,70 @@ test('the plates change no other export, and one bin has a plate too', async () 
   expect(app.errors, 'no renderer errors').toEqual([])
 })
 
+test('a printer that keeps a corner of its bed free gets no bin in it', async () => {
+  app = await StudioApp.launch()
+  const { page } = app
+  await page.evaluate(() =>
+    localStorage.setItem('gfstudio:plateSpacing', JSON.stringify({ margin: 1, gap: 2 }))
+  )
+  await page.reload()
+  await page.getByRole('button', { name: 'New project' }).click()
+  for (const [i, size] of ['3×3', '3×3', '3×3', '3×3', '6×6'].entries()) {
+    await page.getByRole('button', { name: size, exact: true }).first().click()
+    await app.expectBinCount(i + 1)
+  }
+  await app.save(join(app.dir, 'kit.gfstudio'))
+  const printer = page.getByRole('combobox', { name: 'Print bed' })
+  const choosePrinter = async (name: string): Promise<void> => {
+    await app.menu('Edit', /^Preferences/)
+    await page.getByRole('tab', { name: 'Printer' }).click()
+    await printer.click()
+    await page.getByRole('option', { name, exact: true }).click()
+    await expect(printer).toHaveText(name)
+  }
+
+  await page.getByRole('radio', { name: 'Preview', exact: true }).click()
+  await page.getByRole('radio', { name: 'Plates', exact: true }).click()
+  await expect(page.getByText(/\bReady$/)).toHaveCount(5, { timeout: 30_000 })
+  // The A1 keeps nothing free: one plate for the four bins, and one for the large bin.
+  await choosePrinter('Bambu Lab A1')
+  await page.keyboard.press('Escape')
+  await expect(page.getByText('Plates (2)', { exact: true })).toBeVisible()
+  const leftOut = page.getByRole('list', { name: 'Not on a plate' })
+  await expect(leftOut).toHaveCount(0)
+
+  await choosePrinter('Bambu Lab P1, X1')
+  await expect(page.getByText('The printer keeps 18 × 28 mm free at the front left.')).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(
+    leftOut.getByText('Bin 5 is too large to clear the corner the printer keeps free.')
+  ).toBeVisible()
+  await expect(page.getByText('Plates (2)', { exact: true })).toBeVisible()
+
+  const folder = join(app.dir, 'plates')
+  await mkdir(folder)
+  await app.stubOpenDialog(folder)
+  await app.exportAs('3MF')
+  await expect(page.getByText('Exported 2 files to plates')).toBeVisible()
+  const boxes = [
+    ...(await binsInFile(join(folder, 'kit - plate 1.3mf'))),
+    ...(await binsInFile(join(folder, 'kit - plate 2.3mf')))
+  ]
+  expect(boxes).toHaveLength(4)
+  for (const { minX, minY } of boxes) {
+    expect(minX > 18.99 || minY > 28.99, `${minX}, ${minY}`).toBe(true)
+  }
+
+  // Split, it fits.
+  await leftOut.getByRole('button', { name: 'Split Bin 5 in Design' }).click()
+  await page.getByRole('button', { name: 'Split into 2 pieces that fit' }).click()
+  await app.expectBinCount(6)
+  await page.getByRole('radio', { name: 'Preview', exact: true }).click()
+  await expect(leftOut).toHaveCount(0)
+
+  expect(app.errors, 'no renderer errors').toEqual([])
+})
+
 test('a bin that fits the bed but not its margin is offered a smaller margin', async () => {
   app = await StudioApp.launch()
   const { page } = app

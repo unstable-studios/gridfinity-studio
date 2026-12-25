@@ -4,7 +4,7 @@ import { NumericInput } from '@/components/ui/numeric-input'
 import type { LayoutEngine } from '@/layout-engine'
 import type { BinMetadata, LayoutGroup } from '@/layout-engine/types'
 import { useSplitMode } from '@/hooks/useSplitMode'
-import { TOO_BIG_TEXT, binTooBig } from '@/lib/print-bed'
+import { binFootprint, binTooBig, tooBigText } from '@/lib/print-bed'
 import type { PrintBed } from '@/lib/print-bed'
 import { autoCuts, splitBin } from '@/lib/split-bin'
 import {
@@ -111,7 +111,15 @@ export function SplitControls({
 
   const cuts = validCuts(placed, units)
   const pieces = cutPieces(cuts, units)
-  const tooBig = pieces.filter((piece) => binTooBig(piece, gridfinity, bed)).length
+  const tooBig = pieces.filter((piece) => binTooBig(piece, gridfinity, bed))
+  // The largest of them says why.
+  const largest = tooBig.reduce<(typeof tooBig)[number] | null>(
+    (most, piece) =>
+      !most || piece.widthUnits * piece.depthUnits > most.widthUnits * most.depthUnits
+        ? piece
+        : most,
+    null
+  )
   const rows = [
     ...cuts.x.map((c, i) => ({ axis: 'x' as const, c, i })),
     ...cuts.y.map((c, i) => ({ axis: 'y' as const, c, i }))
@@ -192,11 +200,12 @@ export function SplitControls({
           Add horizontal cut
         </Button>
       </div>
-      {tooBig > 0 && (
+      {largest && bed && (
         <div className="flex items-start gap-1 text-amber-700 dark:text-amber-400 text-[10px] leading-tight">
           <span aria-hidden="true">⚠</span>
           <span>
-            {tooBig === 1 ? '1 piece is' : `${tooBig} pieces are`} {TOO_BIG_TEXT}.
+            {tooBig.length === 1 ? '1 piece is' : `${tooBig.length} pieces are`}{' '}
+            {tooBigText(binFootprint(largest, gridfinity), bed)}.
           </span>
         </div>
       )}

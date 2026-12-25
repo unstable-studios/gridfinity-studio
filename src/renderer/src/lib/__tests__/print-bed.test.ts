@@ -5,11 +5,13 @@ import {
   bedSizeText,
   binFootprint,
   binTooBig,
+  clearAreas,
   fitsBed,
   isUsableBed,
   loadBedChoice,
   saveBedChoice,
-  tooBigBinIds
+  tooBigBinIds,
+  tooBigText
 } from '../print-bed'
 
 function memoryStore(initial: Record<string, string> = {}): {
@@ -28,6 +30,8 @@ function memoryStore(initial: Record<string, string> = {}): {
 }
 
 const standard = { baseUnit: 42, tolerance: 0.25 }
+/** A bed whose printer needs the front-left corner. */
+const cornered = { width: 256, depth: 256, excluded: { width: 18, depth: 28 } }
 
 describe('PRINTERS', () => {
   it('lists each printer once, with a bed that can be used', () => {
@@ -76,6 +80,16 @@ describe('loadBedChoice and saveBedChoice', () => {
     const store = memoryStore()
     saveBedChoice({ bed: { width: 220, depth: 220 }, printer: null }, store)
     expect(loadBedChoice(store)).toEqual({ bed: { width: 220, depth: 220 }, printer: null })
+  })
+
+  it('gives back the excluded corner of a listed printer, and none for a typed-in size', () => {
+    const store = memoryStore()
+    const listed = PRINTERS.find((printer) => printer.bed.excluded)!
+    saveBedChoice({ bed: listed.bed, printer: listed.id }, store)
+    expect(loadBedChoice(store)).toEqual({ bed: listed.bed, printer: listed.id })
+    const { width, depth } = listed.bed
+    saveBedChoice({ bed: { width, depth }, printer: null }, store)
+    expect(loadBedChoice(store)).toEqual({ bed: { width, depth }, printer: null })
   })
 
   it('forgets the bed when none is saved over it', () => {
@@ -156,6 +170,59 @@ describe('fitsBed', () => {
   })
 })
 
+describe('a bed with an excluded corner', () => {
+  it('is clear beside the corner and behind it', () => {
+    expect(clearAreas(cornered)).toEqual([
+      { width: 238, depth: 256 },
+      { width: 256, depth: 228 }
+    ])
+    expect(clearAreas({ width: 256, depth: 256 })).toEqual([{ width: 256, depth: 256 }])
+  })
+
+  it('takes a bin beside the corner or behind it, and none that must reach into it', () => {
+    // 6 units are 251.5 mm: too wide to stand beside the corner, too deep to lie behind it.
+    const six = { widthUnits: 6, depthUnits: 6 }
+    expect(binTooBig(six, standard, cornered)).toBe(true)
+    expect(binTooBig(six, standard, { width: 256, depth: 256 })).toBe(false)
+    expect(binTooBig({ widthUnits: 6, depthUnits: 5 }, standard, cornered)).toBe(false)
+    expect(binTooBig({ widthUnits: 5, depthUnits: 6 }, standard, cornered)).toBe(false)
+    expect(fitsBed({ width: 256, depth: 238 }, cornered)).toBe(true)
+    expect(fitsBed({ width: 256, depth: 239 }, cornered)).toBe(false)
+  })
+
+  it('says the same as trying every angle', () => {
+    const { width, depth, excluded } = cornered
+    /** Turned by `angle` and pushed into the far corner, where it is clearest of the near one. */
+    const clearAt = (long: number, short: number, angle: number): boolean => {
+      const [cos, sin] = [Math.cos(angle), Math.sin(angle)]
+      const left = width - (long * cos + short * sin)
+      const front = depth - (long * sin + short * cos)
+      if (left < 0 || front < 0) return false
+      // How far the excluded corner reaches into the box around it.
+      const [x, y] = [excluded.width - left, excluded.depth - front]
+      // The side of it that faces that corner runs from (short × sin, 0) to (0, short × cos).
+      return x <= 0 || y <= 0 || x * cos + y * sin <= short * sin * cos
+    }
+    for (let long = 200.3; long < 365; long += 3) {
+      for (let short = 5.2; short <= long; short += 3) {
+        let any = false
+        for (let step = 0; step <= 900 && !any; step++) {
+          const angle = (step / 900) * (Math.PI / 2)
+          any = clearAt(long, short, angle) || clearAt(short, long, angle)
+        }
+        expect(fitsBed({ width: long, depth: short }, cornered), `${long} × ${short}`).toBe(any)
+      }
+    }
+  })
+
+  it('says which of the two a bin is: too large for the bed, or for the corner', () => {
+    expect(tooBigText({ width: 251.5, depth: 251.5 }, cornered)).toBe(
+      'too large to clear the corner the printer keeps free'
+    )
+    expect(tooBigText({ width: 293.5, depth: 251.5 }, cornered)).toBe('larger than the print bed')
+  })
+})
+
 describe('binTooBig', () => {
   const miniBed = { width: 180, depth: 180 }
 
@@ -197,5 +264,9 @@ describe('tooBigBinIds', () => {
 describe('bedSizeText', () => {
   it('gives width, then depth, in mm', () => {
     expect(bedSizeText({ width: 250, depth: 210 })).toBe('250 × 210 mm')
+  })
+
+  it('names the corner the printer keeps free', () => {
+    expect(bedSizeText(cornered)).toBe('256 × 256 mm, less 18 × 28 mm at the front left')
   })
 })

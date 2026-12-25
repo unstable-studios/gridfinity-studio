@@ -21,7 +21,7 @@ import { enginePatternWarnings } from '@/lib/pattern-edits'
 import { patternWarningText } from '@/lib/pattern-warnings'
 import { shapeWallIssue, wallIssueText, type WallIssue } from '@/lib/wall-clearance'
 import { usePrintBed } from '@/hooks/usePrintBed'
-import { TOO_BIG_TEXT, fitsBed, tooBigBinIds } from '@/lib/print-bed'
+import { binFootprint, fitsBed, tooBigBinIds, tooBigText } from '@/lib/print-bed'
 import { addBin, placeForNewBin } from '@/lib/new-bin'
 import {
   addBinSection,
@@ -225,13 +225,15 @@ function LayoutSidebar(): React.JSX.Element {
                     onContextMenu={() => selectForMenu(group.id)}
                   >
                     <span className="font-medium">{storedName(meta) ?? 'Bin'}</span>
-                    {tooBig.has(group.id) && (
+                    {tooBig.has(group.id) && printBed && (
                       <span
                         className={`float-right pl-2 ${isSelected ? 'text-white' : 'text-amber-700 dark:text-amber-400'}`}
-                        title={sentence(TOO_BIG_TEXT)}
+                        title={sentence(tooBigText(binFootprint(meta, gridfinity), printBed))}
                       >
                         <span aria-hidden="true">⚠</span>
-                        <span className="sr-only">, {sentence(TOO_BIG_TEXT)}</span>
+                        <span className="sr-only">
+                          , {sentence(tooBigText(binFootprint(meta, gridfinity), printBed))}
+                        </span>
                       </span>
                     )}{' '}
                     <span className="ml-1 opacity-60">
@@ -360,7 +362,7 @@ function PreviewSidebar(): React.JSX.Element {
     () =>
       chosen.flatMap((item) => [
         ...(!platesShown && printBed && !fitsBed(item.footprint, printBed)
-          ? [`${itemLabel(item)} is ${TOO_BIG_TEXT}.`]
+          ? [`${itemLabel(item)} is ${tooBigText(item.footprint, printBed)}.`]
           : []),
         ...(bakeResults.get(item.id)?.warnings ?? [])
       ]),

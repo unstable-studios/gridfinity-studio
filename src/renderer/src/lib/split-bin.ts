@@ -26,6 +26,7 @@ import { storedPocketDepth } from './pocket-depth'
 import { pocketReach } from './pocket-reach'
 import { shapeToPocketOutline } from './pocket-vertices'
 import { enginePatternLayout, refusesPocketCount } from './pattern-edits'
+import { clearAreas } from './print-bed'
 import type { PrintBed } from './print-bed'
 import { patternLevelsByRoot } from './pattern-tree'
 import {
@@ -98,18 +99,20 @@ export function autoCuts(
   gridfinity: Pick<GridfinityConfig, 'baseUnit' | 'tolerance'>,
   bed: PrintBed
 ): SplitCuts | null {
-  const alongWidth = unitsAlong(bed.width, gridfinity)
-  const alongDepth = unitsAlong(bed.depth, gridfinity)
-  if (Math.min(alongWidth, alongDepth) < 1) return null
-
   const plan = (maxX: number, maxY: number): { nx: number; ny: number; pieces: number } => {
     const nx = Math.ceil(bin.widthUnits / maxX)
     const ny = Math.ceil(bin.depthUnits / maxY)
     return { nx, ny, pieces: nx * ny }
   }
-  const square = plan(alongWidth, alongDepth)
-  const turned = plan(alongDepth, alongWidth)
-  const { nx, ny, pieces } = turned.pieces < square.pieces ? turned : square
+  const plans = clearAreas(bed).flatMap(({ width, depth }) => {
+    const alongWidth = unitsAlong(width, gridfinity)
+    const alongDepth = unitsAlong(depth, gridfinity)
+    if (Math.min(alongWidth, alongDepth) < 1) return []
+    return [plan(alongWidth, alongDepth), plan(alongDepth, alongWidth)]
+  })
+  if (plans.length === 0) return null
+  // The first of those with the fewest pieces, so they are turned only when that saves one.
+  const { nx, ny, pieces } = plans.reduce((best, p) => (p.pieces < best.pieces ? p : best))
   if (pieces > MAX_PIECES) return null
   return { x: evenCuts(bin.widthUnits, nx), y: evenCuts(bin.depthUnits, ny) }
 }

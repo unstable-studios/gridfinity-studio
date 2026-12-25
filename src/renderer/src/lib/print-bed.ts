@@ -5,10 +5,15 @@
  */
 import type { GridfinityConfig } from '../../../shared/types/project'
 
-/** The printable area of a bed, in mm. */
-export interface PrintBed {
+interface Size {
   width: number
   depth: number
+}
+
+/** The printable area of a bed, in mm. */
+export interface PrintBed extends Size {
+  /** The part of it at the front-left corner that the printer needs for itself, if any. */
+  excluded?: Size
 }
 
 export interface Printer {
@@ -26,10 +31,20 @@ export interface Printer {
  *   https://wiki.polymaker.com/the-basics/3d-printers/popular-printers/prusa (MK4S, MINI+)
  * - Creality: https://creality.com/compare/compare-ender-3-v3-series (Ender-3 V3), and
  *   https://all3dp.com/2/creality-k1-vs-k1-max-differences-comparison/ (K1 Max)
+ *
+ * The excluded corner is `bed_exclude_area` in BambuStudio's printer profiles, which refuses to
+ * slice what reaches into it. It is the same for the P1P, P1S, X1, X1 Carbon and X1E, and the
+ * A1 and A1 mini have none. Checked 2026-12-24:
+ * https://github.com/bambulab/BambuStudio/blob/9d78c04efd9d0bb9354c1b7ee547a291c5d9f50e/resources/profiles/BBL/machine/Bambu%20Lab%20X1%20Carbon%200.4%20nozzle.json
  */
 export const PRINTERS: readonly Printer[] = [
   { id: 'bambu-a1-mini', name: 'Bambu Lab A1 mini', bed: { width: 180, depth: 180 } },
-  { id: 'bambu-a1-p1-x1', name: 'Bambu Lab A1, P1, X1', bed: { width: 256, depth: 256 } },
+  { id: 'bambu-a1', name: 'Bambu Lab A1', bed: { width: 256, depth: 256 } },
+  {
+    id: 'bambu-p1-x1',
+    name: 'Bambu Lab P1, X1',
+    bed: { width: 256, depth: 256, excluded: { width: 18, depth: 28 } }
+  },
   { id: 'creality-ender-3-v3', name: 'Creality Ender-3 V3', bed: { width: 220, depth: 220 } },
   { id: 'creality-k1-max', name: 'Creality K1 Max', bed: { width: 300, depth: 300 } },
   { id: 'prusa-mini', name: 'Prusa MINI+', bed: { width: 180, depth: 180 } },
@@ -75,11 +90,12 @@ export function loadBedChoice(store?: Store): BedChoice | null {
     if (raw) {
       const saved: unknown = JSON.parse(raw)
       if (isUsableBed(saved)) {
-        const bed = { width: saved.width, depth: saved.depth }
+        const size = { width: saved.width, depth: saved.depth }
         // A printer that is no longer listed, or whose bed has changed, leaves a typed-in size.
         const named = PRINTERS.find((p) => p.id === (saved as { printer?: unknown }).printer)
-        const stillThatBed = named?.bed.width === bed.width && named.bed.depth === bed.depth
-        return { bed, printer: named && stillThatBed ? named.id : null }
+        return named?.bed.width === size.width && named.bed.depth === size.depth
+          ? { bed: named.bed, printer: named.id }
+          : { bed: size, printer: null }
       }
     }
   } catch {
@@ -92,7 +108,8 @@ export function loadBedChoice(store?: Store): BedChoice | null {
 export function saveBedChoice(choice: BedChoice | null, store?: Store): void {
   try {
     if (choice) {
-      const saved = { ...choice.bed, printer: choice.printer }
+      const { width, depth } = choice.bed
+      const saved = { width, depth, printer: choice.printer }
       ;(store ?? localStorage).setItem(STORAGE_KEY, JSON.stringify(saved))
     } else {
       ;(store ?? localStorage).removeItem(STORAGE_KEY)
@@ -106,7 +123,7 @@ export function saveBedChoice(choice: BedChoice | null, store?: Store): void {
 export function binFootprint(
   bin: { widthUnits: number; depthUnits: number },
   gridfinity: Pick<GridfinityConfig, 'baseUnit' | 'tolerance'>
-): PrintBed {
+): Size {
   return {
     width: bin.widthUnits * gridfinity.baseUnit - 2 * gridfinity.tolerance,
     depth: bin.depthUnits * gridfinity.baseUnit - 2 * gridfinity.tolerance
@@ -117,10 +134,22 @@ export function binFootprint(
 const EPSILON = 1e-6
 
 /**
+ * The largest rectangles on `bed` that are clear of its excluded corner, square to it: beside
+ * the corner and behind it. The whole bed when nothing is excluded.
+ */
+export function clearAreas({ width, depth, excluded }: PrintBed): Size[] {
+  if (!excluded) return [{ width, depth }]
+  return [
+    { width: width - excluded.width, depth },
+    { width, depth: depth - excluded.depth }
+  ]
+}
+
+/**
  * Whether a rectangle `footprint` big fits on `bed`, turned to any angle. A long, narrow bin
  * that is longer than the bed can still fit laid from corner to corner.
  */
-export function fitsBed(footprint: PrintBed, bed: PrintBed): boolean {
+export function fitsBed(footprint: Size, bed: PrintBed): boolean {
   // The long and short sides of each.
   const long = Math.max(footprint.width, footprint.depth)
   const short = Math.min(footprint.width, footprint.depth)
@@ -130,10 +159,17 @@ export function fitsBed(footprint: PrintBed, bed: PrintBed): boolean {
   // Too wide for the bed's short side, it fits at no angle.
   if (short > bedShort) return false
   // Square to the bed.
-  if (long <= bedLong) return true
+  if (long <= bedLong) {
+    return clearAreas(bed).some(
+      (area) =>
+        long <= Math.max(area.width, area.depth) + EPSILON &&
+        short <= Math.min(area.width, area.depth) + EPSILON
+    )
+  }
   // Longer than the bed, it may fit at an angle. The condition for one rectangle to fit in
   // another is from Carver, "On Fitting One Rectangle Inside Another", Mathematics Magazine
   // 30 (1957). Here `long` is more than `short`, since it is more than the bed's long side.
+  // It can lie along either diagonal, and one of them is clear of the excluded corner.
   const sums = (bedLong + bedShort) / (long + short)
   const differences = (bedLong - bedShort) / (long - short)
   return sums * sums + differences * differences >= 2
@@ -157,10 +193,15 @@ export function tooBigBinIds(
   return bins.filter((bin) => binTooBig(bin.metadata, gridfinity, bed)).map((bin) => bin.id)
 }
 
-/** "256 × 256 mm" */
-export function bedSizeText(bed: PrintBed): string {
-  return `${bed.width} × ${bed.depth} mm`
+/** "256 × 256 mm", and what is excluded: "256 × 256 mm, less 18 × 28 mm at the front left" */
+export function bedSizeText({ width, depth, excluded }: PrintBed): string {
+  const less = excluded ? `, less ${excluded.width} × ${excluded.depth} mm at the front left` : ''
+  return `${width} × ${depth} mm${less}`
 }
 
-/** What is said about a bin that does not fit, without a period: "larger than the print bed". */
-export const TOO_BIG_TEXT = 'larger than the print bed'
+/** What is said about a `footprint` that does not fit `bed`, without a period. */
+export function tooBigText(footprint: Size, { width, depth }: PrintBed): string {
+  return fitsBed(footprint, { width, depth })
+    ? 'too large to clear the corner the printer keeps free'
+    : 'larger than the print bed'
+}

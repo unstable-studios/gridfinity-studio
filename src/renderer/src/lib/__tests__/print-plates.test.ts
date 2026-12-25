@@ -170,6 +170,91 @@ describe('planPlates', () => {
   })
 })
 
+describe('planPlates on a bed with an excluded corner', () => {
+  const excluded = { width: 18, depth: 28 }
+  const bare = { width: 256, depth: 256 }
+  const bed = { ...bare, excluded }
+  const bin = (id: string, widthUnits: number, depthUnits: number): PlatePart => ({
+    id,
+    ...binFootprint({ widthUnits, depthUnits }, { baseUnit: 42, tolerance: 0.25 })
+  })
+  const boxesOf = (parts: PlatePart[], plate: PlatePlan['plates'][number]): Box[] =>
+    plate.map(({ id, x, y, turned }) => {
+      const { width, depth } = parts.find((p) => p.id === id)!
+      const [w, d] = turned ? [depth, width] : [width, depth]
+      return { minX: x - w / 2, maxX: x + w / 2, minY: y - d / 2, maxY: y + d / 2 }
+    })
+  /** The least any part of the plan is from the excluded corner. Below 0, one reaches in. */
+  const nearest = (parts: PlatePart[], { plates }: PlatePlan): number =>
+    Math.min(
+      ...plates
+        .flatMap((plate) => boxesOf(parts, plate))
+        .map(({ minX, minY }) => Math.max(minX - excluded.width, minY - excluded.depth))
+    )
+
+  it('lays parts that are clear of it out as on any bed', () => {
+    const parts = [bin('a', 2, 2), bin('b', 1, 3), bin('c', 5, 1)]
+    const plan = planPlates(parts, bed, DEFAULT_PLATE_SPACING)
+    expect(plan).toEqual({ ...planPlates(parts, bare, DEFAULT_PLATE_SPACING), bed })
+  })
+
+  it('moves a plate that reaches into it only as far as it needs to', () => {
+    // Centered, the front-left corner of 5×5 is at 23.25, 23.25: beside what is excluded.
+    const [[square]] = planPlates([bin('a', 5, 5)], bed, DEFAULT_PLATE_SPACING).plates
+    expect(square).toEqual({ id: 'a', x: 128, y: 128, turned: false })
+    const [[wide]] = planPlates([bin('a', 6, 5)], bed, DEFAULT_PLATE_SPACING).plates
+    expect(wide.x).toBe(128)
+    expect(wide.y).toBeCloseTo(28 + 2 + 209.5 / 2, 1)
+  })
+
+  it('takes four 3×3 bins off one plate, as one of them has to reach in', () => {
+    const parts = ['a', 'b', 'c', 'd'].map((id) => bin(id, 3, 3))
+    const spacing = { margin: 0, gap: 2 }
+    expect(planPlates(parts, bare, spacing).plates).toHaveLength(1)
+    const plan = planPlates(parts, bed, spacing)
+    expect(plan.plates.map((plate) => plate.length)).toEqual([3, 1])
+    expect(nearest(parts, plan)).toBeGreaterThan(0)
+  })
+
+  it('names a part that can’t avoid it, and the margin another would fit with', () => {
+    const plan = planPlates([bin('a', 6, 6)], bed, DEFAULT_PLATE_SPACING)
+    expect(plan.plates).toEqual([])
+    expect(plan.unplaced).toEqual([{ id: 'a', fitsMargin: null }])
+    // 240 - 18 - 215 leaves 7 mm beside the corner, 3.5 on each side of the part.
+    const near = part('b', 215, 230)
+    const small = { width: 240, depth: 240, excluded }
+    expect(planPlates([near], small, { margin: 4, gap: 0 }).unplaced).toEqual([
+      { id: 'b', fitsMargin: 3.4 }
+    ])
+    expect(planPlates([near], small, { margin: 3.4, gap: 0 }).plates).toHaveLength(1)
+  })
+
+  it('keeps random plates out of it and its margin, whatever the spacing', () => {
+    const next = randomNumbers(744)
+    let [moved, more] = [0, 0]
+    for (let run = 0; run < 3000; run++) {
+      const spacing = { margin: next(20) / 2, gap: next(41) / 2 }
+      const parts = Array.from({ length: 1 + next(30) }, (_, i) =>
+        next(4) === 0
+          ? part(`p${i}`, 5 + next(2400) / 10, 5 + next(2400) / 10)
+          : bin(`p${i}`, 1 + next(5), 1 + next(5))
+      )
+      const plan = planPlates(parts, bed, spacing)
+      expectEachOnce(parts, plan)
+      if (plan.plates.length > 0) {
+        const where = JSON.stringify({ run, spacing, parts })
+        expect(nearest(parts, plan), where).toBeGreaterThan(spacing.margin)
+      }
+      for (const plate of plan.plates) expectClear(boxesOf(parts, plate), bed, spacing)
+      const usual = planPlates(parts, bare, spacing)
+      if (usual.plates.length < plan.plates.length) more++
+      else if (JSON.stringify(usual.plates) !== JSON.stringify(plan.plates)) moved++
+    }
+    expect(moved).toBeGreaterThan(50)
+    expect(more).toBeGreaterThan(50)
+  }, 60_000)
+})
+
 describe('plate spacing', () => {
   const storeOf = (saved: string | null): Pick<Storage, 'getItem' | 'setItem'> => {
     let value = saved
