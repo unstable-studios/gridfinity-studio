@@ -876,7 +876,7 @@ test('cut, copy and paste bins and shapes', async () => {
   await app.expectBinCount(1)
   await page.keyboard.press('Escape')
 
-  // Select all picks the bin. Its pockets come along with it, so they are not picked again.
+  // Select all picks the bin with its pockets, and only the bin is shown as selected.
   await page.keyboard.press(`${mod}+a`)
   await expect(page.locator('aside button[aria-pressed="true"]')).toHaveCount(1)
   await expect(page.getByRole('button', { name: /^Bin 1/ })).toHaveAttribute('aria-pressed', 'true')
