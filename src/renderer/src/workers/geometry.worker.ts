@@ -5,6 +5,7 @@ import type { WorkerRequest, WorkerResponse } from '../../../shared/types/worker
 import { buildBaseplateCSG } from '../lib/baseplate-csg-builder'
 import { baseplateWarnings } from '../lib/baseplate-params'
 import { buildBinCSG } from '../lib/bin-csg-builder'
+import { isCrash } from '../lib/build-crash'
 import type { CSGMesh } from '../lib/bin-csg-builder'
 // Imported as a URL so Vite emits a hashed asset (manifold-XXXX.wasm) and
 // returns its URL — works in both dev (HTTP) and Electron production
@@ -117,7 +118,8 @@ addEventListener('message', (event: MessageEvent<WorkerRequest>): void => {
         ctx.postMessage({
           type: 'error',
           id: msg.id,
-          error: `Bake-pockets failed: ${err instanceof Error ? err.message : String(err)}`
+          error: `Bake-pockets failed: ${err instanceof Error ? err.message : String(err)}`,
+          crashed: isCrash(err)
         } satisfies WorkerResponse)
       }
       break
@@ -132,7 +134,8 @@ addEventListener('message', (event: MessageEvent<WorkerRequest>): void => {
         ctx.postMessage({
           type: 'error',
           id: msg.id,
-          error: `Bake-baseplate failed: ${err instanceof Error ? err.message : String(err)}`
+          error: `Bake-baseplate failed: ${err instanceof Error ? err.message : String(err)}`,
+          crashed: isCrash(err)
         })
       }
       break

@@ -66,7 +66,7 @@ function outside(box: Box, copy: { dx: number; dy: number }, bin: BinOutline): b
  * when they are less than its width apart across and less than its height apart down. Copies
  * are sorted into cells the box's size, so only neighbors are compared.
  */
-function overlaps(box: Box, copies: { dx: number; dy: number }[]): boolean {
+export function overlaps(box: Box, copies: { dx: number; dy: number }[]): boolean {
   const width = box.maxX - box.minX
   const height = box.maxY - box.minY
   if (width <= NEAR || height <= NEAR) return false

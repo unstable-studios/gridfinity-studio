@@ -1,4 +1,5 @@
 import type { BakedMesh, WorkerRequest, WorkerResponse } from '../../../shared/types/worker'
+import { BuildCrash } from './build-crash'
 
 export interface BakeOutput extends BakedMesh {
   warnings: string[]
@@ -21,7 +22,8 @@ interface Build {
  *
  * A build that fails, for lack of memory above all, leaves the geometry module unable to build
  * anything after it, so the worker is replaced by a new one. Only the build that failed is
- * rejected. The ones waiting have not been sent yet, and go to the new worker.
+ * rejected, with a `BuildCrash` when that is how it failed. The ones waiting have not been sent
+ * yet, and go to the new worker.
  */
 export class GeometryBuilds {
   private worker: Worker | null = null
@@ -70,7 +72,7 @@ export class GeometryBuilds {
     worker.onerror = (event) => {
       if (worker !== this.worker) return
       const reason = event.message || 'The geometry worker stopped'
-      if (this.loaded) this.fail(reason)
+      if (this.loaded) this.fail(new BuildCrash(reason))
       else this.giveUp(reason)
     }
     worker.postMessage({ type: 'init' } satisfies WorkerRequest)
@@ -86,7 +88,9 @@ export class GeometryBuilds {
       return
     }
     if (!this.current || msg.id !== this.current.id) return
-    if (msg.type === 'error') return this.fail(msg.error)
+    if (msg.type === 'error') {
+      return this.fail(msg.crashed ? new BuildCrash(msg.error) : new Error(msg.error))
+    }
     const { resolve } = this.current
     this.current = null
     const { positions, indices, normals, colors, solidVertices, warnings } = msg
@@ -108,12 +112,12 @@ export class GeometryBuilds {
   }
 
   /** The build under way failed: go on with the rest in a new worker. */
-  private fail(reason: string): void {
+  private fail(reason: Error): void {
     const failed = this.current
     this.current = null
     this.worker?.terminate()
     this.start()
-    failed?.reject(new Error(reason))
+    failed?.reject(reason)
   }
 
   /**

@@ -84,7 +84,7 @@ export function binPocketShapes(
  * The box around what a shape cuts, from its position with y down. A turned polygon's position
  * is not the middle of it. For a shape that cuts nothing it is just the position.
  */
-function boxFromPosition(shape: LayoutShape): ShapeAABB {
+export function boxFromPosition(shape: LayoutShape): ShapeAABB {
   const vertices = shapeToPocketOutline(shape)?.vertices ?? []
   if (vertices.length === 0) return { minX: 0, minY: 0, maxX: 0, maxY: 0 }
   const box = { minX: Infinity, minY: Infinity, maxX: -Infinity, maxY: -Infinity }

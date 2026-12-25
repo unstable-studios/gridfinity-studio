@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import type { BinMetadata, LayoutBaseplate, LayoutGroup } from '@/layout-engine/types'
+import type { BinMetadata, LayoutBaseplate, LayoutGroup, LayoutShape } from '@/layout-engine/types'
 import type { BakeResult } from '@/hooks/useProject'
 import { NO_PADDING } from '../../../../shared/baseplates'
 import { cannotBuildText, manyCopiesText } from '../build-limit'
@@ -138,23 +138,40 @@ describe('cannotBuildText', () => {
 })
 
 describe('manyCopiesText', () => {
-  type Named = { id: string; metadata?: { name: string } }
-  const pockets = (source: string, count: number, name?: string): Named[] =>
+  /** A 5 mm square and its copies, each `apart` mm from the one before. */
+  const pockets = (source: string, count: number, apart: number, name?: string): LayoutShape[] =>
     Array.from({ length: count }, (_, i) => ({
       id: i === 0 ? source : `${source}@${i}`,
+      type: 'rect',
+      x: i * apart,
+      y: 0,
+      width: 5,
+      height: 5,
+      rotation: 0,
+      fill: '',
+      stroke: '',
+      strokeWidth: 1,
+      groupId: 'bin',
       ...(name && { metadata: { name: i === 0 ? name : `${name} copy` } })
     }))
+  const tray = bin('Tray', 0, 0)
 
   it('names the pattern with the most copies and says what to change', () => {
-    const several = [...pockets('a', 600, 'Slot'), ...pockets('b', 900, 'Cup')]
-    expect(manyCopiesText(bin('Tray', 0, 0), several)).toBe(
+    const several = [...pockets('a', 600, 0.1, 'Slot'), ...pockets('b', 900, 4.9, 'Cup')]
+    expect(manyCopiesText(tray, several)).toBe(
       'Tray: Cup has too many copies to build. Use fewer copies, or space them so they don’t overlap.'
     )
-    expect(manyCopiesText(bin('Tray', 0, 0), pockets('a', 600))).toMatch(/^Tray: A pattern has too/)
+    expect(manyCopiesText(tray, pockets('a', 600, 0.1))).toMatch(/^Tray: A pattern has too/)
   })
 
-  it('says nothing when copies are not why', () => {
-    const each = Array.from({ length: 900 }, (_, i) => ({ id: `p${i}` }))
-    expect(manyCopiesText(bin('Tray', 0, 0), [...each, ...pockets('a', 20, 'Slot')])).toBeNull()
+  it('passes over a pattern whose copies are clear of each other, however many it has', () => {
+    const apart = pockets('b', 900, 5, 'Cup')
+    expect(manyCopiesText(tray, apart)).toBeNull()
+    expect(manyCopiesText(tray, [...apart, ...pockets('a', 600, 0.1, 'Slot')])).toMatch(/^Tray: Slot/) // prettier-ignore
+  })
+
+  it('says nothing of a few copies, or of many pockets that are not copies', () => {
+    const each = pockets('p', 900, 0.1).map((pocket, i) => ({ ...pocket, id: `p${i}` }))
+    expect(manyCopiesText(tray, [...each, ...pockets('a', 20, 0.1, 'Slot')])).toBeNull()
   })
 })

@@ -13,7 +13,7 @@ import PlatesPanel from './PlatesPanel'
 import PocketLibraryFields from './PocketLibraryFields'
 import { useRenaming } from '@/hooks/useEditCommands'
 import { storedName } from '@/lib/item-name'
-import { cannotBuild, cannotBuildText } from '@/lib/build-limit'
+import { buildProblems, cannotBuild } from '@/lib/build-limit'
 import { itemLabel, itemNoun } from '@/lib/export-items'
 import type { ExportItem } from '@/lib/export-items'
 import { patternCounts, patternLabel, patternLevelsByRoot } from '@/lib/pattern-tree'
@@ -350,11 +350,7 @@ function PreviewSidebar(): React.JSX.Element {
   const bins = items.filter((item) => item.kind === 'bin')
   const baseplates = items.filter((item) => item.kind === 'baseplate')
 
-  const cannot = cannotBuildText(chosen, baseUnit)
-  const failed = chosen.filter(
-    (item) => bakeStatus.get(item.id) === 'error' && !cannotBuild(item.kind, item, baseUnit)
-  )
-  const reasons = failed.flatMap((item) => bakeReasons.get(item.id) ?? [])
+  const problems = buildProblems(chosen, baseUnit, bakeStatus, bakeReasons)
   const printBed = usePrintBed()
   // The plates name what doesn't fit themselves.
   const platesShown = view === 'plates' && plates !== null
@@ -389,19 +385,11 @@ function PreviewSidebar(): React.JSX.Element {
         </SidebarSection>
       )}
 
-      {cannot && <p className="text-[10px] text-red-700 dark:text-red-400">{cannot}</p>}
-
-      {reasons.map((reason, i) => (
+      {problems.map((problem, i) => (
         <p key={i} className="text-[10px] text-red-700 dark:text-red-400">
-          {reason}
+          {problem}
         </p>
       ))}
-
-      {failed.length > reasons.length && (
-        <p className="text-[10px] text-red-700 dark:text-red-400">
-          Couldn’t build one or more {itemNoun(items, 2)}. Edit them in Design to try again.
-        </p>
-      )}
 
       {warnings.length > 0 && (
         <ul className="space-y-0.5 text-[10px] text-amber-700 dark:text-amber-500">

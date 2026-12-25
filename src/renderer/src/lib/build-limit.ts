@@ -4,7 +4,8 @@ import type { LayoutGroup, LayoutShape } from '@/layout-engine/types'
 import { itemLabel, itemNoun } from './export-items'
 import type { ExportItem, ItemKind } from './export-items'
 import { storedName } from './item-name'
-import { copySourceId } from './pattern-pockets'
+import { boxFromPosition, copySourceId } from './pattern-pockets'
+import { overlaps } from './pattern-warnings'
 
 /** Why a bin or baseplate is not sent to be built, or null when it can be. */
 export function cannotBuild(
@@ -40,27 +41,55 @@ export function cannotBuildText(items: readonly ExportItem[], baseUnit: number):
 /** A build that failed for a reason to say in Preview. Its message is that text. */
 export class BuildFailure extends Error {}
 
-/** A pattern with fewer copies than this in a bin is not why the bin can't be built. */
+/** A pattern with fewer copies than this in a bin is not why its build crashed. */
 const MANY_COPIES = 500
 
 /**
- * Said in Preview when a bin with these pockets can't be built, or null when no pattern has so
- * many copies that they could be why. Names the pattern with the most.
+ * Said in Preview when the build of a bin with these pockets crashed, or null when no pattern
+ * has so many copies on top of each other that they could be why. Names the pattern with the
+ * most.
  */
 export function manyCopiesText(
   bin: Pick<LayoutGroup, 'metadata'>,
-  pockets: ReadonlyArray<Pick<LayoutShape, 'id' | 'metadata'>>
+  pockets: readonly LayoutShape[]
 ): string | null {
-  const counts = new Map<string, number>()
-  for (const { id } of pockets) {
-    const source = copySourceId(id)
-    counts.set(source, (counts.get(source) ?? 0) + 1)
+  const copies = new Map<string, LayoutShape[]>()
+  for (const pocket of pockets) {
+    const source = copySourceId(pocket.id)
+    const others = copies.get(source)
+    if (others) others.push(pocket)
+    else copies.set(source, [pocket])
   }
-  const [source, count] = [...counts].reduce((most, next) => (next[1] > most[1] ? next : most), ['', 0]) // prettier-ignore
-  if (count < MANY_COPIES) return null
+  const piled = [...copies.values()]
+    .filter((all) => all.length >= MANY_COPIES)
+    .sort((a, b) => b.length - a.length)
+    .find((all) => overlaps(boxFromPosition(all[0]), all.map(({ x, y }) => ({ dx: x, dy: y })))) // prettier-ignore
+  if (!piled) return null
   const binName = storedName(bin.metadata)
   // The source is not among them when it lies outside the bin.
-  const one = pockets.find(({ id }) => id === source) ?? pockets.find(({ id }) => copySourceId(id) === source) // prettier-ignore
-  const name = storedName(one?.metadata) ?? 'A pattern'
+  const source = piled.find(({ id }) => copySourceId(id) === id) ?? piled[0]
+  const name = storedName(source.metadata) ?? 'A pattern'
   return `${binName ? `${binName}: ` : ''}${name} has too many copies to build. Use fewer copies, or space them so they don’t overlap.`
+}
+
+/** Said in Preview and in Export about those of `chosen` that are not built, one text for each. */
+export function buildProblems(
+  chosen: readonly ExportItem[],
+  baseUnit: number,
+  bakeStatus: ReadonlyMap<string, 'baking' | 'ready' | 'error'>,
+  bakeReasons: ReadonlyMap<string, string>
+): string[] {
+  const cannot = cannotBuildText(chosen, baseUnit)
+  const failed = chosen.filter(
+    (item) => bakeStatus.get(item.id) === 'error' && !cannotBuild(item.kind, item, baseUnit)
+  )
+  const reasons = failed.flatMap((item) => bakeReasons.get(item.id) ?? [])
+  const unknown = failed.filter((item) => !bakeReasons.has(item.id))
+  return [
+    ...(cannot ? [cannot] : []),
+    ...reasons,
+    ...(unknown.length > 0
+      ? [`Couldn’t build one or more ${itemNoun(unknown, 2)}. Edit them in Design to try again.`]
+      : [])
+  ]
 }

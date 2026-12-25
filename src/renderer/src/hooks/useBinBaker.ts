@@ -31,6 +31,7 @@ import type { BakeOutput } from '@/lib/geometry-builds'
 import { BakeEdits, BakeQueue } from '@/lib/bake-queue'
 import { buildBinParams } from '@/lib/bin-params'
 import { buildBaseplateParams } from '@/lib/baseplate-params'
+import { BuildCrash } from '@/lib/build-crash'
 import { BuildFailure, cannotBuild, manyCopiesText } from '@/lib/build-limit'
 import { binPocketShapes } from '@/lib/pattern-pockets'
 import { engineExpandOptions } from '@/lib/pattern-edits'
@@ -80,7 +81,8 @@ export function useBinBaker(enabled: boolean): void {
         const childShapes = binPocketShapes(id, engine.toSnapshot(), engineExpandOptions(engine))
         editsRef.current.start(id)
         return bakePockets(buildBinParams(bin, childShapes, config)).catch((cause: unknown) => {
-          const text = manyCopiesText(bin, childShapes)
+          // Any other failure, or one of another bin, says nothing about the copies.
+          const text = cause instanceof BuildCrash ? manyCopiesText(bin, childShapes) : null
           throw text ? new BuildFailure(text, { cause }) : cause
         })
       },

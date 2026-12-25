@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { CSGBinParams, WorkerRequest, WorkerResponse } from '../../../../shared/types/worker'
+import { BuildCrash } from '../build-crash'
 import { GeometryBuilds } from '../geometry-builds'
 
 /** Stands in for the geometry worker: keeps what it was sent, and answers when told to. */
@@ -34,8 +35,8 @@ class FakeWorker {
     const mesh = { positions: none, normals: none, colors: none, indices, solidVertices: indices }
     this.say({ type: 'baked', id: this.lastId(), warnings: [], ...mesh })
   }
-  failBuild(): void {
-    this.say({ type: 'error', id: this.lastId(), error: 'memory access out of bounds' })
+  failBuild(crashed = true): void {
+    this.say({ type: 'error', id: this.lastId(), error: 'memory access out of bounds', crashed })
   }
 }
 
@@ -46,10 +47,15 @@ describe('GeometryBuilds', () => {
   let builds: GeometryBuilds
   const ready = vi.fn()
   const results: string[] = []
+  /** Those whose own build crashed. */
+  const crashed: string[] = []
   const build = (name: string): void => {
     void builds.build({ type: 'bake-pockets', binParams: bin(name) }).then(
       () => results.push(`${name} built`),
-      () => results.push(`${name} failed`)
+      (reason: unknown) => {
+        results.push(`${name} failed`)
+        if (reason instanceof BuildCrash) crashed.push(name)
+      }
     )
   }
   const settle = (): Promise<void> => new Promise((resolve) => setTimeout(resolve))
@@ -57,6 +63,7 @@ describe('GeometryBuilds', () => {
   beforeEach(() => {
     workers = []
     results.length = 0
+    crashed.length = 0
     ready.mockClear()
     builds = new GeometryBuilds(() => {
       const worker = new FakeWorker()
@@ -105,6 +112,7 @@ describe('GeometryBuilds', () => {
     workers[1].load(false)
     await settle()
     expect(results).toEqual(['a failed', 'b failed'])
+    expect(crashed, 'the other was never tried').toEqual(['a'])
     expect(workers, 'not before').toHaveLength(2)
     expect(ready).not.toHaveBeenCalledWith(false)
 
@@ -113,6 +121,19 @@ describe('GeometryBuilds', () => {
     workers[2].finish()
     await settle()
     expect(results.at(-1)).toBe('b built')
+  })
+
+  it('says whether a build crashed or was called off', async () => {
+    workers[0].load()
+    for (const name of ['a', 'b', 'c']) build(name)
+    workers[0].failBuild(false)
+    workers[1].load()
+    workers[1].failBuild()
+    workers[2].load()
+    workers[2].onerror?.({ message: '' })
+    await settle()
+    expect(results).toEqual(['a failed', 'b failed', 'c failed'])
+    expect(crashed).toEqual(['b', 'c'])
   })
 
   it('takes nothing from a worker that was replaced', async () => {

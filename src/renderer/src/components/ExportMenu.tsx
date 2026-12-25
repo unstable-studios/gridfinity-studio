@@ -9,7 +9,7 @@ import {
   useExportMenuOpen
 } from '@/hooks/useExport'
 import { useProject } from '@/hooks/useProject'
-import { cannotBuildText } from '@/lib/build-limit'
+import { buildProblems } from '@/lib/build-limit'
 import { hasBinsInPlace, itemNoun } from '@/lib/export-items'
 import { NO_BED_TEXT, platesCount } from '@/lib/print-plates'
 import { BINS_IN_PLACE_TEXT } from '@/lib/project-notices'
@@ -25,8 +25,8 @@ export default function ExportMenu({ className }: { className?: string }): React
   const bakeReasons = useProject((s) => s.bakeReasons)
   const exporting = useExporting()
   const { items, chosen, files, setFiles, view, plates, canExport, exportAs } = useExport()
-  const anyError = chosen.some(({ id }) => bakeStatus.get(id) === 'error')
   const { baseUnit } = useProject((s) => s.project?.gridfinity) ?? DEFAULT_GRIDFINITY_CONFIG
+  const problems = buildProblems(chosen, baseUnit, bakeStatus, bakeReasons)
   const noun = itemNoun(items, 1)
 
   const run = (format: ExportFormat): void => {
@@ -112,10 +112,8 @@ export default function ExportMenu({ className }: { className?: string }): React
               ? `Check ${noun === 'item' ? 'an' : 'a'} ${noun} to export it.`
               : files === 'perPlate' && !plates
                 ? NO_BED_TEXT
-                : anyError
-                  ? (cannotBuildText(chosen, baseUnit) ??
-                    chosen.map(({ id }) => bakeReasons.get(id)).find(Boolean) ??
-                    `Couldn’t build one or more ${itemNoun(items, 2)}.`)
+                : problems.length > 0
+                  ? problems.join(' ')
                   : plates?.plates.length === 0
                     ? `No checked ${noun} fits on a plate.`
                     : exporting

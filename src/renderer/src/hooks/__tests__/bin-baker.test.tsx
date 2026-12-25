@@ -11,6 +11,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { createLayoutEngine } from '@/layout-engine/create-engine'
 import { LayoutEngineCtx } from '@/layout-engine/engine-context'
 import type { LayoutPattern, LayoutShape } from '@/layout-engine/types'
+import { BuildCrash } from '@/lib/build-crash'
 import type { CSGBaseplateParams, CSGBinParams } from '../../../../shared/types/worker'
 import { useBinBaker } from '../useBinBaker'
 import { useProject } from '../useProject'
@@ -144,7 +145,10 @@ it('builds each baseplate again when it changes, except one with too many cells'
   engine.dispose()
 })
 
-it('names the pattern when a bin with too many copies can’t be built, and builds the others', async () => {
+it.each([
+  ['names the pattern when a bin with too many copies crashes', new BuildCrash('memory access out of bounds'), 'grid: Slot has too many copies to build. Use fewer copies, or space them so they don’t overlap.'], // prettier-ignore
+  ['gives no reason when the build was called off', new Error('Nothing is left of the bin after cutting its pockets.'), undefined] // prettier-ignore
+])('%s, and builds the other bins', async (_, failure, reason) => {
   const engine = createLayoutEngine()
   engine.mount(document.body.appendChild(document.createElement('div')))
   for (const id of ['grid', 'other']) {
@@ -177,9 +181,7 @@ it('names the pattern when a bin with too many copies can’t be built, and buil
 
   vi.spyOn(console, 'error').mockImplementation(() => undefined)
   bakePockets.mockImplementation(({ pockets }: CSGBinParams) =>
-    pockets.length > 500
-      ? Promise.reject(new Error('memory access out of bounds'))
-      : Promise.resolve({ warnings: [] })
+    pockets.length > 500 ? Promise.reject(failure) : Promise.resolve({ warnings: [] })
   )
   const root = createRoot(document.createElement('div'))
   await act(async () =>
@@ -196,9 +198,7 @@ it('names the pattern when a bin with too many copies can’t be built, and buil
   }
   expect(state()).toEqual({
     status: { grid: 'error', other: 'ready' },
-    reasons: {
-      grid: 'grid: Slot has too many copies to build. Use fewer copies, or space them so they don’t overlap.'
-    }
+    reasons: reason ? { grid: reason } : {}
   })
 
   await act(async () => engine.removePattern('row'))
