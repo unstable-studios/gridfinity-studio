@@ -79,6 +79,12 @@ const reason = (label: string): string | null | undefined => {
   const noteId = control.getAttribute('aria-disabled') && control.getAttribute('aria-describedby')
   return noteId ? document.getElementById(noteId)?.textContent : null
 }
+const scroll = (label: string): Promise<void> =>
+  act(async () => {
+    const field = host.querySelector(`[aria-label^="${label}"]`)!
+    field.dispatchEvent(new WheelEvent('wheel', { deltaY: -1, bubbles: true, cancelable: true }))
+  })
+const steps = (): string[] => useUndoRedo.getState().history.labels
 const type = async (label: string, value: string): Promise<void> => {
   const show = host.querySelector<HTMLElement>(`[aria-label^="${label}"]`)!
   await act(async () => show.click())
@@ -158,10 +164,52 @@ it('says why a drawer can’t be filled or padded to', async () => {
     engine.addBaseplate({ id: 'a', x: 0, y: 0, widthUnits: 2, depthUnits: 1, padding: NO_PADDING, features: [] }) // prettier-ignore
     engine.select(['a'])
   })
-  const both =
-    'Less its clearance, the drawer is smaller than a 42 mm cell. ' +
-    'The baseplate is larger than the drawer, less its clearance.'
-  expect([reason('Fill drawer'), reason('Pad to drawer')]).toEqual([both, both])
+  expect(reason('Fill drawer')).toBe(
+    'No 42 mm cell fits in the drawer. Make the drawer larger or its clearance smaller.'
+  )
+  expect(reason('Pad to drawer')).toBe(
+    'The baseplate doesn’t fit in the drawer. Remove cells or make the drawer larger.'
+  )
+})
+
+it.each(['Fill drawer', 'Pad to drawer', 'Right', 'Delete drawer'])(
+  'ends a size that is still being scrolled as its own step: %s',
+  async (command) => {
+    await act(async () => {
+      engine.setDrawer({ x: 0, y: 0, width: 300, depth: 200, clearance: 0.5 })
+      engine.addBaseplate({ id: 'a', x: 0, y: 0, widthUnits: 2, depthUnits: 1, padding: NO_PADDING, features: [] }) // prettier-ignore
+      engine.select(['a'])
+    })
+    const before = steps().length
+    await scroll('Drawer width')
+    await scroll('Drawer width')
+    await press(command)
+    expect(steps()).toHaveLength(before + 2)
+    expect(steps()[before]).toBe('Change drawer')
+    await undo()
+    expect(engine.getDrawer()).toMatchObject({ width: 302 })
+  }
+)
+
+it('records a scroll of the padding as one step, for the baseplates it was made on', async () => {
+  await act(async () => {
+    for (const id of ['a', 'b']) {
+      engine.addBaseplate({ id, x: 0, y: 0, widthUnits: 1, depthUnits: 1, padding: NO_PADDING, features: [] }) // prettier-ignore
+    }
+    engine.select(['a'])
+  })
+  const before = steps().length
+  for (let i = 0; i < 6; i++) await scroll('Padding: left')
+  expect(engine.getBaseplate('a')!.padding.left).toBe(3)
+  expect(steps()).toHaveLength(before)
+  // The other one next, before the first scroll has gone quiet.
+  await act(async () => engine.select(['b']))
+  await scroll('Padding: left')
+  expect(steps()).toHaveLength(before + 1)
+  await undo()
+  expect(engine.getAllBaseplates().map(({ padding }) => padding.left)).toEqual([3, 0])
+  await undo()
+  expect(engine.getAllBaseplates().map(({ padding }) => padding.left)).toEqual([0, 0])
 })
 
 it('sets the padding on one side of each selected baseplate, within its limits', async () => {

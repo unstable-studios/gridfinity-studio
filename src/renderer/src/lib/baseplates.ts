@@ -152,21 +152,30 @@ export function resizeBaseplate(
 
 /**
  * Set the padding on one side of each of these baseplates, as one change. `valueFor` gives the
- * width for each of `ids` by its place there, and it goes as near as the limits allow.
+ * width for each of `ids` by its place there, and it goes as near as the limits allow. With
+ * `transient` it is one step of a change still in progress, for `finishAdjusting` to record.
  */
 export function setPadding(
   engine: LayoutEngine,
   ids: readonly string[],
   side: keyof BaseplatePadding,
-  valueFor: (index: number) => number
+  valueFor: (index: number) => number,
+  options?: { transient?: boolean }
 ): void {
   engine.batch(() => {
     ids.forEach((id, i) => {
       const plate = engine.getBaseplate(id)
       if (!plate) return
       const width = Math.min(BASEPLATE_LIMITS.padding, Math.max(0, valueFor(i)))
-      engine.updateBaseplate(id, { padding: { ...plate.padding, [side]: width } })
+      engine.updateBaseplate(id, { padding: { ...plate.padding, [side]: width } }, options)
     })
+  })
+}
+
+/** Record what transient changes made of these baseplates, as one change. */
+export function finishAdjusting(engine: LayoutEngine, ids: readonly string[]): void {
+  engine.batch(() => {
+    for (const id of ids) engine.updateBaseplate(id, {})
   })
 }
 

@@ -8,6 +8,7 @@ import type { LayoutEngine } from '@/layout-engine'
 import type { LayoutBaseplate } from '@/layout-engine/types'
 import { alignInDrawer, fillDrawer, newDrawer, padToDrawer, planFill, planPad } from '@/lib/drawer'
 import type { DrawerAlign } from '@/lib/drawer'
+import { flushPendingCommits } from '@/lib/pending-commits'
 import { BASEPLATE_LIMITS } from '../../../shared/baseplates'
 import type { DrawerData } from '../../../shared/baseplates'
 import { FieldNote } from './FieldNote'
@@ -61,7 +62,10 @@ export default function DrawerSection({
             variant="outline"
             size="sm"
             className="w-full border-red-500/30 text-xs text-red-500 hover:bg-red-500/10"
-            onClick={() => engine.setDrawer(null)}
+            onClick={() => {
+              flushPendingCommits()
+              engine.setDrawer(null)
+            }}
           >
             Delete drawer
           </Button>
@@ -124,18 +128,20 @@ function DrawerActions({
   selected: LayoutBaseplate[]
 }): React.JSX.Element {
   const align = useDrawerAlign()
-  const noteId = useId()
+  const [noDrawerId, fillId, padId] = [useId(), useId(), useId()]
   const { size } = engine.getGridConfig()
   const ids = selected.map((plate) => plate.id)
 
   const choose = (to: Partial<DrawerAlign>): void => {
+    // A field that is still being scrolled ends here, as an undo step of its own.
+    flushPendingCommits()
     useDrawerAlign.setState(to)
     alignInDrawer(engine, ids, to)
   }
   const fill = drawer && planFill(drawer, align, size)
   const pad = drawer && planPad(selected, drawer, align, size)
-  const problems = [fill, pad].flatMap((plan) => (plan && 'problem' in plan ? plan.problem : []))
-  const notes = drawer ? problems : ['Add a drawer to align and fill it.']
+  const whyNoFill = fill && 'problem' in fill ? fill.problem : null
+  const whyNoPad = pad && 'problem' in pad ? pad.problem : null
 
   const axis = <Axis extends keyof DrawerAlign>(
     key: Axis,
@@ -145,7 +151,7 @@ function DrawerActions({
     <ToggleGroup
       type="single"
       aria-label={name}
-      aria-describedby={drawer ? undefined : noteId}
+      aria-describedby={drawer ? undefined : noDrawerId}
       disabled={!drawer}
       className="grid grid-cols-3"
       value={align[key]}
@@ -163,16 +169,19 @@ function DrawerActions({
       ))}
     </ToggleGroup>
   )
-  const button = (label: string, enabled: boolean, run: () => void): React.JSX.Element => (
+  /** `noteId` is the note that says why it can't be used now, or null when it can. */
+  const button = (label: string, noteId: string | null, run: () => void): React.JSX.Element => (
     <Button
       variant="outline"
       size="sm"
       // Disabled buttons stay in the tab order, so the reason can be found.
       className="px-1 text-xs aria-disabled:cursor-not-allowed aria-disabled:opacity-50"
-      aria-disabled={enabled ? undefined : true}
-      aria-describedby={enabled ? undefined : noteId}
+      aria-disabled={noteId ? true : undefined}
+      aria-describedby={noteId ?? undefined}
       onClick={() => {
-        if (enabled) run()
+        if (noteId) return
+        flushPendingCommits()
+        run()
       }}
     >
       {label}
@@ -184,14 +193,16 @@ function DrawerActions({
       {axis('across', 'Align across the drawer', ACROSS)}
       {axis('deep', 'Align front to back', DEEP)}
       <div className="grid grid-cols-2 gap-1">
-        {button('Fill drawer', fill !== null && !('problem' in fill), () =>
+        {button('Fill drawer', drawer ? whyNoFill && fillId : noDrawerId, () =>
           fillDrawer(engine, align)
         )}
-        {button('Pad to drawer', pad !== null && !('problem' in pad), () =>
+        {button('Pad to drawer', drawer ? whyNoPad && padId : noDrawerId, () =>
           padToDrawer(engine, ids, align)
         )}
       </div>
-      {notes.length > 0 && <FieldNote id={noteId}>{notes.join(' ')}</FieldNote>}
+      {!drawer && <FieldNote id={noDrawerId}>Add a drawer to align and fill it.</FieldNote>}
+      {whyNoFill && <FieldNote id={fillId}>{whyNoFill}</FieldNote>}
+      {whyNoPad && <FieldNote id={padId}>{whyNoPad}</FieldNote>}
     </div>
   )
 }

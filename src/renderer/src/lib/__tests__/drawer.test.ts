@@ -23,6 +23,7 @@ import { BASEPLATE_LIMITS, NO_PADDING, outerRect } from '../../../../shared/base
 import type { DrawerData } from '../../../../shared/baseplates'
 import { createEmptyProject } from '../../../../shared/types/project'
 import { validateProject } from '../../../../shared/validation/project-validator'
+import { planBaseplatePaste } from '../baseplates'
 import { alignInDrawer, fillDrawer, newDrawer, padToDrawer, planFill, planPad } from '../drawer'
 import type { DrawerAlign } from '../drawer'
 
@@ -112,7 +113,7 @@ describe('Fill drawer', () => {
   it('says why there is none for a drawer smaller than a cell', () => {
     const small = { ...DRAWER, depth: 42.9 }
     expect(planFill(small, CENTERED, UNIT)).toEqual({
-      problem: 'Less its clearance, the drawer is smaller than a 42 mm cell.'
+      problem: 'No 42 mm cell fits in the drawer. Make the drawer larger or its clearance smaller.'
     })
     engine.setDrawer(small)
     fillDrawer(engine, CENTERED)
@@ -156,10 +157,10 @@ describe('Pad to drawer', () => {
       planPad(plates, drawer, CENTERED, UNIT)
     expect(problem([])).toEqual({ problem: 'Select a baseplate to pad.' })
     expect(problem([wide])).toEqual({
-      problem: 'The baseplate is larger than the drawer, less its clearance.'
+      problem: 'The baseplate doesn’t fit in the drawer. Remove cells or make the drawer larger.'
     })
     expect(problem([wide, plate('b')])).toEqual({
-      problem: 'The baseplates are larger than the drawer, less its clearance.'
+      problem: 'The baseplates don’t fit in the drawer. Remove cells or make the drawer larger.'
     })
     expect(problem([wide], { ...DRAWER, width: 5000 })).toEqual({
       problem: 'Padding can be 1,000 mm at most. Add cells first.'
@@ -202,6 +203,19 @@ describe('aligning in the drawer', () => {
     alignInDrawer(engine, ['a'], { across: 'left', deep: 'front' })
     expect(place('a')).toEqual({ x: 0.5, y: -0.5 })
     expect(engine.getGridConfig().origin).toEqual({ x: 0.5, y: -0.5 })
+  })
+
+  it('can leave two out of step, and a cut and paste puts one back in step', () => {
+    engine.addBaseplate(plate('a'))
+    engine.addBaseplate(plate('b', { x: 126 }))
+    alignInDrawer(engine, ['a'], { across: 'left' })
+    alignInDrawer(engine, ['b'], { across: 'right' })
+    // Five cells and 5 mm apart: the grid is in line with the last one.
+    expect([place('a').x, place('b').x]).toEqual([0.5, 215.5])
+    const cut = { plates: [engine.getBaseplate('a')!], contents: null }
+    const there = { plates: [engine.getBaseplate('b')!], bins: [] }
+    const pasted = planBaseplatePaste(cut, there, engine.getGridConfig(), false, () => 'c')!
+    expect(pasted.plates[0]).toMatchObject({ x: 5.5, y: 0 })
   })
 
   it('leaves the bins with contents set to stay', () => {

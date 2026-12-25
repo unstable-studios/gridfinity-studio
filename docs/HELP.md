@@ -175,7 +175,7 @@ With the **Baseplate** tool on, choose **Add drawer** in the sidebar and set its
 - **Left**, **Center** or **Right**, and **Front**, **Middle** or **Back**, line up the selected baseplates in the drawer, taken together. With **Move contents with baseplate** on, their bins go along. Choose the same one again after a move to line them up again.
 - **Pad to drawer** adds a solid frame around the selected baseplates, taken together, so they fill the drawer less its clearance. The alignment decides which sides get it: aligned left, it is all on the right. Set each side yourself under **Padding** in a baseplate's properties.
 
-Lining up a baseplate takes the grid along, so bins snap to its cells. Other baseplates and bins stay where they are, and can end up off the grid. Positions are still measured from the same place, marked on the canvas.
+Lining up a baseplate takes the grid along, so bins snap to its cells. Other baseplates and bins stay where they are, and can end up off the grid. Baseplates lined up one at a time can end up out of step this way, and new bins then sit only in the cells of the last one. Cut and paste a baseplate or bin to put it back on the grid, at the nearest place or, if that is taken, to the right. Positions are still measured from the same place, marked on the canvas.
 
 A project has one drawer, saved with it.
 

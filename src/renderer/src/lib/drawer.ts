@@ -4,7 +4,7 @@
  * keep snapping to the cells they stand in.
  */
 import type { LayoutEngine } from '@/layout-engine/interface'
-import { onGrid } from '@/layout-engine/input-math'
+import { offGrid, onGrid } from '@/layout-engine/input-math'
 import type { LayoutBaseplate } from '@/layout-engine/types'
 import { BASEPLATE_LIMITS, NO_PADDING } from '../../../shared/baseplates'
 import type { BaseplatePadding, BaseplateRect, DrawerData } from '../../../shared/baseplates'
@@ -130,7 +130,7 @@ export function planFill(
   const depthUnits = cells(room.maxY - room.minY)
   if (widthUnits < 1 || depthUnits < 1) {
     return {
-      problem: `Less its clearance, the drawer is smaller than a ${numberText(unit)} mm cell.`
+      problem: `No ${numberText(unit)} mm cell fits in the drawer. Make the drawer larger or its clearance smaller.`
     }
   }
   const { position } = BASEPLATE_LIMITS
@@ -184,8 +184,8 @@ export function planPad(
     return {
       problem:
         plates.length === 1
-          ? 'The baseplate is larger than the drawer, less its clearance.'
-          : 'The baseplates are larger than the drawer, less its clearance.'
+          ? 'The baseplate doesn’t fit in the drawer. Remove cells or make the drawer larger.'
+          : 'The baseplates don’t fit in the drawer. Remove cells or make the drawer larger.'
     }
   }
   if (sides.some((side) => side > BASEPLATE_LIMITS.padding)) {
@@ -212,11 +212,11 @@ export function planPad(
 function followWithGrid(engine: LayoutEngine, id: string): void {
   const plate = engine.getBaseplate(id)
   if (!plate) return
-  const { size, origin } = engine.getGridConfig()
-  const off = (at: number, line: number): boolean => Math.abs(at - onGrid(at, size, line)) > NEAR
-  if (!off(plate.x, origin.x) && !off(plate.y, origin.y)) return
+  const grid = engine.getGridConfig()
+  const { dx, dy } = offGrid(plate, grid)
+  if (dx === 0 && dy === 0) return
   // The corner of the grid nearest the canvas origin.
-  const near = (at: number): number => at - onGrid(at, size, 0)
+  const near = (at: number): number => at - onGrid(at, grid.size, 0)
   engine.setGridOrigin({ x: near(plate.x), y: near(plate.y) })
 }
 

@@ -11,6 +11,7 @@ import type { LayoutBaseplate } from '@/layout-engine/types'
 import {
   BASEPLATE_OVERLAP_TEXT,
   baseplateName,
+  finishAdjusting,
   resizeBaseplate,
   setPadding,
   setFeatureField,
@@ -81,7 +82,17 @@ export default function BaseplateProperties({
     )
   }
 
-  const paddingStart = useRef<{ side: keyof BaseplatePadding; widths: number[] } | null>(null)
+  // The whole scrub or burst is one undo step, when it ends: until then a step is only shown.
+  const paddingStart = useRef<{
+    side: keyof BaseplatePadding
+    ids: string[]
+    widths: number[]
+  } | null>(null)
+  const finishPadding = (): void => {
+    const from = paddingStart.current
+    paddingStart.current = null
+    if (from) finishAdjusting(engine, from.ids)
+  }
   const paddingField = (label: string, side: keyof BaseplatePadding): React.JSX.Element => {
     const widths = baseplates.map((plate) => plate.padding[side])
     const { value, mixed } = shared(widths)
@@ -99,15 +110,16 @@ export default function BaseplateProperties({
         min={0}
         max={BASEPLATE_LIMITS.padding}
         onChange={(next, how) => {
-          if (paddingStart.current?.side !== side) paddingStart.current = { side, widths }
-          const from = paddingStart.current.widths
           const ids = baseplates.map((plate) => plate.id)
-          setPadding(engine, ids, side, (i) => editedValue(how, next, from[i], from[0]))
+          const same =
+            paddingStart.current?.side === side && paddingStart.current.ids.join() === ids.join()
+          if (!same) finishPadding()
+          const from = (paddingStart.current ??= { side, ids, widths }).widths
+          const width = (i: number): number => editedValue(how, next, from[i], from[0])
+          setPadding(engine, ids, side, width, { transient: how === 'stepped' })
           if (how === 'typed') paddingStart.current = null
         }}
-        onCommit={() => {
-          paddingStart.current = null
-        }}
+        onCommit={finishPadding}
       />
     )
   }
