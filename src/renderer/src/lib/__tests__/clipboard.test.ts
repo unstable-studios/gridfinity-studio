@@ -102,6 +102,38 @@ describe('a pocket’s top edge', () => {
   })
 })
 
+describe('an item group', () => {
+  const groups = [bin('a', 0, { childIds: ['s1', 's2'] })]
+  const member = (id: string, x: number, groupId: string | null): LayoutShape => ({
+    ...rect(id, x, 0, groupId),
+    itemGroupId: 'g'
+  })
+  const shapes = [member('s1', 5, 'a'), member('s2', 25, 'a'), member('out', 300, null)]
+  const from = {
+    patterns: [],
+    itemGroups: [{ id: 'g', name: 'Group 1', kind: 'pockets' as const, parentId: null }],
+    options: { baseUnit: 42, shapeExtent: () => ({ width: 10, height: 10 }) }
+  }
+
+  it.each([
+    ['all of it', ['s1', 's2', 'out'], ['g']],
+    ['the bin it is in', ['a'], ['g']],
+    ['some members', ['s1', 's2'], []]
+  ])('is copied with %s, and no copy names one that is not', (_, selected, expected) => {
+    const content = copySelection(groups, shapes, selected, noBin, from)!
+    expect(content.itemGroups.map(({ id }) => id)).toEqual(expected)
+    const named = content.shapes.flatMap(({ itemGroupId }) => itemGroupId ?? [])
+    expect(named).toHaveLength(expected.length > 0 ? content.shapes.length : 0)
+  })
+
+  it('is not copied with a bin that has one of its members', () => {
+    const [one, , out] = shapes
+    const content = copySelection(groups, [one, out], ['a'], noBin, from)!
+    expect(content.itemGroups).toEqual([])
+    expect(content.shapes[0].itemGroupId).toBeUndefined()
+  })
+})
+
 describe('planPaste', () => {
   const groups = [bin('a', 0, { childIds: ['s1'] }), bin('b', 126)]
   const shapes = [rect('s1', 5, -3, 'a'), rect('s2', 300, 300)]
@@ -346,7 +378,7 @@ describe('patterns', () => {
   // The outer pattern is listed first, as a file may have it.
   const patterns = [row('outer', 'inner', 2), row('inner', 's2', 3, 'Row'), row('p1', 's1')]
   const copyOf = (selected: string[], under: BinUnder = noBin): ReturnType<typeof copySelection> =>
-    copySelection(groups, shapes, selected, under, { patterns, options })
+    copySelection(groups, shapes, selected, under, { patterns, itemGroups: [], options })
 
   it('are copied with their source and every pattern between, sources first', () => {
     const content = copyOf(['outer'])!
@@ -397,6 +429,7 @@ describe('patterns', () => {
   it('keep their names in a pasted bin, as its pockets do', () => {
     const content = copySelection(groups, shapes, ['a'], noBin, {
       patterns: [row('p1', 's1', 3, 'Sockets')],
+      itemGroups: [],
       options
     })!
     expect(planPaste(content, groups, GRID, 1, counter()).patterns[0].name).toBe('Sockets')

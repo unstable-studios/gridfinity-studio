@@ -87,6 +87,12 @@ Where a change moves members, in any way, their bins are settled once, at the en
    one on its own does.
 6. Turning the bin, or joining or splitting it, moves no member: each stays in the bin it was in, or
    in the one that takes its place.
+7. A pasted group, or a duplicate, stays in the bin the copied one was in, if that bin is still there,
+   isn't hollow now, and a pasted member lands in it: with its center, or with a copy when it is a
+   pattern. Otherwise it goes by its center. The first paste after a cut puts the group back, so no
+   member counts as moved: one that was outside the bin stays outside, even over it. In every other
+   paste each member goes by its own place. **Paste here** goes by the center. A group copied with its
+   bin keeps its places around it.
 
 ## Selecting
 
@@ -201,8 +207,8 @@ or not, by which was selected first.
 - The row shows the group's name and how many items it holds. Double-click, or **Rename** in its menu,
   renames it. New groups are named "Group 1", "Group 2" and so on.
 - With a group selected, the properties show its name above the fields of the selection.
-- The warning on a member outside: "Outside its group's bin, so it isn't cut." On one in a group that
-  is in no bin: the one every loose pocket has.
+- The warning on a member that isn't in the bin: "Not in its group's bin, so it isn't cut." On one
+  in a group that is in no bin: the one every loose pocket has.
 
 ## Data model
 

@@ -348,6 +348,11 @@ export function notifyJoinMixed(divided: string, pocketed: string): void {
   })
 }
 
+/** The Group shortcut did nothing. `hint` says why and what to do, as in the menus. */
+export function notifyNotGrouped(hint: string): void {
+  toast.info('Not grouped', { description: hint, id: 'not-grouped' })
+}
+
 /**
  * Joining bins deleted `count` patterns: patterns of a joined bin, and any pattern of those.
  * The joined bin is a new bin, so they have nothing left to repeat.

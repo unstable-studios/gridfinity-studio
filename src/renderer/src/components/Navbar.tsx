@@ -27,6 +27,7 @@ import { useEditShortcuts } from '@/hooks/useEditCommands'
 import { useArrangeShortcuts } from '@/hooks/useArrangeShortcuts'
 import { usePocketRows } from '@/hooks/usePocketRows'
 import { canRun } from '@/lib/arrange-commands'
+import { GROUP_KEY, useGroupShortcuts } from '@/hooks/useGroupCommands'
 import { JOIN_KEY, useJoinCommand, useJoinShortcut } from '@/hooks/useJoinBins'
 import { replaceProject, useCloseGuard } from '@/hooks/useCloseGuard'
 import { useUndoRedo } from '@/hooks/useUndoRedo'
@@ -205,6 +206,7 @@ function AppMenubar({
   const pocketRows = usePocketRows()
   const joinCommand = useJoinCommand()
   useJoinShortcut()
+  const grouping = useGroupShortcuts()
   useCloseGuard()
   const { state: updateState, installNow, check: checkForUpdates } = useAppUpdate()
   const [helpOpen, setHelpOpen] = useState(false)
@@ -354,6 +356,19 @@ function AppMenubar({
             </MenubarItem>
             <MenubarItem disabled={edit.unlockReason !== null} onSelect={edit.unlock}>
               <ReasonedItemLabel label="Unlock pattern" reason={edit.unlockReason} />
+            </MenubarItem>
+            <MenubarSeparator />
+            <MenubarItem disabled={!grouping.canGroup} onSelect={grouping.group}>
+              <ReasonedItemLabel label="Group" reason={grouping.groupReason} />
+              <MenubarShortcut>
+                {MOD_KEY}+{GROUP_KEY.label}
+              </MenubarShortcut>
+            </MenubarItem>
+            <MenubarItem disabled={!grouping.canUngroup} onSelect={grouping.ungroup}>
+              Ungroup
+              <MenubarShortcut>
+                {MOD_KEY}+Shift+{GROUP_KEY.label}
+              </MenubarShortcut>
             </MenubarItem>
             <MenubarSeparator />
             <MenubarItem onSelect={onOpenPreferences}>

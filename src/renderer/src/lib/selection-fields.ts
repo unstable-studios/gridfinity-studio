@@ -18,6 +18,8 @@ export function fieldReach(have: number, total: number): FieldReach {
 
 export const BINS_ONLY_NOTE = 'Only bins have these. Select only bins to change them.'
 export const SHAPES_ONLY_NOTE = 'Only shapes have these. Select only shapes to change them.'
+export const PATTERNS_NOTE =
+  'Patterned pockets keep their size, depth and edge. Select one in the list to change it.'
 export const DEPTH_NOTE =
   'Only pockets in a bin have a depth and top edge. Select only those, or move the others into a bin.'
 export const SIZE_NOTE =

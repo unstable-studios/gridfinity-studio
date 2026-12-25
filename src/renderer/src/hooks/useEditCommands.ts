@@ -10,6 +10,7 @@ import {
   type ShapeAABB
 } from '@/layout-engine/containment'
 import { canHoldPockets, isHollowBin } from '@/layout-engine/bin-contents'
+import { binsForItemGroup, isInBin, refusingItemGroup } from '@/layout-engine/item-groups'
 import { isDivider } from '@/layout-engine/types'
 import type { LayoutGroup, LayoutShape } from '@/layout-engine/types'
 import { storedName } from '@/lib/item-name'
@@ -28,7 +29,13 @@ import {
 import { removeItems } from '@/lib/remove-items'
 import { commandKey, menuIsOpen, reachesCanvas } from '@/lib/canvas-keys'
 import type { KeyPress } from '@/lib/canvas-keys'
-import { UNLOCK_OUTER_TEXT, patternTarget, unlockProblem } from '@/lib/pattern-settings'
+import { selectedItemGroup } from '@/lib/item-group-commands'
+import {
+  PATTERN_IN_GROUP_TEXT,
+  UNLOCK_OUTER_TEXT,
+  patternTarget,
+  unlockProblem
+} from '@/lib/pattern-settings'
 import { engineExpandOptions, refusesNewPockets } from '@/lib/pattern-edits'
 import { outermostFinder } from '@/lib/pattern-tree'
 import { overBinLimits } from '../../../shared/bin-limits'
@@ -65,7 +72,11 @@ export function contentOf(engine: LayoutEngine, ids: string[]): ClipboardContent
       const { x, y } = boxCenter(bounds)
       return findContainingBinGroup(groups, x + fromCenter.x, y + fromCenter.y)?.id ?? null
     },
-    { patterns: engine.getPatterns(), options: engineExpandOptions(engine) }
+    {
+      patterns: engine.getPatterns(),
+      itemGroups: engine.getItemGroups(),
+      options: engineExpandOptions(engine)
+    }
   )
 }
 
@@ -97,10 +108,12 @@ export interface EditCommands {
   canCopy: boolean
   canPaste: boolean
   canSelectAll: boolean
-  /** Exactly one bin or shape is selected. */
+  /** Exactly one bin, shape or item group is selected. */
   canRename: boolean
   /** One pocket or one pattern is selected, so it can be patterned (spec 015). */
   canPattern: boolean
+  /** One item or a group of pockets is selected, so Pattern is worth offering. */
+  offersPattern: boolean
   /** Why Pattern can't run, when it can't. */
   patternReason: string | null
   /** Open the Pattern dialog for the selection. */
@@ -121,7 +134,7 @@ export interface EditCommands {
   /** Paste a copy of the selection without changing what is on the clipboard. */
   duplicate: () => void
   remove: () => void
-  /** Start typing a new name for the selected bin or shape, in the sidebar list. */
+  /** Start typing a new name for the selected bin, shape or group, in the sidebar list. */
   rename: () => void
   selectAll: () => void
 }
@@ -133,8 +146,41 @@ export const usePatternDialog = create<{ sourceId: string | null }>(() => ({ sou
 export const useRenaming = create<{ id: string | null }>(() => ({ id: null }))
 
 /**
- * Add new bins, shapes and patterns. `landing` is the bin for each shape that is not pasted with
- * its own. Callers batch.
+ * The bin each shape of a pasted item group goes in (spec 016), or the one that refuses it. The
+ * group stays in the bin it was copied from while one of its pockets still lands there, as when it
+ * is moved by a command. `byCenter` is for Paste here, which goes by the group's middle, as a drag
+ * does.
+ */
+function landItemGroup(
+  plan: PastePlan,
+  shapes: readonly LayoutShape[],
+  outermost: (id: string) => string,
+  copyBoxes: (shape: LayoutShape, outermostId: string) => ShapeAABB[],
+  bins: readonly LayoutGroup[],
+  byCenter: boolean
+): { refusedBy: LayoutGroup } | { landing: Map<string, LayoutGroup | null> } {
+  const placed = shapes.map((shape) => {
+    const member = {
+      id: shape.id,
+      isPattern: outermost(shape.id) !== shape.id,
+      boxes: () => copyBoxes(shape, outermost(shape.id)),
+      moved: !plan.inPlace && !plan.liesOn.has(shape.id)
+    }
+    // The bin can have been deleted, moved, resized or made hollow since.
+    const bin = bins.find(({ id }) => id === plan.wasIn.get(shape.id))
+    return { ...member, binId: bin && canHoldPockets(bin) && isInBin(member, bin) ? bin.id : null }
+  })
+  const refusedBy = refusingItemGroup(placed, bins, byCenter)
+  if (refusedBy) return { refusedBy }
+  const landing = binsForItemGroup(placed, bins, byCenter)
+  // One copied lying loose on a bin copied with it is loose on the bin's copy too.
+  for (const id of landing.keys()) if (plan.liesOn.has(id)) landing.set(id, null)
+  return { landing }
+}
+
+/**
+ * Add new bins, shapes, patterns and item groups. `landing` is the bin for each shape that is not
+ * pasted with its own. Callers batch.
  */
 export function addPlanned(
   engine: LayoutEngine,
@@ -148,6 +194,7 @@ export function addPlanned(
     if (groupId) engine.addToGroup(shape.id, groupId)
   }
   for (const pattern of plan.patterns) engine.addPattern(pattern)
+  for (const { members, name } of plan.itemGroups) engine.groupItems(members, name)
 }
 
 export const largeBinIds = (bins: readonly LayoutGroup[]): string[] =>
@@ -204,7 +251,7 @@ export function useEditCommands(): EditCommands {
 
   /** Add what a paste planned to the layout, as one change, and select it. */
   const applyPaste = useCallback(
-    (plan: PastePlan): void => {
+    (plan: PastePlan, byCenter = false): void => {
       if (!engine) return
       // A shape pasted on its own joins the bin its center lands in, the same rule a dragged
       // shape follows. One landing in a bin that can't hold it refuses the whole paste, as a
@@ -216,8 +263,20 @@ export function useEditCommands(): EditCommands {
       const copyBoxes = pastedCopies(engine, plan)
       const groups = [...engine.getAllGroups(), ...plan.groups]
       const landing = new Map<string, LayoutGroup | null>()
+      for (const { members } of plan.itemGroups) {
+        const shapes = plan.shapes.filter((shape) => members.includes(outermost(shape.id)))
+        // One pasted with its bin keeps its places around it.
+        const withBin = shapes.every(({ id }) => plan.shapeGroup.has(id) || plan.liesOn.has(id))
+        if (withBin) continue
+        const landed = landItemGroup(plan, shapes, outermost, copyBoxes, groups, byCenter)
+        if ('refusedBy' in landed) {
+          notifyPocketsRefused(storedName(landed.refusedBy.metadata) ?? 'the bin', false)
+          return
+        }
+        for (const [id, bin] of landed.landing) landing.set(id, bin)
+      }
       for (const shape of plan.shapes) {
-        if (plan.shapeGroup.has(shape.id)) continue
+        if (plan.shapeGroup.has(shape.id) || landing.has(shape.id)) continue
         const bin = binForCopies(groups, copyBoxes(shape, outermost(shape.id)))
         if (isDivider(shape)) {
           if (!bin || !isHollowBin(bin)) {
@@ -287,7 +346,7 @@ export function useEditCommands(): EditCommands {
     (point: { x: number; y: number }) => {
       const plan = planAt(point)
       if (!engine || !plan || refusesLargeCopies(engine, useClipboard.getState().largeBins)) return
-      applyPaste(plan)
+      applyPaste(plan, true)
       // After a cut, this put back the things themselves. Any later paste is a copy.
       useClipboard.setState((s) => ({ nextOffset: Math.max(1, s.nextOffset) }))
     },
@@ -313,8 +372,11 @@ export function useEditCommands(): EditCommands {
   }, [engine])
 
   const rename = useCallback(() => {
-    const ids = engine?.getSelectedIds() ?? []
-    if (ids.length === 1 && !engine?.getPattern(ids[0])) useRenaming.setState({ id: ids[0] })
+    if (!engine) return
+    const ids = engine.getSelectedIds()
+    const id =
+      ids.length === 1 && !engine.getPattern(ids[0]) ? ids[0] : selectedItemGroup(engine, ids)?.id
+    if (id) useRenaming.setState({ id })
   }, [engine])
 
   const pattern = useCallback(() => {
@@ -352,7 +414,10 @@ export function useEditCommands(): EditCommands {
   const canCopy = designing && selectedIds.length > 0
   const canPaste = designing && hasContent
   // A pattern is named in its properties: its row has no name to type in.
-  const canRename = designing && selectedIds.length === 1 && !engine.getPattern(selectedIds[0])
+  const itemGroup = designing ? selectedItemGroup(engine, selectedIds) : null
+  const canRename =
+    designing &&
+    (itemGroup !== null || (selectedIds.length === 1 && !engine.getPattern(selectedIds[0])))
   const target = designing
     ? patternTarget(
         {
@@ -364,7 +429,10 @@ export function useEditCommands(): EditCommands {
       )
     : null
   const canPattern = target?.ok === true
-  const patternReason = target && !target.ok ? target.reason : null
+  const groupOfPockets = itemGroup?.kind === 'pockets'
+  const offersPattern = selectedIds.length === 1 || groupOfPockets
+  const patternReason =
+    target && !target.ok ? (groupOfPockets ? PATTERN_IN_GROUP_TEXT : target.reason) : null
   const unlockReason = unlockProblem(designing ? engine.getPatterns() : [], selectedIds)
   const offersUnlock = unlockReason === null || unlockReason === UNLOCK_OUTER_TEXT
 
@@ -375,6 +443,7 @@ export function useEditCommands(): EditCommands {
     canSelectAll,
     canRename,
     canPattern,
+    offersPattern,
     patternReason,
     pattern,
     unlockReason,

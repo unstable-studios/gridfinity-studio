@@ -48,8 +48,10 @@ const holding = (...groups: LayoutGroup[]): ClipboardContent => ({
   groups,
   shapes: [],
   liesOn: {},
+  wasIn: {},
   patterns: [],
-  middles: {}
+  middles: {},
+  itemGroups: []
 })
 
 let ids = 0

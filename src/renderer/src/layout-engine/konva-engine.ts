@@ -2727,7 +2727,7 @@ export class KonvaEngine implements LayoutEngine {
   // ─── Item groups ────────────────────────────────────────────────────────────
 
   groupItems(ids: readonly string[], name?: string): string | null {
-    if (this.disposed || this.baseplateMode) return null
+    if (this.disposed) return null
     this.callOffDrag()
     const plan = planGrouping(this.idLayout(), ids)
     if (plan.problem) return null

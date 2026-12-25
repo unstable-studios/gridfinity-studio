@@ -5,6 +5,7 @@ import { canJoin, joinBins, planJoin } from '@/lib/join-bins'
 import type { JoinPlan } from '@/lib/join-bins'
 import { notifyJoinBlocked, notifyJoinMixed, notifyJoinTooLarge } from '@/lib/project-notices'
 import { commandKey, reachesCanvas } from '@/lib/canvas-keys'
+import { focusRow } from '@/lib/focus-row'
 import type { KeyPress } from '@/lib/canvas-keys'
 import { useAppMode } from './useAppMode'
 
@@ -25,20 +26,7 @@ export const useJoinRequest = create<{ plan: ReadyPlan | null; onJoined?: OnJoin
   plan: null
 }))
 
-/**
- * Put the keyboard on a bin's row in the sidebar's list, once it is drawn: for a join started
- * from a control that the join takes away. With `ifLost`, only when the keyboard is nowhere,
- * as when it was on the row of a bin that was joined.
- */
-export function focusBinRow(binId: string, { ifLost = false } = {}): void {
-  requestAnimationFrame(() => {
-    const active = document.activeElement
-    if (ifLost && active && active !== document.body && active.isConnected) return
-    document.querySelector<HTMLElement>(`[data-bin-row="${CSS.escape(binId)}"]`)?.focus()
-  })
-}
-
-const focusIfLost: OnJoined = (binId) => focusBinRow(binId, { ifLost: true })
+const focusIfLost: OnJoined = (binId) => focusRow(binId, { ifLost: true })
 
 /**
  * The key pressed with the platform's command key to join the selected bins, as the keyboard

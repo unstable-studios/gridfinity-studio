@@ -1,0 +1,452 @@
+/**
+ * @vitest-environment jsdom
+ *
+ * Item groups in the panels and on the keyboard (spec 016), on a real engine.
+ */
+import 'vitest-canvas-mock'
+
+globalThis.ResizeObserver = class ResizeObserver {
+  // eslint-disable-next-line @typescript-eslint/no-empty-function
+  observe(): void {}
+  // eslint-disable-next-line @typescript-eslint/no-empty-function
+  unobserve(): void {}
+  // eslint-disable-next-line @typescript-eslint/no-empty-function
+  disconnect(): void {}
+}
+
+import { act } from 'react'
+import { createRoot } from 'react-dom/client'
+import type { Root } from 'react-dom/client'
+import { toast } from 'sonner'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { createLayoutEngine } from '@/layout-engine/create-engine'
+import { LayoutEngineCtx } from '@/layout-engine/engine-context'
+import type { LayoutEngine } from '@/layout-engine'
+import { AppModeCtx } from '@/hooks/useAppMode'
+import type { AppModeContext } from '@/hooks/useAppMode'
+import { useEditCommands, useRenaming } from '@/hooks/useEditCommands'
+import type { EditCommands } from '@/hooks/useEditCommands'
+import { useGroupShortcuts } from '@/hooks/useGroupCommands'
+import type { GroupCommands } from '@/hooks/useGroupCommands'
+import { useProject } from '@/hooks/useProject'
+import { createEmptyProject } from '../../../../shared/types/project'
+import PropertiesSidebar from '../PropertiesSidebar'
+import Sidebar from '../Sidebar'
+;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
+
+const style = { rotation: 0, fill: '#eeeeee', stroke: '#000000', strokeWidth: 1 }
+
+describe('item groups in the panels', () => {
+  let engine: LayoutEngine
+  let list: HTMLElement
+  let properties: HTMLElement
+  let root: Root
+  let grouping: GroupCommands
+  let edit: EditCommands
+
+  function Commands(): null {
+    grouping = useGroupShortcuts()
+    edit = useEditCommands()
+    return null
+  }
+
+  function addBin(id: string, x: number, hollow = false): void {
+    engine.createGroup({
+      id,
+      x,
+      y: 84,
+      width: 84,
+      height: 84,
+      rotation: 0,
+      childIds: [],
+      style,
+      metadata: {
+        type: 'bin',
+        name: `Bin ${id}`,
+        widthUnits: 2,
+        depthUnits: 2,
+        heightUnits: 3,
+        hasLip: true,
+        hollow
+      }
+    })
+  }
+  /** A square pocket named by its id, in `binId` when that is given. */
+  function addPocket(id: string, x: number, binId?: string): void {
+    engine.addShape({ ...style, id, type: 'rect', x, y: 42, width: 10, height: 10, groupId: null, metadata: { name: id } }) // prettier-ignore
+    if (binId) engine.addToGroup(id, binId)
+  }
+
+  const show = async (now: Partial<AppModeContext> = {}): Promise<void> => {
+    const appMode: AppModeContext = {
+      mode: 'layout',
+      setMode: () => undefined,
+      activeTool: 'select',
+      setActiveTool: () => undefined,
+      ...now
+    }
+    const refs = {
+      containerRef: { current: null },
+      sidebarRef: { current: null },
+      gestureRef: { current: null }
+    }
+    await act(async () =>
+      root.render(
+        <AppModeCtx.Provider value={appMode}>
+          <LayoutEngineCtx.Provider value={{ engine, ...refs }}>
+            <Commands />
+            <div data-list>
+              <Sidebar />
+            </div>
+            <div data-properties>
+              <PropertiesSidebar />
+            </div>
+          </LayoutEngineCtx.Provider>
+        </AppModeCtx.Provider>
+      )
+    )
+  }
+
+  beforeEach(async () => {
+    engine = createLayoutEngine()
+    engine.mount(document.body.appendChild(document.createElement('div')))
+    list = document.body.appendChild(document.createElement('div'))
+    useProject.setState({ project: createEmptyProject('Groups') })
+    addBin('one', 0)
+    addBin('two', 126)
+    addPocket('a', 15, 'one')
+    addPocket('b', 35, 'one')
+    addPocket('c', 55, 'one')
+    addPocket('d', 150, 'two')
+    root = createRoot(list)
+    await show()
+    properties = list.querySelector<HTMLElement>('[data-properties]')!
+    list = list.querySelector<HTMLElement>('[data-list]')!
+  })
+
+  afterEach(async () => {
+    await act(async () => root.unmount())
+    engine.dispose()
+    document.body.replaceChildren()
+    useRenaming.setState({ id: null })
+    vi.restoreAllMocks()
+  })
+
+  const select = async (...ids: string[]): Promise<void> => act(async () => engine.select(ids))
+  const selected = (): string[] => engine.getSelectedIds().sort()
+  const press = async (init: KeyboardEventInit): Promise<void> =>
+    act(async () => {
+      window.dispatchEvent(new KeyboardEvent('keydown', { ctrlKey: true, bubbles: true, ...init }))
+    })
+  const makeGroup = async (...ids: string[]): Promise<string> => {
+    let id: string | null = null
+    await act(async () => void (id = engine.groupItems(ids)))
+    return id!
+  }
+  const rows = (): HTMLButtonElement[] => [
+    ...list.querySelectorAll<HTMLButtonElement>('button[aria-pressed]')
+  ]
+  /** The rows of the lists, those under another marked by their indent. */
+  const shown = (): string[] =>
+    rows().map((row) => `${row.style.paddingLeft ? '> ' : ''}${row.firstElementChild!.textContent}`)
+  const rowOf = (name: string): HTMLButtonElement =>
+    rows().find((row) => row.firstElementChild!.textContent === name)!
+  const click = async (name: string, init: MouseEventInit = {}): Promise<void> =>
+    act(async () => {
+      rowOf(name).dispatchEvent(new MouseEvent('click', { bubbles: true, ...init }))
+    })
+
+  describe('Group and Ungroup', () => {
+    it('are a key each, and leave all of it selected', async () => {
+      await select('a', 'b')
+      await press({ key: 'g' })
+      expect(engine.getItemGroups()).toHaveLength(1)
+      expect(selected()).toEqual(['a', 'b'])
+      await select('b')
+      await press({ key: 'G', shiftKey: true })
+      expect(engine.getItemGroups()).toEqual([])
+      expect(selected()).toEqual(['a', 'b'])
+    })
+
+    it.each([
+      ['pockets and a bin', ['two', 'a'], 'Group pockets or bins, not both.'],
+      ['pockets of two bins', ['a', 'd'], 'Group pockets of one bin at a time.'],
+      ['one pocket', ['a'], 'Select two or more pockets, or two or more bins.'],
+      [
+        'pockets and a divider',
+        ['a', 'b', 'wall'],
+        'Dividers can’t be grouped. Select only pockets.'
+      ]
+    ])('say what to do instead for %s, also on the key', async (_, ids, hint) => {
+      addBin('tray', 252, true)
+      engine.addShape({ ...style, id: 'wall', type: 'divider', x: 0, y: 0, length: 30, thickness: 1.2, groupId: 'tray' }) // prettier-ignore
+      const info = vi.spyOn(toast, 'info').mockReturnValue('')
+      await select(...ids)
+      expect(grouping).toMatchObject({ canGroup: false, groupReason: hint })
+      await press({ key: 'g' })
+      expect(engine.getItemGroups()).toEqual([])
+      expect(info).toHaveBeenCalledWith(
+        'Not grouped',
+        expect.objectContaining({ description: hint })
+      )
+    })
+
+    it('say nothing while the key is held down after it grouped them', async () => {
+      const info = vi.spyOn(toast, 'info').mockReturnValue('')
+      await select('a', 'b')
+      await press({ key: 'g' })
+      await press({ key: 'g', repeat: true })
+      expect(engine.getItemGroups()).toHaveLength(1)
+      expect(info).not.toHaveBeenCalled()
+    })
+
+    it('are in the right-click menu', async () => {
+      const item = (name: string): HTMLElement | undefined =>
+        [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find((each) =>
+          each.textContent!.startsWith(name)
+        )
+      const choose = async (row: string, name: string): Promise<void> => {
+        await act(async () => {
+          rowOf(row).dispatchEvent(new MouseEvent('contextmenu', { bubbles: true }))
+        })
+        await act(async () => item(name)!.click())
+      }
+      await select('a', 'b')
+      await choose('b', 'Group')
+      expect(engine.getItemGroupMembers(engine.getItemGroups()[0].id).sort()).toEqual(['a', 'b'])
+      await choose('Group 1', 'Ungroup')
+      expect(engine.getItemGroups()).toEqual([])
+      expect(selected()).toEqual(['a', 'b'])
+    })
+
+    it('do nothing with nothing selected, or in a field', async () => {
+      const info = vi.spyOn(toast, 'info').mockReturnValue('')
+      await press({ key: 'g' })
+      await select('a', 'b')
+      const field = document.body.appendChild(document.createElement('input'))
+      field.focus()
+      await act(async () => {
+        field.dispatchEvent(
+          new KeyboardEvent('keydown', { key: 'g', ctrlKey: true, bubbles: true })
+        )
+      })
+      expect(engine.getItemGroups()).toEqual([])
+      expect(info).not.toHaveBeenCalled()
+    })
+
+    it.each([{ mode: 'review' }, { activeTool: 'baseplate' }] as const)(
+      'can’t be used with %o',
+      async (now) => {
+        await makeGroup('a', 'b')
+        await select('b', 'c')
+        expect(grouping).toMatchObject({ canGroup: true, canUngroup: true, offersGroup: true })
+        await show(now)
+        expect(grouping).toMatchObject({ canGroup: false, canUngroup: false, offersGroup: false })
+        await press({ key: 'G', shiftKey: true })
+        expect(engine.getItemGroups()).toHaveLength(1)
+      }
+    )
+  })
+
+  describe('in the list', () => {
+    it('are above their members, where the first of them was', async () => {
+      expect(shown()).toEqual(['Bin one', 'Bin two', 'a', 'b', 'c', 'd'])
+      const id = await makeGroup('b', 'c')
+      expect(shown()).toEqual(['Bin one', 'Bin two', 'a', 'Group 1', '> b', '> c', 'd'])
+      expect(rowOf('Group 1').textContent).toContain('2 pockets')
+      await act(async () => engine.renameItemGroup(id, 'Sockets'))
+      await makeGroup('one', 'two')
+      expect(shown().slice(0, 5)).toEqual(['Group 1', '> Bin one', '> Bin two', 'a', 'Sockets'])
+    })
+
+    it('leave the rows there and the keyboard on one of them', async () => {
+      const nextFrame = async (): Promise<void> =>
+        act(async () => new Promise((resolve) => requestAnimationFrame(() => resolve())))
+      const focused = (): string | null | undefined =>
+        document.activeElement?.firstElementChild?.textContent
+      const [a, b, c, d] = ['a', 'b', 'c', 'd'].map(rowOf)
+      await select('a', 'b')
+      a.focus()
+      await press({ key: 'g' })
+      await nextFrame()
+      expect(['a', 'b', 'c', 'd'].map(rowOf)).toEqual([a, b, c, d])
+      expect(focused()).toMatch(/^(a|Group 1)$/)
+      rowOf('Group 1').focus()
+      await press({ key: 'G', shiftKey: true })
+      await nextFrame()
+      expect(['a', 'b', 'c', 'd'].map(rowOf)).toEqual([a, b, c, d])
+      expect(focused()).toBe('a')
+
+      // Without a row that had it, the keyboard is left alone.
+      a.blur()
+      await press({ key: 'g' })
+      await nextFrame()
+      expect(document.activeElement).toBe(document.body)
+    })
+
+    it('keep the keyboard on a row when the one before it is deleted, without groups', async () => {
+      const [b, c] = ['b', 'c'].map(rowOf)
+      c.focus()
+      await act(async () => engine.removeShape('a'))
+      expect(rowOf('b')).toBe(b)
+      expect(document.activeElement).toBe(c)
+    })
+
+    it('are selected whole by their row, and a member alone by its own', async () => {
+      await makeGroup('b', 'c')
+      await click('Group 1')
+      expect(selected()).toEqual(['b', 'c'])
+      expect(rowOf('Group 1').getAttribute('aria-pressed')).toBe('true')
+      await click('b')
+      expect(selected()).toEqual(['b'])
+      expect(rowOf('Group 1').getAttribute('aria-pressed')).toBe('false')
+      await click('a', { ctrlKey: true })
+      await click('Group 1', { ctrlKey: true })
+      expect(selected()).toEqual(['a', 'b', 'c'])
+      await click('Group 1', { ctrlKey: true })
+      expect(selected()).toEqual(['a'])
+      await click('Group 1', { shiftKey: true })
+      expect(selected()).toEqual(['a', 'b', 'c'])
+    })
+
+    it('move whole after one member was selected in the list', async () => {
+      await makeGroup('b', 'c')
+      await click('b')
+      expect(engine.selectionFor('b').sort()).toEqual(['b', 'c'])
+    })
+
+    it('are selected by a right-click, unless they are', async () => {
+      await makeGroup('b', 'c')
+      const rightClick = async (name: string): Promise<void> =>
+        act(async () => {
+          rowOf(name).dispatchEvent(new MouseEvent('contextmenu', { bubbles: true }))
+        })
+      await rightClick('Group 1')
+      expect(selected()).toEqual(['b', 'c'])
+      await select('a', 'b', 'c')
+      await rightClick('Group 1')
+      expect(selected()).toEqual(['a', 'b', 'c'])
+    })
+
+    it('take a new name in place, from Rename too', async () => {
+      const id = await makeGroup('b', 'c')
+      await act(async () => engine.selectItemGroup(id))
+      expect(edit.canRename).toBe(true)
+      await act(async () => edit.rename())
+      const field = list.querySelector<HTMLInputElement>('input[aria-label="Group name"]')!
+      expect(field.value).toBe('Group 1')
+      const setText = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!
+      await act(async () => {
+        setText.call(field, 'Sockets')
+        field.dispatchEvent(new Event('input', { bubbles: true }))
+      })
+      await act(async () => {
+        field.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
+      })
+      expect(engine.getItemGroups()[0].name).toBe('Sockets')
+      await select('b')
+      await act(async () => edit.rename())
+      expect(useRenaming.getState().id).toBe('b')
+    })
+
+    it('say why a member outside the bin isn’t cut', async () => {
+      addPocket('out', 60)
+      addPocket('loose', 100)
+      await makeGroup('b', 'out')
+      expect(rowOf('out').textContent).toContain('Not in its group’s bin, so it isn’t cut.')
+      expect(rowOf('loose').textContent).toContain('In no bin, so it isn’t cut.')
+      await select('out')
+      expect(properties.textContent).toContain('Not in its group’s bin, so it isn’t cut.')
+    })
+  })
+
+  describe('in the properties', () => {
+    it('have their name while all of them is selected', async () => {
+      await makeGroup('b', 'c')
+      await select('b', 'c')
+      const name = (): HTMLInputElement | null =>
+        properties.querySelector('input[aria-label="Group name"]')
+      expect(name()!.value).toBe('Group 1')
+      expect(properties.textContent).not.toContain('can’t be turned')
+      await select('b')
+      expect(name()).toBeNull()
+      for (const more of [
+        ['a', 'b', 'c'],
+        ['b', 'c', 'a']
+      ]) {
+        await select(...more)
+        expect(name()).toBeNull()
+      }
+    })
+
+    it('say why one with a pattern can’t be turned, also with only patterns in it', async () => {
+      const axis = {
+        direction: { x: 0, y: 1 },
+        count: 2,
+        spacing: { mode: 'pitch', value: 15, measure: 'center' }
+      } as const
+      await makeGroup('b', 'c')
+      for (const id of ['b', 'c']) {
+        await act(async () =>
+          engine.addPattern({ id: `${id}s`, sourceId: id, groupId: 'one', axes: [axis] })
+        )
+      }
+      await select('bs', 'cs')
+      expect(properties.textContent).toContain(
+        'A pattern in it can’t be turned, so the group can’t be turned.'
+      )
+      expect(properties.textContent).toContain('2 pockets')
+    })
+  })
+
+  describe('with a pattern in them', () => {
+    const pattern = async (id: string, sourceId: string): Promise<void> => {
+      const axis = {
+        direction: { x: 0, y: 1 },
+        count: 2,
+        spacing: { mode: 'pitch', value: 15, measure: 'center' }
+      } as const
+      await act(async () => engine.addPattern({ id, sourceId, groupId: null, axes: [axis] }))
+    }
+
+    it('count it, and say what an edit leaves out', async () => {
+      await makeGroup('b', 'c')
+      await pattern('bs', 'b')
+      await select('bs', 'c')
+      const note = 'Patterned pockets keep their size, depth and edge.'
+      expect(properties.textContent).toContain('2 shapes selected')
+      expect(properties.textContent).toContain(note)
+      expect(properties.textContent).not.toContain('Shape properties')
+      await select('c')
+      expect(properties.textContent).toContain('Shape properties')
+      expect(properties.textContent).not.toContain(note)
+    })
+
+    it('say on the pattern that it isn’t in the group’s bin', async () => {
+      addPocket('out', 300)
+      await pattern('outs', 'out')
+      const loose = 'In no bin, so it isn’t cut.'
+      const outside = 'Not in its group’s bin, so it isn’t cut.'
+      expect(rowOf('Pattern').textContent).toContain(loose)
+      await makeGroup('b', 'outs')
+      expect(rowOf('Pattern').textContent).toContain(outside)
+      expect(rowOf('Pattern').textContent).not.toContain(loose)
+      await select('outs')
+      expect(properties.textContent).toContain(outside)
+    })
+  })
+
+  it('offer to pattern a member, not the group', async () => {
+    await makeGroup('b', 'c')
+    await select('b', 'c')
+    expect(edit).toMatchObject({
+      canPattern: false,
+      offersPattern: true,
+      patternReason: 'Double-click a pocket in the group to pattern it.'
+    })
+    await select('a', 'b')
+    expect(edit.offersPattern).toBe(false)
+    await select('b')
+    expect(edit).toMatchObject({ canPattern: true, offersPattern: true })
+  })
+})
