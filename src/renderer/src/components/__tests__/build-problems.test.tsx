@@ -74,6 +74,11 @@ it('gives the reason for each bin that has one, in the sidebar and in Export', a
   expect(said('aside')).toEqual(both)
   expect(said('[role="dialog"]')).toEqual([both.join(' ')])
 
+  // Two bins with the same name, or none, can have the same reason.
+  await act(async () => setBakeStatus('c', 'error', both[0]))
+  expect(said('aside')).toEqual(both)
+  expect(said('[role="dialog"]')).toEqual([both.join(' ')])
+
   await act(async () => setBakeStatus('c', 'error'))
   const all = [...both, 'Couldn’t build one or more bins. Edit them in Design to try again.']
   expect(said('aside')).toEqual(all)

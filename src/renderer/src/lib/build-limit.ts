@@ -94,7 +94,8 @@ export function buildProblems(
   const unknown = failed.filter((item) => !bakeReasons.has(item.id))
   return [
     ...(cannot ? [cannot] : []),
-    ...reasons,
+    // Bins with no name, or the same one, can have the same reason.
+    ...new Set(reasons),
     ...(unknown.length > 0
       ? [`Couldn’t build one or more ${itemNoun(unknown, 2)}. Edit them in Design to try again.`]
       : [])
