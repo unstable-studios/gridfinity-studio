@@ -212,6 +212,23 @@ describe('item groups when a file is opened', () => {
     ).toEqual({ mine: ['b', 'row'] })
   })
 
+  it('takes the group of an inner pattern over the one of its source', () => {
+    expect(
+      opened(
+        layoutOf({
+          shapes: [
+            pocket('a', null, 'first'),
+            pocket('b', null, 'first'),
+            pocket('c', null, 'first'),
+            pocket('d', null, 'second')
+          ],
+          patterns: [pattern('outer', 'inner'), pattern('inner', 'a', 'second')],
+          itemGroups: [group('first'), group('second')]
+        })
+      )
+    ).toEqual({ first: ['b', 'c'], second: ['d', 'outer'] })
+  })
+
   it('puts a pattern of bins in a group of bins', () => {
     expect(
       opened(
