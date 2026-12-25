@@ -13,7 +13,7 @@ import PlatesPanel from './PlatesPanel'
 import PocketLibraryFields from './PocketLibraryFields'
 import { useRenaming } from '@/hooks/useEditCommands'
 import { storedName } from '@/lib/item-name'
-import { cannotBuild, cannotBuildText } from '@/lib/build-limit'
+import { buildProblems, cannotBuild } from '@/lib/build-limit'
 import { itemLabel, itemNoun } from '@/lib/export-items'
 import type { ExportItem } from '@/lib/export-items'
 import { patternCounts, patternLabel, patternLevelsByRoot } from '@/lib/pattern-tree'
@@ -344,15 +344,13 @@ function LayoutSidebar(): React.JSX.Element {
 function PreviewSidebar(): React.JSX.Element {
   const bakeResults = useProject((s) => s.bakeResults)
   const bakeStatus = useProject((s) => s.bakeStatus)
+  const bakeReasons = useProject((s) => s.bakeReasons)
   const { items, chosen, view, plates } = useExport()
   const { baseUnit } = useProject((s) => s.project?.gridfinity) ?? DEFAULT_GRIDFINITY_CONFIG
   const bins = items.filter((item) => item.kind === 'bin')
   const baseplates = items.filter((item) => item.kind === 'baseplate')
 
-  const cannot = cannotBuildText(chosen, baseUnit)
-  const anyError = chosen.some(
-    (item) => bakeStatus.get(item.id) === 'error' && !cannotBuild(item.kind, item, baseUnit)
-  )
+  const problems = buildProblems(chosen, baseUnit, bakeStatus, bakeReasons)
   const printBed = usePrintBed()
   // The plates name what doesn't fit themselves.
   const platesShown = view === 'plates' && plates !== null
@@ -387,13 +385,11 @@ function PreviewSidebar(): React.JSX.Element {
         </SidebarSection>
       )}
 
-      {cannot && <p className="text-[10px] text-red-700 dark:text-red-400">{cannot}</p>}
-
-      {anyError && (
-        <p className="text-[10px] text-red-700 dark:text-red-400">
-          Couldn’t build one or more {itemNoun(items, 2)}. Edit them in Design to try again.
+      {problems.map((problem, i) => (
+        <p key={i} className="text-[10px] text-red-700 dark:text-red-400">
+          {problem}
         </p>
-      )}
+      ))}
 
       {warnings.length > 0 && (
         <ul className="space-y-0.5 text-[10px] text-amber-700 dark:text-amber-500">

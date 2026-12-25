@@ -10,6 +10,8 @@ import { createRoot } from 'react-dom/client'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { createLayoutEngine } from '@/layout-engine/create-engine'
 import { LayoutEngineCtx } from '@/layout-engine/engine-context'
+import type { LayoutPattern, LayoutShape } from '@/layout-engine/types'
+import { BuildCrash } from '@/lib/build-crash'
 import type { CSGBaseplateParams, CSGBinParams } from '../../../../shared/types/worker'
 import { useBinBaker } from '../useBinBaker'
 import { useProject } from '../useProject'
@@ -39,6 +41,7 @@ beforeEach(() => {
 })
 afterEach(() => {
   vi.useRealTimers()
+  vi.restoreAllMocks()
   document.body.replaceChildren()
   useProject.getState().clearAllBakeResults()
 })
@@ -138,6 +141,69 @@ it('builds each baseplate again when it changes, except one with too many cells'
   await act(async () => engine.removeBaseplate('drawer'))
   await act(async () => vi.advanceTimersByTimeAsync(1000))
   expect(useProject.getState().bakeResults.has('drawer')).toBe(false)
+  await act(async () => root.unmount())
+  engine.dispose()
+})
+
+it.each([
+  ['names the pattern when a bin with too many copies crashes', new BuildCrash('memory access out of bounds'), 'Couldn’t build grid. Too many overlapping copies of Slot can cause this. Use fewer copies, or space them farther apart.'], // prettier-ignore
+  ['gives no reason when the build was called off', new Error('Nothing is left of the bin after cutting its pockets.'), undefined] // prettier-ignore
+])('%s, and builds the other bins', async (_, failure, reason) => {
+  const engine = createLayoutEngine()
+  engine.mount(document.body.appendChild(document.createElement('div')))
+  for (const id of ['grid', 'other']) {
+    engine.createGroup({
+      id,
+      x: id === 'grid' ? 0 : 200,
+      y: 84,
+      width: 84,
+      height: 84,
+      rotation: 0,
+      childIds: [],
+      style: { fill: '#eeeeee', stroke: '#000000', strokeWidth: 1 },
+      metadata: {
+        type: 'bin',
+        widthUnits: 2,
+        depthUnits: 2,
+        heightUnits: 3,
+        hasLip: true,
+        name: id
+      }
+    })
+  }
+  const slot = { id: 'slot', type: 'rect', x: 10, y: 40, width: 5, height: 5, rotation: 0 }
+  const look = { fill: '#bbbbbb', stroke: '#000000', strokeWidth: 1, groupId: null }
+  engine.addShape({ ...slot, ...look, metadata: { name: 'Slot' } } as LayoutShape)
+  engine.addToGroup('slot', 'grid')
+  const spacing = { mode: 'pitch' as const, value: 0.1, measure: 'center' as const }
+  const axes: LayoutPattern['axes'] = [{ direction: { x: 1, y: 0 }, count: 600, spacing }]
+  expect(engine.addPattern({ id: 'row', sourceId: 'slot', groupId: null, axes })).toBe(true)
+
+  vi.spyOn(console, 'error').mockImplementation(() => undefined)
+  bakePockets.mockImplementation(({ pockets }: CSGBinParams) =>
+    pockets.length > 500 ? Promise.reject(failure) : Promise.resolve({ warnings: [] })
+  )
+  const root = createRoot(document.createElement('div'))
+  await act(async () =>
+    root.render(
+      <LayoutEngineCtx.Provider value={{ engine } as never}>
+        <Baker />
+      </LayoutEngineCtx.Provider>
+    )
+  )
+  await act(async () => vi.advanceTimersByTimeAsync(1000))
+  const state = (): Record<string, unknown> => {
+    const { bakeStatus, bakeReasons } = useProject.getState()
+    return { status: Object.fromEntries(bakeStatus), reasons: Object.fromEntries(bakeReasons) }
+  }
+  expect(state()).toEqual({
+    status: { grid: 'error', other: 'ready' },
+    reasons: reason ? { grid: reason } : {}
+  })
+
+  await act(async () => engine.removePattern('row'))
+  await act(async () => vi.advanceTimersByTimeAsync(1000))
+  expect(state()).toEqual({ status: { grid: 'ready', other: 'ready' }, reasons: {} })
   await act(async () => root.unmount())
   engine.dispose()
 })

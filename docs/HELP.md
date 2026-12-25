@@ -139,7 +139,7 @@ Select a pocket and choose **Edit > Pattern…**, or **Pattern…** in the right
 - Switching to **List**, or switching what the values measure, keeps the copies where they are. The exception is a list switched to **Gap**: a gap can't be below 0, so a copy that overlaps the one before it, or comes before it, moves to that copy's edge, and the copies after it can move too.
 - **Create** adds the pattern, and one **Undo** takes it away. **Cancel** leaves everything as it was.
 - Click any copy to select the whole pattern. Its name, counts and spacing are under **Pattern properties**, and each change there is one step to undo.
-- Double-click to step in: to the pattern it repeats, if it repeats one, and then to the pocket. Change that pocket's size, depth, top edge or name and every copy follows. Where some copies have less room for the edge, only those are cut smaller. **Esc** steps back out one level.
+- Double-click to step in: to the pattern it repeats, if it repeats one, and then to the pocket. Change that pocket's size, depth, top edge or name and every copy follows. Where some copies have less room for the edge, only those are cut smaller. Copies that overlap may all be cut smaller alike. **Esc** steps back out one level.
 - Pattern a pocket that is already in a pattern, or a pattern itself, and the whole pattern is repeated: a row of 4 patterned 3 times up makes 12 pockets.
 - **Arrange** treats a pocket and all its copies as one: centering, spacing and rows go by the box around them. Copies that don't fit inside the bin's walls can't be centered.
 - A pattern whose copies reach outside the bin, or overlap each other, is marked with a warning. It is kept as it is.
@@ -181,7 +181,7 @@ Holes that don't fit in a cell, or are too close to other holes, are left out. T
 
 Switch to **Preview** to see the bins and baseplates in 3D, with the stacking lip, feet, and magnet and screw holes. A bin on a baseplate sits in it. One that isn't in line with the baseplate's cells rests on top. One across several baseplates stands on the highest. Drag to orbit, scroll to zoom, and drag with the right button to pan.
 
-The sidebar lists each bin and baseplate and says when it is ready. One of more than 1,024 cells is too large to build. Warnings about pockets that could not be cut, that leave a thin wall, or whose top edge is cut smaller are listed below.
+The sidebar lists each bin and baseplate and says when it is ready. One of more than 1,024 cells is too large to build. Thousands of overlapping copies of a pocket can keep a bin from being built. The message then names the pocket: use fewer copies, or space them farther apart. Warnings about pockets that could not be cut, that leave a thin wall, or whose top edge is cut smaller are listed below.
 
 ### Print plates
 

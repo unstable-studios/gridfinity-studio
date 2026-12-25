@@ -15,7 +15,7 @@ import { insetOfOutline } from './bin-inset'
 import { bandAround } from './edge-band'
 import type { BandMesh, Outline, Point as Point2 } from './edge-band'
 import { MIN_LAND, fitEdges } from './fit-edges'
-import type { EdgeLimit, PocketCuts } from './fit-edges'
+import type { EdgeLimit, EdgedPile, PocketCuts } from './fit-edges'
 import { hasRoomInside, hollowFloorZ } from './hollow-room'
 import { edgeClearsHoles } from './pocket-holes'
 import { MIN_STAMPED_COPIES, planStamps, stampCells, stampFrom, standingClear } from './stamped-pockets' // prettier-ignore
@@ -732,42 +732,106 @@ function pocketCutter(
 ): Manifold | null {
   const cs = cutOutline(pocket, M)
   if (!cs) return null
-  if (pocket.edge) return edgedCutter(cs, pocket, pocket.edge, params, M)
+  if (pocket.edge) {
+    // Made in the bin's middle and moved: the same points `fitEdges` found the edge to fit.
+    const outlines = outlinesInPlace(pocket, M) ?? []
+    const at: Point2 = [pocket.posX, pocket.posY]
+    const { depth, zTop, edge } = pocket
+    const inset = insetAsCut(params, pocket)
+    return edgedCutter({ outlines, at, cs, inset, depth, zTop, edge }, params, M)
+  }
 
   const prism = extrudeOutline(cs, pocket.depth + lipExtension(params), M)
   return keep(prism.translate([0, 0, pocket.zTop - pocket.depth]))
+}
+
+/** What to cut for pockets that lie on each other and have the same edge. */
+function pileCutter(
+  { pockets: members, outlines, edge }: EdgedPile,
+  params: CSGBinParams,
+  M: ManifoldModule
+): Manifold {
+  const pockets = members.map((index) => params.pockets[index])
+  const { depth, zTop } = pockets[0]
+  const cs = outlineOf(outlines, M)
+  const inset = insetOfAll(params, pockets)
+  return edgedCutter({ outlines, at: [0, 0], cs, inset, depth, zTop, edge }, params, M)
+}
+
+/** A pocket with an edge, or several that are cut as one. */
+interface EdgedPocket {
+  /** What is cut, from the point `at`. */
+  outlines: Outline[]
+  at: Point2
+  /** The same in the bin. */
+  cs: CrossSection
+  /** How far inside the bin's outline it stays. */
+  inset: number
+  depth: number
+  zTop: number
+  edge: PocketEdge
 }
 
 /**
  * What to cut for a pocket with an edge around its top: the pocket straight up, and the band
  * beside its walls. The edge starts on those walls, so both are made from the same points.
  */
-function edgedCutter(
-  cs: CrossSection,
-  pocket: PocketSpec,
-  edge: PocketEdge,
-  params: CSGBinParams,
-  M: ManifoldModule
-): Manifold {
+function edgedCutter(pocket: EdgedPocket, params: CSGBinParams, M: ManifoldModule): Manifold {
   const { Manifold } = M
-  const { zTop, depth } = pocket
+  const { outlines, at, zTop, depth, edge } = pocket
   // Past the top without a lip too, so the cut has no face lying in the bin's own top.
   const zEnd = zTop + (lipExtension(params) || 1)
-  // Made in the bin's middle and moved: the same points `fitEdges` found the edge to fit.
-  const outlines = outlinesInPlace(pocket, M) ?? []
   const parts = [keep(extrudePoints(outlines, zEnd - (zTop - depth), M).translate([0, 0, zTop - depth]))] // prettier-ignore
-  for (const outline of outlines) {
+  const meshes = outlines.map((outline) => {
     const mesh = bandMesh(outline, edge, zTop, zEnd, M)
     if (!mesh) throw new Error('An edge was cut larger than its pocket has room for')
+    return mesh
+  })
+  for (const mesh of joinedWhereClear(meshes)) {
     parts.push(keep(new Manifold(new M.Mesh({ numProp: 3, ...mesh }))))
   }
-  const [straight, ...bands] = parts.map((part) => keep(part.translate([pocket.posX, pocket.posY, 0]))) // prettier-ignore
-  const stop = edgeStop(cs, pocket, edge, params, M)
+  const [straight, ...bands] = parts.map((part) => keep(part.translate([...at, 0])))
+  const stop = edgeStop(pocket, params, M)
   if (!stop) return keep(Manifold.union([straight, ...bands]))
   const from = zTop - edge.size - 1
   const within = keep(extrudePoints(pointsOf(stop.within), zEnd + 1 - from, M).translate([0, 0, from])) // prettier-ignore
   const stopped = keep(Manifold.intersection(keep(Manifold.union(bands)), within))
   return keep(Manifold.union([straight, stopped]))
+}
+
+/**
+ * The bands that touch no other as one mesh, then each of the rest. A pile of pockets can have
+ * thousands of islands of material in it, and a solid for the band around each takes far longer
+ * than one for them all. The widest band is not compared: it goes around the others.
+ */
+function joinedWhereClear(bands: readonly BandMesh[]): BandMesh[] {
+  const boxes = bands.map(({ vertProperties: at }): Box => {
+    const box = { minX: Infinity, minY: Infinity, maxX: -Infinity, maxY: -Infinity }
+    for (let i = 0; i < at.length; i += 3) {
+      box.minX = Math.min(box.minX, at[i])
+      box.maxX = Math.max(box.maxX, at[i])
+      box.minY = Math.min(box.minY, at[i + 1])
+      box.maxY = Math.max(box.maxY, at[i + 1])
+    }
+    return box
+  })
+  const widths = boxes.map(({ minX, maxX }) => maxX - minX)
+  const widest = widths.indexOf(widths.reduce((most, width) => Math.max(most, width), 0))
+  const clear = standingClear(boxes.map((box, i) => (i === widest ? null : box)))
+  const apart = bands.filter((_, i) => clear[i])
+  if (apart.length < 2) return [...bands]
+  const joinedBand: BandMesh = {
+    vertProperties: new Float32Array(apart.reduce((sum, band) => sum + band.vertProperties.length, 0)), // prettier-ignore
+    triVerts: new Uint32Array(apart.reduce((sum, band) => sum + band.triVerts.length, 0))
+  }
+  let [atPoint, atTriangle] = [0, 0]
+  for (const { vertProperties, triVerts } of apart) {
+    joinedBand.vertProperties.set(vertProperties, atPoint)
+    joinedBand.triVerts.set(triVerts.map((v) => v + atPoint / 3), atTriangle) // prettier-ignore
+    atPoint += vertProperties.length
+    atTriangle += triVerts.length
+  }
+  return [joinedBand, ...bands.filter((_, i) => !clear[i])]
 }
 
 /** The band around an outline, or null when the edge has no room there. */
@@ -837,21 +901,29 @@ function goesAroundOnce(outline: Outline, M: ManifoldModule): boolean {
   return covered.numContour() === 1 && Math.abs(covered.area() - Math.abs(enclosed)) < 1e-6
 }
 
+/** How far inside the bin's outline a pocket stays, clearance included. */
+function insetAsCut(params: CSGBinParams, pocket: PocketSpec): number {
+  return insetOfOutline(params, pocket) - Math.max(0, pocket.clearance)
+}
+
+/** The same for the pocket of several that comes closest to it. */
+function insetOfAll(params: CSGBinParams, pockets: readonly PocketSpec[]): number {
+  return pockets.reduce((least, pocket) => Math.min(least, insetAsCut(params, pocket)), Infinity)
+}
+
 /**
  * The space a pocket's edge has to stay in, when it reaches the stacking lip, or the wall of a
  * bin without one. Null when it reaches neither. Where the pocket itself is open at the side
  * of a bin with no lip, the edge runs out there with it.
  */
 function edgeStop(
-  cs: CrossSection,
-  pocket: PocketSpec,
-  { size }: PocketEdge,
+  { cs, inset: room, edge: { size } }: Pick<EdgedPocket, 'cs' | 'inset' | 'edge'>,
   params: CSGBinParams,
   M: ManifoldModule
 ): { issue: 'lip' | 'wall'; within: CrossSection; lost: CrossSection } | null {
   const inset = params.hasLip ? LIP_INSET : WALL_THICKNESS
   // Most pockets are nowhere near, and need no more than this.
-  if (insetOfOutline(params, pocket) - Math.max(0, pocket.clearance) >= inset + size) return null
+  if (room >= inset + size) return null
 
   const { widthUnits, depthUnits, baseUnit, tolerance } = params
   const half = [widthUnits, depthUnits].map((units) => (units * baseUnit) / 2 - tolerance)
@@ -924,17 +996,43 @@ function openingsAt(outlines: Outline[], axis: number, side: number, outside: nu
 /** What `fitEdges` needs to know of the pockets as they are cut. */
 function pocketCuts(params: CSGBinParams, M: ManifoldModule): PocketCuts {
   let reach: ReturnType<typeof reachOf>[] | null = null
+  const stopOfOne = (pocket: PocketSpec): ReturnType<typeof edgeStop> => {
+    const cs = cutOutline(pocket, M)
+    if (!cs || !pocket.edge) return null
+    return edgeStop({ cs, inset: insetAsCut(params, pocket), edge: pocket.edge }, params, M)
+  }
+  /** What the pockets other than `own` leave of `area`, or null when that is next to nothing. */
+  const leftOf = (area: CrossSection, own: ReadonlySet<number>): CrossSection | null => {
+    reach ??= params.pockets.map(reachOf)
+    const left = remainder(area, params.pockets, reach, own, M)
+    return left.area() < 1e-3 ? null : left
+  }
   return {
     outlinesOf: (pocket) => outlinesInPlace(pocket, M),
     losesTop: (own, others, size) => losesTop(own, others, size, M),
     clearsHoles: (pocket) => edgeClearsHoles(pocket, params),
     canFollow: (own, edge) => own.every((outline) => bandMesh(outline, edge, 0, 1, M) !== null),
     stopOf: (pocket, index) => {
-      const cs = cutOutline(pocket, M)
-      const stop = cs && pocket.edge && edgeStop(cs, pocket, pocket.edge, params, M)
-      if (!stop) return null
-      reach ??= params.pockets.map(reachOf)
-      return isOpen(stop.lost, params.pockets, reach, index, M) ? null : stop.issue
+      const stop = stopOfOne(pocket)
+      return stop && leftOf(stop.lost, new Set([index])) ? stop.issue : null
+    },
+    outlinesOfAll: (pockets) => {
+      const outlines = pockets.flatMap((pocket) => cutOutline(pocket, M) ?? [])
+      if (outlines.length === 0) return null
+      return pointsIn32Bits(keep(joined(outlines).simplify(EDGED_CLEANUP)))
+    },
+    stopsOf: ({ pockets: members, outlines, edge }) => {
+      const pockets = members.map((index) => params.pockets[index])
+      const inset = insetOfAll(params, pockets)
+      const stop = edgeStop({ cs: outlineOf(outlines, M), inset, edge }, params, M)
+      const lost = stop && leftOf(stop.lost, new Set(members))
+      if (!lost) return new Map()
+      return new Map(
+        members.flatMap((index, i) => {
+          const own = stopOfOne({ ...pockets[i], edge })
+          return own && keep(own.lost.intersect(lost)).area() > SPECK ? [[index, stop.issue]] : []
+        })
+      )
     }
   }
 }
@@ -981,24 +1079,49 @@ function overlapsUnevenly(params: CSGBinParams, M: ManifoldModule): boolean {
   return false
 }
 
-/** Whether the pockets other than the one at `index` have taken all of `area` already. */
-function isOpen(
+/**
+ * The most polygons in an outline that is extruded whole. Manifold ties each hole of a face to
+ * the rest of it by looking through all of the face: 10,000 holes take minutes.
+ */
+const MAX_POLYGONS = 250
+
+/**
+ * An outline of many polygons cut into strips side by side. Two strips have the same points
+ * where they meet, so their solids join with no wall between them.
+ */
+function stripsOf(outline: CrossSection, M: ManifoldModule): CrossSection[] {
+  if (outline.numContour() <= MAX_POLYGONS) return [outline]
+  const { min, max } = outline.bounds()
+  if (max[0] - min[0] < 1) return [outline]
+  const middle = Math.round((min[0] + max[0]) * 500) / 1000
+  const [low, high] = [min[1] - 1, max[1] + 1]
+  return [
+    [min[0] - 1, middle],
+    [middle, max[0] + 1]
+  ].flatMap(([from, to]) => {
+    const half = outlineOf([[[from, low], [to, low], [to, high], [from, high]]], M) // prettier-ignore
+    return stripsOf(keep(outline.intersect(half)), M)
+  })
+}
+
+/** What is left of `area` after every pocket but those at `own` is cut. */
+function remainder(
   area: CrossSection,
   pockets: readonly PocketSpec[],
   reach: ReadonlyArray<{ min: Point2; max: Point2 }>,
-  index: number,
+  own: ReadonlySet<number>,
   M: ManifoldModule
-): boolean {
+): CrossSection {
   const { min, max } = area.bounds()
   const isNear = (i: number): boolean =>
     [0, 1].every((axis) => reach[i].min[axis] < max[axis] && reach[i].max[axis] > min[axis])
   let left = area
   for (const [i, pocket] of pockets.entries()) {
-    if (i === index || !isNear(i)) continue
+    if (own.has(i) || !isNear(i)) continue
     const cs = cutOutline(pocket, M)
     if (cs) left = keep(left.subtract(cs))
   }
-  return left.area() < 1e-3
+  return left
 }
 
 /**
@@ -1025,8 +1148,10 @@ function losesTop(own: Outline[], others: Outline[], size: number, M: ManifoldMo
   const [x0, y0, x1, y1] = [low[0] - margin, low[1] - margin, high[0] + margin, high[1] + margin]
   const around = outlineOf([[[x0, y0], [x1, y0], [x1, y1], [x0, y1]]], M) // prettier-ignore
   const material = keep(around.subtract(outlineOf([...own, ...others], M)))
-  const near = keep(outlineOf(own, M).offset(radius, 'Round', 2, segments))
-  const isNear = (part: CrossSection): boolean => keep(part.intersect(near)).area() > SPECK
+  // With no others, all the material that could lose its top is beside `own`.
+  const near = others.length > 0 ? keep(outlineOf(own, M).offset(radius, 'Round', 2, segments)) : null // prettier-ignore
+  const isNear = (part: CrossSection): boolean =>
+    (near ? keep(part.intersect(near)) : part).area() > SPECK
   const partsOf = (whole: CrossSection): CrossSection[] =>
     whole.decompose().map((part: CrossSection) => keep(part)).filter((part: CrossSection) => part.area() > SPECK) // prettier-ignore
 
@@ -1212,16 +1337,19 @@ function subtractPockets(
   bin: Manifold,
   params: CSGBinParams,
   stamps: readonly PlannedStamp[],
+  edged: readonly EdgedPile[],
   M: ManifoldModule
 ): { bin: Manifold; skipped: number[] } {
   const { Manifold } = M
-  const cutters: Manifold[] = []
+  const cutters: Manifold[] = edged.map((pile) => pileCutter(pile, params, M))
+  const cutInPile = new Set(edged.flatMap(({ pockets }) => pockets))
   const skipped: number[] = []
   const planOf = new Map(stamps.flatMap(({ plan }) => plan.copies.map((index) => [index, plan])))
   const piles = pocketPiles(params.pockets.filter((_, index) => !planOf.has(index)))
   const pileOf = new Map(piles.flatMap((pile) => pile.pockets.map((pocket) => [pocket, pile])))
 
   params.pockets.forEach((pocket, index) => {
+    if (cutInPile.has(index)) return
     const pile = pileOf.get(pocket)
     if (pile) {
       const outline = cutOutline(pocket, M)
@@ -1246,8 +1374,10 @@ function subtractPockets(
   for (const { pockets, outlines } of piles) {
     if (outlines.length === 0) continue
     const { zTop, depth } = pockets[0]
-    const prism = extrudeOutline(joined(outlines), depth + lipExtension(params), M)
-    cutters.push(keep(prism.translate([0, 0, zTop - depth])))
+    for (const strip of stripsOf(joined(outlines), M)) {
+      const prism = extrudeOutline(strip, depth + lipExtension(params), M)
+      cutters.push(keep(prism.translate([0, 0, zTop - depth])))
+    }
   }
 
   if (cutters.length === 0) return { bin, skipped }
@@ -1263,6 +1393,20 @@ function subtractPockets(
  * 30° means: 90° corners → hard edges, gentle curves → smooth.
  */
 const CREASE_ANGLE_DEG = 30
+
+/**
+ * At a corner of more faces than this, those that face the same way count as one. A flat face
+ * with thousands of openings can have a corner that a hundred thousand of its triangles share,
+ * and comparing each of those with all the others takes minutes.
+ */
+const MANY_FACES = 64
+
+/** Faces around a corner that face the same way. */
+interface FacingWay {
+  way: number[]
+  /** Their normals, added up. */
+  sum: number[]
+}
 
 /**
  * Compute per-face-vertex normals with crease-angle splitting.
@@ -1323,6 +1467,24 @@ function computeCreaseNormals(positions: Float32Array, indices: Uint32Array): CS
     vertFaces[nextPlace[indices[i]]++] = Math.floor(i / 3)
   }
 
+  /** The ways the faces around a vertex face, and for each the sum of their normals. */
+  const known = new Map<number, FacingWay[]>()
+  const waysAt = (v: number): FacingWay[] => {
+    const found = known.get(v)
+    if (found) return found
+    const ways = new Map<string, FacingWay>()
+    for (let i = firstFace[v]; i < firstFace[v + 1]; i++) {
+      const at = vertFaces[i] * 3
+      const normal = [faceNormals[at], faceNormals[at + 1], faceNormals[at + 2]]
+      const key = normal.map((part) => Math.round(part * 1e3)).join()
+      const same = ways.get(key)
+      if (same) same.sum = same.sum.map((part, axis) => part + normal[axis])
+      else ways.set(key, { way: normal, sum: normal })
+    }
+    known.set(v, [...ways.values()])
+    return known.get(v)!
+  }
+
   // Step 3: For each vertex-in-face, average normals of compatible adjacent faces
   // Output as non-indexed mesh (3 vertices per triangle)
   const outVerts = triCount * 3
@@ -1349,7 +1511,16 @@ function computeCreaseNormals(positions: Float32Array, indices: Uint32Array): CS
       let nx = 0
       let ny = 0
       let nz = 0
-      for (let i = firstFace[srcIdx]; i < firstFace[srcIdx + 1]; i++) {
+      const isShared = firstFace[srcIdx + 1] - firstFace[srcIdx] > MANY_FACES
+      if (isShared) {
+        for (const { way, sum } of waysAt(srcIdx)) {
+          if (fnx * way[0] + fny * way[1] + fnz * way[2] < cosThreshold) continue
+          nx += sum[0]
+          ny += sum[1]
+          nz += sum[2]
+        }
+      }
+      for (let i = firstFace[srcIdx]; !isShared && i < firstFace[srcIdx + 1]; i++) {
         const adjFace = vertFaces[i]
         const afx = faceNormals[adjFace * 3]
         const afy = faceNormals[adjFace * 3 + 1]
@@ -1543,17 +1714,19 @@ function flipFlatTriangles(positions: Float32Array, indices: Uint32Array): Uint3
  */
 export function buildBinCSG(asSet: CSGBinParams, manifoldModule: ManifoldModule): CSGMeshResult {
   return freeingAll(() => {
-    const { pockets, limits } = fitEdges(asSet, pocketCuts(asSet, manifoldModule))
+    const { pockets, limits, piles } = fitEdges(asSet, pocketCuts(asSet, manifoldModule))
     const params = { ...asSet, pockets }
     const stamps = planStamps(params).flatMap((plan): PlannedStamp[] => {
       const stamp = buildStamp(plan, params, manifoldModule)
       return stamp ? [{ plan, stamp }] : []
     })
-    let { bin, skippedPockets } = buildSolid(params, stamps, manifoldModule)
+    let { bin, skippedPockets } = buildSolid(params, stamps, piles, manifoldModule)
     let mesh = stamps.length > 0 ? stampCells(trianglesOf(bin), params.pockets, stamps) : null
     if (!mesh) {
       // Cut every pocket on its own.
-      if (stamps.length > 0) ({ bin, skippedPockets } = buildSolid(params, [], manifoldModule))
+      if (stamps.length > 0) {
+        ;({ bin, skippedPockets } = buildSolid(params, [], piles, manifoldModule))
+      }
       mesh = trianglesOf(bin)
     }
     return {
@@ -1572,6 +1745,7 @@ export function buildBinCSG(asSet: CSGBinParams, manifoldModule: ManifoldModule)
 function buildSolid(
   params: CSGBinParams,
   stamps: readonly PlannedStamp[],
+  edged: readonly EdgedPile[],
   M: ManifoldModule
 ): { bin: Manifold; skippedPockets: number[] } {
   const { Manifold } = M
@@ -1598,7 +1772,7 @@ function buildSolid(
   bin = subtractHoles(bin, params, M)
 
   // Step 6: Subtract pockets (cut down from top surface)
-  const cut = subtractPockets(bin, params, stamps, M)
+  const cut = subtractPockets(bin, params, stamps, edged, M)
 
   // A bin with nothing left, or one Manifold could not build, must not pass for a good one:
   // it would show as ready and export as an empty file.

@@ -104,4 +104,10 @@ export type WorkerResponse =
       id: string
       warnings: string[]
     } & BakedMesh)
-  | { type: 'error'; id?: string; error: string }
+  | {
+      type: 'error'
+      id?: string
+      error: string
+      /** Whether the geometry module broke down, rather than a builder calling the build off. */
+      crashed?: boolean
+    }

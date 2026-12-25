@@ -62,6 +62,17 @@ function volumeOf({ positions: p, indices }: CSGMesh): number {
   return volume
 }
 
+function areaOf({ positions: p, indices }: CSGMesh): number {
+  let area = 0
+  for (let t = 0; t < indices.length; t += 3) {
+    const [a, b, c] = [indices[t] * 3, indices[t + 1] * 3, indices[t + 2] * 3]
+    const [ux, uy, uz] = [0, 1, 2].map((axis) => p[b + axis] - p[a + axis])
+    const [vx, vy, vz] = [0, 1, 2].map((axis) => p[c + axis] - p[a + axis])
+    area += Math.hypot(uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx) / 2
+  }
+  return area
+}
+
 /** Build a bin, and count the solids made for it from flat outlines and as cylinders. */
 function build(params: CSGBinParams): { mesh: ReturnType<typeof buildBinCSG>; solids: number } {
   const spies = [vi.spyOn(manifold, '_Extrude'), vi.spyOn(manifold.Manifold, 'cylinder')]
@@ -119,10 +130,66 @@ describe('pockets on almost the same spot', () => {
     expect(lost(params)).toBeCloseTo(14.95 * 10 * 8 + 10 * 10 * 8, 1)
   })
 
+  it('leaves the many islands between crossing copies, and no wall across the opening', () => {
+    // 32 bars each way, 1 mm wide and 2.3 mm apart: 961 islands.
+    const length = 31 * 2.3 + 3
+    const bar = (w: number, h: number): Float32Array =>
+      new Float32Array([-w, -h, w, -h, w, h, -w, h].map((value) => value / 2))
+    const pockets = Array.from({ length: 32 }, (_, i) => (i - 15.5) * 2.3).flatMap((at) => [
+      square(at, { vertices: bar(1, length) }),
+      square(0, { vertices: bar(length, 1), posY: at })
+    ])
+    const params = binParams({ pockets })
+    expect(lost(params)).toBeCloseTo((2 * 32 * length - 32 * 32) * 8, 0)
+    // The floor is as large as the top it takes away, so only walls add to the surface: those of
+    // the islands, and on each side the ends of the bars and what is between them.
+    const { mesh } = build(params)
+    const added = areaOf(mesh) - areaOf(build(binParams()).mesh)
+    expect(added).toBeCloseTo((961 * 4 * 1.3 + 4 * (32 + 64 + 31 * 1.3)) * 8, 0)
+    const { solidVertices, indices } = mesh
+    const edges = new Map<string, number>()
+    for (let t = 0; t < indices.length; t += 3) {
+      const corners = [0, 1, 2].map((e) => solidVertices[indices[t + e]])
+      corners.forEach((from, e) => {
+        const to = corners[(e + 1) % 3]
+        const key = [Math.min(from, to), Math.max(from, to)].join()
+        edges.set(key, (edges.get(key) ?? 0) + (from < to ? 1 : -1))
+      })
+    }
+    expect([...edges.values()].every((uses) => uses === 0)).toBe(true)
+  })
+
   it('says which pocket in a pile cuts nothing', () => {
     const pockets = row(100, 0.05)
     pockets[40] = square(0, { vertices: new Float32Array([-5, 0, 0, 0, 5, 0]) })
     expect(build(binParams({ pockets })).mesh.skippedPockets).toEqual([40])
+  })
+
+  // Thousands of copies with an edge used to crash: 4,900 circles did, 2,500 did not. Those take
+  // half a minute now, too long for here: `pnpm bench:pattern-cut 4900 --only=overlapping-chamfer`.
+  it.each(['chamfer', 'fillet'] as const)('are cut as one with a %s around them', (style) => {
+    const edge = { style, size: 1 }
+    const params = binParams({ pockets: row(100, 0.05, { edge }) })
+    const { mesh, solids } = build(params)
+    expect(solids).toBe(2)
+    expect(mesh.edgeLimits).toEqual([])
+    // The same as one pocket as long as all of them, with that edge.
+    const vertices = new Float32Array([-5, -5, 9.95, -5, 9.95, 5, -5, 5])
+    const whole = binParams({ pockets: [square(-10, { vertices, edge })] })
+    expect(lost(params)).toBeCloseTo(lost(whole), 1)
+  })
+
+  it('limits the edge of a pile alike where it leaves too thin a wall', () => {
+    const edge = { style: 'chamfer', size: 1 } as const
+    // A sharp slot joins the pile below and runs back up beside it, 1 mm away.
+    const vertices = new Float32Array([-5, -8, 9, -8, 9, 5, 6, 5, 6, -6, 2, -6, 2, -4, -5, -4])
+    const slot = square(-5.05, { vertices })
+    const pockets = [...row(100, 0.05, { edge }), slot]
+    const { mesh, solids } = build(binParams({ pockets }))
+    expect(solids).toBe(3)
+    expect(mesh.edgeLimits).toHaveLength(100)
+    expect(new Set(mesh.edgeLimits.map(({ issue }) => issue))).toEqual(new Set(['thin']))
+    expect(new Set(mesh.edgeLimits.map(({ size }) => size)).size).toBe(1)
   })
 
   it('cuts a pile with top edges sharp, as one', () => {
@@ -156,7 +223,9 @@ describe('fitting edges in a pile', () => {
       losesTop: () => ask(false),
       canFollow: () => ask(true),
       clearsHoles: () => ask(null),
-      stopOf: () => ask(null)
+      stopOf: () => ask(null),
+      outlinesOfAll: (all) => ask(all.map(outline)),
+      stopsOf: () => ask(new Map())
     }
     const work = { pairs: 0, compared: 0 }
     const { limits } = fitEdges(binParams({ pockets }), cuts, work)

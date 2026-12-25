@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
-import type { BinMetadata, LayoutBaseplate, LayoutGroup } from '@/layout-engine/types'
+import type { BinMetadata, LayoutBaseplate, LayoutGroup, LayoutShape } from '@/layout-engine/types'
 import type { BakeResult } from '@/hooks/useProject'
 import { NO_PADDING } from '../../../../shared/baseplates'
-import { cannotBuildText } from '../build-limit'
+import { cannotBuildText, manyCopiesText } from '../build-limit'
 import { combineBakedMeshes, placementsFromItems } from '../export-baked'
 import { exportItems, hasBinsInPlace, itemLabel, itemNoun, liftOf } from '../export-items'
 
@@ -134,5 +134,60 @@ describe('cannotBuildText', () => {
     const items = exportItems([bin('Tray', 0, 0)], [plate('p')], config)
     expect(cannotBuildText(items, 5)).toBe('Baseplates need a base unit of at least 6 mm.')
     expect(cannotBuildText(items, 6)).toBeNull()
+  })
+})
+
+describe('manyCopiesText', () => {
+  /** A 5 mm square and its copies, each `apart` mm from the one before. It is cut 5.5 mm wide. */
+  const pockets = (source: string, count: number, apart: number, name?: string): LayoutShape[] =>
+    Array.from({ length: count }, (_, i) => ({
+      id: i === 0 ? source : `${source}@${i}`,
+      type: 'rect',
+      x: i * apart,
+      y: 0,
+      width: 5,
+      height: 5,
+      rotation: 0,
+      fill: '',
+      stroke: '',
+      strokeWidth: 1,
+      groupId: 'bin',
+      ...(name && { metadata: { name: i === 0 ? name : `${name} copy` } })
+    }))
+  const tray = bin('Tray', 0, 0)
+
+  it('names the pattern with the most copies and says what to change', () => {
+    const several = [...pockets('a', 600, 0.1, 'Slot'), ...pockets('b', 900, 4.9, 'Cup')]
+    expect(manyCopiesText(tray, several)).toBe(
+      'Couldn’t build Tray. Too many overlapping copies of Cup can cause this. Use fewer copies, or space them farther apart.'
+    )
+    expect(manyCopiesText(bin('', 0, 0), pockets('a', 600, 0.1))).toMatch(
+      /^Couldn’t build a bin\. Too many overlapping copies of one pocket can/
+    )
+  })
+
+  it('passes over a pattern whose copies are clear of each other, however many it has', () => {
+    const apart = pockets('b', 900, 5.5, 'Cup')
+    expect(manyCopiesText(tray, apart)).toBeNull()
+    expect(manyCopiesText(tray, [...apart, ...pockets('a', 600, 0.1, 'Slot')])).toMatch(/copies of Slot can/) // prettier-ignore
+  })
+
+  it('goes by what is cut: copies that only touch overlap by their clearance', () => {
+    const circles = (clearance?: number): LayoutShape[] =>
+      pockets('a', 600, 4, 'Bit').map((pocket) => ({
+        ...pocket,
+        type: 'circle',
+        radiusX: 2,
+        radiusY: 2,
+        metadata: { ...pocket.metadata, ...(clearance !== undefined && { pocket: { clearance } }) }
+      }))
+    expect(manyCopiesText(tray, circles())).toMatch(/copies of Bit can/)
+    expect(manyCopiesText(tray, circles(0.1))).toMatch(/copies of Bit can/)
+    expect(manyCopiesText(tray, circles(0))).toBeNull()
+  })
+
+  it('says nothing of a few copies, or of many pockets that are not copies', () => {
+    const each = pockets('p', 900, 0.1).map((pocket, i) => ({ ...pocket, id: `p${i}` }))
+    expect(manyCopiesText(tray, [...each, ...pockets('a', 20, 0.1, 'Slot')])).toBeNull()
   })
 })
