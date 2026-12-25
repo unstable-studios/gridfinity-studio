@@ -156,6 +156,24 @@ describe('baseplates in the engine', () => {
     expect(engine.getBaseplate('a')).toEqual(plate('a', { x: 2 }))
   })
 
+  it('records nothing for a scrub that ends where it began', () => {
+    const adjusting: string[][] = []
+    engine.on('baseplatesAdjusting', ({ ids }) => adjusting.push(ids))
+    engine.addBaseplate(plate('a'))
+    const { x } = engine.getBaseplate('a')!
+    changes = []
+    engine.updateBaseplate('a', { x: x + 1 }, { transient: true })
+    engine.updateBaseplate('a', { x }, { transient: true })
+    engine.updateBaseplate('a', {})
+    expect([adjusting, changes]).toEqual([[['a'], ['a']], []])
+    // Put back by the change that ends it: shown, and still nothing to record.
+    engine.updateBaseplate('a', { x: x + 1 }, { transient: true })
+    engine.updateBaseplate('a', { x })
+    expect([adjusting.length, changes]).toEqual([4, []])
+    engine.updateBaseplate('a', { x: x + 1 })
+    expect(changes).toEqual([['a']])
+  })
+
   it('hands out copies, so changing one does not change the layout', () => {
     engine.addBaseplate(plate('a'))
     engine.getAllBaseplates()[0].padding.left = 9
@@ -243,6 +261,20 @@ describe('baseplates in the engine', () => {
         'drawerChanged'
       ])
       expect(engine.getDrawer()).toMatchObject({ width: 302 })
+    })
+
+    it('records nothing for a scrub that ends where it began', () => {
+      engine.setDrawer(drawer)
+      reported = []
+      engine.setDrawer({ ...drawer, width: 301 }, { transient: true })
+      engine.setDrawer(drawer, { transient: true })
+      engine.setDrawer(engine.getDrawer())
+      expect(reported).toEqual(['drawerAdjusting', 'drawerAdjusting'])
+      engine.setDrawer({ ...drawer, width: 301 }, { transient: true })
+      engine.setDrawer(drawer)
+      expect(reported).toEqual(Array(4).fill('drawerAdjusting'))
+      engine.setDrawer({ ...drawer, width: 301 })
+      expect(reported.at(-1)).toBe('drawerChanged')
     })
 
     it('outlines the drawer in baseplate mode only, out of the way of clicks', () => {

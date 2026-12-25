@@ -243,6 +243,11 @@ function noGesture(): GestureStart {
   }
 }
 
+/** Whether two pieces of a layout hold the same. */
+function sameData(a: unknown, b: unknown): boolean {
+  return JSON.stringify(a) === JSON.stringify(b)
+}
+
 // ─── KonvaEngine ────────────────────────────────────────────────────────────────
 
 export class KonvaEngine implements LayoutEngine {
@@ -296,10 +301,10 @@ export class KonvaEngine implements LayoutEngine {
   private baseplateMode = false
   /** The drawer the baseplates go in (spec 014), when one is set. */
   private drawer: DrawerData | null = null
-  /** Whether the drawer has a transient change that is not recorded yet. */
-  private drawerAdjusted = false
-  /** The baseplates with a transient change that is not recorded yet. */
-  private adjustedBaseplates = new Set<string>()
+  /** The drawer from before a transient change that is not recorded yet, or null without one. */
+  private adjustedDrawer: { from: DrawerData | null } | null = null
+  /** The baseplates with a transient change that is not recorded yet, as they were before it. */
+  private adjustedBaseplates = new Map<string, LayoutBaseplate>()
   private patterns: LayoutPattern[] = []
   private patternRenderer = new KonvaPatternRenderer({
     layout: () => this.patternLayout(),
@@ -1467,15 +1472,20 @@ export class KonvaEngine implements LayoutEngine {
   ): void {
     if (this.disposed) return
     this.callOffDrag()
+    const current = this.baseplates.get(id)
     const changed = this.baseplates.update(id, patch)
     if (options?.transient) {
-      if (!changed) return
-      this.adjustedBaseplates.add(id)
+      if (!current || !changed) return
+      if (!this.adjustedBaseplates.has(id)) this.adjustedBaseplates.set(id, current)
       this.emit('baseplatesAdjusting', { ids: [id] })
       return
     }
-    const unrecorded = this.adjustedBaseplates.delete(id)
-    if (changed || unrecorded) this.emit('baseplatesChanged', { ids: [id] })
+    const start = this.adjustedBaseplates.get(id)
+    this.adjustedBaseplates.delete(id)
+    // An adjustment that ends where it began is not a change.
+    const isBack = start !== undefined && sameData(start, this.baseplates.get(id))
+    if (isBack && changed) this.emit('baseplatesAdjusting', { ids: [id] })
+    if (!isBack && (changed || start)) this.emit('baseplatesChanged', { ids: [id] })
   }
 
   removeBaseplate(id: string): void {
@@ -1520,12 +1530,22 @@ export class KonvaEngine implements LayoutEngine {
   setDrawer(drawer: DrawerData | null, options?: { transient?: boolean }): void {
     if (this.disposed) return
     this.callOffDrag()
-    const same = JSON.stringify(drawer) === JSON.stringify(this.drawer)
-    if (same && (options?.transient || !this.drawerAdjusted)) return
-    this.drawer = structuredClone(drawer)
-    this.drawerAdjusted = options?.transient ?? false
-    this.baseplates.drawDrawer(this.drawer)
-    this.emit(options?.transient ? 'drawerAdjusting' : 'drawerChanged', {})
+    const changed = !sameData(drawer, this.drawer)
+    const start = this.adjustedDrawer
+    if (changed) {
+      if (options?.transient) this.adjustedDrawer ??= { from: this.drawer }
+      this.drawer = structuredClone(drawer)
+      this.baseplates.drawDrawer(this.drawer)
+    }
+    if (options?.transient) {
+      if (changed) this.emit('drawerAdjusting', {})
+      return
+    }
+    this.adjustedDrawer = null
+    // An adjustment that ends where it began is not a change.
+    const isBack = start !== null && sameData(start.from, this.drawer)
+    if (isBack && changed) this.emit('drawerAdjusting', {})
+    if (!isBack && (changed || start)) this.emit('drawerChanged', {})
   }
 
   getDrawer(): DrawerData | null {
@@ -2981,6 +3001,7 @@ export class KonvaEngine implements LayoutEngine {
     const plates = [...this.baseplates.getAll(), ...snapshot.baseplates]
     this.baseplates.setAll(snapshot.baseplates)
     this.adjustedBaseplates.clear()
+    this.adjustedDrawer = null
     this.setDrawer(snapshot.drawer ?? null)
     if (plates.length > 0) {
       this.emit('baseplatesChanged', { ids: [...new Set(plates.map((plate) => plate.id))] })

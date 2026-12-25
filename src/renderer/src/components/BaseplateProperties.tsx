@@ -82,7 +82,7 @@ export default function BaseplateProperties({
     )
   }
 
-  // The whole scrub or burst is one undo step, when it ends: until then a step is only shown.
+  // An entry, scrub or burst is one undo step, when it ends: until then a change is only shown.
   const paddingStart = useRef<{
     side: keyof BaseplatePadding
     ids: string[]
@@ -114,10 +114,12 @@ export default function BaseplateProperties({
           const same =
             paddingStart.current?.side === side && paddingStart.current.ids.join() === ids.join()
           if (!same) finishPadding()
-          const from = (paddingStart.current ??= { side, ids, widths }).widths
-          const width = (i: number): number => editedValue(how, next, from[i], from[0])
-          setPadding(engine, ids, side, width, { transient: how === 'stepped' })
-          if (how === 'typed') paddingStart.current = null
+          const start = (paddingStart.current ??= { side, ids, widths })
+          const width = (i: number): number =>
+            editedValue(how, next, start.widths[i], start.widths[0])
+          setPadding(engine, ids, side, width, { transient: true })
+          // Steps after a typed value go on from it.
+          if (how === 'typed') start.widths = ids.map(() => next)
         }}
         onCommit={finishPadding}
       />

@@ -99,10 +99,8 @@ function DrawerSize({
         precision={isSide ? 1 : 2}
         min={isSide ? 1 : 0}
         max={isSide ? position : padding}
-        // A step is only shown. The whole scrub or burst is one undo step, when it ends.
-        onChange={(value, how) =>
-          engine.setDrawer({ ...drawer, [key]: value }, { transient: how === 'stepped' })
-        }
+        // Only shown until the entry, scrub or burst ends, so that it is one undo step.
+        onChange={(value) => engine.setDrawer({ ...drawer, [key]: value }, { transient: true })}
         onCommit={() => engine.setDrawer(engine.getDrawer())}
       />
     )

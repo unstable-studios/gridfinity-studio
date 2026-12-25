@@ -18,7 +18,7 @@ globalThis.ResizeObserver = class ResizeObserver {
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import type { Root } from 'react-dom/client'
-import { afterEach, beforeEach, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useDrawerAlign } from '@/hooks/useDrawerAlign'
 import { useUndoRedo } from '@/hooks/useUndoRedo'
 import { useEngineState } from '@/layout-engine'
@@ -227,4 +227,97 @@ it('sets the padding on one side of each selected baseplate, within its limits',
   await undo()
   await undo()
   expect(engine.getBaseplate('b')!.padding).toEqual({ ...NO_PADDING, left: 4 })
+})
+
+describe.each(['Drawer width', 'Padding: left'])('one visit to the field %s', (label) => {
+  const named = (): HTMLElement => host.querySelector<HTMLElement>(`[aria-label^="${label}"]`)!
+  const key = (name: string, times = 1): Promise<void> =>
+    act(async () => {
+      for (let i = 0; i < times; i++) {
+        const event = new KeyboardEvent('keydown', { key: name, repeat: i > 0, bubbles: true, cancelable: true }) // prettier-ignore
+        named().dispatchEvent(event)
+        await Promise.resolve()
+      }
+    })
+  const write = (value: string): Promise<void> =>
+    act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(named(), value) // prettier-ignore
+      named().dispatchEvent(new Event('input', { bubbles: true }))
+    })
+  const scrub = (...to: number[]): Promise<void> =>
+    act(async () => {
+      const area = named().parentElement!.parentElement!.querySelector('span')!
+      area.setPointerCapture = () => undefined
+      const point = (type: string, clientX: number): boolean =>
+        area.dispatchEvent(new MouseEvent(type, { clientX, bubbles: true, cancelable: true }))
+      point('pointerdown', 0)
+      for (const x of to) {
+        point('pointermove', x)
+        await Promise.resolve()
+      }
+      point('pointerup', to.at(-1)!)
+    })
+  const value = (): number =>
+    label === 'Drawer width' ? engine.getDrawer()!.width : engine.getBaseplate('a')!.padding.left
+
+  beforeEach(async () => {
+    vi.useFakeTimers()
+    await act(async () => {
+      engine.setDrawer({ x: 0, y: 0, width: 300, depth: 200, clearance: 0.5 })
+      engine.addBaseplate({ id: 'a', x: 0, y: 0, widthUnits: 2, depthUnits: 1, padding: { ...NO_PADDING, left: 300 }, features: [] }) // prettier-ignore
+      engine.select(['a'])
+    })
+  })
+  afterEach(() => vi.useRealTimers())
+
+  it.each<[string, () => Promise<void>]>([
+    // More than the history holds.
+    ['an arrow key held down', async () => { await act(async () => named().click()); for (let i = 0; i < 60; i++) await key('ArrowUp') }], // prettier-ignore
+    ['a typed value', async () => { await act(async () => named().click()); await write('320'); await key('Enter') }], // prettier-ignore
+    ['a typed value and then arrow keys', async () => { await act(async () => named().click()); await write('320'); for (let i = 0; i < 5; i++) await key('ArrowUp'); await key('Enter') }], // prettier-ignore
+    ['a scrub', () => scrub(8, 16, 40)],
+    ['a scroll', async () => { for (let i = 0; i < 5; i++) await scroll(label) }] // prettier-ignore
+  ])('is one step to undo: %s', async (_, change) => {
+    const before = steps()
+    await change()
+    await act(async () => vi.advanceTimersByTimeAsync(1000))
+    expect(value()).toBeGreaterThan(300)
+    expect(steps()).toHaveLength(before.length + 1)
+    expect(steps().slice(0, -1)).toEqual(before)
+    await undo()
+    expect(value()).toBe(300)
+  })
+
+  it('is no step when it ends where it began', async () => {
+    const before = steps()
+    await scrub(8, 40, 0)
+    expect(steps()).toEqual(before)
+    expect(value()).toBe(300)
+  })
+})
+
+it('goes on from a typed value with the steps after it, for every selected baseplate', async () => {
+  await act(async () => {
+    for (const [id, left] of [
+      ['a', 1],
+      ['b', 4]
+    ] as const) {
+      // prettier-ignore
+      engine.addBaseplate({ id, x: 0, y: 0, widthUnits: 1, depthUnits: 1, padding: { ...NO_PADDING, left }, features: [] }) // prettier-ignore
+    }
+    engine.select(['a', 'b'])
+  })
+  const field = host.querySelector<HTMLElement>('[aria-label^="Padding: left"]')!
+  await act(async () => field.click())
+  const input = host.querySelector('input[aria-label="Padding: left"]')!
+  const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!
+  await act(async () => {
+    set.call(input, '6')
+    input.dispatchEvent(new Event('input', { bubbles: true }))
+  })
+  await act(async () => {
+    input.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowUp', bubbles: true }))
+  })
+  await scroll('Padding: left')
+  expect(engine.getAllBaseplates().map(({ padding }) => padding.left)).toEqual([7, 7])
 })
