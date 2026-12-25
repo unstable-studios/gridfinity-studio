@@ -1,5 +1,34 @@
 # Changelog
 
+## [1.36.0](https://github.com/unstable-studios/gridfinity-studio/compare/v1.35.1...v1.36.0) (2026-12-25)
+
+
+### Features
+
+* **core:** fit baseplates to a drawer ([#795](https://github.com/unstable-studios/gridfinity-studio/issues/795)) ([5a9718c](https://github.com/unstable-studios/gridfinity-studio/commit/5a9718c92a92525b521047c352ddfe7d2df22c7a))
+* **core:** keep item groups in the project file ([#808](https://github.com/unstable-studios/gridfinity-studio/issues/808)) ([270b306](https://github.com/unstable-studios/gridfinity-studio/commit/270b30689da70e12ddcced5de826fb04f3431b81))
+* **core:** move, turn and copy pockets and bins as one group ([#810](https://github.com/unstable-studios/gridfinity-studio/issues/810)) ([92d8e4e](https://github.com/unstable-studios/gridfinity-studio/commit/92d8e4ebcf934b7788c75d9f019adddb2ec3eb17))
+* **ui:** arrange a group as one ([#812](https://github.com/unstable-studios/gridfinity-studio/issues/812)) ([e38d10d](https://github.com/unstable-studios/gridfinity-studio/commit/e38d10d1a11cfe3b9516f935852ce8f89e5cbbfc))
+* **ui:** group and ungroup from the menus, the keyboard and the list ([#811](https://github.com/unstable-studios/gridfinity-studio/issues/811)) ([999cbed](https://github.com/unstable-studios/gridfinity-studio/commit/999cbedd5bdd60e8857b27f3db7c34aa179036e4))
+* **ui:** show which pockets are in no bin ([#802](https://github.com/unstable-studios/gridfinity-studio/issues/802)) ([7bbc69a](https://github.com/unstable-studios/gridfinity-studio/commit/7bbc69a398dbadc48ab395cb232cbec1ed6ef4a1))
+* **ui:** snap a dragged baseplate to the grid ([#804](https://github.com/unstable-studios/gridfinity-studio/issues/804)) ([0bf93cb](https://github.com/unstable-studios/gridfinity-studio/commit/0bf93cbf847b7797aef9e9543d5aab9713a5f91d))
+
+
+### Bug Fixes
+
+* **core:** build bins whose pattern copies overlap ([#797](https://github.com/unstable-studios/gridfinity-studio/issues/797)) ([f8be42b](https://github.com/unstable-studios/gridfinity-studio/commit/f8be42b9b8c063f6a813a8481342641485e757ad))
+* **core:** keep print plates out of the corner Bambu P1 and X1 printers exclude ([#800](https://github.com/unstable-studios/gridfinity-studio/issues/800)) ([bc49428](https://github.com/unstable-studios/gridfinity-studio/commit/bc49428147b86159d2001fa5838ca498cd208c5b))
+* **core:** show hole marks where the holes are on bins of part units ([#794](https://github.com/unstable-studios/gridfinity-studio/issues/794)) ([3050aa7](https://github.com/unstable-studios/gridfinity-studio/commit/3050aa79aefd6c11593af0d844e35652200fc609))
+* **core:** split a bin into pieces that a print plate takes ([#807](https://github.com/unstable-studios/gridfinity-studio/issues/807)) ([c673576](https://github.com/unstable-studios/gridfinity-studio/commit/c673576fc353e4c41ec9189a33dccf5b5da1cd9c))
+* **ui:** cut overlapping holes and white shapes out of imported SVGs ([#801](https://github.com/unstable-studios/gridfinity-studio/issues/801)) ([81b7def](https://github.com/unstable-studios/gridfinity-studio/commit/81b7def0e9b2780532343df337d33e48999ed3ba))
+* **ui:** keep the 3D preview from looking washed out ([#798](https://github.com/unstable-studios/gridfinity-studio/issues/798)) ([afcdb94](https://github.com/unstable-studios/gridfinity-studio/commit/afcdb9485c85adb71f25834f20d156535c15c8d2))
+* **ui:** move everything when a pocket is dragged after select all ([#806](https://github.com/unstable-studios/gridfinity-studio/issues/806)) ([95b09c1](https://github.com/unstable-studios/gridfinity-studio/commit/95b09c1c0647b09c1e3803bbd9bb31a3b4570860))
+
+
+### Documentation
+
+* explain groups, and test them in the app ([#813](https://github.com/unstable-studios/gridfinity-studio/issues/813)) ([92e9427](https://github.com/unstable-studios/gridfinity-studio/commit/92e94271a44092d54ec5b21bd09b59326eb5df87))
+
 ## [1.35.1](https://github.com/unstable-studios/gridfinity-studio/compare/v1.35.0...v1.35.1) (2026-12-24)
 
 
