@@ -336,10 +336,13 @@ export function useEditCommands(): EditCommands {
 
   const selectAll = useCallback(() => {
     if (!engine) return
-    // Shapes in a bin come along with it, so they are not selected a second time.
-    const loose = engine.getAllShapes().filter((s) => s.groupId === null)
+    // As a selection box around everything does, with the shapes in bins: they come along with
+    // their bin, and a drag by one of them moves everything.
     const outermost = outermostFinder(engine.getPatterns())
-    engine.select([...engine.getAllGroups().map((g) => g.id), ...loose.map((s) => outermost(s.id))])
+    engine.select([
+      ...engine.getAllGroups().map((g) => g.id),
+      ...engine.getAllShapes().map((s) => outermost(s.id))
+    ])
   }, [engine])
 
   // `tick` is read so this is worked out again after every change to the canvas.

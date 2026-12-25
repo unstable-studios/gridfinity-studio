@@ -87,7 +87,7 @@ function row(id: string, sourceId: string, count = 3): LayoutPattern {
   }
 }
 
-type Command = 'copy' | 'cut' | 'paste' | 'duplicate'
+type Command = 'copy' | 'cut' | 'paste' | 'duplicate' | 'remove'
 
 describe('edit commands with patterns', () => {
   let engine: LayoutEngine
@@ -477,6 +477,87 @@ describe('edit commands with patterns', () => {
     expect(engine.getShape('s')!.groupId).toBe('a')
     expect(steps().slice(1)).toEqual(['Rename Socket', 'Change Socket', 'Change pattern'])
   })
+
+  it('leaves the only bin its handles after Select all, whatever is in it', async () => {
+    engine.createGroup(bin('a', 0))
+    engine.addShape(rect('s', 20, 40))
+    engine.addPattern(row('p', 's', 2))
+    engine.addToGroup('s', 'a')
+    await start()
+
+    const handles = (): Record<string, unknown> => {
+      // Baseplates have one of their own.
+      const all = Konva.stages.at(-1)!.find<Konva.Transformer>('Transformer')
+      const transformer = all.find((one) => one.nodes().length > 0)!
+      return {
+        resizeEnabled: transformer.resizeEnabled(),
+        rotateEnabled: transformer.rotateEnabled(),
+        flipEnabled: transformer.flipEnabled(),
+        keepRatio: transformer.keepRatio()
+      }
+    }
+    await act(async () => engine.select(['a']))
+    const clicked = handles()
+    expect(clicked.resizeEnabled).toBe(true)
+    await act(async () => engine.clearSelection())
+    await act(async () => commands.selectAll())
+    expect(engine.getSelectedIds()).toEqual(['a'])
+    expect(handles()).toEqual(clicked)
+  })
+
+  it.each<Command[]>([['remove'], ['copy', 'paste'], ['cut', 'paste'], ['duplicate']])(
+    'does the same after Select all as after a selection box: %s %s',
+    async (...names) => {
+      engine.createGroup(bin('a', 0))
+      engine.createGroup(bin('b', 126))
+      for (const shape of [rect('s', 20, 40), rect('t', 60, 40), rect('u', 146, 40)]) {
+        engine.addShape(shape)
+      }
+      engine.addShape(rect('loose', 300, 40))
+      engine.addPattern(row('p', 'u', 2))
+      for (const [id, binId] of [
+        ['s', 'a'],
+        ['t', 'a'],
+        ['u', 'b']
+      ]) {
+        engine.addToGroup(id, binId)
+      }
+      await start()
+
+      /** What is there and what is selected, by place: what is pasted gets ids of its own. */
+      const result = (): Record<'shapes' | 'groups' | 'patterns' | 'selected', unknown[]> => {
+        const place = ({ x, y }: { x: number; y: number }): string => `${x},${y}`
+        const { shapes, groups, patterns } = engine.toSnapshot()
+        const at = new Map([...shapes, ...groups].map((item) => [item.id, place(item)]))
+        for (const { id, sourceId } of patterns) at.set(id, `pattern of ${at.get(sourceId)}`)
+        return {
+          shapes: shapes.map((s) => `${place(s)} in ${s.groupId && at.get(s.groupId)}`).sort(),
+          groups: groups.map(place).sort(),
+          patterns: patterns.map(({ id }) => at.get(id)).sort(),
+          selected: engine
+            .getSelectedIds()
+            .map((id) => at.get(id))
+            .sort()
+        }
+      }
+      const resultOf = async (select: () => void): Promise<Array<ReturnType<typeof result>>> => {
+        await act(async () => select())
+        const selected = result()
+        await run([], ...names)
+        const changed = result()
+        while (useUndoRedo.getState().canUndo) await undo()
+        return [selected, changed]
+      }
+
+      const everything = { x: -50, y: -50, width: 500, height: 200 }
+      const boxed = await resultOf(() =>
+        engine.selectIds(engine.objectsInRect(everything).map(({ id }) => id))
+      )
+      expect(boxed[0].selected).toHaveLength(3)
+      expect(boxed[1]).not.toEqual(boxed[0])
+      expect(await resultOf(() => commands.selectAll())).toEqual(boxed)
+    }
+  )
 
   it('keeps a loose pattern loose on the copy of the bin it lies on', async () => {
     engine.createGroup(bin('a', 0))
