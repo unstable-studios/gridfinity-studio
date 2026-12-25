@@ -446,6 +446,28 @@ describe('edit commands in baseplate mode', () => {
       expect(steps()).toEqual(['Delete Baseplate 1'])
     })
 
+    it('copies the groups on it as new groups', async () => {
+      await act(async () => {
+        engine.createGroup({ ...bin, id: 'narrow', x: 84, width: 42, metadata: { ...bin.metadata, widthUnits: 1 } }) // prettier-ignore
+        for (const id of ['g', 'h']) {
+          engine.addShape(pocket(id, id === 'g' ? 20 : 60, 40))
+          engine.addToGroup(id, 'bin')
+        }
+        engine.groupItems(['g', 'h'])
+        engine.groupItems(['bin', 'narrow'])
+      })
+      const ids = engine.getItemGroups().map(({ id }) => id)
+      expect(ids).toHaveLength(2)
+      await select('1')
+      await run('duplicate')
+      const added = engine.getItemGroups().filter(({ id }) => !ids.includes(id))
+      expect(added.map(({ kind }) => kind).sort()).toEqual(['bins', 'pockets'])
+      for (const { id } of added) expect(engine.getItemGroupMembers(id)).toHaveLength(2)
+      await run('cut')
+      await run('paste')
+      expect(engine.getItemGroups()).toHaveLength(4)
+    })
+
     it('adds nothing when the copies are more pockets than a layout can hold', async () => {
       const refused = vi.spyOn(notices, 'notifyPocketLimit').mockReturnValue()
       await act(async () => {

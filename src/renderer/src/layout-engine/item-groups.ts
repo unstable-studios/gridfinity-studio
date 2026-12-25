@@ -133,7 +133,10 @@ export function binUnderItemGroup(
 }
 
 /** Whether a member is where `bin` holds it: its center is, or a copy of its pattern reaches it. */
-function isInBin({ isPattern, boxes }: PlacedMember, bin: LayoutGroup): boolean {
+export function isInBin(
+  { isPattern, boxes }: Pick<PlacedMember, 'isPattern' | 'boxes'>,
+  bin: LayoutGroup
+): boolean {
   return isPattern
     ? boxes().some((box) => isOverGroup(box, bin))
     : binForCopies([bin], boxes()) !== null

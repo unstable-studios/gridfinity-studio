@@ -10,7 +10,7 @@ import {
   type ShapeAABB
 } from '@/layout-engine/containment'
 import { canHoldPockets, isHollowBin } from '@/layout-engine/bin-contents'
-import { binsForItemGroup, refusingItemGroup } from '@/layout-engine/item-groups'
+import { binsForItemGroup, isInBin, refusingItemGroup } from '@/layout-engine/item-groups'
 import { isDivider } from '@/layout-engine/types'
 import type { LayoutGroup, LayoutShape } from '@/layout-engine/types'
 import { storedName } from '@/lib/item-name'
@@ -146,24 +146,36 @@ export const usePatternDialog = create<{ sourceId: string | null }>(() => ({ sou
 export const useRenaming = create<{ id: string | null }>(() => ({ id: null }))
 
 /**
- * The bin each shape of a pasted item group goes in (spec 016), or the one that refuses it: a
- * group pasted without its bin goes by its middle, as one that is dropped does.
+ * The bin each shape of a pasted item group goes in (spec 016), or the one that refuses it. The
+ * group stays in the bin it was copied from while one of its pockets still lands there, as when it
+ * is moved by a command. `byCenter` is for Paste here, which goes by the group's middle, as a drag
+ * does.
  */
 function landItemGroup(
+  plan: PastePlan,
   shapes: readonly LayoutShape[],
   outermost: (id: string) => string,
   copyBoxes: (shape: LayoutShape, outermostId: string) => ShapeAABB[],
-  bins: readonly LayoutGroup[]
+  bins: readonly LayoutGroup[],
+  byCenter: boolean
 ): { refusedBy: LayoutGroup } | { landing: Map<string, LayoutGroup | null> } {
-  const placed = shapes.map((shape) => ({
-    id: shape.id,
-    binId: null,
-    isPattern: outermost(shape.id) !== shape.id,
-    boxes: () => copyBoxes(shape, outermost(shape.id)),
-    moved: true
-  }))
-  const refusedBy = refusingItemGroup(placed, bins)
-  return refusedBy ? { refusedBy } : { landing: binsForItemGroup(placed, bins) }
+  const placed = shapes.map((shape) => {
+    const member = {
+      id: shape.id,
+      isPattern: outermost(shape.id) !== shape.id,
+      boxes: () => copyBoxes(shape, outermost(shape.id)),
+      moved: !plan.inPlace && !plan.liesOn.has(shape.id)
+    }
+    // The bin can have been deleted, moved, resized or made hollow since.
+    const bin = bins.find(({ id }) => id === plan.wasIn.get(shape.id))
+    return { ...member, binId: bin && canHoldPockets(bin) && isInBin(member, bin) ? bin.id : null }
+  })
+  const refusedBy = refusingItemGroup(placed, bins, byCenter)
+  if (refusedBy) return { refusedBy }
+  const landing = binsForItemGroup(placed, bins, byCenter)
+  // One copied lying loose on a bin copied with it is loose on the bin's copy too.
+  for (const id of landing.keys()) if (plan.liesOn.has(id)) landing.set(id, null)
+  return { landing }
 }
 
 /**
@@ -239,7 +251,7 @@ export function useEditCommands(): EditCommands {
 
   /** Add what a paste planned to the layout, as one change, and select it. */
   const applyPaste = useCallback(
-    (plan: PastePlan): void => {
+    (plan: PastePlan, byCenter = false): void => {
       if (!engine) return
       // A shape pasted on its own joins the bin its center lands in, the same rule a dragged
       // shape follows. One landing in a bin that can't hold it refuses the whole paste, as a
@@ -254,9 +266,9 @@ export function useEditCommands(): EditCommands {
       for (const { members } of plan.itemGroups) {
         const shapes = plan.shapes.filter((shape) => members.includes(outermost(shape.id)))
         // One pasted with its bin keeps its places around it.
-        const withBin = shapes.some(({ id }) => plan.shapeGroup.has(id) || plan.liesOn.has(id))
-        if (shapes.length === 0 || withBin) continue
-        const landed = landItemGroup(shapes, outermost, copyBoxes, groups)
+        const withBin = shapes.every(({ id }) => plan.shapeGroup.has(id) || plan.liesOn.has(id))
+        if (withBin) continue
+        const landed = landItemGroup(plan, shapes, outermost, copyBoxes, groups, byCenter)
         if ('refusedBy' in landed) {
           notifyPocketsRefused(storedName(landed.refusedBy.metadata) ?? 'the bin', false)
           return
@@ -334,7 +346,7 @@ export function useEditCommands(): EditCommands {
     (point: { x: number; y: number }) => {
       const plan = planAt(point)
       if (!engine || !plan || refusesLargeCopies(engine, useClipboard.getState().largeBins)) return
-      applyPaste(plan)
+      applyPaste(plan, true)
       // After a cut, this put back the things themselves. Any later paste is a copy.
       useClipboard.setState((s) => ({ nextOffset: Math.max(1, s.nextOffset) }))
     },

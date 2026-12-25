@@ -35,6 +35,11 @@ export interface ClipboardContent {
    * bin's id: it lies over the bin, or its item group is in it.
    */
   liesOn: Record<string, string>
+  /**
+   * For each shape in an item group that was copied without its bin: shape id to the id of the bin
+   * it was in. The group goes back in that bin when it can.
+   */
+  wasIn: Record<string, string>
   /** Copied patterns, each after the shape or pattern it repeats. Their sources are copied too. */
   patterns: LayoutPattern[]
   /**
@@ -118,6 +123,7 @@ export function copySelection(
 
   const copiedShapes: LayoutShape[] = []
   const liesOn: Record<string, string> = {}
+  const wasIn: Record<string, string> = {}
   // The copied bin each item group is in. A pattern of a pocket holds the group, not the pocket.
   const binOfItemGroup = new Map<string, string>()
   const itemGroupOf = new Map<string, string>()
@@ -143,6 +149,9 @@ export function copySelection(
     const groupsBin = binOfItemGroup.get(itemGroupOf.get(shape.id) ?? '')
     if (under !== null && copiedGroupIds.has(under)) liesOn[shape.id] = under
     else if (!inCopiedGroup && groupsBin) liesOn[shape.id] = groupsBin
+    if (!inCopiedGroup && shape.groupId !== null && itemGroupOf.has(shape.id)) {
+      wasIn[shape.id] = shape.groupId
+    }
     const parent = shape.groupId === null ? undefined : groupById.get(shape.groupId)
     const origin = parent ? centerOf(parent) : { x: 0, y: 0 }
     copiedShapes.push({
@@ -170,7 +179,7 @@ export function copySelection(
   for (const item of [...content.groups, ...content.shapes, ...content.patterns]) {
     if (item.itemGroupId && !kept.has(item.itemGroupId)) delete item.itemGroupId
   }
-  return { ...content, liesOn, middles, itemGroups: structuredClone(itemGroups) }
+  return { ...content, liesOn, wasIn, middles, itemGroups: structuredClone(itemGroups) }
 }
 
 function middleOf(values: number[]): number {
@@ -186,6 +195,10 @@ export interface PastePlan {
   shapeGroup: Map<string, string>
   /** For each new shape copied lying loose over a copied bin: shape id to that bin's copy. */
   liesOn: Map<string, string>
+  /** For each new shape in an item group copied without its bin: shape id to that bin's id. */
+  wasIn: Map<string, string>
+  /** Whether the shapes copied on their own go back exactly where they were cut. */
+  inPlace: boolean
   /** New patterns of the new shapes, with new ids, each after what it repeats. */
   patterns: LayoutPattern[]
   /** What to group once it is there, and the name of each group. The items name none. */
@@ -246,7 +259,8 @@ export function planPaste(
   }
   const looseShift = PASTE_OFFSET * pasteCount
 
-  return place(content, binShift, { x: looseShift, y: looseShift }, nameFor, newId)
+  const plan = place(content, binShift, { x: looseShift, y: looseShift }, nameFor, newId)
+  return { ...plan, inPlace: pasteCount === 0 }
 }
 
 /** The canvas grid, for pasted bins to go on. */
@@ -319,6 +333,7 @@ function place(
 
   const shapeGroup = new Map<string, string>()
   const liesOn = new Map<string, string>()
+  const wasIn = new Map<string, string>()
   // The new id of each copied shape and pattern, and whether it was copied with a bin.
   const placed = new Map<string, { id: string; withBin: boolean }>()
   const shapes = content.shapes.map((shape) => {
@@ -327,6 +342,7 @@ function place(
     if (groupId) shapeGroup.set(id, groupId)
     const under = newGroupId.get(content.liesOn[shape.id] ?? '')
     if (under) liesOn.set(id, under)
+    if (content.wasIn[shape.id]) wasIn.set(id, content.wasIn[shape.id])
     // A shape pasted along with its bin, in it or lying loose on it, keeps its name and its
     // place on the bin. One pasted beside the original gets a name that tells them apart.
     const withBin = groupId !== undefined || under !== undefined
@@ -364,7 +380,7 @@ function place(
     const members = membersOf.get(id)!
     return { name: members.some((member) => withBins.has(member)) ? name : nameFor(name), members }
   })
-  return { groups, shapes, shapeGroup, liesOn, patterns, itemGroups }
+  return { groups, shapes, shapeGroup, liesOn, wasIn, inPlace: false, patterns, itemGroups }
 }
 
 /**

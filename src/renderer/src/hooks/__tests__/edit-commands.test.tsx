@@ -648,10 +648,12 @@ describe('edit commands with patterns', () => {
       expect(JSON.stringify(engine.toSnapshot())).toBe(before)
     })
 
+    const bins = (...ids: string[]): Array<string | null> =>
+      added(...ids).shapes.map((shape) => shape.groupId)
+
     it('puts a cut group back as it was, with its name and its bin', async () => {
+      // The middle of the three is far below the bin.
       const id = pockets('out')
-      // Just below the bin, so the middle of the three is in it.
-      engine.translateShapes([{ id: 'out', dx: 0, dy: -200 }])
       engine.renameItemGroup(id, 'Sockets')
       await start()
       await run(['s', 't', 'out'], 'cut')
@@ -660,6 +662,120 @@ describe('edit commands with patterns', () => {
       expect(other(id).name).toBe('Sockets')
       expect(engine.getAllShapes().map((shape) => shape.groupId)).toEqual(['a', 'a', null])
       expect(engine.getShapeBounds(engine.getAllShapes()[2].id)).toMatchObject({ minX: 35 })
+    })
+
+    it.each([{}, { hollow: true }])(
+      'leaves a pasted group in its bin while one of its pockets lands there, with %o below it',
+      async (settings) => {
+        pockets('out')
+        // Under the middle of the three, which is at 170.
+        const below = { ...bin('below', 0), y: 210 }
+        engine.createGroup({ ...below, metadata: { ...below.metadata, ...settings } })
+        await start()
+        await run(['s', 't', 'out'], 'duplicate')
+        expect(bins('s', 't', 'out')).toEqual(['a', 'a', null])
+        await undo()
+        await run(['s', 't', 'out'], 'cut')
+        // In place, and then 10 mm further each time: the fifth puts t at 90, out of the bin.
+        for (const t of ['a', 'a', 'a', 'a', null]) {
+          const there = engine.getAllShapes().map(({ id }) => id)
+          await run([], 'paste')
+          expect(bins(...there)).toEqual(['a', t, null])
+        }
+      }
+    )
+
+    it('leaves a pocket that was outside there when the group goes back in place', async () => {
+      pockets('out')
+      // The bin was moved over it by itself, so it is loose in the bin.
+      engine.updateShape('out', { x: 60, y: 70 })
+      expect(engine.getShape('out')!.groupId).toBeNull()
+      await start()
+      await run(['s', 't', 'out'], 'cut')
+      await run([], 'paste')
+      expect(bins()).toEqual(['a', 'a', null])
+      await run([], 'paste')
+      expect(bins().slice(3)).toEqual(['a', 'a', 'a'])
+    })
+
+    it('pastes a group by its middle when its bin is gone or was made hollow', async () => {
+      const makeHollow = async (): Promise<void> => {
+        const { metadata } = engine.getGroup('a')!
+        await act(async () => engine.updateGroup('a', { metadata: { ...metadata, hollow: true } }))
+      }
+      pockets('out')
+      await start()
+      await run(['s', 't', 'out'], 'cut')
+      await makeHollow()
+      await run([], 'paste')
+      expect(bins()).toEqual([null, null, null])
+      await undo()
+      await undo()
+      await undo()
+
+      await act(async () => engine.ungroupItems(['s']))
+      await act(async () => void engine.groupItems(['s', 't']))
+      await run(['s', 't'], 'cut')
+      await makeHollow()
+      await run([], 'paste')
+      expect(bins('out')).toEqual([])
+      await act(async () => {
+        engine.removeGroup('a')
+        engine.createGroup(bin('b', 0))
+      })
+      // 10 mm on: the refused paste counts as the one in place.
+      await run([], 'paste')
+      expect(bins('out')).toEqual(['b', 'b'])
+    })
+
+    it('leaves a pasted group in no bin when its bin was moved away since', async () => {
+      pockets()
+      await start()
+      await run(['s', 't'], 'cut')
+      await act(async () => engine.updateGroup('a', { x: 420 }))
+      await run([], 'paste')
+      expect(bins('out')).toEqual([null, null])
+    })
+
+    it('leaves a member loose that lay loose on a bin copied with it', async () => {
+      pockets()
+      engine.ungroupItems(['s'])
+      engine.updateShape('t', { x: 80 })
+      engine.updateShape('out', { x: 230, y: 40 })
+      engine.createGroup(bin('c', 84))
+      engine.createGroup(bin('b', 210))
+      engine.groupItems(['s', 't', 'out'])
+      await start()
+      // Its copy of t is over c, and stays out of it.
+      await run(['s', 't', 'out', 'b'], 'duplicate')
+      expect(bins('s', 't', 'out')).toEqual(['a', null, null])
+      await undo()
+
+      // In no bin, it goes by its middle, which is over the bin's copy. The one on it stays loose.
+      await act(async () => {
+        engine.ungroupItems(['s'])
+        engine.addShape(rect('far', 320, 40))
+        engine.groupItems(['out', 'far'])
+      })
+      await run(['out', 'far', 'b'], 'duplicate')
+      const [, onIt] = engine.getAllGroups().filter(({ id }) => !['a', 'c'].includes(id))
+      const copies = engine
+        .getAllShapes()
+        .filter(({ id }) => !['s', 't', 'out', 'far'].includes(id))
+      const isOnIt = copies.filter(({ x }) => x > onIt.x && x < onIt.x + onIt.width)
+      expect(isOnIt.some(({ metadata }) => String(metadata?.name).includes('out'))).toBe(true)
+      expect(
+        copies.find(({ metadata }) => String(metadata?.name).includes('out'))!.groupId
+      ).toBeNull()
+    })
+
+    it('goes by the middle for Paste here, wherever its bin is', async () => {
+      pockets('out')
+      await start()
+      await run(['s', 't', 'out'], 'copy')
+      // One row lower than it was: s and t are over the bin, and the middle isn't.
+      await act(async () => commands.pasteAt({ x: 35, y: 171 }))
+      expect(bins('s', 't', 'out')).toEqual([null, null, null])
     })
 
     it('puts copies of some of the members in no group', async () => {
