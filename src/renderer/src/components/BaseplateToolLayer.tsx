@@ -25,8 +25,10 @@ export default function BaseplateToolLayer(): React.JSX.Element | null {
   useEffect(() => {
     const gestures = gestureRef.current
     if (!engine || !gestures) return
-    const cells = (start: Point, current: Point): DrawnBin =>
-      baseplateFromDrag(start, current, engine.getGridConfig().size)
+    const cells = (start: Point, current: Point): DrawnBin => {
+      const { size, origin } = engine.getGridConfig()
+      return baseplateFromDrag(start, current, size, origin)
+    }
     gestures.setDrawHandler({
       move: (start, current) => setDrawn(cells(start, current)),
       end: (start, current) => {

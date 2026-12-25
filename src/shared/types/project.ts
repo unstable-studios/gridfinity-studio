@@ -14,7 +14,7 @@ import type { BaseplateSettings, DrawerData, LayoutBaseplateData } from '../base
  * the format changes in a way an older app would misread. Raising it needs a step in
  * `validation/migrations.ts`, so files written before the change still open.
  */
-export const CURRENT_SCHEMA_VERSION = '0.11.0'
+export const CURRENT_SCHEMA_VERSION = '0.12.0'
 
 /**
  * Global settings for the project
@@ -221,7 +221,7 @@ export interface LayoutSnapshotData {
     size: number
     enabled: boolean
     visible: boolean
-    /** A corner of the grid, on the canvas. Kept, but the grid is still drawn from 0, 0. */
+    /** Where on the canvas a corner of the grid is. Bins and baseplates snap to it. */
     origin: { x: number; y: number }
   }
 }

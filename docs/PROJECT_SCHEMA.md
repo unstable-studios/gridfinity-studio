@@ -1,6 +1,6 @@
 # Project file format
 
-A Gridfinity Studio project is one JSON file with the `.gfstudio` extension. This describes schema version `0.11.0`.
+A Gridfinity Studio project is one JSON file with the `.gfstudio` extension. This describes schema version `0.12.0`.
 
 The types in [`src/shared/types/project.ts`](../src/shared/types/project.ts) are the source of truth. If this document and the types disagree, the types are right.
 
@@ -8,7 +8,7 @@ The types in [`src/shared/types/project.ts`](../src/shared/types/project.ts) are
 
 ```typescript
 interface ProjectData {
-  schemaVersion: string // "0.11.0"
+  schemaVersion: string // "0.12.0"
   settings: GlobalSettings
   gridfinity: GridfinityConfig
   baseplates: BaseplateSettings
@@ -72,7 +72,7 @@ interface LayoutSnapshotData {
 }
 ```
 
-`gridConfig.size` is the grid the canvas draws and snaps bins to. The app writes it equal to `gridfinity.baseUnit`, and on open uses `gridfinity.baseUnit` when the two differ. `gridConfig.origin` is where a corner of the grid is. The app keeps it, but doesn't move the grid by it yet, and writes 0, 0.
+`gridConfig.size` is the grid the canvas draws and snaps bins to. The app writes it equal to `gridfinity.baseUnit`, and on open uses `gridfinity.baseUnit` when the two differ. `gridConfig.origin` is where a corner of the grid is: 0, 0 until a baseplate is lined up with the drawer, which takes the grid along.
 
 ### Coordinates
 
@@ -206,7 +206,7 @@ A baseplate is the grid bins stand on: a plate of whole cells, `gridfinity.baseU
 
 `drawer` is the drawer the baseplates go in, absent when none is set: `{ x, y, width, depth, clearance }` in mm, with `x`, `y` its lower-left corner and `clearance` what is left free on every side. `x`, `y`, `width` and `depth` go as far as a baseplate's position, and `clearance` as far as its padding. The diameters and depths of `features` go up to 1,000 mm.
 
-The app adds baseplates, changes their name, place, size and `features`, and builds them with their `padding` and `features`. It has no controls yet for `padding`, `cuts` and `drawer`: it writes a new baseplate with no padding, and keeps what a file has. A base unit under 6 mm leaves no room for the sockets: such a file opens, and its baseplates can't be built. The versions that start to use `cuts`, `drawer` and `gridConfig.origin` raise the schema version, so an app that would ignore them refuses the file.
+The app has no controls yet for `cuts`: it writes none, and keeps what a file has. The version that starts to use them raises the schema version, so an app that would ignore them refuses the file. A base unit under 6 mm leaves no room for the sockets: such a file opens, and its baseplates can't be built.
 
 ## Example
 
@@ -214,7 +214,7 @@ A 2×1 bin with one rectangular pocket in the middle of its left half.
 
 ```json
 {
-  "schemaVersion": "0.11.0",
+  "schemaVersion": "0.12.0",
   "settings": {
     "name": "Workbench drawer",
     "description": "",
@@ -348,7 +348,7 @@ A file's `schemaVersion` decides what happens when it is opened.
 | Older than `0.5.0`     | Not opened. The notice says it was made with an early version                                                                      |
 | Newer than the app     | Not opened. The notice says to update the app                                                                                      |
 
-`0.5.0` is the first format with a `layoutSnapshot`. Earlier ones kept bins and entities in their own lists. `0.6.0` added `hollow` to bin `metadata`; a `0.5.0` bin has none and opens solid, as it was. `0.7.0` adds `patterns`; an older file opens with none. `0.8.0` adds dividers, shapes of type `divider` in hollow bins; a `0.7.0` file has none and opens as it was. `0.9.0` cuts `svgPath` shapes into bins and gives them a `fillRule`; the app made none before, so a `0.8.0` file opens as it was. `0.10.0` adds `edge` to a shape's `metadata.pocket`; a `0.9.0` pocket has none and stays sharp. `0.11.0` adds baseplates, with the grid's `origin`, the `drawer` and the `baseplates` settings; an older file opens with none, and its grid at 0, 0.
+`0.5.0` is the first format with a `layoutSnapshot`. Earlier ones kept bins and entities in their own lists. `0.6.0` added `hollow` to bin `metadata`; a `0.5.0` bin has none and opens solid, as it was. `0.7.0` adds `patterns`; an older file opens with none. `0.8.0` adds dividers, shapes of type `divider` in hollow bins; a `0.7.0` file has none and opens as it was. `0.9.0` cuts `svgPath` shapes into bins and gives them a `fillRule`; the app made none before, so a `0.8.0` file opens as it was. `0.10.0` adds `edge` to a shape's `metadata.pocket`; a `0.9.0` pocket has none and stays sharp. `0.11.0` adds baseplates, with the grid's `origin`, the `drawer` and the `baseplates` settings; an older file opens with none, and its grid at 0, 0. `0.12.0` moves the grid to its `origin` and shows the `drawer`; the app wrote neither before, so a `0.11.0` file opens as it was.
 
 ### Changing the format
 

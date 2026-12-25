@@ -144,7 +144,9 @@ export function useEngineUndoRedo(engine: LayoutEngine | null): {
       'shapeUpdated',
       'groupChanged',
       'patternsChanged',
-      'baseplatesChanged'
+      'baseplatesChanged',
+      'drawerChanged',
+      'gridMoved'
     ] as const
     const unsubs = events.map((event) => engine.on(event, onChange))
     // Raised first in its change, once the engine is in its final state: the step is

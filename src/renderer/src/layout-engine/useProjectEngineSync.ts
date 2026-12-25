@@ -132,7 +132,9 @@ export function useProjectEngineSync(): void {
       engine.on('groupMoved', onMutation),
       engine.on('groupResized', onMutation),
       engine.on('patternsChanged', onMutation),
-      engine.on('baseplatesChanged', onMutation)
+      engine.on('baseplatesChanged', onMutation),
+      engine.on('drawerChanged', onMutation),
+      engine.on('gridMoved', onMutation)
     ]
 
     return () => {

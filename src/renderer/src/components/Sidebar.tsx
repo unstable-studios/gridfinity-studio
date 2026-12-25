@@ -167,7 +167,8 @@ function LayoutSidebar(): React.JSX.Element {
 
   const handleAddBin = (widthUnits: number, depthUnits: number): void => {
     if (!engine) return
-    const place = placeForNewBin(binGroups, widthUnits, depthUnits, baseUnit)
+    const { origin } = engine.getGridConfig()
+    const place = placeForNewBin(binGroups, widthUnits, depthUnits, baseUnit, origin)
     addBin(engine, { ...place, widthUnits, depthUnits }, baseUnit, newBinDefaults(gridfinity))
     // Someone adding bins from the grid wants it to stay there for the next one.
     setAddBinSection(noteAddBinUsed())

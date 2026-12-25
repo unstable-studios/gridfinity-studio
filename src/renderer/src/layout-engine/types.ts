@@ -196,7 +196,7 @@ export interface GridConfig {
   size: number
   enabled: boolean
   visible: boolean
-  /** A corner of the grid. Kept, but the grid is still drawn from 0, 0 (spec 014, step 4). */
+  /** Where a corner of the grid is. It follows a baseplate that is lined up with the drawer. */
   origin: { x: number; y: number }
 }
 
@@ -280,9 +280,17 @@ export type EngineEventMap = {
   patternAdjusting: { ids: string[] }
   /** Baseplates were added, changed or removed. Recorded for undo and saved with the project. */
   baseplatesChanged: { ids: string[] }
+  /** A transient change to baseplates: drawn, but not recorded for undo or saved. */
+  baseplatesAdjusting: { ids: string[] }
+  /** The drawer was set, changed or removed. Recorded for undo and saved with the project. */
+  drawerChanged: Record<string, never>
+  /** A transient change to the drawer: drawn, but not recorded for undo or saved. */
+  drawerAdjusting: Record<string, never>
+  /** The grid's origin moved. Recorded for undo and saved with the project. */
+  gridMoved: Record<string, never>
   /**
-   * Baseplates were dragged to where these bins on them would land on other bins. Everything
-   * went back to where it was.
+   * Baseplates were dragged, or were to be moved, to where these bins on them would land on
+   * other bins. Everything is where it was.
    */
   baseplateMoveRefused: { groupIds: string[] }
   /**

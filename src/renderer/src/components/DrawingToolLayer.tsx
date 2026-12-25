@@ -429,8 +429,8 @@ export default function DrawingToolLayer(): React.JSX.Element | null {
 
       const world = screenToWorld(e.clientX, e.clientY, overlay, engine)
       if (activeTool === 'bin') {
-        const cell = engine.getGridConfig().size
-        const bin = binFromDrag(dragStartRef.current, world, cell)
+        const { size: cell, origin } = engine.getGridConfig()
+        const bin = binFromDrag(dragStartRef.current, world, cell, origin)
         setDragPreview(null)
         dragStartRef.current = null
         dragCurrentRef.current = null
@@ -489,6 +489,7 @@ export default function DrawingToolLayer(): React.JSX.Element | null {
   if (!activeTool || activeTool === 'select' || !engine) return null
   if (activeTool === 'divider') return <DividerToolLayer engine={engine} />
   if (activeTool === 'baseplate') return <BaseplateToolLayer />
+  const grid = engine.getGridConfig()
 
   return (
     <div
@@ -503,7 +504,7 @@ export default function DrawingToolLayer(): React.JSX.Element | null {
     >
       {dragPreview && activeTool === 'bin' && (
         <BinPreviewSvg
-          bin={binFromDrag(dragPreview.start, dragPreview.current, engine.getGridConfig().size)}
+          bin={binFromDrag(dragPreview.start, dragPreview.current, grid.size, grid.origin)}
           engine={engine}
           viewport={viewport}
         />

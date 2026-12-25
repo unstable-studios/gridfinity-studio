@@ -43,11 +43,17 @@ export function AutoArrangeDialog({
   const tolerance =
     useProject((s) => s.project?.gridfinity.tolerance) ?? DEFAULT_GRIDFINITY_CONFIG.tolerance
   const [into, setInto] = useState<Into>('smallest')
-  const [drawer, setDrawer] = useState({ width: 400, depth: 300 })
+  // What was typed here holds until the project's drawer changes.
+  const [typed, setTyped] = useState({ width: 400, depth: 300, over: '' })
   const [allowRotation, setAllowRotation] = useState(false)
 
   // Read again on every change to the canvas (`tick`).
   void tick
+  const own = engine?.getDrawer() ?? null
+  const ownSize = own ? `${own.width} × ${own.depth}` : ''
+  const drawer = own && typed.over !== ownSize ? own : typed
+  const typeDrawer = (to: { width?: number; depth?: number }): void =>
+    setTyped({ width: drawer.width, depth: drawer.depth, ...to, over: ownSize })
   const bins = engine ? binsToArrange(engine.getAllGroups(), selectedIds) : []
   const selected = bins.length > 0 && bins.every((bin) => selectedIds.includes(bin.id))
   const scope =
@@ -69,14 +75,16 @@ export function AutoArrangeDialog({
         : choice === 'bed' && bed
           ? { kind: 'size', width: bed.width, depth: bed.depth }
           : { kind: 'size', width: drawer.width, depth: drawer.depth }
+    const { size, origin } = engine.getGridConfig()
     const plan = planAutoArrange(
       engine.getAllGroups(),
       bins.map((bin) => bin.id),
       target,
       allowRotation,
-      engine.getGridConfig().size,
+      size,
       tolerance,
-      looseBoxes(engine)
+      looseBoxes(engine),
+      origin
     )
     if (!engine.placeGroups(plan.placements)) {
       notifyArrangeBlocked()
@@ -154,10 +162,10 @@ export function AutoArrangeDialog({
                 value={drawer.width}
                 suffix="mm"
                 step={1}
-                precision={0}
+                precision={1}
                 min={DRAWER_LIMITS.min}
                 max={DRAWER_LIMITS.max}
-                onChange={(width) => setDrawer((d) => ({ ...d, width }))}
+                onChange={(width) => typeDrawer({ width })}
               />
               <NumericInput
                 label="D"
@@ -165,10 +173,10 @@ export function AutoArrangeDialog({
                 value={drawer.depth}
                 suffix="mm"
                 step={1}
-                precision={0}
+                precision={1}
                 min={DRAWER_LIMITS.min}
                 max={DRAWER_LIMITS.max}
-                onChange={(depth) => setDrawer((d) => ({ ...d, depth }))}
+                onChange={(depth) => typeDrawer({ depth })}
               />
             </div>
           )}

@@ -46,6 +46,7 @@ import {
   snapMove
 } from '../../../shared/dividers'
 import type { Inside, SnapTargets } from '../../../shared/dividers'
+import { onGrid } from './input-math'
 import { polygonBboxCenter } from './polygon-center'
 import { konvaShapeBounds } from './konva-shape-bounds'
 import { KonvaBaseplates } from './konva-baseplates'
@@ -242,6 +243,11 @@ function noGesture(): GestureStart {
   }
 }
 
+/** Whether two pieces of a layout hold the same. */
+function sameData(a: unknown, b: unknown): boolean {
+  return JSON.stringify(a) === JSON.stringify(b)
+}
+
 // ─── KonvaEngine ────────────────────────────────────────────────────────────────
 
 export class KonvaEngine implements LayoutEngine {
@@ -293,8 +299,12 @@ export class KonvaEngine implements LayoutEngine {
   private carried = new Set<string>()
   /** Whether baseplates are worked on instead of bins and shapes: see `setBaseplateMode`. */
   private baseplateMode = false
-  /** Held for the snapshot: nothing sets or draws it yet (spec 014, step 4). */
-  private drawer: DrawerData | undefined
+  /** The drawer the baseplates go in (spec 014), when one is set. */
+  private drawer: DrawerData | null = null
+  /** The drawer from before a transient change that is not recorded yet, or null without one. */
+  private adjustedDrawer: { from: DrawerData | null } | null = null
+  /** The baseplates with a transient change that is not recorded yet, as they were before it. */
+  private adjustedBaseplates = new Map<string, LayoutBaseplate>()
   private patterns: LayoutPattern[] = []
   private patternRenderer = new KonvaPatternRenderer({
     layout: () => this.patternLayout(),
@@ -1455,15 +1465,33 @@ export class KonvaEngine implements LayoutEngine {
     this.emit('baseplatesChanged', { ids: [plate.id] })
   }
 
-  updateBaseplate(id: string, patch: Partial<Omit<LayoutBaseplate, 'id'>>): void {
+  updateBaseplate(
+    id: string,
+    patch: Partial<Omit<LayoutBaseplate, 'id'>>,
+    options?: { transient?: boolean }
+  ): void {
     if (this.disposed) return
     this.callOffDrag()
-    if (this.baseplates.update(id, patch)) this.emit('baseplatesChanged', { ids: [id] })
+    const current = this.baseplates.get(id)
+    const changed = this.baseplates.update(id, patch)
+    if (options?.transient) {
+      if (!current || !changed) return
+      if (!this.adjustedBaseplates.has(id)) this.adjustedBaseplates.set(id, current)
+      this.emit('baseplatesAdjusting', { ids: [id] })
+      return
+    }
+    const start = this.adjustedBaseplates.get(id)
+    this.adjustedBaseplates.delete(id)
+    // An adjustment that ends where it began is not a change.
+    const isBack = start !== undefined && sameData(start, this.baseplates.get(id))
+    if (isBack && changed) this.emit('baseplatesAdjusting', { ids: [id] })
+    if (!isBack && (changed || start)) this.emit('baseplatesChanged', { ids: [id] })
   }
 
   removeBaseplate(id: string): void {
     if (this.disposed) return
     this.callOffDrag()
+    this.adjustedBaseplates.delete(id)
     if (this.baseplates.remove(id)) this.emit('baseplatesChanged', { ids: [id] })
   }
 
@@ -1473,6 +1501,55 @@ export class KonvaEngine implements LayoutEngine {
 
   getAllBaseplates(): LayoutBaseplate[] {
     return this.baseplates.getAll()
+  }
+
+  moveBaseplates(ids: readonly string[], dx: number, dy: number): boolean {
+    if (this.disposed) return false
+    this.callOffDrag()
+    if (dx === 0 && dy === 0) return true
+    const going = this.moveContents ? binsOnBaseplates(this.toSnapshot(), ids) : []
+    const blocked = this.blockedBins(new Set(going), dx, dy)
+    if (blocked.length > 0) {
+      this.refuseBaseplateMove(blocked)
+      return false
+    }
+    this.batch(() => {
+      this.baseplates.move(ids, dx, dy)
+      this.emit('baseplatesChanged', { ids: [...ids] })
+      for (const id of going) {
+        const group = this.groupMap.get(id)!
+        const place = { x: group.x + dx, y: group.y + dy }
+        Object.assign(group, place)
+        this.rendererMap.get(id)!.update(place, group)
+        this.emit('groupMoved', { id, ...place })
+      }
+    })
+    return true
+  }
+
+  setDrawer(drawer: DrawerData | null, options?: { transient?: boolean }): void {
+    if (this.disposed) return
+    this.callOffDrag()
+    const changed = !sameData(drawer, this.drawer)
+    const start = this.adjustedDrawer
+    if (changed) {
+      if (options?.transient) this.adjustedDrawer ??= { from: this.drawer }
+      this.drawer = structuredClone(drawer)
+      this.baseplates.drawDrawer(this.drawer)
+    }
+    if (options?.transient) {
+      if (changed) this.emit('drawerAdjusting', {})
+      return
+    }
+    this.adjustedDrawer = null
+    // An adjustment that ends where it began is not a change.
+    const isBack = start !== null && sameData(start.from, this.drawer)
+    if (isBack && changed) this.emit('drawerAdjusting', {})
+    if (!isBack && (changed || start)) this.emit('drawerChanged', {})
+  }
+
+  getDrawer(): DrawerData | null {
+    return structuredClone(this.drawer)
   }
 
   setBaseplateMode(on: boolean): void {
@@ -1518,17 +1595,11 @@ export class KonvaEngine implements LayoutEngine {
       this.callOffDrag()
       return false
     }
-    const groups = this.getAllGroups()
     const going = new Set(this.carried)
-    const blocked = groups.filter((group) => {
-      if (!going.has(group.id)) return false
-      const there = { ...group, x: group.x + dx, y: group.y + dy }
-      return checkGroupCollision(there, group.id, groups, going) !== null
-    })
+    const blocked = this.blockedBins(going, dx, dy)
     if (blocked.length > 0) {
       this.callOffDrag()
-      this.baseplates.markRefused(blocked)
-      this.emit('baseplateMoveRefused', { groupIds: blocked.map(({ id }) => id) })
+      this.refuseBaseplateMove(blocked)
       return false
     }
     this.carryContents(dx, dy)
@@ -1542,6 +1613,21 @@ export class KonvaEngine implements LayoutEngine {
       }
     })
     return true
+  }
+
+  /** Of the bins `going`, those that would land on a bin that stays when they all move. */
+  private blockedBins(going: Set<string>, dx: number, dy: number): LayoutGroup[] {
+    const groups = this.getAllGroups()
+    return groups.filter((group) => {
+      if (!going.has(group.id)) return false
+      const there = { ...group, x: group.x + dx, y: group.y + dy }
+      return checkGroupCollision(there, group.id, groups, going) !== null
+    })
+  }
+
+  private refuseBaseplateMove(blocked: LayoutGroup[]): void {
+    this.baseplates.markRefused(blocked)
+    this.emit('baseplateMoveRefused', { groupIds: blocked.map(({ id }) => id) })
   }
 
   /**
@@ -2180,7 +2266,7 @@ export class KonvaEngine implements LayoutEngine {
 
     if (this.gridConfig.enabled && binIds.length > 0) {
       const [first, ...rest] = this.nodesFor(binIds)
-      this.rendererMap.get(first.id())!.snapToGrid(this.gridConfig.size)
+      this.rendererMap.get(first.id())!.snapToGrid(this.gridConfig)
       const from = this.startOf(first)
       for (const node of rest) {
         const { x, y } = this.startOf(node)
@@ -2616,6 +2702,14 @@ export class KonvaEngine implements LayoutEngine {
     this.baseplates.redraw()
   }
 
+  setGridOrigin(origin: { x: number; y: number }): void {
+    if (this.disposed) return
+    const { x, y } = this.gridConfig.origin
+    if (origin.x === x && origin.y === y) return
+    this.setGridConfig({ origin })
+    this.emit('gridMoved', {})
+  }
+
   getGridConfig(): GridConfig {
     return structuredClone(this.gridConfig)
   }
@@ -2900,10 +2994,15 @@ export class KonvaEngine implements LayoutEngine {
       this.removeGroup(id)
     }
 
+    const { x, y } = this.gridConfig.origin
     this.setGridConfig(snapshot.gridConfig)
+    const { origin } = this.gridConfig
+    if (origin.x !== x || origin.y !== y) this.emit('gridMoved', {})
     const plates = [...this.baseplates.getAll(), ...snapshot.baseplates]
     this.baseplates.setAll(snapshot.baseplates)
-    this.drawer = structuredClone(snapshot.drawer)
+    this.adjustedBaseplates.clear()
+    this.adjustedDrawer = null
+    this.setDrawer(snapshot.drawer ?? null)
     if (plates.length > 0) {
       this.emit('baseplatesChanged', { ids: [...new Set(plates.map((plate) => plate.id))] })
     }
@@ -3196,8 +3295,16 @@ export class KonvaEngine implements LayoutEngine {
     const size = cell < FINEST_GRID ? cell * 4 * Math.ceil(FINEST_GRID / cell) : cell
     const sub = size / 4
     const { grid, gridOrigin } = this.themeColors
-    const startMajor = Math.ceil(-GRID_EXTENT / size) * size
-    const startSub = Math.ceil(-GRID_EXTENT / sub) * sub
+    const { origin } = this.gridConfig
+    /** The lines `step` apart along one axis, one of them at `at`. */
+    const lines = (step: number, at: number): number[] => {
+      const found: number[] = []
+      const first = at + Math.ceil((-GRID_EXTENT - at) / step) * step
+      for (let line = first; line <= GRID_EXTENT; line += step) found.push(line)
+      return found
+    }
+    const isMajor = (line: number, at: number): boolean =>
+      Math.abs(line - onGrid(line, size, at)) < 0.001
 
     const addLine = (points: number[], stroke: string, strokeWidth: number, opacity = 1): void => {
       this.gridLayer!.add(
@@ -3205,27 +3312,27 @@ export class KonvaEngine implements LayoutEngine {
       )
     }
 
-    // Subdivision lines — start from aligned position
-    for (let x = startSub; x <= GRID_EXTENT; x += sub) {
-      if (Math.abs(x % size) < 0.001) continue
+    // Subdivision lines
+    for (const x of lines(sub, origin.x)) {
+      if (isMajor(x, origin.x)) continue
       addLine([x, -GRID_EXTENT, x, GRID_EXTENT], grid, 0.25, 0.4)
     }
-    for (let y = startSub; y <= GRID_EXTENT; y += sub) {
-      if (Math.abs(y % size) < 0.001) continue
+    for (const y of lines(sub, origin.y)) {
+      if (isMajor(y, origin.y)) continue
       addLine([-GRID_EXTENT, y, GRID_EXTENT, y], grid, 0.25, 0.4)
     }
 
-    // Major grid lines — start from aligned position
-    for (let x = startMajor; x <= GRID_EXTENT; x += size) {
+    // Major grid lines
+    for (const x of lines(size, origin.x)) {
       if (x === 0) continue
       addLine([x, -GRID_EXTENT, x, GRID_EXTENT], grid, 0.5)
     }
-    for (let y = startMajor; y <= GRID_EXTENT; y += size) {
+    for (const y of lines(size, origin.y)) {
       if (y === 0) continue
       addLine([-GRID_EXTENT, y, GRID_EXTENT, y], grid, 0.5)
     }
 
-    // Origin crosshair stays at exact 0,0
+    // Where positions are measured from, wherever the grid's own origin is.
     addLine([0, -GRID_EXTENT, 0, GRID_EXTENT], gridOrigin, 1.5)
     addLine([-GRID_EXTENT, 0, GRID_EXTENT, 0], gridOrigin, 1.5)
 

@@ -5,6 +5,8 @@
  * dimensions using the lower-left corner convention.
  */
 
+import type { GridConfig } from './types'
+
 // ─── Snap-to-Grid ────────────────────────────────────────────────────────────
 
 /**
@@ -12,11 +14,32 @@
  *
  * Used for bin group positioning. Shapes do NOT snap.
  */
-export function snapLowerLeft(x: number, y: number, gridSize: number): { x: number; y: number } {
-  return {
-    x: Math.round(x / gridSize) * gridSize,
-    y: Math.round(y / gridSize) * gridSize
+export function snapLowerLeft(
+  x: number,
+  y: number,
+  { size, origin }: Pick<GridConfig, 'size' | 'origin'>
+): { x: number; y: number } {
+  return { x: onGrid(x, size, origin.x), y: onGrid(y, size, origin.y) }
+}
+
+/** The grid line nearest `value` along one axis. `origin` is where one of the lines is. */
+export function onGrid(value: number, size: number, origin: number): number {
+  return origin + Math.round((value - origin) / size) * size
+}
+
+/** Nearer a grid line than this, in mm, is on it but for rounding. */
+const ON_LINE = 1e-6
+
+/** How far it is from a corner to the nearest one of the grid: 0 along an axis it is in line on. */
+export function offGrid(
+  corner: { x: number; y: number },
+  { size, origin }: Pick<GridConfig, 'size' | 'origin'>
+): { dx: number; dy: number } {
+  const along = (at: number, line: number): number => {
+    const by = onGrid(at, size, line) - at
+    return Math.abs(by) < ON_LINE ? 0 : by
   }
+  return { dx: along(corner.x, origin.x), dy: along(corner.y, origin.y) }
 }
 
 // ─── Resize Quantization ─────────────────────────────────────────────────────

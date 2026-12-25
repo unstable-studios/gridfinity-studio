@@ -3,7 +3,8 @@
  */
 import type { LayoutEngine } from '@/layout-engine/interface'
 import { checkGroupCollision } from '@/layout-engine/collision'
-import type { LayoutBaseplate, LayoutGroup } from '@/layout-engine/types'
+import { offGrid } from '@/layout-engine/input-math'
+import type { GridConfig, LayoutBaseplate, LayoutGroup } from '@/layout-engine/types'
 import {
   BASEPLATE_LIMITS,
   NO_PADDING,
@@ -12,7 +13,7 @@ import {
   resizedBaseplate,
   shiftWithinLimits
 } from '../../../shared/baseplates'
-import type { BaseplateFeature, BaseplateRect } from '../../../shared/baseplates'
+import type { BaseplateFeature, BaseplatePadding, BaseplateRect } from '../../../shared/baseplates'
 import { BASEPLATE_FEATURES, featureModule } from '../../../shared/baseplate-features'
 import { intoRange } from '../../../shared/file-limits'
 import type { GridfinityConfig } from '../../../shared/types/project'
@@ -38,13 +39,33 @@ export function nextBaseplateName(plates: readonly LayoutBaseplate[]): string {
 }
 
 /**
- * The baseplate a drag draws, as a bin is drawn: every cell from the one under `start` to the
- * one under `current`, up to the limits on its size and place.
+ * The grid lines a baseplate's corner can be on along one axis, counted from the one at `origin`.
+ * Cells can be so large that none of those is within the limits, and then they count from 0.
  */
-export function baseplateFromDrag(start: Point, current: Point, unit: number): DrawnBin {
-  // The grid lines a corner can be on are this many from 0, either way.
-  let last = Math.floor(BASEPLATE_LIMITS.position / unit)
-  if (last * unit > BASEPLATE_LIMITS.position) last--
+function cornerLines(
+  origin: number,
+  unit: number
+): { origin: number; first: number; last: number } {
+  const limit = BASEPLATE_LIMITS.position
+  let first = Math.ceil((-limit - origin) / unit)
+  if (origin + first * unit < -limit) first++
+  let last = Math.floor((limit - origin) / unit)
+  if (origin + last * unit > limit) last--
+  return first <= last ? { origin, first, last } : cornerLines(0, unit)
+}
+
+/**
+ * The baseplate a drag draws, as a bin is drawn: every cell from the one under `start` to the
+ * one under `current`, up to the limits on its size and place. `origin` is a corner of the grid.
+ */
+export function baseplateFromDrag(
+  start: Point,
+  current: Point,
+  unit: number,
+  origin: Point = { x: 0, y: 0 }
+): DrawnBin {
+  const across = cornerLines(origin.x, unit)
+  const deep = cornerLines(origin.y, unit)
   /** The first and last cell along one axis, where the corner can be from line `min` to `max`. */
   const cells = (from: number, to: number, min: number, max: number): [number, number] => {
     const cell = (at: number): number => Math.min(max, Math.max(min, Math.floor(at / unit)))
@@ -53,14 +74,24 @@ export function baseplateFromDrag(start: Point, current: Point, unit: number): D
     const end = Math.min(first + reach, Math.max(first - reach, cell(to)))
     return [Math.min(first, end), Math.max(first, end)]
   }
-  const [left, right] = cells(start.x, current.x, -last, last)
+  const [left, right] = cells(
+    start.x - across.origin,
+    current.x - across.origin,
+    across.first,
+    across.last
+  )
   // The corner is at the front, the far side of the last row.
-  const [back, front] = cells(start.y, current.y, -last - 1, last - 1)
+  const [back, front] = cells(
+    start.y - deep.origin,
+    current.y - deep.origin,
+    deep.first - 1,
+    deep.last - 1
+  )
   const widthUnits = right - left + 1
   const depthUnits = front - back + 1
   return {
-    x: left * unit,
-    y: (front + 1) * unit,
+    x: across.origin + left * unit,
+    y: deep.origin + (front + 1) * unit,
     width: widthUnits * unit,
     height: depthUnits * unit,
     widthUnits,
@@ -76,19 +107,20 @@ export function placeForNewBaseplate(
   plates: readonly LayoutBaseplate[],
   widthUnits: number,
   depthUnits: number,
-  unit: number
+  unit: number,
+  origin: Point = { x: 0, y: 0 }
 ): { x: number; y: number } {
   const taken = plates.map((plate) => {
     const { minX, maxX, minY, maxY } = outerRect(plate, unit)
     return { x: minX, y: maxY, width: maxX - minX, height: maxY - minY }
   })
-  const place = placeForNewBin(taken, widthUnits, depthUnits, unit)
+  const place = placeForNewBin(taken, widthUnits, depthUnits, unit, origin)
   const { dx, dy } = shiftWithinLimits([place], 0, 0, unit)
   return { x: place.x + dx, y: place.y + dy }
 }
 
-/** Add a plain baseplate and select it. One undo step. */
-export function addBaseplate(engine: LayoutEngine, place: NewBin): void {
+/** Add a plain baseplate, select it, and return its id. One undo step. */
+export function addBaseplate(engine: LayoutEngine, place: NewBin): string {
   const id = crypto.randomUUID()
   engine.addBaseplate({
     id,
@@ -101,6 +133,7 @@ export function addBaseplate(engine: LayoutEngine, place: NewBin): void {
     features: []
   })
   engine.select([id])
+  return id
 }
 
 /** Give a baseplate another size. Its lower-left corner stays put, as a bin's does. */
@@ -115,6 +148,35 @@ export function resizeBaseplate(
   const next = resizedBaseplate(plate, { ...to, ...size }, engine.getGridConfig().size)
   // Named, so that cuts that are gone are taken away.
   engine.updateBaseplate(id, { ...next, cuts: next.cuts })
+}
+
+/**
+ * Set the padding on one side of each of these baseplates, as one change. `valueFor` gives the
+ * width for each of `ids` by its place there, and it goes as near as the limits allow. With
+ * `transient` it is one step of a change still in progress, for `finishAdjusting` to record.
+ */
+export function setPadding(
+  engine: LayoutEngine,
+  ids: readonly string[],
+  side: keyof BaseplatePadding,
+  valueFor: (index: number) => number,
+  options?: { transient?: boolean }
+): void {
+  engine.batch(() => {
+    ids.forEach((id, i) => {
+      const plate = engine.getBaseplate(id)
+      if (!plate) return
+      const width = Math.min(BASEPLATE_LIMITS.padding, Math.max(0, valueFor(i)))
+      engine.updateBaseplate(id, { padding: { ...plate.padding, [side]: width } }, options)
+    })
+  })
+}
+
+/** Record what transient changes made of these baseplates, as one change. */
+export function finishAdjusting(engine: LayoutEngine, ids: readonly string[]): void {
+  engine.batch(() => {
+    for (const id of ids) engine.updateBaseplate(id, {})
+  })
 }
 
 /**
@@ -191,7 +253,7 @@ interface Existing {
 }
 
 /** The box around several baseplates. */
-function boxAround(plates: readonly LayoutBaseplate[], unit: number): BaseplateRect {
+export function boxAround(plates: readonly LayoutBaseplate[], unit: number): BaseplateRect {
   const rects = plates.map((plate) => outerRect(plate, unit))
   return {
     minX: Math.min(...rects.map((rect) => rect.minX)),
@@ -235,11 +297,36 @@ function placed(
   }
 }
 
+/** The canvas grid, for pasted baseplates to go on. */
+type PasteGrid = Pick<GridConfig, 'size' | 'origin'>
+
+/**
+ * How far to move `plates` to be as near to `dx`, `dy` as the limits allow with the first of them
+ * on the grid. Cells can be so large that it has no place there within the limits: they then
+ * move by whole cells.
+ */
+function shiftOntoGrid(
+  plates: readonly LayoutBaseplate[],
+  dx: number,
+  dy: number,
+  grid: PasteGrid
+): { dx: number; dy: number } {
+  const off = offGrid(plates[0], grid)
+  const inLine = plates.map((plate) => ({ x: plate.x + off.dx, y: plate.y + off.dy }))
+  const by = shiftWithinLimits(inLine, dx - off.dx, dy - off.dy, grid.size)
+  const whole = shiftWithinLimits(plates, dx, dy, grid.size)
+  const fits = (at: number): boolean => Math.abs(at) <= BASEPLATE_LIMITS.position
+  return {
+    dx: plates.every((plate) => fits(plate.x + (off.dx + by.dx))) ? off.dx + by.dx : whole.dx,
+    dy: plates.every((plate) => fits(plate.y + (off.dy + by.dy))) ? off.dy + by.dy : whole.dy
+  }
+}
+
 /**
  * What a paste of baseplates adds. They keep their arrangement and go back where they were copied
  * from when that space is free, as after a cut, and otherwise to the right of every baseplate,
- * at least a cell clear, as far as the limits allow. They move by whole cells, so they stay on
- * the grid they were on. With bins on them they also go to the right of every bin, as pasted
+ * at least a cell clear, as far as the limits allow. Either way the first one goes on `grid`,
+ * which can have moved since. With bins on them they also go to the right of every bin, as pasted
  * bins do, and null is for when the limits leave no place where none lands on another bin.
  *
  * `isCopy` is false for the first paste after a cut, which puts back the things themselves.
@@ -247,11 +334,13 @@ function placed(
 export function planBaseplatePaste(
   copied: CopiedBaseplates,
   existing: Existing,
-  unit: number,
+  grid: PasteGrid,
   isCopy: boolean,
   newId: () => string
 ): BaseplatePastePlan | null {
-  const there = placed(copied, 0, 0, isCopy, newId)
+  const unit = grid.size
+  const back = shiftOntoGrid(copied.plates, 0, 0, grid)
+  const there = placed(copied, back.dx, back.dy, isCopy, newId)
   if (isFree(there, existing, unit)) return there
   const bins = copied.contents?.groups ?? []
   const inWay = bins.length > 0 ? existing.bins : []
@@ -259,31 +348,32 @@ export function planBaseplatePaste(
     boxAround(existing.plates, unit).maxX,
     ...inWay.map((bin) => bin.x + bin.width)
   )
-  const left = Math.min(boxAround(copied.plates, unit).minX, ...bins.map((bin) => bin.x))
+  const left = Math.min(boxAround(copied.plates, unit).minX, ...bins.map((bin) => bin.x)) + back.dx
   const cells = Math.ceil((right + unit - left) / unit - 1e-6)
-  const { dx } = shiftWithinLimits(copied.plates, cells * unit, 0, unit)
-  const plan = placed(copied, dx, 0, isCopy, newId)
+  const { dx, dy } = shiftOntoGrid(copied.plates, back.dx + cells * unit, 0, grid)
+  const plan = placed(copied, dx, dy, isCopy, newId)
   return binsAreFree(plan, existing) ? plan : null
 }
 
 /**
- * What a paste adds with the middle of all the baseplates near `point`, as near as whole cells
- * allow, or null when one would lie on another, or a bin on another bin.
+ * What a paste adds with the middle of all the baseplates near `point`, as near as puts the
+ * first one on the grid, or null when one would lie on another, or a bin on another bin.
  */
 export function planBaseplatePasteAt(
   copied: CopiedBaseplates,
   existing: Existing,
-  unit: number,
+  grid: PasteGrid,
   point: { x: number; y: number },
   isCopy: boolean,
   newId: () => string
 ): BaseplatePastePlan | null {
+  const unit = grid.size
   const box = boxAround(copied.plates, unit)
-  const { dx, dy } = shiftWithinLimits(
+  const { dx, dy } = shiftOntoGrid(
     copied.plates,
     point.x - (box.minX + box.maxX) / 2,
     point.y - (box.minY + box.maxY) / 2,
-    unit
+    grid
   )
   const plan = placed(copied, dx, dy, isCopy, newId)
   return isFree(plan, existing, unit) ? plan : null

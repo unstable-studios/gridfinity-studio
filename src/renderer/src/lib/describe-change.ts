@@ -162,7 +162,7 @@ function baseplateChange(before: LayoutBaseplate, after: LayoutBaseplate): Kind 
 }
 
 /** "Baseplate 2" for one, "3 baseplates" for several. */
-function baseplatesPhrase(plates: LayoutBaseplate[]): string {
+export function baseplatesPhrase(plates: LayoutBaseplate[]): string {
   return plates.length === 1 ? plates[0].name || 'baseplate' : `${plates.length} baseplates`
 }
 
@@ -318,5 +318,9 @@ export function describeChange(
     (pattern) => !same(patternsBefore.get(pattern.id), pattern)
   )
   if (changedPatterns.length > 0) return `Change ${patternsPhrase(changedPatterns)}`
+  if (!same(before.drawer, after.drawer)) {
+    return !before.drawer ? 'Add drawer' : after.drawer ? 'Change drawer' : 'Delete drawer'
+  }
+  if (!same(before.gridConfig.origin, after.gridConfig.origin)) return 'Move grid'
   return 'Change layout'
 }

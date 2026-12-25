@@ -18,6 +18,7 @@ globalThis.ResizeObserver = class ResizeObserver {
 
 import Konva from 'konva'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { DrawerData } from '../../../../shared/baseplates'
 import { createEmptyProject } from '../../../../shared/types/project'
 import { validateProject } from '../../../../shared/validation/project-validator'
 import { createLayoutEngine } from '../create-engine'
@@ -140,6 +141,39 @@ describe('baseplates in the engine', () => {
     expect(changes).toEqual([['a'], ['a'], ['a']])
   })
 
+  it('records a scrub once, when it ends where the last step left it', () => {
+    const adjusting: string[][] = []
+    engine.on('baseplatesAdjusting', ({ ids }) => adjusting.push(ids))
+    engine.addBaseplate(plate('a'))
+    changes = []
+    engine.updateBaseplate('a', { x: 1 }, { transient: true })
+    engine.updateBaseplate('a', { x: 2 }, { transient: true })
+    engine.updateBaseplate('a', { x: 2 }, { transient: true })
+    expect([adjusting, changes]).toEqual([[['a'], ['a']], []])
+    engine.updateBaseplate('a', {})
+    engine.updateBaseplate('a', {})
+    expect(changes).toEqual([['a']])
+    expect(engine.getBaseplate('a')).toEqual(plate('a', { x: 2 }))
+  })
+
+  it('records nothing for a scrub that ends where it began', () => {
+    const adjusting: string[][] = []
+    engine.on('baseplatesAdjusting', ({ ids }) => adjusting.push(ids))
+    engine.addBaseplate(plate('a'))
+    const { x } = engine.getBaseplate('a')!
+    changes = []
+    engine.updateBaseplate('a', { x: x + 1 }, { transient: true })
+    engine.updateBaseplate('a', { x }, { transient: true })
+    engine.updateBaseplate('a', {})
+    expect([adjusting, changes]).toEqual([[['a'], ['a']], []])
+    // Put back by the change that ends it: shown, and still nothing to record.
+    engine.updateBaseplate('a', { x: x + 1 }, { transient: true })
+    engine.updateBaseplate('a', { x })
+    expect([adjusting.length, changes]).toEqual([4, []])
+    engine.updateBaseplate('a', { x: x + 1 })
+    expect(changes).toEqual([['a']])
+  })
+
   it('hands out copies, so changing one does not change the layout', () => {
     engine.addBaseplate(plate('a'))
     engine.getAllBaseplates()[0].padding.left = 9
@@ -191,6 +225,103 @@ describe('baseplates in the engine', () => {
     })
     engine.loadSnapshot(empty)
     expect(engine.toSnapshot()).toEqual(empty)
+  })
+
+  describe('the drawer and the grid it moves', () => {
+    const drawer: DrawerData = { x: 10, y: 20, width: 300, depth: 200, clearance: 0.5 }
+    let reported: string[]
+
+    beforeEach(() => {
+      reported = []
+      for (const event of ['drawerChanged', 'drawerAdjusting', 'gridMoved'] as const) {
+        engine.on(event, () => reported.push(event))
+      }
+    })
+
+    it('sets, changes and removes the drawer, reporting each once', () => {
+      expect(engine.getDrawer()).toBeNull()
+      engine.setDrawer(drawer)
+      engine.setDrawer({ ...drawer })
+      expect(engine.toSnapshot().drawer).toEqual(drawer)
+      engine.setDrawer(null)
+      expect(engine.toSnapshot()).not.toHaveProperty('drawer')
+      expect(reported).toEqual(['drawerChanged', 'drawerChanged'])
+    })
+
+    it('records a scrub once, when it ends where the last step left it', () => {
+      engine.setDrawer(drawer)
+      engine.setDrawer({ ...drawer, width: 301 }, { transient: true })
+      engine.setDrawer({ ...drawer, width: 302 }, { transient: true })
+      engine.setDrawer(engine.getDrawer())
+      engine.setDrawer(engine.getDrawer())
+      expect(reported).toEqual([
+        'drawerChanged',
+        'drawerAdjusting',
+        'drawerAdjusting',
+        'drawerChanged'
+      ])
+      expect(engine.getDrawer()).toMatchObject({ width: 302 })
+    })
+
+    it('records nothing for a scrub that ends where it began', () => {
+      engine.setDrawer(drawer)
+      reported = []
+      engine.setDrawer({ ...drawer, width: 301 }, { transient: true })
+      engine.setDrawer(drawer, { transient: true })
+      engine.setDrawer(engine.getDrawer())
+      expect(reported).toEqual(['drawerAdjusting', 'drawerAdjusting'])
+      engine.setDrawer({ ...drawer, width: 301 }, { transient: true })
+      engine.setDrawer(drawer)
+      expect(reported).toEqual(Array(4).fill('drawerAdjusting'))
+      engine.setDrawer({ ...drawer, width: 301 })
+      expect(reported.at(-1)).toBe('drawerChanged')
+    })
+
+    it('outlines the drawer in baseplate mode only, out of the way of clicks', () => {
+      const outline = (): Konva.Rect => Konva.stages.at(-1)!.findOne<Konva.Rect>('.drawer')!
+      engine.setDrawer(drawer)
+      expect(outline().visible()).toBe(false)
+      engine.setBaseplateMode(true)
+      expect(outline().visible()).toBe(true)
+      expect(outline().listening()).toBe(false)
+      expect(outline().getAttrs()).toMatchObject({ x: 10, y: -180, width: 300, height: 200 })
+      engine.setDrawer({ ...drawer, depth: 100 })
+      expect(outline().getAttrs()).toMatchObject({ y: -80, height: 100 })
+      engine.setDrawer(null)
+      expect(outline()).toBeUndefined()
+    })
+
+    it('moves the grid, and nothing on it', () => {
+      engine.addBaseplate(plate('a'))
+      const before = engine.toSnapshot()
+      engine.setGridOrigin({ x: 3, y: -16 })
+      engine.setGridOrigin({ x: 3, y: -16 })
+      const after = engine.toSnapshot()
+      expect(after).toEqual({
+        ...before,
+        gridConfig: { ...before.gridConfig, origin: { x: 3, y: -16 } }
+      })
+      expect(reported).toEqual(['gridMoved'])
+    })
+
+    it('reports loading a layout whose only difference is the drawer or the grid', () => {
+      const empty = engine.toSnapshot()
+      engine.loadSnapshot({ ...empty, drawer })
+      engine.loadSnapshot({
+        ...empty,
+        drawer,
+        gridConfig: { ...empty.gridConfig, origin: { x: 3, y: 0 } }
+      })
+      expect(reported).toEqual(['drawerChanged', 'gridMoved'])
+    })
+
+    it('snaps a dropped bin to the grid where it is', () => {
+      engine.setGridOrigin({ x: 3, y: -16 })
+      engine.createGroup(bin)
+      drag('bin', 1, 1)
+      // From 0, 84 to the nearest corner of the grid.
+      expect(engine.getGroup('bin')).toMatchObject({ x: 3, y: 68 })
+    })
   })
 
   describe('outside baseplate mode', () => {

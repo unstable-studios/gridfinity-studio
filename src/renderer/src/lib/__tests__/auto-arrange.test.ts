@@ -72,6 +72,23 @@ describe('planAutoArrange', () => {
     }
   })
 
+  it('packs on a grid that has moved', () => {
+    const at = { x: 3, y: -16 }
+    const groups = [bin('a', 0, 1), bin('b', 5, 1), bin('c', 9, 4)].map((group) => ({
+      ...group,
+      x: group.x + at.x,
+      y: group.y + at.y
+    }))
+    const ids = groups.map((g) => g.id)
+    const plan = planAutoArrange(groups, ids, { kind: 'smallest' }, false, U, 0, [], at)
+    expect(plan.placements.length).toBeGreaterThan(0)
+    for (const p of plan.placements) {
+      const [column, row] = [(p.x - at.x) / U, (p.y - at.y) / U]
+      expect(column).toBeCloseTo(Math.round(column), 9)
+      expect(row).toBeCloseTo(Math.round(row), 9)
+    }
+  })
+
   it('packs into a size in mm, and leaves the bins that do not fit where they are', () => {
     const groups = [bin('a', 0, 1, 2, 2), bin('b', 5, 1, 2, 2), bin('c', 9, 1, 2, 2)]
     const ids = groups.map((g) => g.id)

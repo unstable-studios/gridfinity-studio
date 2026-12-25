@@ -2,8 +2,9 @@
  * What a right-click menu is about, from the selection it acts on. The canvas selects what
  * is under the pointer before the menu opens, so the selection says what was clicked.
  */
+import { offGrid } from '@/layout-engine/input-math'
 import { isBinGroup } from '@/layout-engine/types'
-import type { BinMetadata, LayoutGroup } from '@/layout-engine/types'
+import type { BinMetadata, GridConfig, LayoutGroup } from '@/layout-engine/types'
 import { binOverlaps } from './draw-bin'
 import type { DrawnBin } from './draw-bin'
 
@@ -30,16 +31,26 @@ export function menuTarget(groups: LayoutGroup[], selectedIds: string[]): MenuTa
 
 /**
  * Where an empty bin the size of `bin` goes when added beside it: touching its right edge,
- * and if that is taken its left, top or bottom. Null when all four are taken.
+ * and if that is taken its left, top or bottom. Null when all four are taken. Beside a bin that
+ * is off the grid, the new one goes on the grid, less than a unit away.
  */
-export function placeBeside(bin: Bin, groups: LayoutGroup[]): DrawnBin | null {
+export function placeBeside(
+  bin: Bin,
+  groups: LayoutGroup[],
+  grid: Pick<GridConfig, 'size' | 'origin'>
+): DrawnBin | null {
   const { width, height } = bin
   const { widthUnits, depthUnits } = bin.metadata
+  const { dx, dy } = offGrid(bin, grid)
+  const x = bin.x + dx
+  const y = bin.y + dy
+  /** One more unit out on a side where the grid is short of the bin's edge. */
+  const clear = (short: boolean): number => (short ? grid.size : 0)
   const places = [
-    { x: bin.x + width, y: bin.y },
-    { x: bin.x - width, y: bin.y },
-    { x: bin.x, y: bin.y - height },
-    { x: bin.x, y: bin.y + height }
+    { x: x + width + clear(dx < 0), y },
+    { x: x - width - clear(dx > 0), y },
+    { x, y: y - height - clear(dy > 0) },
+    { x, y: y + height + clear(dy < 0) }
   ]
   const beside = places.map((place) => ({ ...place, width, height, widthUnits, depthUnits }))
   return beside.find((place) => !binOverlaps(groups, place)) ?? null

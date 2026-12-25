@@ -1,26 +1,37 @@
 import { describe, it, expect } from 'vitest'
 import { snapLowerLeft, quantizeResize, computeEdgeAnchor } from '../input-math'
+import type { GridConfig } from '../types'
 
 describe('snapLowerLeft', () => {
+  const grid = (size: number, x = 0, y = 0): Pick<GridConfig, 'size' | 'origin'> => ({
+    size,
+    origin: { x, y }
+  })
+
+  it('goes by where a corner of the grid is', () => {
+    expect(snapLowerLeft(43, -30, grid(42, 3, -16))).toEqual({ x: 45, y: -16 })
+    expect(snapLowerLeft(20, -38, grid(42, 3, -16))).toEqual({ x: 3, y: -58 })
+  })
+
   it('snaps to nearest grid intersection', () => {
-    expect(snapLowerLeft(43, 85, 42)).toEqual({ x: 42, y: 84 })
+    expect(snapLowerLeft(43, 85, grid(42))).toEqual({ x: 42, y: 84 })
   })
 
   it('returns exact position when already on grid', () => {
-    expect(snapLowerLeft(84, 126, 42)).toEqual({ x: 84, y: 126 })
+    expect(snapLowerLeft(84, 126, grid(42))).toEqual({ x: 84, y: 126 })
   })
 
   it('rounds correctly at midpoint (Math.round(0.5) = 1)', () => {
     // 21/42 = 0.5 → Math.round(0.5) = 1 → 1 * 42 = 42
-    expect(snapLowerLeft(21, 21, 42)).toEqual({ x: 42, y: 42 })
+    expect(snapLowerLeft(21, 21, grid(42))).toEqual({ x: 42, y: 42 })
   })
 
   it('handles negative coordinates', () => {
-    expect(snapLowerLeft(-43, -85, 42)).toEqual({ x: -42, y: -84 })
+    expect(snapLowerLeft(-43, -85, grid(42))).toEqual({ x: -42, y: -84 })
   })
 
   it('handles small grid sizes', () => {
-    expect(snapLowerLeft(1.3, 2.7, 1)).toEqual({ x: 1, y: 3 })
+    expect(snapLowerLeft(1.3, 2.7, grid(1))).toEqual({ x: 1, y: 3 })
   })
 })
 

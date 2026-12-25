@@ -48,7 +48,8 @@ export function unitsIn(mm: number, unit: number, tolerance: number): number {
  * each side, in mm. A bin's position is its lower-left corner with y down, so the packing
  * frame (y up) starts at the grid line at or below the lowest left edge. `looseShapes` are
  * the boxes around shapes in no bin and their pattern copies (`looseBoxes`): bins are kept
- * clear of them, since a bin packed over one would seem to hold it but not cut it.
+ * clear of them, since a bin packed over one would seem to hold it but not cut it. `grid` is a
+ * corner of the grid.
  */
 export function planAutoArrange(
   groups: readonly LayoutGroup[],
@@ -57,13 +58,16 @@ export function planAutoArrange(
   allowRotation: boolean,
   unit: number,
   tolerance = 0,
-  looseShapes: readonly ShapeAABB[] = []
+  looseShapes: readonly ShapeAABB[] = [],
+  grid: { x: number; y: number } = { x: 0, y: 0 }
 ): ArrangePlan {
   const bins = groups.filter((group) => binIds.includes(group.id))
   if (bins.length === 0) return { placements: [], left: [] }
   // On grid lines, so every packed bin is on the grid even if one was off it.
-  const originX = Math.floor(Math.min(...bins.map((bin) => bin.x)) / unit + NEAR) * unit
-  const originY = Math.ceil(Math.max(...bins.map((bin) => bin.y)) / unit - NEAR) * unit
+  const lowest = Math.max(...bins.map((bin) => bin.y))
+  const leftmost = Math.min(...bins.map((bin) => bin.x))
+  const originX = grid.x + Math.floor((leftmost - grid.x) / unit + NEAR) * unit
+  const originY = grid.y + Math.ceil((lowest - grid.y) / unit - NEAR) * unit
 
   // A box in the frame, by its lower-left corner (y down), grown to whole grid cells.
   const inFrame = (group: { x: number; y: number; width: number; height: number }): PackRect => {

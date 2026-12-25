@@ -11,7 +11,9 @@ import type { LayoutBaseplate } from '@/layout-engine/types'
 import {
   BASEPLATE_OVERLAP_TEXT,
   baseplateName,
+  finishAdjusting,
   resizeBaseplate,
+  setPadding,
   setFeatureField,
   toggleFeature
 } from '@/lib/baseplates'
@@ -21,6 +23,7 @@ import { editedValue, shared } from '@/lib/selection-fields'
 import { BASEPLATE_FEATURES, baseplateCuts } from '../../../shared/baseplate-features'
 import type { BaseplateFeatureModule, FeatureField } from '../../../shared/baseplate-features'
 import { BASEPLATE_LIMITS, overlappingBaseplates } from '../../../shared/baseplates'
+import type { BaseplatePadding } from '../../../shared/baseplates'
 import { DEFAULT_GRIDFINITY_CONFIG } from '../../../shared/types/project'
 import { FieldNote } from './FieldNote'
 import NameField from './NameField'
@@ -79,6 +82,50 @@ export default function BaseplateProperties({
     )
   }
 
+  // An entry, scrub or burst is one undo step, when it ends: until then a change is only shown.
+  const paddingStart = useRef<{
+    side: keyof BaseplatePadding
+    ids: string[]
+    widths: number[]
+  } | null>(null)
+  const finishPadding = (): void => {
+    const from = paddingStart.current
+    paddingStart.current = null
+    if (from) finishAdjusting(engine, from.ids)
+  }
+  const paddingField = (label: string, side: keyof BaseplatePadding): React.JSX.Element => {
+    const widths = baseplates.map((plate) => plate.padding[side])
+    const { value, mixed } = shared(widths)
+    return (
+      <NumericInput
+        label={label}
+        ariaLabel={`Padding: ${label.toLowerCase()}`}
+        value={value}
+        mixed={mixed}
+        suffix="mm"
+        step={0.5}
+        fineStep={0.1}
+        coarseStep={5}
+        precision={2}
+        min={0}
+        max={BASEPLATE_LIMITS.padding}
+        onChange={(next, how) => {
+          const ids = baseplates.map((plate) => plate.id)
+          const same =
+            paddingStart.current?.side === side && paddingStart.current.ids.join() === ids.join()
+          if (!same) finishPadding()
+          const start = (paddingStart.current ??= { side, ids, widths })
+          const width = (i: number): number =>
+            editedValue(how, next, start.widths[i], start.widths[0])
+          setPadding(engine, ids, side, width, { transient: true })
+          // Steps after a typed value go on from it.
+          if (how === 'typed') start.widths = ids.map(() => next)
+        }}
+        onCommit={finishPadding}
+      />
+    )
+  }
+
   return (
     <div className="space-y-4">
       <SidebarSection
@@ -119,6 +166,15 @@ export default function BaseplateProperties({
               <span>{BASEPLATE_OVERLAP_TEXT}</span>
             </div>
           )}
+        </div>
+      </SidebarSection>
+
+      <SidebarSection title="Padding">
+        <div className="grid grid-cols-2 gap-1">
+          {paddingField('Left', 'left')}
+          {paddingField('Right', 'right')}
+          {paddingField('Front', 'front')}
+          {paddingField('Back', 'back')}
         </div>
       </SidebarSection>
 

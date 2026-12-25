@@ -13,6 +13,7 @@ import {
 import type { ClipboardContent } from '../clipboard'
 
 const UNIT = 40
+const GRID = { size: UNIT, origin: { x: 0, y: 0 } }
 
 function plate(id: string, overrides: Partial<LayoutBaseplate> = {}): LayoutBaseplate {
   return {
@@ -82,7 +83,7 @@ describe('planBaseplatePaste', () => {
     planBaseplatePaste(
       { plates, contents: null },
       { plates: there, bins: [] },
-      UNIT,
+      GRID,
       isCopy,
       newId
     )!.plates
@@ -130,7 +131,7 @@ describe('planBaseplatePaste', () => {
 
     it('keeps each bin where it is on its baseplate, under a new id and name', () => {
       const there = { plates: copied.plates, bins: contents.groups }
-      const pasted = planBaseplatePaste(copied, there, UNIT, true, newId)!
+      const pasted = planBaseplatePaste(copied, there, GRID, true, newId)!
       expect(pasted.plates.map(({ x, y }) => [x, y])).toEqual([[160, 80]])
       const [copy] = pasted.contents!.groups
       expect([copy.x, copy.y, copy.metadata?.name]).toEqual([200, 80, 'Bin 1 copy'])
@@ -139,7 +140,7 @@ describe('planBaseplatePaste', () => {
 
     it('goes past the bins that stand to the right of every baseplate', () => {
       const there = { plates: copied.plates, bins: [...contents.groups, bin('far', 200)] }
-      const pasted = planBaseplatePaste(copied, there, UNIT, true, newId)!
+      const pasted = planBaseplatePaste(copied, there, GRID, true, newId)!
       expect(pasted.plates[0].x).toBe(280)
       expect(pasted.contents!.groups[0].x).toBe(320)
     })
@@ -147,29 +148,55 @@ describe('planBaseplatePaste', () => {
     it('clears the baseplates by the bins that reach out of the copied one, too', () => {
       const wide = { plates: [plate('1')], contents: holding(bin('wide', -40, 80, 120)) }
       const there = { plates: wide.plates, bins: wide.contents.groups }
-      const pasted = planBaseplatePaste(wide, there, UNIT, true, newId)!
+      const pasted = planBaseplatePaste(wide, there, GRID, true, newId)!
       expect(pasted.contents!.groups[0].x).toBe(160)
       expect(pasted.plates[0].x).toBe(200)
     })
 
     it('does not go back where it was cut from onto a bin that is there now', () => {
       const there = { plates: [], bins: [bin('new', 40)] }
-      const pasted = planBaseplatePaste(copied, there, UNIT, false, newId)!
+      const pasted = planBaseplatePaste(copied, there, GRID, false, newId)!
       expect(pasted.plates[0].x).toBe(120)
       expect(pasted.contents!.groups[0]).toMatchObject({ x: 160, metadata: { name: 'Bin 1' } })
     })
 
     it('goes back beside a bin it only touches, whatever the last digit of its place', () => {
       const there = { plates: [], bins: [bin('next', 80 - 1e-10)] }
-      expect(planBaseplatePaste(copied, there, UNIT, false, newId)!.plates[0].x).toBe(0)
+      expect(planBaseplatePaste(copied, there, GRID, false, newId)!.plates[0].x).toBe(0)
     })
 
     it('is refused when the limits leave no place clear of the bins', () => {
       const { position } = BASEPLATE_LIMITS
       const last = { plates: [plate('1', { x: position })], contents: holding(bin('b', position)) }
       const there = { plates: last.plates, bins: last.contents.groups }
-      expect(planBaseplatePaste(last, there, UNIT, true, newId)).toBeNull()
+      expect(planBaseplatePaste(last, there, GRID, true, newId)).toBeNull()
     })
+  })
+})
+
+describe('a paste after the grid has moved', () => {
+  const grid = { size: UNIT, origin: { x: 5, y: -3 } }
+  const copied = { plates: [plate('1')], contents: holding(bin('on it', 40)) }
+
+  it('puts baseplates on it, with their bins where they were on them', () => {
+    // The original was lined up since, and is out of the way.
+    const there = { plates: [plate('1', { x: 405, y: 77 })], bins: [] }
+    const { plates, contents } = planBaseplatePaste(copied, there, grid, true, newId)!
+    expect(plates[0]).toMatchObject({ x: 5, y: 77 })
+    expect(contents!.groups[0]).toMatchObject({ x: 45, y: 77 })
+  })
+
+  it('goes at least a cell past one that is still off it', () => {
+    const there = { plates: [plate('1')], bins: [] }
+    const { plates } = planBaseplatePaste(copied, there, grid, true, newId)!
+    // That ends at 120. The first line at least a cell past it is 165.
+    expect(plates[0]).toMatchObject({ x: 165, y: 77 })
+  })
+
+  it('puts them on it at the point, too', () => {
+    const at = { x: 260, y: 240 }
+    const { plates } = planBaseplatePasteAt(copied, { plates: [], bins: [] }, grid, at, true, newId)! // prettier-ignore
+    expect(plates[0]).toMatchObject({ x: 205, y: 277 })
   })
 })
 
@@ -179,27 +206,27 @@ describe('planBaseplatePasteAt', () => {
   it('goes with its middle near the point, by whole cells', () => {
     // Its middle is at 60, 40: 100, 0 is one cell right and one up, less a bit.
     const there = { plates: [], bins: [] }
-    const pasted = planBaseplatePasteAt(one, there, UNIT, { x: 105, y: 5 }, true, newId)!
+    const pasted = planBaseplatePasteAt(one, there, GRID, { x: 105, y: 5 }, true, newId)!
     expect(pasted.plates.map(({ x, y }) => [x, y])).toEqual([[40, 40]])
   })
 
   it('is refused where it would lie on another', () => {
     const there = { plates: [plate('2')], bins: [] }
     const at = { x: 60, y: 40 }
-    expect(planBaseplatePasteAt(one, there, UNIT, at, true, newId)).toBeNull()
+    expect(planBaseplatePasteAt(one, there, GRID, at, true, newId)).toBeNull()
   })
 
   it('takes its bins along, and is refused where one would land on another bin', () => {
     const copied = { ...one, contents: holding(bin('Bin 1', 40)) }
     const at = { x: 60, y: 440 }
-    const pasted = planBaseplatePasteAt(copied, { plates: [], bins: [] }, UNIT, at, false, newId)!
+    const pasted = planBaseplatePasteAt(copied, { plates: [], bins: [] }, GRID, at, false, newId)!
     expect(pasted.plates[0]).toMatchObject({ x: 0, y: 480 })
     expect(pasted.contents!.groups[0]).toMatchObject({ x: 40, y: 480, metadata: { name: 'Bin 1' } })
     // Beside the bin it is fine: it ends up on the baseplate.
     const beside = { plates: [], bins: [bin('there', 0, 480)] }
-    expect(planBaseplatePasteAt(copied, beside, UNIT, at, false, newId)).not.toBeNull()
+    expect(planBaseplatePasteAt(copied, beside, GRID, at, false, newId)).not.toBeNull()
     const inTheWay = { plates: [], bins: [bin('there', 40, 480)] }
-    expect(planBaseplatePasteAt(copied, inTheWay, UNIT, at, false, newId)).toBeNull()
+    expect(planBaseplatePasteAt(copied, inTheWay, GRID, at, false, newId)).toBeNull()
   })
 })
 
@@ -224,6 +251,19 @@ describe('baseplateFromDrag', () => {
   })
 })
 
+describe('on a grid that has moved', () => {
+  const at = { x: 3, y: -16 }
+
+  it('draws and adds in line with it', () => {
+    expect(baseplateFromDrag({ x: 4, y: -17 }, { x: 44, y: -17 }, UNIT, at)).toMatchObject({
+      ...at,
+      widthUnits: 2,
+      depthUnits: 1
+    })
+    expect(placeForNewBaseplate([], 2, 2, UNIT, at)).toEqual(at)
+  })
+})
+
 describe('nothing makes a baseplate that a file may not hold', () => {
   // Always the same numbers, so a failure comes back.
   let seed = 1
@@ -236,7 +276,13 @@ describe('nothing makes a baseplate that a file may not hold', () => {
   const place = (): number =>
     pick([0, position, -position, 1e308, -1e308]) + (random() - 0.5) * pick([10, 9000, 1e6])
 
-  it.each([0.7, 10, 41.3, 42, 90_000, 250_000, 1e9])('with a base unit of %d', (unit) => {
+  const units = [0.7, 10, 41.3, 42, 90_000, 250_000, 1e9]
+  const cases = units.flatMap((unit) =>
+    [0, Math.min(0.4 * unit, BASEPLATE_LIMITS.position)].map((line) => [unit, line])
+  )
+  it.each(cases)('with a base unit of %d and a grid from %d', (unit, line) => {
+    const origin = { x: line, y: -line }
+    const grid = { size: unit, origin }
     const project = createEmptyProject()
     let plates: LayoutBaseplate[] = []
     for (let step = 0; step < 400; step++) {
@@ -247,11 +293,15 @@ describe('nothing makes a baseplate that a file may not hold', () => {
       const there = { plates, bins: [] }
       const copied = { plates: plate ? [plate] : [], contents: null }
       if (!plate || act === 'draw' || act === 'add') {
-        const drawn = baseplateFromDrag({ x, y }, { x: place(), y: place() }, unit)
+        const drawn = baseplateFromDrag({ x, y }, { x: place(), y: place() }, unit, origin)
         const at =
           act === 'draw'
             ? drawn
-            : { ...placeForNewBaseplate(plates, 6, 5, unit), widthUnits: 6, depthUnits: 5 }
+            : {
+                ...placeForNewBaseplate(plates, 6, 5, unit, origin),
+                widthUnits: 6,
+                depthUnits: 5
+              }
         const { widthUnits, depthUnits } = at
         const added = { x: at.x, y: at.y, widthUnits, depthUnits }
         plates.push({ id: newId(), ...added, padding: NO_PADDING, features: [] })
@@ -263,9 +313,9 @@ describe('nothing makes a baseplate that a file may not hold', () => {
         const next = resizedBaseplate(plate, { ...to, widthUnits: size, depthUnits: size }, unit)
         plates = plates.map((each) => (each === plate ? next : each))
       } else if (act === 'paste') {
-        plates.push(...planBaseplatePaste(copied, there, unit, true, newId)!.plates)
+        plates.push(...planBaseplatePaste(copied, there, grid, true, newId)!.plates)
       } else {
-        const pasted = planBaseplatePasteAt(copied, there, unit, { x, y }, true, newId)
+        const pasted = planBaseplatePasteAt(copied, there, grid, { x, y }, true, newId)
         plates.push(...(pasted?.plates ?? []))
       }
       const layoutSnapshot = { ...project.layoutSnapshot, baseplates: plates }

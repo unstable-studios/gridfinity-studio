@@ -78,4 +78,21 @@ describe('binFromDrag', () => {
       depthUnits: 100
     })
   })
+
+  it('covers cells of a grid that has moved', () => {
+    const at = { x: 10, y: -16 }
+    // The cell from 10 to 52 across, and from -58 to -16 down.
+    expect(binFromDrag({ x: 11, y: -17 }, { x: 11, y: -57 }, 42, at)).toMatchObject({
+      x: 10,
+      y: -16,
+      widthUnits: 1,
+      depthUnits: 1
+    })
+    expect(binFromDrag({ x: 9, y: -17 }, { x: 11, y: -59 }, 42, at)).toMatchObject({
+      x: -32,
+      y: -16,
+      widthUnits: 2,
+      depthUnits: 2
+    })
+  })
 })

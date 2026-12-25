@@ -271,12 +271,12 @@ export class KonvaGroupRenderer implements GroupRenderer {
     }
   }
 
-  snapToGrid(gridSize: number): void {
+  snapToGrid(grid: Pick<GridConfig, 'size' | 'origin'>): void {
     const halfW = this.width / 2
     const halfH = this.height / 2
     const lowerLeftX = this.konvaGroup.x() - halfW
     const lowerLeftY = this.konvaGroup.y() + halfH
-    const snapped = snapLowerLeft(lowerLeftX, lowerLeftY, gridSize)
+    const snapped = snapLowerLeft(lowerLeftX, lowerLeftY, grid)
     this.konvaGroup.position({
       x: snapped.x + halfW,
       y: snapped.y - halfH
@@ -305,7 +305,7 @@ export class KonvaGroupRenderer implements GroupRenderer {
       const gridConfig = this.deps.getGridConfig()
 
       if (gridConfig.enabled) {
-        this.snapToGrid(gridConfig.size)
+        this.snapToGrid(gridConfig)
       }
 
       // Live collision check — revert to last good position if overlapping
@@ -325,7 +325,7 @@ export class KonvaGroupRenderer implements GroupRenderer {
   drop(): void {
     const gridConfig = this.deps.getGridConfig()
     if (gridConfig.enabled) {
-      this.snapToGrid(gridConfig.size)
+      this.snapToGrid(gridConfig)
     }
 
     const pos = this.readPosition()

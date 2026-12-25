@@ -2,6 +2,7 @@
  * Adding a bin to the layout, from the sidebar's size grid or by drawing it on the canvas.
  */
 import { boxCenter, groupContainsPoint } from '@/layout-engine/containment'
+import { onGrid } from '@/layout-engine/input-math'
 import { isBinGroup } from '@/layout-engine/types'
 import type { BinMetadata, LayoutShape } from '@/layout-engine/types'
 import type { LayoutEngine } from '@/layout-engine/interface'
@@ -47,33 +48,34 @@ interface Placed {
  * Where a bin added from the size grid goes: the first free place reading left to right, then
  * down a row, that leaves one grid unit clear around the new bin. Rows start at the left
  * edge of the layout and are as wide as it, or `ROW_UNITS` if that is wider, so bins wrap
- * instead of running off in one line. Returns the lower-left corner.
+ * instead of running off in one line. `origin` is a corner of the grid, where the first bin
+ * goes. Returns the lower-left corner.
  */
 export function placeForNewBin(
   existing: Placed[],
   widthUnits: number,
   depthUnits: number,
-  unit: number
+  unit: number,
+  origin: { x: number; y: number } = { x: 0, y: 0 }
 ): { x: number; y: number } {
-  if (existing.length === 0) return { x: 0, y: 0 }
+  if (existing.length === 0) return { x: origin.x, y: origin.y }
 
   const width = widthUnits * unit
   const height = depthUnits * unit
   // Rows and columns stay on the canvas grid even if the bin they start from is off it.
-  const onGrid = (value: number): number => Math.round(value / unit) * unit
-  const left = onGrid(Math.min(...existing.map((bin) => bin.x)))
+  const left = onGrid(Math.min(...existing.map((bin) => bin.x)), unit, origin.x)
   const right = Math.max(...existing.map((bin) => bin.x + bin.width))
   // Rows are counted down from the bottom edge of the highest bin.
-  const firstBaseline = onGrid(Math.min(...existing.map((bin) => bin.y)))
+  const firstBaseline = onGrid(Math.min(...existing.map((bin) => bin.y)), unit, origin.y)
   const lowest = Math.max(...existing.map((bin) => bin.y))
   const columns = Math.max(ROW_UNITS, Math.ceil((right - left) / unit), widthUnits)
   // Slightly less than a unit, so a bin exactly one unit away is far enough.
   const gap = unit - 1e-6
-  /** The first step after `step`, counted in units from `origin`, that is a gap past `edge`. */
-  const stepPast = (step: number, origin: number, edge: number): number => {
-    let next = Math.max(step + 1, Math.floor((edge + gap - origin) / unit))
+  /** The first step after `step`, counted in units from `start`, that is a gap past `edge`. */
+  const stepPast = (step: number, start: number, edge: number): number => {
+    let next = Math.max(step + 1, Math.floor((edge + gap - start) / unit))
     // One more, or two where rounding went the other way.
-    for (let more = 0; more < 2 && origin + next * unit - gap < edge; more++) next++
+    for (let more = 0; more < 2 && start + next * unit - gap < edge; more++) next++
     return next
   }
 

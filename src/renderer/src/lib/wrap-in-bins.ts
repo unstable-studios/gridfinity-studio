@@ -46,6 +46,8 @@ export interface PlannedBin {
 export interface WrapOptions {
   /** Size of a grid unit, in mm. */
   unit: number
+  /** A corner of the grid. */
+  origin: { x: number; y: number }
   /** The bins' tolerance: how much smaller than its grid units a bin is printed, per side. */
   tolerance: number
   /**
@@ -103,9 +105,16 @@ export function wallMargin(tolerance: number, clearance: number): number {
 
 /**
  * The fewest grid units that reach from `low` to `high`, and the grid line to start on,
- * nearest to centered. It stops once that is past the largest bin there is.
+ * nearest to centered. It stops once that is past the largest bin there is. `origin` is where a
+ * grid line is.
  */
-function span(low: number, high: number, unit: number): { units: number; start: number } {
+function span(
+  from: number,
+  to: number,
+  unit: number,
+  origin: number
+): { units: number; start: number } {
+  const [low, high] = [from - origin, to - origin]
   let units = Math.max(1, Math.ceil((high - low) / unit - EPSILON))
   for (;;) {
     const first = Math.ceil((high - units * unit) / unit - EPSILON)
@@ -114,7 +123,7 @@ function span(low: number, high: number, unit: number): { units: number; start: 
       const centered = (low + high - units * unit) / 2 / unit
       const start = Math.min(last, Math.max(first, Math.round(centered))) * unit
       // Math.round gives -0 just left of zero. Positions are saved, so keep them plain.
-      return { units, start: start === 0 ? 0 : start }
+      return { units, start: origin + (start === 0 ? 0 : start) }
     }
     units++
   }
@@ -122,19 +131,21 @@ function span(low: number, high: number, unit: number): { units: number; start: 
 
 /** The smallest bin on the grid that holds the shapes `members` clear of its wall. */
 export function binAround(items: WrapItem[], members: number[], options: WrapOptions): BinBox {
-  const { unit, tolerance } = options
+  const { unit, origin, tolerance } = options
   const boxes = members.map((i) => items[i].bounds)
   const margin = wallMargin(tolerance, Math.max(0, ...members.map((i) => items[i].clearance)))
   const across = span(
     Math.min(...boxes.map((b) => b.minX)) - margin,
     Math.max(...boxes.map((b) => b.maxX)) + margin,
-    unit
+    unit,
+    origin.x
   )
   // Screen y grows downward, so the span starts at the bin's top edge.
   const down = span(
     Math.min(...boxes.map((b) => b.minY)) - margin,
     Math.max(...boxes.map((b) => b.maxY)) + margin,
-    unit
+    unit,
+    origin.y
   )
   return {
     x: across.start,
@@ -327,7 +338,12 @@ export function planWrapSelection(
   const bins = planWrap(
     items,
     engine.getAllGroups(),
-    { unit: config.baseUnit, tolerance: config.tolerance, maxGap: config.baseUnit },
+    {
+      unit: config.baseUnit,
+      origin: engine.getGridConfig().origin,
+      tolerance: config.tolerance,
+      maxGap: config.baseUnit
+    },
     others
   )
   return { bins, ids: items.map((item) => item.id) }

@@ -1,4 +1,4 @@
-import type { LayoutGroup, GroupDecoration } from './types'
+import type { GridConfig, LayoutGroup, GroupDecoration } from './types'
 
 /**
  * Encapsulates the visual representation of a LayoutGroup in a specific
@@ -34,7 +34,7 @@ export interface GroupRenderer {
    * Snap the native group position to the nearest grid point.
    * Snap reference is the lower-left corner.
    */
-  snapToGrid(gridSize: number): void
+  snapToGrid(grid: Pick<GridConfig, 'size' | 'origin'>): void
 
   /**
    * Highlight as a drop target during shape drag. Idempotent: a second call
