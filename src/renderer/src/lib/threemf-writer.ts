@@ -229,9 +229,13 @@ function fmt(n: number): string {
   return (parseFloat(n.toFixed(6)) + 0).toString()
 }
 
-/** Escape the five XML special characters. */
+/**
+ * Escape the five XML special characters. What XML can't hold at all, such as control
+ * characters, is left out: one would make the file unreadable.
+ */
 function escapeXml(s: string): string {
   return s
+    .replace(/[^\t\n\r\u0020-\uD7FF\uE000-\uFFFD\u{10000}-\u{10FFFF}]/gu, '')
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')

@@ -22,37 +22,20 @@ interface Box {
   maxY: number
 }
 
-/** The box around each bin in a 3MF file: triangles that share vertices are one bin. */
+/** The box around each object in a 3MF file. On a plate, each bin is one. */
 async function binsInFile(path: string): Promise<Box[]> {
   return readWhenComplete(path, async (bytes) => {
     const xml = await (await JSZip.loadAsync(bytes)).file('3D/3dmodel.model')!.async('string')
-    const vertices = [...xml.matchAll(/<vertex x="([^"]+)" y="([^"]+)"/g)].map((m) => [
-      Number(m[1]),
-      Number(m[2])
-    ])
-    const parent = vertices.map((_, i) => i)
-    const find = (i: number): number => {
-      while (parent[i] !== i) {
-        parent[i] = parent[parent[i]]
-        i = parent[i]
+    return [...xml.matchAll(/<object [^]*?<\/object>/g)].map(([object]) => {
+      const box = { minX: Infinity, maxX: -Infinity, minY: Infinity, maxY: -Infinity }
+      for (const m of object.matchAll(/<vertex x="([^"]+)" y="([^"]+)"/g)) {
+        box.minX = Math.min(box.minX, Number(m[1]))
+        box.maxX = Math.max(box.maxX, Number(m[1]))
+        box.minY = Math.min(box.minY, Number(m[2]))
+        box.maxY = Math.max(box.maxY, Number(m[2]))
       }
-      return i
-    }
-    for (const m of xml.matchAll(/<triangle v1="(\d+)" v2="(\d+)" v3="(\d+)"/g)) {
-      parent[find(Number(m[1]))] = find(Number(m[2]))
-      parent[find(Number(m[2]))] = find(Number(m[3]))
-    }
-    const boxes = new Map<number, Box>()
-    vertices.forEach(([x, y], i) => {
-      const box = boxes.get(find(i)) ?? { minX: x, maxX: x, minY: y, maxY: y }
-      boxes.set(find(i), {
-        minX: Math.min(box.minX, x),
-        maxX: Math.max(box.maxX, x),
-        minY: Math.min(box.minY, y),
-        maxY: Math.max(box.maxY, y)
-      })
+      return box
     })
-    return [...boxes.values()]
   })
 }
 
@@ -291,14 +274,18 @@ test('a printer that keeps a corner of its bed free gets no bin in it', async ()
   await app.stubOpenDialog(folder)
   await app.exportAs('3MF')
   await expect(page.getByText('Exported 2 files to plates')).toBeVisible()
-  const boxes = [
-    ...(await binsInFile(join(folder, 'kit - plate 1.3mf'))),
-    ...(await binsInFile(join(folder, 'kit - plate 2.3mf')))
-  ]
-  expect(boxes).toHaveLength(4)
-  for (const { minX, minY } of boxes) {
-    expect(minX > 18.99 || minY > 28.99, `${minX}, ${minY}`).toBe(true)
+  let exported = 0
+  for (const plate of ['kit - plate 1.3mf', 'kit - plate 2.3mf']) {
+    const boxes = await binsInFile(join(folder, plate))
+    exported += boxes.length
+    // BambuStudio puts the box around all of them in the middle of the bed when it opens a file.
+    const dx = 128 - (Math.min(...boxes.map((b) => b.minX)) + Math.max(...boxes.map((b) => b.maxX))) / 2 // prettier-ignore
+    const dy = 128 - (Math.min(...boxes.map((b) => b.minY)) + Math.max(...boxes.map((b) => b.maxY))) / 2 // prettier-ignore
+    for (const { minX, minY } of boxes) {
+      expect(minX + dx > 18.99 || minY + dy > 28.99, `${plate}: ${minX}, ${minY}`).toBe(true)
+    }
   }
+  expect(exported).toBe(4)
 
   // Split, it fits.
   await leftOut.getByRole('button', { name: 'Split Bin 5 in Design' }).click()

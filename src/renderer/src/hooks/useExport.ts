@@ -200,10 +200,13 @@ export function useExport(): ExportCommands {
             return [item.id, baked]
           })
         )
-        // With a baseplate in it, a 3MF file has an object for each item. Bins alone are one.
-        const objectNames = inFile.some((item) => item.kind === 'baseplate')
-          ? new Map(inFile.map((item) => [item.id, itemLabel(item)]))
-          : undefined
+        // With a baseplate in it, a 3MF file has an object for each item. Bins alone are one,
+        // except on a plate: BambuStudio checks the outline around each object against the
+        // corner the printer keeps free, and one around all of them could cross it.
+        const objectNames =
+          files === 'perPlate' || inFile.some((item) => item.kind === 'baseplate')
+            ? new Map(inFile.map((item) => [item.id, itemLabel(item)]))
+            : undefined
         const data = await (format === 'stl'
           ? buildSTLArrayBuffer(meshes, placements)
           : build3MFArrayBuffer(meshes, title, placements, objectNames))
