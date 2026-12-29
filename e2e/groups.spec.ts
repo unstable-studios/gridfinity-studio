@@ -181,14 +181,15 @@ test('Group says why it can’t be used', async () => {
   await startWithPockets()
   const { page } = app
   const before = await layout()
+  // Selects the bin.
   await app.menu('Edit', /^Select all/)
   await page.getByRole('menuitem', { name: 'Edit', exact: true }).click()
   // So do Pattern and Unlock pattern. Each can be reached with the arrow keys, is read with its
   // reason, and does nothing when chosen.
   for (const [name, reason] of [
-    ['Pattern…', 'Select one pocket or pattern.'],
+    ['Pattern…', 'Select a pocket. Bins can’t be patterned yet.'],
     ['Unlock pattern', 'Select one pattern.'],
-    ['Group', 'Group pockets or bins, not both.']
+    ['Group', 'Select two or more pockets, or two or more bins.']
   ] as const) {
     const item = page.getByRole('menuitem', { name: new RegExp(`^${name}`) })
     await expect(item).toBeDisabled()
