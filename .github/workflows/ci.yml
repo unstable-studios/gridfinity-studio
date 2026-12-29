@@ -37,10 +37,12 @@ jobs:
           BASE_REF: ${{ github.base_ref }}
         # The check comes from the base branch, not from the release branch being checked:
         # a release branch built before a fix to the check would otherwise run the old one.
+        # Full ref names: a tag named `origin/main` or `main` would be taken before the branch.
         run: |
-          git fetch --quiet origin "$BASE_REF"
-          git show "origin/$BASE_REF:.github/scripts/release-guard.sh" > "$RUNNER_TEMP/release-guard.sh"
-          bash "$RUNNER_TEMP/release-guard.sh" "origin/$BASE_REF" HEAD
+          base="refs/remotes/origin/$BASE_REF"
+          git fetch --quiet origin "+refs/heads/$BASE_REF:$base"
+          git show "$base:.github/scripts/release-guard.sh" > "$RUNNER_TEMP/release-guard.sh"
+          bash "$RUNNER_TEMP/release-guard.sh" "$base" HEAD
 
   # Commitlint
   commitlint:
