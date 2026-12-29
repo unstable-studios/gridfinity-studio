@@ -64,6 +64,12 @@ interface ProjectState {
    * cannot tell apart. Not saved with the session: a reload starts over at 0.
    */
   loadId: number
+  /**
+   * The project as it is in its file, or as it was opened, in JSON. Null when that is not known:
+   * a new project has no file, and a session kept across a reload holds only the changed one.
+   */
+  savedJson: string | null
+  /** Whether the project differs from `savedJson`. Always, when that is not known. */
   isModified: boolean
   recentProjects: string[]
   bakeResults: Map<string, BakeResult>
@@ -96,8 +102,11 @@ interface ProjectState {
   /** Write one file per entry to a folder the person chooses. */
   exportBatch: (files: BatchExportFile[], format: ExportFormat) => Promise<boolean>
 
-  // Layout snapshot (synced from engine)
-  setLayoutSnapshot: (snapshot: LayoutSnapshotData) => void
+  /**
+   * Take the layout as the engine has it. With `loaded` the engine has only just read it from the
+   * project: what that filled in or put right is not a change of the person's.
+   */
+  setLayoutSnapshot: (snapshot: LayoutSnapshotData, options?: { loaded?: boolean }) => void
 
   /**
    * Register a callback that runs before every save operation.
@@ -151,17 +160,30 @@ const beforeSaveCallbacks = new Set<() => void>()
 
 const saved = loadSession()
 
+/** What a project put in place starts with: as it was opened, so with nothing to save. */
+function unchanged(project: ProjectData): Pick<ProjectState, 'savedJson' | 'isModified'> {
+  return { savedJson: JSON.stringify(project), isModified: false }
+}
+
+/** The project after a change, which can also be back to what is saved, as after Undo. */
+function changed(
+  project: ProjectData,
+  savedJson: string | null
+): Pick<ProjectState, 'project' | 'isModified'> {
+  return { project, isModified: savedJson === null || JSON.stringify(project) !== savedJson }
+}
+
 const useProjectStore = create<ProjectState>()((set, get) => {
   /** The project as it was in `saved` is in the file at `path`. It can have changed since. */
   const markSaved = (saved: ProjectState, path: string | undefined): void => {
     const now = get()
     // Another project has taken its place, and is not in that file.
     if (now.loadId !== saved.loadId) return
-    // Every change makes a new project object.
-    const unchanged = now.project === saved.project
+    const savedJson = JSON.stringify(saved.project)
     set({
       filePath: path ?? saved.filePath,
-      isModified: unchanged ? false : now.isModified
+      savedJson,
+      isModified: JSON.stringify(now.project) !== savedJson
     })
   }
 
@@ -170,7 +192,9 @@ const useProjectStore = create<ProjectState>()((set, get) => {
     project: saved.project,
     filePath: saved.filePath,
     loadId: 0,
+    savedJson: null,
     isModified: saved.isModified,
+    ...(saved.project && !saved.isModified && unchanged(saved.project)),
     recentProjects: [],
     bakeResults: new Map(),
     bakeStatus: new Map(),
@@ -181,30 +205,23 @@ const useProjectStore = create<ProjectState>()((set, get) => {
     updateSettings: (patch) => {
       set((state) => {
         if (!state.project) return state
-        return {
-          project: { ...state.project, settings: { ...state.project.settings, ...patch } },
-          isModified: true
-        }
+        const settings = { ...state.project.settings, ...patch }
+        return changed({ ...state.project, settings }, state.savedJson)
       })
     },
 
     updateGridfinity: (config) => {
       set((state) => {
         if (!state.project) return state
-        return {
-          project: { ...state.project, gridfinity: config },
-          isModified: true
-        }
+        return changed({ ...state.project, gridfinity: config }, state.savedJson)
       })
     },
 
     updateBaseplates: (patch) => {
       set((state) => {
         if (!state.project) return state
-        return {
-          project: { ...state.project, baseplates: { ...state.project.baseplates, ...patch } },
-          isModified: true
-        }
+        const baseplates = { ...state.project.baseplates, ...patch }
+        return changed({ ...state.project, baseplates }, state.savedJson)
       })
     },
 
@@ -273,7 +290,7 @@ const useProjectStore = create<ProjectState>()((set, get) => {
             project,
             filePath: result.data.filePath,
             loadId: get().loadId + 1,
-            isModified: false,
+            ...unchanged(project),
             bakeResults: new Map(),
             bakeStatus: new Map(),
             bakeReasons: new Map()
@@ -316,6 +333,7 @@ const useProjectStore = create<ProjectState>()((set, get) => {
         project,
         filePath: null,
         loadId: get().loadId + 1,
+        savedJson: null,
         isModified: true,
         bakeResults: new Map(),
         bakeStatus: new Map(),
@@ -324,12 +342,13 @@ const useProjectStore = create<ProjectState>()((set, get) => {
     },
 
     openExample: (example) => {
+      const project = repairProject(example.build())
       set({
-        project: repairProject(example.build()),
+        project,
         filePath: null,
         loadId: get().loadId + 1,
         // Nothing of the person's is in it yet, so closing it does not ask to save.
-        isModified: false,
+        ...unchanged(project),
         bakeResults: new Map(),
         bakeStatus: new Map(),
         bakeReasons: new Map()
@@ -420,11 +439,12 @@ const useProjectStore = create<ProjectState>()((set, get) => {
 
     // ── Layout snapshot ──
 
-    setLayoutSnapshot: (snapshot) => {
-      const state = get()
-      if (!state.project) return
-      set({
-        project: { ...state.project, layoutSnapshot: snapshot }
+    setLayoutSnapshot: (snapshot, options) => {
+      set((state) => {
+        if (!state.project) return state
+        const project = { ...state.project, layoutSnapshot: snapshot }
+        if (options?.loaded && !state.isModified) return { project, ...unchanged(project) }
+        return changed(project, state.savedJson)
       })
     },
 

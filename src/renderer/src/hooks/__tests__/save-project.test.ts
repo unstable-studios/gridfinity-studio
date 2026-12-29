@@ -54,3 +54,37 @@ describe('saving a project', () => {
     })
   })
 })
+
+describe('a project kept across a reload', () => {
+  const KEY = 'gfstudio:session'
+
+  /** The store as the page starts with it, with this session kept. */
+  async function reload(isModified: boolean): Promise<typeof useProject> {
+    const project = useProject.getState().project
+    sessionStorage.setItem(KEY, JSON.stringify({ project, filePath: '/drawer.gfstudio', isModified })) // prettier-ignore
+    vi.resetModules()
+    return (await import('../useProject')).useProject
+  }
+  /** Whether it is unsaved once its name is changed and changed back. */
+  function afterRenamingTwice(store: typeof useProject): boolean {
+    store.getState().updateSettings({ name: 'Bits' })
+    expect(store.getState().isModified).toBe(true)
+    store.getState().updateSettings({ name: 'Drawer' })
+    return store.getState().isModified
+  }
+
+  beforeEach(() => useProject.getState().createNewProject({ name: 'Drawer' }))
+  afterEach(() => sessionStorage.removeItem(KEY))
+
+  it('is what is saved if it had no changes', async () => {
+    const store = await reload(false)
+    expect(store.getState().isModified).toBe(false)
+    expect(afterRenamingTwice(store)).toBe(false)
+  })
+
+  it('stays unsaved if it had changes: what is in the file is not known', async () => {
+    const store = await reload(true)
+    expect(store.getState().isModified).toBe(true)
+    expect(afterRenamingTwice(store)).toBe(true)
+  })
+})
