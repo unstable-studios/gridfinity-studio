@@ -100,6 +100,25 @@ test('baseplates are drawn, moved, resized, copied and deleted in their own mode
   saved = await app.save(file)
   expect(saved.layoutSnapshot.baseplates).toEqual([{ ...drawn, widthUnits: 4 }])
 
+  // ── A scrub of the width is one step, however far it goes ───────────────────
+  const label = properties
+    .locator('[data-wheel-steps]')
+    .filter({ has: page.getByRole('button', { name: /^Width/ }) })
+    .locator('span')
+    .first()
+  const from = (await label.boundingBox())!
+  const at = { x: from.x + from.width / 2, y: from.y + from.height / 2 }
+  await page.mouse.move(at.x, at.y)
+  await page.mouse.down()
+  await page.mouse.move(at.x + 20, at.y, { steps: 5 })
+  await page.mouse.up()
+  await expect(row('Baseplate 1')).toHaveAccessibleName('Baseplate 1 9×2')
+  expect(await topStep()).toBe('Resize Baseplate 1')
+  await undo()
+  await expect(row('Baseplate 1')).toHaveAccessibleName('Baseplate 1 4×2')
+  // Undo leaves nothing selected.
+  await row('Baseplate 1').click()
+
   // ── No larger than a file may hold, and there is still room for another ────
   await properties.getByRole('button', { name: /^Width/ }).click()
   await page.keyboard.type('1000000000000')

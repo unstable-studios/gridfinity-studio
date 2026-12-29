@@ -191,7 +191,7 @@ Choose the **Baseplate** tool, the last one in the top bar. While it is on, bins
 - Bins that go along can't land on other bins. A move that would do that is undone, and **Paste here** isn't available there.
 - Baseplates can overlap, but two that do are marked with a warning.
 
-Each change is one step for **Edit > Undo**.
+Each change is one step for **Edit > Undo**. A scrub or scroll of a field is one step once you let go or stop scrolling.
 
 ### Fit a drawer
 

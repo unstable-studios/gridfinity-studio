@@ -1,5 +1,6 @@
 import type { LayoutEngine } from '@/layout-engine'
 import { patternRoot } from '../../../shared/patterns'
+import { flushPendingCommits } from './pending-commits'
 
 /**
  * Remove bins, shapes and patterns as one undo step. A bin goes with everything in it:
@@ -11,6 +12,8 @@ export function removeItems(engine: LayoutEngine, ids: string[]): void {
   const doomed = new Set(ids)
   if (doomed.size === 0) return
   engine.callOffDrag()
+  // A change still in progress is a step of its own, and has to be recorded while its item is there.
+  flushPendingCommits()
   const shapes = engine.getAllShapes()
   const layout = { shapes, groups: engine.getAllGroups(), patterns: engine.getPatterns() }
   for (const pattern of layout.patterns) {

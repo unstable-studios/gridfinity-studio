@@ -14,13 +14,15 @@ globalThis.ResizeObserver = class ResizeObserver {
   disconnect(): void {}
 }
 
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { arrangeTarget, binFrame } from '@/layout-engine/arrange-target'
 import { createLayoutEngine } from '@/layout-engine/create-engine'
 import type { LayoutEngine } from '@/layout-engine/interface'
 import { wholeBlocks } from '@/layout-engine/item-blocks'
+import { REFERENCE_POINTS } from '@/layout-engine/position-frame'
 import type { ReferencePoint } from '@/layout-engine/position-frame'
 import type { LayoutGroup, LayoutPattern, LayoutShape } from '@/layout-engine/types'
+import { shapeCopies } from '@/lib/pattern-bounds'
 import { DEFAULT_GRIDFINITY_CONFIG } from '../../../../shared/types/project'
 import {
   arrangeCommands,
@@ -675,23 +677,175 @@ describe('a group of pockets as one', () => {
         group('c', 'out')
       })
 
-      it('go up to where it is, so a step is a step', () => {
-        // Its middle is at 110, below the bin, which ends at 84. c can go up by 20.
+      it('go as far as the pocket that is cut, and a step is a step', () => {
+        // Its middle is at 110, below the bin, which ends at 84. c can go up by 20 and down by 64.
         const { shown, limits } = show(['c'], 'bin')
         expect(shown).toEqual(near(20, -26))
-        expect(limits).toEqual({ min: near(0, -26), max: near(84, -6) })
+        expect(limits).toEqual({ min: near(0, -90), max: near(84, -6) })
         step('y', 1)
         expect([at('c')[1], at('out')[1]]).toEqual([19, 199])
         expect(binOf('c', 'out')).toEqual(['left', null])
         step('y', -10)
-        expect(at('c')[1]).toBe(19)
+        expect([at('c')[1], at('out')[1]]).toEqual([29, 209])
         step('x', 1)
-        expect(at('c')).toEqual([21, 19])
+        expect(at('c')).toEqual([21, 29])
+        step('y', -500)
+        expect(at('c')[1]).toBe(84)
+        expect(binOf('c', 'out')).toEqual(['left', null])
+      })
+
+      it.each(REFERENCE_POINTS)('go as far whichever point they are of: %s', (point) => {
+        const { shown, limits } = show(['c'], 'bin', point)
+        expect(limits!.min.y - shown.y).toBeCloseTo(-64, 6)
+        expect(limits!.max.y - shown.y).toBeCloseTo(20, 6)
+      })
+
+      // `by` is the way that brings the middle closer to the bin.
+      it.each([
+        ['x', 'left', -300, 42, 1],
+        ['x', 'right', 700, 42, -1],
+        ['y', 'above', 42, -300, -1],
+        ['y', 'below', 42, 400, 1]
+      ] as const)('go back in %s to where they were, with the rest %s', (axis, _, x, y, by) => {
+        add(pocket('mid', 42, 42))
+        engine.addShape(pocket('rest', x, y))
+        engine.groupItems(['mid', 'rest'])
+        const start = [at('mid'), at('rest')]
+        const { shown } = show(['mid'], 'bin')
+        for (const to of [by * 5, by * -5, 0]) {
+          type(['mid'], axis, shown[axis] + to, 'bin')
+          expect(show(['mid'], 'bin').shown[axis]).toBeCloseTo(shown[axis] + to, 6)
+          expect(binOf('mid', 'rest')).toEqual(['left', null])
+        }
+        expect([at('mid'), at('rest')]).toEqual(start)
+        // Nothing else has moved.
+        expect([at('a'), at('c')]).toEqual([
+          [20, 20],
+          [20, 20]
+        ])
+      })
+
+      it('go as far as the last copy of a pattern that is cut', () => {
+        // Copies at 60, 75 and 90, the last outside the bin, and the middle at 172.5.
+        add(pocket('p1', 60, 60))
+        engine.addPattern(row('p', 'p1'))
+        engine.addShape(pocket('far', 285, 60))
+        engine.groupItems(['p', 'far'])
+        const { shown, limits } = show(['p'], 'bin')
+        expect(shown.x).toBeCloseTo(172.5, 6)
+        // Each is 10 wide. The first can go until its left edge is at the right wall, at 84, and
+        // the second until its right edge is at the left one.
+        expect(limits!.max.x - shown.x).toBeCloseTo(29, 2)
+        expect(limits!.min.x - shown.x).toBeCloseTo(-80, 2)
       })
 
       it.each([
-        ['down and left', -60, 200, { min: near(0, -26), max: near(64, 34) }],
-        ['up and right', 130, -200, { min: near(15, 90), max: near(84, 154) }]
+        ['x', 1],
+        ['x', -1],
+        ['y', 1],
+        ['y', -1]
+      ] as const)('keep one copy over the edge at the end of %s, way %i', (axis, way) => {
+        const pattern = row('p', 'p1')
+        const direction = axis === 'x' ? { x: 1, y: 0 } : { x: 0, y: 1 }
+        add(pocket('p1', 42, 42))
+        engine.addPattern({ ...pattern, axes: [{ ...pattern.axes[0], direction }] })
+        // So far that the middle never gets to the bin.
+        engine.addShape(pocket('far', 3000, 3000))
+        engine.groupItems(['p', 'far'])
+        for (let i = 0; i < 4; i++) {
+          type(['p'], axis, show(['p'], 'bin').shown[axis] + way * 1000, 'bin')
+          expect(binOf('p1', 'far')).toEqual(['left', null])
+        }
+        const [{ boxes }] = shapeCopies(engine, ['p1'])
+        const over = boxes.map(({ minX, maxX, minY, maxY }) =>
+          Math.min(maxX, 84 - minX, maxY, 84 - minY)
+        )
+        expect(over).toHaveLength(3)
+        expect(Math.max(...over)).toBeCloseTo(0.001, 5)
+      })
+
+      it('do not count a pocket that only reaches over the edge', () => {
+        // Its center is outside, so it leaves the bin as soon as it moves. The first copy of the
+        // pattern is 1 over the edge.
+        engine.addShape(pocket('p1', 88, 60))
+        engine.addPattern(row('p', 'p1'))
+        engine.addShape(pocket('wide', 100, 20, 40))
+        engine.addToGroup('p1', 'left')
+        engine.addToGroup('wide', 'left')
+        engine.addShape(pocket('far', 313, 60))
+        engine.groupItems(['p', 'wide', 'far'])
+        const { shown, limits } = show(['p'], 'bin')
+        expect(limits!.max.x - shown.x).toBeCloseTo(1, 2)
+        type(['p'], 'x', 1000, 'bin')
+        expect(binOf('p1')).toEqual(['left'])
+      })
+
+      it('go as far as the last copy that reaches the bin when no center is in it', () => {
+        // The bin ends at 84. The copies are 10 wide, at 88, 103 and 118: the first is 1 over it.
+        engine.addShape(pocket('p1', 88, 60))
+        engine.addPattern(row('p', 'p1'))
+        engine.addToGroup('p1', 'left')
+        engine.addShape(pocket('far', 313, 60))
+        engine.groupItems(['p', 'far'])
+        expect(binOf('p1', 'far')).toEqual(['left', null])
+        const { shown, limits } = show(['p'], 'bin')
+        expect(shown.x).toBeCloseTo(200.5, 6)
+        expect(limits!.max.x - shown.x).toBeCloseTo(1, 2)
+        // At 195 the center of the first is in the bin.
+        for (const to of [199, 200.5, 195, 200.5, 1000, 0]) {
+          type(['p'], 'x', to, 'bin')
+          if (to === 200.5) expect(at('p1')).toEqual([88, 60])
+          expect(binOf('p1', 'far'), `at ${to}`).toEqual(['left', null])
+        }
+      })
+
+      it.each(['x', 'y'] as const)('stop at 0 in %s with the middle on the edge', (axis) => {
+        // The middle of these on the edge is at 0 or a rounding error from it.
+        for (let i = 1; i < 60; i++) {
+          const [near, far] = [i * 0.7 + 0.1, 0.3 * i + 7.7]
+          engine.addShape(axis === 'x' ? pocket('m', near, 42) : pocket('m', 42, 84 - near))
+          engine.addToGroup('m', 'left')
+          engine.addShape(axis === 'x' ? pocket('n', -far, 42) : pocket('n', 42, 84 + far))
+          engine.groupItems(['m', 'n'])
+          type(['m'], axis, 0, 'bin')
+          type(['m'], axis, -1, 'bin')
+          expect(show(['m'], 'bin').shown[axis], `${near} and ${-far}`).toBeCloseTo(0, 6)
+          engine.removeShape('m')
+          engine.removeShape('n')
+        }
+      })
+
+      it('are no change when they stop where the group is', () => {
+        const recorded = vi.spyOn(engine, 'translateShapes')
+        for (let i = 1; i < 30; i++) {
+          // Decimals, where the way there and back can be a rounding error off.
+          type(['c'], 'y', -26 - i * 0.7, 'bin')
+          expect(recorded, 'one change').toHaveBeenCalledTimes(1)
+          type(['c'], 'y', show(['c'], 'bin').shown.y, 'bin')
+          expect(recorded).toHaveBeenCalledTimes(1)
+          // To the end of the range, and again, which is where it is.
+          type(['c'], 'y', 1000, 'bin')
+          recorded.mockClear()
+          type(['c'], 'y', 1000, 'bin')
+          expect(recorded).not.toHaveBeenCalled()
+        }
+      })
+
+      it('go there and back in one scrub, with no change', () => {
+        const recorded = vi.spyOn(engine, 'translateShapes')
+        const { shown } = show(['c'], 'bin')
+        const adjuster = positionAdjuster(engine, () => ({ frame: 'bin', point: 'center' }))
+        for (const by of [3, -8, 0]) {
+          adjuster.adjust(wholeBlocks(engine, ['c']), 'y', shown.y + by, 'stepped')
+          expect(at('c')[1]).toBe(20 - by)
+        }
+        adjuster.commit('y')
+        expect(recorded).not.toHaveBeenCalled()
+      })
+
+      it.each([
+        ['down and left', -60, 200, { min: near(0, -90), max: near(64, 34) }],
+        ['up and right', 130, -200, { min: near(15, 90), max: near(84, 214) }]
       ] as const)('go as far as the last of those that are cut, with one %s', (_, x, y, range) => {
         engine.translateShapes([{ id: 'out', dx: x - 20, dy: y - 200 }])
         add(pocket('d', 60, 60))
@@ -708,6 +862,23 @@ describe('a group of pockets as one', () => {
         type(['c'], 'y', -42, 'canvas')
         expect(binOf('c', 'out')).toEqual([null, null])
       })
+    })
+
+    it.each([
+      ['a group', 'a'],
+      ['a pocket', 'c']
+    ])('are no change when typed again as shown in the other frame: %s', (_, id) => {
+      add(pocket('c', 200))
+      const recorded = vi.spyOn(engine, 'translateShapes')
+      for (let i = 1; i < 30; i++) {
+        // In the bin on the right, which starts at 168.
+        type([id], 'x', Math.round(1900 + i * 7) / 10, 'canvas')
+        expect(binOf(id)).toEqual(['right'])
+        recorded.mockClear()
+        const { x } = show([id], 'bin').shown
+        type([id], 'x', Math.round(x * 10) / 10, 'bin')
+        expect(recorded, `${x}`).not.toHaveBeenCalled()
+      }
     })
 
     it('keep its middle in its bin when they are of the bin', () => {

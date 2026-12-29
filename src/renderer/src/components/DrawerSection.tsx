@@ -47,7 +47,10 @@ export default function DrawerSection({
             variant="outline"
             size="sm"
             className="w-full text-xs"
-            onClick={() => engine.setDrawer(newDrawer(plates, size))}
+            onClick={() => {
+              flushPendingCommits()
+              engine.setDrawer(newDrawer(plates, size))
+            }}
           >
             Add drawer
           </Button>

@@ -12,6 +12,7 @@ import {
   BASEPLATE_OVERLAP_TEXT,
   baseplateName,
   finishAdjusting,
+  renameBaseplates,
   resizeBaseplate,
   setPadding,
   setFeatureField,
@@ -31,6 +32,45 @@ import { SidebarSection } from './Sidebar'
 
 type UnitsKey = 'widthUnits' | 'depthUnits'
 
+/** Sets a value of each of `plates`, given by its place there, as one step of an adjustment. */
+type Adjust = (plates: readonly LayoutBaseplate[], valueFor: (index: number) => number) => void
+
+/**
+ * Changes to a number of the selected baseplates. A typed one goes to every baseplate, and a step
+ * adds to each the same, counted from where each was when the adjustment began.
+ *
+ * An entry, scrub or burst is one undo step, when it ends: until then a change is only shown. So
+ * `adjust` makes a transient change, and the field's `onCommit` is `finish`.
+ */
+function useAdjustment(
+  engine: LayoutEngine,
+  baseplates: LayoutBaseplate[]
+): {
+  change: (key: string, values: number[], next: number, how: NumericChange, adjust: Adjust) => void
+  finish: () => void
+} {
+  const start = useRef<{ key: string; plates: LayoutBaseplate[]; values: number[] } | null>(null)
+  const idsOf = (plates: LayoutBaseplate[]): string[] => plates.map(({ id }) => id)
+  const finish = (): void => {
+    const from = start.current
+    start.current = null
+    if (from) finishAdjusting(engine, idsOf(from.plates))
+  }
+  return {
+    finish,
+    change: (key, values, next, how, adjust) => {
+      const same =
+        start.current?.key === key &&
+        idsOf(start.current.plates).join() === idsOf(baseplates).join()
+      if (!same) finish()
+      const from = (start.current ??= { key, plates: baseplates, values })
+      adjust(from.plates, (i) => editedValue(how, next, from.values[i], from.values[0]))
+      // Steps after a typed value go on from it.
+      if (how === 'typed') from.values = from.plates.map(() => next)
+    }
+  }
+}
+
 /** The properties of the selected baseplates (spec 014). */
 export default function BaseplateProperties({
   engine,
@@ -43,24 +83,8 @@ export default function BaseplateProperties({
   const name = shared(baseplates.map(baseplateName))
   const overlapping = overlappingBaseplates(engine.getAllBaseplates(), engine.getGridConfig().size)
 
-  // As for bins: a typed size goes to every one, and a step adds to each the same, counted
-  // from where each was when the scrub or burst began.
-  const start = useRef<{ key: UnitsKey; units: Map<string, number> } | null>(null)
-  const editUnits = (key: UnitsKey, value: number, how: NumericChange): void => {
-    if (start.current?.key !== key) {
-      start.current = { key, units: new Map(baseplates.map((plate) => [plate.id, plate[key]])) }
-    }
-    const { units } = start.current
-    const first = units.get(baseplates[0].id) ?? baseplates[0][key]
-    engine.batch(() => {
-      for (const plate of baseplates) {
-        const own = units.get(plate.id) ?? plate[key]
-        const next = Math.round(editedValue(how, value, own, first))
-        resizeBaseplate(engine, plate.id, { [key]: next })
-      }
-    })
-    if (how === 'typed') start.current = null
-  }
+  const size = useAdjustment(engine, baseplates)
+  const padding = useAdjustment(engine, baseplates)
   const unitsField = (label: string, ariaLabel: string, key: UnitsKey): React.JSX.Element => {
     const units = shared(baseplates.map((plate) => plate[key]))
     return (
@@ -74,25 +98,22 @@ export default function BaseplateProperties({
         min={1}
         max={BASEPLATE_LIMITS.cells}
         precision={0}
-        onChange={(value, how) => editUnits(key, value, how)}
-        onCommit={() => {
-          start.current = null
+        onChange={(next, how) => {
+          const values = baseplates.map((plate) => plate[key])
+          size.change(key, values, next, how, (plates, valueFor) =>
+            engine.batch(() =>
+              plates.forEach((cutsFrom, i) => {
+                const size = { [key]: Math.round(valueFor(i)) }
+                resizeBaseplate(engine, cutsFrom.id, size, { transient: true, cutsFrom })
+              })
+            )
+          )
         }}
+        onCommit={size.finish}
       />
     )
   }
 
-  // An entry, scrub or burst is one undo step, when it ends: until then a change is only shown.
-  const paddingStart = useRef<{
-    side: keyof BaseplatePadding
-    ids: string[]
-    widths: number[]
-  } | null>(null)
-  const finishPadding = (): void => {
-    const from = paddingStart.current
-    paddingStart.current = null
-    if (from) finishAdjusting(engine, from.ids)
-  }
   const paddingField = (label: string, side: keyof BaseplatePadding): React.JSX.Element => {
     const widths = baseplates.map((plate) => plate.padding[side])
     const { value, mixed } = shared(widths)
@@ -109,19 +130,13 @@ export default function BaseplateProperties({
         precision={2}
         min={0}
         max={BASEPLATE_LIMITS.padding}
-        onChange={(next, how) => {
-          const ids = baseplates.map((plate) => plate.id)
-          const same =
-            paddingStart.current?.side === side && paddingStart.current.ids.join() === ids.join()
-          if (!same) finishPadding()
-          const start = (paddingStart.current ??= { side, ids, widths })
-          const width = (i: number): number =>
-            editedValue(how, next, start.widths[i], start.widths[0])
-          setPadding(engine, ids, side, width, { transient: true })
-          // Steps after a typed value go on from it.
-          if (how === 'typed') start.widths = ids.map(() => next)
-        }}
-        onCommit={finishPadding}
+        onChange={(next, how) =>
+          padding.change(side, widths, next, how, (plates, valueFor) => {
+            const changing = plates.map(({ id }) => id)
+            setPadding(engine, changing, side, valueFor, { transient: true })
+          })
+        }
+        onCommit={padding.finish}
       />
     )
   }
@@ -139,12 +154,10 @@ export default function BaseplateProperties({
               className="px-2 py-1 text-xs"
               value={name.mixed ? '' : name.value}
               placeholder={name.mixed ? 'Mixed' : undefined}
-              // Every selected baseplate takes the name, as one change.
-              onRename={(to) =>
-                engine.batch(() => {
-                  for (const { id } of baseplates) engine.updateBaseplate(id, { name: to })
-                })
-              }
+              onRename={(to) => {
+                const ids = baseplates.map((plate) => plate.id)
+                renameBaseplates(engine, ids, to)
+              }}
             />
           </label>
           {single && (
@@ -230,14 +243,7 @@ function FeatureSettings({
       ['magnetHoles', 'binScrewHoles'].every((type) => plate.features.some((f) => f.type === type))
     )
 
-  // As for the size: a step moves each baseplate's by the same, from where the burst began.
-  const start = useRef<{ key: string; values: number[] } | null>(null)
-  const editLength = (key: string, values: number[], value: number, how: NumericChange): void => {
-    if (start.current?.key !== key) start.current = { key, values }
-    const from = start.current.values
-    setFeatureField(engine, ids, module.type, key, (i) => editedValue(how, value, from[i], from[0]))
-    if (how === 'typed') start.current = null
-  }
+  const length = useAdjustment(engine, baseplates)
 
   const fieldOf = (field: FeatureField): React.JSX.Element => {
     const values = own.map((feature) => (feature as unknown as Record<string, unknown>)[field.key])
@@ -279,10 +285,13 @@ function FeatureSettings({
         precision={2}
         min={field.range.least}
         max={field.range.most}
-        onChange={(next, how) => editLength(field.key, values as number[], next, how)}
-        onCommit={() => {
-          start.current = null
-        }}
+        onChange={(next, how) =>
+          length.change(field.key, values as number[], next, how, (plates, valueFor) => {
+            const changing = plates.map(({ id }) => id)
+            setFeatureField(engine, changing, module.type, field.key, valueFor, { transient: true })
+          })
+        }
+        onCommit={length.finish}
       />
     )
   }
