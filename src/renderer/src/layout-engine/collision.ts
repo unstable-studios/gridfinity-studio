@@ -17,7 +17,7 @@ interface AABB {
  * Boxes that overlap by less than this only touch, in mm. A position read back from the canvas
  * can differ from the stored one in its last digit.
  */
-const TOUCH_TOLERANCE = 1e-6
+export const TOUCH_TOLERANCE = 1e-6
 
 /**
  * Check whether two AABBs overlap. Uses the lower-left corner convention:
