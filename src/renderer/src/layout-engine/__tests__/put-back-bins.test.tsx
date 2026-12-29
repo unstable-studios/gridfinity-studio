@@ -177,18 +177,21 @@ describe.each([
   ['a pocket with its bin', ['pocket', 'one'], 'pocket'],
   ['a pocket with its bin and another', ['pocket', 'one', 'two'], 'pocket']
 ])('dragging %s', (_, selected, grabbed) => {
-  it.each(PLACES)('less than half a cell of %s mm at cell %s changes nothing', async (unit, cell) => {
-    await start(unit, cell)
-    engine.select(selected)
-    const before = state()
-    expect(before).toMatchObject({ unsaved: false })
-    const moved = vi.fn()
-    const off = engine.on('groupMoved', moved)
-    await drag(grabbed, unit * 0.4)
-    off()
-    expect(state()).toEqual(before)
-    expect(moved).not.toHaveBeenCalled()
-  })
+  it.each(PLACES)(
+    'less than half a cell of %s mm at cell %s changes nothing',
+    async (unit, cell) => {
+      await start(unit, cell)
+      engine.select(selected)
+      const before = state()
+      expect(before).toMatchObject({ unsaved: false })
+      const moved = vi.fn()
+      const off = engine.on('groupMoved', moved)
+      await drag(grabbed, unit * 0.4)
+      off()
+      expect(state()).toEqual(before)
+      expect(moved).not.toHaveBeenCalled()
+    }
+  )
 
   it('more than half a cell is one step, and unsaved', async () => {
     await start(42, 0)
