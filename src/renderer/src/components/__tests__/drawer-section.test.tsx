@@ -28,12 +28,7 @@ import { createLayoutEngine } from '@/layout-engine/create-engine'
 import { LayoutEngineCtx } from '@/layout-engine/engine-context'
 import type { LayoutEngine } from '@/layout-engine/interface'
 import { useEngineUndoRedo } from '@/layout-engine/useEngineUndoRedo'
-import {
-  addBaseplate,
-  renameBaseplates,
-  resizeBaseplate,
-  setFeatureField
-} from '@/lib/baseplates'
+import { addBaseplate, renameBaseplates, resizeBaseplate, setFeatureField } from '@/lib/baseplates'
 import { finishFields } from '@/lib/pending-commits'
 import { removeItems } from '@/lib/remove-items'
 import { NO_PADDING } from '../../../../shared/baseplates'
