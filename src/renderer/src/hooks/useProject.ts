@@ -200,10 +200,11 @@ const useProjectStore = create<ProjectState>()((set, get, api) => {
    * change meanwhile, and another can take its place, which this then leaves alone.
    *
    * Another save can be running, for as long as a network drive takes to answer, so none waits
-   * for another here. The main process writes to one file in the order it was asked. Once a
-   * newer save has succeeded, or another project is open, how an older one ends says nothing
-   * about the project any more. Whoever waits for it is then told that it did not save: closing
-   * the window or opening another project is not to go ahead long after it was asked for.
+   * for another here. The main process writes to one file in turn, by when each save had the
+   * file to write to: at once, or after its dialog. Once a newer save has succeeded, or another
+   * project is open, how an older one ends says nothing about the project any more. Whoever
+   * waits for it is then told that it did not save: closing the window or opening another
+   * project is not to go ahead long after it was asked for.
    */
   const saveWith = async (write: Write): Promise<boolean> => {
     for (const cb of beforeSaveCallbacks) cb()
