@@ -8,7 +8,8 @@ import { tooLargeToBuild } from '../../../shared/bin-limits'
 import {
   BASE_HEIGHT,
   BASE_PROFILE_HEIGHT,
-  FLOOR_THICKNESS
+  FLOOR_THICKNESS,
+  LIP_HEIGHT
 } from '../../../shared/gridfinity-dimensions'
 import type { GridfinityConfig } from '../../../shared/types/project'
 import type { CSGBinParams, PocketSpec } from '../../../shared/types/worker'
@@ -26,15 +27,10 @@ import type { HolesUnder } from './pocket-holes'
  * - `opens-hole`: the pocket reaches a magnet or screw hole under it.
  * - `cuts-base`: the pocket reaches into the base, which is open between its feet.
  * - `no-floor`: the pocket goes out through the bottom.
- * - `closed-top`: it would, but the bin is too low for its base and the pocket stops below its top.
+ * - `closed-top`: so does this one, and it stops below the bin's top, so it has no opening there.
  */
 export type FloorIssue =
-  | 'thin-floor'
-  | 'no-room'
-  | 'opens-hole'
-  | 'cuts-base'
-  | 'no-floor'
-  | 'closed-top'
+  'thin-floor' | 'no-room' | 'opens-hole' | 'cuts-base' | 'no-floor' | 'closed-top'
 
 /** Every issue, the worst first. */
 export const FLOOR_ISSUES = [
@@ -52,16 +48,13 @@ interface BinHeight {
   hasLip: boolean
 }
 
-/** What an edge around a pocket cuts above the height set for its bin, in mm. */
-const EDGE_ABOVE = 1
-
 /**
- * Whether a pocket stops below the top of its bin. A bin is never lower than its base, and
- * without a lip the part above the height set for it is solid.
+ * Whether a pocket stops below the top of its bin. A bin is never lower than its base, and a
+ * pocket is cut from the height set for the bin: through a lip, and 1 mm past either with an edge.
  */
 function closedOnTop({ heightUnits, unitHeight, hasLip }: BinHeight, edge = false): boolean {
-  if (hasLip) return false
-  return heightUnits * unitHeight + (edge ? EDGE_ABOVE : 0) < BASE_HEIGHT - 1e-6
+  const above = hasLip ? LIP_HEIGHT + 1 : edge ? 1 : 0
+  return heightUnits * unitHeight + above < BASE_HEIGHT - 1e-6
 }
 
 /** The deepest a bin allows is rounded to 0.1 mm, which can take this much off the floor. */
@@ -104,7 +97,7 @@ export const TALLER = 'Make the bin taller.'
 
 /**
  * What to do about it. Even the least depth is too much for a bin hardly taller than its base,
- * and no depth opens a pocket that stops below the top.
+ * and no depth opens a pocket with no edge that stops below the top.
  */
 export function floorFix(bin: BinHeight, floorZ = STANDARD_FLOOR_Z): string {
   const max = autoPocketDepth(bin, floorZ)

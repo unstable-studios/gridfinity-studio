@@ -15,7 +15,7 @@ globalThis.ResizeObserver = class ResizeObserver {
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import type { Root } from 'react-dom/client'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useProject } from '@/hooks/useProject'
 import type { LayoutEngine } from '@/layout-engine'
 import { createLayoutEngine } from '@/layout-engine/create-engine'
@@ -24,6 +24,11 @@ import { createEmptyProject } from '../../../../shared/types/project'
 import PropertiesSidebar from '../PropertiesSidebar'
 import PreferencesModal from '../settings/PreferencesModal'
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
+
+vi.mock('@unstable-studios/ui', async (original) => ({
+  ...(await original<typeof import('@unstable-studios/ui')>()),
+  useTheme: () => ({ theme: 'light', setTheme: () => undefined })
+}))
 
 let engine: LayoutEngine
 let root: Root

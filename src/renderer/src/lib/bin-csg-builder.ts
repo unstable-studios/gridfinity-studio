@@ -87,6 +87,8 @@ export interface DividerSpec {
 export interface PocketSpec {
   /** The shape's name, to say which one could not be cut. */
   name?: string
+  /** The name of the shape this is a copy of, in a pattern. Absent on the shape itself. */
+  copyOf?: string
   /** Every outline's points, one outline after another. */
   vertices: Float32Array
   /** The point each outline after the first starts at. Absent when there is only one. */

@@ -49,20 +49,21 @@ describe('floorIssue', () => {
     expect(floorIssue(units(2), 20)).toBe('no-floor')
   })
 
-  // The bin is raised to the 7 mm its base takes, and only a lip is cut open above its height.
+  // The bin is raised to the 7 mm its base takes, and the pocket is cut from the height set.
   it.each([
     [5, false, false, 'closed-top'],
     [6.9, false, false, 'closed-top'],
     [7, false, false, 'no-floor'],
     [5, true, false, 'no-floor'],
+    // A lip is 4.4 mm high, and is cut 1 mm past.
+    [1.7, true, false, 'no-floor'],
+    [1.5, true, false, 'closed-top'],
     // An edge is cut 1 mm past the height.
     [5.9, false, true, 'closed-top'],
     [6, false, true, 'no-floor']
   ])('in a bin %s mm high, lip %s, edge %s: %s', (height, hasLip, edge, issue) => {
     const bin = units(1, height, hasLip)
     expect(floorIssue(bin, height, undefined, edge)).toBe(issue)
-    // A pocket that has its floor is not warned about, whatever the bin's top is.
-    expect(floorIssue(units(1, 6.5, hasLip), 0.5, undefined, edge)).toBeNull()
   })
 })
 

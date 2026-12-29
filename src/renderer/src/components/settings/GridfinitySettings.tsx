@@ -22,7 +22,7 @@ interface GridfinitySettingsProps {
   onChange: (config: GridfinityConfig) => void
   /** Bins or baseplates are sized for the base unit, so it can't be changed. */
   baseUnitLocked?: boolean
-  /** Pockets the unit height leaves too little room for. */
+  /** What is wrong with pockets too deep for their bins, as `binFloorWarnings` says it. */
   depthWarnings?: string[]
 }
 

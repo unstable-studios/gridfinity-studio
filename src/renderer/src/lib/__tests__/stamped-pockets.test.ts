@@ -3,6 +3,7 @@ import { beforeAll, describe, expect, it } from 'vitest'
 import Module from 'manifold-3d'
 import { buildBinCSG } from '../bin-csg-builder'
 import type { CSGBinParams, CSGMesh, PocketSpec } from '../bin-csg-builder'
+import { floorIssue } from '../pocket-floor'
 import { farthestOutOfPlace } from './pocket-places'
 import { MIN_STAMPED_COPIES, planStamps, stampCells, stampFrom } from '../stamped-pockets'
 
@@ -174,6 +175,36 @@ describe('cutting many copies of a pocket', () => {
       36 * cutByOne(params, left[0]) + 36 * cutByOne(params, right[0]) + cutByOne(params, single)
     expect(whole.volume - volume).toBeCloseTo(expected, 1)
     expect({ flat, openEdges }).toEqual({ flat: 0, openEdges: 0 })
+  })
+
+  it('takes a pocket and its copies in a pattern for one kind, whatever they are called', () => {
+    const pockets = grid(6, 6).map((pocket, i) =>
+      i === 0 ? { ...pocket, name: 'Slot' } : { ...pocket, name: 'Slot copy', copyOf: 'Slot' }
+    )
+    expect(planStamps(binParams({ pockets })).map((plan) => plan.copies.length)).toEqual([36])
+  })
+
+  // `floorIssue` says so: the bin is raised to 7 mm, and the pocket is cut from the height set.
+  it.each<[number, Partial<PocketSpec>, boolean]>([
+    [6.5, {}, true],
+    [6.5, { edge: { style: 'chamfer', size: 0.5 } }, false],
+    [5.5, { edge: { style: 'chamfer', size: 0.5 } }, true],
+    [7, {}, false]
+  ])('%s mm high with no lip, %o: closed on top is %s', (unitHeight, more, closed) => {
+    const pocket = pocketAt(0, 0, { depth: 3, zTop: unitHeight, ...more })
+    const none = { enabled: false, diameter: 0, depth: 0 }
+    const params = binParams({ heightUnits: 1, unitHeight, hasLip: false, magnetHoles: none })
+    const { positions } = buildBinCSG({ ...params, pockets: [pocket] }, manifold)
+    // The pocket's rim is on the bin's top, at 7 mm, only when it opens there.
+    let rim = false
+    for (let i = 0; i < positions.length; i += 3) {
+      const near = Math.hypot(positions[i], positions[i + 1]) < 5
+      if (near && positions[i + 2] > 7 - 1e-3) rim = true
+    }
+    expect(rim).toBe(!closed)
+    const bin = { heightUnits: 1, unitHeight, hasLip: false }
+    const issue = floorIssue(bin, 9, undefined, 'edge' in more)
+    expect(issue).toBe(closed ? 'closed-top' : 'no-floor')
   })
 
   it('leaves out a pocket that cuts nothing, and says which', () => {
