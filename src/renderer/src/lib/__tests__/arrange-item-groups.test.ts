@@ -588,6 +588,62 @@ describe('a group of pockets as one', () => {
         expect(limits!.min.x - shown.x).toBeCloseTo(-75, 6)
       })
 
+      it('go as far as the last copy that reaches the bin when no center is in it', () => {
+        // The bin ends at 84. Copies at 88, 103 and 118 are 10 wide, so the first reaches 1 over it.
+        engine.addShape(pocket('p1', 88, 60))
+        engine.addPattern(row('p', 'p1'))
+        engine.addToGroup('p1', 'left')
+        engine.addShape(pocket('far', 313, 60))
+        engine.groupItems(['p', 'far'])
+        expect(binOf('p1', 'far')).toEqual(['left', null])
+        const { shown, limits } = show(['p'], 'bin')
+        expect(shown.x).toBeCloseTo(200.5, 6)
+        expect(limits!.max.x - shown.x).toBeCloseTo(1, 2)
+        for (const to of [199, 200.5, 1000, 0]) {
+          type(['p'], 'x', to, 'bin')
+          if (to === 200.5) expect(at('p1')).toEqual([88, 60])
+          expect(binOf('p1', 'far'), `at ${to}`).toEqual(['left', null])
+        }
+      })
+
+      it.each(['x', 'y'] as const)('can be put back to 0 in %s from a step past it', (axis) => {
+        // The middle of these on the edge is at 0 or a rounding error from it.
+        for (let i = 1; i < 60; i++) {
+          const [near, far] = [i * 0.7 + 0.1, 0.3 * i + 7.7]
+          engine.addShape(axis === 'x' ? pocket('m', near, 42) : pocket('m', 42, 84 - near))
+          engine.addToGroup('m', 'left')
+          engine.addShape(axis === 'x' ? pocket('n', -far, 42) : pocket('n', 42, 84 + far))
+          engine.groupItems(['m', 'n'])
+          type(['m'], axis, 0, 'bin')
+          type(['m'], axis, -1, 'bin')
+          expect(show(['m'], 'bin').shown[axis], `${near} and ${-far}`).toBeCloseTo(0, 6)
+          engine.removeShape('m')
+          engine.removeShape('n')
+        }
+      })
+
+      it('are no change when they stop where the group is', () => {
+        type(['c'], 'y', 1000, 'bin')
+        const revision = engine.getRevision()
+        type(['c'], 'y', 1000, 'bin')
+        type(['c'], 'y', show(['c'], 'bin').shown.y, 'bin')
+        expect(engine.getRevision()).toBe(revision)
+        type(['c'], 'y', -30, 'bin')
+        expect(engine.getRevision(), 'one change').toBe(revision + 1)
+      })
+
+      it('go there and back in one scrub, with no change', () => {
+        const revision = engine.getRevision()
+        const { shown } = show(['c'], 'bin')
+        const adjuster = positionAdjuster(engine, () => ({ frame: 'bin', point: 'center' }))
+        for (const by of [3, -8, 0]) {
+          adjuster.adjust(wholeBlocks(engine, ['c']), 'y', shown.y + by, 'stepped')
+          expect(at('c')[1]).toBe(20 - by)
+        }
+        adjuster.commit('y')
+        expect(engine.getRevision()).toBe(revision)
+      })
+
       it.each([
         ['down and left', -60, 200, { min: near(0, -90), max: near(64, 34) }],
         ['up and right', 130, -200, { min: near(15, 90), max: near(84, 214) }]

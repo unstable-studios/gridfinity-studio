@@ -9,7 +9,7 @@
 import type { LayoutEngine, LayoutGroup, LayoutShape } from '@/layout-engine'
 import type { NumericChange } from '@/components/ui/numeric-input'
 import { boundsOf } from '@/layout-engine/arrange'
-import { boxCenter, isCenterIn } from '@/layout-engine/containment'
+import { boxCenter, isCenterIn, isOverGroup } from '@/layout-engine/containment'
 import type { ShapeAABB } from '@/layout-engine/containment'
 import { blockBoxes } from '@/layout-engine/item-blocks'
 import type { ItemBlock } from '@/layout-engine/item-blocks'
@@ -50,11 +50,18 @@ interface Placed {
   shapes: Array<{ id: string; x: number; y: number }>
 }
 
+/** A difference in millimeters that is only a rounding error. */
+const ROUNDING = 1e-6
+
+/** How far a copy that is held by its edge stays over the bin, in millimeters. */
+const REACH = 1e-3
+
 /**
- * The range a group can be put in relative to its bin. One of the pockets that are cut there stays
- * in the bin, a pattern by its copies. The middle of the group stays in the bin too, on an axis
- * where it is in it. Where it is outside, only the pockets limit it: held to the bin, a small step
- * would be a large one, and held to where it is, a step back in could not be taken back.
+ * The range a group can be put in relative to its bin, which always holds where it is. One of the
+ * pockets that are cut there stays in the bin, a pattern by its copies. The middle of the group
+ * stays in the bin too, on an axis where it is in it. Where it is outside, only the pockets limit
+ * it: held to the bin, a small step would be a large one, and held to where it is, a step towards
+ * the bin could not be taken back.
  */
 function groupLimits(
   engine: LayoutEngine,
@@ -72,20 +79,32 @@ function groupLimits(
     bounds.minX >= left && bounds.maxX <= right && bounds.minY >= top && bounds.maxY <= bottom
   if (isInside) return { min, max }
   const cut = shapeIds.filter((id) => engine.getShape(id)?.groupId === bin.id)
-  const centers = shapeCopies(engine, cut).flatMap(({ boxes }) =>
-    boxes.filter((box) => isCenterIn(bin, box)).map(boxCenter)
-  )
-  if (centers.length === 0) return { min, max }
-  const from = boundsOf(centers.map(({ x, y }) => ({ minX: x, maxX: x, minY: y, maxY: y })))
+  const copies = shapeCopies(engine, cut).flatMap(({ boxes }) => boxes)
+  const centers = copies.filter((box) => isCenterIn(bin, box)).map(boxCenter)
+  // A pattern can be cut by copies that only reach over the edge. One of them still has to.
+  const held =
+    centers.length > 0
+      ? centers.map(({ x, y }) => ({ minX: x, maxX: x, minY: y, maxY: y }))
+      : copies
+          .filter((box) => isOverGroup(box, bin))
+          .map(({ minX, maxX, minY, maxY }) => ({
+            minX: minX + REACH,
+            maxX: maxX - REACH,
+            minY: minY + REACH,
+            maxY: maxY - REACH
+          }))
+  if (held.length === 0) return { min, max }
+  const from = boundsOf(held)
   // Shown, Y is up.
   const cutMin = { x: shown.x + left - from.maxX, y: shown.y + from.minY - bottom }
   const cutMax = { x: shown.x + right - from.minX, y: shown.y + from.maxY - top }
+  // Its middle can be on the edge and a rounding error outside.
   const isOut = (axis: Axis): boolean =>
-    shown[axis] < limits.min[axis] || shown[axis] > limits.max[axis]
+    shown[axis] < limits.min[axis] - ROUNDING || shown[axis] > limits.max[axis] + ROUNDING
   const low = (axis: Axis): number =>
-    isOut(axis) ? cutMin[axis] : Math.max(limits.min[axis], cutMin[axis])
+    Math.min(shown[axis], isOut(axis) ? cutMin[axis] : Math.max(min[axis], cutMin[axis]))
   const high = (axis: Axis): number =>
-    isOut(axis) ? cutMax[axis] : Math.min(limits.max[axis], cutMax[axis])
+    Math.max(shown[axis], isOut(axis) ? cutMax[axis] : Math.min(max[axis], cutMax[axis]))
   return { min: { x: low('x'), y: low('y') }, max: { x: high('x'), y: high('y') } }
 }
 
@@ -186,7 +205,9 @@ export function positionAdjuster(engine: LayoutEngine, view: () => PositionView)
           limits?.max[axis] ?? reach
         )
         const stored = toStoredPosition({ [axis]: target }, position, bin, frame, offset)
-        const by = stored[axis]! - position[axis]
+        // Back where it was, or stopped there, it hasn't moved, so there is no step to undo.
+        const moved = stored[axis]! - position[axis]
+        const by = Math.abs(moved) < ROUNDING ? 0 : moved
         for (const shape of shapes) {
           engine.updateShape(shape.id, { [axis]: shape[axis] + by }, { transient: true })
         }
