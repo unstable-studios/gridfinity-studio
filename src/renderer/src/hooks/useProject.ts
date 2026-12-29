@@ -178,15 +178,20 @@ function changed(
   return { project, isModified: savedJson === null || JSON.stringify(project) !== savedJson }
 }
 
-const useProjectStore = create<ProjectState>()((set, get) => {
+const useProjectStore = create<ProjectState>()((set, get, api) => {
   type Write = (project: ProjectData, filePath: string | null) => Promise<OperationResult<string>>
 
   /** The number of the last save started. */
   let lastSave = 0
-  /** The saves running that can still say what is in the project's file, and what ends each. */
+  /** The saves running that can still say what is in the project's file, and what ends the wait. */
   const running = new Map<number, () => void>()
-  /** The `loadId` of the project they are of. */
-  let savedLoadId: number | null = null
+  const letGo = (which: (save: number) => boolean): void => {
+    for (const [save, end] of running) {
+      if (!which(save)) continue
+      running.delete(save)
+      end()
+    }
+  }
   /** What the project's file held, by the saves that have ended, as `savedJson` says it. */
   let fileJson: string | null = null
 
@@ -196,58 +201,54 @@ const useProjectStore = create<ProjectState>()((set, get) => {
    *
    * Another save can be running, for as long as a network drive takes to answer, so none waits
    * for another here. The main process writes to one file in the order it was asked. Once a
-   * newer save has succeeded, how an older one ends says nothing about the project any more.
-   * The older one then ends here, as not saved: closing the window or opening another project
-   * can be waiting for it, and is not to go ahead long after it was asked for.
+   * newer save has succeeded, or another project is open, how an older one ends says nothing
+   * about the project any more. Whoever waits for it is then told that it did not save: closing
+   * the window or opening another project is not to go ahead long after it was asked for.
    */
   const saveWith = async (write: Write): Promise<boolean> => {
     for (const cb of beforeSaveCallbacks) cb()
-    const { project, filePath, loadId, savedJson } = get()
+    const { project, filePath, savedJson } = get()
     if (!project) return false
     // Taken now: the engine can change the objects in it while they are being written.
     const json = JSON.stringify(project)
-    if (loadId !== savedLoadId) running.clear()
-    savedLoadId = loadId
     if (running.size === 0) fileJson = savedJson
     const save = ++lastSave
-    const overtaken = new Promise<null>((resolve) => running.set(save, () => resolve(null)))
+    const overtaken = new Promise<false>((resolve) => running.set(save, () => resolve(false)))
     set({ savedJson: null })
-    let result: OperationResult<string> | null
-    try {
-      result = await Promise.race([write(project, filePath), overtaken])
-    } catch (err) {
-      result = { success: false, error: err instanceof Error ? err.message : undefined }
-    }
-    if (!result) return false
-    // Not there any more once another project was saved in its place.
-    const counts = running.delete(save) && get().loadId === loadId
-    if (result.success) {
-      if (counts) {
-        for (const [older, end] of running) {
-          if (older > save) continue
-          running.delete(older)
-          end()
-        }
-        fileJson = json
-        const isModified = JSON.stringify(get().project) !== json
-        // One still running can be writing over it.
-        const known = running.size === 0 ? json : null
-        set({ filePath: result.data ?? filePath, savedJson: known, isModified })
-      }
-      return true
-    }
-    if (counts && (result.reason === 'cancelled' || result.reason === 'invalid')) {
-      // Nothing was written, so the file is as it was.
+
+    /** Go by what is in the project's file now, which one still running can be writing over. */
+    const setSaved = (path: string | null): void => {
       const now = get().project
       const known = running.size === 0 ? fileJson : null
-      if (now) set({ savedJson: known, ...changed(now, known) })
-    } else if (counts) {
-      fileJson = null
-      set({ savedJson: null, isModified: true })
+      if (now) set({ filePath: path, savedJson: known, ...changed(now, known) })
     }
-    if (result.reason !== 'cancelled') notifySaveFailed(result.reason, result.error)
-    return false
+    const finish = async (): Promise<boolean> => {
+      let result: OperationResult<string>
+      try {
+        result = await write(project, filePath)
+      } catch (err) {
+        result = { success: false, error: err instanceof Error ? err.message : undefined }
+      }
+      const counts = running.delete(save)
+      if (result.success) {
+        if (counts) {
+          letGo((other) => other < save)
+          fileJson = json
+          setSaved(result.data ?? filePath)
+        }
+        return true
+      }
+      // Canceled or not valid, nothing was written, so the file is as it was.
+      if (counts && result.reason !== 'cancelled' && result.reason !== 'invalid') fileJson = null
+      if (counts) setSaved(get().filePath)
+      if (result.reason !== 'cancelled') notifySaveFailed(result.reason, result.error)
+      return false
+    }
+    return Promise.race([finish(), overtaken])
   }
+  api.subscribe((state, before) => {
+    if (state.loadId !== before.loadId) letGo(() => true)
+  })
 
   return {
     // Initial state

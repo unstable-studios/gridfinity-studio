@@ -8,7 +8,13 @@ import type { ExampleProject } from '@/lib/example-projects'
 import { createEmptyProject } from '../../../../shared/types/project'
 import type { ProjectData } from '../../../../shared/types/project'
 import type { OperationResult } from '../../../../shared/types/results'
+import { notifySaveFailed } from '@/lib/project-notices'
 import { useProject } from '../useProject'
+
+vi.mock('@/lib/project-notices', async (original) => ({
+  ...(await original<typeof import('@/lib/project-notices')>()),
+  notifySaveFailed: vi.fn()
+}))
 
 describe('saving a project', () => {
   /** Ends the save under way: the file is written. */
@@ -67,6 +73,7 @@ describe('a second save while the first is running', () => {
   const store = useProject.getState
 
   beforeEach(() => {
+    vi.mocked(notifySaveFailed).mockClear()
     names = []
     ends = []
     const save = (project: ProjectData): Promise<OperationResult<string>> =>
@@ -124,6 +131,7 @@ describe('a second save while the first is running', () => {
       ends[0](late)
       await settle()
       expectSaved()
+      expect(notifySaveFailed).toHaveBeenCalledTimes(late.success ? 0 : 1)
     })
   })
 
@@ -168,12 +176,25 @@ describe('a second save while the first is running', () => {
     const first = store().saveProject()
     const second = store().saveProject()
     store().createNewProject({ name: 'Other' })
+    expect(await first, 'what waits for it is let go').toBe(false)
+    expect(await second).toBe(false)
     ends[0](ok)
     ends[1](ok)
-    expect(await first).toBe(true)
-    expect(await second).toBe(true)
+    await settle()
     expect(names).toEqual(['One', 'One'])
     expect(store()).toMatchObject({ filePath: null, isModified: true })
+  })
+
+  // Else the window could close, which can quit the app, in the middle of the second write.
+  it('keeps the mark on until both are written, with nothing changed between them', async () => {
+    const first = store().saveProject()
+    const second = store().saveProject()
+    ends[0](ok)
+    expect(await first).toBe(true)
+    expect(store().isModified).toBe(true)
+    ends[1](ok)
+    expect(await second).toBe(true)
+    expect(store().isModified).toBe(false)
   })
 })
 

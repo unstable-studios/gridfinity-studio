@@ -15,7 +15,8 @@ const mocks = vi.hoisted(() => ({
   writes: [] as Write[],
   showSaveDialog: vi.fn(),
   /** Ends once the list of recent projects is written. */
-  recentWritten: Promise.resolve()
+  recentWritten: Promise.resolve(),
+  recentWrites: 0
 }))
 vi.mock('electron', () => ({
   app: { getPath: () => '/user-data' },
@@ -25,7 +26,10 @@ vi.mock('electron', () => ({
 vi.mock('fs/promises', () => ({
   readFile: async () => '[]',
   writeFile: (path: string, text: string) => {
-    if (!path.endsWith('.gfstudio')) return mocks.recentWritten
+    if (!path.endsWith('.gfstudio')) {
+      mocks.recentWrites++
+      return mocks.recentWritten
+    }
     return new Promise<void>((resolve, reject) => {
       const { name } = JSON.parse(text).settings
       mocks.writes.push({ path, name, end: resolve, fail: () => reject(new Error('EIO')) })
@@ -92,6 +96,20 @@ describe('saving while another save is being written', () => {
     writes[1].fail()
     await second
     expect(ended).toEqual(['One', 'Two'])
+  })
+
+  it('writes the list of recent projects for one save at a time', async () => {
+    let end = (): void => {}
+    mocks.recentWritten = new Promise((resolve) => (end = resolve))
+    mocks.recentWrites = 0
+    const saves = [save('One', share), save('Two', desk)]
+    await settle()
+    for (const write of writes) write.end()
+    await settle()
+    expect(mocks.recentWrites).toBe(1)
+    end()
+    await Promise.all(saves)
+    expect(mocks.recentWrites).toBe(2)
   })
 
   it('goes on after a write that fails', async () => {
