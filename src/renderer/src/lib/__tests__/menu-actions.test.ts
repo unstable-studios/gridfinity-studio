@@ -75,7 +75,8 @@ describe('movesIntoBin', () => {
 
   it('puts one shape in the middle of the bin', () => {
     // The bin spans x 100..184 and y 16..100, so its middle is (142, 58).
-    expect(movesIntoBin([box('s', 0, 0, 10, 20)], bin('b', 100, 100), ROOM)).toEqual([
+    const room = { minX: 103, minY: 19, maxX: 181, maxY: 97 }
+    expect(movesIntoBin([box('s', 0, 0, 10, 20)], bin('b', 100, 100), room)).toEqual([
       { id: 's', dx: 137, dy: 48 }
     ])
   })

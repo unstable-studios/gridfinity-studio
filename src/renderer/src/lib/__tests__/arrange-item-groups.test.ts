@@ -556,9 +556,10 @@ describe('a group of pockets as one', () => {
     })
 
     it('takes a pocket out that is as far to the right as it would go', () => {
-      // The last bin ends at 252, and the pocket starts 10 past it.
-      engine.addShape({ ...pocket('far', 267, 20), groupId: 'left' })
-      expect(binOf('far')).toEqual(['left'])
+      // The last bin ends at 252, and the pocket starts 10 past it. In a bin, its place is from the
+      // middle of the bin.
+      engine.addShape({ ...pocket('far', 267 - U, 20 - U), groupId: 'left' })
+      expect([at('far'), binOf('far')]).toEqual([[267, 20], ['left']])
       takeOutOfBins(engine, wholeBlocks(engine, ['far']), engine.getAllGroups())
       expect([at('far'), binOf('far')]).toEqual([[267, 20], [null]])
     })
