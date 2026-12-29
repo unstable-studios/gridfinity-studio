@@ -15,7 +15,7 @@ globalThis.ResizeObserver = class ResizeObserver {
   disconnect(): void {}
 }
 
-import { act, useEffect } from 'react'
+import { act, useEffect, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import type { Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -29,6 +29,7 @@ import { LayoutEngineCtx } from '@/layout-engine/engine-context'
 import type { LayoutEngine } from '@/layout-engine/interface'
 import { useEngineUndoRedo } from '@/layout-engine/useEngineUndoRedo'
 import { addBaseplate, renameBaseplates, resizeBaseplate } from '@/lib/baseplates'
+import { finishFields } from '@/lib/pending-commits'
 import { removeItems } from '@/lib/remove-items'
 import { NO_PADDING } from '../../../../shared/baseplates'
 import BaseplateProperties from '../BaseplateProperties'
@@ -40,8 +41,15 @@ let root: Root
 let host: HTMLElement
 let commands: EditCommands
 
-function Controls(): React.JSX.Element {
+/** Takes the fields away, as leaving baseplate mode does. The history goes on recording. */
+let hideFields: () => void
+
+function Controls(): React.JSX.Element | null {
   useEngineUndoRedo(engine)
+  const [isShown, setIsShown] = useState(true)
+  useEffect(() => {
+    hideFields = () => setIsShown(false)
+  }, [])
   const latest = useBaseplateCommands()
   useEffect(() => {
     commands = latest
@@ -49,6 +57,7 @@ function Controls(): React.JSX.Element {
   const { selectedIds } = useEngineState()
   const plates = engine.getAllBaseplates()
   const selected = plates.filter((plate) => selectedIds.includes(plate.id))
+  if (!isShown) return null
   return (
     <>
       <DrawerSection engine={engine} plates={plates} />
@@ -58,6 +67,8 @@ function Controls(): React.JSX.Element {
 }
 
 beforeEach(async () => {
+  // A scroll is over once it has been quiet for a while. A slow test run must not end it.
+  vi.useFakeTimers()
   useDrawerAlign.setState({ across: 'center', deep: 'middle' })
   engine = createLayoutEngine()
   engine.mount(document.body.appendChild(document.createElement('div')))
@@ -76,9 +87,10 @@ afterEach(async () => {
   await act(async () => root.unmount())
   engine.dispose()
   document.body.replaceChildren()
+  vi.useRealTimers()
 })
 
-const button = (label: string): HTMLButtonElement =>
+const button= (label: string): HTMLButtonElement =>
   [...host.querySelectorAll('button')].find((one) => one.textContent === label)!
 const press = (label: string): Promise<void> => act(async () => button(label).click())
 const undo = (): Promise<void> => act(async () => useUndoRedo.getState().undo())
@@ -267,28 +279,24 @@ describe.each(FIELDS)('one visit to the field %s', (label, first, typed, value) 
       Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(named(), value) // prettier-ignore
       named().dispatchEvent(new Event('input', { bubbles: true }))
     })
-  const scrub = (...to: number[]): Promise<void> =>
+  const point = (type: string, clientX: number): Promise<void> =>
     act(async () => {
       const area = named().parentElement!.parentElement!.querySelector('span')!
       area.setPointerCapture = () => undefined
-      const point = (type: string, clientX: number): boolean =>
-        area.dispatchEvent(new MouseEvent(type, { clientX, bubbles: true, cancelable: true }))
-      point('pointerdown', 0)
-      for (const x of to) {
-        point('pointermove', x)
-        await Promise.resolve()
-      }
-      point('pointerup', to.at(-1)!)
+      area.dispatchEvent(new MouseEvent(type, { clientX, bubbles: true, cancelable: true }))
     })
+  const scrub = async (...to: number[]): Promise<void> => {
+    await point('pointerdown', 0)
+    for (const x of to) await point('pointermove', x)
+    await point('pointerup', to.at(-1)!)
+  }
   beforeEach(async () => {
-    vi.useFakeTimers()
     await act(async () => {
       engine.setDrawer({ x: 0, y: 0, width: 300, depth: 200, clearance: 0.5 })
       engine.addBaseplate({ id: 'a', x: 0, y: 0, widthUnits: 2, depthUnits: 1, padding: { ...NO_PADDING, left: 300 }, features: [{ type: 'magnetHoles', diameter: 5, depth: 2 }] }) // prettier-ignore
       engine.select(['a'])
     })
   })
-  afterEach(() => vi.useRealTimers())
 
   it.each<[string, () => Promise<void>]>([
     // More than the history holds.
@@ -313,6 +321,66 @@ describe.each(FIELDS)('one visit to the field %s', (label, first, typed, value) 
     await scrub(8, 40, 0)
     expect(steps()).toEqual(before)
     expect(value()).toBe(first)
+  })
+
+  describe('that is cut short with the pointer down', () => {
+    let before: number
+    let scrubbed: number
+    beforeEach(async () => {
+      before = steps().length
+      await point('pointerdown', 0)
+      await point('pointermove', 8)
+      scrubbed = value()
+      expect(scrubbed).toBeGreaterThan(first)
+      expect(steps()).toHaveLength(before)
+    })
+
+    it('is two steps with a save in between, the first as it was saved', async () => {
+      await act(async () => finishFields())
+      expect(steps()).toHaveLength(before + 1)
+      await point('pointermove', 40)
+      await point('pointerup', 40)
+      expect(value()).toBeGreaterThan(scrubbed)
+      expect(steps()).toHaveLength(before + 2)
+      await undo()
+      expect(value()).toBe(scrubbed)
+      await undo()
+      expect(value()).toBe(first)
+    })
+
+    it('is one step when the field goes away, and keeps its value', async () => {
+      await act(async () => hideFields())
+      expect(value()).toBe(scrubbed)
+      expect(steps()).toHaveLength(before + 1)
+      await undo()
+      expect(value()).toBe(first)
+    })
+
+    it.each([
+      ['pointercancel'],
+      ['lostpointercapture'],
+      // What a browser sends when it takes the pointer away.
+      ['pointercancel', 'lostpointercapture']
+    ])('is one step on %s %s', async (...events) => {
+      for (const event of events) await point(event, 8)
+      expect(steps()).toHaveLength(before + 1)
+      // It is over: a move with no button down changes nothing.
+      await point('pointermove', 40)
+      expect(value()).toBe(scrubbed)
+      expect(steps()).toHaveLength(before + 1)
+      await undo()
+      expect(value()).toBe(first)
+    })
+
+    it('is the step that Undo takes back', async () => {
+      await undo()
+      expect(value()).toBe(first)
+      await point('pointerup', 8)
+      expect(value()).toBe(first)
+      await act(async () => useUndoRedo.getState().redo())
+      expect(value()).toBe(scrubbed)
+      expect(steps()).toHaveLength(before + 1)
+    })
   })
 })
 
