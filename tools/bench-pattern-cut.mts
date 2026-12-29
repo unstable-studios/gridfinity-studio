@@ -208,10 +208,9 @@ async function runCase(kind: string, count: number): Promise<CaseResult> {
     skipped: mesh.skippedPockets.length,
     edgesLimited: mesh.edgeLimits.length,
     // Infinity, for points missing or left over, is not a number in JSON.
-    outOfPlace:
-      /^(overlapping|stacked)/.test(kind)
-        ? null
-        : Math.min(farthestOutOfPlace(mesh, alone, params.pockets), Number.MAX_VALUE),
+    outOfPlace: /^(overlapping|stacked)/.test(kind)
+      ? null
+      : Math.min(farthestOutOfPlace(mesh, alone, params.pockets), Number.MAX_VALUE),
     ...measure(mesh)
   }
 }
