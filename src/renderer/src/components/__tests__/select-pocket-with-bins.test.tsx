@@ -26,7 +26,10 @@ import { useUndoRedo } from '@/hooks/useUndoRedo'
 import type { LayoutEngine } from '@/layout-engine'
 import { createLayoutEngine } from '@/layout-engine/create-engine'
 import { LayoutEngineCtx } from '@/layout-engine/engine-context'
+import { useBinArtwork } from '@/layout-engine/useBinArtwork'
 import { useEngineUndoRedo } from '@/layout-engine/useEngineUndoRedo'
+import { useEngineState } from '@/layout-engine/useLayoutEngine'
+import { updateBin } from '@/lib/bin-update'
 import { createEmptyProject } from '../../../../shared/types/project'
 import Sidebar from '../Sidebar'
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
@@ -38,8 +41,11 @@ let engine: LayoutEngine
 let root: Root
 let list: HTMLElement
 
-function History(): null {
+/** What the canvas does after a change: record it, and draw the bins' artwork again. */
+function Canvas(): null {
   useEngineUndoRedo(engine)
+  const { tick } = useEngineState()
+  useBinArtwork(engine, useProject((s) => s.project?.gridfinity), tick)
   return null
 }
 
@@ -69,7 +75,7 @@ beforeEach(async () => {
         <LayoutEngineCtx.Provider
           value={{ engine, containerRef: ref, sidebarRef: ref, gestureRef: ref }}
         >
-          <History />
+          <Canvas />
           <Sidebar />
         </LayoutEngineCtx.Provider>
       </AppModeCtx.Provider>
@@ -106,10 +112,11 @@ const drawn = {
 type Place = keyof typeof drawn
 
 /** Press on what is drawn there, move and let go. Konva picks what that drags. */
-const drag = (place: Place, dx: number): Promise<void> =>
+const drag = (place: Place, dx: number): Promise<void> => dragNode(drawn[place], dx)
+const dragNode = (find: () => Konva.Node, dx: number): Promise<void> =>
   act(async () => {
     const stage = Konva.stages.at(-1)!
-    const node = drawn[place]()
+    const node = find()
     const { x, y } = node.getAbsolutePosition()
     const to = x + dx * stage.scaleX()
     const press = new MouseEvent('mousedown', { clientX: x, clientY: y, button: 0 })
@@ -217,4 +224,34 @@ it.each([
   // The copies are drawn around the pocket where it is now.
   await act(async () => engine.clearSelection())
   expect(drawn['its own place']()).toBeDefined()
+})
+
+describe.each([0, 1])('with a loose pocket that the bin takes in since (patterns: %i)', (levels) => {
+  it.each([
+    ['one', 'one'],
+    ['the pocket', 'loose']
+  ])('moves the rest of the pocket’s group too, dragged by %s', async (_, grabbed) => {
+    // With a pattern in the layout, everything is drawn again after the change.
+    await addPatterns(levels)
+    await act(async () => {
+      for (const [id, x] of [['loose', 105], ['far', 340], ['alone', 100]] as const) engine.addShape({ ...style, id, type: 'rect', x, y: 20, width: 6, height: 6, groupId: null }) // prettier-ignore
+      engine.addShape({ ...style, id: 'other', type: 'rect', x: 340, y: 60, width: 6, height: 6, groupId: null }) // prettier-ignore
+      engine.groupItems(['loose', 'far'])
+      engine.groupItems(['alone', 'other'])
+    })
+    await ctrlClick('loose')
+    await ctrlClick('one')
+    await act(async () => updateBin(engine, 'one', { widthUnits: 3 }, U))
+    const inBin = (id: string): string | null => engine.getShape(id)!.groupId
+    expect(['loose', 'far', 'alone', 'other'].map(inBin)).toEqual(['one', null, 'one', null])
+
+    const at = (id: string): number => engine.getShapeBounds(id)!.minX
+    const ids = ['pocket', 'loose', 'alone', 'far', 'other']
+    const before = ids.map(at)
+    const stepsBefore = steps()
+    await dragNode(() => Konva.stages.at(-1)!.findOne(`#${grabbed}`)!, 6 * U)
+    // The group of the pocket that wasn't selected is left alone.
+    expect(ids.map((id, i) => Math.round(at(id) - before[i]))).toEqual([6 * U, 6 * U, 6 * U, 6 * U, 0]) // prettier-ignore
+    expect(steps(), 'one undo step').toBe(stepsBefore + 1)
+  })
 })
