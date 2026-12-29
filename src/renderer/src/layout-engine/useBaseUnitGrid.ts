@@ -5,11 +5,11 @@ import type { LayoutSnapshotData } from '../../../shared/types/project'
 import { useLayoutEngine } from './useLayoutEngine'
 
 /**
- * Keeps the grid at the project's base unit when that is changed in the settings. A loaded
- * project already has it: `useProjectEngineSync`, to be called before this, loads the layout at
- * the project's base unit.
+ * Keeps the grid at the project's base unit when that is changed in the settings, and returns it.
+ * A loaded project already has it: `useProjectEngineSync`, to be called before this, loads the
+ * layout at the project's base unit.
  */
-export function useBaseUnitGrid(): void {
+export function useBaseUnitGrid(): number {
   const engine = useLayoutEngine()
   const baseUnit = useProject((s) => s.project?.gridfinity.baseUnit) ?? 42
   useEffect(() => {
@@ -25,4 +25,5 @@ export function useBaseUnitGrid(): void {
     // back bins sized for it, and the grid change itself records no step.
     useUndoRedo.getState().reset()
   }, [engine, baseUnit])
+  return baseUnit
 }
