@@ -357,11 +357,11 @@ describe.each(FIELDS)('one visit to the field %s', (label, first, typed, value) 
     })
 
     it.each([
-      ['pointercancel'],
-      ['lostpointercapture'],
+      { events: ['pointercancel'] },
+      { events: ['lostpointercapture'] },
       // What a browser sends when it takes the pointer away.
-      ['pointercancel', 'lostpointercapture']
-    ])('is one step on %s %s', async (...events) => {
+      { events: ['pointercancel', 'lostpointercapture'] }
+    ])('is one step on $events', async ({ events }) => {
       for (const event of events) await point(event, 8)
       expect(steps()).toHaveLength(before + 1)
       // It is over: a move with no button down changes nothing.
@@ -375,7 +375,9 @@ describe.each(FIELDS)('one visit to the field %s', (label, first, typed, value) 
     it('is the step that Undo takes back', async () => {
       await undo()
       expect(value()).toBe(first)
-      await point('pointerup', 8)
+      // Undo ends the selection, and the fields of a baseplate go with it.
+      expect(named() === null).toBe(label !== 'Drawer width')
+      if (named()) await point('pointerup', 8)
       expect(value()).toBe(first)
       await act(async () => useUndoRedo.getState().redo())
       expect(value()).toBe(scrubbed)
