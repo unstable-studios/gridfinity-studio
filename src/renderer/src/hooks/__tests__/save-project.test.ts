@@ -118,10 +118,11 @@ describe('a second save while the first is running', () => {
         store().updateSettings({ name: 'Two' })
         expect(store().isModified, 'as the second did').toBe(false)
       }
+      expect(await first, 'what waits for it is let go').toBe(false)
       expectSaved()
       if (!late) return
       ends[0](late)
-      expect(await first).toBe(late.success)
+      await settle()
       expectSaved()
     })
   })
@@ -152,7 +153,7 @@ describe('a second save while the first is running', () => {
     expect(store()).toMatchObject({ filePath: '/other.gfstudio', isModified: false })
   })
 
-  it('runs after one that failed, and leaves its mark when canceled', async () => {
+  it('leaves the mark of one that failed when it is canceled', async () => {
     const first = store().saveProject()
     const second = store().saveProjectAs()
     ends[0]({ success: false, error: 'ENOSPC' })

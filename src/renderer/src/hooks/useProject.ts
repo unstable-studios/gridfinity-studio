@@ -183,8 +183,8 @@ const useProjectStore = create<ProjectState>()((set, get) => {
 
   /** The number of the last save started. */
   let lastSave = 0
-  /** The saves running that can still say what is in the project's file. */
-  const running = new Set<number>()
+  /** The saves running that can still say what is in the project's file, and what ends each. */
+  const running = new Map<number, () => void>()
   /** The `loadId` of the project they are of. */
   let savedLoadId: number | null = null
   /** What the project's file held, by the saves that have ended, as `savedJson` says it. */
@@ -197,6 +197,8 @@ const useProjectStore = create<ProjectState>()((set, get) => {
    * Another save can be running, for as long as a network drive takes to answer, so none waits
    * for another here. The main process writes to one file in the order it was asked. Once a
    * newer save has succeeded, how an older one ends says nothing about the project any more.
+   * The older one then ends here, as not saved: closing the window or opening another project
+   * can be waiting for it, and is not to go ahead long after it was asked for.
    */
   const saveWith = async (write: Write): Promise<boolean> => {
     for (const cb of beforeSaveCallbacks) cb()
@@ -208,19 +210,24 @@ const useProjectStore = create<ProjectState>()((set, get) => {
     savedLoadId = loadId
     if (running.size === 0) fileJson = savedJson
     const save = ++lastSave
-    running.add(save)
+    const overtaken = new Promise<null>((resolve) => running.set(save, () => resolve(null)))
     set({ savedJson: null })
-    let result: OperationResult<string>
+    let result: OperationResult<string> | null
     try {
-      result = await write(project, filePath)
+      result = await Promise.race([write(project, filePath), overtaken])
     } catch (err) {
       result = { success: false, error: err instanceof Error ? err.message : undefined }
     }
-    // Not there any more once a newer one has succeeded, or another project was put in place.
+    if (!result) return false
+    // Not there any more once another project was saved in its place.
     const counts = running.delete(save) && get().loadId === loadId
     if (result.success) {
       if (counts) {
-        for (const other of running) if (other < save) running.delete(other)
+        for (const [older, end] of running) {
+          if (older > save) continue
+          running.delete(older)
+          end()
+        }
         fileJson = json
         const isModified = JSON.stringify(get().project) !== json
         // One still running can be writing over it.

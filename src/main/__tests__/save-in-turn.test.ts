@@ -11,7 +11,12 @@ interface Write {
   fail: () => void
 }
 
-const mocks = vi.hoisted(() => ({ writes: [] as Write[], showSaveDialog: vi.fn() }))
+const mocks = vi.hoisted(() => ({
+  writes: [] as Write[],
+  showSaveDialog: vi.fn(),
+  /** Ends once the list of recent projects is written. */
+  recentWritten: Promise.resolve()
+}))
 vi.mock('electron', () => ({
   app: { getPath: () => '/user-data' },
   dialog: { showSaveDialog: mocks.showSaveDialog }
@@ -20,7 +25,7 @@ vi.mock('electron', () => ({
 vi.mock('fs/promises', () => ({
   readFile: async () => '[]',
   writeFile: (path: string, text: string) => {
-    if (!path.endsWith('.gfstudio')) return Promise.resolve()
+    if (!path.endsWith('.gfstudio')) return mocks.recentWritten
     return new Promise<void>((resolve, reject) => {
       const { name } = JSON.parse(text).settings
       mocks.writes.push({ path, name, end: resolve, fail: () => reject(new Error('EIO')) })
@@ -60,7 +65,7 @@ describe('saving while another save is being written', () => {
   })
 
   it('writes to the same file one after the other, in the order asked', async () => {
-    const sameFile = `/desk/../share/${count}.gfstudio`
+    const sameFile = `/desk/../Share/${count}.gfstudio`
     const saves = [save('One', share), save('Two', share), save('Three', sameFile)]
     for (const names of [['One'], ['One', 'Two'], ['One', 'Two', 'Three']]) {
       await settle()
@@ -68,6 +73,25 @@ describe('saving while another save is being written', () => {
       writes.at(-1)!.end()
     }
     expect((await Promise.all(saves)).every(({ success }) => success)).toBe(true)
+  })
+
+  // Else the second could fail, having emptied the file, before the first says it is good.
+  it('ends one save before it writes the next to the same file', async () => {
+    let end = (): void => {}
+    mocks.recentWritten = new Promise((resolve) => (end = resolve))
+    const ended: string[] = []
+    const first = save('One', share).then(() => ended.push('One'))
+    const second = save('Two', share).then(() => ended.push('Two'))
+    await settle()
+    writes[0].end()
+    await settle()
+    expect(writes).toHaveLength(1)
+    end()
+    await first
+    await settle()
+    writes[1].fail()
+    await second
+    expect(ended).toEqual(['One', 'Two'])
   })
 
   it('goes on after a write that fails', async () => {

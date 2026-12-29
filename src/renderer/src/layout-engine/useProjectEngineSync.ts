@@ -104,7 +104,9 @@ export function useProjectEngineSync(): void {
       finishFields()
       // One of them can be the base unit, which the grid otherwise takes only after the save.
       const unit = useProject.getState().project?.gridfinity.baseUnit
-      if (engine && unit !== undefined) setBaseUnitGrid(engine, unit)
+      if (engine && unit !== undefined && unit !== engine.getGridConfig().size) {
+        setBaseUnitGrid(engine, unit)
+      }
       captureSnapshot()
     })
   }, [engine, registerBeforeSave, captureSnapshot])

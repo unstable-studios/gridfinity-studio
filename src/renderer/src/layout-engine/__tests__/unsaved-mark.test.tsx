@@ -286,6 +286,8 @@ it.each([
 ])('goes away with a save that settles %s, typed past its limit', async (name, typed, settled) => {
   file.layoutSnapshot.shapes = []
   await open()
+  await add('undone')
+  await undo()
   const panel = document.body.appendChild(document.createElement('div'))
   const settings = createRoot(panel)
   await act(async () => settings.render(<Settings />))
@@ -301,7 +303,8 @@ it.each([
   expect(gridfinity).toMatchObject(settled)
   expect(layoutSnapshot.gridConfig.size, 'the grid in the file').toBe(gridfinity.baseUnit)
   expect(isUnsaved()).toBe(false)
-  expect(useUndoRedo.getState().canUndo, 'back to another grid').toBe(false)
+  const { canRedo } = useUndoRedo.getState()
+  expect(canRedo, 'a step from before is kept, but not on another grid').toBe(name !== 'Base unit')
   await act(async () => settings.unmount())
 })
 

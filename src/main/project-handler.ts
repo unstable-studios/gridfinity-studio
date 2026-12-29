@@ -47,6 +47,21 @@ async function saveRecentToDisk(paths: string[]): Promise<void> {
   }
 }
 
+/** The last task for each key that has one, settled once that has ended either way. */
+const lastTasks = new Map<string, Promise<void>>()
+
+/** Run `task` once those asked for before with the same key have ended. Others don't wait. */
+async function inTurn(key: string, task: () => Promise<void>): Promise<void> {
+  const run = (lastTasks.get(key) ?? Promise.resolve()).then(task)
+  const ended = run.catch(() => {})
+  lastTasks.set(key, ended)
+  try {
+    await run
+  } finally {
+    if (lastTasks.get(key) === ended) lastTasks.delete(key)
+  }
+}
+
 let recentProjectPaths: string[] = []
 let recentLoaded = false
 
@@ -64,13 +79,15 @@ async function ensureRecentLoaded(): Promise<void> {
  * Add a file path to the recent projects list
  * Deduplicates and caps at MAX_RECENT_PROJECTS
  */
-async function addToRecentProjects(filePath: string): Promise<void> {
-  await ensureRecentLoaded()
-  recentProjectPaths = [filePath, ...recentProjectPaths.filter((p) => p !== filePath)].slice(
-    0,
-    MAX_RECENT_PROJECTS
-  )
-  await saveRecentToDisk(recentProjectPaths)
+function addToRecentProjects(filePath: string): Promise<void> {
+  return inTurn('recent projects', async () => {
+    await ensureRecentLoaded()
+    recentProjectPaths = [filePath, ...recentProjectPaths.filter((p) => p !== filePath)].slice(
+      0,
+      MAX_RECENT_PROJECTS
+    )
+    await saveRecentToDisk(recentProjectPaths)
+  })
 }
 
 /**
@@ -91,27 +108,6 @@ export async function getRecentProjects(): Promise<OperationResult<string[]>> {
   return {
     success: true,
     data: [...recentProjectPaths]
-  }
-}
-
-/** The last write to each file being written, settled once that has ended either way. */
-const lastWrites = new Map<string, Promise<void>>()
-
-/**
- * Write a file after the writes to it that were asked for before: two at once could leave it
- * with either, or with parts of both. Other files don't wait, so work can be saved somewhere
- * else while a network drive doesn't answer.
- */
-async function writeInTurn(filePath: string, text: string): Promise<void> {
-  const key = resolve(filePath)
-  const before = lastWrites.get(key) ?? Promise.resolve()
-  const write = before.then(() => writeFile(filePath, text, 'utf-8'))
-  const ended = write.catch(() => {})
-  lastWrites.set(key, ended)
-  try {
-    await write
-  } finally {
-    if (lastWrites.get(key) === ended) lastWrites.delete(key)
   }
 }
 
@@ -166,14 +162,19 @@ export async function saveProject(
       }
     }
 
-    // Write to file
-    await writeInTurn(targetPath, JSON.stringify(dataToSave, null, 2))
-
-    await addToRecentProjects(targetPath)
+    // Two writes to one file at once could leave it with either, or with parts of both. Another
+    // file doesn't wait, so work can be saved elsewhere while a network drive doesn't answer.
+    // The next write starts only when this save is done: else it could fail, and say so, before
+    // this one says that the file is good. Upper and lower case can be the same file.
+    const savedPath = targetPath
+    await inTurn(resolve(savedPath).toLowerCase(), async () => {
+      await writeFile(savedPath, JSON.stringify(dataToSave, null, 2), 'utf-8')
+      await addToRecentProjects(savedPath)
+    })
 
     return {
       success: true,
-      data: targetPath
+      data: savedPath
     }
   } catch (error) {
     return {
