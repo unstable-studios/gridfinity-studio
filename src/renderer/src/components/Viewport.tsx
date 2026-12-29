@@ -10,6 +10,7 @@ import {
   useEngineUndoRedo,
   useEngineState,
   useProjectEngineSync,
+  useBaseUnitGrid,
   useBinArtwork,
   useLayoutEngine
 } from '@/layout-engine'
@@ -83,19 +84,7 @@ export default function Viewport(): React.JSX.Element {
   // Here too: it loads each new project into the engine and resets the history when it does,
   // so a remount would load the project again and drop the history on coming back from Preview.
   useProjectEngineSync()
-
-  const baseUnit = project?.gridfinity.baseUnit ?? 42
-
-  // Keep the grid at the base unit when it is changed in the settings. A loaded project
-  // already has it: the sync above loads the layout at the project's base unit.
-  useEffect(() => {
-    if (!engine) return
-    const changed = engine.getGridConfig().size !== baseUnit
-    engine.setGridConfig({ size: baseUnit, enabled: true, visible: true })
-    // A new base unit starts a new history (#598). Steps recorded on the old grid would bring
-    // back bins sized for it, and the grid change itself records no step.
-    if (changed) useUndoRedo.getState().reset()
-  }, [engine, baseUnit])
+  useBaseUnitGrid()
 
   // Baseplate mode lasts as long as its tool (spec 014).
   const baseplates = mode === 'layout' && activeTool === 'baseplate'

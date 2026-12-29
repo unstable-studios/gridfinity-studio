@@ -105,8 +105,8 @@ export function useProjectEngineSync(): void {
   }, [engine, registerBeforeSave, captureSnapshot])
 
   // Sync engine state to project store on every mutation so sessionStorage
-  // is always current. No debounce: one change is captured once, and captureSnapshot
-  // is cheap (serializes engine state to zustand store).
+  // is always current. No debounce: one change is captured once, when it is complete. Each
+  // capture writes the whole project out, for the session and to compare with what is saved.
   useEffect(() => {
     if (!engine) return
 

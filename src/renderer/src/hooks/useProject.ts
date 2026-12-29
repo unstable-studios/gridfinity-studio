@@ -21,6 +21,7 @@ import type {
   LayoutSnapshotData
 } from '../../../shared/types/project'
 import type { BaseplateSettings } from '../../../shared/baseplates'
+import type { OperationResult } from '../../../shared/types/results'
 import type { BakedMesh } from '../../../shared/types/worker'
 import type { BatchExportFile, ExportFormat } from '../../../shared/types/export'
 import { downloadBlob } from '../lib/download-blob'
@@ -66,10 +67,14 @@ interface ProjectState {
   loadId: number
   /**
    * The project as it is in its file, or as it was opened, in JSON. Null when that is not known:
-   * a new project has no file, and a session kept across a reload holds only the changed one.
+   * a new project has no file, a session kept across a reload holds only the changed one, and a
+   * save that is under way or has failed can have left anything in the file.
    */
   savedJson: string | null
-  /** Whether the project differs from `savedJson`. Always, when that is not known. */
+  /**
+   * Whether the project differs from `savedJson`. When that is not known every change sets it,
+   * and only a save clears it.
+   */
   isModified: boolean
   recentProjects: string[]
   bakeResults: Map<string, BakeResult>
@@ -174,17 +179,43 @@ function changed(
 }
 
 const useProjectStore = create<ProjectState>()((set, get) => {
-  /** The project as it was in `saved` is in the file at `path`. It can have changed since. */
-  const markSaved = (saved: ProjectState, path: string | undefined): void => {
+  /**
+   * Save the project with `write`, and go by what is in the file afterwards. The project can
+   * change meanwhile, and another can take its place, which this then leaves alone.
+   */
+  const saveWith = async (
+    write: (project: ProjectData, filePath: string | null) => Promise<OperationResult<string>>
+  ): Promise<boolean> => {
+    for (const cb of beforeSaveCallbacks) cb()
+    const { project, filePath, loadId, savedJson } = get()
+    if (!project) return false
+    // Taken now: the engine can change the objects in it while they are being written.
+    const json = JSON.stringify(project)
+    set({ savedJson: null })
+    let result: OperationResult<string>
+    try {
+      result = await write(project, filePath)
+    } catch (err) {
+      result = { success: false, error: err instanceof Error ? err.message : undefined }
+    }
     const now = get()
-    // Another project has taken its place, and is not in that file.
-    if (now.loadId !== saved.loadId) return
-    const savedJson = JSON.stringify(saved.project)
-    set({
-      filePath: path ?? saved.filePath,
-      savedJson,
-      isModified: JSON.stringify(now.project) !== savedJson
-    })
+    const same = now.loadId === loadId
+    if (result.success) {
+      if (same) {
+        const isModified = JSON.stringify(now.project) !== json
+        set({ filePath: result.data ?? filePath, savedJson: json, isModified })
+      }
+      return true
+    }
+    if (same && (result.reason === 'cancelled' || result.reason === 'invalid')) {
+      // Nothing was written. Another save can have ended since this one began.
+      const inFile = now.savedJson ?? savedJson
+      if (now.project) set({ savedJson: inFile, ...changed(now.project, inFile) })
+    } else if (same) {
+      set({ savedJson: null, isModified: true })
+    }
+    if (result.reason !== 'cancelled') notifySaveFailed(result.reason, result.error)
+    return false
   }
 
   return {
@@ -234,52 +265,15 @@ const useProjectStore = create<ProjectState>()((set, get) => {
       }
     },
 
-    saveProject: async (targetPath) => {
-      for (const cb of beforeSaveCallbacks) cb()
-      const state = get()
-      if (!state.project) {
-        return false
-      }
-      try {
-        const pathToUse = targetPath ?? state.filePath ?? undefined
-        const result = await window.api.project.save(state.project, pathToUse)
-        if (result.success) {
-          markSaved(state, result.data)
-          return true
-        } else {
-          if (result.reason !== 'cancelled') notifySaveFailed(result.reason, result.error)
-          return false
-        }
-      } catch (err) {
-        notifySaveFailed(undefined, err instanceof Error ? err.message : undefined)
-        return false
-      }
-    },
+    saveProject: (targetPath) =>
+      saveWith((project, filePath) =>
+        window.api.project.save(project, targetPath ?? filePath ?? undefined)
+      ),
 
-    saveProjectAs: async () => {
-      for (const cb of beforeSaveCallbacks) cb()
-      const state = get()
-      if (!state.project) {
-        return false
-      }
-      try {
-        const result = await window.api.project.save(
-          state.project,
-          undefined,
-          state.filePath ?? undefined
-        )
-        if (result.success) {
-          markSaved(state, result.data)
-          return true
-        } else {
-          if (result.reason !== 'cancelled') notifySaveFailed(result.reason, result.error)
-          return false
-        }
-      } catch (err) {
-        notifySaveFailed(undefined, err instanceof Error ? err.message : undefined)
-        return false
-      }
-    },
+    saveProjectAs: () =>
+      saveWith((project, filePath) =>
+        window.api.project.save(project, undefined, filePath ?? undefined)
+      ),
 
     loadProject: async (targetPath) => {
       try {

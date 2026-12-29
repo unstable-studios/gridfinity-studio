@@ -23,9 +23,11 @@ import { useProject } from '@/hooks/useProject'
 import { useUndoRedo } from '@/hooks/useUndoRedo'
 import { createEmptyProject } from '../../../../shared/types/project'
 import type { ProjectData } from '../../../../shared/types/project'
+import type { OperationResult } from '../../../../shared/types/results'
 import { createLayoutEngine } from '../create-engine'
 import { LayoutEngineCtx } from '../engine-context'
 import type { LayoutEngine } from '../interface'
+import { useBaseUnitGrid } from '../useBaseUnitGrid'
 import { useEngineUndoRedo } from '../useEngineUndoRedo'
 import { useProjectEngineSync } from '../useProjectEngineSync'
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
@@ -36,10 +38,13 @@ let root: Root
 let file: ProjectData
 /** Runs while a save is being written. */
 let duringSave: () => void
+/** How a save ends, when it does not succeed. */
+let saveResult: OperationResult<string> | null
 
 function Sync(): null {
   useEngineUndoRedo(engine)
   useProjectEngineSync()
+  useBaseUnitGrid()
   return null
 }
 
@@ -67,6 +72,7 @@ const isUnsaved = (): boolean => useProject.getState().isModified
 
 beforeEach(async () => {
   duringSave = () => {}
+  saveResult = null
   file = createEmptyProject('Bins')
   file.layoutSnapshot.shapes = [rect('first')] as typeof file.layoutSnapshot.shapes
   vi.stubGlobal('api', {
@@ -77,7 +83,7 @@ beforeEach(async () => {
       }),
       save: async (_: ProjectData, filePath: string) => {
         duringSave()
-        return { success: true, data: filePath }
+        return saveResult ?? { success: true, data: filePath }
       }
     }
   })
@@ -174,10 +180,90 @@ it('goes away for a file whose layout is put right when it is opened', async () 
 
 it('goes by what was written when the project changes during a save', async () => {
   await add('a')
-  duringSave = () => useUndoRedo.getState().undo()
+  let meanwhile: boolean | null = null
+  duringSave = () => {
+    useUndoRedo.getState().undo()
+    meanwhile = isUnsaved()
+  }
   await save()
+  expect(meanwhile, 'as the file was before, while it is written over').toBe(true)
   expect(isUnsaved()).toBe(true)
   await redo()
+  expect(isUnsaved()).toBe(false)
+})
+
+it('goes by what was written when a bin is resized by its handle during a save', async () => {
+  const bin = { type: 'bin', widthUnits: 2, depthUnits: 1, heightUnits: 3, hasLip: true }
+  await act(async () =>
+    engine.createGroup({
+      id: 'bin',
+      x: 0,
+      y: 0,
+      width: 84,
+      height: 42,
+      rotation: 0,
+      childIds: [],
+      style: { fill: '#eeeeee', stroke: '#000000', strokeWidth: 1 },
+      metadata: bin
+    })
+  )
+  // The handle changes the bin's own details in place, and they are those in the project too.
+  const setWidth = (units: number): void => {
+    const [{ metadata }] = useProject.getState().project!.layoutSnapshot.groups
+    ;(metadata as typeof bin).widthUnits = units
+  }
+  duringSave = () => setWidth(3)
+  await save()
+  expect(isUnsaved()).toBe(true)
+  setWidth(2)
+  await add('a')
+  await undo()
+  expect(isUnsaved()).toBe(false)
+})
+
+it('stays after a save that failed, whatever the project goes back to', async () => {
+  await add('a')
+  saveResult = { success: false, error: 'ENOSPC' }
+  await save()
+  expect(isUnsaved()).toBe(true)
+  await undo()
+  expect(isUnsaved(), 'the file can be cut short').toBe(true)
+  saveResult = null
+  await save()
+  expect(isUnsaved()).toBe(false)
+})
+
+it('comes on when a save with nothing to save fails', async () => {
+  saveResult = { success: false, error: 'ENOSPC' }
+  await save()
+  expect(isUnsaved()).toBe(true)
+})
+
+it.each(['cancelled', 'invalid'] as const)(
+  'goes by what was saved before when a save is %s, which writes nothing',
+  async (reason) => {
+    saveResult = { success: false, reason }
+    await save()
+    expect(isUnsaved()).toBe(false)
+    await add('a')
+    await save()
+    expect(isUnsaved()).toBe(true)
+    await undo()
+    expect(isUnsaved()).toBe(false)
+  }
+)
+
+it('goes away when the base unit is set back', async () => {
+  file.layoutSnapshot.shapes = []
+  await open()
+  const { gridfinity } = useProject.getState().project!
+  const setUnit = (baseUnit: number): Promise<void> =>
+    act(async () => useProject.getState().updateGridfinity({ ...gridfinity, baseUnit }))
+  await setUnit(50)
+  await add('a')
+  await undo()
+  expect(isUnsaved()).toBe(true)
+  await setUnit(gridfinity.baseUnit)
   expect(isUnsaved()).toBe(false)
 })
 
