@@ -102,8 +102,14 @@ const state = (): unknown => ({
   unsaved: useProject.getState().isModified
 })
 
-it.each([42, 25.4])('moves only a loose pocket when its bin of %s mm goes back', async (unit) => {
-  for (const cell of [-7, -3, 0, 1, 3, 6, 11]) {
+// On a 25.4 mm grid a place worked out again can differ in its last digit, in some cells.
+const PLACES = [42, 25.4].flatMap((unit) =>
+  [-7, -3, 0, 1, 3, 6, 11].map((cell): [number, number] => [unit, cell])
+)
+
+it.each(PLACES)(
+  'moves only a loose pocket when its bin of %s mm at cell %s goes back',
+  async (unit, cell) => {
     await start(unit, cell)
     const x = (cell + 5) * unit
     await act(async () => {
@@ -115,12 +121,11 @@ it.each([42, 25.4])('moves only a loose pocket when its bin of %s mm goes back',
     const off = engine.on('groupMoved', moved)
     await drag('loose', unit * 0.4)
     off()
-    expect(JSON.stringify(engine.getAllGroups()), `at cell ${cell}`).toBe(bins)
+    expect(JSON.stringify(engine.getAllGroups())).toBe(bins)
     expect(moved).not.toHaveBeenCalled()
     expect(engine.getShape('loose')!.x).toBeCloseTo(x + unit * 0.4)
-    await act(async () => engine.loadSnapshot({ ...engine.toSnapshot(), shapes: [], groups: [] }))
   }
-})
+)
 
 it('still says so when a bin goes back onto one it overlaps', async () => {
   await start(42, 0)
@@ -138,34 +143,30 @@ it('still says so when a bin goes back onto one it overlaps', async () => {
   }
 })
 
-it.each([42, 25.4])(
-  'leaves a pocket outside the bin of its group alone when the bin of %s mm goes back',
-  async (unit) => {
-    for (const cell of [-7, -3, 0, 1, 3, 6, 11]) {
-      await start(unit, cell)
-      await act(async () => {
-        // Between the two bins, and grouped with the pocket in the first.
-        engine.addShape({ ...style, id: 'outside', type: 'rect', x: (cell + 1.5) * unit, y: (cell - 0.5) * unit, width: 5, height: 5, groupId: null }) // prettier-ignore
-        expect(engine.groupItems(['pocket', 'outside'])).not.toBeNull()
-      })
-      await act(async () => void (await useProject.getState().saveProject()))
-      expect(engine.getShape('outside')!.groupId).toBeNull()
-      for (const grabbed of ['one', 'outside']) {
-        engine.select(['one', 'outside'])
-        const before = state()
-        expect(before).toMatchObject({ unsaved: false })
-        // Drawn exactly where it was, too: not off by the rounding of the way there and back.
-        const node = Konva.stages.at(-1)!.findOne('#outside')!
-        const drawnAt = node.position()
-        const moved = vi.fn()
-        const offs = (['groupMoved', 'shapeMoved'] as const).map((name) => engine.on(name, moved))
-        await drag(grabbed, unit * 0.4)
-        offs.forEach((off) => off())
-        expect(state(), `by ${grabbed} at cell ${cell}`).toEqual(before)
-        expect(node.position(), `drawn, by ${grabbed} at cell ${cell}`).toEqual(drawnAt)
-        expect(moved).not.toHaveBeenCalled()
-      }
-      await act(async () => engine.loadSnapshot({ ...engine.toSnapshot(), shapes: [], groups: [] }))
+it.each(PLACES)(
+  'leaves a pocket outside the bin of its group alone when the bin of %s mm at cell %s goes back',
+  async (unit, cell) => {
+    await start(unit, cell)
+    await act(async () => {
+      // Between the two bins, and grouped with the pocket in the first.
+      engine.addShape({ ...style, id: 'outside', type: 'rect', x: (cell + 1.5) * unit, y: (cell - 0.5) * unit, width: 5, height: 5, groupId: null }) // prettier-ignore
+      expect(engine.groupItems(['pocket', 'outside'])).not.toBeNull()
+    })
+    await act(async () => void (await useProject.getState().saveProject()))
+    expect(engine.getShape('outside')!.groupId).toBeNull()
+    for (const grabbed of ['one', 'outside']) {
+      engine.select(['one', 'outside'])
+      const before = state()
+      expect(before).toMatchObject({ unsaved: false })
+      const node = Konva.stages.at(-1)!.findOne('#outside')!
+      const drawnAt = node.position()
+      const moved = vi.fn()
+      const offs = (['groupMoved', 'shapeMoved'] as const).map((name) => engine.on(name, moved))
+      await drag(grabbed, unit * 0.4)
+      offs.forEach((off) => off())
+      expect(state(), `by ${grabbed}`).toEqual(before)
+      expect(node.position(), `drawn, by ${grabbed}`).toEqual(drawnAt)
+      expect(moved).not.toHaveBeenCalled()
     }
   }
 )
@@ -176,21 +177,17 @@ describe.each([
   ['a pocket with its bin', ['pocket', 'one'], 'pocket'],
   ['a pocket with its bin and another', ['pocket', 'one', 'two'], 'pocket']
 ])('dragging %s', (_, selected, grabbed) => {
-  // On a 25.4 mm grid a place worked out again can differ in its last digit.
-  it.each([42, 25.4])('less than half a cell of %s mm changes nothing', async (unit) => {
-    for (const cell of [-7, -3, 0, 1, 3, 6, 11]) {
-      await start(unit, cell)
-      engine.select(selected)
-      const before = state()
-      expect(before).toMatchObject({ unsaved: false })
-      const moved = vi.fn()
-      const off = engine.on('groupMoved', moved)
-      await drag(grabbed, unit * 0.4)
-      off()
-      expect(state(), `at cell ${cell}`).toEqual(before)
-      expect(moved).not.toHaveBeenCalled()
-      await act(async () => engine.loadSnapshot({ ...engine.toSnapshot(), shapes: [], groups: [] }))
-    }
+  it.each(PLACES)('less than half a cell of %s mm at cell %s changes nothing', async (unit, cell) => {
+    await start(unit, cell)
+    engine.select(selected)
+    const before = state()
+    expect(before).toMatchObject({ unsaved: false })
+    const moved = vi.fn()
+    const off = engine.on('groupMoved', moved)
+    await drag(grabbed, unit * 0.4)
+    off()
+    expect(state()).toEqual(before)
+    expect(moved).not.toHaveBeenCalled()
   })
 
   it('more than half a cell is one step, and unsaved', async () => {
