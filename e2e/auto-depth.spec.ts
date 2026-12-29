@@ -51,7 +51,7 @@ test('a pocket on Auto stops above a screw hole, and what that changes is said',
 
   await app.menu('Edit', /^Preferences/)
   await page.getByRole('tab', { name: 'Gridfinity' }).click()
-  await page.getByRole('tabpanel').getByRole('switch').nth(1).click()
+  await page.getByRole('switch', { name: 'Screw holes' }).click()
   await page.keyboard.press('Escape')
   await expect(page.getByRole('dialog')).toHaveCount(0)
   await hover()
@@ -112,7 +112,7 @@ test('a split that takes a pocket off Auto says so, and undo puts it back', asyn
   await page.keyboard.press('Escape')
   await app.menu('Edit', /^Preferences/)
   await page.getByRole('tab', { name: 'Gridfinity' }).click()
-  await page.getByRole('tabpanel').getByRole('switch').nth(1).click()
+  await page.getByRole('switch', { name: 'Screw holes' }).click()
   await page.keyboard.press('Escape')
   await expect(page.getByRole('dialog')).toHaveCount(0)
 

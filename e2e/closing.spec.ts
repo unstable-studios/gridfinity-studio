@@ -105,6 +105,28 @@ test('Open project asks about a project that holds only a baseplate, and Save ke
   expect(await app.promptCount()).toBe(2)
 })
 
+test('closing after undoing back to the saved project doesn’t ask', async () => {
+  app = await launchWithUnsavedBin()
+  const { page } = app
+  const mark = page.getByText('Unsaved', { exact: true })
+  await app.save(join(app.dir, 'saved.gfstudio'))
+  await expect(mark).toHaveCount(0)
+
+  await app.selectTool('Rectangle')
+  await app.drag({ x: 820, y: 180 }, { x: 880, y: 230 })
+  await expect(mark).toBeVisible()
+  await app.menu('Edit', /^Undo/)
+  await expect(mark).toHaveCount(0)
+  await app.menu('Edit', /^Redo/)
+  await expect(mark).toBeVisible()
+  await app.menu('Edit', /^Undo/)
+  await expect(mark).toHaveCount(0)
+
+  await app.answerUnsavedPrompt('cancel')
+  await app.requestWindowClose()
+  await expect.poll(() => app.hasWindow(), 'the window closes').toBe(false)
+})
+
 test('New project asks about a value still being typed', async () => {
   app = await launchWithUnsavedBin()
   const { page } = app

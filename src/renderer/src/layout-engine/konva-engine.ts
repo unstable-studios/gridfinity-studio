@@ -16,7 +16,7 @@ import type {
   GroupPlacement
 } from './types'
 import { KonvaGroupRenderer, isBinFurniture } from './konva-group-renderer'
-import { checkGroupCollision, wouldOverlapAnotherGroup } from './collision'
+import { TOUCH_TOLERANCE, checkGroupCollision, wouldOverlapAnotherGroup } from './collision'
 import { quarterTurnAxes, quarterTurnShape, quarterTurnSize } from './quarter-turn'
 import type { HitResult } from './input-action-handler'
 import { largestFirst } from './stacking'
@@ -281,6 +281,19 @@ function noGesture(): GestureStart {
 /** Whether two pieces of a layout hold the same. */
 function sameData(a: unknown, b: unknown): boolean {
   return JSON.stringify(a) === JSON.stringify(b)
+}
+
+/** The outermost pattern a level of one is in, which is what is in the bin. Else the node itself. */
+function wholePattern(node: Konva.Node): Konva.Node {
+  const parent = node.getParent()
+  return node.name() === PATTERN_NODE && parent?.name() === PATTERN_NODE
+    ? wholePattern(parent)
+    : node
+}
+
+/** Whether a drag that ends this far from where it began moved nothing, but for rounding. */
+function isPutBack({ x, y }: { x: number; y: number }): boolean {
+  return Math.hypot(x, y) < TOUCH_TOLERANCE
 }
 
 // ─── KonvaEngine ────────────────────────────────────────────────────────────────
@@ -1053,6 +1066,13 @@ export class KonvaEngine implements LayoutEngine {
         isCallingOffDrag: () => this.callingOffDrag
       },
       (id, x, y) => {
+        // One that snaps back to where it was has not moved, so nothing changes.
+        const node = this.rendererMap.get(id)!.konvaGroup
+        const from = this.startOf(node)
+        if (isPutBack({ x: node.x() - from.x, y: node.y() - from.y })) {
+          this.putBack([id])
+          return
+        }
         const g = this.groupMap.get(id)
         if (g) {
           g.x = x
@@ -2215,29 +2235,34 @@ export class KonvaEngine implements LayoutEngine {
 
   /**
    * What a drag of `grabbed` moves: everything selected when it is part of the selection, or
-   * null when it goes alone. Any level of a pattern moves the whole pattern. What is in a bin
-   * that moves goes with it, and is not listed.
+   * null when it goes alone. Any level of a pattern moves the whole pattern, and so does its
+   * pocket, by whichever copy it is dragged. What is in a bin that moves goes with it, and is
+   * not listed.
    *
    * An item in a group takes the whole group along, selected or not, unless the group is
    * entered: a member selected in the sidebar is not pulled out of its group by a drag.
    */
   private movingWith(grabbed: Konva.Node): Set<Konva.Node> | null {
-    const whole = (node: Konva.Node): Konva.Node => {
-      const parent = node.getParent()
-      return node.name() === PATTERN_NODE && parent?.name() === PATTERN_NODE ? whole(parent) : node
-    }
     const selected = this.transformer?.nodes() ?? []
-    const moving = new Set(selected.map(whole))
+    const moving = new Set(selected.map(wholePattern))
     // One that has left its bin since it was selected stays where it is.
     const inBin = this.nodesFor([...this.selectedInBins])
-      .map(whole)
+      .map(wholePattern)
       .filter((node) => moving.has(node.getParent()!))
-    const withBin = inBin.includes(grabbed)
-    const inSelection = withBin || moving.has(grabbed)
+    const same = this.drawnAs(grabbed)
+    const withBin = inBin.some((node) => same.includes(node))
+    const inSelection = withBin || same.some((node) => moving.has(node))
     // One selected in a bin that goes too brings its group along.
     const together = this.withItemGroups(new Set(inSelection ? [...moving, ...inBin] : [grabbed]))
     const several = withBin || (inSelection && selected.length > 1) || together.size > 1
     return several ? together : null
+  }
+
+  /** The nodes one item is drawn as: a pattern's own and its root source's, or just this one. */
+  private drawnAs(node: Konva.Node): Konva.Node[] {
+    const id = node.id()
+    const pattern = this.patternRenderer.outermost().find((o) => o.id === id || o.rootId === id)
+    return pattern ? this.nodesFor([pattern.id, pattern.rootId]) : [node]
   }
 
   /** These nodes, with those of every other member of their groups, but the one entered. */
@@ -2405,6 +2430,7 @@ export class KonvaEngine implements LayoutEngine {
    * let go of. A bin on one that stays, or a shape or pattern where it can't go, puts everything
    * back. Each shape and pattern then goes in the bin it is over. What is in a bin that moves
    * keeps its place there, and a pocket outside its group's bin that moves with it stays outside.
+   * Bins that snap back to where they were have not moved, so nothing of them changes.
    */
   private dropTogether(moving: ReadonlySet<Konva.Node>): void {
     this.moveTogether()
@@ -2433,6 +2459,9 @@ export class KonvaEngine implements LayoutEngine {
       }
     }
 
+    const droppedShapes = shapeIds.filter((id) => !carried.has(id))
+    const droppedPatterns = patternIds.filter((id) => !carried.has(id))
+
     const groups = this.getAllGroups()
     const collides = groups.some(
       (group) => going.has(group.id) && checkGroupCollision(group, group.id, groups, going)
@@ -2445,14 +2474,17 @@ export class KonvaEngine implements LayoutEngine {
       }
       return
     }
-    const droppedShapes = shapeIds.filter((id) => !carried.has(id))
-    const droppedPatterns = patternIds.filter((id) => !carried.has(id))
     if (
       this.refuseMove(droppedShapes, droppedPatterns, this.gesture.bins, true) ||
       this.refusesPocketLimit(droppedShapes, droppedPatterns)
     ) {
       this.putBack(nodes.keys())
       return
+    }
+    const binsStay = binIds.length > 0 && isPutBack(this.gesture.moved)
+    if (binsStay) {
+      this.putBack([...binIds, ...carried])
+      if (droppedShapes.length === 0 && droppedPatterns.length === 0) return
     }
 
     this.batch(() => {
@@ -2461,13 +2493,13 @@ export class KonvaEngine implements LayoutEngine {
         this.reassignByCentroid(id)
         this.fitDivider(id, 'moved')
       }
-      for (const id of binIds) {
+      for (const id of binsStay ? [] : binIds) {
         const { x, y } = this.rendererMap.get(id)!.readPosition()
         Object.assign(this.groupMap.get(id)!, { x, y })
         this.emit('groupMoved', { id, x, y })
       }
       // Read after reassigning: a shape's position is measured from its bin.
-      for (const id of shapeIds) {
+      for (const id of binsStay ? droppedShapes : shapeIds) {
         const { x, y } = this.konvaMap.get(id)!.position()
         Object.assign(this.shapeMap.get(id)!, { x, y })
         this.emit('shapeMoved', { id, x, y })
@@ -2980,7 +3012,9 @@ export class KonvaEngine implements LayoutEngine {
     const kept = this.nodesFor([...this.selectedInBins])
     this.select(ids)
     const selected = new Set<Konva.Node | null>(this.transformer?.nodes())
-    for (const node of kept) if (selected.has(node.getParent())) this.selectedInBins.add(node.id())
+    for (const node of kept) {
+      if (selected.has(wholePattern(node).getParent())) this.selectedInBins.add(node.id())
+    }
   }
 
   /**
