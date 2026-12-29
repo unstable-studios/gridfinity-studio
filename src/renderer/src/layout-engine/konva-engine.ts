@@ -2235,8 +2235,9 @@ export class KonvaEngine implements LayoutEngine {
 
   /**
    * What a drag of `grabbed` moves: everything selected when it is part of the selection, or
-   * null when it goes alone. Any level of a pattern moves the whole pattern. What is in a bin
-   * that moves goes with it, and is not listed.
+   * null when it goes alone. Any level of a pattern moves the whole pattern, and so does its
+   * pocket, by whichever copy it is dragged. What is in a bin that moves goes with it, and is
+   * not listed.
    *
    * An item in a group takes the whole group along, selected or not, unless the group is
    * entered: a member selected in the sidebar is not pulled out of its group by a drag.
@@ -2248,12 +2249,20 @@ export class KonvaEngine implements LayoutEngine {
     const inBin = this.nodesFor([...this.selectedInBins])
       .map(wholePattern)
       .filter((node) => moving.has(node.getParent()!))
-    const withBin = inBin.includes(grabbed)
-    const inSelection = withBin || moving.has(grabbed)
+    const same = this.drawnAs(grabbed)
+    const withBin = inBin.some((node) => same.includes(node))
+    const inSelection = withBin || same.some((node) => moving.has(node))
     // One selected in a bin that goes too brings its group along.
     const together = this.withItemGroups(new Set(inSelection ? [...moving, ...inBin] : [grabbed]))
     const several = withBin || (inSelection && selected.length > 1) || together.size > 1
     return several ? together : null
+  }
+
+  /** The nodes one item is drawn as: a pattern's own and its root source's, or just this one. */
+  private drawnAs(node: Konva.Node): Konva.Node[] {
+    const id = node.id()
+    const pattern = this.patternRenderer.outermost().find((o) => o.id === id || o.rootId === id)
+    return pattern ? this.nodesFor([pattern.id, pattern.rootId]) : [node]
   }
 
   /** These nodes, with those of every other member of their groups, but the one entered. */

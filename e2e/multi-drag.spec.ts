@@ -1,6 +1,7 @@
 import { join } from 'node:path'
 import { expect, test } from '@playwright/test'
 import { StudioApp, mappingFromDrawnRect } from './app'
+import type { Locator } from '@playwright/test'
 import type { Point, SavedProject, WorldToScreen } from './app'
 
 type Layout = SavedProject['layoutSnapshot']
@@ -215,4 +216,61 @@ test('the only bin goes with its pocket after Select all, and stays when it was 
   expect(together.groups[0]).toMatchObject({ x: bin.x + 84, y: bin.y + 84 })
   expect(together.shapes).toEqual(start.shapes)
   await expectOneStep(together)
+})
+
+test('the pocket of a pattern goes with the bins it was selected with', async () => {
+  const { page } = app
+  await page.mouse.click(pocketAt.x, pocketAt.y)
+  await app.menu('Edit', /^Pattern…/)
+  const dialog = page.getByRole('dialog', { name: 'Pattern' })
+  await dialog.getByRole('button', { name: /^Count X, / }).click()
+  const count = dialog.getByRole('textbox', { name: 'Count X', exact: true })
+  await count.fill('2')
+  await count.press('Enter')
+  await dialog.getByRole('button', { name: 'Create', exact: true }).click()
+  await expect(dialog).toHaveCount(0)
+  start = await layout()
+  stepsAtStart = await steps()
+  const [pattern] = (start as Layout & { patterns: Array<{ axes: Array<{ spacing: { value: number } }> }> }).patterns // prettier-ignore
+  const pitch = pattern.axes[0].spacing.value
+  const mm = toScreen({ x: 1, y: 0 }).x - toScreen({ x: 0, y: 0 }).x
+  const copyAt = { x: pocketAt.x + pitch * mm, y: pocketAt.y }
+  const row = (name: RegExp): Locator =>
+    page.locator('aside button[aria-pressed]').filter({ hasText: name })
+
+  const selectPocket = {
+    'on the canvas': async () => {
+      await page.mouse.dblclick(copyAt.x, copyAt.y)
+      await expect(row(/^Rectangle/)).toHaveAttribute('aria-pressed', 'true')
+    },
+    'in the sidebar': () => row(/^Rectangle/).click()
+  }
+  for (const [where, selectIt] of Object.entries(selectPocket)) {
+    for (const [by, from] of Object.entries({ pocket: pocketAt, copy: copyAt })) {
+      for (const several of [1, 2]) {
+        await selectIt()
+        for (const [i, { x, y, width, height }] of bins.slice(0, several).entries()) {
+          if (where === 'in the sidebar') {
+            await row(new RegExp(`^Bin ${i + 1}`)).click({ modifiers: ['ControlOrMeta'] })
+          } else {
+            // Clear of the copies, which are along the edge nearest `y`.
+            const clear = toScreen({ x: x + width * 0.5, y: y - height * 0.75 })
+            await page.keyboard.down('Shift')
+            await page.mouse.click(clear.x, clear.y)
+            await page.keyboard.up('Shift')
+          }
+        }
+        await dragThrough([from, { x: from.x, y: from.y + 84 * mm }])
+
+        const dropped = await layout()
+        const what = `${where}, by the ${by}, with ${several}`
+        const down = dropped.groups.filter(({ id, y }) => y > bins.find((b) => b.id === id)!.y)
+        expect(down, what).toHaveLength(several)
+        expect(dropped.shapes, what).toEqual(start.shapes)
+        await expectOneStep(dropped)
+        await app.menu('Edit', /^Undo/)
+      }
+    }
+  }
+  expect(app.errors).toEqual([])
 })
