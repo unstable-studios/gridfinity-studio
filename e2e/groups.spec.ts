@@ -177,15 +177,14 @@ test('group pockets, move and enter the group, open it again and ungroup it', as
   expect(places(saved)).toEqual(apart)
 })
 
-test('Group says why it can’t be used', async () => {
+test('Group, Pattern and Unlock pattern say why they can’t be used', async () => {
   await startWithPockets()
   const { page } = app
   const before = await layout()
   // Selects the bin.
   await app.menu('Edit', /^Select all/)
   await page.getByRole('menuitem', { name: 'Edit', exact: true }).click()
-  // So do Pattern and Unlock pattern. Each can be reached with the arrow keys, is read with its
-  // reason, and does nothing when chosen.
+  // Each can be reached with the arrow keys, is read with its reason, and does nothing when chosen.
   for (const [name, reason] of [
     ['Pattern…', 'Select a pocket. Bins can’t be patterned yet.'],
     ['Unlock pattern', 'Select one pattern.'],
@@ -195,10 +194,14 @@ test('Group says why it can’t be used', async () => {
     await expect(item).toBeDisabled()
     await expect(item).toHaveAccessibleName(name === 'Group' ? /^Group\s*\S+G$/ : name)
     await expect(item).toHaveAccessibleDescription(reason)
-    await expect(async () => {
+    // The menu moves the focus a moment after each key.
+    const focused = (): Promise<string | null | undefined> =>
+      page.evaluate(() => document.activeElement?.textContent)
+    const label = await item.textContent()
+    for (let now = await focused(); now !== label; now = await focused()) {
       await page.keyboard.press('ArrowDown')
-      await expect(item).toBeFocused({ timeout: 100 })
-    }).toPass()
+      await expect.poll(focused, 'there is an item further down').not.toBe(now)
+    }
     await page.keyboard.press('Enter')
     await page.keyboard.press('Space')
     await item.click({ force: true })

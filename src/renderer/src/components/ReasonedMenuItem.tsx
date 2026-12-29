@@ -25,7 +25,7 @@ interface ReasonedMenuItemProps {
  * A command in a menu, with what to do when it can't run. Grayed out with a reason, it still takes
  * the focus, so the reason is read out, and choosing it does nothing and leaves the menu open:
  * https://www.w3.org/WAI/ARIA/apg/practices/keyboard-interface/#focusabilityofdisabledcontrols
- * Radix leaves an item out of the arrow keys once it is `disabled`, so then it only says it is.
+ * The arrow keys skip an item that is `disabled` for Radix, so only one without a reason is.
  */
 export default function ReasonedMenuItem({
   as: Item,
@@ -48,7 +48,7 @@ export default function ReasonedMenuItem({
     <Item
       aria-disabled
       aria-describedby={reasonId}
-      className="text-zinc-500 focus:text-zinc-500 dark:text-zinc-400 dark:focus:text-zinc-400"
+      className="text-zinc-500 focus:text-zinc-600 dark:text-zinc-400 dark:focus:text-zinc-400"
       onSelect={(event) => event.preventDefault()}
     >
       <span className="flex flex-col">
