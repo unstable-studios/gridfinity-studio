@@ -1,4 +1,5 @@
 import { useEffect, useCallback, useRef } from 'react'
+import { setBaseUnitGrid } from './useBaseUnitGrid'
 import { useLayoutEngine } from './useLayoutEngine'
 import { useProject } from '@/hooks/useProject'
 import { useUndoRedo } from '@/hooks/useUndoRedo'
@@ -32,16 +33,17 @@ function isValidSnapshot(data: unknown): data is LayoutSnapshot {
  * Syncs the layout engine snapshot with the project store.
  *
  * Responsibilities:
- * - Before save: settles fields that are still changing, then captures
- *   engine.toSnapshot() → project.layoutSnapshot via registerBeforeSave, so
- *   any save path gets current engine state.
+ * - Before save: settles fields that are still changing, sets the grid to the
+ *   project's base unit, then captures engine.toSnapshot() →
+ *   project.layoutSnapshot via registerBeforeSave, so any save path gets
+ *   current engine state.
  * - On mutation: immediately syncs the snapshot to the project store so
- *   sessionStorage always has the latest layout (survives page refresh).
- * - On mutation: marks the project as modified (isModified = true) so
- *   the "Unsaved" badge shows. Suppressed during project load to avoid
- *   false positives.
+ *   sessionStorage always has the latest layout (survives page refresh). The
+ *   store compares it with what is saved, so the "Unsaved" badge goes away
+ *   when Undo, or putting something back, makes them the same again.
  * - After load: reads project.layoutSnapshot → engine.loadSnapshot(), with the
- *   grid at the project's base unit, then resets the undo history
+ *   grid at the project's base unit, takes the layout as the engine has it for
+ *   the one that was opened, then resets the undo history
  *
  * Call it from a component that stays mounted: the restore resets the undo history, and a
  * remount would run it again (it remembers what it loaded in a ref).
@@ -54,8 +56,7 @@ export function useProjectEngineSync(): void {
   const loadedLoadIdRef = useRef<number | null>(null)
 
   // True during engine.loadSnapshot() calls triggered by project load.
-  // Engine events fire synchronously during loadSnapshot, so this ref
-  // suppresses the isModified flag for those events.
+  // Engine events fire synchronously during loadSnapshot, and those are not changes.
   const isRestoringRef = useRef(false)
 
   // On project load: restore engine state from layoutSnapshot.
@@ -81,9 +82,10 @@ export function useProjectEngineSync(): void {
       gridConfig: { ...snapshot.gridConfig, size: baseUnit ?? snapshot.gridConfig.size }
     })
     isRestoringRef.current = false
+    setLayoutSnapshot(engine.toSnapshot() as unknown as LayoutSnapshotData, { loaded: true })
     // Loading a project is not an undoable edit: the loaded state is the baseline.
     useUndoRedo.getState().reset()
-  }, [engine, project?.layoutSnapshot, loadId, baseUnit])
+  }, [engine, project?.layoutSnapshot, loadId, baseUnit, setLayoutSnapshot])
 
   const captureSnapshot = useCallback((): void => {
     if (!engine) return
@@ -100,15 +102,18 @@ export function useProjectEngineSync(): void {
       engine?.callOffDrag()
       // Settled after the save, a field would mark the project unsaved again.
       finishFields()
+      // One of them can be the base unit, which the grid otherwise takes only after the save.
+      const unit = useProject.getState().project?.gridfinity.baseUnit
+      if (engine && unit !== undefined && unit !== engine.getGridConfig().size) {
+        setBaseUnitGrid(engine, unit)
+      }
       captureSnapshot()
     })
   }, [engine, registerBeforeSave, captureSnapshot])
 
   // Sync engine state to project store on every mutation so sessionStorage
-  // is always current. Also mark project as modified unless we're restoring
-  // from a file load. No debounce — the isRestoringRef guard prevents
-  // burst writes during loadSnapshot, and captureSnapshot is cheap
-  // (serializes engine state to zustand store).
+  // is always current. No debounce: one change is captured once, when it is complete. Each
+  // capture writes the whole project out, for the session and to compare with what is saved.
   useEffect(() => {
     if (!engine) return
 
@@ -117,10 +122,8 @@ export function useProjectEngineSync(): void {
     const onMutation = (): void => {
       if (engine.getRevision() === captured) return
       captured = engine.getRevision()
-      if (!isRestoringRef.current) {
-        useProject.setState({ isModified: true })
-      }
-      captureSnapshot()
+      // The restore takes the layout itself, when it is done.
+      if (!isRestoringRef.current) captureSnapshot()
     }
 
     const unsubs = [
