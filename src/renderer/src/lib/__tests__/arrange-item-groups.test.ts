@@ -408,6 +408,19 @@ describe('a group of pockets as one', () => {
       expect(missed('a')).toEqual([])
     })
 
+    it('keeps pockets without copies as they are arranged up to the size of the bin', () => {
+      // 83 wide together, in a bin of 84 with less than 82 between its walls.
+      add(pocket('a', 6, 20), pocket('b', 79, 20))
+      const right = engine.getGroup('right')!
+      const { minX, maxX } = binFrame(right, 0, TOLERANCE)
+      expect(maxX - minX).toBeLessThan(82)
+      moveIntoBin(engine, wholeBlocks(engine, ['a', 'b']), right, TOLERANCE)
+      expect([at('a'), at('b')]).toEqual([
+        [173.5, 42],
+        [246.5, 42]
+      ])
+    })
+
     describe('for a pocket with copies', () => {
       /** Repeat the pocket `p1`: `p` holds it, `q` repeats `p`, and `r` repeats `q`. */
       const repeat = (levels: number, way: 1 | -1, spacing: number): void => {
@@ -422,7 +435,7 @@ describe('a group of pockets as one', () => {
         const all = [
           { ...row('p', 'p1'), axes: [along(way, 0, 3, spacing)] },
           { ...row('q', 'p'), axes: [along(0, way, 2, spacing)] },
-          { ...row('r', 'q'), axes: [along(way, 0, 2, spacing * 2.8)] }
+          { ...row('r', 'q'), axes: [along(way, 0, 2, spacing * 2.6)] }
         ]
         for (const pattern of all.slice(0, levels)) engine.addPattern(pattern)
       }

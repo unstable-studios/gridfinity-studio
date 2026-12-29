@@ -144,6 +144,29 @@ describe('movesIntoBin', () => {
     ])
   })
 
+  it('keeps the copies that fit inside beside a pattern whose copies don’t', () => {
+    const source = { minX: 0, minY: 0, maxX: 10, maxY: 10 }
+    const long = { ...box('s', 0, 0, 200, 10), source }
+    const short = { ...box('t', 60, 0, 120, 10), source: { ...source, minX: 60, maxX: 70 } }
+    // The row of 60 goes to the middle, 12..72, and the long one starts at the wall.
+    expect(movesIntoBin([long, short], bin('b', 0, 84), ROOM)).toEqual([
+      { id: 's', dx: 3, dy: 37 },
+      { id: 't', dx: -48, dy: 37 }
+    ])
+  })
+
+  it('keeps each source inside the walls when together they fit only over them', () => {
+    // 80 wide together, in a bin of 84 with 78 between its walls.
+    const long = {
+      ...box('s', 0, 0, 200, 10),
+      source: { minX: 0, minY: 0, maxX: 10, maxY: 10 }
+    }
+    expect(movesIntoBin([long, box('t', 70, 0, 80, 10)], bin('b', 0, 84), ROOM)).toEqual([
+      { id: 's', dx: 3, dy: 37 },
+      { id: 't', dx: -33, dy: 37 }
+    ])
+  })
+
   it('has nothing to move when nothing is given', () => {
     expect(movesIntoBin([], bin('b', 0, 84), ROOM)).toEqual([])
   })
