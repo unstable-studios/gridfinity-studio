@@ -11,6 +11,7 @@
 
 import { binHoleCenters } from '../../../shared/bin-cells'
 import { binCells } from '../../../shared/bin-limits'
+import { cutsHole } from '../../../shared/hole-parts'
 import type { GridfinityConfig } from '../../../shared/types/project'
 import type { BinMetadata } from './types'
 import { LIP_INSET } from '../../../shared/gridfinity-dimensions'
@@ -79,10 +80,10 @@ export function computeBinArtwork(
   for (const [cx, back] of showHoles ? binHoleCenters(meta, baseUnit) : []) {
     // On the canvas y goes down, to the front of the bin.
     const cy = -back
-    if (magnetHoles.enabled) {
+    if (cutsHole(magnetHoles)) {
       circles.push({ cx, cy, radius: magnetHoles.diameter / 2, kind: 'magnet' })
     }
-    if (screwHoles.enabled) {
+    if (cutsHole(screwHoles)) {
       circles.push({ cx, cy, radius: screwHoles.diameter / 2, kind: 'screw' })
     }
   }

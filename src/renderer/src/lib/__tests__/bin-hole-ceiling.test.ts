@@ -361,6 +361,33 @@ describe('a pocket on Auto depth beside a screw hole, over the magnet under it',
   })
 })
 
+describe('a hole with a size of 0, which only a file can hold', () => {
+  const NO_HOLE: Array<[string, CSGBinParams['magnetHoles']]> = [
+    ['no diameter', hole(0, 4)],
+    ['no depth', hole(5, 0)],
+    ['neither', hole(0, 0)]
+  ]
+  it.each(NO_HOLE)('is as if it were off: %s', (_what, zero) => {
+    const usual = binParams()
+    const pairs: Array<[Partial<CSGBinParams>, Partial<CSGBinParams>]> = [
+      [{ magnetHoles: zero }, { magnetHoles: none }],
+      [{ screwHoles: zero }, { screwHoles: none }],
+      [
+        { magnetHoles: zero, screwHoles: zero },
+        { magnetHoles: none, screwHoles: none }
+      ]
+    ]
+    for (const [withZero, withNone] of pairs) {
+      for (const over of [{}, { hollow: true }]) {
+        const mesh = buildBinCSG({ ...usual, ...over, ...withZero }, manifold)
+        expect(openEdges(mesh)).toBe(0)
+        const off = solidOf(buildBinCSG({ ...usual, ...over, ...withNone }, manifold))
+        expect(solidOf(mesh).volume()).toBeCloseTo(off.volume(), 6)
+      }
+    }
+  })
+})
+
 it('stays closed where the holes of a small grid run into each other', () => {
   for (const baseUnit of [10, 12, 17, 20]) {
     for (const screwHoles of [hole(3, 6), hole(5.6, 6), hole(8, 2)]) {
