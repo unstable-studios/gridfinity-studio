@@ -60,7 +60,12 @@ export function depthChoices(maxDepth: number): DepthChoice[] {
   ]
 }
 
-type Box = ShapeAABB & { id: string }
+/** What to move, by the box around it. */
+type Box = ShapeAABB & {
+  id: string
+  /** The box around a patterned pocket's source. The box itself is then around every copy. */
+  source?: ShapeAABB
+}
 
 /** The box around all of `boxes`. */
 function around(boxes: Box[]): ShapeAABB {
@@ -75,19 +80,39 @@ function around(boxes: Box[]): ShapeAABB {
 /**
  * Moves that put `boxes` in the middle of `bin`, arranged as they are. If together they are
  * wider or taller than the bin, each goes to the middle on its own instead: a shape belongs
- * to the bin its own middle is in, and arranged as they were some would land outside.
+ * to the bin its own middle is in, and arranged as they were some would land outside. A
+ * patterned pocket whose copies don't fit goes only as near to that as keeps its source in the bin.
  */
 export function movesIntoBin(boxes: Box[], bin: LayoutGroup): ShapeMove[] {
   if (boxes.length === 0) return []
   // A bin's x and y are its lower-left corner, and y grows downward.
-  const middle = { x: bin.x + bin.width / 2, y: bin.y - bin.height / 2 }
+  const [left, right, top, bottom] = [bin.x, bin.x + bin.width, bin.y - bin.height, bin.y]
   const to = (box: ShapeAABB): { dx: number; dy: number } => ({
-    dx: middle.x - (box.minX + box.maxX) / 2,
-    dy: middle.y - (box.minY + box.maxY) / 2
+    dx: (left + right) / 2 - (box.minX + box.maxX) / 2,
+    dy: (top + bottom) / 2 - (box.minY + box.maxY) / 2
   })
+  const alone = (box: Box): { dx: number; dy: number } => {
+    const { dx, dy } = to(box)
+    if (!box.source) return { dx, dy }
+    const { minX, maxX, minY, maxY } = box.source
+    return {
+      dx: moveWithin(dx, [minX, maxX], [left, right]),
+      dy: moveWithin(dy, [minY, maxY], [top, bottom])
+    }
+  }
   const all = around(boxes)
   const fits = all.maxX - all.minX <= bin.width && all.maxY - all.minY <= bin.height
-  return boxes.map((box) => ({ id: box.id, ...to(fits ? all : box) }))
+  return boxes.map((box) => ({ id: box.id, ...(fits ? to(all) : alone(box)) }))
+}
+
+/** The move nearest to `by` that puts `span` inside `room`, or in its middle when it is longer. */
+function moveWithin(
+  by: number,
+  [from, to]: readonly [number, number],
+  [low, high]: readonly [number, number]
+): number {
+  if (to - from > high - low) return (low + high - from - to) / 2
+  return Math.min(high - to, Math.max(low - from, by))
 }
 
 /**
@@ -101,13 +126,11 @@ export function movesOutOfBins(boxes: Box[], bins: LayoutGroup[]): ShapeMove[] {
   return boxes.map(({ id }) => ({ id, dx, dy: 0 }))
 }
 
-/** The boxes to move blocks by: a group's with its copies, and a patterned pocket's own. */
-function boxesToMove(engine: LayoutEngine, blocks: readonly ItemBlock[]): BlockBox[] {
-  const boxes = new Map(blockBoxes(engine, blocks).map((box) => [box.id, box]))
-  return blocks.flatMap((block) => {
-    const box = block.isGroup ? boxes.get(block.id) : engine.getShapeBounds(block.shapeIds[0])
-    return box ? [{ ...box, ...block }] : []
-  })
+/** The boxes to move blocks by, copies included, and where the source of one pocket's copies is. */
+function boxesToMove(engine: LayoutEngine, blocks: readonly ItemBlock[]): Array<BlockBox & Box> {
+  return blockBoxes(engine, blocks).map((box) =>
+    box.isGroup ? box : { ...box, source: engine.getShapeBounds(box.shapeIds[0]) }
+  )
 }
 
 export const LANDS_OUTSIDE_TEXT = 'The group’s pockets would all land outside it.'
@@ -177,7 +200,7 @@ export function takeOutOfBins(
 ): void {
   engine.batch(() => {
     engine.translateShapes(shapeMoves(blocks, movesOutOfBins(boxesToMove(engine, blocks), bins)))
-    // A patterned pocket stays in the bin the middle of its copies is in.
+    // One that was that far to the right already hasn't moved, so nothing took it out.
     for (const id of shapesOf(blocks)) if (engine.getShape(id)?.groupId) engine.removeFromGroup(id)
   })
 }

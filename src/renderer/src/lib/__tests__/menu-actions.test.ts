@@ -95,6 +95,26 @@ describe('movesIntoBin', () => {
     ])
   })
 
+  // The bin spans 0..84 both ways, and each source is 10 by 10.
+  it.each([
+    ['that fit, by the middle of them all', [0, 0, 60, 10], [0, 0], [12, 37]],
+    ['too wide, going right, with the source at the left wall', [0, 0, 200, 10], [0, 0], [0, 37]],
+    ['too wide, going left', [0, 0, 200, 10], [190, 0], [-116, 37]],
+    ['too tall, going down', [0, 0, 10, 200], [0, 0], [37, 0]],
+    ['too tall, going up', [0, 0, 10, 200], [0, 190], [37, -116]],
+    ['too wide, with the source in the middle of them', [0, 0, 200, 10], [95, 0], [-58, 37]]
+  ] as const)('moves a pocket with copies %s', (_, [minX, minY, maxX, maxY], [x, y], [dx, dy]) => {
+    const source = { minX: x, minY: y, maxX: x + 10, maxY: y + 10 }
+    const moves = movesIntoBin([{ ...box('s', minX, minY, maxX, maxY), source }], bin('b', 0, 84))
+    expect(moves).toEqual([{ id: 's', dx, dy }])
+  })
+
+  it('puts a source larger than the bin in the middle, whatever its copies do', () => {
+    const source = { minX: 0, minY: 0, maxX: 100, maxY: 10 }
+    const moves = movesIntoBin([{ ...box('s', 0, 0, 300, 10), source }], bin('b', 0, 84))
+    expect(moves).toEqual([{ id: 's', dx: -8, dy: 37 }])
+  })
+
   it('has nothing to move when nothing is given', () => {
     expect(movesIntoBin([], bin('b', 0, 84))).toEqual([])
   })

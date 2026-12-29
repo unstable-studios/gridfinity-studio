@@ -250,9 +250,9 @@ describe('drawing and dragging patterns', () => {
       engine.createGroup({ ...bin(), id: 'next', x: 216 })
       moveIntoBin(engine, wholeBlocks(engine, ['s']), engine.getGroup('next')!)
       expect(binOf('s')).toBe('next')
-      // Its source in the middle of the bin, 258, and its copies with it.
-      expect(engine.getShapeBounds('s')!.minX).toBeCloseTo(248)
-      expect(copies()).toContain('288,42')
+      // They don't fit. Its source is at the left wall, 216, and its copies go right from there.
+      expect(engine.getShapeBounds('s')!.minX).toBeCloseTo(216)
+      expect(copies()).toContain('256,42')
 
       takeOutOfBins(engine, wholeBlocks(engine, ['s']), engine.getAllGroups())
       expect(binOf('s')).toBeNull()
@@ -603,18 +603,18 @@ describe('drawing and dragging patterns', () => {
       expect(binOf()).toBe('bin')
     })
 
-    it('is taken out of its bin though the middle of its copies is over a hollow one', () => {
+    it('is taken out of its bin past a hollow one, with copies that go back over both', () => {
       const refused = vi.fn()
       engine.on('shapesRefused', refused)
       engine.removeGroup('bin')
       engine.createGroup({ ...bin(), metadata: { ...bin().metadata, hollow: true } })
-      // Taken out to the right of the bins, at 483, its copies are at 373 and 263.
+      // The bins end at 468. The last copy, 220 to the left of the source, is 10 past that.
       const [axis] = spaced(110).axes
       engine.updatePattern('p', { axes: [{ ...axis, direction: { x: -1, y: 0 } }] })
       expect(binOf()).toBe('b')
       takeOutOfBins(engine, wholeBlocks(engine, ['s']), engine.getAllGroups())
       expect(binOf()).toBeNull()
-      expect(engine.getShapeBounds('s')!.minX).toBeCloseTo(478)
+      expect(engine.getShapeBounds('s')!.minX).toBeCloseTo(698)
       expect(refused).not.toHaveBeenCalled()
     })
   })

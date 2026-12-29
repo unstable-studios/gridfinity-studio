@@ -30,6 +30,7 @@ import {
 } from '../arrange-commands'
 import { arrangeBinPockets, planPocketRows } from '../arrange-pockets'
 import { binsMissed, moveIntoBin, takeOutOfBins } from '../menu-actions'
+import { wholeShapeBounds } from '../pattern-bounds'
 import { positionAdjuster, shownPositions } from '../position-adjuster'
 import { SHAPE_STYLE } from '../shape-style'
 import { planWrapSelection, shapesInBins, wrapSelection } from '../wrap-in-bins'
@@ -407,12 +408,95 @@ describe('a group of pockets as one', () => {
       expect(missed('a')).toEqual([])
     })
 
-    it('takes the pocket of a pattern that is selected on its own', () => {
-      add(pocket('p1', 20, 20))
-      engine.addPattern(row('p', 'p1'))
-      moveIntoBin(engine, wholeBlocks(engine, ['p']), engine.getGroup('right')!)
-      expect(at('p1')).toEqual([210, 42])
-      expect(binOf('p1')).toEqual(['right'])
+    describe('for a pocket with copies', () => {
+      /** Repeat the pocket `p1`: `p` holds it, `q` repeats `p`, and `r` repeats `q`. */
+      const repeat = (levels: number, way: 1 | -1, spacing: number): void => {
+        const [axis] = row('p', 'p1').axes
+        const along = (x: number, y: number, count: number, value: number): typeof axis => ({
+          ...axis,
+          direction: { x, y },
+          count,
+          spacing: { mode: 'pitch', value, measure: 'center' }
+        })
+        add(pocket('p1', 20, 20))
+        const all = [
+          { ...row('p', 'p1'), axes: [along(way, 0, 3, spacing)] },
+          { ...row('q', 'p'), axes: [along(0, way, 2, spacing)] },
+          { ...row('r', 'q'), axes: [along(way, 0, 2, spacing * 2.8)] }
+        ]
+        for (const pattern of all.slice(0, levels)) engine.addPattern(pattern)
+      }
+      /** The box around the pocket and all its copies. */
+      const whole = (): { minX: number; maxX: number; minY: number; maxY: number } =>
+        wholeShapeBounds(engine, ['p1']).get('p1')!
+      const bins = (): Array<string | null> => [
+        ...binOf('p1'),
+        ...engine.getPatterns().map((pattern) => pattern.groupId)
+      ]
+      const routes = ([1, 2, 3] as const).flatMap((levels) =>
+        ([1, -1] as const).flatMap((way) =>
+          ['p1', ...['p', 'q', 'r'].slice(0, levels)].map((id) => [levels, way, id] as const)
+        )
+      )
+
+      it.each(routes)('takes all of them: levels %i, way %i, by %s', (levels, way, id) => {
+        repeat(levels, way, 15)
+        add(pocket('other', 60, 70))
+        moveIntoBin(engine, wholeBlocks(engine, [id]), engine.getGroup('right')!)
+        let { minX, maxX, minY, maxY } = whole()
+        // In the middle of the bin, which covers 168 to 252 and 0 to 84, and so inside it.
+        expect((minX + maxX) / 2).toBeCloseTo(210, 6)
+        expect((minY + maxY) / 2).toBeCloseTo(42, 6)
+        expect([minX >= 168, maxX <= 252]).toEqual([true, true])
+        expect(new Set(bins())).toEqual(new Set(['right']))
+
+        const height = at('p1')[1]
+        takeOutOfBins(engine, wholeBlocks(engine, [id]), engine.getAllGroups())
+        ;({ minX, maxX, minY, maxY } = whole())
+        expect(minX, 'the first of them, 10 past the last bin').toBeCloseTo(262, 6)
+        expect(at('p1')[1]).toBe(height)
+        expect(new Set(bins())).toEqual(new Set([null]))
+        expect([at('other'), ...binOf('other')]).toEqual([[60, 70], 'left'])
+      })
+
+      it.each(routes)(
+        'keeps the pocket in the bin when they don’t fit: levels %i, way %i, by %s',
+        (levels, way, id) => {
+          repeat(levels, way, 60)
+          moveIntoBin(engine, wholeBlocks(engine, [id]), engine.getGroup('right')!)
+          // Against the wall that its copies go away from.
+          expect(at('p1')[0]).toBe(way === 1 ? 173 : 247)
+          expect(new Set(bins())).toEqual(new Set(['right']))
+        }
+      )
+
+      it('takes one with another pocket as they are arranged when all of it fits', () => {
+        repeat(1, 1, 15)
+        add(pocket('other', 20, 50))
+        moveIntoBin(engine, wholeBlocks(engine, ['p', 'other']), engine.getGroup('right')!)
+        // Together they cover 15 to 55 and 15 to 55.
+        expect([at('p1'), at('other')]).toEqual([
+          [195, 27],
+          [195, 57]
+        ])
+        takeOutOfBins(engine, wholeBlocks(engine, ['p', 'other']), engine.getAllGroups())
+        expect([at('p1'), at('other')]).toEqual([
+          [267, 27],
+          [267, 57]
+        ])
+      })
+
+      it('puts each in the middle on its own when they don’t fit together', () => {
+        repeat(1, 1, 15)
+        // With the copies they are 90 wide. With the pocket alone they were 80.
+        engine.addShape(pocket('other', 100, 20))
+        engine.translateShapes([{ id: 'p1', dx: 0, dy: 1 }])
+        moveIntoBin(engine, wholeBlocks(engine, ['p', 'other']), engine.getGroup('right')!)
+        expect([at('p1'), at('other')]).toEqual([
+          [195, 42],
+          [210, 42]
+        ])
+      })
     })
 
     it('takes a group with a pattern out by the first of its copies', () => {
