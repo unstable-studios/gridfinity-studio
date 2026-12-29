@@ -4,6 +4,7 @@
  * What the project store makes of a save that takes a while, as one with a dialog does.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { ProjectData } from '../../../../shared/types/project'
 import type { OperationResult } from '../../../../shared/types/results'
 import { useProject } from '../useProject'
 
@@ -52,6 +53,72 @@ describe('saving a project', () => {
       await saving
       expect(useProject.getState()).toMatchObject({ filePath: null, isModified: true })
     })
+  })
+})
+
+describe('a second save while the first is running', () => {
+  /** The names written, and what ends each write. */
+  let names: string[]
+  let ends: Array<(result: OperationResult<string>) => void>
+  const ok = { success: true, data: '/drawer.gfstudio' }
+  const settle = (): Promise<void> => new Promise((resolve) => setTimeout(resolve))
+  const store = useProject.getState
+
+  beforeEach(() => {
+    names = []
+    ends = []
+    const save = (project: ProjectData): Promise<OperationResult<string>> =>
+      new Promise((resolve) => {
+        names.push(project.settings.name)
+        ends.push(resolve)
+      })
+    vi.stubGlobal('api', { project: { save } })
+    store().createNewProject({ name: 'One' })
+  })
+  afterEach(() => vi.unstubAllGlobals())
+
+  it('waits for it, and then writes the project as it is by then', async () => {
+    const first = store().saveProject()
+    store().updateSettings({ name: 'Two' })
+    const second = store().saveProject()
+    store().updateSettings({ name: 'Three' })
+    await settle()
+    expect(names).toEqual(['One'])
+
+    ends[0](ok)
+    expect(await first).toBe(true)
+    await settle()
+    expect(names).toEqual(['One', 'Three'])
+    store().updateSettings({ name: 'One' })
+    expect(store().isModified, 'back to the first, which is being written over').toBe(true)
+
+    ends[1](ok)
+    expect(await second).toBe(true)
+    expect(store().isModified).toBe(true)
+    store().updateSettings({ name: 'Three' })
+    expect(store().isModified).toBe(false)
+  })
+
+  it('runs after one that failed, and leaves its mark when canceled', async () => {
+    const first = store().saveProject()
+    const second = store().saveProjectAs()
+    ends[0]({ success: false, error: 'ENOSPC' })
+    expect(await first).toBe(false)
+    await settle()
+    ends[1]({ success: false, reason: 'cancelled' })
+    expect(await second).toBe(false)
+    expect(store().isModified).toBe(true)
+  })
+
+  it('does not write another project that was opened meanwhile', async () => {
+    const first = store().saveProject()
+    const second = store().saveProject()
+    store().createNewProject({ name: 'Other' })
+    ends[0](ok)
+    expect(await first).toBe(true)
+    expect(await second).toBe(false)
+    expect(names).toEqual(['One'])
+    expect(store()).toMatchObject({ filePath: null, isModified: true })
   })
 })
 

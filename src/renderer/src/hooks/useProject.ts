@@ -179,13 +179,34 @@ function changed(
 }
 
 const useProjectStore = create<ProjectState>()((set, get) => {
+  type Write = (project: ProjectData, filePath: string | null) => Promise<OperationResult<string>>
+
+  /** The save that is running, until it ends. */
+  let running: Promise<boolean> | null = null
+
   /**
-   * Save the project with `write`, and go by what is in the file afterwards. The project can
+   * Save the project with `write`, after any save that is still running: two at once could leave
+   * the file with either, or with parts of both. Does nothing if another project has taken its
+   * place by then.
+   */
+  const saveWith = async (write: Write): Promise<boolean> => {
+    const { loadId } = get()
+    while (running) await running.catch(() => false)
+    if (get().loadId !== loadId) return false
+    const save = saveNow(write)
+    running = save
+    try {
+      return await save
+    } finally {
+      running = null
+    }
+  }
+
+  /**
+   * Save the project as it is now, and go by what is in the file afterwards. The project can
    * change meanwhile, and another can take its place, which this then leaves alone.
    */
-  const saveWith = async (
-    write: (project: ProjectData, filePath: string | null) => Promise<OperationResult<string>>
-  ): Promise<boolean> => {
+  const saveNow = async (write: Write): Promise<boolean> => {
     for (const cb of beforeSaveCallbacks) cb()
     const { project, filePath, loadId, savedJson } = get()
     if (!project) return false
@@ -208,9 +229,8 @@ const useProjectStore = create<ProjectState>()((set, get) => {
       return true
     }
     if (same && (result.reason === 'cancelled' || result.reason === 'invalid')) {
-      // Nothing was written. Another save can have ended since this one began.
-      const inFile = now.savedJson ?? savedJson
-      if (now.project) set({ savedJson: inFile, ...changed(now.project, inFile) })
+      // Nothing was written, so the file is as it was.
+      if (now.project) set({ savedJson, ...changed(now.project, savedJson) })
     } else if (same) {
       set({ savedJson: null, isModified: true })
     }
