@@ -1,8 +1,8 @@
 /**
  * @vitest-environment jsdom
  *
- * The drawer in the sidebar of baseplate mode, and a baseplate's padding (spec 014), on a real
- * engine with the undo history recording: what each control does, and that it is one step.
+ * The drawer in the sidebar of baseplate mode, and the numbers of a baseplate (spec 014), on a
+ * real engine with the undo history recording: what each control does, and that it is one step.
  */
 import 'vitest-canvas-mock'
 
@@ -229,7 +229,21 @@ it('sets the padding on one side of each selected baseplate, within its limits',
   expect(engine.getBaseplate('b')!.padding).toEqual({ ...NO_PADDING, left: 4 })
 })
 
-describe.each(['Drawer width', 'Padding: left'])('one visit to the field %s', (label) => {
+/** Number fields, where each starts, a larger value to type, and how to read it. */
+const FIELDS: Array<[string, number, string, () => number]> = [
+  ['Drawer width', 300, '320', () => engine.getDrawer()!.width],
+  ['Padding: left', 300, '320', () => engine.getBaseplate('a')!.padding.left],
+  ['Width', 2, '20', () => engine.getBaseplate('a')!.widthUnits],
+  ['Depth', 1, '20', () => engine.getBaseplate('a')!.depthUnits],
+  [
+    'Magnet holes: diameter',
+    5,
+    '7',
+    () => (engine.getBaseplate('a')!.features[0] as { diameter: number }).diameter
+  ]
+]
+
+describe.each(FIELDS)('one visit to the field %s', (label, first, typed, value) => {
   const named = (): HTMLElement => host.querySelector<HTMLElement>(`[aria-label^="${label}"]`)!
   const key = (name: string, times = 1): Promise<void> =>
     act(async () => {
@@ -257,14 +271,11 @@ describe.each(['Drawer width', 'Padding: left'])('one visit to the field %s', (l
       }
       point('pointerup', to.at(-1)!)
     })
-  const value = (): number =>
-    label === 'Drawer width' ? engine.getDrawer()!.width : engine.getBaseplate('a')!.padding.left
-
   beforeEach(async () => {
     vi.useFakeTimers()
     await act(async () => {
       engine.setDrawer({ x: 0, y: 0, width: 300, depth: 200, clearance: 0.5 })
-      engine.addBaseplate({ id: 'a', x: 0, y: 0, widthUnits: 2, depthUnits: 1, padding: { ...NO_PADDING, left: 300 }, features: [] }) // prettier-ignore
+      engine.addBaseplate({ id: 'a', x: 0, y: 0, widthUnits: 2, depthUnits: 1, padding: { ...NO_PADDING, left: 300 }, features: [{ type: 'magnetHoles', diameter: 5, depth: 2 }] }) // prettier-ignore
       engine.select(['a'])
     })
   })
@@ -273,27 +284,47 @@ describe.each(['Drawer width', 'Padding: left'])('one visit to the field %s', (l
   it.each<[string, () => Promise<void>]>([
     // More than the history holds.
     ['an arrow key held down', async () => { await act(async () => named().click()); for (let i = 0; i < 60; i++) await key('ArrowUp') }], // prettier-ignore
-    ['a typed value', async () => { await act(async () => named().click()); await write('320'); await key('Enter') }], // prettier-ignore
-    ['a typed value and then arrow keys', async () => { await act(async () => named().click()); await write('320'); for (let i = 0; i < 5; i++) await key('ArrowUp'); await key('Enter') }], // prettier-ignore
+    ['a typed value', async () => { await act(async () => named().click()); await write(typed); await key('Enter') }], // prettier-ignore
+    ['a typed value and then arrow keys', async () => { await act(async () => named().click()); await write(typed); for (let i = 0; i < 5; i++) await key('ArrowUp'); await key('Enter') }], // prettier-ignore
     ['a scrub', () => scrub(8, 16, 40)],
     ['a scroll', async () => { for (let i = 0; i < 5; i++) await scroll(label) }] // prettier-ignore
   ])('is one step to undo: %s', async (_, change) => {
     const before = steps()
     await change()
     await act(async () => vi.advanceTimersByTimeAsync(1000))
-    expect(value()).toBeGreaterThan(300)
+    expect(value()).toBeGreaterThan(first)
     expect(steps()).toHaveLength(before.length + 1)
     expect(steps().slice(0, -1)).toEqual(before)
     await undo()
-    expect(value()).toBe(300)
+    expect(value()).toBe(first)
   })
 
   it('is no step when it ends where it began', async () => {
     const before = steps()
     await scrub(8, 40, 0)
     expect(steps()).toEqual(before)
-    expect(value()).toBe(300)
+    expect(value()).toBe(first)
   })
+})
+
+it('keeps the cuts of a baseplate that is only passed through a smaller size', async () => {
+  const cuts = { x: [2, 5], y: [] }
+  await act(async () => {
+    engine.addBaseplate({ id: 'a', x: 0, y: 0, widthUnits: 6, depthUnits: 1, padding: NO_PADDING, features: [], cuts }) // prettier-ignore
+    engine.select(['a'])
+  })
+  const area = host.querySelector('[aria-label^="Width"]')!.parentElement!.parentElement!.querySelector('span')! // prettier-ignore
+  area.setPointerCapture = () => undefined
+  const point = (type: string, clientX: number): Promise<void> =>
+    act(async () => {
+      area.dispatchEvent(new MouseEvent(type, { clientX, bubbles: true, cancelable: true }))
+    })
+  await point('pointerdown', 0)
+  await point('pointermove', -12)
+  expect(engine.getBaseplate('a')).toMatchObject({ widthUnits: 3, cuts: { x: [2], y: [] } })
+  await point('pointermove', 4)
+  await point('pointerup', 4)
+  expect(engine.getBaseplate('a')).toMatchObject({ widthUnits: 7, cuts })
 })
 
 it('goes on from a typed value with the steps after it, for every selected baseplate', async () => {

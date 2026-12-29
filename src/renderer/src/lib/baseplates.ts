@@ -136,18 +136,23 @@ export function addBaseplate(engine: LayoutEngine, place: NewBin): string {
   return id
 }
 
-/** Give a baseplate another size. Its lower-left corner stays put, as a bin's does. */
+/**
+ * Give a baseplate another size. Its lower-left corner stays put, as a bin's does. With
+ * `transient` it is one step of a change still in progress, for `finishAdjusting` to record:
+ * `from` is the baseplate as that began, so that cuts outside a size passed on the way stay.
+ */
 export function resizeBaseplate(
   engine: LayoutEngine,
   id: string,
-  size: { widthUnits?: number; depthUnits?: number }
+  size: { widthUnits?: number; depthUnits?: number },
+  options?: { transient?: boolean; from?: LayoutBaseplate }
 ): void {
-  const plate = engine.getBaseplate(id)
+  const plate = options?.from ?? engine.getBaseplate(id)
   if (!plate) return
   const to = { x: plate.x, y: plate.y, widthUnits: plate.widthUnits, depthUnits: plate.depthUnits }
   const next = resizedBaseplate(plate, { ...to, ...size }, engine.getGridConfig().size)
   // Named, so that cuts that are gone are taken away.
-  engine.updateBaseplate(id, { ...next, cuts: next.cuts })
+  engine.updateBaseplate(id, { ...next, cuts: next.cuts }, { transient: options?.transient })
 }
 
 /**
@@ -207,14 +212,16 @@ export function toggleFeature(
 /**
  * Change one setting of a feature on each of the baseplates that have it, as one change.
  * `valueFor` gives the value for each of `ids` by its place there. A length stays in the range
- * of its field.
+ * of its field. With `transient` it is one step of a change still in progress, for
+ * `finishAdjusting` to record.
  */
 export function setFeatureField(
   engine: LayoutEngine,
   ids: readonly string[],
   type: BaseplateFeature['type'],
   key: string,
-  valueFor: (index: number) => number | string
+  valueFor: (index: number) => number | string,
+  options?: { transient?: boolean }
 ): void {
   const field = featureModule(type).fields.find((one) => one.key === key)
   engine.batch(() => {
@@ -229,7 +236,7 @@ export function setFeatureField(
       const features = plate.features.map((feature) =>
         feature.type === type ? ({ ...feature, [key]: value } as BaseplateFeature) : feature
       )
-      engine.updateBaseplate(id, { features })
+      engine.updateBaseplate(id, { features }, options)
     })
   })
 }
