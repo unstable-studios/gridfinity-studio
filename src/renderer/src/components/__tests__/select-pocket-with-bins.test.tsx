@@ -234,8 +234,11 @@ describe.each([0, 1])('with a loose pocket that the bin takes in since (patterns
     // With a pattern in the layout, everything is drawn again after the change.
     await addPatterns(levels)
     await act(async () => {
-      for (const [id, x] of [['loose', 105], ['far', 340], ['alone', 100]] as const) engine.addShape({ ...style, id, type: 'rect', x, y: 20, width: 6, height: 6, groupId: null }) // prettier-ignore
-      engine.addShape({ ...style, id: 'other', type: 'rect', x: 340, y: 60, width: 6, height: 6, groupId: null }) // prettier-ignore
+      // `far` and `other` are below the bin, and the middle of each group is in it.
+      const places = [['loose', 105, 20], ['far', 105, 130], ['alone', 95, 20], ['other', 95, 130]] as const // prettier-ignore
+      for (const [id, x, y] of places) {
+        engine.addShape({ ...style, id, type: 'rect', x, y, width: 6, height: 6, groupId: null })
+      }
       engine.groupItems(['loose', 'far'])
       engine.groupItems(['alone', 'other'])
     })
