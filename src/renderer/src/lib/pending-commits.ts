@@ -3,7 +3,8 @@
  * scroll-wheel steps on a number field that ends once the wheel goes quiet.
  * Anything that depends on the recorded history being current (undo, redo)
  * finishes them first. So does saving, and anything that asks whether there is unsaved work. The
- * baseplate and drawer commands and `removeItems` do too, or they would be part of that step.
+ * baseplate and drawer commands and `removeItems` do too, or the adjustment would be part of their
+ * step.
  */
 
 const pending = new Set<() => void>()
