@@ -11,6 +11,7 @@ import type { LayoutEngine } from './interface'
 import type { GroupDecoration } from './types'
 import { isBinGroup } from './types'
 import { binsWithHoles, computeBinArtwork } from './bin-artwork'
+import { cutsHole } from '../../../shared/hole-parts'
 import type { GridfinityConfig } from '../../../shared/types/project'
 
 // ─── Artwork → Decoration conversion ────────────────────────────────────────
@@ -124,8 +125,8 @@ export function useBinArtwork(
 
     const configKey =
       `bu=${config.baseUnit}` +
-      `|mag=${config.magnetHoles.enabled}:${config.magnetHoles.diameter}` +
-      `|scr=${config.screwHoles.enabled}:${config.screwHoles.diameter}`
+      `|mag=${cutsHole(config.magnetHoles)}:${config.magnetHoles.diameter}` +
+      `|scr=${cutsHole(config.screwHoles)}:${config.screwHoles.diameter}`
 
     const withHoles = binsWithHoles(binGroups)
     const nextKeys = new Map<string, string>()

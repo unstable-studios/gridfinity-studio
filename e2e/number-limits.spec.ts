@@ -2,7 +2,8 @@ import { writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { expect, test } from '@playwright/test'
 import type { Locator } from '@playwright/test'
-import { StudioApp } from './app'
+import { StudioApp, readWhenComplete } from './app'
+import type { SavedProject } from './app'
 
 let app: StudioApp
 
@@ -62,6 +63,69 @@ test('a file with a number past its limit is refused, and piled-up copies build'
     }
   })
   await expect(page.locator('aside').getByRole('button', { name: /^Pattern 2000/ })).toBeVisible()
+  await page.getByRole('radio', { name: 'Preview', exact: true }).click()
+  await expect(page.getByText(/\bReady$/)).toHaveCount(1, { timeout: 30_000 })
+  await app.openExport()
+  await expect(page.getByRole('button', { name: 'Export STL…' })).toBeEnabled()
+  expect(app.errors).toEqual([])
+})
+
+test('a hole with a size of 0 in a file is no hole, and the bin builds', async () => {
+  app = await StudioApp.launch()
+  const { page } = app
+  const file = join(app.dir, 'holes.gfstudio')
+
+  await page.getByRole('button', { name: 'New project' }).click()
+  await page.getByRole('button', { name: '2×2', exact: true }).first().click()
+  await app.expectBinCount(1)
+  const saved = await app.save(file)
+  const [bin] = saved.layoutSnapshot.groups
+  const holes = {
+    magnetHoles: { enabled: true, diameter: 6.5, depth: 6 },
+    // Deeper than the magnets, if it were a hole.
+    screwHoles: { enabled: true, diameter: 0, depth: 8 }
+  }
+  await writeFile(
+    file,
+    JSON.stringify({
+      ...saved,
+      gridfinity: { ...saved.gridfinity, ...holes },
+      layoutSnapshot: {
+        ...saved.layoutSnapshot,
+        groups: [{ ...bin, metadata: { ...bin.metadata, name: 'Low', heightUnits: 1 } }]
+      }
+    })
+  )
+  await app.stubOpenDialog(file)
+  await app.menu('File', /^Open project/)
+  // Named, so this is the bin in the file and not the one that was open.
+  await page.locator('aside').getByRole('button', { name: /^Low/ }).click()
+  await expect(page.getByText(/too low for a floor over its magnet holes\./)).toBeVisible()
+  // To a file of its own: this one holds these values already.
+  const copy = join(app.dir, 'copy.gfstudio')
+  await app.stubSaveDialog(copy)
+  await app.menu('File', /^Save as/)
+  const kept = await readWhenComplete(
+    copy,
+    async (bytes) => JSON.parse(bytes.toString('utf8')) as SavedProject
+  )
+  expect(kept.gridfinity).toMatchObject(holes)
+
+  // Preferences says so, and a screen reader hears it with the switch.
+  await app.menu('Edit', /^Preferences/)
+  await page.getByRole('tab', { name: 'Gridfinity' }).click()
+  const toggle = (name: string): Locator =>
+    page.getByRole('tabpanel').getByRole('switch', { name, exact: true })
+  await expect(toggle('Magnet holes')).toBeChecked()
+  await expect(toggle('Magnet holes')).toHaveAccessibleDescription('6.5 mm diameter, 6 mm deep')
+  await expect(toggle('Screw holes')).toBeChecked()
+  await expect(toggle('Screw holes')).toHaveAccessibleDescription(
+    'No holes are cut: the diameter is 0 mm.'
+  )
+  await expect(toggle('Stacking lip')).toBeChecked()
+  await page.keyboard.press('Escape')
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+
   await page.getByRole('radio', { name: 'Preview', exact: true }).click()
   await expect(page.getByText(/\bReady$/)).toHaveCount(1, { timeout: 30_000 })
   await app.openExport()

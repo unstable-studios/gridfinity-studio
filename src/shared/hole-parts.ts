@@ -53,22 +53,35 @@ export function steppedHole(wide: RoundHole, narrow: RoundHole): HolePart[] {
 /** The project's settings for the holes in the bottom of its bins. */
 export type BinHoles = Pick<GridfinityConfig, 'magnetHoles' | 'screwHoles'>
 
+type HoleSetting = BinHoles['magnetHoles']
+
+/** The sizes of a hole setting that are 0. The app offers none, but a file can hold one. */
+export function zeroHoleSizes({ diameter, depth }: HoleSetting): Array<'diameter' | 'depth'> {
+  return [
+    ...(diameter / 2 > NEAR ? [] : ['diameter' as const]),
+    ...(depth > NEAR ? [] : ['depth' as const])
+  ]
+}
+
+/**
+ * Whether a hole setting cuts a hole. Ask this, not `enabled`: with a size of 0 it is no hole, as
+ * when the setting is off.
+ */
+export function cutsHole(setting: HoleSetting): boolean {
+  return setting.enabled && zeroHoleSizes(setting).length === 0
+}
+
 /**
  * What is cut at each corner of a bin's cells for its magnets and screws. Heights are above the
  * bottom of the bin.
  */
 export function binHoleParts({ magnetHoles, screwHoles }: BinHoles): HolePart[] {
   const holes = [magnetHoles, screwHoles]
-    .filter(({ enabled }) => enabled)
+    .filter(cutsHole)
     .map(({ diameter, depth }): RoundHole => ({ radius: diameter / 2, top: depth }))
   const [narrow, wide] = [...holes].sort((a, b) => a.radius - b.radius)
-  // Otherwise the ceiling has no hole in it. A size of 0 is no hole.
-  const goesOn =
-    wide &&
-    narrow.radius > NEAR &&
-    wide.top > NEAR &&
-    wide.radius - narrow.radius > NEAR &&
-    narrow.top - wide.top > NEAR
+  // Otherwise the ceiling has no hole in it.
+  const goesOn = wide && wide.radius - narrow.radius > NEAR && narrow.top - wide.top > NEAR
   if (goesOn) return steppedHole(wide, narrow)
   return holes.map(({ radius, top }) => ({ bottom: 0, top, from: radius, to: radius }))
 }

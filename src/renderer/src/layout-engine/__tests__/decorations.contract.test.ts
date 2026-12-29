@@ -320,6 +320,18 @@ describe('computeBinArtwork coordinate invariants', () => {
     expect(artwork.circles).toHaveLength(0)
   })
 
+  it('no circles produced for a hole with a size of 0, which is not cut', () => {
+    const meta = { widthUnits: 2, depthUnits: 1, heightUnits: 3, hasLip: true }
+    for (const size of [{ diameter: 0 }, { depth: 0 }]) {
+      const config: GridfinityConfig = {
+        ...DEFAULT_CONFIG,
+        magnetHoles: { ...DEFAULT_CONFIG.magnetHoles, ...size }
+      }
+      const kinds = computeBinArtwork(meta, config, true).circles.map(({ kind }) => kind)
+      expect(new Set(kinds), JSON.stringify(size)).toEqual(new Set(['screw']))
+    }
+  })
+
   it('circle count matches expected for NxM grid with both hole types', () => {
     const meta = { widthUnits: 3, depthUnits: 2, heightUnits: 3, hasLip: true }
     const artwork = computeBinArtwork(meta, DEFAULT_CONFIG, true)
