@@ -82,6 +82,7 @@ import {
   limitBinUnits,
   type BinSizeKey
 } from '../../../shared/bin-limits'
+import { cutsHole } from '../../../shared/hole-parts'
 import { hasRoomInside, hollowFloorZ } from '@/lib/hollow-room'
 
 type Bin = LayoutGroup & { metadata: BinMetadata }
@@ -650,7 +651,7 @@ function BinFields({
   // The deeper holes are the ones the floor is raised over.
   const { magnetHoles, screwHoles } = gridfinity
   const holes =
-    screwHoles.enabled && (!magnetHoles.enabled || screwHoles.depth >= magnetHoles.depth)
+    cutsHole(screwHoles) && (!cutsHole(magnetHoles) || screwHoles.depth >= magnetHoles.depth)
       ? 'screw holes'
       : 'magnet holes'
   const hollowNote = hollowLockReason(bins.length, withPockets, withDividers, tooLow, holes)

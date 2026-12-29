@@ -54,21 +54,24 @@ export function steppedHole(wide: RoundHole, narrow: RoundHole): HolePart[] {
 export type BinHoles = Pick<GridfinityConfig, 'magnetHoles' | 'screwHoles'>
 
 /**
+ * Whether a hole setting cuts a hole. The app offers no size of 0, but a file can hold one: it is
+ * no hole, as when the setting is off.
+ */
+export function cutsHole({ enabled, diameter, depth }: BinHoles['magnetHoles']): boolean {
+  return enabled && diameter / 2 > NEAR && depth > NEAR
+}
+
+/**
  * What is cut at each corner of a bin's cells for its magnets and screws. Heights are above the
  * bottom of the bin.
  */
 export function binHoleParts({ magnetHoles, screwHoles }: BinHoles): HolePart[] {
   const holes = [magnetHoles, screwHoles]
-    .filter(({ enabled }) => enabled)
+    .filter(cutsHole)
     .map(({ diameter, depth }): RoundHole => ({ radius: diameter / 2, top: depth }))
   const [narrow, wide] = [...holes].sort((a, b) => a.radius - b.radius)
-  // Otherwise the ceiling has no hole in it. A size of 0 is no hole.
-  const goesOn =
-    wide &&
-    narrow.radius > NEAR &&
-    wide.top > NEAR &&
-    wide.radius - narrow.radius > NEAR &&
-    narrow.top - wide.top > NEAR
+  // Otherwise the ceiling has no hole in it.
+  const goesOn = wide && wide.radius - narrow.radius > NEAR && narrow.top - wide.top > NEAR
   if (goesOn) return steppedHole(wide, narrow)
   return holes.map(({ radius, top }) => ({ bottom: 0, top, from: radius, to: radius }))
 }

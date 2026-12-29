@@ -69,6 +69,45 @@ test('a file with a number past its limit is refused, and piled-up copies build'
   expect(app.errors).toEqual([])
 })
 
+test('a hole with a size of 0 in a file is no hole, and the bin builds', async () => {
+  app = await StudioApp.launch()
+  const { page } = app
+  const file = join(app.dir, 'holes.gfstudio')
+
+  await page.getByRole('button', { name: 'New project' }).click()
+  await page.getByRole('button', { name: '2×2', exact: true }).first().click()
+  await app.expectBinCount(1)
+  const saved = await app.save(file)
+  const [bin] = saved.layoutSnapshot.groups
+  const holes = {
+    magnetHoles: { enabled: true, diameter: 6.5, depth: 6 },
+    // Deeper than the magnets, if it were a hole.
+    screwHoles: { enabled: true, diameter: 0, depth: 8 }
+  }
+  await writeFile(
+    file,
+    JSON.stringify({
+      ...saved,
+      gridfinity: { ...saved.gridfinity, ...holes },
+      layoutSnapshot: {
+        ...saved.layoutSnapshot,
+        groups: [{ ...bin, metadata: { ...bin.metadata, heightUnits: 1 } }]
+      }
+    })
+  )
+  await app.stubOpenDialog(file)
+  await app.menu('File', /^Open project/)
+  await page.locator('aside').getByRole('button', { name: /^Bin 1/ }).click()
+  await expect(page.getByText(/too low for a floor over its magnet holes\./)).toBeVisible()
+  expect((await app.save(file)).gridfinity).toMatchObject(holes)
+
+  await page.getByRole('radio', { name: 'Preview', exact: true }).click()
+  await expect(page.getByText(/\bReady$/)).toHaveCount(1, { timeout: 30_000 })
+  await app.openExport()
+  await expect(page.getByRole('button', { name: 'Export STL…' })).toBeEnabled()
+  expect(app.errors).toEqual([])
+})
+
 test('settings past a limit stop at it, and a project with them saves and opens', async () => {
   app = await StudioApp.launch()
   const { page } = app
