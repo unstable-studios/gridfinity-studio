@@ -16,7 +16,7 @@ import type {
   GroupPlacement
 } from './types'
 import { KonvaGroupRenderer, isBinFurniture } from './konva-group-renderer'
-import { checkGroupCollision, wouldOverlapAnotherGroup } from './collision'
+import { TOUCH_TOLERANCE, checkGroupCollision, wouldOverlapAnotherGroup } from './collision'
 import { quarterTurnAxes, quarterTurnShape, quarterTurnSize } from './quarter-turn'
 import type { HitResult } from './input-action-handler'
 import { largestFirst } from './stacking'
@@ -281,6 +281,19 @@ function noGesture(): GestureStart {
 /** Whether two pieces of a layout hold the same. */
 function sameData(a: unknown, b: unknown): boolean {
   return JSON.stringify(a) === JSON.stringify(b)
+}
+
+/** The outermost pattern a level of one is in, which is what is in the bin. Else the node itself. */
+function wholePattern(node: Konva.Node): Konva.Node {
+  const parent = node.getParent()
+  return node.name() === PATTERN_NODE && parent?.name() === PATTERN_NODE
+    ? wholePattern(parent)
+    : node
+}
+
+/** Whether a drag that ends this far from where it began moved nothing, but for rounding. */
+function isPutBack({ x, y }: { x: number; y: number }): boolean {
+  return Math.hypot(x, y) < TOUCH_TOLERANCE
 }
 
 // ─── KonvaEngine ────────────────────────────────────────────────────────────────
@@ -1092,7 +1105,14 @@ export class KonvaEngine implements LayoutEngine {
     this.rendererMap.set(group.id, renderer)
     renderer.setWarning(this.warnedGroupIds.has(group.id))
 
-    this.wireDrag(renderer.konvaGroup, () => renderer.drop())
+    this.wireDrag(renderer.konvaGroup, () => {
+      // One that snaps back to where it was has not moved, so nothing changes.
+      if (this.gridConfig.enabled) renderer.snapToGrid(this.gridConfig)
+      const { x, y } = this.startOf(renderer.konvaGroup)
+      const at = renderer.konvaGroup.position()
+      if (isPutBack({ x: at.x - x, y: at.y - y })) this.putBack([group.id])
+      else renderer.drop()
+    })
 
     // Move children into group (positions relative to group centroid)
     const centroidX = group.x + group.width / 2
@@ -2222,15 +2242,11 @@ export class KonvaEngine implements LayoutEngine {
    * entered: a member selected in the sidebar is not pulled out of its group by a drag.
    */
   private movingWith(grabbed: Konva.Node): Set<Konva.Node> | null {
-    const whole = (node: Konva.Node): Konva.Node => {
-      const parent = node.getParent()
-      return node.name() === PATTERN_NODE && parent?.name() === PATTERN_NODE ? whole(parent) : node
-    }
     const selected = this.transformer?.nodes() ?? []
-    const moving = new Set(selected.map(whole))
+    const moving = new Set(selected.map(wholePattern))
     // One that has left its bin since it was selected stays where it is.
     const inBin = this.nodesFor([...this.selectedInBins])
-      .map(whole)
+      .map(wholePattern)
       .filter((node) => moving.has(node.getParent()!))
     const withBin = inBin.includes(grabbed)
     const inSelection = withBin || moving.has(grabbed)
@@ -2405,6 +2421,7 @@ export class KonvaEngine implements LayoutEngine {
    * let go of. A bin on one that stays, or a shape or pattern where it can't go, puts everything
    * back. Each shape and pattern then goes in the bin it is over. What is in a bin that moves
    * keeps its place there, and a pocket outside its group's bin that moves with it stays outside.
+   * Bins that snap back to where they were have not moved, so nothing changes.
    */
   private dropTogether(moving: ReadonlySet<Konva.Node>): void {
     this.moveTogether()
@@ -2433,6 +2450,14 @@ export class KonvaEngine implements LayoutEngine {
       }
     }
 
+    const droppedShapes = shapeIds.filter((id) => !carried.has(id))
+    const droppedPatterns = patternIds.filter((id) => !carried.has(id))
+    const onlyWithBins = droppedShapes.length === 0 && droppedPatterns.length === 0
+    if (onlyWithBins && isPutBack(this.gesture.moved)) {
+      this.putBack(nodes.keys())
+      return
+    }
+
     const groups = this.getAllGroups()
     const collides = groups.some(
       (group) => going.has(group.id) && checkGroupCollision(group, group.id, groups, going)
@@ -2445,8 +2470,6 @@ export class KonvaEngine implements LayoutEngine {
       }
       return
     }
-    const droppedShapes = shapeIds.filter((id) => !carried.has(id))
-    const droppedPatterns = patternIds.filter((id) => !carried.has(id))
     if (
       this.refuseMove(droppedShapes, droppedPatterns, this.gesture.bins, true) ||
       this.refusesPocketLimit(droppedShapes, droppedPatterns)
@@ -2980,7 +3003,9 @@ export class KonvaEngine implements LayoutEngine {
     const kept = this.nodesFor([...this.selectedInBins])
     this.select(ids)
     const selected = new Set<Konva.Node | null>(this.transformer?.nodes())
-    for (const node of kept) if (selected.has(node.getParent())) this.selectedInBins.add(node.id())
+    for (const node of kept) {
+      if (selected.has(wholePattern(node).getParent())) this.selectedInBins.add(node.id())
+    }
   }
 
   /**
