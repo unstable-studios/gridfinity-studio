@@ -154,11 +154,15 @@ it.each([42, 25.4])(
         engine.select(['one', 'outside'])
         const before = state()
         expect(before).toMatchObject({ unsaved: false })
+        // Drawn exactly where it was, too: not off by the rounding of the way there and back.
+        const node = Konva.stages.at(-1)!.findOne('#outside')!
+        const drawnAt = node.position()
         const moved = vi.fn()
         const offs = (['groupMoved', 'shapeMoved'] as const).map((name) => engine.on(name, moved))
         await drag(grabbed, unit * 0.4)
         offs.forEach((off) => off())
         expect(state(), `by ${grabbed} at cell ${cell}`).toEqual(before)
+        expect(node.position(), `drawn, by ${grabbed} at cell ${cell}`).toEqual(drawnAt)
         expect(moved).not.toHaveBeenCalled()
       }
       await act(async () => engine.loadSnapshot({ ...engine.toSnapshot(), shapes: [], groups: [] }))
