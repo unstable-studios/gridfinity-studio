@@ -589,7 +589,7 @@ describe('a group of pockets as one', () => {
       })
 
       it('go as far as the last copy that reaches the bin when no center is in it', () => {
-        // The bin ends at 84. Copies at 88, 103 and 118 are 10 wide, so the first reaches 1 over it.
+        // The bin ends at 84. The copies are 10 wide, at 88, 103 and 118: the first is 1 over it.
         engine.addShape(pocket('p1', 88, 60))
         engine.addPattern(row('p', 'p1'))
         engine.addToGroup('p1', 'left')
