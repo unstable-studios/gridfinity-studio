@@ -90,7 +90,7 @@ afterEach(async () => {
   vi.useRealTimers()
 })
 
-const button= (label: string): HTMLButtonElement =>
+const button = (label: string): HTMLButtonElement =>
   [...host.querySelectorAll('button')].find((one) => one.textContent === label)!
 const press = (label: string): Promise<void> => act(async () => button(label).click())
 const undo = (): Promise<void> => act(async () => useUndoRedo.getState().undo())
