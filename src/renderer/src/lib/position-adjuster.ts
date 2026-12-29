@@ -51,10 +51,10 @@ interface Placed {
 }
 
 /**
- * The range a group can be put in relative to its bin. Its middle stays in the bin, or, on an axis
- * where it is outside, goes no further out than it is, so a small step stays a small step. And one
- * of the pockets that are cut there stays in the bin, a pattern by its copies: with the middle
- * alone, all of them could leave it.
+ * The range a group can be put in relative to its bin. One of the pockets that are cut there stays
+ * in the bin, a pattern by its copies. The middle of the group stays in the bin too, on an axis
+ * where it is in it. Where it is outside, only the pockets limit it: held to the bin, a small step
+ * would be a large one, and held to where it is, a step back in could not be taken back.
  */
 function groupLimits(
   engine: LayoutEngine,
@@ -78,16 +78,15 @@ function groupLimits(
   if (centers.length === 0) return { min, max }
   const from = boundsOf(centers.map(({ x, y }) => ({ minX: x, maxX: x, minY: y, maxY: y })))
   // Shown, Y is up.
-  return {
-    min: {
-      x: Math.max(min.x, shown.x + left - from.maxX),
-      y: Math.max(min.y, shown.y + from.minY - bottom)
-    },
-    max: {
-      x: Math.min(max.x, shown.x + right - from.minX),
-      y: Math.min(max.y, shown.y + from.maxY - top)
-    }
-  }
+  const cutMin = { x: shown.x + left - from.maxX, y: shown.y + from.minY - bottom }
+  const cutMax = { x: shown.x + right - from.minX, y: shown.y + from.maxY - top }
+  const isOut = (axis: Axis): boolean =>
+    shown[axis] < limits.min[axis] || shown[axis] > limits.max[axis]
+  const low = (axis: Axis): number =>
+    isOut(axis) ? cutMin[axis] : Math.max(limits.min[axis], cutMin[axis])
+  const high = (axis: Axis): number =>
+    isOut(axis) ? cutMax[axis] : Math.min(limits.max[axis], cutMax[axis])
+  return { min: { x: low('x'), y: low('y') }, max: { x: high('x'), y: high('y') } }
 }
 
 /** Where blocks are: a group by the box around all of it, copies included. */

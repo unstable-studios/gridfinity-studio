@@ -394,6 +394,44 @@ describe('item groups in the panels', () => {
       expect(xs()).toEqual([ofOne + 10])
     })
 
+    it('can be put back in X with its middle outside its bin, typed or with the wheel', async () => {
+      const field = (): HTMLElement => properties.querySelector('button[aria-label^="X, "]')!
+      const x = (): number => Number.parseFloat(field().getAttribute('aria-label')!.slice(3))
+      const type = async (value: number): Promise<void> => {
+        await act(async () => field().click())
+        const input = properties.querySelector<HTMLInputElement>('[data-numeric-edit]')!
+        const setText = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!
+        await act(async () => {
+          setText.call(input, String(value))
+          input.dispatchEvent(new Event('input', { bubbles: true }))
+        })
+        await act(async () => {
+          input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
+        })
+      }
+      const wheel = async (deltaY: number): Promise<void> =>
+        act(async () => {
+          field().dispatchEvent(new WheelEvent('wheel', { deltaY, bubbles: true }))
+        })
+      await act(async () => usePositionFrame.setState({ frame: 'bin', point: 'center' }))
+      await act(async () => addPocket('far', 400))
+      await makeGroup('a', 'far')
+      await select('a', 'far')
+      const start = x()
+      expect(start, 'right of the bin').toBeGreaterThan(84)
+      await type(start - 6)
+      expect(x()).toBe(start - 6)
+      await type(start)
+      expect(x()).toBe(start)
+      await wheel(1)
+      expect(x()).toBe(start - 1)
+      await wheel(-1)
+      expect(x()).toBe(start)
+      await wheel(-1)
+      expect(x(), 'and past where it was').toBe(start + 1)
+      expect([engine.getShape('a')!.groupId, engine.getShape('far')!.groupId]).toEqual(['one', null])
+    })
+
     it('say why one with a pattern can’t be turned, also with only patterns in it', async () => {
       const axis = {
         direction: { x: 0, y: 1 },

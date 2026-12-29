@@ -19,6 +19,7 @@ import { arrangeTarget } from '@/layout-engine/arrange-target'
 import { createLayoutEngine } from '@/layout-engine/create-engine'
 import type { LayoutEngine } from '@/layout-engine/interface'
 import { wholeBlocks } from '@/layout-engine/item-blocks'
+import { REFERENCE_POINTS } from '@/layout-engine/position-frame'
 import type { ReferencePoint } from '@/layout-engine/position-frame'
 import type { LayoutGroup, LayoutPattern, LayoutShape } from '@/layout-engine/types'
 import { DEFAULT_GRIDFINITY_CONFIG } from '../../../../shared/types/project'
@@ -526,23 +527,70 @@ describe('a group of pockets as one', () => {
         group('c', 'out')
       })
 
-      it('go up to where it is, so a step is a step', () => {
-        // Its middle is at 110, below the bin, which ends at 84. c can go up by 20.
+      it('go as far as the pocket that is cut, and a step is a step', () => {
+        // Its middle is at 110, below the bin, which ends at 84. c can go up by 20 and down by 64.
         const { shown, limits } = show(['c'], 'bin')
         expect(shown).toEqual(near(20, -26))
-        expect(limits).toEqual({ min: near(0, -26), max: near(84, -6) })
+        expect(limits).toEqual({ min: near(0, -90), max: near(84, -6) })
         step('y', 1)
         expect([at('c')[1], at('out')[1]]).toEqual([19, 199])
         expect(binOf('c', 'out')).toEqual(['left', null])
         step('y', -10)
-        expect(at('c')[1]).toBe(19)
+        expect([at('c')[1], at('out')[1]]).toEqual([29, 209])
         step('x', 1)
-        expect(at('c')).toEqual([21, 19])
+        expect(at('c')).toEqual([21, 29])
+        step('y', -500)
+        expect(at('c')[1]).toBe(84)
+        expect(binOf('c', 'out')).toEqual(['left', null])
+      })
+
+      it.each(REFERENCE_POINTS)('go as far whichever point they are of: %s', (point) => {
+        const { shown, limits } = show(['c'], 'bin', point)
+        expect(limits!.min.y - shown.y).toBeCloseTo(-64, 6)
+        expect(limits!.max.y - shown.y).toBeCloseTo(20, 6)
+      })
+
+      // `by` is the way that brings the middle closer to the bin.
+      it.each([
+        ['x', 'left', -300, 42, 1],
+        ['x', 'right', 700, 42, -1],
+        ['y', 'above', 42, -300, -1],
+        ['y', 'below', 42, 400, 1]
+      ] as const)('go back in %s to where they were, with the rest %s', (axis, _, x, y, by) => {
+        add(pocket('mid', 42, 42))
+        engine.addShape(pocket('rest', x, y))
+        engine.groupItems(['mid', 'rest'])
+        const start = [at('mid'), at('rest')]
+        const { shown } = show(['mid'], 'bin')
+        for (const to of [by * 5, by * -5, 0]) {
+          type(['mid'], axis, shown[axis] + to, 'bin')
+          expect(show(['mid'], 'bin').shown[axis]).toBeCloseTo(shown[axis] + to, 6)
+          expect(binOf('mid', 'rest')).toEqual(['left', null])
+        }
+        expect([at('mid'), at('rest')]).toEqual(start)
+        // Nothing else has moved.
+        expect([at('a'), at('c')]).toEqual([
+          [20, 20],
+          [20, 20]
+        ])
+      })
+
+      it('go as far as the last copy of a pattern that is cut', () => {
+        // Copies at 60, 75 and 90, the last outside the bin, and the middle at 172.5.
+        add(pocket('p1', 60, 60))
+        engine.addPattern(row('p', 'p1'))
+        engine.addShape(pocket('far', 285, 60))
+        engine.groupItems(['p', 'far'])
+        const { shown, limits } = show(['p'], 'bin')
+        expect(shown.x).toBeCloseTo(172.5, 6)
+        // The first copy can go to the right wall, and the second to the left one.
+        expect(limits!.max.x - shown.x).toBeCloseTo(24, 6)
+        expect(limits!.min.x - shown.x).toBeCloseTo(-75, 6)
       })
 
       it.each([
-        ['down and left', -60, 200, { min: near(0, -26), max: near(64, 34) }],
-        ['up and right', 130, -200, { min: near(15, 90), max: near(84, 154) }]
+        ['down and left', -60, 200, { min: near(0, -90), max: near(64, 34) }],
+        ['up and right', 130, -200, { min: near(15, 90), max: near(84, 214) }]
       ] as const)('go as far as the last of those that are cut, with one %s', (_, x, y, range) => {
         engine.translateShapes([{ id: 'out', dx: x - 20, dy: y - 200 }])
         add(pocket('d', 60, 60))
