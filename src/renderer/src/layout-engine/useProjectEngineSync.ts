@@ -1,4 +1,5 @@
 import { useEffect, useCallback, useRef } from 'react'
+import { setBaseUnitGrid } from './useBaseUnitGrid'
 import { useLayoutEngine } from './useLayoutEngine'
 import { useProject } from '@/hooks/useProject'
 import { useUndoRedo } from '@/hooks/useUndoRedo'
@@ -32,9 +33,10 @@ function isValidSnapshot(data: unknown): data is LayoutSnapshot {
  * Syncs the layout engine snapshot with the project store.
  *
  * Responsibilities:
- * - Before save: settles fields that are still changing, then captures
- *   engine.toSnapshot() → project.layoutSnapshot via registerBeforeSave, so
- *   any save path gets current engine state.
+ * - Before save: settles fields that are still changing, sets the grid to the
+ *   project's base unit, then captures engine.toSnapshot() →
+ *   project.layoutSnapshot via registerBeforeSave, so any save path gets
+ *   current engine state.
  * - On mutation: immediately syncs the snapshot to the project store so
  *   sessionStorage always has the latest layout (survives page refresh). The
  *   store compares it with what is saved, so the "Unsaved" badge goes away
@@ -100,6 +102,9 @@ export function useProjectEngineSync(): void {
       engine?.callOffDrag()
       // Settled after the save, a field would mark the project unsaved again.
       finishFields()
+      // One of them can be the base unit, which the grid otherwise takes only after the save.
+      const unit = useProject.getState().project?.gridfinity.baseUnit
+      if (engine && unit !== undefined) setBaseUnitGrid(engine, unit)
       captureSnapshot()
     })
   }, [engine, registerBeforeSave, captureSnapshot])

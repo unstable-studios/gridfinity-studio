@@ -19,8 +19,10 @@ import { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import type { Root } from 'react-dom/client'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import GridfinitySettings from '@/components/settings/GridfinitySettings'
 import { useProject } from '@/hooks/useProject'
 import { useUndoRedo } from '@/hooks/useUndoRedo'
+import { FILE_LIMITS } from '../../../../shared/file-limits'
 import { createEmptyProject } from '../../../../shared/types/project'
 import type { ProjectData } from '../../../../shared/types/project'
 import type { OperationResult } from '../../../../shared/types/results'
@@ -36,6 +38,8 @@ let engine: LayoutEngine
 let root: Root
 /** What Open reads. */
 let file: ProjectData
+/** What the last save was given, in JSON. */
+let written: string
 /** Runs while a save is being written. */
 let duringSave: () => void
 /** How a save ends, when it does not succeed. */
@@ -81,7 +85,8 @@ beforeEach(async () => {
         success: true,
         data: { project: structuredClone(file), filePath }
       }),
-      save: async (_: ProjectData, filePath: string) => {
+      save: async (project: ProjectData, filePath: string) => {
+        written = JSON.stringify(project)
         duringSave()
         return saveResult ?? { success: true, data: filePath }
       }
@@ -265,6 +270,39 @@ it('goes away when the base unit is set back', async () => {
   expect(isUnsaved()).toBe(true)
   await setUnit(gridfinity.baseUnit)
   expect(isUnsaved()).toBe(false)
+})
+
+/** The Gridfinity settings, as Preferences has them. */
+function Settings(): React.JSX.Element {
+  const { project, updateGridfinity } = useProject()
+  return <GridfinitySettings config={project!.gridfinity} onChange={updateGridfinity} />
+}
+
+// Past its limit, a value is taken only when the field is left, here by the save itself.
+it.each([
+  ['Base unit', '0.5', { baseUnit: 1, gridSpacing: 1 }],
+  ['Unit height', '0', { unitHeight: FILE_LIMITS.unitHeight.least }],
+  ['Tolerance', '-101', { tolerance: FILE_LIMITS.tolerance.least }]
+])('goes away with a save that settles %s, typed past its limit', async (name, typed, settled) => {
+  file.layoutSnapshot.shapes = []
+  await open()
+  const panel = document.body.appendChild(document.createElement('div'))
+  const settings = createRoot(panel)
+  await act(async () => settings.render(<Settings />))
+  const field = panel.querySelector<HTMLInputElement>(`input[aria-label="${name}"]`)!
+  await act(async () => {
+    field.focus()
+    const { set } = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!
+    set!.call(field, typed)
+    field.dispatchEvent(new Event('input', { bubbles: true }))
+  })
+  await save()
+  const { gridfinity, layoutSnapshot } = JSON.parse(written) as ProjectData
+  expect(gridfinity).toMatchObject(settled)
+  expect(layoutSnapshot.gridConfig.size, 'the grid in the file').toBe(gridfinity.baseUnit)
+  expect(isUnsaved()).toBe(false)
+  expect(useUndoRedo.getState().canUndo, 'back to another grid').toBe(false)
+  await act(async () => settings.unmount())
 })
 
 it('stays while the settings differ, and goes away when they are set back', async () => {
