@@ -46,7 +46,11 @@ describe.each([
   ['Screw holes', 'screwHoles']
 ] as const)('the %s setting', (label, key) => {
   /** What the row says under its name. */
-  const description = async (enabled: boolean, diameter: number, depth: number): Promise<string> => {
+  const description = async (
+    enabled: boolean,
+    diameter: number,
+    depth: number
+  ): Promise<string> => {
     const config = { ...DEFAULT_GRIDFINITY_CONFIG, [key]: { enabled, diameter, depth } }
     await act(async () => root.render(<GridfinitySettings config={config} onChange={() => {}} />))
     const name = [...panel.querySelectorAll('span')].find((one) => one.textContent === label)!
@@ -91,7 +95,14 @@ describe('a bin with no room inside', () => {
         rotation: 0,
         childIds: [],
         style: { fill: '#eeeeee', stroke: '#000000', strokeWidth: 1 },
-        metadata: { type: 'bin', widthUnits: 2, depthUnits: 2, heightUnits: 1, hasLip: true, hollow }
+        metadata: {
+          type: 'bin',
+          widthUnits: 2,
+          depthUnits: 2,
+          heightUnits: 1,
+          hasLip: true,
+          hollow
+        }
       })
     )
     engine.select(ids)
