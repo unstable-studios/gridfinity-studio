@@ -73,6 +73,12 @@ export function exportItems(
   ]
 }
 
+/**
+ * How far off the plate's cells a bin still drops into the sockets, in mm. One over a plate's
+ * edge by no more than this is beside it: rounding can put it there, as on a 25.4 mm grid.
+ */
+const ON_GRID = 0.01
+
 /** Whether a plate is under any of a bin, its padding included. */
 function isUnder(
   plate: BaseplateRect,
@@ -80,15 +86,12 @@ function isUnder(
   { width, depth }: PrintBed
 ): boolean {
   return (
-    center.x + width / 2 > plate.minX &&
-    center.x - width / 2 < plate.maxX &&
-    center.y + depth / 2 > plate.minY &&
-    center.y - depth / 2 < plate.maxY
+    center.x + width / 2 > plate.minX + ON_GRID &&
+    center.x - width / 2 < plate.maxX - ON_GRID &&
+    center.y + depth / 2 > plate.minY + ON_GRID &&
+    center.y - depth / 2 < plate.maxY - ON_GRID
   )
 }
-
-/** How far off the plate's cells a bin still drops into the sockets, in mm. */
-const ON_GRID = 0.01
 
 /**
  * How high a bin stands on a plate. In line with the cells it sits in the sockets, on the solid

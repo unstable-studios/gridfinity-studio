@@ -87,6 +87,24 @@ describe('exportItems', () => {
     expect(lift(40, plate('p', { padding }))).toBe(0)
     expect(lift(80, plate('p', { padding }))).toBeCloseTo(4.65)
   })
+
+  it('leaves a bin beside a baseplate down at tolerance 0, wherever they are on the grid', () => {
+    const unit = 25.4
+    const inches = { baseUnit: unit, tolerance: 0 }
+    /** The baseplates under a bin of one cell, so many cells right of and behind the plate's corner. */
+    const under = (at: number, right: number, back: number): string[] => {
+      const p = plate('p', { x: at * unit, y: at * unit, features: magnets })
+      const b = { ...bin('b', (at + right) * unit, (at - back) * unit), width: unit, height: unit }
+      return exportItems([b], [p], inches)[0].standsOn.map(({ id }) => id)
+    }
+    for (let at = -60; at <= 60; at++) {
+      // The plate is 3 cells wide and 2 deep.
+      const beside = { left: under(at, -1, 0), right: under(at, 3, 0), front: under(at, 0, -1), back: under(at, 0, 2) } // prettier-ignore
+      expect(beside, `plate at cell ${at}`).toEqual({ left: [], right: [], front: [], back: [] })
+      expect(under(at, 0, 0), `on its first cell, plate at cell ${at}`).toEqual(['p'])
+      expect(under(at, 2, 1), `on its last cell, plate at cell ${at}`).toEqual(['p'])
+    }
+  })
 })
 
 describe('one file', () => {
