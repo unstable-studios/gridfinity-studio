@@ -266,7 +266,8 @@ describe.each([0, 1])('with a loose pocket the bin takes in since (patterns: %i)
     await addPatterns(levels)
     await act(async () => {
       // `loose` is just right of the bin, and `far` below it.
-      for (const [id, x, y] of [['loose', 88, 20], ['far', 88, 130]] as const) {
+      const places = [['loose', 88, 20], ['far', 88, 130]] as const // prettier-ignore
+      for (const [id, x, y] of places) {
         engine.addShape({ ...style, id, type: 'rect', x, y, width: 6, height: 6, groupId: null })
       }
       engine.groupItems(['loose', 'far'])
