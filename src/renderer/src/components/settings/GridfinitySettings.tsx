@@ -8,6 +8,7 @@ import { FieldNote } from '@/components/FieldNote'
 import { BIN_HEIGHT_LIMIT_TEXT, BIN_LIMITS, limitBinUnits } from '../../../../shared/bin-limits'
 import { FILE_LIMITS, inRange, intoRange, rangeText } from '../../../../shared/file-limits'
 import type { NumberRange } from '../../../../shared/file-limits'
+import { zeroHoleSizes } from '../../../../shared/hole-parts'
 import type { GridfinityConfig, TolerancePreset } from '../../../../shared/types/project'
 import {
   DEFAULT_GRIDFINITY_CONFIG,
@@ -29,6 +30,15 @@ function detectTolerancePreset(tolerance: number): TolerancePreset | 'custom' {
     if (tolerance === TOLERANCE_PRESETS[key]) return key
   }
   return 'custom'
+}
+
+/** The size of the holes, or why none are cut although they are on. */
+function holesText(holes: GridfinityConfig['magnetHoles']): string {
+  const zero = holes.enabled ? zeroHoleSizes(holes) : []
+  if (zero.length > 0) {
+    return `No holes are cut: the ${zero.join(' and ')} ${zero.length === 1 ? 'is' : 'are'} 0 mm.`
+  }
+  return `${holes.diameter} mm diameter, ${holes.depth} mm deep`
 }
 
 export default function GridfinitySettings({
@@ -133,7 +143,7 @@ export default function GridfinitySettings({
         </Label>
         <ToggleRow
           label="Magnet holes"
-          description={`${config.magnetHoles.diameter} mm diameter, ${config.magnetHoles.depth} mm deep`}
+          description={holesText(config.magnetHoles)}
           checked={config.magnetHoles.enabled}
           onCheckedChange={(checked) =>
             onChange({ ...config, magnetHoles: { ...config.magnetHoles, enabled: checked } })
@@ -141,7 +151,7 @@ export default function GridfinitySettings({
         />
         <ToggleRow
           label="Screw holes"
-          description={`${config.screwHoles.diameter} mm diameter, ${config.screwHoles.depth} mm deep`}
+          description={holesText(config.screwHoles)}
           checked={config.screwHoles.enabled}
           onCheckedChange={(checked) =>
             onChange({ ...config, screwHoles: { ...config.screwHoles, enabled: checked } })

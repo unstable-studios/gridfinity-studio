@@ -53,12 +53,22 @@ export function steppedHole(wide: RoundHole, narrow: RoundHole): HolePart[] {
 /** The project's settings for the holes in the bottom of its bins. */
 export type BinHoles = Pick<GridfinityConfig, 'magnetHoles' | 'screwHoles'>
 
+type HoleSetting = BinHoles['magnetHoles']
+
+/** The sizes of a hole setting that are 0. The app offers none, but a file can hold one. */
+export function zeroHoleSizes({ diameter, depth }: HoleSetting): Array<'diameter' | 'depth'> {
+  return [
+    ...(diameter / 2 > NEAR ? [] : ['diameter' as const]),
+    ...(depth > NEAR ? [] : ['depth' as const])
+  ]
+}
+
 /**
- * Whether a hole setting cuts a hole. The app offers no size of 0, but a file can hold one: it is
- * no hole, as when the setting is off.
+ * Whether a hole setting cuts a hole. Ask this, not `enabled`: with a size of 0 it is no hole, as
+ * when the setting is off.
  */
-export function cutsHole({ enabled, diameter, depth }: BinHoles['magnetHoles']): boolean {
-  return enabled && diameter / 2 > NEAR && depth > NEAR
+export function cutsHole(setting: HoleSetting): boolean {
+  return setting.enabled && zeroHoleSizes(setting).length === 0
 }
 
 /**

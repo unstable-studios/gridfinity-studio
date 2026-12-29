@@ -39,8 +39,8 @@ Settings for every bin in the project.
 | `gridSpacing` | number | 42            | Kept equal to `baseUnit`.                                                                                                                                  |
 | `unitHeight`  | number | 7             | Height of one height unit. Greater than 0.                                                                                                                 |
 | `tolerance`   | number | 0.5           | Gap left on each side of a bin: a 1×1 bin is `baseUnit - 2 × tolerance` wide. The presets are 0.5 (standard), 0.6 (loose) and 0.3 (tight).                 |
-| `magnetHoles` | object | on, 6.5 × 2.4 | `enabled`, `diameter`, `depth`.                                                                                                                            |
-| `screwHoles`  | object | off, 3 × 6    | `enabled`, `diameter`, `depth`.                                                                                                                            |
+| `magnetHoles` | object | on, 6.5 × 2.4 | `enabled`, `diameter`, `depth`. Holes in the bottom of every bin. None are cut when a size is 0.                                                           |
+| `screwHoles`  | object | off, 3 × 6    | `enabled`, `diameter`, `depth`. As `magnetHoles`.                                                                                                          |
 | `newBin`      | object | 3 high, lip   | Optional. What a bin added to the project starts with: `heightUnits` (a whole number, 1 or more) and `hasLip`. Bins already in the project keep their own. |
 
 ## `baseplates`
@@ -227,7 +227,7 @@ A baseplate is the grid bins stand on: a plate of whole cells, `gridfinity.baseU
 | `drawerScrewHoles` | `diameter`, `headDiameter`, `cells` | Countersunk holes that screw the plate to a drawer, in `"all"` cells or `"alternate"` ones. |
 | `binScrewHoles`    | `diameter`                          | Holes under the screws of the bins on the plate.                                            |
 
-`drawer` is the drawer the baseplates go in, absent when none is set: `{ x, y, width, depth, clearance }` in mm, with `x`, `y` its lower-left corner and `clearance` what is left free on every side. `x`, `y`, `width` and `depth` go as far as a baseplate's position, and `clearance` as far as its padding. The diameters and depths of `features` go up to 1,000 mm.
+`drawer` is the drawer the baseplates go in, absent when none is set: `{ x, y, width, depth, clearance }` in mm, with `x`, `y` its lower-left corner and `clearance` what is left free on every side. `x`, `y`, `width` and `depth` go as far as a baseplate's position, and `clearance` as far as its padding. The diameters and depths of `features` are above 0 and go up to 1,000 mm: a file with a 0 there is refused.
 
 The app has no controls yet for `cuts`: it writes none, and keeps what a file has. The version that starts to use them raises the schema version, so an app that would ignore them refuses the file. A base unit under 6 mm leaves no room for the sockets: such a file opens, and its baseplates can't be built.
 
@@ -340,13 +340,13 @@ A number past these limits makes the file invalid. They are in [`file-limits.ts`
 | `gridfinity.baseUnit`, `gridSpacing`, and the grid's size | 1 to 100,000 mm             |
 | `gridfinity.unitHeight`                                   | 0.01 to 100,000 mm          |
 | `gridfinity.tolerance`                                    | -100 to 100 mm              |
-| `diameter` and `depth` of magnet and screw holes          | 0 to 1,000 mm               |
+| `gridfinity.magnetHoles` and `screwHoles` sizes           | 0 to 1,000 mm               |
 | A bin's `widthUnits` and `depthUnits`                     | at most 1,000,000           |
 | `pocket.edge.size`                                        | above 0, at most 1,000 mm   |
 | Every other length and position                           | 1,000,000,000,000 mm from 0 |
 | Every other number, such as a rotation or a bin's height  | 1,000,000,000,000 from 0    |
 
-A baseplate's and a drawer's own limits are tighter: see [Baseplates](#baseplates-1). The app makes bins up to 100 × 100 units and 1,000 units high. A larger one, from before the app had that limit, opens as it is and a notice says so. The app offers no magnet or screw hole of size 0. In a file, one with a `diameter` or `depth` of 0 is no hole, as if `enabled` were `false`, and the values are kept. A bin's two sides need not be whole numbers: a part of a unit counts as a whole one.
+A baseplate's and a drawer's own limits are tighter: see [Baseplates](#baseplates-1). The app makes bins up to 100 × 100 units and 1,000 units high. A larger one, from before the app had that limit, opens as it is and a notice says so. The app offers no magnet or screw hole of size 0. In a file, `gridfinity.magnetHoles` or `gridfinity.screwHoles` with a `diameter` or `depth` of 0 cuts no holes, as if `enabled` were `false`, and the values are kept. The sizes of a baseplate's `features` must be above 0. A bin's two sides need not be whole numbers: a part of a unit counts as a whole one.
 
 Copies of a pattern can lie on each other. In Preview, a bin with more than 50,000 pairs of overlapping pockets gets those pockets without their top edges, and a warning says so. When so many pockets are near each other or in one line that finding the pairs takes too long, every pocket in the bin loses its top edges, with the same warning.
 

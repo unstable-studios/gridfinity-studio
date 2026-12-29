@@ -87,17 +87,25 @@ import { hasRoomInside, hollowFloorZ } from '@/lib/hollow-room'
 
 type Bin = LayoutGroup & { metadata: BinMetadata }
 
+/** That one bin, or some, have no room inside, without the end of the sentence. */
+function noRoomText(holes: string | null, one: boolean): string {
+  if (!holes) return one ? 'The bin has no room inside' : 'Some bins have no room inside'
+  return one
+    ? `The bin is too low for a floor over its ${holes}`
+    : `Some bins are too low for a floor over their ${holes}`
+}
+
 /**
  * Why Hollow can't be changed for the selected bins, or null when it can: some have pockets,
  * which a hollow bin can't have; some have dividers, which a solid bin can't have; or some
- * are too low to have room inside over their holes.
+ * are too low to have room inside, over their `holes` if any are cut.
  */
 function hollowLockReason(
   count: number,
   withPockets: Bin[],
   withDividers: Bin[],
   tooLow: Bin[],
-  holes: string
+  holes: string | null
 ): string | null {
   const one = count === 1
   if (withPockets.length > 0 && withDividers.length > 0) {
@@ -114,9 +122,10 @@ function hollowLockReason(
       : 'Remove the dividers from the bins that have them to make them solid.'
   }
   if (tooLow.length > 0) {
+    const why = noRoomText(holes, one)
     return one
-      ? `The bin is too low for a floor over its ${holes}. Make it taller to make it hollow.`
-      : `Some bins are too low for a floor over their ${holes}. Make them taller to make them hollow.`
+      ? `${why}. Make it taller to make it hollow.`
+      : `${why}. Make them taller to make them hollow.`
   }
   return null
 }
@@ -642,7 +651,7 @@ function BinFields({
   // are part of a hollow bin, so a bin with dividers can't be made solid.
   const withPockets = bins.filter((bin) => bin.metadata.hollow !== true && bin.childIds.length > 0)
   const withDividers = bins.filter((bin) => bin.metadata.hollow === true && bin.childIds.length > 0)
-  // A bin too low for the floor over its holes has no room inside to be hollow.
+  // A bin too low for its floor, and for the holes under it, has no room inside to be hollow.
   const tooLow = bins.filter(
     (bin) =>
       bin.metadata.hollow !== true &&
@@ -650,10 +659,11 @@ function BinFields({
   )
   // The deeper holes are the ones the floor is raised over.
   const { magnetHoles, screwHoles } = gridfinity
-  const holes =
+  const deeper =
     cutsHole(screwHoles) && (!cutsHole(magnetHoles) || screwHoles.depth >= magnetHoles.depth)
       ? 'screw holes'
       : 'magnet holes'
+  const holes = cutsHole(magnetHoles) || cutsHole(screwHoles) ? deeper : null
   const hollowNote = hollowLockReason(bins.length, withPockets, withDividers, tooLow, holes)
   const hollowNoteId = useId()
   const tooDeepId = useId()
@@ -749,8 +759,7 @@ function BinFields({
           <div className={WARNING_CLASS}>
             <span aria-hidden="true">⚠</span>
             <span>
-              The bin is too low for a floor over its {holes}, so it is printed solid. Make it
-              taller to print it hollow.
+              {noRoomText(holes, true)}, so it is printed solid. Make it taller to print it hollow.
             </span>
           </div>
         )}
