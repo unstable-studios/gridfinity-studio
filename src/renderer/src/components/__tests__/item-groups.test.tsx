@@ -507,24 +507,125 @@ describe('item groups in the panels', () => {
     expect(engine.getItemGroupOf('b')).not.toBeNull()
   })
 
-  it('are grayed out for a bin that none of it would be cut in, and say so', async () => {
-    addPocket('far', 400)
-    await makeGroup('b', 'far')
-    await click('b')
-    const items = (): HTMLElement[] => [
-      ...document.querySelectorAll<HTMLElement>('[role="menuitem"]')
-    ]
-    await act(async () => {
-      rowOf('b').dispatchEvent(new MouseEvent('contextmenu', { bubbles: true }))
+  describe('grayed out in the right-click menu', () => {
+    /** Press a key where the keyboard is. The menu moves the focus a moment later. */
+    const key = async (name: string): Promise<void> =>
+      act(async () => {
+        const init = { key: name, bubbles: true, cancelable: true }
+        document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', init))
+        await new Promise((resolve) => setTimeout(resolve))
+      })
+    /** What the item with the keyboard is read out as: its name, state and description. */
+    const read = (): { name: string; unavailable: boolean; reason?: string | null } => {
+      const item = document.activeElement!
+      const name = item.cloneNode(true) as Element
+      for (const hidden of name.querySelectorAll('[aria-hidden="true"]')) hidden.remove()
+      return {
+        name: name.textContent!,
+        unavailable: item.getAttribute('aria-disabled') === 'true',
+        reason: document.getElementById(item.getAttribute('aria-describedby') ?? '')?.textContent
+      }
+    }
+    /** Go down the open menu to an item. */
+    const arrowTo = async (name: string): Promise<void> => {
+      const passed: string[] = []
+      while (read().name !== name) {
+        await key('ArrowDown')
+        expect(passed, `${name} can be reached`).not.toContain(read().name)
+        passed.push(read().name)
+      }
+    }
+    const isOpen = (): boolean => document.querySelector('[role="menu"]') !== null
+    const twoRows = async (): Promise<void> => {
+      const axis = {
+        direction: { x: 0, y: 1 },
+        count: 2,
+        spacing: { mode: 'pitch', value: 15, measure: 'center' }
+      } as const
+      await act(async () => {
+        engine.addPattern({ id: 'row', sourceId: 'b', groupId: null, axes: [axis] })
+        engine.addPattern({ id: 'rows', sourceId: 'row', groupId: null, axes: [axis] })
+      })
+    }
+
+    it.each([
+      {
+        name: 'Pattern…',
+        reason: 'Double-click a pocket in the group to pattern it.',
+        prepare: () => makeGroup('b', 'c'),
+        ids: ['b', 'c']
+      },
+      {
+        name: 'Unlock pattern',
+        reason: 'Unlock the outer pattern first.',
+        prepare: twoRows,
+        ids: ['row']
+      },
+      {
+        name: 'Group',
+        reason: 'Group pockets of one bin at a time.',
+        prepare: async () => undefined,
+        ids: ['a', 'd']
+      },
+      {
+        name: 'Add bin beside',
+        reason: 'This bin is over the size limit',
+        prepare: async () =>
+          act(async () => {
+            const { metadata } = engine.getGroup('two')!
+            engine.updateGroup('two', { metadata: { ...metadata, widthUnits: 101 } })
+          }),
+        ids: ['two']
+      },
+      {
+        name: 'Bin two',
+        reason: 'The group’s pockets would all land outside it.',
+        prepare: async () => {
+          addPocket('far', 400)
+          await makeGroup('b', 'far')
+        },
+        ids: ['b', 'far'],
+        under: 'Move to bin'
+      }
+    ])('$name takes the keyboard, says why, and does nothing', async (each) => {
+      const { name, reason, prepare, ids, under } = each
+      await prepare()
+      await select(...ids)
+      await act(async () => {
+        const row = rows().find((one) => one.getAttribute('aria-pressed') === 'true')!
+        row.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }))
+      })
+      if (under) {
+        await arrowTo(under)
+        await key('ArrowRight')
+      }
+      await arrowTo(name)
+      expect(read()).toEqual({ name, unavailable: true, reason })
+
+      const before = JSON.stringify(engine.toSnapshot())
+      await key('Enter')
+      await key(' ')
+      const item = document.activeElement as HTMLElement
+      await act(async () => item.click())
+      expect(read()).toEqual({ name, unavailable: true, reason })
+      expect(isOpen()).toBe(true)
+      expect(JSON.stringify(engine.toSnapshot())).toBe(before)
+      await key('Escape')
+      expect(isOpen()).toBe(false)
     })
-    await act(async () =>
-      items()
-        .find((item) => item.textContent === 'Move to bin')!
-        .click()
-    )
-    const two = items().find((item) => item.textContent!.startsWith('Bin two'))!
-    expect(two.textContent).toBe('Bin twoThe group’s pockets would all land outside it.')
-    expect(two.getAttribute('aria-disabled')).toBe('true')
+
+    it('has no reason on an item that can be used, which the keyboard runs', async () => {
+      await select('a', 'b')
+      await act(async () => {
+        const init = { bubbles: true, cancelable: true }
+        rowOf('a').dispatchEvent(new MouseEvent('contextmenu', init))
+      })
+      await arrowTo('Group')
+      expect(read()).toEqual({ name: 'Group', unavailable: false, reason: undefined })
+      await key('Enter')
+      expect(isOpen()).toBe(false)
+      expect(engine.getItemGroups()).toHaveLength(1)
+    })
   })
 
   it('arrange as one again after Esc leaves the group with all of it selected', async () => {

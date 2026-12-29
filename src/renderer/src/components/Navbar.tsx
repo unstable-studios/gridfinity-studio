@@ -48,7 +48,7 @@ import { AutoArrangeDialog } from './AutoArrangeDialog'
 import AboutDialog from './AboutDialog'
 import JoinBinsDialog from './JoinBinsDialog'
 import PatternDialog from './PatternDialog'
-import ReasonedItemLabel from './ReasonedItemLabel'
+import ReasonedMenuItem from './ReasonedMenuItem'
 import {
   SquareDashedIcon,
   BoxIcon,
@@ -351,19 +351,32 @@ function AppMenubar({
               <MenubarShortcut>{MOD_KEY}+A</MenubarShortcut>
             </MenubarItem>
             <MenubarSeparator />
-            <MenubarItem disabled={!edit.canPattern} onSelect={edit.pattern}>
-              <ReasonedItemLabel label="Pattern…" reason={edit.patternReason} />
-            </MenubarItem>
-            <MenubarItem disabled={edit.unlockReason !== null} onSelect={edit.unlock}>
-              <ReasonedItemLabel label="Unlock pattern" reason={edit.unlockReason} />
-            </MenubarItem>
+            <ReasonedMenuItem
+              as={MenubarItem}
+              label="Pattern…"
+              disabled={!edit.canPattern}
+              reason={edit.patternReason}
+              onSelect={edit.pattern}
+            />
+            <ReasonedMenuItem
+              as={MenubarItem}
+              label="Unlock pattern"
+              disabled={edit.unlockReason !== null}
+              reason={edit.unlockReason}
+              onSelect={edit.unlock}
+            />
             <MenubarSeparator />
-            <MenubarItem disabled={!grouping.canGroup} onSelect={grouping.group}>
-              <ReasonedItemLabel label="Group" reason={grouping.groupReason} />
+            <ReasonedMenuItem
+              as={MenubarItem}
+              label="Group"
+              disabled={!grouping.canGroup}
+              reason={grouping.groupReason}
+              onSelect={grouping.group}
+            >
               <MenubarShortcut>
                 {MOD_KEY}+{GROUP_KEY.label}
               </MenubarShortcut>
-            </MenubarItem>
+            </ReasonedMenuItem>
             <MenubarItem disabled={!grouping.canUngroup} onSelect={grouping.ungroup}>
               Ungroup
               <MenubarShortcut>

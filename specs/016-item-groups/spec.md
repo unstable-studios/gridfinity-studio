@@ -140,7 +140,8 @@ A pattern counts as one item. **Selected members bring their whole group along, 
 the new one:** groups don't nest. When only one group is among them, the new one keeps its name. The
 file has a parent field, so groups can nest later without a new format.
 
-When Group can't be used it is grayed out, and a hint says why and what to do:
+When Group can't be used it is grayed out, and a hint says why and what to do. Like every grayed-out
+menu item with a hint, it still takes the keyboard focus, with the hint as its description:
 
 | Selected                         | Hint                                             |
 | -------------------------------- | ------------------------------------------------ |
