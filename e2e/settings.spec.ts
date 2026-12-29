@@ -59,7 +59,7 @@ test('new bins start with the project defaults, and new projects with the saved 
   }
   const panel = page.getByRole('tabpanel')
   const newBinHeight = panel.getByRole('spinbutton', { name: 'Height', exact: true })
-  const newBinLip = panel.getByRole('switch').last()
+  const newBinLip = panel.getByRole('switch', { name: 'Stacking lip' })
   const useForNew = panel.getByRole('button', { name: 'Use for new projects' })
   const addBin = async (): Promise<void> => {
     await page.getByRole('button', { name: '1×1', exact: true }).first().click()

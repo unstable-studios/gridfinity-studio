@@ -321,13 +321,30 @@ function ToggleRow({
   checked: boolean
   onCheckedChange: (checked: boolean) => void
 }): React.JSX.Element {
+  const switchId = useId()
+  const descriptionId = useId()
   return (
     <div className="flex w-full items-center justify-between rounded-lg border border-transparent bg-zinc-100/80 px-3 py-2 text-sm dark:bg-zinc-800/80">
       <div>
-        <span className="font-medium text-zinc-800 dark:text-zinc-200">{label}</span>
-        {description && <p className="text-xs text-zinc-500 dark:text-zinc-400">{description}</p>}
+        {/* Around the name only: a click on the description, as to select it, changes nothing. */}
+        <label
+          htmlFor={switchId}
+          className="select-none font-medium text-zinc-800 dark:text-zinc-200"
+        >
+          {label}
+        </label>
+        {description && (
+          <p id={descriptionId} className="text-xs text-zinc-500 dark:text-zinc-400">
+            {description}
+          </p>
+        )}
       </div>
-      <Switch checked={checked} onCheckedChange={onCheckedChange} />
+      <Switch
+        id={switchId}
+        aria-describedby={description ? descriptionId : undefined}
+        checked={checked}
+        onCheckedChange={onCheckedChange}
+      />
     </div>
   )
 }

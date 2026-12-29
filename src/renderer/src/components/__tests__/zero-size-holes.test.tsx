@@ -18,7 +18,7 @@ globalThis.ResizeObserver = class ResizeObserver {
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import type { Root } from 'react-dom/client'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useProject } from '@/hooks/useProject'
 import { createLayoutEngine } from '@/layout-engine/create-engine'
 import { LayoutEngineCtx } from '@/layout-engine/engine-context'
@@ -45,17 +45,35 @@ describe.each([
   ['Magnet holes', 'magnetHoles'],
   ['Screw holes', 'screwHoles']
 ] as const)('the %s setting', (label, key) => {
-  /** What the row says under its name. */
+  const onChange = vi.fn()
+  beforeEach(() => onChange.mockClear())
+
+  /** The switch with this name, by its label. */
+  const named = (): HTMLButtonElement =>
+    [...panel.querySelectorAll<HTMLButtonElement>('button[role="switch"]')].find((one) =>
+      [...one.labels].some((of) => of.textContent === label)
+    )!
+  const describing = (): HTMLElement =>
+    document.getElementById(named().getAttribute('aria-describedby')!)!
+  /** What the switch is described by. */
   const description = async (
     enabled: boolean,
     diameter: number,
     depth: number
   ): Promise<string> => {
     const config = { ...DEFAULT_GRIDFINITY_CONFIG, [key]: { enabled, diameter, depth } }
-    await act(async () => root.render(<GridfinitySettings config={config} onChange={() => {}} />))
-    const name = [...panel.querySelectorAll('span')].find((one) => one.textContent === label)!
-    return name.nextElementSibling!.textContent!
+    await act(async () => root.render(<GridfinitySettings config={config} onChange={onChange} />))
+    return describing().textContent!
   }
+
+  it('is switched by a click on its name, and not by one on its description', async () => {
+    await description(true, 0, 5)
+    await act(async () => describing().click())
+    expect(onChange).not.toHaveBeenCalled()
+    await act(async () => named().labels[0].click())
+    expect(onChange).toHaveBeenCalledOnce()
+    expect(onChange.mock.calls[0][0][key]).toEqual({ enabled: false, diameter: 0, depth: 5 })
+  })
 
   it('says that no holes are cut, and which size is 0', async () => {
     expect(await description(true, 0, 5)).toBe('No holes are cut: the diameter is 0 mm.')

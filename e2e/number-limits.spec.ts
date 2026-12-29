@@ -111,6 +111,21 @@ test('a hole with a size of 0 in a file is no hole, and the bin builds', async (
   )
   expect(kept.gridfinity).toMatchObject(holes)
 
+  // Preferences says so, and a screen reader hears it with the switch.
+  await app.menu('Edit', /^Preferences/)
+  await page.getByRole('tab', { name: 'Gridfinity' }).click()
+  const toggle = (name: string): Locator =>
+    page.getByRole('tabpanel').getByRole('switch', { name, exact: true })
+  await expect(toggle('Magnet holes')).toBeChecked()
+  await expect(toggle('Magnet holes')).toHaveAccessibleDescription('6.5 mm diameter, 6 mm deep')
+  await expect(toggle('Screw holes')).toBeChecked()
+  await expect(toggle('Screw holes')).toHaveAccessibleDescription(
+    'No holes are cut: the diameter is 0 mm.'
+  )
+  await expect(toggle('Stacking lip')).toBeChecked()
+  await page.keyboard.press('Escape')
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+
   await page.getByRole('radio', { name: 'Preview', exact: true }).click()
   await expect(page.getByText(/\bReady$/)).toHaveCount(1, { timeout: 30_000 })
   await app.openExport()
