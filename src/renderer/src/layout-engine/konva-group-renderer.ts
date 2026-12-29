@@ -13,6 +13,8 @@ export interface KonvaGroupRendererDeps {
   layer: Konva.Layer
   getGridConfig(): GridConfig
   getTransformer(): Konva.Transformer | null
+  /** Put the handles on these, and keep those inside a selected bin selected without them. */
+  setHandles(nodes: Konva.Node[]): void
   getAllGroups(): LayoutGroup[]
   /** Whether the drag going on moves several items, which the engine places itself. */
   isDraggedWithOthers(): boolean
@@ -663,7 +665,7 @@ export class KonvaGroupRenderer implements GroupRenderer {
     const selectedNodes = transformer.nodes()
     if (selectedNodes.some((n) => n.id() === this.groupId)) {
       transformer.nodes([])
-      transformer.nodes(selectedNodes)
+      this.deps.setHandles(selectedNodes)
     }
   }
 }

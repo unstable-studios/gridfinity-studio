@@ -1061,6 +1061,7 @@ export class KonvaEngine implements LayoutEngine {
         layer: this.mainLayer,
         getGridConfig: () => this.gridConfig,
         getTransformer: () => this.transformer,
+        setHandles: (nodes) => this.setHandles(nodes),
         getAllGroups: () => this.getAllGroups(),
         isDraggedWithOthers: () => this.gesture.moving !== null,
         isCallingOffDrag: () => this.callingOffDrag
@@ -2023,14 +2024,22 @@ export class KonvaEngine implements LayoutEngine {
     const selected = this.getSelectedIds()
     if (!this.patternRenderer.sync(this.patternLayout())) return
     const nodes = this.nodesFor(selected)
-    this.transformer.nodes(nodes)
-    // The handles leave out what a selected bin has taken in since.
-    const kept = new Set(this.getSelectedIds())
-    for (const node of nodes) if (!kept.has(node.id())) this.selectedInBins.add(node.id())
+    this.setHandles(nodes)
     if (nodes.length !== selected.length) {
       this.emit('selectionChanged', { ids: nodes.map((node) => node.id()) })
     }
     this.mainLayer.batchDraw()
+  }
+
+  /**
+   * Put the handles on these. Konva leaves out what is inside a bin that is among them, also
+   * when the bin has taken it in since it was selected, so that is recorded as selected in it.
+   */
+  private setHandles(nodes: Konva.Node[]): void {
+    if (!this.transformer) return
+    this.transformer.nodes(nodes)
+    const kept = new Set(this.transformer.nodes())
+    for (const node of nodes) if (!kept.has(node)) this.selectedInBins.add(node.id())
   }
 
   private nodesFor(ids: string[]): Konva.Node[] {
@@ -2974,7 +2983,8 @@ export class KonvaEngine implements LayoutEngine {
     // A pattern's source is drawn as itself only while it is selected.
     this.patternRenderer.showSources(ids.filter((id) => this.patternRenderer.isRoot(id)))
 
-    this.transformer.nodes(nodes)
+    this.selectedInBins.clear()
+    this.setHandles(nodes)
     // The handles are on a bin alone when what is in it is selected with it.
     const isSingleBin = groupIds.length === 1 && this.transformer.nodes().length === 1
     // Konva mirrors what is pulled past its opposite edge by turning it 180°. A shape can be
@@ -2997,8 +3007,6 @@ export class KonvaEngine implements LayoutEngine {
     this.limitResizeHandles()
 
     this.mainLayer?.batchDraw()
-    const selected = new Set(this.getSelectedIds())
-    this.selectedInBins = new Set(ids.filter((id) => !selected.has(id)))
     if (this.enteredGroup !== null) {
       const index = this.itemGroupIndex()
       const inside = ids.length > 0 && ids.every((id) => index.groupOf(id) === this.enteredGroup)

@@ -184,6 +184,8 @@ describe('random moves', () => {
       const fits = !others.some((other) => overlap(sized, other))
       const metadata = { ...bin.metadata!, widthUnits, depthUnits }
       expect(engine.updateGroup(bin.id, { ...size, metadata }), 'has room').toBe(fits)
+      // As the app does for a new size.
+      if (oneIn(2)) engine.setGroupDecorations(bin.id, [])
       const isSame = bin.width === size.width && bin.height === size.height
       if (fits && !isSame) {
         // What it lets go of and what it takes in, each by its own center.

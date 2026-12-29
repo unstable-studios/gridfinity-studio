@@ -394,6 +394,67 @@ describe('item groups in the panels', () => {
       expect(xs()).toEqual([ofOne + 10])
     })
 
+    it.each([
+      ['X', { x: 400 }],
+      ['Y', { y: 400 }]
+    ])('can be put back in %s with its middle outside its bin', async (label, away) => {
+      const field = (): HTMLElement => properties.querySelector(`button[aria-label^="${label}, "]`)!
+      const shown = (): number => Number.parseFloat(field().getAttribute('aria-label')!.slice(3))
+      const type = async (value: number): Promise<void> => {
+        await act(async () => field().click())
+        const input = properties.querySelector<HTMLInputElement>('[data-numeric-edit]')!
+        const setText = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!
+        await act(async () => {
+          setText.call(input, String(value))
+          input.dispatchEvent(new Event('input', { bubbles: true }))
+        })
+        await act(async () => {
+          input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
+        })
+      }
+      const wheel = async (deltaY: number): Promise<void> =>
+        act(async () => {
+          field().dispatchEvent(new WheelEvent('wheel', { deltaY, bubbles: true }))
+        })
+      const point = async (type: string, clientX: number): Promise<void> =>
+        act(async () => {
+          const area = field().parentElement!.parentElement!.querySelector('span')!
+          area.setPointerCapture = () => undefined
+          area.dispatchEvent(new MouseEvent(type, { clientX, bubbles: true, cancelable: true }))
+        })
+      await act(async () => usePositionFrame.setState({ frame: 'bin', point: 'center' }))
+      await act(async () => {
+        addPocket('far', 15)
+        engine.updateShape('far', away)
+      })
+      await makeGroup('a', 'far')
+      await select('a', 'far')
+      const start = shown()
+      expect(Math.abs(start - 42), 'outside the bin').toBeGreaterThan(42)
+      const closer = start > 84 ? -6 : 6
+      await type(start + closer)
+      expect(shown()).toBe(start + closer)
+      await type(start)
+      expect(shown()).toBe(start)
+      for (const by of [Math.sign(closer), 0, -Math.sign(closer), 0]) {
+        await wheel(shown() < start + by ? -1 : 1)
+        expect(shown()).toBe(start + by)
+      }
+      // One scrub that goes closer to the bin, back past where it was, and there.
+      await point('pointerdown', 0)
+      await point('pointermove', 40 * Math.sign(closer))
+      expect(shown()).not.toBe(start)
+      await point('pointermove', -40 * Math.sign(closer))
+      expect((shown() - start) * closer).toBeLessThan(0)
+      await point('pointermove', 0)
+      await point('pointerup', 0)
+      expect(shown()).toBe(start)
+      expect([engine.getShape('a')!.groupId, engine.getShape('far')!.groupId]).toEqual([
+        'one',
+        null
+      ])
+    })
+
     it('say why one with a pattern can’t be turned, also with only patterns in it', async () => {
       const axis = {
         direction: { x: 0, y: 1 },
