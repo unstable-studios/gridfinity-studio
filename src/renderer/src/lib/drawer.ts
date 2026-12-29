@@ -12,6 +12,7 @@ import { numberText } from '../../../shared/file-limits'
 import { addBaseplate, boxAround } from './baseplates'
 import { baseplatesPhrase } from './describe-change'
 import type { NewBin } from './new-bin'
+import { flushPendingCommits } from './pending-commits'
 import { withStepName } from './step-name'
 
 /** Where baseplates go in the drawer along each axis, and so where the space left over is. */
@@ -243,6 +244,8 @@ export function fillDrawer(engine: LayoutEngine, align: DrawerAlign): void {
   const drawer = engine.getDrawer()
   const plan = drawer && planFill(drawer, align, engine.getGridConfig().size)
   if (!plan || 'problem' in plan) return
+  // Here, not only in `addBaseplate`: in the batch it would be part of this step.
+  flushPendingCommits()
   engine.batch(() => followWithGrid(engine, addBaseplate(engine, plan)))
 }
 
