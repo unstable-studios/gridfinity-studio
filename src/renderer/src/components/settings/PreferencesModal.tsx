@@ -11,6 +11,7 @@ import {
 } from '@/components/ui/select'
 import { NumericInput } from '@/components/ui/numeric-input'
 import { setBedChoice, useBedChoice } from '@/hooks/usePrintBed'
+import { binFloorWarnings } from '@/lib/pocket-floor'
 import { BED_SIDE_LIMITS, PRINTERS } from '@/lib/print-bed'
 import type { PrintBed } from '@/lib/print-bed'
 import { useProject } from '@/hooks/useProject'
@@ -257,8 +258,8 @@ function GridfinityTab(): React.JSX.Element {
   const engine = useLayoutEngine()
   // Re-read the engine whenever it changes so the lock follows the canvas.
   useEngineState()
-  const baseUnitLocked =
-    (engine?.getAllGroups() ?? []).some(isBinGroup) || (engine?.getAllBaseplates() ?? []).length > 0
+  const bins = (engine?.getAllGroups() ?? []).filter(isBinGroup)
+  const baseUnitLocked = bins.length > 0 || (engine?.getAllBaseplates() ?? []).length > 0
 
   if (!project) {
     return (
@@ -267,6 +268,12 @@ function GridfinityTab(): React.JSX.Element {
       </p>
     )
   }
+
+  // Those the bins' own properties show, which Preferences covers.
+  const depthWarnings = bins.flatMap((bin) => {
+    const shapes = bin.childIds.flatMap((id) => engine?.getShape(id) ?? [])
+    return binFloorWarnings(bin, shapes, project.gridfinity, true)
+  })
 
   const handleChange = (config: GridfinityConfig): void => {
     updateGridfinity(config)
@@ -278,6 +285,7 @@ function GridfinityTab(): React.JSX.Element {
         config={project.gridfinity}
         onChange={handleChange}
         baseUnitLocked={baseUnitLocked}
+        depthWarnings={depthWarnings}
       />
       <NewProjectDefaults config={project.gridfinity} />
     </div>

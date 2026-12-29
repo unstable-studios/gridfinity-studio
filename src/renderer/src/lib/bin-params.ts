@@ -38,6 +38,7 @@ export function buildBinParams(
   const pockets: PocketSpec[] = []
   const dividers: DividerSpec[] = []
   const hollow = bin.metadata.hollow === true
+  const names = new Map(childShapes.map(({ id, metadata }) => [id, storedName(metadata)]))
 
   for (const shape of childShapes) {
     if (isDivider(shape)) {
@@ -55,8 +56,11 @@ export function buildBinParams(
     const clearance = meta?.pocket?.clearance ?? DEFAULT_CLEARANCE
     const edge = meta?.pocket?.edge
 
+    const source = copySourceId(shape.id)
+    const copyOf = source === shape.id ? undefined : names.get(source)
     const pocket: PocketSpec = {
-      name: storedName(shape.metadata),
+      name: names.get(shape.id),
+      ...(copyOf !== undefined && { copyOf }),
       ...outline,
       depth: setDepth ?? standardDepth,
       clearance,
@@ -74,7 +78,6 @@ export function buildBinParams(
     if (setDepth === undefined) {
       pocket.depth = autoPocketDepth(size, holesUnder(pocket, size).floorZ)
       if (pocket.depth < standardDepth) pocket.raised = true
-      const source = copySourceId(shape.id)
       const others = depthOfCopies.get(source)
       if (others === undefined) depthOfCopies.set(source, pocket.depth)
       else if (others !== pocket.depth) unevenCopies = true

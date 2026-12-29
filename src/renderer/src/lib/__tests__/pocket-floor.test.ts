@@ -1,20 +1,32 @@
 import { describe, expect, it, vi } from 'vitest'
-import { binFloorWarnings, binPocketWarnings, floorIssue, floorWarnings } from '../pocket-floor'
+import {
+  binFloorWarnings,
+  binPocketWarnings,
+  floorFix,
+  floorIssue,
+  floorWarnings
+} from '../pocket-floor'
 import { buildBinParams } from '../bin-params'
 import { shapeAutoDepth } from '../pocket-depth'
+import { binPocketShapes } from '../pattern-pockets'
 import { shapeToPocketOutline } from '../pocket-vertices'
 import {
   computeDefaultPocketDepth,
   DEFAULT_GRIDFINITY_CONFIG
 } from '../../../../shared/types/project'
-import type { BinMetadata, LayoutGroup, LayoutShape } from '../../layout-engine/types'
+import type {
+  BinMetadata,
+  LayoutGroup,
+  LayoutPattern,
+  LayoutShape
+} from '../../layout-engine/types'
 
 vi.mock('../pocket-vertices', async (original) => {
   const actual = await original<typeof import('../pocket-vertices')>()
   return { ...actual, shapeToPocketOutline: vi.fn(actual.shapeToPocketOutline) }
 })
 
-const units = (heightUnits: number, unitHeight = 7): { heightUnits: number; unitHeight: number } => ({ heightUnits, unitHeight }) // prettier-ignore
+const units = (heightUnits: number, unitHeight = 7, hasLip = true): { heightUnits: number; unitHeight: number; hasLip: boolean } => ({ heightUnits, unitHeight, hasLip }) // prettier-ignore
 
 describe('floorIssue', () => {
   it('has none for a pocket as deep as its bin allows, at any height', () => {
@@ -35,6 +47,22 @@ describe('floorIssue', () => {
     expect(floorIssue(units(2), 12)).toBe('cuts-base')
     expect(floorIssue(units(2), 14)).toBe('no-floor')
     expect(floorIssue(units(2), 20)).toBe('no-floor')
+  })
+
+  // The bin is raised to the 7 mm its base takes, and only a lip is cut open above its height.
+  it.each([
+    [5, false, false, 'closed-top'],
+    [6.9, false, false, 'closed-top'],
+    [7, false, false, 'no-floor'],
+    [5, true, false, 'no-floor'],
+    // An edge is cut 1 mm past the height.
+    [5.9, false, true, 'closed-top'],
+    [6, false, true, 'no-floor']
+  ])('in a bin %s mm high, lip %s, edge %s: %s', (height, hasLip, edge, issue) => {
+    const bin = units(1, height, hasLip)
+    expect(floorIssue(bin, height, undefined, edge)).toBe(issue)
+    // A pocket that has its floor is not warned about, whatever the bin's top is.
+    expect(floorIssue(units(1, 6.5, hasLip), 0.5, undefined, edge)).toBeNull()
   })
 })
 
@@ -80,6 +108,45 @@ describe('floorWarnings', () => {
     const depth = computeDefaultPocketDepth(1, 5)
     expect(floorWarnings(units(1, 5), [{ name: 'Slot', depth }])).toEqual([
       'Slot cuts into the base. Make the bin taller.'
+    ])
+  })
+
+  it('says a pocket doesn’t open at the top of a low bin without a lip', () => {
+    const slot = { name: 'Slot', depth: 9 }
+    const low = units(1, 6.5, false)
+    expect(floorWarnings(low, [slot])).toEqual([
+      'Slot doesn’t open at the top. Make the bin taller.'
+    ])
+    expect(floorWarnings(low, [slot, { name: 'Cup', depth: 7 }])).toEqual([
+      'Slot and Cup don’t open at the top. Make the bin taller.'
+    ])
+    // No depth opens it, so none is given for any other issue either.
+    expect(floorWarnings(low, [{ name: 'Slot', depth: 3 }])).toEqual([
+      'Slot cuts into the base. Make the bin taller.'
+    ])
+    expect(floorWarnings(units(1, 6.5), [slot])).toEqual([
+      'Slot cuts through the bottom. Max depth 0.5 mm.'
+    ])
+    expect(floorFix(units(1, 7, false))).toBe('Max depth 1.0 mm.')
+  })
+
+  it('names a copy only when its source doesn’t have the same issue', () => {
+    const source = { name: 'AA', depth: 12 }
+    const copy = { name: 'AA copy', copyOf: 'AA', depth: 12 }
+    const base = 'into the base. Max depth 8.1 mm.'
+    expect(floorWarnings(units(2), [source, copy, copy])).toEqual([`AA cuts ${base}`])
+    expect(floorWarnings(units(2), [copy, source])).toEqual([`AA cuts ${base}`])
+    expect(floorWarnings(units(2), [{ ...source, depth: 5 }, copy])).toEqual([
+      `AA copy cuts ${base}`
+    ])
+    // The source has another issue.
+    expect(floorWarnings(units(2), [{ ...source, depth: 15 }, copy])).toEqual([
+      'AA cuts through the bottom. Max depth 8.1 mm.',
+      `AA copy cuts ${base}`
+    ])
+    // A pasted shape can be named "AA copy" and is no copy in a pattern.
+    expect(floorWarnings(units(2), [source, { name: 'AA copy', depth: 12 }])).toEqual([
+      `AA and AA copy cut ${base}`
     ])
   })
 })
@@ -139,6 +206,46 @@ describe('binFloorWarnings', () => {
     expect(warnings([over('Cup', null)], 1)).toEqual([
       'Bin 1: Cup goes only 0.1 mm deep over a hole. Make the bin taller.'
     ])
+  })
+
+  it('names a patterned pocket the same as Preview does', () => {
+    const config = DEFAULT_GRIDFINITY_CONFIG
+    const source = shape('Slot', 12)
+    const pattern: LayoutPattern = {
+      id: 'p',
+      sourceId: 'Slot',
+      groupId: 'bin',
+      axes: [{ direction: { x: 1, y: 0 }, count: 2, spacing: { mode: 'pitch', value: 25, measure: 'center' } }] // prettier-ignore
+    }
+    const options = { baseUnit: 42, tolerance: 0.25, shapeExtent: () => ({ width: 20, height: 10 }) } // prettier-ignore
+    const cut = binPocketShapes(
+      'bin',
+      { shapes: [source], groups: [bin(2)], patterns: [pattern] },
+      options
+    )
+    const params = buildBinParams(bin(2), cut, config)
+    expect(params.pockets.map(({ name, copyOf }) => [name, copyOf])).toEqual([
+      ['Slot', undefined],
+      ['Slot copy', 'Slot']
+    ])
+    const design = binFloorWarnings(bin(2), [source], config, true)
+    expect(design).toEqual(['Bin 1: Slot cuts into the base. Max depth 8.1 mm.'])
+    expect(binPocketWarnings(params, params.pockets)).toEqual(design)
+  })
+
+  it('says the same as Preview in a bin lower than its base without a lip', () => {
+    const config = { ...DEFAULT_GRIDFINITY_CONFIG, unitHeight: 6 }
+    const low = bin(1)
+    low.metadata.hasLip = false
+    const chamfered = shape('Cup', 12)
+    chamfered.metadata!.pocket = { depth: 12, edge: { style: 'chamfer', size: 1 } }
+    const params = buildBinParams(low, [shape('Slot', 12), chamfered], config)
+    const design = binFloorWarnings(low, [shape('Slot', 12), chamfered], config, false)
+    expect(design).toEqual([
+      'Slot doesn’t open at the top. Make the bin taller.',
+      'Cup cuts through the bottom. Make the bin taller.'
+    ])
+    expect(binPocketWarnings({ ...params, name: undefined }, params.pockets)).toEqual(design)
   })
 
   it('reads each outline once until its pocket, the bin or the settings change', () => {

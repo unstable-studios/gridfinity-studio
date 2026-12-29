@@ -9,6 +9,7 @@ import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import ArrangeControls from './ArrangeControls'
 import NameField from './NameField'
 import BaseplateProperties from './BaseplateProperties'
+import { DepthWarnings, WarningNote } from './WarningNote'
 import { FieldNote } from './FieldNote'
 import { SidebarSection } from './Sidebar'
 import { SplitControls } from './SplitControls'
@@ -33,7 +34,8 @@ import {
   binFloorWarnings,
   floorFix,
   floorIssue,
-  floorIssueText
+  floorIssueText,
+  TALLER
 } from '@/lib/pocket-floor'
 import { focusRow } from '@/lib/focus-row'
 import { bedSizeText, binFootprint, binTooBig, tooBigText } from '@/lib/print-bed'
@@ -129,19 +131,14 @@ function hollowLockReason(
   }
   return null
 }
+
 /** Depth threshold (mm) below the bin's max safe depth at which we warn. */
 const DEPTH_WARN_MARGIN = 2
-
-/** How many warnings about pockets too deep for the selected bins are listed. */
-const MAX_DEPTH_WARNINGS = 3
 
 /** "leaves a thin wall" -> "Leaves a thin wall." */
 function sentence(text: string): string {
   return `${text.charAt(0).toUpperCase()}${text.slice(1)}.`
 }
-
-const WARNING_CLASS =
-  'flex items-start gap-1 text-amber-700 dark:text-amber-400 text-[10px] leading-tight'
 
 /** The controls in `root` that Tab reaches, in order. */
 function focusables(root: HTMLElement): HTMLElement[] {
@@ -696,19 +693,7 @@ function BinFields({
           A bin can be up to {BIN_AREA_LIMIT_TEXT}, {BIN_HEIGHT_LIMIT_TEXT} high.
         </FieldNote>
       )}
-      {tooDeep.length > 0 && (
-        <div id={tooDeepId} className="space-y-1">
-          {tooDeep.slice(0, MAX_DEPTH_WARNINGS).map((warning, index) => (
-            <div key={index} className={WARNING_CLASS}>
-              <span aria-hidden="true">⚠</span>
-              <span>{warning}</span>
-            </div>
-          ))}
-          {tooDeep.length > MAX_DEPTH_WARNINGS && (
-            <FieldNote>{tooDeep.length - MAX_DEPTH_WARNINGS} more in Preview.</FieldNote>
-          )}
-        </div>
-      )}
+      {tooDeep.length > 0 && <DepthWarnings id={tooDeepId} warnings={tooDeep} />}
       <label className="flex items-center justify-between">
         <span className="text-zinc-400">Stacking lip</span>
         <span className="flex items-center gap-2">
@@ -756,21 +741,15 @@ function BinFields({
       {single &&
         single.metadata.hollow === true &&
         !hasRoomInside({ ...gridfinity, heightUnits: single.metadata.heightUnits }) && (
-          <div className={WARNING_CLASS}>
-            <span aria-hidden="true">⚠</span>
-            <span>
-              {noRoomText(holes, true)}, so it is printed solid. Make it taller to print it hollow.
-            </span>
-          </div>
+          <WarningNote>
+            {noRoomText(holes, true)}, so it is printed solid. Make it taller to print it hollow.
+          </WarningNote>
         )}
       {single && binTooBig(single.metadata, gridfinity, printBed) && printBed && (
-        <div className={WARNING_CLASS}>
-          <span aria-hidden="true">⚠</span>
-          <span>
-            {sentence(tooBigText(binFootprint(single.metadata, gridfinity), printBed))} The bed is{' '}
-            {bedSizeText(printBed)}.
-          </span>
-        </div>
+        <WarningNote>
+          {sentence(tooBigText(binFootprint(single.metadata, gridfinity), printBed))} The bed is{' '}
+          {bedSizeText(printBed)}.
+        </WarningNote>
       )}
       {single && canPlaceCuts(single.metadata) && (
         <SplitControls engine={engine} bin={single} gridfinity={gridfinity} bed={printBed} />
@@ -917,10 +896,7 @@ function ShapeFields({
         <DividerFields engine={engine} dividers={dividers} disabled={disabled} />
       )}
       {(loose || wallIssue) && (
-        <div className={WARNING_CLASS}>
-          <span aria-hidden="true">⚠</span>
-          <span>{loose ?? (wallIssue && sentence(wallIssueText(wallIssue)))}</span>
-        </div>
+        <WarningNote>{loose ?? (wallIssue && sentence(wallIssueText(wallIssue)))}</WarningNote>
       )}
     </div>
   )
@@ -975,7 +951,8 @@ function DepthFields({
     const bin = engine.getGroup(shape.groupId!) as Bin
     const height = {
       heightUnits: bin.metadata.heightUnits,
-      unitHeight: gridfinity.unitHeight
+      unitHeight: gridfinity.unitHeight,
+      hasLip: bin.metadata.hasLip
     }
     const stored = storedPocketDepth(shape.metadata)
     // Which holes the pocket is over is worked out only when that can make a difference here.
@@ -987,7 +964,8 @@ function DepthFields({
     const room = clear ? null : shapeRoom(bin, shape, gridfinity)
     const auto = autoPocketDepth(height, room?.autoFloorZ ?? highest)
     const depth = stored ?? auto
-    const issue = room && floorIssue(height, depth, room.under)
+    const edge = storedPocketEdge(shape.metadata) !== null
+    const issue = room && floorIssue(height, depth, room.under, edge)
     const lowest = room?.autoFloorZ ?? highest
     return { height, lowest, stored, auto, depth, issue }
   })
@@ -996,6 +974,9 @@ function DepthFields({
   const ids = pockets.map((shape) => shape.id)
   const single = cuts.length === 1 ? cuts[0] : null
   const issue = FLOOR_ISSUES.find((each) => cuts.some((cut) => cut.issue === each))
+  const canBeShallower = cuts.some(
+    (cut) => cut.issue === issue && floorFix(cut.height, cut.lowest) !== TALLER
+  )
   const nearMax = cuts.some(
     (cut) => cut.stored !== null && cut.stored >= cut.auto - DEPTH_WARN_MARGIN
   )
@@ -1036,18 +1017,15 @@ function DepthFields({
         />
       )}
       {(nearMax || issue) && (
-        <div className={WARNING_CLASS}>
-          <span aria-hidden="true">⚠</span>
-          <span>
-            {issue
-              ? single
-                ? `${sentence(floorIssueText(issue))} ${floorFix(single.height, single.lowest)}`
-                : `Some pockets ${floorIssueText(issue, 2)}. ${issue === 'no-room' ? 'Make' : 'Make them shallower or'} their bin taller.`
-              : single
-                ? `Leaves a thin floor. Max ${single.auto.toFixed(1)} mm.`
-                : 'Leaves a thin floor in some pockets.'}
-          </span>
-        </div>
+        <WarningNote>
+          {issue
+            ? single
+              ? `${sentence(floorIssueText(issue))} ${floorFix(single.height, single.lowest)}`
+              : `Some pockets ${floorIssueText(issue, 2)}. ${canBeShallower ? 'Make them shallower or' : 'Make'} their bin taller.`
+            : single
+              ? `Leaves a thin floor. Max ${single.auto.toFixed(1)} mm.`
+              : 'Leaves a thin floor in some pockets.'}
+        </WarningNote>
       )}
     </div>
   )

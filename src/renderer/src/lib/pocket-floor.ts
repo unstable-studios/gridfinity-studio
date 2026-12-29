@@ -5,13 +5,18 @@
  * Like the wall warnings, it warns and never changes a depth or stops an export.
  */
 import { tooLargeToBuild } from '../../../shared/bin-limits'
-import { BASE_PROFILE_HEIGHT, FLOOR_THICKNESS } from '../../../shared/gridfinity-dimensions'
+import {
+  BASE_HEIGHT,
+  BASE_PROFILE_HEIGHT,
+  FLOOR_THICKNESS
+} from '../../../shared/gridfinity-dimensions'
 import type { GridfinityConfig } from '../../../shared/types/project'
 import type { CSGBinParams, PocketSpec } from '../../../shared/types/worker'
 import type { BinMetadata, LayoutGroup, LayoutShape } from '@/layout-engine/types'
 import { hollowFloorZ } from './hollow-room'
 import { storedName } from './item-name'
 import { MIN_POCKET_DEPTH, shapeRoom, storedPocketDepth } from './pocket-depth'
+import { storedPocketEdge } from './pocket-edge'
 import { NO_HOLES, STANDARD_FLOOR_Z, autoPocketDepth, holesUnder } from './pocket-holes'
 import type { HolesUnder } from './pocket-holes'
 
@@ -21,11 +26,19 @@ import type { HolesUnder } from './pocket-holes'
  * - `opens-hole`: the pocket reaches a magnet or screw hole under it.
  * - `cuts-base`: the pocket reaches into the base, which is open between its feet.
  * - `no-floor`: the pocket goes out through the bottom.
+ * - `closed-top`: it would, but the bin is too low for its base and the pocket stops below its top.
  */
-export type FloorIssue = 'thin-floor' | 'no-room' | 'opens-hole' | 'cuts-base' | 'no-floor'
+export type FloorIssue =
+  | 'thin-floor'
+  | 'no-room'
+  | 'opens-hole'
+  | 'cuts-base'
+  | 'no-floor'
+  | 'closed-top'
 
 /** Every issue, the worst first. */
 export const FLOOR_ISSUES = [
+  'closed-top',
   'no-floor',
   'cuts-base',
   'opens-hole',
@@ -36,19 +49,33 @@ export const FLOOR_ISSUES = [
 interface BinHeight {
   heightUnits: number
   unitHeight: number
+  hasLip: boolean
+}
+
+/** What an edge around a pocket cuts above the height set for its bin, in mm. */
+const EDGE_ABOVE = 1
+
+/**
+ * Whether a pocket stops below the top of its bin. A bin is never lower than its base, and
+ * without a lip the part above the height set for it is solid.
+ */
+function closedOnTop({ heightUnits, unitHeight, hasLip }: BinHeight, edge = false): boolean {
+  if (hasLip) return false
+  return heightUnits * unitHeight + (edge ? EDGE_ABOVE : 0) < BASE_HEIGHT - 1e-6
 }
 
 /** The deepest a bin allows is rounded to 0.1 mm, which can take this much off the floor. */
 const ROUNDED_OFF = 0.05 + 1e-6
 
 export function floorIssue(
-  { heightUnits, unitHeight }: BinHeight,
+  bin: BinHeight,
   depth: number,
-  { floorZ, opens }: HolesUnder = NO_HOLES
+  { floorZ, opens }: HolesUnder = NO_HOLES,
+  edge = false
 ): FloorIssue | null {
-  const bottom = heightUnits * unitHeight - depth
+  const bottom = bin.heightUnits * bin.unitHeight - depth
   if (bottom >= floorZ - ROUNDED_OFF) return null
-  if (bottom <= 1e-6) return 'no-floor'
+  if (bottom <= 1e-6) return closedOnTop(bin, edge) ? 'closed-top' : 'no-floor'
   if (bottom < BASE_PROFILE_HEIGHT) return 'cuts-base'
   if (opens) return 'opens-hole'
   return floorZ > STANDARD_FLOOR_Z && depth <= MIN_POCKET_DEPTH ? 'no-room' : 'thin-floor'
@@ -67,35 +94,57 @@ export function floorIssueText(issue: FloorIssue, count = 1): string {
   if (issue === 'opens-hole') {
     return plural ? 'open into holes under them' : 'opens into a hole under it'
   }
+  if (issue === 'closed-top') return `${plural ? 'don’t' : 'doesn’t'} open at the top`
   const cut = plural ? 'cut' : 'cuts'
   return issue === 'cuts-base' ? `${cut} into the base` : `${cut} through the bottom`
 }
 
-/** What to do about it. Even the least depth is too much for a bin hardly taller than its base. */
+/** The advice for a bin too low for any depth. */
+export const TALLER = 'Make the bin taller.'
+
+/**
+ * What to do about it. Even the least depth is too much for a bin hardly taller than its base,
+ * and no depth opens a pocket that stops below the top.
+ */
 export function floorFix(bin: BinHeight, floorZ = STANDARD_FLOOR_Z): string {
   const max = autoPocketDepth(bin, floorZ)
-  return floorIssue(bin, max, { floorZ, opens: false })
-    ? 'Make the bin taller.'
+  return closedOnTop(bin) || floorIssue(bin, max, { floorZ, opens: false })
+    ? TALLER
     : `Max depth ${max.toFixed(1)} mm.`
+}
+
+/** A pocket to warn about. */
+interface FloorPocket {
+  name?: string
+  /** The name of the shape it is a copy of, in a pattern. */
+  copyOf?: string
+  depth: number
+  edge?: unknown
+  under?: HolesUnder
 }
 
 /**
  * One warning per kind of issue in a bin, naming the pockets. The bin is named if it has a name.
+ * A copy in a pattern is named only when its source doesn't have the issue: the two share a depth.
  * The depth to use instead leaves the floor at `fixFloorZ` or higher.
  */
 export function floorWarnings(
   bin: BinHeight & { name?: string },
-  pockets: ReadonlyArray<{ name?: string; depth: number; under?: HolesUnder }>,
+  pockets: readonly FloorPocket[],
   fixFloorZ = STANDARD_FLOOR_Z
 ): string[] {
   const where = bin.name ? `${bin.name}: ` : ''
-  // The copies of a pattern share a name.
-  const byIssue = new Map<FloorIssue, { names: Set<string>; floorZ: number }>()
-  for (const { name = 'A shape', depth, under = NO_HOLES } of pockets) {
-    const issue = floorIssue(bin, depth, under)
+  // The copies of a pattern share a name, and are kept apart from their sources.
+  const byIssue = new Map<
+    FloorIssue,
+    { names: Set<string>; copies: Map<string, string>; floorZ: number }
+  >()
+  for (const { name = 'A shape', copyOf, depth, edge, under = NO_HOLES } of pockets) {
+    const issue = floorIssue(bin, depth, under, Boolean(edge))
     if (!issue) continue
-    const found = byIssue.get(issue) ?? { names: new Set(), floorZ: fixFloorZ }
-    found.names.add(name)
+    const found = byIssue.get(issue) ?? { names: new Set(), copies: new Map(), floorZ: fixFloorZ }
+    if (copyOf === undefined) found.names.add(name)
+    else found.copies.set(name, copyOf)
     // The depth given has to suit every pocket named.
     found.floorZ = Math.max(found.floorZ, under.floorZ)
     byIssue.set(issue, found)
@@ -103,7 +152,8 @@ export function floorWarnings(
   return FLOOR_ISSUES.flatMap((issue) => {
     const found = byIssue.get(issue)
     if (!found) return []
-    const names = [...found.names]
+    const copies = [...found.copies].filter(([, source]) => !found.names.has(source))
+    const names = [...new Set([...found.names, ...copies.map(([name]) => name)])]
     const text = floorIssueText(issue, names.length)
     return [`${where}${listed(names)} ${text}. ${floorFix(bin, found.floorZ)}`]
   })
@@ -117,7 +167,8 @@ export function binFloorWarnings(
   named: boolean
 ): string[] {
   if (bin.metadata.hollow === true) return []
-  const height = { heightUnits: bin.metadata.heightUnits, unitHeight: config.unitHeight }
+  const { heightUnits, hasLip } = bin.metadata
+  const height = { heightUnits, unitHeight: config.unitHeight, hasLip }
   const highest = hollowFloorZ({ ...config, ...height })
   const pockets = shapes.flatMap((shape) => {
     const stored = storedPocketDepth(shape.metadata)
@@ -127,7 +178,8 @@ export function binFloorWarnings(
     const room = shapeRoom(bin, shape, config)
     if (!room) return []
     const depth = stored ?? autoPocketDepth(height, room.autoFloorZ)
-    return [{ name: storedName(shape.metadata), depth, under: room.under }]
+    const edge = storedPocketEdge(shape.metadata)
+    return [{ name: storedName(shape.metadata), depth, edge, under: room.under }]
   })
   const name = named ? storedName(bin.metadata) : undefined
   return floorWarnings({ ...height, name }, pockets, tooLargeToBuild(bin.metadata) ? highest : undefined) // prettier-ignore

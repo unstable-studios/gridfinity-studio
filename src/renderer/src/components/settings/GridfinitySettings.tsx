@@ -5,6 +5,7 @@ import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { FieldNote } from '@/components/FieldNote'
+import { DepthWarnings } from '@/components/WarningNote'
 import { BIN_HEIGHT_LIMIT_TEXT, BIN_LIMITS, limitBinUnits } from '../../../../shared/bin-limits'
 import { FILE_LIMITS, inRange, intoRange, rangeText } from '../../../../shared/file-limits'
 import type { NumberRange } from '../../../../shared/file-limits'
@@ -21,6 +22,8 @@ interface GridfinitySettingsProps {
   onChange: (config: GridfinityConfig) => void
   /** Bins or baseplates are sized for the base unit, so it can't be changed. */
   baseUnitLocked?: boolean
+  /** Pockets the unit height leaves too little room for. */
+  depthWarnings?: string[]
 }
 
 const PRESET_KEYS: TolerancePreset[] = ['tight', 'standard', 'loose']
@@ -44,7 +47,8 @@ function holesText(holes: GridfinityConfig['magnetHoles']): string {
 export default function GridfinitySettings({
   config,
   onChange,
-  baseUnitLocked = false
+  baseUnitLocked = false,
+  depthWarnings = []
 }: GridfinitySettingsProps): React.JSX.Element {
   const activePreset = useMemo(() => detectTolerancePreset(config.tolerance), [config.tolerance])
 
@@ -62,6 +66,7 @@ export default function GridfinitySettings({
         newBin: { ...newBin, heightUnits: limitBinUnits('heightUnits', value) }
       })
   }
+  const depthWarningsId = useId()
   const heightNoteId = useId()
   const heightAtLimit = newBin.heightUnits >= BIN_LIMITS.heightUnits
 
@@ -96,10 +101,12 @@ export default function GridfinitySettings({
             name="Unit height"
             value={config.unitHeight}
             range={FILE_LIMITS.unitHeight}
+            describedBy={depthWarnings.length > 0 ? depthWarningsId : undefined}
             onChange={(unitHeight) => onChange({ ...config, unitHeight })}
           />
         </div>
       </div>
+      {depthWarnings.length > 0 && <DepthWarnings id={depthWarningsId} warnings={depthWarnings} />}
       {baseUnitLocked && (
         <p className="text-xs text-zinc-500">
           Remove all bins and baseplates to change the base unit.
@@ -209,6 +216,7 @@ function LimitedInput({
   step = 1,
   disabled,
   className,
+  describedBy,
   onChange
 }: {
   name: string
@@ -217,6 +225,8 @@ function LimitedInput({
   step?: number
   disabled?: boolean
   className?: string
+  /** The id of what is said about the field elsewhere. */
+  describedBy?: string
   onChange: (value: number) => void
 }): React.JSX.Element {
   const [draft, setDraft] = useState<string | null>(null)
@@ -240,7 +250,9 @@ function LimitedInput({
           aria-label={name}
           // No `min`: the arrow keys would count their steps from it, 7 to 7.01.
           step={step}
-          aria-describedby={showNote ? noteId : undefined}
+          aria-describedby={
+            [describedBy, showNote && noteId].filter(Boolean).join(' ') || undefined
+          }
           value={draft ?? value}
           disabled={disabled}
           className={className}
