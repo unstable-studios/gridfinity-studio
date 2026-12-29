@@ -561,6 +561,9 @@ Otherwise the pattern goes, in the same undo step, to a solid bin with room that
 over: the one the middle of the copies is in, or else the one the most copies are over, the
 leftmost and then the topmost of equals (`binsUnderCopies`). When there is none it stays, with
 the usual warning. Only moving it, or removing the pattern, can leave the source in no bin.
+**Move to bin** puts the pattern in the bin that is named, with the center of all its instances in
+the middle. When they don't fit, it goes only as near to that as keeps the root source inside the
+walls. **Take out of bin** moves every instance clear of all bins.
 Instances hanging over the edge get the usual warning. A center that lands on a copy
 in a pattern of bins is refused (User Story 3).
 

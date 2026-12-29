@@ -3,6 +3,7 @@
  * `EditContextMenu` offers them and applies the result to the layout engine.
  */
 import type { ShapeMove } from '@/layout-engine/arrange'
+import { binFrame, largestClearance } from '@/layout-engine/arrange-target'
 import { isCenterIn, movedBox } from '@/layout-engine/containment'
 import type { ShapeAABB } from '@/layout-engine/containment'
 import type { LayoutEngine } from '@/layout-engine/interface'
@@ -68,7 +69,7 @@ type Box = ShapeAABB & {
 }
 
 /** The box around all of `boxes`. */
-function around(boxes: Box[]): ShapeAABB {
+function around(boxes: ShapeAABB[]): ShapeAABB {
   return {
     minX: Math.min(...boxes.map((box) => box.minX)),
     minY: Math.min(...boxes.map((box) => box.minY)),
@@ -80,29 +81,30 @@ function around(boxes: Box[]): ShapeAABB {
 /**
  * Moves that put `boxes` in the middle of `bin`, arranged as they are. If together they are
  * wider or taller than the bin, each goes to the middle on its own instead: a shape belongs
- * to the bin its own middle is in, and arranged as they were some would land outside. A
- * patterned pocket whose copies don't fit goes only as near to that as keeps its source in the bin.
+ * to the bin its own middle is in, and arranged as they were some would land outside.
+ *
+ * The copies of a patterned pocket may reach outside. When they do, the pockets they repeat
+ * decide whether everything goes together, and it goes only as near to the middle as keeps those
+ * in `room`, the inside of the bin's walls (`binFrame`).
  */
-export function movesIntoBin(boxes: Box[], bin: LayoutGroup): ShapeMove[] {
+export function movesIntoBin(boxes: Box[], bin: LayoutGroup, room: ShapeAABB): ShapeMove[] {
   if (boxes.length === 0) return []
   // A bin's x and y are its lower-left corner, and y grows downward.
-  const [left, right, top, bottom] = [bin.x, bin.x + bin.width, bin.y - bin.height, bin.y]
-  const to = (box: ShapeAABB): { dx: number; dy: number } => ({
-    dx: (left + right) / 2 - (box.minX + box.maxX) / 2,
-    dy: (top + bottom) / 2 - (box.minY + box.maxY) / 2
-  })
-  const alone = (box: Box): { dx: number; dy: number } => {
-    const { dx, dy } = to(box)
-    if (!box.source) return { dx, dy }
-    const { minX, maxX, minY, maxY } = box.source
+  const middle = { x: bin.x + bin.width / 2, y: bin.y - bin.height / 2 }
+  const fits = ({ minX, maxX, minY, maxY }: ShapeAABB): boolean =>
+    maxX - minX <= bin.width && maxY - minY <= bin.height
+  const place = (whole: ShapeAABB, source: ShapeAABB): { dx: number; dy: number } => {
+    const dx = middle.x - (whole.minX + whole.maxX) / 2
+    const dy = middle.y - (whole.minY + whole.maxY) / 2
+    if (fits(whole)) return { dx, dy }
     return {
-      dx: moveWithin(dx, [minX, maxX], [left, right]),
-      dy: moveWithin(dy, [minY, maxY], [top, bottom])
+      dx: moveWithin(dx, [source.minX, source.maxX], [room.minX, room.maxX]),
+      dy: moveWithin(dy, [source.minY, source.maxY], [room.minY, room.maxY])
     }
   }
-  const all = around(boxes)
-  const fits = all.maxX - all.minX <= bin.width && all.maxY - all.minY <= bin.height
-  return boxes.map((box) => ({ id: box.id, ...(fits ? to(all) : alone(box)) }))
+  const sources = around(boxes.map((box) => box.source ?? box))
+  const together = fits(sources) ? place(around(boxes), sources) : null
+  return boxes.map((box) => ({ id: box.id, ...(together ?? place(box, box.source ?? box)) }))
 }
 
 /** The move nearest to `by` that puts `span` inside `room`, or in its middle when it is longer. */
@@ -133,17 +135,29 @@ function boxesToMove(engine: LayoutEngine, blocks: readonly ItemBlock[]): Array<
   )
 }
 
+/** `movesIntoBin` for blocks, with room for the largest clearance among them. */
+function blockMovesIntoBin(
+  engine: LayoutEngine,
+  boxes: ReturnType<typeof boxesToMove>,
+  bin: LayoutGroup,
+  tolerance: number
+): ShapeMove[] {
+  const clearance = largestClearance(engine, shapesOf(boxes))
+  return movesIntoBin(boxes, bin, binFrame(bin, clearance, tolerance))
+}
+
 export const LANDS_OUTSIDE_TEXT = 'The group’s pockets would all land outside it.'
 
 /**
  * Those of `bins` that `moveIntoBin` would take a group to with none of its pockets in the bin, by
  * id. A group that is longer than the bin goes there by its middle, and its pockets can lie around
- * the bin: then nothing of it would be cut.
+ * the bin: then nothing of it would be cut. `tolerance` is as for `moveIntoBin`.
  */
 export function binsMissed(
   engine: LayoutEngine,
   blocks: readonly ItemBlock[],
-  bins: readonly LayoutGroup[]
+  bins: readonly LayoutGroup[],
+  tolerance: number
 ): Set<string> {
   const groups = blocks
     .filter(({ isGroup }) => isGroup)
@@ -151,7 +165,9 @@ export function binsMissed(
   if (groups.length === 0) return new Set()
   const boxes = boxesToMove(engine, blocks)
   const isMissed = (bin: LayoutGroup): boolean => {
-    const moves = new Map(movesIntoBin(boxes, bin).map((move) => [move.id, move]))
+    const moves = new Map(
+      blockMovesIntoBin(engine, boxes, bin, tolerance).map((move) => [move.id, move])
+    )
     return groups.some(({ id, members }) => {
       const move = moves.get(id)
       if (!move) return false
@@ -173,16 +189,18 @@ const shapesOf = (blocks: readonly ItemBlock[]): string[] =>
 /**
  * Move pockets and groups into `bin` (`movesIntoBin`), as one change. A patterned pocket goes
  * too, though the middle of its copies may still be in the bin it was in, which a plain move
- * keeps it in. So does a group with a member that is still in its old bin.
+ * keeps it in. So does a group with a member that is still in its old bin. `tolerance` is the
+ * project's: how much smaller than its grid squares a bin is made.
  */
 export function moveIntoBin(
   engine: LayoutEngine,
   blocks: readonly ItemBlock[],
-  bin: LayoutGroup
+  bin: LayoutGroup,
+  tolerance: number
 ): void {
   engine.batch(() => {
-    const moves = shapeMoves(blocks, movesIntoBin(boxesToMove(engine, blocks), bin))
-    engine.translateShapes(moves, { into: bin.id })
+    const moves = blockMovesIntoBin(engine, boxesToMove(engine, blocks), bin, tolerance)
+    engine.translateShapes(shapeMoves(blocks, moves), { into: bin.id })
     for (const id of shapesOf(blocks)) {
       const bounds = engine.getShapeBounds(id)
       if (!bounds || engine.getShape(id)?.groupId === bin.id) continue

@@ -27,6 +27,9 @@ import {
   enginePatternWarnings
 } from '@/lib/pattern-edits'
 import { moveIntoBin, takeOutOfBins } from '@/lib/menu-actions'
+import { binFrame, largestClearance } from '../arrange-target'
+
+const TOLERANCE = 0.25
 
 /**
  * How the Konva adapter draws patterns and drags them. The copies are Konva internals, so
@@ -248,11 +251,14 @@ describe('drawing and dragging patterns', () => {
 
     it('moves to the bin chosen in the menu, though its middle stays in the old one', () => {
       engine.createGroup({ ...bin(), id: 'next', x: 216 })
-      moveIntoBin(engine, wholeBlocks(engine, ['s']), engine.getGroup('next')!)
+      moveIntoBin(engine, wholeBlocks(engine, ['s']), engine.getGroup('next')!, TOLERANCE)
       expect(binOf('s')).toBe('next')
-      // They don't fit. Its source is at the left wall, 216, and its copies go right from there.
-      expect(engine.getShapeBounds('s')!.minX).toBeCloseTo(216)
-      expect(copies()).toContain('256,42')
+      // They don't fit. Its source is inside the left wall, at 216, and its copies go right.
+      const next = engine.getGroup('next')!
+      const { minX } = binFrame(next, largestClearance(engine, ['s']), TOLERANCE)
+      expect(minX).toBeGreaterThan(217)
+      expect(engine.getShapeBounds('s')!.minX).toBeCloseTo(minX)
+      expect(copies()).toContain(`${Math.round(minX + 40)},42`)
 
       takeOutOfBins(engine, wholeBlocks(engine, ['s']), engine.getAllGroups())
       expect(binOf('s')).toBeNull()
@@ -603,7 +609,7 @@ describe('drawing and dragging patterns', () => {
       expect(binOf()).toBe('bin')
     })
 
-    it('is taken out of its bin past a hollow one, with copies that go back over both', () => {
+    it('is taken out of its bin and past a hollow one, copies to its left included', () => {
       const refused = vi.fn()
       engine.on('shapesRefused', refused)
       engine.removeGroup('bin')
@@ -846,7 +852,7 @@ describe('drawing and dragging patterns', () => {
     engine.addShape(socket('s', 342, 42))
     expect(engine.getShape('s')!.groupId).toBeNull()
     const { minX } = engine.getShapeBounds('s')!
-    moveIntoBin(engine, wholeBlocks(engine, ['s']), engine.getGroup('bin')!)
+    moveIntoBin(engine, wholeBlocks(engine, ['s']), engine.getGroup('bin')!, TOLERANCE)
     expect(engine.getShape('s')!.groupId).toBe('bin')
     expect(engine.getShapeBounds('s')!.minX).toBeCloseTo(minX)
   })

@@ -15,7 +15,7 @@ globalThis.ResizeObserver = class ResizeObserver {
 }
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { arrangeTarget } from '@/layout-engine/arrange-target'
+import { arrangeTarget, binFrame } from '@/layout-engine/arrange-target'
 import { createLayoutEngine } from '@/layout-engine/create-engine'
 import type { LayoutEngine } from '@/layout-engine/interface'
 import { wholeBlocks } from '@/layout-engine/item-blocks'
@@ -345,7 +345,7 @@ describe('a group of pockets as one', () => {
     it('takes the whole group, whichever members are selected', () => {
       add(pocket('a', 20, 20), pocket('b', 30, 40))
       const id = group('a', 'b')
-      moveIntoBin(engine, wholeBlocks(engine, ['b']), engine.getGroup('right')!)
+      moveIntoBin(engine, wholeBlocks(engine, ['b']), engine.getGroup('right')!, TOLERANCE)
       // The middle of the bin is at 210, 42.
       expect([at('a'), at('b')]).toEqual([
         [205, 32],
@@ -364,7 +364,7 @@ describe('a group of pockets as one', () => {
     it('keeps a group together when it goes with others that are far from it', () => {
       add(pocket('a', 20, 20), pocket('b', 30, 40), pocket('far', 20, 400))
       group('a', 'b')
-      moveIntoBin(engine, wholeBlocks(engine, ['a', 'far']), engine.getGroup('right')!)
+      moveIntoBin(engine, wholeBlocks(engine, ['a', 'far']), engine.getGroup('right')!, TOLERANCE)
       expect([at('a'), at('b'), at('far')]).toEqual([
         [205, 32],
         [215, 52],
@@ -377,7 +377,7 @@ describe('a group of pockets as one', () => {
       add(pocket('a', 60), pocket('b', 160), pocket('c', 320))
       group('a', 'b', 'c')
       expect(binOf('a', 'b', 'c')).toEqual(['left', null, null])
-      moveIntoBin(engine, wholeBlocks(engine, ['a']), engine.getGroup('right')!)
+      moveIntoBin(engine, wholeBlocks(engine, ['a']), engine.getGroup('right')!, TOLERANCE)
       expect([at('a')[0], at('b')[0], at('c')[0]]).toEqual([80, 180, 340])
       expect(binOf('a', 'b', 'c')).toEqual([null, 'right', null])
     })
@@ -387,7 +387,7 @@ describe('a group of pockets as one', () => {
       engine.addShape(pocket('b', 210))
       group('a', 'b', 'c')
       expect(binOf('a', 'b', 'c')).toEqual(['left', null, null])
-      moveIntoBin(engine, wholeBlocks(engine, ['a']), engine.getGroup('right')!)
+      moveIntoBin(engine, wholeBlocks(engine, ['a']), engine.getGroup('right')!, TOLERANCE)
       expect(at('b')[0]).toBe(210)
       expect(binOf('a', 'b', 'c')).toEqual([null, 'right', null])
     })
@@ -395,7 +395,7 @@ describe('a group of pockets as one', () => {
     it('is not for a bin that none of it would be cut in', () => {
       add(pocket('a', 20), pocket('out', 320))
       const missed = (...ids: string[]): string[] => [
-        ...binsMissed(engine, wholeBlocks(engine, ids), engine.getAllGroups())
+        ...binsMissed(engine, wholeBlocks(engine, ids), engine.getAllGroups(), TOLERANCE)
       ]
       // On their own both go to the middle.
       expect(missed('a', 'out')).toEqual([])
@@ -442,7 +442,7 @@ describe('a group of pockets as one', () => {
       it.each(routes)('takes all of them: levels %i, way %i, by %s', (levels, way, id) => {
         repeat(levels, way, 15)
         add(pocket('other', 60, 70))
-        moveIntoBin(engine, wholeBlocks(engine, [id]), engine.getGroup('right')!)
+        moveIntoBin(engine, wholeBlocks(engine, [id]), engine.getGroup('right')!, TOLERANCE)
         let { minX, maxX, minY, maxY } = whole()
         // In the middle of the bin, which covers 168 to 252 and 0 to 84, and so inside it.
         expect((minX + maxX) / 2).toBeCloseTo(210, 6)
@@ -463,17 +463,46 @@ describe('a group of pockets as one', () => {
         'keeps the pocket in the bin when they don’t fit: levels %i, way %i, by %s',
         (levels, way, id) => {
           repeat(levels, way, 60)
-          moveIntoBin(engine, wholeBlocks(engine, [id]), engine.getGroup('right')!)
-          // Against the wall that its copies go away from.
-          expect(at('p1')[0]).toBe(way === 1 ? 173 : 247)
+          const right = engine.getGroup('right')!
+          const revision = engine.getRevision()
+          moveIntoBin(engine, wholeBlocks(engine, [id]), right, TOLERANCE)
+          expect(engine.getRevision(), 'one change').toBe(revision + 1)
+          // Against the inside of the wall that its copies go away from.
+          const inside = binFrame(right, 0, TOLERANCE)
+          expect(inside.minX).toBeGreaterThan(169)
+          const { minX, maxX } = engine.getShapeBounds('p1')!
+          if (way === 1) expect(minX).toBeCloseTo(inside.minX, 6)
+          else expect(maxX).toBeCloseTo(inside.maxX, 6)
           expect(new Set(bins())).toEqual(new Set(['right']))
         }
       )
 
+      it('goes by a pocket as it is turned', () => {
+        repeat(1, 1, 60)
+        engine.updateShape('p1', { width: 30, rotation: 90 })
+        const right = engine.getGroup('right')!
+        moveIntoBin(engine, wholeBlocks(engine, ['p']), right, TOLERANCE)
+        const { minX, maxX } = engine.getShapeBounds('p1')!
+        expect(maxX - minX).toBeCloseTo(10, 6)
+        expect(minX).toBeCloseTo(binFrame(right, 0, TOLERANCE).minX, 6)
+      })
+
+      it('keeps pockets as they are arranged when only their copies don’t fit', () => {
+        repeat(1, 1, 60)
+        add(pocket('p2', 20, 50))
+        engine.addPattern({ ...engine.getPattern('p')!, id: 'q', sourceId: 'p2' })
+        moveIntoBin(engine, wholeBlocks(engine, ['p', 'q']), engine.getGroup('right')!, TOLERANCE)
+        const [first, second] = [at('p1'), at('p2')]
+        expect([first[1], second[1]]).toEqual([27, 57])
+        expect(first[0]).toBe(second[0])
+        expect(binOf('p1', 'p2')).toEqual(['right', 'right'])
+      })
+
       it('takes one with another pocket as they are arranged when all of it fits', () => {
         repeat(1, 1, 15)
         add(pocket('other', 20, 50))
-        moveIntoBin(engine, wholeBlocks(engine, ['p', 'other']), engine.getGroup('right')!)
+        const right = engine.getGroup('right')!
+        moveIntoBin(engine, wholeBlocks(engine, ['p', 'other']), right, TOLERANCE)
         // Together they cover 15 to 55 and 15 to 55.
         expect([at('p1'), at('other')]).toEqual([
           [195, 27],
@@ -488,10 +517,11 @@ describe('a group of pockets as one', () => {
 
       it('puts each in the middle on its own when they don’t fit together', () => {
         repeat(1, 1, 15)
-        // With the copies they are 90 wide. With the pocket alone they were 80.
+        // The pockets alone are 90 wide together.
         engine.addShape(pocket('other', 100, 20))
         engine.translateShapes([{ id: 'p1', dx: 0, dy: 1 }])
-        moveIntoBin(engine, wholeBlocks(engine, ['p', 'other']), engine.getGroup('right')!)
+        const right = engine.getGroup('right')!
+        moveIntoBin(engine, wholeBlocks(engine, ['p', 'other']), right, TOLERANCE)
         expect([at('p1'), at('other')]).toEqual([
           [195, 42],
           [210, 42]
