@@ -181,37 +181,34 @@ function changed(
 const useProjectStore = create<ProjectState>()((set, get) => {
   type Write = (project: ProjectData, filePath: string | null) => Promise<OperationResult<string>>
 
-  /** The save that is running, until it ends. */
-  let running: Promise<boolean> | null = null
-
-  /**
-   * Save the project with `write`, after any save that is still running: two at once could leave
-   * the file with either, or with parts of both. Does nothing if another project has taken its
-   * place by then.
-   */
-  const saveWith = async (write: Write): Promise<boolean> => {
-    const { loadId } = get()
-    while (running) await running.catch(() => false)
-    if (get().loadId !== loadId) return false
-    const save = saveNow(write)
-    running = save
-    try {
-      return await save
-    } finally {
-      running = null
-    }
-  }
+  /** The number of the last save started. */
+  let lastSave = 0
+  /** The saves running that can still say what is in the project's file. */
+  const running = new Set<number>()
+  /** The `loadId` of the project they are of. */
+  let savedLoadId: number | null = null
+  /** What the project's file held, by the saves that have ended, as `savedJson` says it. */
+  let fileJson: string | null = null
 
   /**
    * Save the project as it is now, and go by what is in the file afterwards. The project can
    * change meanwhile, and another can take its place, which this then leaves alone.
+   *
+   * Another save can be running, for as long as a network drive takes to answer, so none waits
+   * for another here. The main process writes to one file in the order it was asked. Once a
+   * newer save has succeeded, how an older one ends says nothing about the project any more.
    */
-  const saveNow = async (write: Write): Promise<boolean> => {
+  const saveWith = async (write: Write): Promise<boolean> => {
     for (const cb of beforeSaveCallbacks) cb()
     const { project, filePath, loadId, savedJson } = get()
     if (!project) return false
     // Taken now: the engine can change the objects in it while they are being written.
     const json = JSON.stringify(project)
+    if (loadId !== savedLoadId) running.clear()
+    savedLoadId = loadId
+    if (running.size === 0) fileJson = savedJson
+    const save = ++lastSave
+    running.add(save)
     set({ savedJson: null })
     let result: OperationResult<string>
     try {
@@ -219,19 +216,26 @@ const useProjectStore = create<ProjectState>()((set, get) => {
     } catch (err) {
       result = { success: false, error: err instanceof Error ? err.message : undefined }
     }
-    const now = get()
-    const same = now.loadId === loadId
+    // Not there any more once a newer one has succeeded, or another project was put in place.
+    const counts = running.delete(save) && get().loadId === loadId
     if (result.success) {
-      if (same) {
-        const isModified = JSON.stringify(now.project) !== json
-        set({ filePath: result.data ?? filePath, savedJson: json, isModified })
+      if (counts) {
+        for (const other of running) if (other < save) running.delete(other)
+        fileJson = json
+        const isModified = JSON.stringify(get().project) !== json
+        // One still running can be writing over it.
+        const known = running.size === 0 ? json : null
+        set({ filePath: result.data ?? filePath, savedJson: known, isModified })
       }
       return true
     }
-    if (same && (result.reason === 'cancelled' || result.reason === 'invalid')) {
+    if (counts && (result.reason === 'cancelled' || result.reason === 'invalid')) {
       // Nothing was written, so the file is as it was.
-      if (now.project) set({ savedJson, ...changed(now.project, savedJson) })
-    } else if (same) {
+      const now = get().project
+      const known = running.size === 0 ? fileJson : null
+      if (now) set({ savedJson: known, ...changed(now, known) })
+    } else if (counts) {
+      fileJson = null
       set({ savedJson: null, isModified: true })
     }
     if (result.reason !== 'cancelled') notifySaveFailed(result.reason, result.error)

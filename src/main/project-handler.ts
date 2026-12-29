@@ -1,7 +1,7 @@
 import { app, dialog } from 'electron'
 import type { BrowserWindow } from 'electron'
 import { readFile, writeFile } from 'fs/promises'
-import { join } from 'path'
+import { join, resolve } from 'path'
 import { createEmptyProject } from '../shared/types/project'
 import type { ProjectData } from '../shared/types/project'
 import { validateProject, formatValidationErrors } from '../shared/validation/project-validator'
@@ -94,6 +94,27 @@ export async function getRecentProjects(): Promise<OperationResult<string[]>> {
   }
 }
 
+/** The last write to each file being written, settled once that has ended either way. */
+const lastWrites = new Map<string, Promise<void>>()
+
+/**
+ * Write a file after the writes to it that were asked for before: two at once could leave it
+ * with either, or with parts of both. Other files don't wait, so work can be saved somewhere
+ * else while a network drive doesn't answer.
+ */
+async function writeInTurn(filePath: string, text: string): Promise<void> {
+  const key = resolve(filePath)
+  const before = lastWrites.get(key) ?? Promise.resolve()
+  const write = before.then(() => writeFile(filePath, text, 'utf-8'))
+  const ended = write.catch(() => {})
+  lastWrites.set(key, ended)
+  try {
+    await write
+  } finally {
+    if (lastWrites.get(key) === ended) lastWrites.delete(key)
+  }
+}
+
 /**
  * Save project to file. The dialog belongs to `win`, so the project can't be edited behind it.
  */
@@ -146,7 +167,7 @@ export async function saveProject(
     }
 
     // Write to file
-    await writeFile(targetPath, JSON.stringify(dataToSave, null, 2), 'utf-8')
+    await writeInTurn(targetPath, JSON.stringify(dataToSave, null, 2))
 
     await addToRecentProjects(targetPath)
 
