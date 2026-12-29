@@ -45,7 +45,8 @@ let list: HTMLElement
 function Canvas(): null {
   useEngineUndoRedo(engine)
   const { tick } = useEngineState()
-  useBinArtwork(engine, useProject((s) => s.project?.gridfinity), tick)
+  const gridfinity = useProject((s) => s.project?.gridfinity)
+  useBinArtwork(engine, gridfinity, tick)
   return null
 }
 
@@ -226,7 +227,7 @@ it.each([
   expect(drawn['its own place']()).toBeDefined()
 })
 
-describe.each([0, 1])('with a loose pocket that the bin takes in since (patterns: %i)', (levels) => {
+describe.each([0, 1])('with a loose pocket the bin takes in since (patterns: %i)', (levels) => {
   it.each([
     ['one', 'one'],
     ['the pocket', 'loose']
