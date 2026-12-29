@@ -26,6 +26,8 @@ import { createLayoutEngine } from '@/layout-engine/create-engine'
 import { LayoutEngineCtx } from '@/layout-engine/engine-context'
 import type { LayoutEngine } from '@/layout-engine/interface'
 import { useEngineUndoRedo } from '@/layout-engine/useEngineUndoRedo'
+import { addBaseplate, resizeBaseplate } from '@/lib/baseplates'
+import { removeItems } from '@/lib/remove-items'
 import { NO_PADDING } from '../../../../shared/baseplates'
 import BaseplateProperties from '../BaseplateProperties'
 import DrawerSection from '../DrawerSection'
@@ -325,6 +327,54 @@ it('keeps the cuts of a baseplate that is only passed through a smaller size', a
   await point('pointermove', 4)
   await point('pointerup', 4)
   expect(engine.getBaseplate('a')).toMatchObject({ widthUnits: 7, cuts })
+})
+
+describe('a size that is still being scrolled', () => {
+  /** What is done next, before the scroll has gone quiet, and the name of its step. */
+  const NEXT: Array<[string, () => void]> = [
+    ['deleting', () => removeItems(engine, ['a'])],
+    ['deleting with the button', () => button('Delete selected').click()],
+    ['adding a baseplate', () => void addBaseplate(engine, { x: 420, y: 0, width: 42, height: 42, widthUnits: 1, depthUnits: 1 })], // prettier-ignore
+    ['another feature', () => host.querySelectorAll<HTMLElement>('[role="checkbox"]')[1].click()],
+    ['a size from the picker', () => resizeBaseplate(engine, 'a', { widthUnits: 1, depthUnits: 1 })]
+  ]
+  beforeEach(async () => {
+    await act(async () => {
+      engine.addBaseplate({ id: 'a', name: 'Old', x: 0, y: 0, widthUnits: 4, depthUnits: 1, padding: NO_PADDING, features: [] }) // prettier-ignore
+      engine.select(['a'])
+    })
+    await scroll('Width')
+    await scroll('Width')
+  })
+
+  it.each(NEXT)('is a step of its own before %s', async (_, next) => {
+    const before = steps().length
+    const scrolled = engine.toSnapshot()
+    expect(engine.getBaseplate('a')!.widthUnits).toBe(6)
+    await act(async () => next())
+    expect(steps()).toHaveLength(before + 2)
+    await undo()
+    expect(engine.toSnapshot()).toEqual(scrolled)
+    await undo()
+    expect(engine.getBaseplate('a')!.widthUnits).toBe(4)
+  })
+
+  it('leaves another change alone when it goes on', async () => {
+    const field = host.querySelector<HTMLInputElement>('[aria-label="Baseplate name"]')!
+    const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!
+    await act(async () => field.focus())
+    await act(async () => {
+      set.call(field, 'New')
+      field.dispatchEvent(new Event('input', { bubbles: true }))
+    })
+    await act(async () => {
+      field.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
+      field.blur()
+    })
+    expect(engine.getBaseplate('a')).toMatchObject({ name: 'New', widthUnits: 6 })
+    await scroll('Width')
+    expect(engine.getBaseplate('a')).toMatchObject({ name: 'New', widthUnits: 7 })
+  })
 })
 
 it('goes on from a typed value with the steps after it, for every selected baseplate', async () => {

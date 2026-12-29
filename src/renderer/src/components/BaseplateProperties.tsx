@@ -18,6 +18,7 @@ import {
   toggleFeature
 } from '@/lib/baseplates'
 import { leftOutText } from '@/lib/baseplate-params'
+import { flushPendingCommits } from '@/lib/pending-commits'
 import { removeItems } from '@/lib/remove-items'
 import { editedValue, shared } from '@/lib/selection-fields'
 import { BASEPLATE_FEATURES, baseplateCuts } from '../../../shared/baseplate-features'
@@ -101,9 +102,9 @@ export default function BaseplateProperties({
           const values = baseplates.map((plate) => plate[key])
           size.change(key, values, next, how, (plates, valueFor) =>
             engine.batch(() =>
-              plates.forEach((from, i) => {
-                const units = Math.round(valueFor(i))
-                resizeBaseplate(engine, from.id, { [key]: units }, { transient: true, from })
+              plates.forEach((cutsFrom, i) => {
+                const size = { [key]: Math.round(valueFor(i)) }
+                resizeBaseplate(engine, cutsFrom.id, size, { transient: true, cutsFrom })
               })
             )
           )
@@ -153,11 +154,13 @@ export default function BaseplateProperties({
               value={name.mixed ? '' : name.value}
               placeholder={name.mixed ? 'Mixed' : undefined}
               // Every selected baseplate takes the name, as one change.
-              onRename={(to) =>
+              onRename={(to) => {
+                // A size still being scrolled is a step of its own.
+                flushPendingCommits()
                 engine.batch(() => {
                   for (const { id } of baseplates) engine.updateBaseplate(id, { name: to })
                 })
-              }
+              }}
             />
           </label>
           {single && (

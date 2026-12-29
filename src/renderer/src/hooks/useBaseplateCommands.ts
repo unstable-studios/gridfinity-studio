@@ -9,6 +9,7 @@ import { planBaseplatePaste, planBaseplatePasteAt } from '@/lib/baseplates'
 import type { BaseplatePastePlan, CopiedBaseplates } from '@/lib/baseplates'
 import { refusesNewPockets } from '@/lib/pattern-edits'
 import { unlockProblem } from '@/lib/pattern-settings'
+import { flushPendingCommits } from '@/lib/pending-commits'
 import { notifyNoRoomForBaseplates } from '@/lib/project-notices'
 import { removeItems } from '@/lib/remove-items'
 import { DEFAULT_BASEPLATE_SETTINGS } from '../../../shared/baseplates'
@@ -73,6 +74,8 @@ function addPlan(engine: LayoutEngine, { plates, contents }: BaseplatePastePlan)
       .map(({ id }) => ({ id, groupId: contents.shapeGroup.get(id) ?? null }))
     if (refusesNewPockets(engine, pockets, contents.groups, contents.patterns)) return false
   }
+  // A size still being scrolled is a step of its own.
+  flushPendingCommits()
   engine.batch(() => {
     for (const plate of plates) engine.addBaseplate(plate)
     if (contents) addPlanned(engine, contents)

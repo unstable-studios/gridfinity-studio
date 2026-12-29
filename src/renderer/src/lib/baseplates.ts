@@ -1,5 +1,7 @@
 /**
- * Adding, copying and pasting baseplates (spec 014).
+ * Adding, changing, copying and pasting baseplates (spec 014). A change that is an undo step of
+ * its own first records one that is still in progress, such as a scroll over a size, which would
+ * otherwise be part of it.
  */
 import type { LayoutEngine } from '@/layout-engine/interface'
 import { checkGroupCollision } from '@/layout-engine/collision'
@@ -22,6 +24,7 @@ import type { ClipboardContent, PastePlan } from './clipboard'
 import type { DrawnBin } from './draw-bin'
 import type { Point } from './draw-box'
 import { placeForNewBin, type NewBin } from './new-bin'
+import { flushPendingCommits } from './pending-commits'
 
 /** What the lists, menus and history call a baseplate with no name. */
 export const BASEPLATE_LABEL = 'Baseplate'
@@ -121,6 +124,7 @@ export function placeForNewBaseplate(
 
 /** Add a plain baseplate, select it, and return its id. One undo step. */
 export function addBaseplate(engine: LayoutEngine, place: NewBin): string {
+  flushPendingCommits()
   const id = crypto.randomUUID()
   engine.addBaseplate({
     id,
@@ -139,16 +143,18 @@ export function addBaseplate(engine: LayoutEngine, place: NewBin): string {
 /**
  * Give a baseplate another size. Its lower-left corner stays put, as a bin's does. With
  * `transient` it is one step of a change still in progress, for `finishAdjusting` to record:
- * `from` is the baseplate as that began, so that cuts outside a size passed on the way stay.
+ * `cutsFrom` is the baseplate as that began, so that cuts outside a size passed on the way stay.
  */
 export function resizeBaseplate(
   engine: LayoutEngine,
   id: string,
   size: { widthUnits?: number; depthUnits?: number },
-  options?: { transient?: boolean; from?: LayoutBaseplate }
+  options?: { transient?: boolean; cutsFrom?: LayoutBaseplate }
 ): void {
-  const plate = options?.from ?? engine.getBaseplate(id)
-  if (!plate) return
+  if (!options?.transient) flushPendingCommits()
+  const now = engine.getBaseplate(id)
+  if (!now) return
+  const plate = { ...now, cuts: (options?.cutsFrom ?? now).cuts }
   const to = { x: plate.x, y: plate.y, widthUnits: plate.widthUnits, depthUnits: plate.depthUnits }
   const next = resizedBaseplate(plate, { ...to, ...size }, engine.getGridConfig().size)
   // Named, so that cuts that are gone are taken away.
@@ -195,6 +201,7 @@ export function toggleFeature(
   on: boolean,
   project: GridfinityConfig
 ): void {
+  flushPendingCommits()
   engine.batch(() => {
     for (const id of ids) {
       const features = engine.getBaseplate(id)?.features ?? []
@@ -223,6 +230,7 @@ export function setFeatureField(
   valueFor: (index: number) => number | string,
   options?: { transient?: boolean }
 ): void {
+  if (!options?.transient) flushPendingCommits()
   const field = featureModule(type).fields.find((one) => one.key === key)
   engine.batch(() => {
     ids.forEach((id, i) => {
