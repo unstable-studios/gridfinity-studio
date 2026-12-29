@@ -8,7 +8,8 @@
 #
 # Usage: release-guard.sh <base> <head>, both git revisions. The head is compared with the
 # commit it branched from, which is what a merge applies. A release branch that is only
-# behind its base passes: merging it brings in nothing but its own changes.
+# behind its base passes: merging it brings in nothing but its own changes. Give a branch by
+# its full name, such as refs/remotes/origin/main: a tag is taken before a short name.
 set -euo pipefail
 
 head=$2
