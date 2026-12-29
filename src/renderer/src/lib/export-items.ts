@@ -2,6 +2,7 @@
  * What Preview shows and an export can take: every bin and every baseplate (spec 014), as one
  * list.
  */
+import { TOUCH_TOLERANCE } from '@/layout-engine/collision'
 import type { BinMetadata, LayoutBaseplate, LayoutGroup } from '@/layout-engine/types'
 import { baseplateCuts } from '../../../shared/baseplate-features'
 import { outerRect } from '../../../shared/baseplates'
@@ -73,23 +74,24 @@ export function exportItems(
   ]
 }
 
-/**
- * How far off the plate's cells a bin still drops into the sockets, in mm. One over a plate's
- * edge by no more than this is beside it: rounding can put it there, as on a 25.4 mm grid.
- */
+/** How far off the plate's cells a bin still drops into the sockets, in mm. */
 const ON_GRID = 0.01
 
-/** Whether a plate is under any of a bin, its padding included. */
+/**
+ * Whether a plate is under any of a bin, its padding included. One that only touches it is
+ * beside it. The margin is for rounding alone, as on a 25.4 mm grid: padding can be as narrow
+ * as `ON_GRID`, and a bin over that does stand on the plate.
+ */
 function isUnder(
   plate: BaseplateRect,
   center: ExportItem['center'],
   { width, depth }: PrintBed
 ): boolean {
   return (
-    center.x + width / 2 > plate.minX + ON_GRID &&
-    center.x - width / 2 < plate.maxX - ON_GRID &&
-    center.y + depth / 2 > plate.minY + ON_GRID &&
-    center.y - depth / 2 < plate.maxY - ON_GRID
+    center.x + width / 2 > plate.minX + TOUCH_TOLERANCE &&
+    center.x - width / 2 < plate.maxX - TOUCH_TOLERANCE &&
+    center.y + depth / 2 > plate.minY + TOUCH_TOLERANCE &&
+    center.y - depth / 2 < plate.maxY - TOUCH_TOLERANCE
   )
 }
 

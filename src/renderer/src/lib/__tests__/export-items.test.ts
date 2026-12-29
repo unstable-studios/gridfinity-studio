@@ -88,22 +88,40 @@ describe('exportItems', () => {
     expect(lift(80, plate('p', { padding }))).toBeCloseTo(4.65)
   })
 
-  it('leaves a bin beside a baseplate down at tolerance 0, wherever they are on the grid', () => {
+  describe('at tolerance 0 on a 25.4 mm grid, wherever the baseplate is', () => {
     const unit = 25.4
     const inches = { baseUnit: unit, tolerance: 0 }
-    /** The baseplates under a bin of one cell, so many cells right of and behind the plate's corner. */
-    const under = (at: number, right: number, back: number): string[] => {
-      const p = plate('p', { x: at * unit, y: at * unit, features: magnets })
+    /**
+     * How high a bin of one cell stands on a plate 3 cells wide and 2 deep, so many cells right
+     * of and behind the plate's corner.
+     */
+    const lift = (at: number, right: number, back: number, padding = 0): number => {
+      const sides = { left: padding, right: padding, front: padding, back: padding }
+      const p = plate('p', { x: at * unit, y: at * unit, padding: sides, features: magnets })
       const b = { ...bin('b', (at + right) * unit, (at - back) * unit), width: unit, height: unit }
-      return exportItems([b], [p], inches)[0].standsOn.map(({ id }) => id)
+      return liftOf(exportItems([b], [p], inches)[0])
     }
-    for (let at = -60; at <= 60; at++) {
-      // The plate is 3 cells wide and 2 deep.
-      const beside = { left: under(at, -1, 0), right: under(at, 3, 0), front: under(at, 0, -1), back: under(at, 0, 2) } // prettier-ignore
-      expect(beside, `plate at cell ${at}`).toEqual({ left: [], right: [], front: [], back: [] })
-      expect(under(at, 0, 0), `on its first cell, plate at cell ${at}`).toEqual(['p'])
-      expect(under(at, 2, 1), `on its last cell, plate at cell ${at}`).toEqual(['p'])
-    }
+    /** How high a bin in the next cell stands, on each side of the plate. */
+    const beside = (at: number, padding?: number): number[] =>
+      [[-1, 0], [3, 0], [0, -1], [0, 2]].map(([right, back]) => lift(at, right, back, padding)) // prettier-ignore
+    const PLACES = Array.from({ length: 121 }, (_, i) => i - 60)
+
+    it('leaves a bin beside a baseplate down', () => {
+      for (const at of PLACES) {
+        expect(beside(at), `plate at cell ${at}`).toEqual([0, 0, 0, 0])
+        expect(lift(at, 0, 0), `on its first cell, plate at cell ${at}`).toBeCloseTo(3.4)
+        expect(lift(at, 2, 1), `on its last cell, plate at cell ${at}`).toBeCloseTo(3.4)
+      }
+    })
+
+    // The padding field goes down to 0.01 mm.
+    it.each([0.1, 0.01])('stands a bin in the next cell on padding of %s mm', (padding) => {
+      for (const at of PLACES) {
+        for (const height of beside(at, padding)) {
+          expect(height, `plate at cell ${at}`).toBeCloseTo(3.4 + 4.65)
+        }
+      }
+    })
   })
 })
 
