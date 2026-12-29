@@ -138,6 +138,34 @@ it('still says so when a bin goes back onto one it overlaps', async () => {
   }
 })
 
+it.each([42, 25.4])(
+  'leaves a pocket outside the bin of its group alone when the bin of %s mm goes back',
+  async (unit) => {
+    for (const cell of [-7, -3, 0, 1, 3, 6, 11]) {
+      await start(unit, cell)
+      await act(async () => {
+        // Between the two bins, and grouped with the pocket in the first.
+        engine.addShape({ ...style, id: 'outside', type: 'rect', x: (cell + 1.5) * unit, y: (cell - 0.5) * unit, width: 5, height: 5, groupId: null }) // prettier-ignore
+        expect(engine.groupItems(['pocket', 'outside'])).not.toBeNull()
+      })
+      await act(async () => void (await useProject.getState().saveProject()))
+      expect(engine.getShape('outside')!.groupId).toBeNull()
+      for (const grabbed of ['one', 'outside']) {
+        engine.select(['one', 'outside'])
+        const before = state()
+        expect(before).toMatchObject({ unsaved: false })
+        const moved = vi.fn()
+        const offs = (['groupMoved', 'shapeMoved'] as const).map((name) => engine.on(name, moved))
+        await drag(grabbed, unit * 0.4)
+        offs.forEach((off) => off())
+        expect(state(), `by ${grabbed} at cell ${cell}`).toEqual(before)
+        expect(moved).not.toHaveBeenCalled()
+      }
+      await act(async () => engine.loadSnapshot({ ...engine.toSnapshot(), shapes: [], groups: [] }))
+    }
+  }
+)
+
 describe.each([
   ['a bin', [], 'one'],
   ['two bins', ['one', 'two'], 'two'],
