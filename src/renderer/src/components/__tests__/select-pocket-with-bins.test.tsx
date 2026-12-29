@@ -229,10 +229,13 @@ it.each([
 
 describe.each([0, 1])('with a loose pocket the bin takes in since (patterns: %i)', (levels) => {
   it.each([
-    ['one', 'one'],
-    ['the pocket', 'loose']
-  ])('moves the rest of the pocket’s group too, dragged by %s', async (_, grabbed) => {
-    // With a pattern in the layout, everything is drawn again after the change.
+    { by: 'one', grabbed: 'one', isRow: false },
+    { by: 'the pocket', grabbed: 'loose', isRow: false },
+    { by: 'one', grabbed: 'one', isRow: true },
+    { by: 'the pocket', grabbed: 'loose', isRow: true }
+  ])('moves the rest of its group too, dragged by $by (with a row: $isRow)', async (each) => {
+    const { grabbed, isRow } = each
+    // The pattern of a pocket already in the bin. A resize doesn't draw it again.
     await addPatterns(levels)
     await act(async () => {
       // `far` and `other` are below the bin, and the middle of each group is in it.
@@ -241,20 +244,27 @@ describe.each([0, 1])('with a loose pocket the bin takes in since (patterns: %i)
         engine.addShape({ ...style, id, type: 'rect', x, y, width: 6, height: 6, groupId: null })
       }
       engine.groupItems(['loose', 'far'])
-      engine.groupItems(['alone', 'other'])
+      // `alone` in a row of copies that the bin takes in too. Those are drawn again with the bin.
+      if (isRow) {
+        const spacing = { mode: 'pitch', value: 15, measure: 'center' } as const
+        const axes = [{ direction: { x: 0, y: 1 }, count: 2, spacing }]
+        expect(engine.addPattern({ id: 'row', sourceId: 'alone', groupId: null, axes })).toBe(true)
+      }
+      engine.groupItems([isRow ? 'row' : 'alone', 'other'])
     })
     await ctrlClick('loose')
     await ctrlClick('one')
     await act(async () => updateBin(engine, 'one', { widthUnits: 3 }, U))
     const inBin = (id: string): string | null => engine.getShape(id)!.groupId
     expect(['loose', 'far', 'alone', 'other'].map(inBin)).toEqual(['one', null, 'one', null])
+    if (isRow) expect(engine.getPattern('row')!.groupId).toBe('one')
 
     const at = (id: string): number => engine.getShapeBounds(id)!.minX
     const ids = ['pocket', 'loose', 'alone', 'far', 'other']
     const before = ids.map(at)
     const stepsBefore = steps()
     await dragNode(() => Konva.stages.at(-1)!.findOne(`#${grabbed}`)!, 6 * U)
-    // The group of the pocket that wasn't selected is left alone.
+    // The group of the pocket or pattern that wasn't selected is left alone.
     expect(ids.map((id, i) => Math.round(at(id) - before[i]))).toEqual([6 * U, 6 * U, 6 * U, 6 * U, 0]) // prettier-ignore
     expect(steps(), 'one undo step').toBe(stepsBefore + 1)
   })
