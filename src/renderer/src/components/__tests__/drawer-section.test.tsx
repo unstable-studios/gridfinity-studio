@@ -28,7 +28,12 @@ import { createLayoutEngine } from '@/layout-engine/create-engine'
 import { LayoutEngineCtx } from '@/layout-engine/engine-context'
 import type { LayoutEngine } from '@/layout-engine/interface'
 import { useEngineUndoRedo } from '@/layout-engine/useEngineUndoRedo'
-import { addBaseplate, renameBaseplates, resizeBaseplate } from '@/lib/baseplates'
+import {
+  addBaseplate,
+  renameBaseplates,
+  resizeBaseplate,
+  setFeatureField
+} from '@/lib/baseplates'
 import { finishFields } from '@/lib/pending-commits'
 import { removeItems } from '@/lib/remove-items'
 import { NO_PADDING } from '../../../../shared/baseplates'
@@ -416,11 +421,12 @@ describe('a size that is still being scrolled', () => {
     ['adding a drawer', () => button('Add drawer').click()],
     ['adding a baseplate', () => void addBaseplate(engine, { x: 420, y: 0, widthUnits: 1, depthUnits: 1 })], // prettier-ignore
     ['another feature', () => host.querySelectorAll<HTMLElement>('[role="checkbox"]')[1].click()],
+    ['a setting of a feature', () => setFeatureField(engine, ['a'], 'magnetHoles', 'diameter', () => 6)], // prettier-ignore
     ['a size from the picker', () => resizeBaseplate(engine, 'a', { widthUnits: 1, depthUnits: 1 })]
   ]
   beforeEach(async () => {
     await act(async () => {
-      engine.addBaseplate({ id: 'a', name: 'Old', x: 0, y: 0, widthUnits: 4, depthUnits: 1, padding: NO_PADDING, features: [] }) // prettier-ignore
+      engine.addBaseplate({ id: 'a', name: 'Old', x: 0, y: 0, widthUnits: 4, depthUnits: 1, padding: NO_PADDING, features: [{ type: 'magnetHoles', diameter: 5, depth: 2 }] }) // prettier-ignore
       engine.select(['a'])
     })
     await scroll('Width')
