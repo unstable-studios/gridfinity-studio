@@ -53,12 +53,12 @@ interface Placed {
 /** A difference in millimeters that is only a rounding error. */
 const ROUNDING = 1e-6
 
-/** How far a copy that is held by its edge stays over the bin, in millimeters. */
+/** How far the last copy of a pattern stays over the bin, in millimeters. */
 const REACH = 1e-3
 
 /**
  * The range a group can be put in relative to its bin, which always holds where it is. One of the
- * pockets that are cut there stays in the bin, a pattern by its copies. The middle of the group
+ * pockets whose center is in the bin, or of the copies that reach it, stays. The group's middle
  * stays in the bin too, on an axis where it is in it. Where it is outside, only the pockets limit
  * it: held to the bin, a small step would be a large one, and held to where it is, a step towards
  * the bin could not be taken back.
@@ -79,13 +79,11 @@ function groupLimits(
     bounds.minX >= left && bounds.maxX <= right && bounds.minY >= top && bounds.maxY <= bottom
   if (isInside) return { min, max }
   const cut = shapeIds.filter((id) => engine.getShape(id)?.groupId === bin.id)
-  const copies = shapeCopies(engine, cut).flatMap(({ boxes }) => boxes)
-  const centers = copies.filter((box) => isCenterIn(bin, box)).map(boxCenter)
-  // A pattern can be cut by copies that only reach over the edge. One of them still has to.
-  const held =
-    centers.length > 0
-      ? centers.map(({ x, y }) => ({ minX: x, maxX: x, minY: y, maxY: y }))
-      : copies
+  // As the engine keeps them in the bin (`isInBin`): a pocket by its center, and a pattern by any
+  // copy that reaches it.
+  const held = shapeCopies(engine, cut).flatMap(({ isPattern, boxes }) =>
+    isPattern
+      ? boxes
           .filter((box) => isOverGroup(box, bin))
           .map(({ minX, maxX, minY, maxY }) => ({
             minX: minX + REACH,
@@ -93,6 +91,11 @@ function groupLimits(
             minY: minY + REACH,
             maxY: maxY - REACH
           }))
+      : boxes
+          .filter((box) => isCenterIn(bin, box))
+          .map(boxCenter)
+          .map(({ x, y }) => ({ minX: x, maxX: x, minY: y, maxY: y }))
+  )
   if (held.length === 0) return { min, max }
   const from = boundsOf(held)
   // Shown, Y is up.

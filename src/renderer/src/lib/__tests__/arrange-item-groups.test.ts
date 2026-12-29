@@ -22,6 +22,7 @@ import { wholeBlocks } from '@/layout-engine/item-blocks'
 import { REFERENCE_POINTS } from '@/layout-engine/position-frame'
 import type { ReferencePoint } from '@/layout-engine/position-frame'
 import type { LayoutGroup, LayoutPattern, LayoutShape } from '@/layout-engine/types'
+import { shapeCopies } from '@/lib/pattern-bounds'
 import { DEFAULT_GRIDFINITY_CONFIG } from '../../../../shared/types/project'
 import {
   arrangeCommands,
@@ -583,9 +584,51 @@ describe('a group of pockets as one', () => {
         engine.groupItems(['p', 'far'])
         const { shown, limits } = show(['p'], 'bin')
         expect(shown.x).toBeCloseTo(172.5, 6)
-        // The first copy can go to the right wall, and the second to the left one.
-        expect(limits!.max.x - shown.x).toBeCloseTo(24, 6)
-        expect(limits!.min.x - shown.x).toBeCloseTo(-75, 6)
+        // Each is 10 wide. The first can go until its left edge is at the right wall, at 84, and
+        // the second until its right edge is at the left one.
+        expect(limits!.max.x - shown.x).toBeCloseTo(29, 2)
+        expect(limits!.min.x - shown.x).toBeCloseTo(-80, 2)
+      })
+
+      it.each([
+        ['x', 1],
+        ['x', -1],
+        ['y', 1],
+        ['y', -1]
+      ] as const)('keep one copy over the edge at the end of %s, way %i', (axis, way) => {
+        const pattern = row('p', 'p1')
+        const direction = axis === 'x' ? { x: 1, y: 0 } : { x: 0, y: 1 }
+        add(pocket('p1', 42, 42))
+        engine.addPattern({ ...pattern, axes: [{ ...pattern.axes[0], direction }] })
+        // So far that the middle never gets to the bin.
+        engine.addShape(pocket('far', 3000, 3000))
+        engine.groupItems(['p', 'far'])
+        for (let i = 0; i < 4; i++) {
+          type(['p'], axis, show(['p'], 'bin').shown[axis] + way * 1000, 'bin')
+          expect(binOf('p1', 'far')).toEqual(['left', null])
+        }
+        const [{ boxes }] = shapeCopies(engine, ['p1'])
+        const over = boxes.map(({ minX, maxX, minY, maxY }) =>
+          Math.min(maxX, 84 - minX, maxY, 84 - minY)
+        )
+        expect(over).toHaveLength(3)
+        expect(Math.max(...over)).toBeCloseTo(0.001, 5)
+      })
+
+      it('do not count a pocket that only reaches over the edge', () => {
+        // Its center is outside, so it leaves the bin as soon as it moves. The first copy of the
+        // pattern is 1 over the edge.
+        engine.addShape(pocket('p1', 88, 60))
+        engine.addPattern(row('p', 'p1'))
+        engine.addShape(pocket('wide', 100, 20, 40))
+        engine.addToGroup('p1', 'left')
+        engine.addToGroup('wide', 'left')
+        engine.addShape(pocket('far', 313, 60))
+        engine.groupItems(['p', 'wide', 'far'])
+        const { shown, limits } = show(['p'], 'bin')
+        expect(limits!.max.x - shown.x).toBeCloseTo(1, 2)
+        type(['p'], 'x', 1000, 'bin')
+        expect(binOf('p1')).toEqual(['left'])
       })
 
       it('go as far as the last copy that reaches the bin when no center is in it', () => {
@@ -599,14 +642,15 @@ describe('a group of pockets as one', () => {
         const { shown, limits } = show(['p'], 'bin')
         expect(shown.x).toBeCloseTo(200.5, 6)
         expect(limits!.max.x - shown.x).toBeCloseTo(1, 2)
-        for (const to of [199, 200.5, 1000, 0]) {
+        // At 195 the center of the first is in the bin.
+        for (const to of [199, 200.5, 195, 200.5, 1000, 0]) {
           type(['p'], 'x', to, 'bin')
           if (to === 200.5) expect(at('p1')).toEqual([88, 60])
           expect(binOf('p1', 'far'), `at ${to}`).toEqual(['left', null])
         }
       })
 
-      it.each(['x', 'y'] as const)('can be put back to 0 in %s from a step past it', (axis) => {
+      it.each(['x', 'y'] as const)('stop at 0 in %s with the middle on the edge', (axis) => {
         // The middle of these on the edge is at 0 or a rounding error from it.
         for (let i = 1; i < 60; i++) {
           const [near, far] = [i * 0.7 + 0.1, 0.3 * i + 7.7]
@@ -630,12 +674,12 @@ describe('a group of pockets as one', () => {
           expect(recorded, 'one change').toHaveBeenCalledTimes(1)
           type(['c'], 'y', show(['c'], 'bin').shown.y, 'bin')
           expect(recorded).toHaveBeenCalledTimes(1)
+          // To the end of the range, and again, which is where it is.
+          type(['c'], 'y', 1000, 'bin')
           recorded.mockClear()
+          type(['c'], 'y', 1000, 'bin')
+          expect(recorded).not.toHaveBeenCalled()
         }
-        type(['c'], 'y', 1000, 'bin')
-        recorded.mockClear()
-        type(['c'], 'y', 1000, 'bin')
-        expect(recorded).not.toHaveBeenCalled()
       })
 
       it('go there and back in one scrub, with no change', () => {
