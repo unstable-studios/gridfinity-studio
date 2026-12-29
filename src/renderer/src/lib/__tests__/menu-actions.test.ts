@@ -135,35 +135,20 @@ describe('movesIntoBin', () => {
     ])
   })
 
-  it('puts pockets in the middle on their own when each fits with its copies', () => {
-    // The row is 70 wide and fits. With the other pocket it is 95, and a copy would be outside.
-    const row = { ...box('s', 0, 0, 70, 10), source: { minX: 0, minY: 0, maxX: 10, maxY: 10 } }
-    expect(movesIntoBin([row, box('t', -25, 0, -15, 10)], bin('b', 0, 84), ROOM)).toEqual([
-      { id: 's', dx: 7, dy: 37 },
-      { id: 't', dx: 62, dy: 37 }
-    ])
-  })
-
-  it('keeps the copies that fit inside beside a pattern whose copies don’t', () => {
-    const source = { minX: 0, minY: 0, maxX: 10, maxY: 10 }
-    const long = { ...box('s', 0, 0, 200, 10), source }
-    const short = { ...box('t', 60, 0, 120, 10), source: { ...source, minX: 60, maxX: 70 } }
-    // The row of 60 goes to the middle, 12..72, and the long one starts at the wall.
-    expect(movesIntoBin([long, short], bin('b', 0, 84), ROOM)).toEqual([
-      { id: 's', dx: 3, dy: 37 },
-      { id: 't', dx: -48, dy: 37 }
-    ])
-  })
-
-  it('keeps each source inside the walls when together they fit only over them', () => {
-    // 80 wide together, in a bin of 84 with 78 between its walls.
-    const long = {
-      ...box('s', 0, 0, 200, 10),
-      source: { minX: 0, minY: 0, maxX: 10, maxY: 10 }
-    }
-    expect(movesIntoBin([long, box('t', 70, 0, 80, 10)], bin('b', 0, 84), ROOM)).toEqual([
-      { id: 's', dx: 3, dy: 37 },
-      { id: 't', dx: -33, dy: 37 }
+  // On their own they would land on each other. Each row's own pocket is 10 by 10, at its left.
+  it.each([
+    ['a long row over a short one', [0, 0, 200], [0, 40, 60], [3, 17]],
+    ['two rows that fit alone, not together', [0, 0, 70], [12, 40, 82], [3, 17]],
+    ['a row and a pocket beside it that fit over the walls', [0, 0, 70], [73, 0, 83], [0.5, 37]],
+    ['a long row and a pocket that fit over the walls', [0, 0, 200], [70, 0, 80], [2, 37]]
+  ] as const)('keeps %s arranged as they are', (_, first, second, [dx, dy]) => {
+    const rows = [first, second].map(([minX, minY, maxX], i) => ({
+      ...box(`s${i}`, minX, minY, maxX, minY + 10),
+      source: { minX, minY, maxX: minX + 10, maxY: minY + 10 }
+    }))
+    expect(movesIntoBin(rows, bin('b', 0, 84), ROOM)).toEqual([
+      { id: 's0', dx, dy },
+      { id: 's1', dx, dy }
     ])
   })
 

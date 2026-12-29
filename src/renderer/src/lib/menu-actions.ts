@@ -12,7 +12,7 @@ import type { BlockBox, ItemBlock } from '@/layout-engine/item-blocks'
 import { isInBin } from '@/layout-engine/item-groups'
 import type { BinMetadata, LayoutGroup } from '@/layout-engine/types'
 import { PASTE_OFFSET } from './clipboard'
-import { patternedShapes, shapeCopies } from './pattern-bounds'
+import { shapeCopies } from './pattern-bounds'
 import { BIN_LIMITS, type BinSizeKey } from '../../../shared/bin-limits'
 
 export interface SizeStep {
@@ -64,7 +64,7 @@ export function depthChoices(maxDepth: number): DepthChoice[] {
 /** What to move, by the box around it. */
 type Box = ShapeAABB & {
   id: string
-  /** The box around a patterned pocket's source. The box itself is then around every copy. */
+  /** The box around the pocket itself, when the box to move also covers copies of it. */
   source?: ShapeAABB
 }
 
@@ -83,37 +83,28 @@ function around(boxes: ShapeAABB[]): ShapeAABB {
  * wider or taller than the bin, each goes to the middle on its own instead: a shape belongs
  * to the bin its own middle is in, and arranged as they were some would land outside.
  *
- * With a pattern among them, they have to fit in `room`, the inside of the bin's walls
- * (`binFrame`). A pattern that doesn't fit there on its own goes only as near to the middle as
- * keeps the pocket it repeats in `room`, and its other copies may reach outside. When no pattern
- * fits on its own, all go together if the repeated pockets and the others fit in `room`.
+ * The copies of a patterned pocket count for where the middle of `boxes` is, not for whether they
+ * go together: that goes by the pocket itself, and its copies may reach outside the bin. They then
+ * go only as near to the middle as keeps the pockets in `room`, the inside of the bin's walls
+ * (`binFrame`).
  */
 export function movesIntoBin(boxes: Box[], bin: LayoutGroup, room: ShapeAABB): ShapeMove[] {
   if (boxes.length === 0) return []
   // A bin's x and y are its lower-left corner, and y grows downward.
   const middle = { x: bin.x + bin.width / 2, y: bin.y - bin.height / 2 }
-  const fitsInRoom = ({ minX, maxX, minY, maxY }: ShapeAABB): boolean =>
-    maxX - minX <= room.maxX - room.minX && maxY - minY <= room.maxY - room.minY
-  const fits = (some: Box[]): boolean => {
-    const whole = around(some)
-    if (some.some(({ source }) => source)) return fitsInRoom(whole)
-    return whole.maxX - whole.minX <= bin.width && whole.maxY - whole.minY <= bin.height
-  }
+  const sourcesOf = (some: Box[]): ShapeAABB => around(some.map((box) => box.source ?? box))
   const place = (some: Box[]): { dx: number; dy: number } => {
     const whole = around(some)
-    const source = around(some.map((box) => box.source ?? box))
+    const sources = sourcesOf(some)
     const dx = middle.x - (whole.minX + whole.maxX) / 2
     const dy = middle.y - (whole.minY + whole.maxY) / 2
-    if (fits(some)) return { dx, dy }
     return {
-      dx: moveWithin(dx, [source.minX, source.maxX], [room.minX, room.maxX]),
-      dy: moveWithin(dy, [source.minY, source.maxY], [room.minY, room.maxY])
+      dx: moveWithin(dx, [sources.minX, sources.maxX], [room.minX, room.maxX]),
+      dy: moveWithin(dy, [sources.minY, sources.maxY], [room.minY, room.maxY])
     }
   }
-  const patterned = boxes.filter(({ source }) => source)
-  const allReachOut = patterned.length > 0 && patterned.every((box) => !fits([box]))
-  const sources = around(boxes.map((box) => box.source ?? box))
-  const together = fits(boxes) || (allReachOut && fitsInRoom(sources)) ? place(boxes) : null
+  const { minX, maxX, minY, maxY } = sourcesOf(boxes)
+  const together = maxX - minX <= bin.width && maxY - minY <= bin.height ? place(boxes) : null
   return boxes.map((box) => ({ id: box.id, ...(together ?? place([box])) }))
 }
 
@@ -140,12 +131,9 @@ export function movesOutOfBins(boxes: Box[], bins: LayoutGroup[]): ShapeMove[] {
 
 /** The boxes to move blocks by, copies included, and where the source of one pocket's copies is. */
 function boxesToMove(engine: LayoutEngine, blocks: readonly ItemBlock[]): Array<BlockBox & Box> {
-  const patterned = new Set(patternedShapes(engine, shapesOf(blocks)))
-  return blockBoxes(engine, blocks).map((box) => {
-    const [first] = box.shapeIds
-    if (box.isGroup || !patterned.has(first)) return box
-    return { ...box, source: engine.getShapeBounds(first) }
-  })
+  return blockBoxes(engine, blocks).map((box) =>
+    box.isGroup ? box : { ...box, source: engine.getShapeBounds(box.shapeIds[0]) }
+  )
 }
 
 /** `movesIntoBin` for blocks, with room for the largest clearance among them. */

@@ -545,6 +545,14 @@ describe('a group of pockets as one', () => {
       })
     })
 
+    it('takes a pocket out that is as far to the right as it would go', () => {
+      // The last bin ends at 252, and the pocket starts 10 past it.
+      engine.addShape({ ...pocket('far', 267, 20), groupId: 'left' })
+      expect(binOf('far')).toEqual(['left'])
+      takeOutOfBins(engine, wholeBlocks(engine, ['far']), engine.getAllGroups())
+      expect([at('far'), binOf('far')]).toEqual([[267, 20], [null]])
+    })
+
     it('takes a group with a pattern out by the first of its copies', () => {
       add(pocket('a', 20, 20), pocket('p1', 60, 60))
       const pattern = row('p', 'p1')

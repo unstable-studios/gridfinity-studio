@@ -563,7 +563,9 @@ leftmost and then the topmost of equals (`binsUnderCopies`). When there is none 
 the usual warning. Only moving it, or removing the pattern, can leave the source in no bin.
 **Move to bin** puts the pattern in the bin that is named, with the center of all its instances in
 the middle. When they don't fit inside the walls, it goes only as near to that as keeps the root
-source inside them. A pattern in an item group goes by the center of the whole group (spec 016).
+source inside them, or centers a source that is itself too large. Items selected together keep
+their arrangement when their root sources fit in the bin together, and go by the center of all
+their instances. A pattern in an item group goes by the center of the whole group (spec 016).
 **Take out of bin** moves every instance clear of all bins.
 Instances hanging over the edge get the usual warning. A center that lands on a copy
 in a pattern of bins is refused (User Story 3).
