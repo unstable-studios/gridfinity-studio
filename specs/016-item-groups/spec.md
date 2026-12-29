@@ -63,7 +63,8 @@ Where a change moves members, in any way, their bins are settled once, at the en
    Those commands and fields keep to what is cut, not to the group's middle, which can lie outside
    the bin. **Center** is off when a pocket, or a copy of a pattern, whose center is in the bin would
    leave it. X and Y relative to the bin stop where the last pocket whose center is in the bin, or
-   the last copy of a pattern that reaches it, would leave. They also keep the middle in the bin,
+   the last of a pattern's copies that reach it now, would leave. A pocket that only reaches over
+   the edge doesn't count: it leaves the bin when it moves. They also keep the middle in the bin,
    each on an axis where it is in it. Where the middle is outside, only the pockets limit them, so
    the group can also move back away from the bin for as long as the middle is outside. **Move to
    bin** is grayed out for a bin that no pocket of the group would be in, and offered when some

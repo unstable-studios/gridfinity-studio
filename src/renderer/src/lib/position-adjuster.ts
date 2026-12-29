@@ -208,9 +208,7 @@ export function positionAdjuster(engine: LayoutEngine, view: () => PositionView)
           limits?.max[axis] ?? reach
         )
         const stored = toStoredPosition({ [axis]: target }, position, bin, frame, offset)
-        // Back where it was, or stopped there, it hasn't moved, so there is no step to undo.
-        const moved = stored[axis]! - position[axis]
-        const by = Math.abs(moved) < ROUNDING ? 0 : moved
+        const by = stored[axis]! - position[axis]
         for (const shape of shapes) {
           engine.updateShape(shape.id, { [axis]: shape[axis] + by }, { transient: true })
         }
