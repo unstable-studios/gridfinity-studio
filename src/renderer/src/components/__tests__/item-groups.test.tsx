@@ -398,8 +398,7 @@ describe('item groups in the panels', () => {
       ['X', { x: 400 }],
       ['Y', { y: 400 }]
     ])('can be put back in %s with its middle outside its bin', async (label, away) => {
-      const field = (): HTMLElement =>
-        properties.querySelector(`button[aria-label^="${label}, "]`)!
+      const field = (): HTMLElement => properties.querySelector(`button[aria-label^="${label}, "]`)!
       const shown = (): number => Number.parseFloat(field().getAttribute('aria-label')!.slice(3))
       const type = async (value: number): Promise<void> => {
         await act(async () => field().click())

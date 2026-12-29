@@ -14,7 +14,7 @@ globalThis.ResizeObserver = class ResizeObserver {
   disconnect(): void {}
 }
 
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { arrangeTarget } from '@/layout-engine/arrange-target'
 import { createLayoutEngine } from '@/layout-engine/create-engine'
 import type { LayoutEngine } from '@/layout-engine/interface'
@@ -623,17 +623,23 @@ describe('a group of pockets as one', () => {
       })
 
       it('are no change when they stop where the group is', () => {
+        const recorded = vi.spyOn(engine, 'translateShapes')
+        for (let i = 1; i < 30; i++) {
+          // Decimals, where the way there and back can be a rounding error off.
+          type(['c'], 'y', -26 - i * 0.7, 'bin')
+          expect(recorded, 'one change').toHaveBeenCalledTimes(1)
+          type(['c'], 'y', show(['c'], 'bin').shown.y, 'bin')
+          expect(recorded).toHaveBeenCalledTimes(1)
+          recorded.mockClear()
+        }
         type(['c'], 'y', 1000, 'bin')
-        const revision = engine.getRevision()
+        recorded.mockClear()
         type(['c'], 'y', 1000, 'bin')
-        type(['c'], 'y', show(['c'], 'bin').shown.y, 'bin')
-        expect(engine.getRevision()).toBe(revision)
-        type(['c'], 'y', -30, 'bin')
-        expect(engine.getRevision(), 'one change').toBe(revision + 1)
+        expect(recorded).not.toHaveBeenCalled()
       })
 
       it('go there and back in one scrub, with no change', () => {
-        const revision = engine.getRevision()
+        const recorded = vi.spyOn(engine, 'translateShapes')
         const { shown } = show(['c'], 'bin')
         const adjuster = positionAdjuster(engine, () => ({ frame: 'bin', point: 'center' }))
         for (const by of [3, -8, 0]) {
@@ -641,7 +647,7 @@ describe('a group of pockets as one', () => {
           expect(at('c')[1]).toBe(20 - by)
         }
         adjuster.commit('y')
-        expect(engine.getRevision()).toBe(revision)
+        expect(recorded).not.toHaveBeenCalled()
       })
 
       it.each([
