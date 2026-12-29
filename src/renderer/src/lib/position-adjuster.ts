@@ -208,7 +208,9 @@ export function positionAdjuster(engine: LayoutEngine, view: () => PositionView)
           limits?.max[axis] ?? reach
         )
         const stored = toStoredPosition({ [axis]: target }, position, bin, frame, offset)
-        const by = stored[axis]! - position[axis]
+        // Shown in one frame and set in another, the same place can be a rounding error off.
+        const moved = stored[axis]! - position[axis]
+        const by = Math.abs(moved) < ROUNDING ? 0 : moved
         for (const shape of shapes) {
           engine.updateShape(shape.id, { [axis]: shape[axis] + by }, { transient: true })
         }
