@@ -64,7 +64,7 @@ export function depthChoices(maxDepth: number): DepthChoice[] {
 /** What to move, by the box around it. */
 type Box = ShapeAABB & {
   id: string
-  /** The box around the pocket itself, when the box to move also covers copies of it. */
+  /** The box around a pocket without its copies. A group has none and counts with its copies. */
   source?: ShapeAABB
 }
 
@@ -83,10 +83,10 @@ function around(boxes: ShapeAABB[]): ShapeAABB {
  * wider or taller than the bin, each goes to the middle on its own instead: a shape belongs
  * to the bin its own middle is in, and arranged as they were some would land outside.
  *
- * The copies of a patterned pocket count for where the middle of `boxes` is, not for whether they
- * go together: that goes by the pocket itself, and its copies may reach outside the bin. They then
- * go only as near to the middle as keeps the pockets in `room`, the inside of the bin's walls
- * (`binFrame`).
+ * The copies of a patterned pocket that is in no group count for where the middle of `boxes` is,
+ * not for whether they go together: that goes by the pocket itself, and its copies may reach
+ * outside the bin. They then go only as near to the middle as keeps the pockets in `room`, the
+ * inside of the bin's walls (`binFrame`), or in the middle of it when they are too large for that.
  */
 export function movesIntoBin(boxes: Box[], bin: LayoutGroup, room: ShapeAABB): ShapeMove[] {
   if (boxes.length === 0) return []
@@ -129,7 +129,7 @@ export function movesOutOfBins(boxes: Box[], bins: LayoutGroup[]): ShapeMove[] {
   return boxes.map(({ id }) => ({ id, dx, dy: 0 }))
 }
 
-/** The boxes to move blocks by, copies included, and where the source of one pocket's copies is. */
+/** The boxes to move blocks by, copies included, with a pocket's own box when it is in no group. */
 function boxesToMove(engine: LayoutEngine, blocks: readonly ItemBlock[]): Array<BlockBox & Box> {
   return blockBoxes(engine, blocks).map((box) =>
     box.isGroup ? box : { ...box, source: engine.getShapeBounds(box.shapeIds[0]) }

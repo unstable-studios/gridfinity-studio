@@ -490,6 +490,16 @@ describe('a group of pockets as one', () => {
         }
       )
 
+      it('leaves room for the clearance beside the wall', () => {
+        repeat(1, 1, 60)
+        engine.updateShape('p1', { metadata: { name: 'p1', pocket: { clearance: 0.5 } } })
+        const right = engine.getGroup('right')!
+        moveIntoBin(engine, wholeBlocks(engine, ['p']), right, TOLERANCE)
+        const { minX } = binFrame(right, 0.5, TOLERANCE)
+        expect(minX).toBeGreaterThan(binFrame(right, 0, TOLERANCE).minX)
+        expect(engine.getShapeBounds('p1')!.minX).toBeCloseTo(minX, 6)
+      })
+
       it('goes by a pocket as it is turned', () => {
         repeat(1, 1, 60)
         engine.updateShape('p1', { width: 30, rotation: 90 })
