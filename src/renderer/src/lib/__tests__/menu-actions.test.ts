@@ -103,7 +103,8 @@ describe('movesIntoBin', () => {
   // The bin spans 0..84 both ways, and each source is 10 by 10.
   it.each([
     ['that fit, by the middle of them all', [0, 0, 60, 10], [0, 0], [12, 37]],
-    ['that just fit, also when one is on the wall', [0, 0, 84, 10], [0, 0], [0, 37]],
+    ['that just fit inside the walls', [0, 0, 78, 10], [0, 0], [3, 37]],
+    ['that would fit only over a wall', [0, 0, 80, 10], [0, 0], [3, 37]],
     ['too wide, going right, with the source at the left wall', [0, 0, 200, 10], [0, 0], [3, 37]],
     ['too wide, going left', [0, 0, 200, 10], [190, 0], [-119, 37]],
     ['too tall, going down', [0, 0, 10, 200], [0, 0], [37, 3]],
@@ -131,6 +132,15 @@ describe('movesIntoBin', () => {
     expect(movesIntoBin(rows, bin('b', 0, 84), ROOM)).toEqual([
       { id: 's0', dx: 3, dy: 17 },
       { id: 's40', dx: 3, dy: 17 }
+    ])
+  })
+
+  it('puts pockets in the middle on their own when each fits with its copies', () => {
+    // The row is 70 wide and fits. With the other pocket it is 95, and a copy would be outside.
+    const row = { ...box('s', 0, 0, 70, 10), source: { minX: 0, minY: 0, maxX: 10, maxY: 10 } }
+    expect(movesIntoBin([row, box('t', -25, 0, -15, 10)], bin('b', 0, 84), ROOM)).toEqual([
+      { id: 's', dx: 7, dy: 37 },
+      { id: 't', dx: 62, dy: 37 }
     ])
   })
 

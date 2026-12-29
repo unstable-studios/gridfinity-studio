@@ -491,9 +491,12 @@ describe('a group of pockets as one', () => {
         repeat(1, 1, 60)
         add(pocket('p2', 20, 50))
         engine.addPattern({ ...engine.getPattern('p')!, id: 'q', sourceId: 'p2' })
-        moveIntoBin(engine, wholeBlocks(engine, ['p', 'q']), engine.getGroup('right')!, TOLERANCE)
+        const right = engine.getGroup('right')!
+        moveIntoBin(engine, wholeBlocks(engine, ['p', 'q']), right, TOLERANCE)
         const [first, second] = [at('p1'), at('p2')]
         expect([first[1], second[1]]).toEqual([27, 57])
+        // Both against the inside of the wall, 5 to their centers.
+        expect(first[0]).toBeCloseTo(binFrame(right, 0, TOLERANCE).minX + 5, 3)
         expect(first[0]).toBe(second[0])
         expect(binOf('p1', 'p2')).toEqual(['right', 'right'])
       })

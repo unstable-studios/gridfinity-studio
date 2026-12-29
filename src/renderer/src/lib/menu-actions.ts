@@ -83,28 +83,38 @@ function around(boxes: ShapeAABB[]): ShapeAABB {
  * wider or taller than the bin, each goes to the middle on its own instead: a shape belongs
  * to the bin its own middle is in, and arranged as they were some would land outside.
  *
- * The copies of a patterned pocket may reach outside. When they do, the pockets they repeat
+ * Copies of a patterned pocket have to fit in `room`, the inside of the bin's walls (`binFrame`).
+ * When those of one pattern don't, they may reach outside: the pockets that are repeated then
  * decide whether everything goes together, and it goes only as near to the middle as keeps those
- * in `room`, the inside of the bin's walls (`binFrame`).
+ * in `room`.
  */
 export function movesIntoBin(boxes: Box[], bin: LayoutGroup, room: ShapeAABB): ShapeMove[] {
   if (boxes.length === 0) return []
   // A bin's x and y are its lower-left corner, and y grows downward.
   const middle = { x: bin.x + bin.width / 2, y: bin.y - bin.height / 2 }
-  const fits = ({ minX, maxX, minY, maxY }: ShapeAABB): boolean =>
-    maxX - minX <= bin.width && maxY - minY <= bin.height
-  const place = (whole: ShapeAABB, source: ShapeAABB): { dx: number; dy: number } => {
+  const isWithin = ({ minX, maxX, minY, maxY }: ShapeAABB, width: number, height: number): boolean =>
+    maxX - minX <= width && maxY - minY <= height
+  const fits = (some: Box[]): boolean =>
+    some.some(({ source }) => source)
+      ? isWithin(around(some), room.maxX - room.minX, room.maxY - room.minY)
+      : isWithin(around(some), bin.width, bin.height)
+  const place = (some: Box[]): { dx: number; dy: number } => {
+    const whole = around(some)
+    const source = around(some.map((box) => box.source ?? box))
     const dx = middle.x - (whole.minX + whole.maxX) / 2
     const dy = middle.y - (whole.minY + whole.maxY) / 2
-    if (fits(whole)) return { dx, dy }
+    if (fits(some)) return { dx, dy }
     return {
       dx: moveWithin(dx, [source.minX, source.maxX], [room.minX, room.maxX]),
       dy: moveWithin(dy, [source.minY, source.maxY], [room.minY, room.maxY])
     }
   }
+  // Pockets that all fit on their own don't go together with copies outside.
+  const reachesOut = boxes.some((box) => box.source && !fits([box]))
   const sources = around(boxes.map((box) => box.source ?? box))
-  const together = fits(sources) ? place(around(boxes), sources) : null
-  return boxes.map((box) => ({ id: box.id, ...(together ?? place(box, box.source ?? box)) }))
+  const goTogether = fits(boxes) || (reachesOut && isWithin(sources, bin.width, bin.height))
+  const together = goTogether ? place(boxes) : null
+  return boxes.map((box) => ({ id: box.id, ...(together ?? place([box])) }))
 }
 
 /** The move nearest to `by` that puts `span` inside `room`, or in its middle when it is longer. */

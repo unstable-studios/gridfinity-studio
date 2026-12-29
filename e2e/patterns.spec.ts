@@ -216,9 +216,9 @@ test('the right-click menu moves a pocket with all its copies into and out of a 
   const [bin] = saved.groups
   const reach = 2 * saved.patterns[0].axes[0].spacing.value
   expect(saved.shapes[0].groupId).toBe(bin.id)
-  // The middle copy is in the middle of the bin.
-  expect(saved.shapes[0].x + reach / 2).toBeCloseTo(bin.x + bin.width / 2, 3)
-  expect(saved.shapes[0].y).toBeCloseTo(bin.y - bin.height / 2, 3)
+  // The middle copy is in the middle of the bin, which a pocket in it is saved relative to.
+  expect(saved.shapes[0].x + reach / 2).toBeCloseTo(0, 3)
+  expect(saved.shapes[0].y).toBeCloseTo(0, 3)
 
   await row.click({ button: 'right' })
   await menuItem('Take out of bin').click()
