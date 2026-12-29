@@ -95,7 +95,7 @@ const drag = (id: string, dx: number): Promise<void> =>
   })
 
 /** Copies along one side, `pitch` mm apart, of a pocket or of another pattern. */
-const addPattern = (id: string, sourceId: string, direction: { x: number; y: number }): void =>
+const addPattern = (id: string, sourceId: string, direction: { x: number; y: number }): boolean =>
   engine.addPattern({
     id,
     sourceId,

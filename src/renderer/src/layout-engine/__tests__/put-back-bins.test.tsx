@@ -71,7 +71,8 @@ async function start(unit: number, cell: number): Promise<void> {
     )
   })
   await act(async () => {
-    for (const [id, at] of [['one', cell], ['two', cell + 2]] as const) {
+    for (const [i, id] of ['one', 'two'].entries()) {
+      const at = cell + 2 * i
       const metadata = { type: 'bin', name: id, widthUnits: 1, depthUnits: 1, heightUnits: 3, hasLip: true } // prettier-ignore
       engine.createGroup({ id, x: at * unit, y: cell * unit, width: unit, height: unit, rotation: 0, childIds: [], style, metadata }) // prettier-ignore
     }
@@ -99,6 +100,42 @@ const state = (): unknown => ({
   layout: JSON.stringify(engine.toSnapshot()),
   steps: useUndoRedo.getState().history.labels,
   unsaved: useProject.getState().isModified
+})
+
+it.each([42, 25.4])('moves only a loose pocket when its bin of %s mm goes back', async (unit) => {
+  for (const cell of [-7, -3, 0, 1, 3, 6, 11]) {
+    await start(unit, cell)
+    const x = (cell + 5) * unit
+    await act(async () => {
+      engine.addShape({ ...style, id: 'loose', type: 'rect', x, y: cell * unit, width: 5, height: 5, groupId: null }) // prettier-ignore
+      engine.select(['loose', 'one'])
+    })
+    const bins = JSON.stringify(engine.getAllGroups())
+    const moved = vi.fn()
+    const off = engine.on('groupMoved', moved)
+    await drag('loose', unit * 0.4)
+    off()
+    expect(JSON.stringify(engine.getAllGroups()), `at cell ${cell}`).toBe(bins)
+    expect(moved).not.toHaveBeenCalled()
+    expect(engine.getShape('loose')!.x).toBeCloseTo(x + unit * 0.4)
+    await act(async () => engine.loadSnapshot({ ...engine.toSnapshot(), shapes: [], groups: [] }))
+  }
+})
+
+it('still says so when a bin goes back onto one it overlaps', async () => {
+  await start(42, 0)
+  const overlapping = engine.toSnapshot()
+  overlapping.groups.find(({ id }) => id === 'two')!.x = 0
+  await act(async () => engine.loadSnapshot(overlapping))
+  for (const selected of [[], ['one', 'pocket']]) {
+    engine.select(selected)
+    const refused = vi.fn()
+    const off = engine.on('collisionRejected', refused)
+    await drag('one', 42 * 0.4)
+    off()
+    expect(refused).toHaveBeenCalled()
+    expect(engine.getGroup('one')).toMatchObject({ x: 0, y: 0 })
+  }
 })
 
 describe.each([

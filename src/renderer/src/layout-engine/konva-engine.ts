@@ -1066,6 +1066,13 @@ export class KonvaEngine implements LayoutEngine {
         isCallingOffDrag: () => this.callingOffDrag
       },
       (id, x, y) => {
+        // One that snaps back to where it was has not moved, so nothing changes.
+        const node = this.rendererMap.get(id)!.konvaGroup
+        const from = this.startOf(node)
+        if (isPutBack({ x: node.x() - from.x, y: node.y() - from.y })) {
+          this.putBack([id])
+          return
+        }
         const g = this.groupMap.get(id)
         if (g) {
           g.x = x
@@ -1105,14 +1112,7 @@ export class KonvaEngine implements LayoutEngine {
     this.rendererMap.set(group.id, renderer)
     renderer.setWarning(this.warnedGroupIds.has(group.id))
 
-    this.wireDrag(renderer.konvaGroup, () => {
-      // One that snaps back to where it was has not moved, so nothing changes.
-      if (this.gridConfig.enabled) renderer.snapToGrid(this.gridConfig)
-      const { x, y } = this.startOf(renderer.konvaGroup)
-      const at = renderer.konvaGroup.position()
-      if (isPutBack({ x: at.x - x, y: at.y - y })) this.putBack([group.id])
-      else renderer.drop()
-    })
+    this.wireDrag(renderer.konvaGroup, () => renderer.drop())
 
     // Move children into group (positions relative to group centroid)
     const centroidX = group.x + group.width / 2
@@ -2421,7 +2421,7 @@ export class KonvaEngine implements LayoutEngine {
    * let go of. A bin on one that stays, or a shape or pattern where it can't go, puts everything
    * back. Each shape and pattern then goes in the bin it is over. What is in a bin that moves
    * keeps its place there, and a pocket outside its group's bin that moves with it stays outside.
-   * Bins that snap back to where they were have not moved, so nothing changes.
+   * Bins that snap back to where they were have not moved, so nothing of them changes.
    */
   private dropTogether(moving: ReadonlySet<Konva.Node>): void {
     this.moveTogether()
@@ -2452,11 +2452,6 @@ export class KonvaEngine implements LayoutEngine {
 
     const droppedShapes = shapeIds.filter((id) => !carried.has(id))
     const droppedPatterns = patternIds.filter((id) => !carried.has(id))
-    const onlyWithBins = droppedShapes.length === 0 && droppedPatterns.length === 0
-    if (onlyWithBins && isPutBack(this.gesture.moved)) {
-      this.putBack(nodes.keys())
-      return
-    }
 
     const groups = this.getAllGroups()
     const collides = groups.some(
@@ -2477,6 +2472,11 @@ export class KonvaEngine implements LayoutEngine {
       this.putBack(nodes.keys())
       return
     }
+    const binsStay = binIds.length > 0 && isPutBack(this.gesture.moved)
+    if (binsStay) {
+      this.putBack([...binIds, ...carried])
+      if (droppedShapes.length === 0 && droppedPatterns.length === 0) return
+    }
 
     this.batch(() => {
       this.groupsByCenter = true
@@ -2484,13 +2484,13 @@ export class KonvaEngine implements LayoutEngine {
         this.reassignByCentroid(id)
         this.fitDivider(id, 'moved')
       }
-      for (const id of binIds) {
+      for (const id of binsStay ? [] : binIds) {
         const { x, y } = this.rendererMap.get(id)!.readPosition()
         Object.assign(this.groupMap.get(id)!, { x, y })
         this.emit('groupMoved', { id, x, y })
       }
       // Read after reassigning: a shape's position is measured from its bin.
-      for (const id of shapeIds) {
+      for (const id of binsStay ? droppedShapes : shapeIds) {
         const { x, y } = this.konvaMap.get(id)!.position()
         Object.assign(this.shapeMap.get(id)!, { x, y })
         this.emit('shapeMoved', { id, x, y })
