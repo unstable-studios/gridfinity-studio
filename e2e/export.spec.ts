@@ -46,6 +46,45 @@ async function threeMfModel(path: string): Promise<string> {
   })
 }
 
+test('a menu opened just after Export has closed stays open', async () => {
+  app = await StudioApp.launch()
+  const { page } = app
+  await page.getByRole('button', { name: 'New project' }).click()
+  await page.getByRole('button', { name: '1×1', exact: true }).first().click()
+  await app.expectBinCount(1)
+  await page.getByRole('radio', { name: 'Preview', exact: true }).click()
+  await app.openExport()
+
+  // Export gives the focus back a moment after it has left the page. Open the menu in between:
+  // as soon as Export is gone, before any timer runs.
+  await page.evaluate(() => {
+    const dialog = document.querySelector('[role="dialog"][aria-label="Export"]')!
+    const file = [...document.querySelectorAll('[role="menuitem"]')].find(
+      (item) => item.textContent === 'File'
+    )!
+    new MutationObserver((_, observer) => {
+      if (dialog.isConnected) return
+      observer.disconnect()
+      const init = { bubbles: true, cancelable: true, button: 0 }
+      file.dispatchEvent(new PointerEvent('pointerdown', init))
+      const menu = document.querySelector('[role="menu"]')
+      // The timer that gives the focus back is set by now, so it runs before this one.
+      setTimeout(() => {
+        document.body.dataset.menuStayed = String(menu?.contains(document.activeElement) ?? false)
+      })
+    }).observe(document.body, { childList: true, subtree: true })
+  })
+  await page.keyboard.press('Escape')
+  await expect(page.locator('body')).toHaveAttribute('data-menu-stayed', 'true')
+  await expect(page.getByRole('menuitem', { name: /^Open project…/ })).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(page.getByRole('menu')).toHaveCount(0)
+
+  // With nothing opened, the focus goes back to Export.
+  await app.openExport()
+  await app.closeExport()
+})
+
 test('export every bin or only the checked ones', async () => {
   app = await StudioApp.launch()
   const { page } = app
