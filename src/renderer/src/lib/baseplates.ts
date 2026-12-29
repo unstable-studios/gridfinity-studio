@@ -140,6 +140,14 @@ export function addBaseplate(engine: LayoutEngine, place: NewBin): string {
   return id
 }
 
+/** Give all these baseplates one name. One undo step. */
+export function renameBaseplates(engine: LayoutEngine, ids: readonly string[], name: string): void {
+  flushPendingCommits()
+  engine.batch(() => {
+    for (const id of ids) engine.updateBaseplate(id, { name })
+  })
+}
+
 /**
  * Give a baseplate another size. Its lower-left corner stays put, as a bin's does. With
  * `transient` it is one step of a change still in progress, for `finishAdjusting` to record:

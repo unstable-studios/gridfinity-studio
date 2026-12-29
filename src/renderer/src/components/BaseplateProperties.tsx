@@ -12,13 +12,13 @@ import {
   BASEPLATE_OVERLAP_TEXT,
   baseplateName,
   finishAdjusting,
+  renameBaseplates,
   resizeBaseplate,
   setPadding,
   setFeatureField,
   toggleFeature
 } from '@/lib/baseplates'
 import { leftOutText } from '@/lib/baseplate-params'
-import { flushPendingCommits } from '@/lib/pending-commits'
 import { removeItems } from '@/lib/remove-items'
 import { editedValue, shared } from '@/lib/selection-fields'
 import { BASEPLATE_FEATURES, baseplateCuts } from '../../../shared/baseplate-features'
@@ -131,9 +131,10 @@ export default function BaseplateProperties({
         min={0}
         max={BASEPLATE_LIMITS.padding}
         onChange={(next, how) =>
-          padding.change(side, widths, next, how, (plates, valueFor) =>
-            setPadding(engine, plates.map(({ id }) => id), side, valueFor, { transient: true }) // prettier-ignore
-          )
+          padding.change(side, widths, next, how, (plates, valueFor) => {
+            const changing = plates.map(({ id }) => id)
+            setPadding(engine, changing, side, valueFor, { transient: true })
+          })
         }
         onCommit={padding.finish}
       />
@@ -153,13 +154,9 @@ export default function BaseplateProperties({
               className="px-2 py-1 text-xs"
               value={name.mixed ? '' : name.value}
               placeholder={name.mixed ? 'Mixed' : undefined}
-              // Every selected baseplate takes the name, as one change.
               onRename={(to) => {
-                // A size still being scrolled is a step of its own.
-                flushPendingCommits()
-                engine.batch(() => {
-                  for (const { id } of baseplates) engine.updateBaseplate(id, { name: to })
-                })
+                const ids = baseplates.map((plate) => plate.id)
+                renameBaseplates(engine, ids, to)
               }}
             />
           </label>
@@ -289,9 +286,10 @@ function FeatureSettings({
         min={field.range.least}
         max={field.range.most}
         onChange={(next, how) =>
-          length.change(field.key, values as number[], next, how, (plates, valueFor) =>
-            setFeatureField(engine, plates.map(({ id }) => id), module.type, field.key, valueFor, { transient: true }) // prettier-ignore
-          )
+          length.change(field.key, values as number[], next, how, (plates, valueFor) => {
+            const changing = plates.map(({ id }) => id)
+            setFeatureField(engine, changing, module.type, field.key, valueFor, { transient: true })
+          })
         }
         onCommit={length.finish}
       />

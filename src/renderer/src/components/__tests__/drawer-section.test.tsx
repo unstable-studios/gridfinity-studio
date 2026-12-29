@@ -19,14 +19,16 @@ import { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import type { Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { useBaseplateCommands } from '@/hooks/useBaseplateCommands'
 import { useDrawerAlign } from '@/hooks/useDrawerAlign'
+import type { EditCommands } from '@/hooks/useEditCommands'
 import { useUndoRedo } from '@/hooks/useUndoRedo'
 import { useEngineState } from '@/layout-engine'
 import { createLayoutEngine } from '@/layout-engine/create-engine'
 import { LayoutEngineCtx } from '@/layout-engine/engine-context'
 import type { LayoutEngine } from '@/layout-engine/interface'
 import { useEngineUndoRedo } from '@/layout-engine/useEngineUndoRedo'
-import { addBaseplate, resizeBaseplate } from '@/lib/baseplates'
+import { addBaseplate, renameBaseplates, resizeBaseplate } from '@/lib/baseplates'
 import { removeItems } from '@/lib/remove-items'
 import { NO_PADDING } from '../../../../shared/baseplates'
 import BaseplateProperties from '../BaseplateProperties'
@@ -36,9 +38,11 @@ import DrawerSection from '../DrawerSection'
 let engine: LayoutEngine
 let root: Root
 let host: HTMLElement
+let commands: EditCommands
 
 function Controls(): React.JSX.Element {
   useEngineUndoRedo(engine)
+  commands = useBaseplateCommands()
   const { selectedIds } = useEngineState()
   const plates = engine.getAllBaseplates()
   const selected = plates.filter((plate) => selectedIds.includes(plate.id))
@@ -330,11 +334,14 @@ it('keeps the cuts of a baseplate that is only passed through a smaller size', a
 })
 
 describe('a size that is still being scrolled', () => {
-  /** What is done next, before the scroll has gone quiet, and the name of its step. */
+  /** What is done next, before the scroll has gone quiet. */
   const NEXT: Array<[string, () => void]> = [
     ['deleting', () => removeItems(engine, ['a'])],
     ['deleting with the button', () => button('Delete selected').click()],
-    ['adding a baseplate', () => void addBaseplate(engine, { x: 420, y: 0, width: 42, height: 42, widthUnits: 1, depthUnits: 1 })], // prettier-ignore
+    ['a new name', () => renameBaseplates(engine, ['a'], 'New')],
+    ['duplicating', () => commands.duplicate()],
+    ['adding a drawer', () => button('Add drawer').click()],
+    ['adding a baseplate', () => void addBaseplate(engine, { x: 420, y: 0, widthUnits: 1, depthUnits: 1 })], // prettier-ignore
     ['another feature', () => host.querySelectorAll<HTMLElement>('[role="checkbox"]')[1].click()],
     ['a size from the picker', () => resizeBaseplate(engine, 'a', { widthUnits: 1, depthUnits: 1 })]
   ]
@@ -372,6 +379,7 @@ describe('a size that is still being scrolled', () => {
       field.blur()
     })
     expect(engine.getBaseplate('a')).toMatchObject({ name: 'New', widthUnits: 6 })
+    expect(steps().slice(-2)).toEqual(['Resize Old', 'Rename Old'])
     await scroll('Width')
     expect(engine.getBaseplate('a')).toMatchObject({ name: 'New', widthUnits: 7 })
   })

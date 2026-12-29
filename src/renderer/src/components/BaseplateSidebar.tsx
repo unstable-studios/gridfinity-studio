@@ -8,7 +8,8 @@ import {
   BASEPLATE_OVERLAP_TEXT,
   addBaseplate,
   baseplateName,
-  placeForNewBaseplate
+  placeForNewBaseplate,
+  renameBaseplates
 } from '@/lib/baseplates'
 import { RENAME_ROW_CLASS, listRowClass } from '@/lib/list-row'
 import { selectionAfterClick } from '@/lib/list-selection'
@@ -85,7 +86,7 @@ export default function BaseplateSidebar(): React.JSX.Element {
                       aria-label="Baseplate name"
                       className={RENAME_ROW_CLASS}
                       value={baseplateName(plate)}
-                      onRename={(name) => engine?.updateBaseplate(plate.id, { name })}
+                      onRename={(name) => engine && renameBaseplates(engine, [plate.id], name)}
                       onDone={() => useRenaming.setState({ id: null })}
                     />
                   )
