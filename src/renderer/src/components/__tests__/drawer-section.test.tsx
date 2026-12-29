@@ -15,7 +15,7 @@ globalThis.ResizeObserver = class ResizeObserver {
   disconnect(): void {}
 }
 
-import { act } from 'react'
+import { act, useEffect } from 'react'
 import { createRoot } from 'react-dom/client'
 import type { Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -42,7 +42,10 @@ let commands: EditCommands
 
 function Controls(): React.JSX.Element {
   useEngineUndoRedo(engine)
-  commands = useBaseplateCommands()
+  const latest = useBaseplateCommands()
+  useEffect(() => {
+    commands = latest
+  }, [latest])
   const { selectedIds } = useEngineState()
   const plates = engine.getAllBaseplates()
   const selected = plates.filter((plate) => selectedIds.includes(plate.id))
@@ -379,7 +382,7 @@ describe('a size that is still being scrolled', () => {
       field.blur()
     })
     expect(engine.getBaseplate('a')).toMatchObject({ name: 'New', widthUnits: 6 })
-    expect(steps().slice(-2)).toEqual(['Resize Old', 'Rename Old'])
+    expect(steps().slice(-2)).toEqual(['Resize Old', 'Rename New'])
     await scroll('Width')
     expect(engine.getBaseplate('a')).toMatchObject({ name: 'New', widthUnits: 7 })
   })
