@@ -187,4 +187,25 @@ describe('the focus, once something has closed', () => {
     await act(async () => vi.runAllTimers())
     expect(document.activeElement).toBe(from)
   })
+
+  // The dialog does so when something in it is gone, as the field of a number is once it is left.
+  it.each(kinds)('goes back from a dialog that took it when $name closed', async (kind) => {
+    await act(async () =>
+      root.render(
+        <Dialog open>
+          <DialogContent className="outer">
+            <DialogTitle>Preferences</DialogTitle>
+            <DialogDescription>Colors</DialogDescription>
+            {kind.from}
+          </DialogContent>
+        </Dialog>
+      )
+    )
+    const from = await openAndClose(kind)
+    const dialog = document.querySelector<HTMLElement>('.outer')!
+    await act(async () => dialog.focus())
+    expect(document.activeElement).toBe(dialog)
+    await act(async () => vi.runAllTimers())
+    expect(document.activeElement).toBe(from)
+  })
 })

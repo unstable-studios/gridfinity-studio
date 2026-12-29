@@ -56,7 +56,7 @@ test('a menu opened just after Export has closed stays open', async () => {
   await app.openExport()
 
   // Export gives the focus back a moment after it has left the page. Open the menu in between:
-  // as soon as Export is gone, before any timer runs.
+  // as soon as Export is gone.
   await page.evaluate(() => {
     const dialog = document.querySelector('[role="dialog"][aria-label="Export"]')!
     const file = [...document.querySelectorAll('[role="menuitem"]')].find(
@@ -67,15 +67,18 @@ test('a menu opened just after Export has closed stays open', async () => {
       observer.disconnect()
       const init = { bubbles: true, cancelable: true, button: 0 }
       file.dispatchEvent(new PointerEvent('pointerdown', init))
-      const menu = document.querySelector('[role="menu"]')
-      // The timer that gives the focus back is set by now, so it runs before this one.
-      setTimeout(() => {
-        document.body.dataset.menuStayed = String(menu?.contains(document.activeElement) ?? false)
-      })
     }).observe(document.body, { childList: true, subtree: true })
+    const inMenu = (): string =>
+      String(document.querySelector('[role="menu"]')?.contains(document.activeElement) ?? false)
+    // What Radix sends to the popover, gone from the page, to give the focus back.
+    dialog.addEventListener('focusScope.autoFocusOnUnmount', () => {
+      document.body.dataset.menuBefore = inMenu()
+      setTimeout(() => (document.body.dataset.menuAfter = inMenu()))
+    })
   })
   await page.keyboard.press('Escape')
-  await expect(page.locator('body')).toHaveAttribute('data-menu-stayed', 'true')
+  await expect(page.locator('body')).toHaveAttribute('data-menu-before', 'true')
+  await expect(page.locator('body')).toHaveAttribute('data-menu-after', 'true')
   await expect(page.getByRole('menuitem', { name: /^Open project…/ })).toBeVisible()
   await page.keyboard.press('Escape')
   await expect(page.getByRole('menu')).toHaveCount(0)

@@ -5,6 +5,9 @@
  */
 export function keepMovedFocus(e: Event): void {
   const { activeElement, body } = document
-  // The body has it when what had it is gone.
-  if (activeElement && activeElement !== body) e.preventDefault()
+  // The body has it when what had it is gone. A dialog around it takes it from there, for itself
+  // and not for anything in it, and that is no reason to leave it there.
+  if (!activeElement || activeElement === body) return
+  if (activeElement.matches('[data-slot="dialog-content"]')) return
+  e.preventDefault()
 }
