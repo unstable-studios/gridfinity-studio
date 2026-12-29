@@ -716,13 +716,15 @@ describe('a group of pockets as one', () => {
     })
 
     it.each([
-      ['a group', 'a', 20],
-      ['a pocket', 'c', 190]
-    ])('are no change when typed again as shown in the other frame: %s', (_, id, from) => {
+      ['a group', 'a'],
+      ['a pocket', 'c']
+    ])('are no change when typed again as shown in the other frame: %s', (_, id) => {
       add(pocket('c', 200))
       const recorded = vi.spyOn(engine, 'translateShapes')
       for (let i = 1; i < 30; i++) {
-        type([id], 'x', Math.round(from * 10 + i * 7) / 10, 'canvas')
+        // In the bin on the right, which starts at 168.
+        type([id], 'x', Math.round(1900 + i * 7) / 10, 'canvas')
+        expect(binOf(id)).toEqual(['right'])
         recorded.mockClear()
         const { x } = show([id], 'bin').shown
         type([id], 'x', Math.round(x * 10) / 10, 'bin')
