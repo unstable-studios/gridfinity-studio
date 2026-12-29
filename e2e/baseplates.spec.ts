@@ -116,6 +116,8 @@ test('baseplates are drawn, moved, resized, copied and deleted in their own mode
   expect(await topStep()).toBe('Resize Baseplate 1')
   await undo()
   await expect(row('Baseplate 1')).toHaveAccessibleName('Baseplate 1 4×2')
+  // Undo leaves nothing selected.
+  await row('Baseplate 1').click()
 
   // ── No larger than a file may hold, and there is still room for another ────
   await properties.getByRole('button', { name: /^Width/ }).click()
