@@ -2,7 +2,8 @@ import { writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { expect, test } from '@playwright/test'
 import type { Locator } from '@playwright/test'
-import { StudioApp } from './app'
+import { StudioApp, readWhenComplete } from './app'
+import type { SavedProject } from './app'
 
 let app: StudioApp
 
@@ -91,15 +92,24 @@ test('a hole with a size of 0 in a file is no hole, and the bin builds', async (
       gridfinity: { ...saved.gridfinity, ...holes },
       layoutSnapshot: {
         ...saved.layoutSnapshot,
-        groups: [{ ...bin, metadata: { ...bin.metadata, heightUnits: 1 } }]
+        groups: [{ ...bin, metadata: { ...bin.metadata, name: 'Low', heightUnits: 1 } }]
       }
     })
   )
   await app.stubOpenDialog(file)
   await app.menu('File', /^Open project/)
-  await page.locator('aside').getByRole('button', { name: /^Bin 1/ }).click()
+  // Named, so this is the bin in the file and not the one that was open.
+  await page.locator('aside').getByRole('button', { name: /^Low/ }).click()
   await expect(page.getByText(/too low for a floor over its magnet holes\./)).toBeVisible()
-  expect((await app.save(file)).gridfinity).toMatchObject(holes)
+  // To a file of its own: this one holds these values already.
+  const copy = join(app.dir, 'copy.gfstudio')
+  await app.stubSaveDialog(copy)
+  await app.menu('File', /^Save as/)
+  const kept = await readWhenComplete(
+    copy,
+    async (bytes) => JSON.parse(bytes.toString('utf8')) as SavedProject
+  )
+  expect(kept.gridfinity).toMatchObject(holes)
 
   await page.getByRole('radio', { name: 'Preview', exact: true }).click()
   await expect(page.getByText(/\bReady$/)).toHaveCount(1, { timeout: 30_000 })
