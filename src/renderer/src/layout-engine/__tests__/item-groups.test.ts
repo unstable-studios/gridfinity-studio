@@ -473,34 +473,38 @@ describe('item groups on the canvas', () => {
       })
     })
 
-    // With a pattern in the layout, everything is drawn again after the change.
-    describe.each([false, true])(
-      'with a bin that has taken it in since (a pattern: %s)',
-      (drawn) => {
-        it.each(['left', 'a'])('goes once, dragged by %s, and so does its group', (grabbed) => {
-          start(
-            [socket('a', 105), socket('b', 140), socket('c', 20), socket('d', 110)],
-            [bin('left', 0), bin('right', 5 * U)]
-          )
-          if (drawn) engine.addPattern(row('p', 'd', 2, 5))
-          for (const grouped of [false, true]) {
-            if (grouped) group('a', 'b')
-            engine.updateGroup('left', { width: 2 * U })
-            expect(binOf('a')).toBeNull()
-            engine.select(['left', 'a'])
-            engine.updateGroup('left', { width: 3 * U })
-            expect(binOf('a')).toBe('left')
-            const [a, b, c] = [x('a'), x('b'), x('c')]
-            drag(grabbed, 0, 2 * U)
-            drag(grabbed, 0, -2 * U)
-            drag(grabbed, U)
-            expect([x('a'), x('b'), x('c')]).toEqual([a + U, grouped ? b + U : b, c + U])
-            expect(binOf('a')).toBe('left')
-            drag('left', -U)
-          }
-        })
-      }
-    )
+    // With a pattern in the layout, everything is drawn again after the change. The app draws
+    // the artwork of a bin again when its size changes.
+    describe.each([
+      [false, false],
+      [false, true],
+      [true, false],
+      [true, true]
+    ])('with a bin that has taken it in since (a pattern: %s, artwork: %s)', (drawn, artwork) => {
+      it.each(['left', 'a'])('goes once, dragged by %s, and so does its group', (grabbed) => {
+        start(
+          [socket('a', 105), socket('b', 140), socket('c', 20), socket('d', 110)],
+          [bin('left', 0), bin('right', 5 * U)]
+        )
+        if (drawn) engine.addPattern(row('p', 'd', 2, 5))
+        for (const grouped of [false, true]) {
+          if (grouped) group('a', 'b')
+          engine.updateGroup('left', { width: 2 * U })
+          expect(binOf('a')).toBeNull()
+          engine.select(['left', 'a'])
+          engine.updateGroup('left', { width: 3 * U })
+          if (artwork) engine.setGroupDecorations('left', [])
+          expect(binOf('a')).toBe('left')
+          const [a, b, c] = [x('a'), x('b'), x('c')]
+          drag(grabbed, 0, 2 * U)
+          drag(grabbed, 0, -2 * U)
+          drag(grabbed, U)
+          expect([x('a'), x('b'), x('c')]).toEqual([a + U, grouped ? b + U : b, c + U])
+          expect(binOf('a')).toBe('left')
+          drag('left', -U)
+        }
+      })
+    })
 
     it('that is the pocket of a pattern moves the pattern and the group once', () => {
       engine.addPattern(row('p', 'a', 2, 5))
