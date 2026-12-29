@@ -257,4 +257,39 @@ describe.each([0, 1])('with a loose pocket that the bin takes in since (patterns
     expect(ids.map((id, i) => Math.round(at(id) - before[i]))).toEqual([6 * U, 6 * U, 6 * U, 6 * U, 0]) // prettier-ignore
     expect(steps(), 'one undo step').toBe(stepsBefore + 1)
   })
+
+  it.each([
+    ['one', 'one'],
+    ['the pocket', 'loose']
+  ])('does so after a drag into it and new hole settings, dragged by %s', async (_, grabbed) => {
+    await addPatterns(levels)
+    await act(async () => {
+      // `loose` is just right of the bin, and `far` below it.
+      for (const [id, x, y] of [['loose', 88, 20], ['far', 88, 130]] as const) {
+        engine.addShape({ ...style, id, type: 'rect', x, y, width: 6, height: 6, groupId: null })
+      }
+      engine.groupItems(['loose', 'far'])
+    })
+    await ctrlClick('loose')
+    await ctrlClick('one')
+    // Too little for the bin, which stays on its grid square.
+    await dragNode(() => Konva.stages.at(-1)!.findOne('#one')!, -12)
+    const inBin = (id: string): string | null => engine.getShape(id)!.groupId
+    expect([engine.getGroup('one')!.x, inBin('loose'), inBin('far')]).toEqual([0, 'one', null])
+    // The holes drawn in the bins change.
+    await act(async () => {
+      const { project, updateGridfinity } = useProject.getState()
+      const { gridfinity } = project!
+      const magnetHoles = { ...gridfinity.magnetHoles, enabled: true, diameter: 7 }
+      updateGridfinity({ ...gridfinity, magnetHoles })
+    })
+
+    const at = (id: string): number => engine.getShapeBounds(id)!.minX
+    const ids = ['pocket', 'loose', 'far']
+    const before = ids.map(at)
+    const stepsBefore = steps()
+    await dragNode(() => Konva.stages.at(-1)!.findOne(`#${grabbed}`)!, 6 * U)
+    expect(ids.map((id, i) => Math.round(at(id) - before[i]))).toEqual([6 * U, 6 * U, 6 * U])
+    expect(steps(), 'one undo step').toBe(stepsBefore + 1)
+  })
 })
