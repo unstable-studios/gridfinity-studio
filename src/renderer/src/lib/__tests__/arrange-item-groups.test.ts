@@ -454,6 +454,20 @@ describe('a group of pockets as one', () => {
         )
       )
 
+      it.each([1, -1] as const)('keeps the pocket in the middle of copies both ways: %i', (way) => {
+        const [axis] = row('p', 'p1').axes
+        const along = (x: number, count: number, value: number): (typeof axis)[] => [
+          { ...axis, direction: { x, y: 0 }, count, spacing: { mode: 'pitch', value, measure: 'center' } } // prettier-ignore
+        ]
+        add(pocket('p1', 20, 20))
+        engine.addPattern({ ...row('p', 'p1'), axes: along(-way, 3, 15) })
+        engine.addPattern({ ...row('q', 'p'), axes: along(way, 2, 200) })
+        moveIntoBin(engine, wholeBlocks(engine, ['p1']), engine.getGroup('right')!, TOLERANCE)
+        // By the middle of them all, the pocket would be at a wall and the only one in the bin.
+        expect(at('p1')).toEqual([210, 42])
+        expect(binOf('p1')).toEqual(['right'])
+      })
+
       it.each(routes)('takes all of them: levels %i, way %i, by %s', (levels, way, id) => {
         repeat(levels, way, 15)
         add(pocket('other', 60, 70))

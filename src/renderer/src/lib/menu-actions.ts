@@ -4,7 +4,7 @@
  */
 import type { ShapeMove } from '@/layout-engine/arrange'
 import { binFrame, largestClearance } from '@/layout-engine/arrange-target'
-import { isCenterIn, movedBox } from '@/layout-engine/containment'
+import { isCenterIn, isOverGroup, movedBox } from '@/layout-engine/containment'
 import type { ShapeAABB } from '@/layout-engine/containment'
 import type { LayoutEngine } from '@/layout-engine/interface'
 import { blockBoxes, shapeMoves } from '@/layout-engine/item-blocks'
@@ -66,6 +66,8 @@ type Box = ShapeAABB & {
   id: string
   /** The box around a pocket without its copies. A group has none and counts with its copies. */
   source?: ShapeAABB
+  /** The box around each pocket, copies included. Absent when there is only the one. */
+  copies?: ShapeAABB[]
 }
 
 /** The box around all of `boxes`. */
@@ -87,25 +89,75 @@ function around(boxes: ShapeAABB[]): ShapeAABB {
  * not for whether they go together: that goes by the pocket itself, and its copies may reach
  * outside the bin. They then go only as near to the middle as keeps the pockets in `room`, the
  * inside of the bin's walls (`binFrame`), or in the middle of it when they are too large for that.
+ *
+ * With copies on both sides of a pocket, that can take it to a wall and the copies near it out of
+ * the bin. So where they are longer than the room, the pockets themselves go to the middle instead
+ * if that keeps more in the bin: more wholly inside its walls, or as many and more that cut it. A
+ * pocket that runs through a wall counts for less than one that doesn't.
  */
 export function movesIntoBin(boxes: Box[], bin: LayoutGroup, room: ShapeAABB): ShapeMove[] {
   if (boxes.length === 0) return []
   // A bin's x and y are its lower-left corner, and y grows downward.
   const middle = { x: bin.x + bin.width / 2, y: bin.y - bin.height / 2 }
+  const toMiddle = (box: ShapeAABB): Offset => ({
+    dx: middle.x - (box.minX + box.maxX) / 2,
+    dy: middle.y - (box.minY + box.maxY) / 2
+  })
   const sourcesOf = (some: Box[]): ShapeAABB => around(some.map((box) => box.source ?? box))
-  const place = (some: Box[]): { dx: number; dy: number } => {
-    const whole = around(some)
-    const sources = sourcesOf(some)
-    const dx = middle.x - (whole.minX + whole.maxX) / 2
-    const dy = middle.y - (whole.minY + whole.maxY) / 2
-    return {
-      dx: moveWithin(dx, [sources.minX, sources.maxX], [room.minX, room.maxX]),
-      dy: moveWithin(dy, [sources.minY, sources.maxY], [room.minY, room.maxY])
-    }
+  const place = (some: Box[]): Offset => {
+    const [whole, sources] = [around(some), sourcesOf(some)]
+    const [all, own] = [toMiddle(whole), toMiddle(sources)]
+    const dx = moveWithin(all.dx, [sources.minX, sources.maxX], [room.minX, room.maxX])
+    const dy = moveWithin(all.dy, [sources.minY, sources.maxY], [room.minY, room.maxY])
+    // Where they all fit, nothing keeps more of them.
+    const dxs = whole.maxX - whole.minX > room.maxX - room.minX ? [dx, own.dx] : [dx]
+    const dys = whole.maxY - whole.minY > room.maxY - room.minY ? [dy, own.dy] : [dy]
+    const moves = dxs.flatMap((dx) => dys.map((dy) => ({ dx, dy })))
+    if (moves.length === 1) return moves[0]
+    const pockets = some.flatMap((box) => box.copies ?? [box.source ?? box])
+    const kept = moves.map((move) => pocketsKept(pockets, move, room, bin))
+    // The first of equals, so the middle of them all goes before that of the pockets themselves.
+    const best = kept.reduce(
+      (best, { inside, cut }, i) =>
+        inside > kept[best].inside || (inside === kept[best].inside && cut > kept[best].cut)
+          ? i
+          : best,
+      0
+    )
+    return moves[best]
   }
   const { minX, maxX, minY, maxY } = sourcesOf(boxes)
   const together = maxX - minX <= bin.width && maxY - minY <= bin.height ? place(boxes) : null
   return boxes.map((box) => ({ id: box.id, ...(together ?? place([box])) }))
+}
+
+interface Offset {
+  dx: number
+  dy: number
+}
+
+/** How many of `pockets`, moved, are wholly inside the walls of `bin`, and how many cut it. */
+function pocketsKept(
+  pockets: ShapeAABB[],
+  { dx, dy }: Offset,
+  room: ShapeAABB,
+  bin: LayoutGroup
+): { inside: number; cut: number } {
+  // One moved right up to a wall is inside, however the sum is rounded.
+  const near = 1e-6
+  let inside = 0
+  let cut = 0
+  for (const pocket of pockets) {
+    const box = movedBox(pocket, dx, dy)
+    if (isOverGroup(box, bin)) cut++
+    const isInside =
+      box.minX >= room.minX - near &&
+      box.maxX <= room.maxX + near &&
+      box.minY >= room.minY - near &&
+      box.maxY <= room.maxY + near
+    if (isInside) inside++
+  }
+  return { inside, cut }
 }
 
 /** The move nearest to `by` that puts `span` inside `room`, or in its middle when it is longer. */
@@ -131,9 +183,13 @@ export function movesOutOfBins(boxes: Box[], bins: LayoutGroup[]): ShapeMove[] {
 
 /** The boxes to move blocks by, copies included, with a pocket's own box when it is in no group. */
 function boxesToMove(engine: LayoutEngine, blocks: readonly ItemBlock[]): Array<BlockBox & Box> {
-  return blockBoxes(engine, blocks).map((box) =>
-    box.isGroup ? box : { ...box, source: engine.getShapeBounds(box.shapeIds[0]) }
-  )
+  const all = new Map(shapeCopies(engine, shapesOf(blocks)).map(({ id, boxes }) => [id, boxes]))
+  return blockBoxes(engine, blocks).map((box) => {
+    const copies = box.shapeIds.flatMap((id) => all.get(id) ?? [])
+    return box.isGroup
+      ? { ...box, copies }
+      : { ...box, copies, source: engine.getShapeBounds(box.shapeIds[0]) }
+  })
 }
 
 /** `movesIntoBin` for blocks, with room for the largest clearance among them. */
