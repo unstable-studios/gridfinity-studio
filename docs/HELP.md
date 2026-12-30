@@ -169,7 +169,7 @@ Select two or more pockets of one bin, two or more loose ones, or two or more bi
 - **Double-click** an item to enter the group: from then on a click selects and a drag moves one item at a time. **Esc** goes back to the whole group. Selecting anything outside the group leaves it too.
 - The sidebar lists a group with its items under it: a group of pockets under their bin, a group of bins above its bins, and a group with a pocket in no bin under **Not in a bin**. Click the group to select it, or one of its items to change that one on its own. Double-click the group to rename it.
 - Pockets turn together, about the middle of the group. A group with a pattern in it can't be turned, and neither can a group of bins.
-- **X** and **Y** in the properties of a group of pockets are for the box around it. With **Relative to** set to **Bin**, they keep at least one of its pockets in the bin.
+- **X** and **Y** in the properties of a group of pockets are for the box around it. With **Relative to** set to **Bin**, they keep at least one of its pockets in the bin, as long as a pocket has its center there or a pattern has a copy over the bin.
 - **Arrange** treats a group as one item. Rows keep it as it is, also with **Allow rotation**, and **Arrange > Auto-arrange bins…** packs a group of bins as one block. To line up the pockets in a group, double-click one and select the others with **Shift+click**.
 - Pockets in a group are never cut in two bins. One that isn't in the group's bin isn't cut: it is marked with a warning, and stays in the group.
 - When you drag a whole group without its bin, it goes in the bin its middle is in. **Paste here** works the same way.
