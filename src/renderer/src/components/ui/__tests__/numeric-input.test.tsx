@@ -130,6 +130,33 @@ describe('NumericInput', () => {
       expect(input.isConnected).toBe(true)
     })
 
+    it('is what the wheel steps from while the field is open, as one change', async () => {
+      const input = await openStepped()
+      await type(input, '42')
+      await act(async () => {
+        input.dispatchEvent(new WheelEvent('wheel', { deltaY: -1, bubbles: true }))
+      })
+      expect(input.value).toBe('43.0')
+      expect(recorded).toEqual([])
+      await press(input, 'Enter')
+      expect(onChange).toHaveBeenLastCalledWith(43, 'typed')
+      expect(recorded).toEqual([43])
+    })
+
+    it('leaves the wheel to step each of several values, when none is typed', async () => {
+      await act(async () =>
+        root.render(<NumericInput ariaLabel="Gap" value={5} mixed onChange={onChange} />)
+      )
+      await act(async () => container.querySelector('button')?.click())
+      const input = container.querySelector('input')!
+      await act(async () => {
+        input.dispatchEvent(new WheelEvent('wheel', { deltaY: -1, bubbles: true }))
+      })
+      expect(onChange).toHaveBeenCalledExactlyOnceWith(6, 'stepped')
+      await press(input, 'Enter')
+      expect(onChange).toHaveBeenCalledTimes(1)
+    })
+
     it('is kept when the wheel then steps a field that writes back both values', async () => {
       const recordedBoth: Array<{ count: number; spacing: number }> = []
       function Both(): React.JSX.Element {

@@ -12,7 +12,8 @@ export interface NumericInputProps {
   onChange: (value: number, how: NumericChange) => void
   /**
    * Called when an adjustment is finished: a typed value is entered, a scrub
-   * is released, or the wheel and arrow keys have been still for a moment.
+   * is released, or the wheel and arrow keys have been still for a moment. With
+   * text typed after a step, it waits until that is entered or given up.
    * `onChange` fires for every step along the way.
    */
   onCommit?: () => void
@@ -258,9 +259,29 @@ export function NumericInput({
     }
     commitNow()
   }, [editText, apply, displayUnit, commitNow, finishOthers])
-  useEffect(() => {
+  useLayoutEffect(() => {
     commitEditRef.current = commitEdit
   })
+
+  // ── Steps while the field is open ────────────────────────────
+
+  /** Step from the text in the field, which then shows the new value. False with no number in it. */
+  const stepText = useCallback(
+    (direction: number, s: number): boolean => {
+      const parsed = parseFloat(editText)
+      if (!Number.isFinite(parsed)) return false
+      const next = roundTo(parsed + direction * s, precision)
+      setEditText(next.toFixed(precision))
+      edited.current = true
+      typed.current = false
+      // A step from typed text is a value typed: every item takes it.
+      finishOthers()
+      apply(next, 'typed')
+      commitSoon()
+      return true
+    },
+    [editText, precision, apply, commitSoon, finishOthers]
+  )
 
   // ── Wheel ────────────────────────────────────────────────────
 
@@ -268,13 +289,15 @@ export function NumericInput({
     (e: WheelEvent) => {
       const s = getStep(e, step, fineStep, coarseStep)
       const direction = e.deltaY < 0 ? 1 : -1
+      // Values that differ leave the text empty: each is stepped, open or not.
+      if (editing && stepText(direction, s)) return
       const from = mixed ? (mixedStepRef.current ?? value) : value
       // Not mixed any more: the next step starts from the shared value again.
       mixedStepRef.current = mixed ? from + direction * s : null
       apply(from + direction * s)
       commitSoon()
     },
-    [step, fineStep, coarseStep, value, mixed, apply, commitSoon]
+    [step, fineStep, coarseStep, value, mixed, editing, stepText, apply, commitSoon]
   )
   const stepByWheelRef = useRef(stepByWheel)
   useLayoutEffect(() => {
@@ -323,34 +346,10 @@ export function NumericInput({
       if (!editing) return
       if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
         e.preventDefault()
-        const s = getStep(e, step, fineStep, coarseStep)
-        const dir = e.key === 'ArrowUp' ? 1 : -1
-        const parsed = parseFloat(editText)
-        if (Number.isFinite(parsed)) {
-          const next = roundTo(parsed + dir * s, precision)
-          setEditText(next.toFixed(precision))
-          edited.current = true
-          typed.current = false
-          // A step from typed text is a value typed: every item takes it.
-          finishOthers()
-          apply(next, 'typed')
-          commitSoon()
-        }
+        stepText(e.key === 'ArrowUp' ? 1 : -1, getStep(e, step, fineStep, coarseStep))
       }
     },
-    [
-      editing,
-      editText,
-      step,
-      fineStep,
-      coarseStep,
-      precision,
-      apply,
-      commitEdit,
-      commitNow,
-      commitSoon,
-      finishOthers
-    ]
+    [editing, step, fineStep, coarseStep, stepText, commitEdit, commitNow]
   )
 
   return (

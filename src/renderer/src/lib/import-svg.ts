@@ -12,6 +12,7 @@ import { DEFAULT_CLEARANCE } from './bin-params'
 import { fileName } from './file-errors'
 import { MAX_NAME_LENGTH, nameToStore, storedName } from './item-name'
 import { refusesNewPockets } from './pattern-edits'
+import { flushPendingCommits } from './pending-commits'
 import {
   dismissImporting,
   notifyImported,
@@ -110,8 +111,9 @@ function placeDrawing(
   path: string,
   viewCenter: Point
 ): boolean {
-  // The file was being read, and something can have been picked up since.
+  // The file was being read. Something can have been picked up since, or a field changed.
   engine.callOffDrag()
+  flushPendingCommits()
   const center = selectedBinCenter(engine) ?? viewCenter
   const names = outlineNames(path, drawing.outlines.length)
   const placed: Array<{ shape: SvgPathShape; bin: LayoutGroup | null }> = []

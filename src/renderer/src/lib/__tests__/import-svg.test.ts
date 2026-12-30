@@ -19,6 +19,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { KonvaEngine } from '@/layout-engine/konva-engine'
 import { importSvg, outlineNames } from '../import-svg'
 import { addBin } from '../new-bin'
+import { addPendingCommit } from '../pending-commits'
 import {
   dismissImporting,
   notifyImported,
@@ -110,6 +111,15 @@ describe('importSvg', () => {
       [-15, 0],
       [15, 0]
     ])
+  })
+
+  it('records a field changed while the file was read first, as a step of its own', async () => {
+    const importing = importFile(file(PAIR))
+    let recorded: number | null = null
+    addPendingCommit(() => (recorded = engine.getAllShapes().length))
+    expect(await importing).toBe(true)
+    expect(recorded).toBe(0)
+    expect(engine.getAllShapes()).toHaveLength(2)
   })
 
   it('leaves baseplate mode to select the outlines, but only once there are some', async () => {
