@@ -104,26 +104,30 @@ function selectedBinCenter(engine: LayoutEngine): Point | null {
   return bin && isBinGroup(bin) ? { x: bin.x + bin.width / 2, y: bin.y - bin.height / 2 } : null
 }
 
-/** False, with a notice, when a bin or the pocket limit refuses any of it: then none is added. */
-function placeDrawing(
+interface PlacedOutline {
+  shape: SvgPathShape
+  bin: LayoutGroup | null
+}
+
+/**
+ * The outlines as they would be added to the layout as it is now. Null, with a notice, when a bin
+ * or the pocket limit refuses any of them.
+ */
+function placeOutlines(
   engine: LayoutEngine,
   drawing: SvgDrawing,
   path: string,
   viewCenter: Point
-): boolean {
-  // The file was being read. Something can have been picked up since, or typed in a field, which
-  // goes away when the outlines are selected.
-  engine.callOffDrag()
-  finishFields({ inDialogs: false })
+): PlacedOutline[] | null {
   const center = selectedBinCenter(engine) ?? viewCenter
   const names = outlineNames(path, drawing.outlines.length)
-  const placed: Array<{ shape: SvgPathShape; bin: LayoutGroup | null }> = []
+  const placed: PlacedOutline[] = []
   for (const [i, { pathData, fillRule, x, y }] of drawing.outlines.entries()) {
     const at = { x: center.x + x, y: center.y + y }
     const bin = findContainingBinGroup(engine.getAllGroups(), at.x, at.y)
     if (bin && !canHoldPockets(bin)) {
       notifyPocketsRefused(storedName(bin.metadata) ?? 'the bin', false)
-      return false
+      return null
     }
     const shape: SvgPathShape = {
       ...SHAPE_STYLE,
@@ -138,7 +142,25 @@ function placeDrawing(
     placed.push({ shape, bin })
   }
   const added = placed.map(({ shape, bin }) => ({ id: shape.id, groupId: bin?.id ?? null }))
-  if (refusesNewPockets(engine, added)) return false
+  return refusesNewPockets(engine, added) ? null : placed
+}
+
+/** False, with a notice, when any of it is refused: then none is added. */
+function placeDrawing(
+  engine: LayoutEngine,
+  drawing: SvgDrawing,
+  path: string,
+  viewCenter: Point
+): boolean {
+  // The file was being read. Something can have been picked up since, or typed in a field. The
+  // field goes away when the outlines are selected, so the edit is finished before they are added.
+  // An import that is refused selects nothing, and leaves the field to be typed in.
+  engine.callOffDrag()
+  if (!placeOutlines(engine, drawing, path, viewCenter)) return false
+  finishFields({ inDialogs: false })
+  // The edit can have moved the bin, or taken away the room.
+  const placed = placeOutlines(engine, drawing, path, viewCenter)
+  if (!placed) return false
 
   // The outlines are selected once they are in, which they can't be in baseplate mode.
   engine.setBaseplateMode(false)

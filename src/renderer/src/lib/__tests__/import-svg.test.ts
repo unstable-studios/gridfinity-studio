@@ -19,7 +19,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { KonvaEngine } from '@/layout-engine/konva-engine'
 import { importSvg, outlineNames } from '../import-svg'
 import { addBin } from '../new-bin'
-import { addPendingCommit } from '../pending-commits'
+import { refusesNewPockets } from '../pattern-edits'
+import { addPendingCommit, flushPendingCommits } from '../pending-commits'
 import {
   dismissImporting,
   notifyImported,
@@ -35,6 +36,10 @@ import { createEmptyProject, DEFAULT_NEW_BIN } from '../../../../shared/types/pr
 import { validateProject } from '../../../../shared/validation/project-validator'
 
 vi.mock('../read-svg-in-worker', () => ({ readSvgInWorker: vi.fn() }))
+vi.mock('../pattern-edits', async (original) => {
+  const actual = await original<typeof import('../pattern-edits')>()
+  return { ...actual, refusesNewPockets: vi.fn(actual.refusesNewPockets) }
+})
 vi.mock('../project-notices', () => ({
   dismissImporting: vi.fn(),
   notifyImported: vi.fn(),
@@ -128,6 +133,59 @@ describe('importSvg', () => {
       ['stepped', 0]
     ])
     expect(count()).toBe(2)
+  })
+
+  it.each(['a hollow bin', 'the pocket limit'])(
+    'leaves a field and its text alone when it is refused by %s',
+    async (refusal) => {
+      if (refusal === 'a hollow bin') {
+        const id = addBin(engine, { x: 0, y: 0, widthUnits: 2, depthUnits: 1 }, U, DEFAULT_NEW_BIN)
+        engine.updateGroup(id, { metadata: { ...engine.getGroup(id)!.metadata, hollow: true } })
+        engine.select([id])
+      } else {
+        vi.mocked(refusesNewPockets).mockReturnValueOnce(true)
+      }
+      const importing = importFile(file(PAIR))
+      const input = container.appendChild(document.createElement('input'))
+      input.value = '1'
+      const ended = vi.fn()
+      input.addEventListener('blur', ended)
+      input.focus()
+      addPendingCommit(ended)
+      expect(await importing).toBe(false)
+      expect(ended).not.toHaveBeenCalled()
+      expect(document.activeElement).toBe(input)
+      expect(input.value).toBe('1')
+      flushPendingCommits()
+    }
+  )
+
+  it('goes in the bin where the field finished first puts it', async () => {
+    const binId = addBin(engine, { x: 0, y: 0, widthUnits: 2, depthUnits: 1 }, U, DEFAULT_NEW_BIN)
+    engine.select([binId])
+    const { x } = engine.getGroup(binId)!
+    const importing = importFile(file(PAIR))
+    addPendingCommit(() => engine.updateGroup(binId, { x: x + 2 * U }))
+    expect(await importing).toBe(true)
+    const shapes = engine.getAllShapes()
+    // Measured from the center of the bin.
+    expect(shapes.map((shape) => [Math.round(shape.x), shape.groupId])).toEqual([
+      [-15, binId],
+      [15, binId]
+    ])
+  })
+
+  it('adds nothing when the field finished first leaves no room for it', async () => {
+    const binId = addBin(engine, { x: 0, y: 0, widthUnits: 2, depthUnits: 1 }, U, DEFAULT_NEW_BIN)
+    engine.select([binId])
+    const { metadata } = engine.getGroup(binId)!
+    const importing = importFile(file(PAIR))
+    addPendingCommit(() =>
+      engine.updateGroup(binId, { metadata: { ...metadata, hollow: true, name: 'Tray' } })
+    )
+    expect(await importing).toBe(false)
+    expect(notifyPocketsRefused).toHaveBeenCalledWith('Tray', false)
+    expect(engine.getAllShapes()).toEqual([])
   })
 
   it('leaves the keyboard in the field of a dialog opened while the file was read', async () => {
