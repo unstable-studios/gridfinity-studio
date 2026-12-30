@@ -20,7 +20,7 @@ import {
   type PatternLimitBreach
 } from '../patterns'
 import { parsePath } from '../svg-path'
-import { validateBaseplate, validateDrawer } from '../baseplates'
+import { DRAWER_ID, validateBaseplate, validateDrawer } from '../baseplates'
 import { binStands, straightenBins } from '../turned-bins'
 import { settleItemGroups } from '../item-groups'
 
@@ -346,6 +346,8 @@ function validateLayout(layout: unknown, all: ValidationError[]): void {
       add(`${field}.id`, 'id must be text and not empty', id)
       return false
     }
+    // The drawer has this id in the selection, so nothing in a file may.
+    if (id === DRAWER_ID) add(`${field}.id`, `Reserved id: ${id}`, id)
     if (seen.has(id)) add(`${field}.id`, `Duplicate id: ${id}`, id)
     seen.add(id)
     return true

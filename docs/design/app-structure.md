@@ -10,10 +10,11 @@ the bins and their pockets in one outline and one canvas, and he agreed to it, t
 shipping phase by phase (decision 5). The library's meaning is settled (decision 3), and saving
 your own reusable things is planned for and not built here (decision 4).
 
-The plan was merged on 2026-12-29 and the groundwork (phase 0) is being built. Phase 1's screens
-are drawn ([phase-1-outline.html](phase-1-outline.html), rendered as
-`images/phase-1-outline-1.png` to `-8.png`) and agreed (decision 9). Phase 1 is built after the
-groundwork, one PR per step. Phases 2 to 5 are not drawn yet. Mike has named two of the parts listed under
+The plan was merged on 2026-12-29 and the groundwork (phase 0, #881 to #885) was merged on
+2026-12-30. Phase 1's screens are drawn ([phase-1-outline.html](phase-1-outline.html), rendered as
+`images/phase-1-outline-1.png` to `-8.png`) and agreed (decision 9). Phase 1 is being built in six
+steps (#893 to #898): the first is merged, and the second (#894) lands in two halves. The window
+looks the same until #895 builds the outline. Phases 2 to 5 are not drawn yet. Mike has named two of the parts listed under
 [What is in good shape](#what-is-in-good-shape) so far: the grid of squares for picking a size goes
 (decision 6), and the tools become a rail beside the outline that follows the selection (decisions
 7 and 8).
@@ -457,14 +458,27 @@ phase, and it was checked by keyboard and in both themes at a large and a small 
 - "The Baseplate tool is active" and "baseplates are being worked on" were the same test, in ten
   places. Since phase 1's first step (#893) they are two facts: the engine owns whether baseplates
   are being worked on (`setBaseplateMode`, `getBaseplateMode`), everything that asks reads it
-  through `useWorkingOnBaseplates` (`hooks/useBaseplateWork.ts`), and one hook there still starts
-  and ends it with the tool. That hook is what the next step (#894) changes.
-- Turning that state on or off clears the selection (`layout-engine/konva-engine.ts:1640-1643`),
-  so a click on a row switches first and selects second. SVG import switches it on its own
-  (`lib/import-svg.ts:166`), and the Design and Preview switch resets the tool
-  (`Navbar.tsx:476,479`).
-- The drawer has no id and can't be selected today (`src/shared/baseplates.ts:63-70`). Selecting
-  it is new in the engine, with a fixed id that is not written to the project file (M9).
+  through `useWorkingOnBaseplates` (`hooks/useBaseplateWork.ts`). Since the first half of #894
+  one hook there, `useBaseplateWorkRules`, holds what the tools and Esc do to it: the Baseplate
+  tool starts it, a tool for bins or pockets ends it, Select leaves it alone, Esc ends it, and
+  the tool becomes Select when it would otherwise be one that has nothing to work on.
+- `setBaseplateMode` clears the selection when it turns that state on or off
+  (`layout-engine/konva-engine.ts`). Since the first half of #894 a caller does not switch first:
+  `engine.select(ids)` starts the work for baseplates or the drawer and ends it for bins,
+  pockets or patterns, before it selects, so the switch does not clear what was asked for. No
+  ids, unknown ids and a mix change nothing, and neither do undo and redo. SVG import ends it
+  that way, by selecting its outlines (`lib/import-svg.ts`). A project put in place of the open
+  one ends it (`layout-engine/useProjectEngineSync.ts`), and the Design and Preview switch
+  resets the tool (`Navbar.tsx`).
+- Every way of adding a baseplate (drawing, a size, Fill drawer, paste, duplicate) ends with it
+  selected and the Select tool active (`useSelectToolForNewBaseplates`).
+- With the Baseplate tool a press on the canvas only draws; Select selects, moves and resizes
+  baseplates (M8). The Baseplate tool sets a draw handler on the `GestureRecognizer`, and while
+  one is set a press is the tool's whole: nothing under it is hit, moved or resized.
+- The drawer has no id in the file. In the selection it is `DRAWER_ID`
+  (`src/shared/baseplates.ts`), a fixed id that the validator refuses in a project file (M9). The
+  engine selects it alone, and Delete removes it. Its row in the left panel selects it from the
+  second half of #894; until then nothing in the window does.
 - Fill drawer adds one baseplate and moves the grid's origin (`lib/drawer.ts:213-222`). New
   project's checkbox does the same, from plain data, with no change to the file format.
 - Two rules say what stands on a baseplate: the export lets a bin stand on several or none

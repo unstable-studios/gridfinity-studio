@@ -317,7 +317,7 @@ The bin's lower-left corner is at (0, 0), so it covers x from 0 to 84 and y from
 - `gridfinity`: the four numbers, both hole settings, and `newBin` if it is there.
 - `baseplates`: `moveContents` is `true` or `false`.
 - `layoutSnapshot`: `version` is text, `gridConfig` has a size greater than 0, its two switches and its origin, and `shapes`, `groups`, `patterns`, `itemGroups` and `baseplates` are lists.
-- Every bin, shape, pattern, item group and baseplate has an id, and no id is used twice across them.
+- Every bin, shape, pattern, item group and baseplate has an id, and no id is used twice across them. None is `__drawer__`, which the app keeps for the drawer while it is selected and never writes.
 - Positions, sizes and rotations are numbers. A shape has a known `type` and the fields that type needs.
 - A bin's `hollow`, if it is there, is `true` or `false`.
 - A bin's `rotation` is 0, or half a turn, which is put right. No version of the app saved any other.

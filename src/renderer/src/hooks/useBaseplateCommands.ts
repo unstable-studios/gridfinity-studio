@@ -14,7 +14,7 @@ import { notifyNoRoomForBaseplates } from '@/lib/project-notices'
 import { removeItems } from '@/lib/remove-items'
 import { DEFAULT_BASEPLATE_SETTINGS } from '../../../shared/baseplates'
 import { useAppMode } from './useAppMode'
-import { useWorkingOnBaseplates } from './useBaseplateWork'
+import { useSelectToolForNewBaseplates, useWorkingOnBaseplates } from './useBaseplateWork'
 import {
   addPlanned,
   contentOf,
@@ -98,6 +98,7 @@ export function useBaseplateCommands(): EditCommands {
   const { selectedIds, tick } = useEngineState()
   const { mode } = useAppMode()
   const working = useWorkingOnBaseplates()
+  const selectToolForNew = useSelectToolForNewBaseplates()
   const hasContent = useBaseplateClipboard((s) => s.copied.plates.length > 0)
   const editing = mode === 'layout' && working && engine !== null
 
@@ -142,6 +143,7 @@ export function useBaseplateCommands(): EditCommands {
       if (!engine || refusesLargeCopies(engine, useBaseplateClipboard.getState().largeBins)) return
       const planned = plan()
       if (!planned || !addPlan(engine, planned)) return
+      selectToolForNew()
       // After a cut, this put back the things themselves. Any later paste is a copy.
       useBaseplateClipboard.setState(({ largeBins }) => ({
         isCopy: true,
@@ -169,27 +171,31 @@ export function useBaseplateCommands(): EditCommands {
         const copied = engine && selectedBaseplates(engine)
         if (!copied || refusesLargeCopies(engine, largeBinIds(binsOf(copied)))) return
         const plan = planBeside(copied, true, 'duplicate')
-        if (plan) addPlan(engine, plan)
+        if (plan && addPlan(engine, plan)) selectToolForNew()
       },
       remove: () => {
         if (engine) removeItems(engine, engine.getSelectedIds())
       },
       rename: () => {
         const ids = engine?.getSelectedIds() ?? []
-        if (ids.length === 1) useRenaming.setState({ id: ids[0] })
+        if (ids.length === 1 && engine?.getBaseplate(ids[0])) useRenaming.setState({ id: ids[0] })
       },
       selectAll: () => engine?.select(engine.getAllBaseplates().map((plate) => plate.id))
     }
-  }, [engine, planAt])
+  }, [engine, planAt, selectToolForNew])
 
   // `tick` is read so this is worked out again after every change to the canvas.
   void tick
+  // The drawer can be selected too. It is only ever deleted: it has no name, and one project
+  // has one drawer.
+  const plates = editing ? selectedIds.filter((id) => engine.getBaseplate(id) !== undefined) : []
   return {
     ...actions,
-    canCopy: editing && selectedIds.length > 0,
+    canCopy: plates.length > 0,
+    canRemove: editing && selectedIds.length > 0,
     canPaste: editing && hasContent,
     canSelectAll: editing && engine.getAllBaseplates().length > 0,
-    canRename: editing && selectedIds.length === 1,
+    canRename: plates.length === 1,
     // Only pockets are patterned.
     canPattern: false,
     offersPattern: false,

@@ -24,7 +24,7 @@ import { LayoutEngineCtx } from '@/layout-engine/engine-context'
 import type { LayoutEngine } from '@/layout-engine'
 import { AppModeCtx } from '@/hooks/useAppMode'
 import type { AppModeContext } from '@/hooks/useAppMode'
-import { useBaseplateWorkFollowsTool } from '@/hooks/useBaseplateWork'
+import { useBaseplateWorkRules } from '@/hooks/useBaseplateWork'
 import { useEditCommands, useRenaming } from '@/hooks/useEditCommands'
 import type { EditCommands } from '@/hooks/useEditCommands'
 import { useGroupCommands, useGroupShortcuts } from '@/hooks/useGroupCommands'
@@ -49,7 +49,7 @@ describe('item groups in the panels', () => {
 
   function Commands(): null {
     // As the Viewport does: the Baseplate tool starts work on baseplates.
-    useBaseplateWorkFollowsTool(engine)
+    useBaseplateWorkRules()
     useGroupShortcuts()
     grouping = useGroupCommands()
     edit = useEditCommands()

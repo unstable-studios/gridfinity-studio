@@ -2,6 +2,7 @@ import { useId } from 'react'
 import { Button } from '@unstable-studios/ui'
 import { NumericInput } from '@/components/ui/numeric-input'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
+import { useSelectToolForNewBaseplates } from '@/hooks/useBaseplateWork'
 import { useDrawerAlign } from '@/hooks/useDrawerAlign'
 import { useEngineState, useLayoutEngine } from '@/layout-engine'
 import type { LayoutEngine } from '@/layout-engine'
@@ -128,6 +129,7 @@ function DrawerActions({
   selected: LayoutBaseplate[]
 }): React.JSX.Element {
   const align = useDrawerAlign()
+  const selectToolForNew = useSelectToolForNewBaseplates()
   const [noDrawerId, fillId, padId] = [useId(), useId(), useId()]
   const { size } = engine.getGridConfig()
   const ids = selected.map((plate) => plate.id)
@@ -193,9 +195,10 @@ function DrawerActions({
       {axis('across', 'Align across the drawer', ACROSS)}
       {axis('deep', 'Align front to back', DEEP)}
       <div className="grid grid-cols-2 gap-1">
-        {button('Fill drawer', drawer ? whyNoFill && fillId : noDrawerId, () =>
+        {button('Fill drawer', drawer ? whyNoFill && fillId : noDrawerId, () => {
           fillDrawer(engine, align)
-        )}
+          selectToolForNew()
+        })}
         {button('Pad to drawer', drawer ? whyNoPad && padId : noDrawerId, () =>
           padToDrawer(engine, ids, align)
         )}

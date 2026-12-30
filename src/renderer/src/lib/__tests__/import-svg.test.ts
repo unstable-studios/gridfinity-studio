@@ -200,11 +200,15 @@ describe('importSvg', () => {
 
   it('leaves baseplate mode to select the outlines, but only once there are some', async () => {
     engine.setBaseplateMode(true)
-    const leaves = vi.spyOn(engine, 'setBaseplateMode')
+    const switched = vi.fn()
+    engine.on('baseplateModeChanged', switched)
     expect(await importFile(file('<text>M20</text>'))).toBe(false)
-    expect(leaves).not.toHaveBeenCalled()
+    expect(switched).not.toHaveBeenCalled()
+    expect(engine.getBaseplateMode()).toBe(true)
     expect(await importFile(file(PAIR))).toBe(true)
-    expect(leaves).toHaveBeenCalledWith(false)
+    // By selecting them: `select` is what ends the work, so the import asks for nothing else.
+    expect(switched.mock.calls).toEqual([[{ on: false }]])
+    expect(engine.getBaseplateMode()).toBe(false)
     expect(engine.getSelectedIds()).toEqual(engine.getAllShapes().map((shape) => shape.id))
   })
 

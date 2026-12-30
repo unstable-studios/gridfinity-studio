@@ -32,11 +32,17 @@ import type {
 } from '@/layout-engine/types'
 import { useEngineUndoRedo } from '@/layout-engine/useEngineUndoRedo'
 import * as notices from '@/lib/project-notices'
+import { DRAWER_ID } from '../../../../shared/baseplates'
 import { createEmptyProject } from '../../../../shared/types/project'
 import { validateProject } from '../../../../shared/validation/project-validator'
 import { AppModeCtx, type ActiveTool } from '../useAppMode'
-import { useBaseplateWorkFollowsTool } from '../useBaseplateWork'
-import { useEditCommands, useEditShortcuts, type EditCommands } from '../useEditCommands'
+import { useBaseplateWorkRules } from '../useBaseplateWork'
+import {
+  useEditCommands,
+  useEditShortcuts,
+  useRenaming,
+  type EditCommands
+} from '../useEditCommands'
 import { useProject } from '../useProject'
 import { useUndoRedo } from '../useUndoRedo'
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
@@ -103,10 +109,12 @@ describe('edit commands in baseplate mode', () => {
   let engine: LayoutEngine
   let root: Root
   let commands: EditCommands
+  /** The tools the commands picked. */
+  const picked = vi.fn<(tool: ActiveTool) => void>()
 
   function Editor(): null {
     // As the Viewport does: the Baseplate tool starts work on baseplates.
-    useBaseplateWorkFollowsTool(engine)
+    useBaseplateWorkRules()
     useEditShortcuts()
     commands = useEditCommands()
     useEngineUndoRedo(engine)
@@ -117,7 +125,7 @@ describe('edit commands in baseplate mode', () => {
     await act(async () =>
       root.render(
         <AppModeCtx.Provider
-          value={{ mode: 'layout', activeTool, setMode: () => {}, setActiveTool: () => {} }}
+          value={{ mode: 'layout', activeTool, setMode: () => {}, setActiveTool: picked }}
         >
           <LayoutEngineCtx.Provider value={{ engine } as never}>
             <Editor />
@@ -153,6 +161,7 @@ describe('edit commands in baseplate mode', () => {
     engine.addBaseplate(plate('2', 126))
     engine.createGroup(bin)
     root = createRoot(document.createElement('div'))
+    picked.mockClear()
     await use('baseplate')
   })
 
@@ -226,6 +235,45 @@ describe('edit commands in baseplate mode', () => {
     expect(steps()).toEqual(['Add 2 baseplates and Bin 1 copy'])
   })
 
+  it('ends every way of adding baseplates with the Select tool, as drawing one does', async () => {
+    await select('1')
+    await run('copy')
+    expect(picked, 'a copy adds nothing').not.toHaveBeenCalled()
+
+    await run('paste')
+    expect(names()).toHaveLength(3)
+    expect(picked.mock.calls).toEqual([['select']])
+    const [pasted] = engine.getSelectedIds()
+    expect(engine.getBaseplate(pasted)?.name, 'the new one is selected').toBe('Baseplate 1 copy')
+
+    await run('duplicate')
+    expect(names()).toHaveLength(4)
+    expect(picked).toHaveBeenCalledTimes(2)
+
+    const free = { x: 63, y: 462 }
+    expect(commands.canPasteAt(free)).toBe(true)
+    await act(async () => commands.pasteAt(free))
+    expect(names()).toHaveLength(5)
+    expect(picked).toHaveBeenCalledTimes(3)
+    expect(picked).toHaveBeenLastCalledWith('select')
+    expect(engine.getBaseplateMode(), 'and baseplates are still worked on').toBe(true)
+  })
+
+  it('picks no tool when nothing is added', async () => {
+    await run('paste')
+    await run('duplicate')
+    await select('1')
+    await run('cut')
+    await run('remove')
+    await run('selectAll')
+    // Where another baseplate is, Paste here is refused.
+    const taken = { x: 126 + 21, y: 42 }
+    expect(commands.canPasteAt(taken)).toBe(false)
+    await act(async () => commands.pasteAt(taken))
+    expect(names()).toEqual(['Baseplate 2'])
+    expect(picked).not.toHaveBeenCalled()
+  })
+
   it('offers what a baseplate can do, and nothing for bins', async () => {
     await select('1')
     expect(commands).toMatchObject({
@@ -236,6 +284,59 @@ describe('edit commands in baseplate mode', () => {
       offersUnlock: false
     })
     expect(commands.unlockReason).not.toBeNull()
+  })
+
+  describe('with the drawer selected', () => {
+    const drawer = { x: 0, y: 84, width: 300, depth: 200, clearance: 0.5 }
+
+    beforeEach(async () => {
+      await act(async () => engine.setDrawer(drawer))
+      await act(async () => useUndoRedo.getState().reset())
+      await select(DRAWER_ID)
+      expect(engine.getSelectedIds()).toEqual([DRAWER_ID])
+    })
+
+    it('offers only to delete it: it is not copied, cut, duplicated or renamed', async () => {
+      expect(commands).toMatchObject({ canRemove: true, canCopy: false, canRename: false })
+      const before = layout()
+      await run('copy')
+      expect(commands.canPaste, 'nothing was copied').toBe(false)
+      await run('cut')
+      await run('duplicate')
+      await act(async () => commands.rename())
+      expect(useRenaming.getState().id).toBeNull()
+      expect(layout()).toBe(before)
+      expect(steps()).toEqual([])
+      expect(engine.getSelectedIds()).toEqual([DRAWER_ID])
+    })
+
+    it('deletes it and nothing else, as one step that one undo takes back', async () => {
+      const before = layout()
+      await run('remove')
+      expect(engine.getDrawer()).toBeNull()
+      expect(names()).toEqual(['Baseplate 1', 'Baseplate 2'])
+      expect(engine.getAllGroups()).toEqual([bin])
+      expect(steps()).toEqual(['Delete drawer'])
+      expect(engine.getSelectedIds()).toEqual([])
+      expect(commands.canRemove).toBe(false)
+      const after = layout()
+      await undo()
+      expect(layout()).toBe(before)
+      expect(engine.getDrawer()).toEqual(drawer)
+      expect(engine.getSelectedIds(), 'undo selects nothing').toEqual([])
+      expect(engine.getBaseplateMode(), 'and baseplates are still worked on').toBe(true)
+      await redo()
+      expect(layout()).toBe(after)
+    })
+
+    it('says a baseplate can be copied and renamed again once one is selected', async () => {
+      await select('1')
+      expect(commands).toMatchObject({ canRemove: true, canCopy: true, canRename: true })
+      await select('1', '2')
+      expect(commands).toMatchObject({ canRemove: true, canCopy: true, canRename: false })
+      await select()
+      expect(commands).toMatchObject({ canRemove: false, canCopy: false, canRename: false })
+    })
   })
 
   it('works from the keyboard', async () => {
@@ -249,6 +350,8 @@ describe('edit commands in baseplate mode', () => {
   it('keeps what was copied apart from bins', async () => {
     await select('2')
     await run('copy')
+    // Picking Select no longer goes back to the bins. Esc does, by this call.
+    await act(async () => engine.setBaseplateMode(false))
     await use('select')
     expect(commands.canPaste, 'a baseplate is not pasted outside the mode').toBe(false)
     await press('v')

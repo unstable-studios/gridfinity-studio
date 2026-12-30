@@ -6,6 +6,11 @@ export type AppMode = ModeId
  * A tool of `TOOLS`. Preview has no tool. Picking `baseplate` also starts work on baseplates
  * (spec 014), which is a fact of its own: ask `useWorkingOnBaseplates` (`useBaseplateWork.ts`),
  * never this.
+ *
+ * No tool is Preview's. Whatever asks in Design reads none as Select: with no tool nothing
+ * draws, so a press on the canvas selects and moves, which is what Select is. The right-click
+ * menu (`Viewport.tsx`), the hint (`lib/hints.ts`) and the work on baseplates
+ * (`useBaseplateWorkRules`) all go by that.
  */
 export type ActiveTool = ToolId | null
 

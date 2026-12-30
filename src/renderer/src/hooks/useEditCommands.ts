@@ -105,8 +105,10 @@ function pastedCopies(
 }
 
 export interface EditCommands {
-  /** Something is selected, so it can be cut, copied, duplicated or deleted. */
+  /** Something is selected that can be cut, copied or duplicated: anything but the drawer. */
   canCopy: boolean
+  /** Something is selected, so it can be deleted. */
+  canRemove: boolean
   canPaste: boolean
   canSelectAll: boolean
   /** Exactly one bin, shape or item group is selected. */
@@ -441,6 +443,7 @@ export function useEditCommands(): EditCommands {
   if (workingOnBaseplates) return baseplates
   return {
     canCopy,
+    canRemove: canCopy,
     canPaste,
     canSelectAll,
     canRename,

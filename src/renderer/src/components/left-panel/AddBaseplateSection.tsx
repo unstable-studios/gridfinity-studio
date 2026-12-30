@@ -1,5 +1,6 @@
 import { Checkbox } from '@/components/ui/checkbox'
 import { GridPicker } from '@/components/ui/grid-picker'
+import { useSelectToolForNewBaseplates } from '@/hooks/useBaseplateWork'
 import { useProject } from '@/hooks/useProject'
 import { useLayoutEngine } from '@/layout-engine'
 import { addBaseplate, placeForNewBaseplate } from '@/lib/baseplates'
@@ -17,6 +18,7 @@ export default function AddBaseplateSection(): React.JSX.Element {
   const plates = useBaseplates()
   const { moveContents } = useProject((s) => s.project?.baseplates ?? DEFAULT_BASEPLATE_SETTINGS)
   const updateBaseplates = useProject((s) => s.updateBaseplates)
+  const selectToolForNew = useSelectToolForNewBaseplates()
 
   return (
     <>
@@ -27,6 +29,7 @@ export default function AddBaseplateSection(): React.JSX.Element {
             const { size, origin } = engine.getGridConfig()
             const place = placeForNewBaseplate(plates, widthUnits, depthUnits, size, origin)
             addBaseplate(engine, { ...place, widthUnits, depthUnits })
+            selectToolForNew()
           }}
         />
       </SidebarSection>
