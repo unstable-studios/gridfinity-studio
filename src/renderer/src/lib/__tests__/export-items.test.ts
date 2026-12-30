@@ -177,7 +177,7 @@ describe('cannotBuildText', () => {
         nameless.includes(i) ? { ...item, name: undefined } : item
       )
     const said = (nameless: number[]): string => cannotBuildText(without(nameless), 40)!
-    expect(said([1])).toMatch(/^A, Bin, C and 2 more are too large/)
+    expect(said([1])).toMatch(/^A, C, D and 2 more are too large/)
     expect(said([0, 1])).toMatch(/^C, D, E and 2 more are too large/)
     expect(said([0, 1, 2, 3])).toMatch(/^E and 4 more are too large/)
     const unnamed = without([0, 1, 2, 3, 4])

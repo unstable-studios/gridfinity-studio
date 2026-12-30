@@ -26,10 +26,10 @@ export function cannotBuild(
  */
 function whichItems(items: readonly ExportItem[]): string {
   const named = items.filter((item) => item.name !== undefined)
-  const unnamed = items.length - named.length
-  if (unnamed < 2) return listed(items.map(itemLabel))
+  const unnamed = items.filter((item) => item.name === undefined)
+  if (unnamed.length < 2) return listed([...named, ...unnamed].map(itemLabel))
   if (named.length === 0) return `${items.length} ${itemNoun(items)}`
-  return listed(named.map(itemLabel), unnamed)
+  return listed(named.map(itemLabel), unnamed.length)
 }
 
 /** Said in Preview and in Export when some of `items` can't be built, or null. It names them. */
