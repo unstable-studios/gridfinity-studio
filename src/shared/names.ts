@@ -105,6 +105,9 @@ export const SECTIONS = [
   { id: 'baseplateProperties', name: 'Baseplate properties', panels: ['properties'] },
   { id: 'padding', name: 'Padding', panels: ['properties'] },
   { id: 'features', name: 'Features', panels: ['properties'] },
+  { id: 'inTheDrawer', name: 'In the drawer', panels: ['properties'] },
+  { id: 'drawerProperties', name: 'Drawer properties', panels: ['properties'] },
+  { id: 'fill', name: 'Fill', panels: ['properties'] },
   { id: 'join', name: 'Join', panels: ['properties'] }
 ] as const satisfies readonly Section[]
 

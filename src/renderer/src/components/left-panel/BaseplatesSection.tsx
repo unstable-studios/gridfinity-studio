@@ -62,6 +62,8 @@ export default function BaseplatesSection(): React.JSX.Element | null {
               <button
                 key={plate.id}
                 type="button"
+                // For `focusRow`: Fill drawer puts the keyboard on the row of what it added.
+                data-row={plate.id}
                 aria-pressed={isSelected}
                 className={listRowClass(isSelected)}
                 onClick={(e) => handleRowClick(plate.id, e)}

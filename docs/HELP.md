@@ -187,7 +187,7 @@ Choose the **Baseplate** tool, the last one in the top bar. From then on you wor
 - The **Baseplate** tool only draws. A drag that starts on a baseplate draws another over it, and a click selects nothing.
 - With **Select**, click a baseplate to select it, on the canvas or in the sidebar. **Shift+click** adds to the selection. A drag from empty canvas selects every baseplate it touches, and with **Shift** adds them.
 - With **Select**, drag a baseplate to move it. Its cells snap to the grid, whatever padding it has, and others selected with it keep their distance from it. Drag its handles to resize it. Its properties have its name, width and depth. Press **Esc** before letting go to put it back, with the bins that go along.
-- **Move contents with baseplate**, in the sidebar, is on in a new project and saved with it. While it is on, moving, cutting, copying or duplicating a baseplate takes the bins on it along, with everything in them. A bin is on the baseplate its center is on; where two overlap, on the one whose center is nearest. Resizing or deleting a baseplate leaves its bins where they are.
+- **Move contents with baseplate**, under **In the drawer** in a baseplate's properties, is one setting for the whole project. It is on in a new project and saved with it. While it is on, moving, cutting, copying or duplicating a baseplate takes the bins on it along, with everything in them. A bin is on the baseplate its center is on; where two overlap, on the one whose center is nearest. Resizing or deleting a baseplate leaves its bins where they are.
 - Cut, copy, paste, duplicate, rename and delete work as for bins, from the keyboard, the **Edit** menu and the right-click menu. A copy goes to the right of the other baseplates, and with bins on it to the right of every bin too.
 - Bins that go along can't land on other bins. A move that would do that is undone, and **Paste here** isn't available there.
 - Baseplates can overlap, but two that do are marked with a warning.
@@ -196,11 +196,21 @@ Each change is one step for **Edit > Undo**. A scrub or scroll of a field is one
 
 ### Fit a drawer
 
-While you work on baseplates, choose **Add drawer** in the sidebar and set its inside width and depth. The drawer is outlined on the canvas. **Clearance** is what stays free on every side, 0.5 mm to start with.
+While you work on baseplates, choose **Add drawer** under **Drawer** in the sidebar. The drawer is outlined on the canvas and listed in the sidebar with its size, selected. Click its row in the sidebar to select it again: a click on its outline selects nothing.
 
-- **Fill drawer** adds the largest baseplate that fits, where the alignment puts it.
+With the drawer selected, its properties have:
+
+- **W** and **D**, its inside width and depth.
+- **Clearance**, what stays free on every side, 0.5 mm to start with.
+- **Fill drawer**, which adds the largest baseplate that fits. **Left**, **Center** or **Right**, and **Front**, **Middle** or **Back**, above it choose where in the drawer that baseplate goes.
+- **Delete selected**, which deletes the drawer and leaves its baseplates. So do **Delete** and the right-click menu of its row.
+
+With baseplates selected, their properties have the same choices under **In the drawer**. The alignment and **Pad to drawer** are unavailable until you add a drawer.
+
 - **Left**, **Center** or **Right**, and **Front**, **Middle** or **Back**, line up the selected baseplates in the drawer, taken together. With **Move contents with baseplate** on, their bins go along. Choose the same one again after a move to line them up again.
-- **Pad to drawer** adds a solid frame around the selected baseplates, taken together, so they fill the drawer less its clearance. The alignment decides which sides get it: aligned left, it is all on the right. Set each side yourself under **Padding** in a baseplate's properties.
+- **Pad to drawer** adds a solid frame around the selected baseplates, taken together, so they fill the drawer less its clearance. The alignment decides which sides get it: aligned left, it is all on the right. Set each side yourself under **Padding**.
+
+The alignment is one choice, whichever properties it is made in.
 
 Lining up a baseplate takes the grid along, so bins snap to its cells. Other baseplates and bins stay where they are, and can end up off the grid. Baseplates lined up one at a time can end up out of step this way, and new bins then sit only in the cells of the last one. Drag a baseplate or bin to put it back on the grid. Do it one at a time: several selected keep their distance from each other. Bins that go along keep their place on the baseplate. Drag any that are still off the grid too. Positions are still measured from the same place, marked on the canvas.
 

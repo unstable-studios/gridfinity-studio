@@ -77,6 +77,9 @@ const WRITTEN_OUT: Record<string, Array<[id: string, name: string]>> = {
     ['baseplateProperties', 'Baseplate properties'],
     ['padding', 'Padding'],
     ['features', 'Features'],
+    ['inTheDrawer', 'In the drawer'],
+    ['drawerProperties', 'Drawer properties'],
+    ['fill', 'Fill'],
     ['join', 'Join']
   ],
   MENUS: [

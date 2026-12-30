@@ -127,6 +127,9 @@ type Section = (typeof SECTIONS)[number]
 type ListId = Extract<Section, { counted: true }>['id']
 
 /** A part of one panel, whose title there is its name alone. */
+/** Where in the drawer, across it or front to back. */
+type DrawerPlace = 'Left' | 'Center' | 'Right' | 'Front' | 'Middle' | 'Back'
+
 type TitledSectionId = Exclude<
   Extract<Section, { panels: readonly [unknown] }>,
   { counted: true }
@@ -487,7 +490,10 @@ export class StudioApp {
     return this.page.getByRole('list', { name: SECTION_NAMES.plates })
   }
 
-  /** Every row of the left panel's lists: bins, shapes, patterns, groups and baseplates. */
+  /**
+   * Every row of the left panel's lists: bins, shapes, patterns, groups and baseplates, and the
+   * drawer's.
+   */
   get rows(): Locator {
     return this.leftPanel.locator('button[aria-pressed]')
   }
@@ -506,6 +512,39 @@ export class StudioApp {
   row(name: string | RegExp): Locator {
     const starts = typeof name === 'string' ? new RegExp(`^${escapeRegExp(name)}`) : name
     return this.leftPanel.getByRole('button', { name: starts })
+  }
+
+  /**
+   * The drawer's row in the left panel, which is there while baseplates are worked on and the
+   * project has a drawer. It reads as "Drawer 300 × 200 mm". A click selects the drawer, which
+   * nothing on the canvas does, and Properties then shows the drawer's.
+   */
+  get drawerRow(): Locator {
+    return this.row('Drawer')
+  }
+
+  /**
+   * An option of where the selected baseplates go in the drawer, under In the drawer in their
+   * properties. A click lines them up there. Its group is named "Align across the drawer" or
+   * "Align front to back".
+   */
+  drawerAlignment(option: DrawerPlace): Locator {
+    return this.placeInDrawer(/^Align /, option)
+  }
+
+  /**
+   * An option of where Fill drawer puts the baseplate, under Fill in the drawer's properties. A
+   * click only chooses it. Its group is named "Fill position across the drawer" or "Fill
+   * position front to back". It is the same choice as `drawerAlignment`, shown in both.
+   */
+  fillPosition(option: DrawerPlace): Locator {
+    return this.placeInDrawer(/^Fill position /, option)
+  }
+
+  private placeInDrawer(group: RegExp, option: DrawerPlace): Locator {
+    return this.properties
+      .getByRole('radiogroup', { name: group })
+      .getByRole('radio', { name: option, exact: true })
   }
 
   /** The Properties panel at the right, which shows while something is selected. */
@@ -551,6 +590,19 @@ export class StudioApp {
   /** The steps listed in the History panel, newest first. */
   get historySteps(): Locator {
     return this.historyList.locator('button')
+  }
+
+  /**
+   * Check the newest steps in History, newest first, by opening the panel and closing it again.
+   * Opening it takes the keyboard, so press the keys a test is about before this.
+   */
+  async expectLatestSteps(...names: string[]): Promise<void> {
+    await this.historyButton.click()
+    for (const [at, name] of names.entries()) {
+      await expect(this.historySteps.nth(at), `step ${at + 1} back`).toHaveText(name)
+    }
+    await this.historyButton.click()
+    await expect(this.history).toHaveCount(0)
   }
 
   /** Export in the top bar, in Preview. A click opens what it holds: `exportPopover`. */

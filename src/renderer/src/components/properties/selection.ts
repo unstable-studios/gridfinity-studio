@@ -13,6 +13,8 @@ import type {
   LayoutShape
 } from '@/layout-engine/types'
 import { selectedItemGroup } from '@/lib/item-group-commands'
+import { DRAWER_ID } from '../../../../shared/baseplates'
+import type { DrawerData } from '../../../../shared/baseplates'
 
 export type Bin = LayoutGroup & { metadata: BinMetadata }
 
@@ -23,6 +25,11 @@ export interface Selection {
   enteredGroup: string | null
   /** The pattern, when it is all that is selected. Nothing else is set then. */
   pattern: LayoutPattern | undefined
+  /**
+   * The drawer, when it is what is selected (`DRAWER_ID`): the engine selects it alone. Nothing
+   * else is set then.
+   */
+  drawer: DrawerData | null
   /** The selected baseplates. Nothing else is set when there are any. */
   baseplates: LayoutBaseplate[]
   /** The group the selected items are, when they are all of its members and nothing else. */
@@ -60,6 +67,7 @@ export function readSelection(
     ids,
     enteredGroup,
     pattern: undefined,
+    drawer: null,
     baseplates: [],
     itemGroup: null,
     bins: [],
@@ -69,6 +77,9 @@ export function readSelection(
   // A pattern has properties of its own when it is all that is selected.
   const pattern = ids.length === 1 ? engine.getPattern(ids[0]) : undefined
   if (pattern) return { ...none, pattern }
+  // The drawer has no id of its own in the layout: it is selected by a fixed one.
+  const drawer = ids.includes(DRAWER_ID) ? engine.getDrawer() : null
+  if (drawer) return { ...none, drawer }
   if (picked.baseplates.length > 0) return { ...none, baseplates: picked.baseplates }
 
   const { bins, shapes } = picked
@@ -81,7 +92,7 @@ export function readSelection(
 /**
  * Which kind the selected bins and shapes are: only bins, only shapes (patterns can be among
  * them), or bins with shapes or patterns, whose fields are shown but can't be changed together.
- * Null when there are none: one pattern, baseplates, or a group of patterns only.
+ * Null when there are none: one pattern, the drawer, baseplates, or a group of patterns only.
  */
 export function itemsKind({
   bins,

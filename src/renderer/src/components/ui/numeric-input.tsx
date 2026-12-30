@@ -40,6 +40,11 @@ export interface NumericInputProps {
   disabled?: boolean
   /** Whether the wheel steps the value. False in a list that scrolls. */
   wheelSteps?: boolean
+  /**
+   * The value takes the room the label leaves, for a field on a row of its own. Without it the
+   * value is as wide as in a row of two.
+   */
+  fill?: boolean
 }
 
 /** How long the wheel or arrow keys stay quiet before a burst counts as finished. */
@@ -84,7 +89,8 @@ export function NumericInput({
   displayUnit,
   mixed = false,
   disabled = false,
-  wheelSteps = true
+  wheelSteps = true,
+  fill = false
 }: NumericInputProps): React.JSX.Element {
   const fineStep = fineStepProp ?? step / 10
   const coarseStep = coarseStepProp ?? step * 10
@@ -353,6 +359,7 @@ export function NumericInput({
     [editing, step, fineStep, coarseStep, stepText, commitEdit, commitNow]
   )
 
+  const width = fill ? 'w-full' : 'w-20 max-w-full'
   return (
     <div
       ref={rootRef}
@@ -377,7 +384,7 @@ export function NumericInput({
       {/* Value area — drag the label to scrub, scroll the input to step,
           click to edit, arrow keys + Shift/Cmd for fine/coarse step. No
           discrete spinner buttons by design. */}
-      <div className="relative flex min-w-0 items-center">
+      <div className={`relative flex min-w-0 items-center ${fill ? 'flex-1' : ''}`}>
         {editing ? (
           <input
             ref={inputRef}
@@ -387,7 +394,7 @@ export function NumericInput({
             data-numeric-edit
             aria-label={ariaLabel}
             aria-describedby={describedBy}
-            className="w-20 max-w-full bg-zinc-100 text-zinc-800 dark:bg-zinc-800 dark:text-zinc-200 font-mono text-xs text-right rounded px-1.5 py-0.5 outline-none ring-1 ring-blue-500"
+            className={`${width} bg-zinc-100 text-zinc-800 dark:bg-zinc-800 dark:text-zinc-200 font-mono text-xs text-right rounded px-1.5 py-0.5 outline-none ring-1 ring-blue-500`}
             value={editText}
             onChange={(e) => {
               typed.current = true
@@ -409,7 +416,7 @@ export function NumericInput({
             aria-label={ariaLabel && `${ariaLabel}, ${displayValue}${mixed ? '' : (suffix ?? '')}`}
             aria-describedby={describedBy}
             disabled={disabled}
-            className="w-20 max-w-full bg-zinc-200/60 text-zinc-700 dark:bg-zinc-800/50 dark:text-zinc-300 font-mono text-xs text-right rounded px-1.5 py-0.5 hover:bg-zinc-300/60 dark:hover:bg-zinc-700/60 transition cursor-text disabled:cursor-default disabled:hover:bg-zinc-200/60 dark:disabled:hover:bg-zinc-800/50"
+            className={`${width} bg-zinc-200/60 text-zinc-700 dark:bg-zinc-800/50 dark:text-zinc-300 font-mono text-xs text-right rounded px-1.5 py-0.5 hover:bg-zinc-300/60 dark:hover:bg-zinc-700/60 transition cursor-text disabled:cursor-default disabled:hover:bg-zinc-200/60 dark:disabled:hover:bg-zinc-800/50`}
             onClick={startEditing}
           >
             {displayValue}
