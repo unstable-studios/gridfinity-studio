@@ -405,16 +405,16 @@ tab.
 
 ### Words
 
-| Word    | From now on                                                         | Renamed                                                                    |
-| ------- | ------------------------------------------------------------------- | -------------------------------------------------------------------------- |
-| Space   | The outline's first section: what the project has to fit in         | New heading. The thing in it is still a "drawer"                           |
-| Pocket  | A shape cut into a bin, everywhere a person reads it                | "Shape" in the list heading, the properties' title and the selection count |
-| Print   | The view for the 3D check, plates and export                        | "Preview" (decision 5)                                                     |
-| Layout  | The Print view that shows bins where they stand                     | Unchanged in the window. In code `layout` means Design                     |
-| Plate   | A print plate                                                       | Unchanged. "Baseplate" is never shortened to "plate"                       |
-| Arrange | Align and distribute: the menu and the properties section           | Auto-arrange keeps its name; the right-click submenu matches the menu      |
-| Library | The Library tab: the stock items now, and what a person saves later | "Pocket library". "Template" is not a separate word in the window (M7)     |
-| Example | A whole project to start from, under Welcome and File               | Unchanged                                                                  |
+| Word    | From now on                                                         | Renamed                                                                     |
+| ------- | ------------------------------------------------------------------- | --------------------------------------------------------------------------- |
+| Space   | What the project has to fit in: a drawer, a shelf or a box          | "Drawer" everywhere a person reads it (decision 10). In code it is `drawer` |
+| Pocket  | A shape cut into a bin, everywhere a person reads it                | "Shape" in the list heading, the properties' title and the selection count  |
+| Print   | The view for the 3D check, plates and export                        | "Preview" (decision 5)                                                      |
+| Layout  | The Print view that shows bins where they stand                     | Unchanged in the window. In code `layout` means Design                      |
+| Plate   | A print plate                                                       | Unchanged. "Baseplate" is never shortened to "plate"                        |
+| Arrange | Align and distribute: the menu and the properties section           | Auto-arrange keeps its name; the right-click submenu matches the menu       |
+| Library | The Library tab: the stock items now, and what a person saves later | "Pocket library". "Template" is not a separate word in the window (M7)      |
+| Example | A whole project to start from, under Welcome and File               | Unchanged                                                                   |
 
 ### Panel rules
 
@@ -623,6 +623,19 @@ words, and how it ships.
    and a bin's properties keep the grid of squares. So: the screens as drawn, the rail swaps, Add
    asks for a width and a depth first, and the picker goes from all four places, which leaves
    `components/ui/grid-picker.tsx` with no user, so it is deleted.
+
+### Mike, 2026-12-30, on the built outline
+
+10. **"Space" replaces "drawer" everywhere a person reads it.** "not sure about calling it
+    "drawers" since there are other use cases for gridfinity. but i like the intent." He was shown
+    what the rename touches and asked which word: "Space". So the section keeps its heading, and
+    its row is "Size" with the size, or "No size set" and Set size. The properties are Space
+    properties. Fill drawer, Pad to drawer and In the drawer become Fill space, Pad to space and In
+    the space, and a baseplate's Drawer screw holes become Mounting screw holes. The project file
+    and the code keep `drawer`, so no saved file is converted. The Socket tray example's
+    description keeps "drawer", which it means. It is its own step in phase 1 (#913), after #896,
+    and does not wait for the last phase's pass over the words. Until it is built the window still
+    says "drawer", and so does this plan where it describes what is built.
 
 ### Waiting on Mike
 

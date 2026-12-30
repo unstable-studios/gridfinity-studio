@@ -804,7 +804,7 @@
 
       const toolTray = (sel, opts = {}) =>
         sec('Space') +
-        row(0, '', 'Drawer', '300 × 200 mm', sel === 'drawer' ? 'sel' : '') +
+        row(0, '', 'Size', '300 × 200 mm', sel === 'drawer' ? 'sel' : '') +
         sec('Baseplates (1)', 'Add') +
         row(0, '', 'Baseplate 1', '4×2', sel === 'plate' ? 'sel' : '') +
         sec('Bins (2)', 'Add') +
@@ -838,19 +838,19 @@
         <div class="ph sub">FEATURES</div>
         <div class="chk ${magnets ? 'on' : ''}">Magnet holes</div>
         ${magnets ? `<div class="f">Diameter ${num('6.50')}</div><div class="f">Depth ${num('2.40')}</div>` : ''}
-        <div class="chk">Drawer screw holes</div><div class="chk">Bin screw holes</div>
-        <div class="ph sub moved">IN THE DRAWER</div>
+        <div class="chk">Mounting screw holes</div><div class="chk">Bin screw holes</div>
+        <div class="ph sub moved">IN THE SPACE</div>
         ${sw(['Left', 'Center', 'Right'], 'Left')}${sw(['Front', 'Middle', 'Back'], 'Front')}
-        <div class="btn wide">Pad to drawer</div>
+        <div class="btn wide">Pad to space</div>
         <div class="chk on" style="margin-top: 8px">Move contents with baseplate</div>`
       const plateProps = `<div class="ph">BASEPLATE PROPERTIES</div>${plateFields()}${del}`
 
-      const drawerProps = `<div class="ph">DRAWER PROPERTIES</div>
+      const drawerProps = `<div class="ph">SPACE PROPERTIES</div>
         <div class="f2"><div class="f">W ${num('300.0')}</div><div class="f">D ${num('200.0')}</div></div>
         <div class="f">Clearance ${num('1.00')}</div>
         <div class="ph sub">FILL</div>
         ${sw(['Left', 'Center', 'Right'], 'Left')}${sw(['Front', 'Middle', 'Back'], 'Front')}
-        <div class="btn wide">Fill drawer</div>${del}`
+        <div class="btn wide">Fill space</div>${del}`
 
       // The Tool tray example on the canvas. x, y: the drawer's lower-left corner in the stage.
       function scene(x, y, state) {
@@ -919,7 +919,7 @@
             'new',
             'The tools are a rail beside the outline, and what it holds follows the selection (screen 8). The bar keeps the menus and Design | Preview.'
           ],
-          ['new', 'The drawer’s outline is always on the canvas.'],
+          ['new', 'The space’s outline is always on the canvas.'],
           [
             'moved',
             'The Pocket library section is last in the panel. Today it is second, above Bins. It becomes a tab in phase 2.'
@@ -945,7 +945,7 @@
         [
           [
             'moved',
-            'In the drawer (the alignment and Pad to drawer) and Move contents with baseplate come from the Baseplate tool’s sidebar, which is gone.'
+            'In the space (the alignment and Pad to space) and Move contents with baseplate come from the Baseplate tool’s sidebar, which is gone.'
           ],
           [
             'new',
@@ -972,7 +972,7 @@
       shot(
         'l3',
         3,
-        'The drawer selected',
+        'The space selected',
         'The space is a row like any other, with its own properties.',
         win({
           ctx: 'plates',
@@ -984,19 +984,23 @@
         [
           [
             'moved',
-            'Width, depth, clearance and Fill drawer, with the alignment it uses, come from the Baseplate tool’s sidebar.'
+            'Width, depth, clearance and Fill space, with the alignment it uses, come from the Baseplate tool’s sidebar.'
           ],
           [
             'new',
-            'The drawer can be selected, from its row only: its outline on the canvas takes no clicks, as now. Delete and undo treat it like any item.'
+            'The space can be selected, from its row only: its outline on the canvas takes no clicks, as now. Delete and undo treat it like any item.'
           ],
-          ['same', 'One drawer per project. It has no height: the app does not store one.']
+          ['same', 'One space per project. It has no height: the app does not store one.'],
+          [
+            'new',
+            '“Space” is the word for what the project has to fit in, which may be a drawer, a shelf or a box. It replaces “drawer” everywhere a person reads it (decision 10).'
+          ]
         ]
       )
 
       const socketTray =
         sec('Space') +
-        row(0, '', 'No drawer', '', '', '<span class="btn">Add drawer</span>') +
+        row(0, '', 'No size set', '', '', '<span class="btn">Set size</span>') +
         sec('Baseplates (0)', 'Add') +
         sec('Bins (1)', 'Add', true) +
         addRow('bin') +
@@ -1024,13 +1028,13 @@
       shot(
         'l4',
         4,
-        'No drawer yet, and the rows that nest',
+        'No space set yet, and the rows that nest',
         'The Socket tray example with a pattern, a group and one pocket outside the bin.',
         win({ canvas: socketScene, left: left('Socket tray', socketTray, false) }),
         [
           [
             'new',
-            'With no drawer, Space says so and offers Add drawer. Baseplates shows its heading with a count of 0.'
+            'With no size set, Space says so and offers Set size. Baseplates shows its heading with a count of 0.'
           ],
           [
             'new',
@@ -1138,7 +1142,7 @@
         8,
         'The tool rail, by what is selected',
         'Each tool is an icon over its name. Select is always first. The rest follows the selection.',
-        `<div class="rails">${railCase('none', 'Nothing selected', 'All seven tools, in the outline’s order.')}${railCase('plates', 'A baseplate or the drawer', 'While baseplates are worked on.')}${railCase('bin', 'A bin', 'What goes in a bin. More is open here.', fly)}${railCase('pocket', 'A pocket', 'More pockets, and what one makes.')}</div>`,
+        `<div class="rails">${railCase('none', 'Nothing selected', 'All seven tools, in the outline’s order.')}${railCase('plates', 'A baseplate or the space', 'While baseplates are worked on.')}${railCase('bin', 'A bin', 'What goes in a bin. More is open here.', fly)}${railCase('pocket', 'A pocket', 'More pockets, and what one makes.')}</div>`,
         [
           [
             'new',
