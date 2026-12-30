@@ -14,7 +14,7 @@ import { useEditCommands } from '@/hooks/useEditCommands'
 import { useGroupCommands } from '@/hooks/useGroupCommands'
 import { useJoinCommand } from '@/hooks/useJoinBins'
 import { openPocketLibrary } from '@/hooks/usePocketLibrary'
-import ReasonedItemLabel from './ReasonedItemLabel'
+import ReasonedMenuItem from './ReasonedMenuItem'
 import { useProject } from '@/hooks/useProject'
 import { useEngineState, useLayoutEngine } from '@/layout-engine'
 import { arrangeTarget } from '@/layout-engine/arrange-target'
@@ -287,24 +287,33 @@ function MenuItems({ canvasPoint, afterClose }: MenuItemsProps): React.JSX.Eleme
         </ContextMenuItem>
       )}
       {edit.offersPattern && (
-        <ContextMenuItem
+        <ReasonedMenuItem
+          as={ContextMenuItem}
+          label="Pattern…"
           disabled={!edit.canPattern}
+          reason={edit.patternReason}
           // The dialog takes the keyboard, so it opens once the menu has closed.
           onSelect={() => afterClose(edit.pattern)}
-        >
-          <ReasonedItemLabel label="Pattern…" reason={edit.patternReason} />
-        </ContextMenuItem>
+        />
       )}
       {edit.offersUnlock && (
-        <ContextMenuItem disabled={edit.unlockReason !== null} onSelect={edit.unlock}>
-          <ReasonedItemLabel label="Unlock pattern" reason={edit.unlockReason} />
-        </ContextMenuItem>
+        <ReasonedMenuItem
+          as={ContextMenuItem}
+          label="Unlock pattern"
+          disabled={edit.unlockReason !== null}
+          reason={edit.unlockReason}
+          onSelect={edit.unlock}
+        />
       )}
 
       {grouping.offersGroup && (
-        <ContextMenuItem disabled={!grouping.canGroup} onSelect={grouping.group}>
-          <ReasonedItemLabel label="Group" reason={grouping.groupReason} />
-        </ContextMenuItem>
+        <ReasonedMenuItem
+          as={ContextMenuItem}
+          label="Group"
+          disabled={!grouping.canGroup}
+          reason={grouping.groupReason}
+          onSelect={grouping.group}
+        />
       )}
       {grouping.canUngroup && (
         <ContextMenuItem onSelect={grouping.ungroup}>Ungroup</ContextMenuItem>
@@ -322,19 +331,17 @@ function MenuItems({ canvasPoint, afterClose }: MenuItemsProps): React.JSX.Eleme
           >
             Stacking lip
           </ContextMenuCheckboxItem>
-          <ContextMenuItem
+          <ReasonedMenuItem
+            as={ContextMenuItem}
+            label="Add bin beside"
             disabled={!engine || !beside}
+            reason={overLimit ? 'This bin is over the size limit' : null}
             onSelect={() => {
               if (!engine || !beside) return
               const { heightUnits, hasLip } = target.bin.metadata
               addBin(engine, beside, cell, { heightUnits, hasLip }, { adoptShapes: true })
             }}
-          >
-            <ReasonedItemLabel
-              label="Add bin beside"
-              reason={overLimit ? 'This bin is over the size limit' : null}
-            />
-          </ContextMenuItem>
+          />
           {canHoldPockets(target.bin) && (
             <ContextMenuItem onSelect={() => afterClose(openPocketLibrary)}>
               Add pocket from library…
@@ -391,16 +398,14 @@ function MenuItems({ canvasPoint, afterClose }: MenuItemsProps): React.JSX.Eleme
           <ContextMenuSubTrigger>Move to bin</ContextMenuSubTrigger>
           <ContextMenuSubContent>
             {otherBins.map((bin) => (
-              <ContextMenuItem
+              <ReasonedMenuItem
                 key={bin.id}
+                as={ContextMenuItem}
+                label={storedName(bin.metadata) ?? 'Bin'}
                 disabled={missed.has(bin.id)}
+                reason={missed.has(bin.id) ? LANDS_OUTSIDE_TEXT : null}
                 onSelect={() => moveIntoBin(engine, blocks, bin, gridfinity.tolerance)}
-              >
-                <ReasonedItemLabel
-                  label={storedName(bin.metadata) ?? 'Bin'}
-                  reason={missed.has(bin.id) ? LANDS_OUTSIDE_TEXT : null}
-                />
-              </ContextMenuItem>
+              />
             ))}
           </ContextMenuSubContent>
         </ContextMenuSub>

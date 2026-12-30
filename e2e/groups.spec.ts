@@ -177,16 +177,40 @@ test('group pockets, move and enter the group, open it again and ungroup it', as
   expect(places(saved)).toEqual(apart)
 })
 
-test('Group says why it can’t be used', async () => {
+test('Group, Pattern and Unlock pattern say why they can’t be used', async () => {
   await startWithPockets()
   const { page } = app
-  const [first] = Object.values(places(await layout()))
-  await click(toScreen(first))
+  const before = await layout()
+  // Selects the bin.
+  await app.menu('Edit', /^Select all/)
   await page.getByRole('menuitem', { name: 'Edit', exact: true }).click()
-  const item = page.getByRole('menuitem', { name: /^Group/ })
-  await expect(item).toBeDisabled()
-  await expect(item).toContainText('Select two or more pockets, or two or more bins.')
+  // Each can be reached with the arrow keys, is read with its reason, and does nothing when chosen.
+  for (const [name, reason] of [
+    ['Pattern…', 'Select a pocket. Bins can’t be patterned yet.'],
+    ['Unlock pattern', 'Select one pattern.'],
+    ['Group', 'Select two or more pockets, or two or more bins.']
+  ] as const) {
+    const item = page.getByRole('menuitem', { name: new RegExp(`^${name}`) })
+    await expect(item).toBeDisabled()
+    await expect(item).toHaveAccessibleName(name === 'Group' ? /^Group\s*\S+G$/ : name)
+    await expect(item).toHaveAccessibleDescription(reason)
+    // The menu moves the focus a moment after each key.
+    const focused = (): Promise<string | null | undefined> =>
+      page.evaluate(() => document.activeElement?.textContent)
+    const label = await item.textContent()
+    for (let now = await focused(); now !== label; now = await focused()) {
+      await page.keyboard.press('ArrowDown')
+      await expect.poll(focused, 'there is an item further down').not.toBe(now)
+    }
+    await page.keyboard.press('Enter')
+    await page.keyboard.press('Space')
+    await item.click({ force: true })
+    await expect(item).toBeFocused()
+  }
   await page.keyboard.press('Escape')
+  await expect(page.getByRole('menu')).toHaveCount(0)
+  expect((await layout()).shapes).toEqual(before.shapes)
+  await click(toScreen(Object.values(places(before))[0]))
   await page.keyboard.press('ControlOrMeta+g')
   await expect(page.getByText('Select two or more pockets, or two or more bins.')).toBeVisible()
   expect((await layout()).itemGroups).toEqual([])
