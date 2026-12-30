@@ -352,6 +352,21 @@ describe('fitting edges in a pile', () => {
     LONG
   )
 
+  it('counts every wall of two pockets near each other, though few are close', () => {
+    const { work } = fit(round(2, 0.9))
+    expect(work.pairs).toBeGreaterThan(0)
+    expect(work.walls).toBeGreaterThanOrEqual(2 * 64)
+    expect(work.walls).toBeLessThan(64 * 64)
+  })
+
+  it('counts the pairs gone through to share the room out, though all are alike', () => {
+    // Evenly spaced, so what is between two is measured once for all of them.
+    const pockets = Array.from({ length: 500 }, (_, i) => square(i * 12, { edge }))
+    const { work } = fit(pockets)
+    expect(work.pairs).toBeGreaterThanOrEqual(499)
+    expect(work.walls).toBeGreaterThanOrEqual(499)
+  })
+
   it('fits larger edges too when there is little to go through', () => {
     const { issues, work } = fit(round(20, 1000))
     expect(new Set(issues)).toEqual(new Set(['pocket']))
