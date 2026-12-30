@@ -936,6 +936,7 @@ function DepthFields({
     return bin && isBinGroup(bin) ? shapeAutoDepth(bin, shape, config()) : 0
   }
   const [depths] = useState(() => depthAdjuster(engine, maxDepth, autoDepth))
+  const warningId = useId()
 
   const pockets = shapes.filter((shape) => {
     const bin = shape.groupId ? engine.getGroup(shape.groupId) : undefined
@@ -967,19 +968,21 @@ function DepthFields({
     const edge = storedPocketEdge(shape.metadata) !== null
     const issue = room && floorIssue(height, depth, room.under, edge)
     const lowest = room?.autoFloorZ ?? highest
-    return { height, lowest, stored, auto, depth, issue }
+    const fix = issue && floorFix(height, lowest, edge)
+    return { stored, auto, depth, issue, fix }
   })
   const auto = shared(cuts.map(({ stored }) => stored === null))
   const depth = shared(cuts.map((cut) => cut.depth))
   const ids = pockets.map((shape) => shape.id)
   const single = cuts.length === 1 ? cuts[0] : null
   const issue = FLOOR_ISSUES.find((each) => cuts.some((cut) => cut.issue === each))
-  const canBeShallower = cuts.some(
-    (cut) => cut.issue === issue && floorFix(cut.height, cut.lowest) !== TALLER
-  )
+  const canBeShallower = cuts.some((cut) => cut.issue === issue && cut.fix !== TALLER)
   const nearMax = cuts.some(
     (cut) => cut.stored !== null && cut.stored >= cut.auto - DEPTH_WARN_MARGIN
   )
+  const warned = nearMax || Boolean(issue)
+  const describedBy =
+    [depthNote && noteId, warned && warningId].filter(Boolean).join(' ') || undefined
 
   return (
     <div className="space-y-1">
@@ -992,7 +995,7 @@ function DepthFields({
           {auto.mixed && <span className="text-zinc-400">Mixed</span>}
           <Switch
             disabled={off}
-            aria-describedby={depthNote ? noteId : undefined}
+            aria-describedby={describedBy}
             // Some on Auto: switching it on puts every one on Auto.
             checked={auto.value && !auto.mixed}
             onCheckedChange={(checked) => depths.setAuto(ids, checked === true)}
@@ -1003,7 +1006,7 @@ function DepthFields({
         <NumericInput
           suffix="mm"
           ariaLabel="Depth"
-          describedBy={depthNote ? noteId : undefined}
+          describedBy={describedBy}
           value={depth.value}
           mixed={depth.mixed}
           disabled={off}
@@ -1016,11 +1019,11 @@ function DepthFields({
           onCommit={depths.commit}
         />
       )}
-      {(nearMax || issue) && (
-        <WarningNote>
+      {warned && (
+        <WarningNote id={warningId}>
           {issue
             ? single
-              ? `${sentence(floorIssueText(issue))} ${floorFix(single.height, single.lowest)}`
+              ? `${sentence(floorIssueText(issue))} ${single.fix}`
               : `Some pockets ${floorIssueText(issue, 2)}. ${canBeShallower ? 'Make them shallower or' : 'Make'} their bin taller.`
             : single
               ? `Leaves a thin floor. Max ${single.auto.toFixed(1)} mm.`

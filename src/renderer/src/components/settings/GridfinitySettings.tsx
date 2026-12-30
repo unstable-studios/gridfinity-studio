@@ -67,6 +67,7 @@ export default function GridfinitySettings({
       })
   }
   const depthWarningsId = useId()
+  const depthWarningsShown = depthWarnings.length > 0 ? depthWarningsId : undefined
   const heightNoteId = useId()
   const heightAtLimit = newBin.heightUnits >= BIN_LIMITS.heightUnits
 
@@ -101,12 +102,11 @@ export default function GridfinitySettings({
             name="Unit height"
             value={config.unitHeight}
             range={FILE_LIMITS.unitHeight}
-            describedBy={depthWarnings.length > 0 ? depthWarningsId : undefined}
+            describedBy={depthWarningsShown}
             onChange={(unitHeight) => onChange({ ...config, unitHeight })}
           />
         </div>
       </div>
-      {depthWarnings.length > 0 && <DepthWarnings id={depthWarningsId} warnings={depthWarnings} />}
       {baseUnitLocked && (
         <p className="text-xs text-zinc-500">
           Remove all bins and baseplates to change the base unit.
@@ -144,26 +144,39 @@ export default function GridfinitySettings({
       </div>
 
       {/* Mounting options */}
-      <div className="space-y-3">
-        <Label className="mb-1 block text-xs font-semibold uppercase tracking-wide text-zinc-500 dark:text-zinc-400">
-          Mounting options
-        </Label>
-        <ToggleRow
-          label="Magnet holes"
-          description={holesText(config.magnetHoles)}
-          checked={config.magnetHoles.enabled}
-          onCheckedChange={(checked) =>
-            onChange({ ...config, magnetHoles: { ...config.magnetHoles, enabled: checked } })
-          }
-        />
-        <ToggleRow
-          label="Screw holes"
-          description={holesText(config.screwHoles)}
-          checked={config.screwHoles.enabled}
-          onCheckedChange={(checked) =>
-            onChange({ ...config, screwHoles: { ...config.screwHoles, enabled: checked } })
-          }
-        />
+      <div>
+        <div className="space-y-3">
+          <Label className="mb-1 block text-xs font-semibold uppercase tracking-wide text-zinc-500 dark:text-zinc-400">
+            Mounting options
+          </Label>
+          <ToggleRow
+            label="Magnet holes"
+            description={holesText(config.magnetHoles)}
+            describedBy={depthWarningsShown}
+            checked={config.magnetHoles.enabled}
+            onCheckedChange={(checked) =>
+              onChange({ ...config, magnetHoles: { ...config.magnetHoles, enabled: checked } })
+            }
+          />
+          <ToggleRow
+            label="Screw holes"
+            description={holesText(config.screwHoles)}
+            describedBy={depthWarningsShown}
+            checked={config.screwHoles.enabled}
+            onCheckedChange={(checked) =>
+              onChange({ ...config, screwHoles: { ...config.screwHoles, enabled: checked } })
+            }
+          />
+        </div>
+        {/* The unit height and the holes can each cause these. The element is always here, so that
+            a change in it is announced, and has no margin of its own while it is empty. */}
+        <div role="status" id={depthWarningsId}>
+          {depthWarnings.length > 0 && (
+            <div className="pt-3">
+              <DepthWarnings warnings={depthWarnings} />
+            </div>
+          )}
+        </div>
       </div>
 
       {/* What a bin added from now on starts with. Bins already in the project keep theirs. */}
@@ -325,11 +338,14 @@ function NumberField({
 function ToggleRow({
   label,
   description,
+  describedBy,
   checked,
   onCheckedChange
 }: {
   label: string
   description?: string
+  /** The id of what is said about the switch elsewhere. */
+  describedBy?: string
   checked: boolean
   onCheckedChange: (checked: boolean) => void
 }): React.JSX.Element {
@@ -353,7 +369,9 @@ function ToggleRow({
       </div>
       <Switch
         id={switchId}
-        aria-describedby={description ? descriptionId : undefined}
+        aria-describedby={
+          [description && descriptionId, describedBy].filter(Boolean).join(' ') || undefined
+        }
         checked={checked}
         onCheckedChange={onCheckedChange}
       />

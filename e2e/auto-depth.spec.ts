@@ -78,6 +78,10 @@ test('a pocket on Auto stops above a screw hole, and what that changes is said',
   await expect(unitHeight).toHaveAccessibleDescription(
     /Bin 1: .+ opens into a hole under it\. Max depth 14\.0 mm\.$/
   )
+  // It says so about the holes too, which are what is under the pocket.
+  await expect(page.getByRole('switch', { name: 'Screw holes' })).toHaveAccessibleDescription(
+    /opens into a hole under it\. Max depth 14\.0 mm\.$/
+  )
   await page.keyboard.press('Escape')
   await expect(page.getByRole('dialog')).toHaveCount(0)
   await page.getByRole('radio', { name: 'Preview', exact: true }).click()

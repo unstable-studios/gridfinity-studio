@@ -4,21 +4,30 @@ import { FieldNote } from './FieldNote'
 const MAX_DEPTH_WARNINGS = 3
 
 /** A warning under the field or in the section it is about. */
-export function WarningNote({ children }: { children: React.ReactNode }): React.JSX.Element {
+export function WarningNote({
+  id,
+  children
+}: {
+  id?: string
+  children: React.ReactNode
+}): React.JSX.Element {
   return (
-    <div className="flex items-start gap-1 text-[10px] leading-tight text-amber-700 dark:text-amber-400">
+    <div
+      id={id}
+      className="flex items-start gap-1 text-[10px] leading-tight text-amber-700 dark:text-amber-400"
+    >
       <span aria-hidden="true">⚠</span>
       <span>{children}</span>
     </div>
   )
 }
 
-/** The pockets cut too deep for their bins, under the height that leaves them too little room. */
+/** The pockets cut too deep for their bins, with what leaves them too little room. */
 export function DepthWarnings({
   id,
   warnings
 }: {
-  id: string
+  id?: string
   warnings: string[]
 }): React.JSX.Element {
   return (

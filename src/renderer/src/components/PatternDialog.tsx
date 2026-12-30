@@ -21,7 +21,8 @@ import {
   patternProblem,
   showPatternPreview
 } from '@/lib/pattern-edits'
-import { PatternNote, PatternSettingsFields } from './PatternFields'
+import { PatternSettingsFields } from './PatternFields'
+import { WarningNote } from './WarningNote'
 import { holdFileKeys } from '@/lib/file-keys'
 
 /**
@@ -122,7 +123,7 @@ function PatternDialogBody({
 
       <div className="space-y-3 py-2 text-xs">
         <PatternSettingsFields settings={settings} extent={opened.extent} onChange={setSettings} />
-        <div role="status">{problem && <PatternNote id={hintId} text={problem} />}</div>
+        <div role="status">{problem && <WarningNote id={hintId}>{problem}</WarningNote>}</div>
       </div>
 
       <DialogFooter>
