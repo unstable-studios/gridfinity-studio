@@ -22,12 +22,12 @@ test('an example opens from the welcome screen as a new project, and builds', as
   await app.expectShapeCount(5)
 
   // Both bins build, with nothing to warn about.
-  await app.switchTo('preview')
+  await app.switchTo('review')
   await expect(page.getByText(/\bReady$/)).toHaveCount(2, { timeout: 30_000 })
   await expect(page.getByText(/could not be cut|Couldn’t build/)).toHaveCount(0)
 
   // It has no file yet: saving asks where, and writes the example's bins and shapes.
-  await app.switchTo('design')
+  await app.switchTo('layout')
   const saved = await app.save(join(app.dir, 'tool-tray.gfstudio'))
   expect(saved.layoutSnapshot.groups).toHaveLength(2)
   expect(saved.layoutSnapshot.shapes).toHaveLength(5)

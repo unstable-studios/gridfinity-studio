@@ -1,19 +1,13 @@
 import { createContext, useContext } from 'react'
+import type { ModeId, ToolId } from '../../../shared/names'
 
-export type AppMode = 'layout' | 'review'
-export type ActiveTool =
-  | 'select'
-  | 'bin'
-  | 'circle'
-  | 'rectangle'
-  | 'polygon'
-  | 'divider'
-  /**
-   * Draws baseplates (spec 014). Picking it also starts work on baseplates, which is a fact of
-   * its own: ask `useWorkingOnBaseplates` (`useBaseplateWork.ts`), never this.
-   */
-  | 'baseplate'
-  | null
+export type AppMode = ModeId
+/**
+ * A tool of `TOOLS`. Preview has no tool. Picking `baseplate` also starts work on baseplates
+ * (spec 014), which is a fact of its own: ask `useWorkingOnBaseplates` (`useBaseplateWork.ts`),
+ * never this.
+ */
+export type ActiveTool = ToolId | null
 
 export interface AppModeContext {
   mode: AppMode

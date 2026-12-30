@@ -28,7 +28,7 @@ test('resizing a bin with its handle takes in and lets go of pockets', async () 
   // Calibrate world→screen from a rectangle drawn on empty canvas, far from the bin.
   const calFrom = { x: 820, y: 180 }
   const calTo = { x: 880, y: 230 }
-  await app.selectTool('Rectangle')
+  await app.selectTool('rectangle')
   await app.drag(calFrom, calTo)
   await app.expectShapeCount(1)
   let saved = await app.save(file)
@@ -47,7 +47,7 @@ test('resizing a bin with its handle takes in and lets go of pockets', async () 
   // A loose pocket half a unit to the right of the bin.
   const pFrom = toScreen({ x: start.x + start.width + unit * 0.3, y: midY - unit * 0.2 })
   const pTo = toScreen({ x: start.x + start.width + unit * 0.7, y: midY + unit * 0.2 })
-  await app.selectTool('Rectangle')
+  await app.selectTool('rectangle')
   await app.drag(pFrom, pTo)
   await app.expectShapeCount(2)
   saved = await app.save(file)
@@ -55,7 +55,7 @@ test('resizing a bin with its handle takes in and lets go of pockets', async () 
   expect(pocketOf(saved, pocketId).groupId, 'drawn outside the bin').toBeNull()
 
   await app.historyButton.click()
-  await app.selectTool('Select')
+  await app.selectTool('select')
 
   // Grow the bin one unit to the right with its handle: it takes the pocket in.
   await selectBin()
@@ -69,11 +69,11 @@ test('resizing a bin with its handle takes in and lets go of pockets', async () 
   await expect(steps, 'one step for the resize and the pocket').toHaveCount(stepsBefore + 1)
 
   // One undo takes back both.
-  await app.menu('Edit', /^Undo/)
+  await app.menu('undo')
   saved = await app.save(file)
   expect(binOf(saved).width, 'undo: two units wide').toBeCloseTo(unit * 2, 3)
   expect(pocketOf(saved, pocketId).groupId, 'undo: the pocket is loose again').toBeNull()
-  await app.menu('Edit', /^Redo/)
+  await app.menu('redo')
   saved = await app.save(file)
   expect(pocketOf(saved, pocketId).groupId, 'redo: back in the bin').toBe(start.id)
 

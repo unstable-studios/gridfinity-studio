@@ -8,6 +8,7 @@ import type { ExportItem } from '@/lib/export-items'
 import { allCheckedState } from '@/lib/export-plan'
 import { DEFAULT_GRIDFINITY_CONFIG } from '../../../../shared/types/project'
 import { SidebarSection } from '../SidebarSection'
+import { SECTION_NAMES } from '../../../../shared/names'
 
 /** What can be exported: the bins, then the baseplates. A project with neither says so. */
 export default function ExportLists(): React.JSX.Element {
@@ -18,7 +19,7 @@ export default function ExportLists(): React.JSX.Element {
   return (
     <>
       {(bins.length > 0 || baseplates.length === 0) && (
-        <SidebarSection title={`Bins (${bins.length})`}>
+        <SidebarSection title={`${SECTION_NAMES.bins} (${bins.length})`}>
           {bins.length === 0 ? (
             <p className="text-xs text-zinc-500">No bins yet. Add one in Design.</p>
           ) : (
@@ -28,7 +29,7 @@ export default function ExportLists(): React.JSX.Element {
       )}
 
       {baseplates.length > 0 && (
-        <SidebarSection title={`Baseplates (${baseplates.length})`}>
+        <SidebarSection title={`${SECTION_NAMES.baseplates} (${baseplates.length})`}>
           <ExportList items={baseplates} choice={choice} />
         </SidebarSection>
       )}

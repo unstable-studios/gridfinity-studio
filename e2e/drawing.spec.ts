@@ -13,18 +13,18 @@ test.afterEach(async () => {
 test('drawing a shape is one undo step and leaves no preview behind', async () => {
   app = await StudioApp.launch()
   const { page } = app
-  const undo = app.menuItem(/^Undo/)
-  const openEditMenu = (): Promise<void> => app.openMenu('Edit')
+  const undo = app.menuItem('undo')
+  const openEditMenu = (): Promise<void> => app.openMenu('edit')
 
   await page.getByRole('button', { name: 'New project' }).click()
 
-  for (const tool of ['Rectangle', 'Ellipse'] as const) {
+  for (const tool of ['rectangle', 'circle'] as const) {
     await app.selectTool(tool)
     await app.drag({ x: 700, y: 300 }, { x: 780, y: 360 })
     await app.expectShapeCount(1)
 
     // One undo removes the shape; nothing else is left to undo.
-    await app.menu('Edit', /^Undo/)
+    await app.menu('undo')
     await app.expectShapeCount(0)
     await openEditMenu()
     await expect(undo, `${tool}: drawing is a single undo step`).toBeDisabled()
@@ -32,7 +32,7 @@ test('drawing a shape is one undo step and leaves no preview behind', async () =
   }
 
   // A drag too small to make a shape changes nothing.
-  await app.selectTool('Rectangle')
+  await app.selectTool('rectangle')
   await app.drag({ x: 700, y: 300 }, { x: 701, y: 301 })
   await app.expectShapeCount(0)
   await openEditMenu()
@@ -43,7 +43,7 @@ test('drawing a shape is one undo step and leaves no preview behind', async () =
   // created and assigned to the bin.
   await app.addBin(2, 2)
   await app.expectBinCount(1)
-  await app.selectTool('Rectangle')
+  await app.selectTool('rectangle')
   await app.drag({ x: 400, y: 600 }, { x: 440, y: 640 })
   await app.expectShapeCount(1)
   await page.mouse.move(421, 621)
@@ -57,7 +57,7 @@ test('drawing a shape is one undo step and leaves no preview behind', async () =
   await app.expectShapeCount(1)
   const file = join(app.dir, 'pockets.gfstudio')
   await app.stubSaveDialog(file)
-  await app.menu('File', /^Save as/)
+  await app.menu('saveAs')
   await expect.poll(() => readFile(file, 'utf8').catch(() => '')).not.toBe('')
   const reloaded = JSON.parse(await readFile(file, 'utf8')) as SavedProject
   const [bin] = reloaded.layoutSnapshot.groups
@@ -67,16 +67,16 @@ test('drawing a shape is one undo step and leaves no preview behind', async () =
 
   // A second pocket: one undo removes it, and redo brings it back inside
   // the bin.
-  await app.selectTool('Rectangle')
+  await app.selectTool('rectangle')
   await app.drag({ x: 400, y: 600 }, { x: 440, y: 640 })
   await app.expectShapeCount(2)
-  await app.menu('Edit', /^Undo/)
+  await app.menu('undo')
   await app.expectShapeCount(1)
   await app.expectBinCount(1)
   await openEditMenu()
   await expect(undo, 'pocket in a bin: drawing is a single undo step').toBeDisabled()
   await page.keyboard.press('Escape')
-  await app.menu('Edit', /^Redo/)
+  await app.menu('redo')
   await app.expectShapeCount(2)
   const redone = await app.save(file)
   expect(
@@ -96,7 +96,7 @@ test('rectangles and ellipses fit the drag, from a corner or the center', async 
   const to = { x: 780, y: 340 }
   /** Draw one shape, save, and return it. Each shape is deleted before the next. */
   const draw = async (
-    tool: 'Rectangle' | 'Ellipse',
+    tool: 'rectangle' | 'circle',
     keys: Array<'Shift' | 'Alt'>
   ): Promise<{ width: number; height: number; x: number; y: number }> => {
     await app.selectTool(tool)
@@ -116,32 +116,32 @@ test('rectangles and ellipses fit the drag, from a corner or the center', async 
   await page.getByRole('button', { name: 'New project' }).click()
 
   // Corner to corner: the drag is twice as wide as it is tall, and so is the shape.
-  const rect = await draw('Rectangle', [])
+  const rect = await draw('rectangle', [])
   expect(rect.width / rect.height, 'rectangle fits the drag').toBeCloseTo(2, 1)
 
   // The ellipse tool draws an ellipse in the same box, not a circle.
-  const ellipse = await draw('Ellipse', [])
+  const ellipse = await draw('circle', [])
   expect(ellipse.width, 'ellipse is as wide as the drag').toBeCloseTo(rect.width, 1)
   expect(ellipse.height, 'ellipse is as tall as the drag').toBeCloseTo(rect.height, 1)
   expect(ellipse.x, 'ellipse sits in the dragged box').toBeCloseTo(rect.x, 1)
 
   // Shift: a square and a circle, as wide as the longer side of the drag.
-  const square = await draw('Rectangle', ['Shift'])
+  const square = await draw('rectangle', ['Shift'])
   expect(square.width, 'square takes the longer side').toBeCloseTo(rect.width, 1)
   expect(square.height, 'square has equal sides').toBeCloseTo(square.width, 1)
-  const circle = await draw('Ellipse', ['Shift'])
+  const circle = await draw('circle', ['Shift'])
   expect(circle.height, 'circle has equal radii').toBeCloseTo(circle.width, 1)
 
   // Alt: the drag starts at the middle, so the shape is twice the size and is centered on
   // the corner the others started from.
-  const centered = await draw('Rectangle', ['Alt'])
+  const centered = await draw('rectangle', ['Alt'])
   expect(centered.width, 'from center: twice as wide').toBeCloseTo(rect.width * 2, 1)
   expect(centered.height, 'from center: twice as tall').toBeCloseTo(rect.height * 2, 1)
   expect(centered.x, 'from center: centered on the start').toBeCloseTo(rect.x - rect.width / 2, 1)
   expect(centered.y, 'from center: centered on the start').toBeCloseTo(rect.y - rect.height / 2, 1)
 
   // Both together: a circle around the start point.
-  const centeredCircle = await draw('Ellipse', ['Shift', 'Alt'])
+  const centeredCircle = await draw('circle', ['Shift', 'Alt'])
   expect(centeredCircle.width, 'from center, 1:1').toBeCloseTo(rect.width * 2, 1)
   expect(centeredCircle.height, 'from center, 1:1').toBeCloseTo(rect.width * 2, 1)
 
@@ -159,7 +159,7 @@ test('drag on the canvas to draw a bin on the grid', async () => {
   await page.getByRole('button', { name: 'New project' }).click()
 
   // Draw and delete a rectangle to learn where the grid is on screen.
-  await app.selectTool('Rectangle')
+  await app.selectTool('rectangle')
   await app.drag(origin, { x: 780, y: 340 })
   await app.expectShapeCount(1)
   const [rect] = (await app.save(file)).layoutSnapshot.shapes
@@ -180,14 +180,14 @@ test('drag on the canvas to draw a bin on the grid', async () => {
   const end = { x: Math.round(origin.x + unitPx * 1.2), y: Math.round(origin.y + unitPx * 0.2) }
   const columns = column(end) - column(origin) + 1
   const rows = row(end) - row(origin) + 1
-  await app.selectTool('Bin')
+  await app.selectTool('bin')
   await mouse.move(origin.x, origin.y)
   await mouse.down()
   await mouse.move(end.x, end.y, { steps: 6 })
   await expect(page.getByText(`${columns}×${rows}`, { exact: true })).toBeVisible()
   await mouse.up()
   await app.expectBinCount(1)
-  await expect(app.tool('Select')).toBeChecked()
+  await expect(app.tool('select')).toBeChecked()
   await expect(app.row('Bin 1')).toHaveAttribute('aria-pressed', 'true')
 
   const [first] = (await app.save(file)).layoutSnapshot.groups
@@ -197,14 +197,14 @@ test('drag on the canvas to draw a bin on the grid', async () => {
   expect(first.height).toBe(rows * UNIT)
 
   // A drag that would land on that bin shows there is no room and draws nothing.
-  await app.selectTool('Bin')
+  await app.selectTool('bin')
   await mouse.move(origin.x, origin.y)
   await mouse.down()
   await mouse.move(Math.round(origin.x - unitPx * 0.5), origin.y, { steps: 4 })
   await expect(page.getByText('No room', { exact: true })).toBeVisible()
   await mouse.up()
   await app.expectBinCount(1)
-  await expect(app.tool('Bin')).toBeChecked()
+  await expect(app.tool('bin')).toBeChecked()
 
   // Esc calls a drag off.
   await mouse.move(Math.round(origin.x - unitPx * 3), origin.y)
@@ -224,17 +224,17 @@ test('drag on the canvas to draw a bin on the grid', async () => {
   expect(second.height).toBe(UNIT)
 
   // Drawing a bin is one undo step.
-  await app.menu('Edit', /^Undo/)
+  await app.menu('undo')
   await app.expectBinCount(1)
-  await app.menu('Edit', /^Redo/)
+  await app.menu('redo')
   await app.expectBinCount(2)
 
   // A bin drawn around a loose shape takes it in, and the bins are not named twice.
   const below = Math.round(origin.y + unitPx * 3)
-  await app.selectTool('Rectangle')
+  await app.selectTool('rectangle')
   await app.drag({ x: origin.x + 8, y: below }, { x: origin.x + 24, y: below + 12 })
   await app.expectShapeCount(1)
-  await app.selectTool('Bin')
+  await app.selectTool('bin')
   await mouse.click(origin.x + 16, below + 6)
   await app.expectBinCount(3)
   await expect(app.row('Bin 3')).toBeVisible()
@@ -255,13 +255,13 @@ test('a pocket with no area leaves its bin whole, and Preview says which shape',
 
   await page.getByRole('button', { name: 'New project' }).click()
   // A click with the Bin tool draws a bin over the grid square under it.
-  await app.selectTool('Bin')
+  await app.selectTool('bin')
   await mouse.click(at.x, at.y)
   await app.expectBinCount(1)
 
   // A polygon whose three points are in one line, inside that bin. The line slants, so the
   // box around it has a size and the bin takes the shape in.
-  await app.selectTool('Polygon')
+  await app.selectTool('polygon')
   for (const d of [-4, 0, 4]) await mouse.click(at.x + d, at.y + d)
   await page.keyboard.press('Enter')
   await app.expectShapeCount(1)
@@ -271,7 +271,7 @@ test('a pocket with no area leaves its bin whole, and Preview says which shape',
   )
 
   // The bin is built, and the shape that could not be cut is named as the reason.
-  await app.switchTo('preview')
+  await app.switchTo('review')
   await expect(page.getByText(/\bReady$/)).toBeVisible({ timeout: 30_000 })
   await expect(
     page.getByText('Bin 1: Polygon 1 could not be cut. Redraw or delete it in Design.')
@@ -299,14 +299,14 @@ test('a pocket too close to the wall is marked in Design and named in Preview', 
   const thinWall = 'Leaves a wall thinner than 0.95 mm.'
 
   await page.getByRole('button', { name: 'New project' }).click()
-  await app.selectTool('Bin')
+  await app.selectTool('bin')
   await page.mouse.click(at.x, at.y)
   await app.expectBinCount(1)
 
   // A small pocket somewhere in the bin. Saved, it tells where the bin is on screen.
   const from = { x: at.x - 4, y: at.y - 4 }
   const to = { x: at.x + 4, y: at.y + 4 }
-  await app.selectTool('Rectangle')
+  await app.selectTool('rectangle')
   await app.drag(from, to)
   await app.expectShapeCount(1)
 
@@ -320,12 +320,12 @@ test('a pocket too close to the wall is marked in Design and named in Preview', 
   const left = -bin.width / 2
 
   // A second pocket that starts 0.3 mm inside the bin's left edge.
-  await app.selectTool('Rectangle')
+  await app.selectTool('rectangle')
   await app.drag(toScreen({ x: left + 0.3, y: -3 }), toScreen({ x: left + 10, y: 3 }))
   await app.expectShapeCount(2)
 
   // And a third in the middle of the bin.
-  await app.selectTool('Rectangle')
+  await app.selectTool('rectangle')
   await app.drag(toScreen({ x: -4, y: -4 }), toScreen({ x: 4, y: 4 }))
   await app.expectShapeCount(3)
 
@@ -334,7 +334,7 @@ test('a pocket too close to the wall is marked in Design and named in Preview', 
   await expect(app.row('Rectangle 3').getByTitle(thinWall)).toHaveCount(0)
 
   // Preview still builds the bin, and names the shape.
-  await app.switchTo('preview')
+  await app.switchTo('review')
   await expect(page.getByText(/\bReady$/)).toBeVisible({ timeout: 30_000 })
   await expect(
     page.getByText(/^Bin 1: (Rectangle 2|2 shapes) leaves? a wall thinner than 0\.95 mm\.$/)
@@ -346,18 +346,18 @@ test('a pocket too close to the wall is marked in Design and named in Preview', 
 test('a pocket in no bin is marked in Design and counted in Preview', async () => {
   app = await StudioApp.launch()
   const { page } = app
-  const preview = app.modeOption('preview')
-  const design = app.modeOption('design')
+  const preview = app.modeOption('review')
+  const design = app.modeOption('layout')
   const row = app.row(/^Rectangle/).and(app.selectedRows)
 
   await page.getByRole('button', { name: 'New project' }).click()
   await app.addBin(2, 2)
   await app.expectBinCount(1)
-  await app.selectTool('Rectangle')
+  await app.selectTool('rectangle')
   await app.drag({ x: 400, y: 600 }, { x: 440, y: 640 })
   await app.expectShapeCount(1)
   await expect(
-    page.getByRole('button', { name: 'Center horizontally in bin' }),
+    app.commandButton('align-centerX', { target: 'shapeInBin' }),
     'it is in the bin'
   ).toBeVisible()
   await expect(row).not.toHaveAccessibleName(/no bin/)
@@ -366,7 +366,7 @@ test('a pocket in no bin is marked in Design and counted in Preview', async () =
   await expect(page.getByText(/in no bin/)).toHaveCount(0)
 
   await design.click()
-  await app.selectTool('Rectangle')
+  await app.selectTool('rectangle')
   await app.drag({ x: 700, y: 300 }, { x: 740, y: 340 })
   await app.expectShapeCount(2)
   await expect(row).toHaveAccessibleName(/In no bin, so it isn’t cut\.$/)
@@ -381,8 +381,8 @@ test('a pocket in no bin is marked in Design and counted in Preview', async () =
 
   // A copy of it isn't cut either.
   await design.click()
-  await app.menu('Edit', /^Copy/)
-  await app.menu('Edit', /^Paste/)
+  await app.menu('copy')
+  await app.menu('paste')
   await app.expectShapeCount(3)
   await preview.click()
   await expect(
@@ -395,7 +395,7 @@ test('a pocket in no bin is marked in Design and counted in Preview', async () =
 test('the Add bin section gets out of the way, and remembers being opened or closed', async () => {
   app = await StudioApp.launch()
   const { page } = app
-  const section = page.getByRole('button', { name: 'Add bin', exact: true })
+  const section = app.sectionButton('addBin')
   const size = page.getByRole('button', { name: '1×1', exact: true })
 
   // An empty project: the size grid is there to start from.
@@ -416,7 +416,7 @@ test('the Add bin section gets out of the way, and remembers being opened or clo
   await expect(size).toHaveCount(1)
 
   // A bin drawn on the canvas leaves it closed.
-  await app.selectTool('Bin')
+  await app.selectTool('bin')
   await page.mouse.click(900, 250)
   await app.expectBinCount(2)
   await expect(section).toHaveAttribute('aria-expanded', 'false')

@@ -9,6 +9,7 @@ src/shared/
 ├── gridfinity-dimensions.ts  # Dimensions from the Gridfinity specification
 ├── hole-parts.ts    # The parts a hole is cut in, and how high a bin's holes reach
 ├── item-groups.ts   # Item groups: keeping them in step with their members
+├── names.ts         # What the window calls its tools, modes, panels, menus and commands
 ├── patterns.ts      # Linear patterns: their copies, counts and nesting limits
 ├── types/           # Types used by more than one process
 │   ├── project.ts   # The project file: settings, Gridfinity config, layout snapshot

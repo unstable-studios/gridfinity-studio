@@ -21,7 +21,7 @@ test('a pocket on Auto stops above a screw hole, and what that changes is said',
   // Draw a rectangle outside the bin first, to find where the bin is on the page.
   const from = { x: 820, y: 180 }
   const to = { x: 880, y: 230 }
-  await app.selectTool('Rectangle')
+  await app.selectTool('rectangle')
   await app.drag(from, to)
   await app.expectShapeCount(1)
   const file = join(app.dir, 'holes.gfstudio')
@@ -34,7 +34,7 @@ test('a pocket on Auto stops above a screw hole, and what that changes is said',
   const [bin] = layoutSnapshot.groups
   const center = { x: bin.x + bin.width / 2, y: bin.y - bin.height / 2 }
   const middle = toPage(center)
-  await app.selectTool('Rectangle')
+  await app.selectTool('rectangle')
   await app.drag(
     toPage({ x: center.x - 14, y: center.y - 12 }),
     toPage({ x: center.x + 14, y: center.y + 12 })
@@ -49,7 +49,7 @@ test('a pocket on Auto stops above a screw hole, and what that changes is said',
   await hover()
   await expect(page.getByText('Depth: Auto (15.1 mm)')).toBeVisible()
 
-  await app.menu('Edit', /^Preferences/)
+  await app.menu('preferences')
   await page.getByRole('tab', { name: 'Gridfinity' }).click()
   await page.getByRole('switch', { name: 'Screw holes' }).click()
   await page.keyboard.press('Escape')
@@ -67,7 +67,7 @@ test('a pocket on Auto stops above a screw hole, and what that changes is said',
   await expect(properties.getByText('Opens into a hole under it. Max depth 14.0 mm.')).toBeVisible()
 
   // Preferences says what a lower unit height does to it: the bin is then 15 mm high.
-  await app.menu('Edit', /^Preferences/)
+  await app.menu('preferences')
   await page.getByRole('tab', { name: 'Gridfinity' }).click()
   const unitHeight = page.getByRole('spinbutton', { name: 'Unit height', exact: true })
   await unitHeight.fill('5')
@@ -84,13 +84,13 @@ test('a pocket on Auto stops above a screw hole, and what that changes is said',
   )
   await page.keyboard.press('Escape')
   await expect(page.getByRole('dialog')).toHaveCount(0)
-  await app.switchTo('preview')
+  await app.switchTo('review')
   await expect(page.getByText(/opens into a hole under it\. Max depth 14\.0 mm\.$/)).toBeVisible({
     timeout: 30_000
   })
 
   // In a bin 1 unit high there is no room above the holes: the pocket's properties say so.
-  await app.switchTo('design')
+  await app.switchTo('layout')
   await page.mouse.click(middle.x, middle.y)
   await properties.getByRole('switch', { name: 'Auto' }).click()
   const setHeight = async (units: string): Promise<void> => {
@@ -107,13 +107,13 @@ test('a pocket on Auto stops above a screw hole, and what that changes is said',
   await setHeight('3')
 
   // A pocket between the holes, inside the first, goes deeper than it. Preview says so.
-  await app.selectTool('Rectangle')
+  await app.selectTool('rectangle')
   await app.drag(
     toPage({ x: center.x - 4, y: center.y - 4 }),
     toPage({ x: center.x + 4, y: center.y + 4 })
   )
   await app.expectShapeCount(2)
-  await app.switchTo('preview')
+  await app.switchTo('review')
   const uneven = 'Bin 1: Some pockets are shallower than others, to clear the holes under them.'
   await expect(page.getByText(uneven)).toBeVisible({ timeout: 30_000 })
   expect(app.errors).toEqual([])
@@ -129,7 +129,7 @@ test('a split that takes a pocket off Auto says so, and undo puts it back', asyn
   await app.addBin(2, 2)
   await app.expectBinCount(1)
   await page.keyboard.press('Escape')
-  await app.menu('Edit', /^Preferences/)
+  await app.menu('preferences')
   await page.getByRole('tab', { name: 'Gridfinity' }).click()
   await page.getByRole('switch', { name: 'Screw holes' }).click()
   await page.keyboard.press('Escape')
@@ -137,7 +137,7 @@ test('a split that takes a pocket off Auto says so, and undo puts it back', asyn
 
   const from = { x: 820, y: 180 }
   const to = { x: 880, y: 230 }
-  await app.selectTool('Rectangle')
+  await app.selectTool('rectangle')
   await app.drag(from, to)
   await app.expectShapeCount(1)
   const { layoutSnapshot } = await app.save(file)
@@ -148,7 +148,7 @@ test('a split that takes a pocket off Auto says so, and undo puts it back', asyn
   // Across the middle, where the cut goes, and over the holes on its right only.
   const [bin] = layoutSnapshot.groups
   const center = { x: bin.x + bin.width / 2, y: bin.y - bin.height / 2 }
-  await app.selectTool('Rectangle')
+  await app.selectTool('rectangle')
   await app.drag(
     toPage({ x: center.x - 4, y: center.y - 12 }),
     toPage({ x: center.x + 14, y: center.y + 12 })
@@ -170,7 +170,7 @@ test('a split that takes a pocket off Auto says so, and undo puts it back', asyn
   await expect(toast.getByText(/no longer follow the bin’s height/)).toBeVisible()
   expect(await depths()).toEqual([14, 14])
 
-  await app.menu('Edit', /^Undo/)
+  await app.menu('undo')
   await app.expectBinCount(1)
   expect(await depths()).toEqual([undefined])
 

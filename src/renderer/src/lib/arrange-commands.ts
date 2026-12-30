@@ -32,6 +32,8 @@ import { isInBin } from '@/layout-engine/item-groups'
 import type { ArrangeTarget } from '@/layout-engine/arrange-target'
 import { commandKey } from './canvas-keys'
 import type { KeyPress } from './canvas-keys'
+import { COMMANDS as NAMED_COMMANDS } from '../../../shared/names'
+import type { Command, CommandId } from '../../../shared/names'
 
 export type ArrangeAction =
   { type: 'align'; mode: AlignMode } | { type: 'distribute'; axis: DistributeAxis }
@@ -56,7 +58,6 @@ export interface ArrangeCommand {
 
 interface CommandSpec {
   action: ArrangeAction
-  label: string
   icon: LucideIcon
   key: string
   keyLabel: string
@@ -65,78 +66,68 @@ interface CommandSpec {
 const COMMANDS: CommandSpec[] = [
   {
     action: { type: 'align', mode: 'left' },
-    label: 'Align left',
     icon: AlignStartVertical,
     key: 'ArrowLeft',
     keyLabel: '←'
   },
   {
     action: { type: 'align', mode: 'centerX' },
-    label: 'Align horizontal centers',
     icon: AlignCenterVertical,
     key: 'h',
     keyLabel: 'H'
   },
   {
     action: { type: 'align', mode: 'right' },
-    label: 'Align right',
     icon: AlignEndVertical,
     key: 'ArrowRight',
     keyLabel: '→'
   },
   {
     action: { type: 'align', mode: 'top' },
-    label: 'Align top',
     icon: AlignStartHorizontal,
     key: 'ArrowUp',
     keyLabel: '↑'
   },
   {
     action: { type: 'align', mode: 'centerY' },
-    label: 'Align vertical centers',
     icon: AlignCenterHorizontal,
     key: 'v',
     keyLabel: 'V'
   },
   {
     action: { type: 'align', mode: 'bottom' },
-    label: 'Align bottom',
     icon: AlignEndHorizontal,
     key: 'ArrowDown',
     keyLabel: '↓'
   },
   {
     action: { type: 'distribute', axis: 'horizontal' },
-    label: 'Distribute horizontally',
     icon: AlignHorizontalSpaceAround,
     key: 'd',
     keyLabel: 'D'
   },
   {
     action: { type: 'distribute', axis: 'vertical' },
-    label: 'Distribute vertically',
     icon: AlignVerticalSpaceAround,
     key: 'e',
     keyLabel: 'E'
   }
 ]
 
-/** Labels that say what a command does when it works on a bin rather than on the selection. */
-const LABELS: Record<'shapeInBin' | 'binPockets', Record<string, string>> = {
-  shapeInBin: {
-    centerX: 'Center horizontally in bin',
-    centerY: 'Center vertically in bin'
-  },
-  binPockets: {
-    centerX: 'Center pockets horizontally',
-    centerY: 'Center pockets vertically',
-    horizontal: 'Distribute pockets horizontally',
-    vertical: 'Distribute pockets vertically'
-  }
+/** A command's id, which its names in `shared/names.ts` go by: every action has an entry there. */
+function commandId(action: ArrangeAction): CommandId {
+  return action.type === 'align' ? `align-${action.mode}` : `distribute-${action.axis}`
 }
 
-function actionKey(action: ArrangeAction): string {
-  return action.type === 'align' ? action.mode : action.axis
+const NAMES = new Map<CommandId, Command>(NAMED_COMMANDS.map((command) => [command.id, command]))
+
+/**
+ * What the command `id` is called: on a bin, the name that says what it does to the bin rather
+ * than to the selection, where it has one.
+ */
+function commandLabel(id: CommandId, target: ArrangeTarget | null): string {
+  const names = NAMES.get(id)!
+  return (target && target.kind !== 'shapes' && names.targetNames?.[target.kind]) || names.name
 }
 
 export const COPIES_DONT_FIT_TEXT =
@@ -179,11 +170,8 @@ function whyNotCenter(target: ArrangeTarget, mode: AlignMode): string | undefine
 /** Every align and distribute command, and whether `target` allows each. */
 export function arrangeCommands(target: ArrangeTarget | null): ArrangeCommand[] {
   return COMMANDS.map((spec) => {
-    const id = `${spec.action.type}-${actionKey(spec.action)}`
-    const label =
-      (target && target.kind !== 'shapes' && LABELS[target.kind][actionKey(spec.action)]) ||
-      spec.label
-    const command: ArrangeCommand = { ...spec, id, label, offered: false }
+    const id = commandId(spec.action)
+    const command: ArrangeCommand = { ...spec, id, label: commandLabel(id, target), offered: false }
     if (!target) return command
     if (spec.action.type === 'align') {
       const offered = target.modes.includes(spec.action.mode)

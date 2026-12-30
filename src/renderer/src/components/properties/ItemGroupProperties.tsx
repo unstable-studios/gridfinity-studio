@@ -6,6 +6,7 @@ import { wholeBlocks } from '@/layout-engine/item-blocks'
 import type { LayoutItemGroup } from '@/layout-engine/types'
 import { itemGroupCount, itemGroupLabel } from '@/lib/item-group-commands'
 import { PositionFields } from './PositionFields'
+import { SECTION_NAMES } from '../../../../shared/names'
 
 /** The name and place of the selected item group (spec 016), and why it can't be turned if so. */
 export default function ItemGroupProperties({
@@ -19,7 +20,7 @@ export default function ItemGroupProperties({
 }): React.JSX.Element {
   const hasPattern = members.some((id) => engine.getPattern(id))
   return (
-    <SidebarSection title="Group properties">
+    <SidebarSection title={SECTION_NAMES.groupProperties}>
       <div className="space-y-3 text-xs">
         <label className="flex items-center gap-2">
           <span className="text-zinc-500">Name</span>

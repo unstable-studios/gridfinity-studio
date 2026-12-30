@@ -11,6 +11,7 @@ import NameField from '../NameField'
 import { SidebarSection } from '../SidebarSection'
 import { listRows, sentence, treeIndent } from './item-rows'
 import type { BinGroup, ItemLists } from './useItemLists'
+import { SECTION_NAMES } from '../../../../shared/names'
 
 /** Bins: a row for each bin, under its group's row when it is in one. Nothing with no bins. */
 export default function BinsSection({ lists }: { lists: ItemLists }): React.JSX.Element | null {
@@ -82,7 +83,7 @@ export default function BinsSection({ lists }: { lists: ItemLists }): React.JSX.
 
   if (binGroups.length === 0) return null
   return (
-    <SidebarSection title={`Bins (${binGroups.length})`}>
+    <SidebarSection title={`${SECTION_NAMES.bins} (${binGroups.length})`}>
       <EditContextMenu>
         <div className="space-y-0.5">
           {listRows(lists, binSections, (group, depth) => [binRow(group, depth)])}

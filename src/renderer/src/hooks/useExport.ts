@@ -31,12 +31,13 @@ import {
 } from '@/lib/project-notices'
 import { DEFAULT_GRIDFINITY_CONFIG } from '../../../shared/types/project'
 import type { BatchExportFile, ExportFormat } from '../../../shared/types/export'
+import type { PreviewViewId } from '../../../shared/names'
 
 /** One file holding all that is exported, a file for each item, or one for each print plate. */
 export type ExportFiles = 'one' | 'perItem' | 'perPlate'
 
 /** What Preview shows: everything where it is in Design, or laid out on print plates. */
-export type PreviewView = 'layout' | 'plates'
+export type PreviewView = PreviewViewId
 
 /**
  * What the person asked for. Items are checked until unchecked, so a new one starts checked.

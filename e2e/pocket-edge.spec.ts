@@ -52,7 +52,7 @@ test('a pocket gets a chamfer or fillet around its top, down to the exported fil
   // Draw a rectangle outside the bin first, to find where the bin is on the page.
   const from = { x: 820, y: 180 }
   const to = { x: 880, y: 230 }
-  await app.selectTool('Rectangle')
+  await app.selectTool('rectangle')
   await app.drag(from, to)
   await app.expectShapeCount(1)
   let saved = await app.save(file)
@@ -61,7 +61,7 @@ test('a pocket gets a chamfer or fillet around its top, down to the exported fil
   await app.expectShapeCount(0)
   const [bin] = saved.layoutSnapshot.groups
   const center = { x: bin.x + bin.width / 2, y: bin.y - bin.height / 2 }
-  await app.selectTool('Rectangle')
+  await app.selectTool('rectangle')
   await app.drag(
     toPage({ x: center.x - 12, y: center.y - 9 }),
     toPage({ x: center.x + 12, y: center.y + 9 })
@@ -91,7 +91,7 @@ test('a pocket gets a chamfer or fillet around its top, down to the exported fil
   })
 
   // The exported pocket is its own size 2 mm down, and 2 mm larger all around at the top.
-  await app.switchTo('preview')
+  await app.switchTo('review')
   await expect(page.getByText(/\bReady$/)).toHaveCount(1, { timeout: 30_000 })
   const stl = join(app.dir, 'edge.stl')
   await app.stubSaveDialog(stl)
@@ -106,20 +106,20 @@ test('a pocket gets a chamfer or fillet around its top, down to the exported fil
   }
 
   // More than fits is cut smaller, and Preview says so.
-  await app.switchTo('design')
+  await app.switchTo('layout')
   await page.mouse.click(toPage(center).x, toPage(center).y)
   await style('Fillet').click()
   await setNumber('Edge size', '8')
-  await app.switchTo('preview')
+  await app.switchTo('review')
   await expect(
     page.getByText(/is too shallow for its 8 mm fillet\. The top edge is cut at 5\.9 mm\.$/)
   ).toBeVisible({ timeout: 30_000 })
 
   // One undo takes back the size, another the style.
-  await app.switchTo('design')
-  await app.menu('Edit', /^Undo/)
+  await app.switchTo('layout')
+  await app.menu('undo')
   expect((await pocket()).metadata?.pocket?.edge).toEqual({ style: 'fillet', size: 2 })
-  await app.menu('Edit', /^Undo/)
+  await app.menu('undo')
   expect((await pocket()).metadata?.pocket?.edge).toEqual({ style: 'chamfer', size: 2 })
 
   // The 6 mm deep pocket has no room in a bin 1 unit high: said at the height and in Preview.
@@ -134,6 +134,6 @@ test('a pocket gets a chamfer or fillet around its top, down to the exported fil
     tooDeep
   )
   expect((await pocket()).metadata?.pocket?.depth, 'the depth is kept').toBe(6)
-  await app.switchTo('preview')
+  await app.switchTo('review')
   await expect(page.getByText(tooDeep)).toBeVisible({ timeout: 30_000 })
 })

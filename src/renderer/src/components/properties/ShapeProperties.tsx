@@ -8,6 +8,7 @@ import { NameRow } from './NameRow'
 import { ShapeFields } from './ShapeFields'
 import type { Selection } from './selection'
 import { usePlaced } from './usePlaced'
+import { SECTION_NAMES } from '../../../../shared/names'
 
 /**
  * The properties of one shape, a pocket or a divider, or of several. Patterns selected with them
@@ -27,8 +28,8 @@ export default function ShapeProperties({
     count > 1
       ? `${selectionTitle(0, count)} selected`
       : shapes.some(isDivider)
-        ? 'Divider properties'
-        : 'Shape properties'
+        ? SECTION_NAMES.dividerProperties
+        : SECTION_NAMES.shapeProperties
   return (
     <SidebarSection title={title}>
       <div className="space-y-3 text-xs">

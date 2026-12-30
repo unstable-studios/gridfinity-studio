@@ -102,7 +102,7 @@ test('a hollow bin has no pockets and exports as walls and a floor', async ({}, 
   // A loose rectangle off the bin, to find the bin on screen from the saved file.
   const looseFrom = { x: 820, y: 180 }
   const looseTo = { x: 880, y: 230 }
-  await app.selectTool('Rectangle')
+  await app.selectTool('rectangle')
   await app.drag(looseFrom, looseTo)
   await app.expectShapeCount(1)
   let saved = await app.save(file)
@@ -114,7 +114,7 @@ test('a hollow bin has no pockets and exports as walls and a floor', async ({}, 
   const binCenter = toScreen({ x: bin.x + bin.width / 2, y: bin.y - bin.height / 2 })
 
   // ── While the bin has a pocket, it can't be made hollow, and says why ─────
-  await app.selectTool('Rectangle')
+  await app.selectTool('rectangle')
   await app.drag(pocketFrom, pocketTo)
   await app.expectShapeCount(2)
   await binRow.click()
@@ -128,7 +128,7 @@ test('a hollow bin has no pockets and exports as walls and a floor', async ({}, 
 
   // ── With the pocket cut, Hollow turns on: one step, undone in one ─────────
   await app.row('Rectangle 2').click()
-  await app.menu('Edit', /^Cut/)
+  await app.menu('cut')
   await app.expectShapeCount(1)
   await binRow.click()
   await expect(hollow).toBeEnabled()
@@ -139,30 +139,30 @@ test('a hollow bin has no pockets and exports as walls and a floor', async ({}, 
   await app.historyButton.click()
   await expect(history.first()).toHaveText('Change Bin 1')
   await app.historyButton.click()
-  await app.menu('Edit', /^Undo/)
+  await app.menu('undo')
   await binRow.click()
   await expect(hollow).not.toBeChecked()
   expect((await app.save(file)).layoutSnapshot.groups[0].metadata?.hollow ?? false).toBe(false)
-  await app.menu('Edit', /^Redo/)
+  await app.menu('redo')
   await binRow.click()
   await expect(hollow).toBeChecked()
 
   // ── The cut pocket, pasted back where it was, is refused ──────────────────
-  await app.menu('Edit', /^Paste/)
+  await app.menu('paste')
   await expect(refusal).toBeVisible()
   await expect(page.getByText('Turn off Hollow for Bin 1 to add pockets to it.')).toBeVisible()
   await app.expectShapeCount(1)
   await dismissNotices()
 
   // ── A pocket drawn in it is refused ────────────────────────────────────────
-  await app.selectTool('Rectangle')
+  await app.selectTool('rectangle')
   await app.drag(pocketFrom, pocketTo)
   await expect(refusal).toBeVisible()
   await app.expectShapeCount(1)
   await dismissNotices()
 
   // ── A shape dropped on it is refused, and goes back ───────────────────────
-  await app.selectTool('Select')
+  await app.selectTool('select')
   await app.drag(toScreen({ x: loose.x, y: loose.y }), binCenter)
   await expect(moveRefusal).toBeVisible()
   saved = await app.save(file)
@@ -174,14 +174,14 @@ test('a hollow bin has no pockets and exports as walls and a floor', async ({}, 
   // ── It is not offered as a bin to move shapes to ──────────────────────────
   const looseCenter = toScreen({ x: loose.x, y: loose.y })
   await page.mouse.click(looseCenter.x, looseCenter.y, { button: 'right' })
-  await expect(app.menuItem('Put in a bin')).toBeVisible()
-  await expect(app.menuItem('Move to bin')).toHaveCount(0)
+  await expect(app.menuItem('putInBin')).toBeVisible()
+  await expect(app.menuItemNamed(app.commandName('moveToBin'))).toHaveCount(0)
   await page.keyboard.press('Escape')
 
   // ── Preview and export: walls and a floor inside, beside the same bin solid ─
   await app.addBin(2, 1)
   await app.expectBinCount(2)
-  await app.switchTo('preview')
+  await app.switchTo('review')
   await expect(page.getByText(/\bReady$/)).toHaveCount(2, { timeout: 30_000 })
   await page.screenshot({ path: testInfo.outputPath('hollow-preview.png') })
   const exportOne = async (
@@ -233,7 +233,7 @@ test('a hollow bin resized over a loose shape leaves it out, and copies with it'
   // A rectangle far from the bin, to find the bin on screen from the saved file.
   const calFrom = { x: 820, y: 180 }
   const calTo = { x: 880, y: 230 }
-  await app.selectTool('Rectangle')
+  await app.selectTool('rectangle')
   await app.drag(calFrom, calTo)
   await app.expectShapeCount(1)
   let saved = await app.save(file)
@@ -245,7 +245,7 @@ test('a hollow bin resized over a loose shape leaves it out, and copies with it'
   const screenUnit = toScreen({ x: unit, y: 0 }).x - toScreen({ x: 0, y: 0 }).x
 
   // A loose shape half a unit to the right of the bin.
-  await app.selectTool('Rectangle')
+  await app.selectTool('rectangle')
   await app.drag(
     toScreen({ x: start.x + start.width + unit * 0.3, y: midY - start.height * 0.2 }),
     toScreen({ x: start.x + start.width + unit * 0.7, y: midY + start.height * 0.2 })
@@ -259,7 +259,7 @@ test('a hollow bin resized over a loose shape leaves it out, and copies with it'
   await page.getByRole('switch', { name: 'Hollow' }).click()
 
   // ── Grown over the shape with its handle, the hollow bin leaves it out ─────
-  await app.selectTool('Select')
+  await app.selectTool('select')
   await binRow.click()
   const edge = toScreen({ x: start.x + start.width, y: midY })
   const handle = { x: edge.x + 2, y: edge.y }
@@ -284,9 +284,9 @@ test('a hollow bin resized over a loose shape leaves it out, and copies with it'
   await expect(page.getByText(/is hollow$/)).toHaveCount(0)
 
   // ── Copied with the bin under it, it is pasted with the copy, still loose ──
-  await app.menu('Edit', /^Select all/)
-  await app.menu('Edit', /^Copy/)
-  await app.menu('Edit', /^Paste/)
+  await app.menu('selectAll')
+  await app.menu('copy')
+  await app.menu('paste')
   await app.expectBinCount(2)
   await app.expectShapeCount(4)
   saved = await app.save(file)
@@ -295,13 +295,13 @@ test('a hollow bin resized over a loose shape leaves it out, and copies with it'
   await expect(page.getByText(/is hollow$/)).toHaveCount(0)
 
   // ── Copied with a solid bin under it, it stays loose too, not a pocket ─────
-  await app.menu('Edit', /^Undo/)
+  await app.menu('undo')
   await app.expectBinCount(1)
   await binRow.click()
   await page.getByRole('switch', { name: 'Hollow' }).click()
-  await app.menu('Edit', /^Select all/)
-  await app.menu('Edit', /^Copy/)
-  await app.menu('Edit', /^Paste/)
+  await app.menu('selectAll')
+  await app.menu('copy')
+  await app.menu('paste')
   await app.expectBinCount(2)
   await app.expectShapeCount(4)
   saved = await app.save(file)
@@ -313,13 +313,13 @@ test('a hollow bin resized over a loose shape leaves it out, and copies with it'
   expect(saved.layoutSnapshot.shapes.map((s) => s.groupId)).toEqual([null, null, null, null])
 
   // ── Cut with the solid bin, it comes back loose as well ────────────────────
-  await app.menu('Edit', /^Undo/)
+  await app.menu('undo')
   await app.expectBinCount(1)
-  await app.menu('Edit', /^Select all/)
-  await app.menu('Edit', /^Cut/)
+  await app.menu('selectAll')
+  await app.menu('cut')
   await app.expectBinCount(0)
   await app.expectShapeCount(0)
-  await app.menu('Edit', /^Paste/)
+  await app.menu('paste')
   await app.expectBinCount(1)
   await app.expectShapeCount(2)
   saved = await app.save(file)

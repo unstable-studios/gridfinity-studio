@@ -16,6 +16,7 @@ import NameField from '../NameField'
 import { SidebarSection } from '../SidebarSection'
 import { listRows, sentence, treeIndent } from './item-rows'
 import type { ItemLists } from './useItemLists'
+import { SECTION_NAMES } from '../../../../shared/names'
 
 /**
  * Shapes: a row for each shape, under the rows of the patterns on it and of the group it is in.
@@ -136,7 +137,7 @@ export default function ShapesSection({ lists }: { lists: ItemLists }): React.JS
 
   if (shapes.length === 0) return null
   return (
-    <SidebarSection title={`Shapes (${shapes.length})`}>
+    <SidebarSection title={`${SECTION_NAMES.shapes} (${shapes.length})`}>
       <EditContextMenu>
         <div className="space-y-0.5">{listRows(lists, shapeSections, shapeRows)}</div>
       </EditContextMenu>

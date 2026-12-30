@@ -31,6 +31,7 @@ import { useGroupCommands, useGroupShortcuts } from '@/hooks/useGroupCommands'
 import type { GroupCommands } from '@/hooks/useGroupCommands'
 import { usePositionFrame } from '@/hooks/usePositionFrame'
 import { useProject } from '@/hooks/useProject'
+import { COMMAND_NAMES, SECTION_NAMES } from '../../../../shared/names'
 import { createEmptyProject } from '../../../../shared/types/project'
 import PropertiesSidebar from '../PropertiesSidebar'
 import Sidebar from '../Sidebar'
@@ -529,14 +530,14 @@ describe('item groups in the panels', () => {
       const loose = 'Patterned pockets keep their position, size, depth and edge.'
       expect(properties.textContent).toContain('2 shapes selected')
       expect(properties.textContent).toContain(note)
-      expect(properties.textContent).not.toContain('Shape properties')
+      expect(properties.textContent).not.toContain(SECTION_NAMES.shapeProperties)
       await select('bs', 'c', 'a')
       expect(properties.textContent).toContain(note)
       // X and Y don't move one that is selected without its group.
       await select('bs', 'a')
       expect(properties.textContent).toContain(loose)
       await select('c')
-      expect(properties.textContent).toContain('Shape properties')
+      expect(properties.textContent).toContain(SECTION_NAMES.shapeProperties)
       expect(properties.textContent).not.toContain(note)
     })
 
@@ -731,7 +732,8 @@ describe('item groups in the panels', () => {
       engine.stepIn('b')
       engine.selectIds(['b', 'c'])
     })
-    const align = (): Element | null => properties.querySelector('[aria-label="Align left"]')
+    const align = (): Element | null =>
+      properties.querySelector(`[aria-label="${COMMAND_NAMES['align-left']}"]`)
     expect(align()).not.toBeNull()
     await act(async () => void engine.stepOut())
     expect(selected()).toEqual(['b', 'c'])

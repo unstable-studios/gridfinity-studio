@@ -44,6 +44,15 @@ import { useImportSvg } from '@/hooks/useImportSvg'
 import ExportMenu from './ExportMenu'
 import ReasonedMenuItem from './ReasonedMenuItem'
 import {
+  COMMAND_NAMES,
+  MENU_NAMES,
+  MODE_NAMES,
+  PANEL_NAMES,
+  TOOLS,
+  TOOL_NAMES
+} from '../../../shared/names'
+import type { ToolId } from '../../../shared/names'
+import {
   SquareDashedIcon,
   BoxIcon,
   MousePointerIcon,
@@ -54,6 +63,7 @@ import {
   Columns2Icon,
   Grid3x3Icon
 } from 'lucide-react'
+import type { LucideIcon } from 'lucide-react'
 
 /** What the top bar hides when it has no room, in this order, as attributes on the bar. */
 const HIDES = [
@@ -125,7 +135,7 @@ export default function Navbar(): React.JSX.Element {
             type="button"
             onClick={() => void saveProject()}
             className="ml-2 px-2 py-0.5 text-[10px] font-medium rounded-full bg-amber-100 text-amber-700 dark:bg-amber-900/40 dark:text-amber-400 hover:bg-amber-200 dark:hover:bg-amber-800/50 transition"
-            title={`Save (${MOD_KEY}+S)`}
+            title={`${COMMAND_NAMES.save} (${MOD_KEY}+S)`}
           >
             Unsaved
           </button>
@@ -177,21 +187,21 @@ function AppMenubar() {
     <Menubar>
       {/* ── File ── */}
       <MenubarMenu>
-        <MenubarTrigger>File</MenubarTrigger>
+        <MenubarTrigger>{MENU_NAMES.file}</MenubarTrigger>
         <MenubarContent onCloseAutoFocus={(e) => e.preventDefault()}>
           <MenubarItem onSelect={() => void newProject()}>
-            New project
+            {COMMAND_NAMES.newProject}
             <MenubarShortcut>{MOD_KEY}+N</MenubarShortcut>
           </MenubarItem>
           <MenubarItem onSelect={() => void openProject()}>
-            Open project…
+            {COMMAND_NAMES.openProject}
             <MenubarShortcut>{MOD_KEY}+O</MenubarShortcut>
           </MenubarItem>
           <MenubarSub>
-            <MenubarSubTrigger>Open recent</MenubarSubTrigger>
+            <MenubarSubTrigger>{COMMAND_NAMES.openRecent}</MenubarSubTrigger>
             <MenubarSubContent>
               {recentProjects.length === 0 ? (
-                <MenubarItem disabled>No recent projects</MenubarItem>
+                <MenubarItem disabled>{COMMAND_NAMES.noRecentProjects}</MenubarItem>
               ) : (
                 recentProjects.map((filePath) => (
                   <MenubarItem key={filePath} onSelect={() => void openProject(filePath)}>
@@ -203,22 +213,26 @@ function AppMenubar() {
           </MenubarSub>
           <MenubarSeparator />
           <MenubarItem disabled={!hasProject} onSelect={() => void saveProject()}>
-            Save
+            {COMMAND_NAMES.save}
             <MenubarShortcut>{MOD_KEY}+S</MenubarShortcut>
           </MenubarItem>
           <MenubarItem disabled={!hasProject} onSelect={() => void saveProjectAs()}>
-            Save as…
+            {COMMAND_NAMES.saveAs}
             <MenubarShortcut>{MOD_KEY}+Shift+S</MenubarShortcut>
           </MenubarItem>
           <MenubarSeparator />
           <MenubarItem disabled={!canImport} onSelect={() => void importFile()}>
-            Import SVG…
+            {COMMAND_NAMES.importSvg}
           </MenubarItem>
           <MenubarSub>
-            <MenubarSubTrigger disabled={!canExport}>Export</MenubarSubTrigger>
+            <MenubarSubTrigger disabled={!canExport}>{COMMAND_NAMES.export}</MenubarSubTrigger>
             <MenubarSubContent>
-              <MenubarItem onSelect={() => void exportAs('stl')}>STL…</MenubarItem>
-              <MenubarItem onSelect={() => void exportAs('3mf')}>3MF…</MenubarItem>
+              <MenubarItem onSelect={() => void exportAs('stl')}>
+                {COMMAND_NAMES.exportStl}
+              </MenubarItem>
+              <MenubarItem onSelect={() => void exportAs('3mf')}>
+                {COMMAND_NAMES.export3mf}
+              </MenubarItem>
             </MenubarSubContent>
           </MenubarSub>
         </MenubarContent>
@@ -226,50 +240,50 @@ function AppMenubar() {
 
       {/* ── Edit ── */}
       <MenubarMenu>
-        <MenubarTrigger>Edit</MenubarTrigger>
+        <MenubarTrigger>{MENU_NAMES.edit}</MenubarTrigger>
         <MenubarContent onCloseAutoFocus={(e) => e.preventDefault()}>
           <MenubarItem disabled={!canUndo} onSelect={undo}>
-            Undo
+            {COMMAND_NAMES.undo}
             <MenubarShortcut>{MOD_KEY}+Z</MenubarShortcut>
           </MenubarItem>
           <MenubarItem disabled={!canRedo} onSelect={redo}>
-            Redo
+            {COMMAND_NAMES.redo}
             <MenubarShortcut>{MOD_KEY}+Shift+Z</MenubarShortcut>
           </MenubarItem>
           <MenubarItem
             disabled={mode !== 'layout'}
             onSelect={() => useUndoRedo.setState({ historyOpen: !historyOpen })}
           >
-            {historyOpen ? 'Hide history' : 'Show history'}
+            {historyOpen ? COMMAND_NAMES.hideHistory : COMMAND_NAMES.showHistory}
           </MenubarItem>
           <MenubarSeparator />
           <MenubarItem disabled={!edit.canCopy} onSelect={edit.cut}>
-            Cut
+            {COMMAND_NAMES.cut}
             <MenubarShortcut>{MOD_KEY}+X</MenubarShortcut>
           </MenubarItem>
           <MenubarItem disabled={!edit.canCopy} onSelect={edit.copy}>
-            Copy
+            {COMMAND_NAMES.copy}
             <MenubarShortcut>{MOD_KEY}+C</MenubarShortcut>
           </MenubarItem>
           <MenubarItem disabled={!edit.canPaste} onSelect={edit.paste}>
-            Paste
+            {COMMAND_NAMES.paste}
             <MenubarShortcut>{MOD_KEY}+V</MenubarShortcut>
           </MenubarItem>
           <MenubarItem disabled={!edit.canSelectAll} onSelect={edit.selectAll}>
-            Select all
+            {COMMAND_NAMES.selectAll}
             <MenubarShortcut>{MOD_KEY}+A</MenubarShortcut>
           </MenubarItem>
           <MenubarSeparator />
           <ReasonedMenuItem
             as={MenubarItem}
-            label="Pattern…"
+            label={COMMAND_NAMES.pattern}
             disabled={!edit.canPattern}
             reason={edit.patternReason}
             onSelect={edit.pattern}
           />
           <ReasonedMenuItem
             as={MenubarItem}
-            label="Unlock pattern"
+            label={COMMAND_NAMES.unlockPattern}
             disabled={edit.unlockReason !== null}
             reason={edit.unlockReason}
             onSelect={edit.unlock}
@@ -277,7 +291,7 @@ function AppMenubar() {
           <MenubarSeparator />
           <ReasonedMenuItem
             as={MenubarItem}
-            label="Group"
+            label={COMMAND_NAMES.group}
             disabled={!grouping.canGroup}
             reason={grouping.groupReason}
             onSelect={grouping.group}
@@ -287,14 +301,14 @@ function AppMenubar() {
             </MenubarShortcut>
           </ReasonedMenuItem>
           <MenubarItem disabled={!grouping.canUngroup} onSelect={grouping.ungroup}>
-            Ungroup
+            {COMMAND_NAMES.ungroup}
             <MenubarShortcut>
               {MOD_KEY}+Shift+{GROUP_KEY.label}
             </MenubarShortcut>
           </MenubarItem>
           <MenubarSeparator />
           <MenubarItem onSelect={() => showAppDialog('preferences')}>
-            Preferences…
+            {COMMAND_NAMES.preferences}
             <MenubarShortcut>{MOD_KEY}+,</MenubarShortcut>
           </MenubarItem>
         </MenubarContent>
@@ -302,7 +316,7 @@ function AppMenubar() {
 
       {/* ── Arrange ── */}
       <MenubarMenu>
-        <MenubarTrigger>Arrange</MenubarTrigger>
+        <MenubarTrigger>{MENU_NAMES.arrange}</MenubarTrigger>
         <MenubarContent onCloseAutoFocus={(e) => e.preventDefault()}>
           {arrange.commands.map((command, place) => (
             <Fragment key={command.id}>
@@ -319,17 +333,17 @@ function AppMenubar() {
           ))}
           <MenubarSeparator />
           <MenubarItem disabled={!pocketRows.canArrange} onSelect={pocketRows.arrange}>
-            Arrange pockets in rows
+            {COMMAND_NAMES.arrangePocketRows}
           </MenubarItem>
           <MenubarSeparator />
           <MenubarItem disabled={!joinCommand.canJoin} onSelect={() => joinCommand.join()}>
-            Join bins
+            {COMMAND_NAMES.joinBins}
             <MenubarShortcut>
               {MOD_KEY}+{JOIN_KEY.label}
             </MenubarShortcut>
           </MenubarItem>
           <MenubarItem disabled={!canAutoArrange} onSelect={() => showAppDialog('autoArrange')}>
-            Auto-arrange bins…
+            {COMMAND_NAMES.autoArrange}
           </MenubarItem>
         </MenubarContent>
       </MenubarMenu>
@@ -337,16 +351,20 @@ function AppMenubar() {
       {/* ── Help ── */}
       <MenubarMenu>
         <MenubarTrigger className="relative">
-          Help
+          {MENU_NAMES.help}
           <UpdateBadge state={updateState} />
         </MenubarTrigger>
         <MenubarContent onCloseAutoFocus={(e) => e.preventDefault()}>
-          <MenubarItem onSelect={() => showAppDialog('help')}>User guide</MenubarItem>
-          <MenubarItem onSelect={() => window.open(GITHUB_REPO, '_blank')}>Source code</MenubarItem>
-          <MenubarItem onSelect={() => window.open(`${GITHUB_REPO}/issues/new`, '_blank')}>
-            Report a bug
+          <MenubarItem onSelect={() => showAppDialog('help')}>
+            {COMMAND_NAMES.userGuide}
           </MenubarItem>
-          <MenubarItem onSelect={() => showAppDialog('about')}>About Gridfinity Studio</MenubarItem>
+          <MenubarItem onSelect={() => window.open(GITHUB_REPO, '_blank')}>
+            {COMMAND_NAMES.sourceCode}
+          </MenubarItem>
+          <MenubarItem onSelect={() => window.open(`${GITHUB_REPO}/issues/new`, '_blank')}>
+            {COMMAND_NAMES.reportBug}
+          </MenubarItem>
+          <MenubarItem onSelect={() => showAppDialog('about')}>{COMMAND_NAMES.about}</MenubarItem>
           <MenubarSeparator />
           <MenubarItem disabled className="opacity-80 cursor-default">
             Version {__APP_VERSION__}
@@ -376,13 +394,13 @@ function ViewModeToggle() {
         }
       }}
     >
-      <ToggleGroupItem value="layout" title="Design" className="gap-1.5">
+      <ToggleGroupItem value="layout" title={MODE_NAMES.layout} className="gap-1.5">
         <SquareDashedIcon className="size-3.5" />
-        <span className="group-data-hide-mode-names/bar:sr-only">Design</span>
+        <span className="group-data-hide-mode-names/bar:sr-only">{MODE_NAMES.layout}</span>
       </ToggleGroupItem>
-      <ToggleGroupItem value="review" title="Preview" className="gap-1.5">
+      <ToggleGroupItem value="review" title={MODE_NAMES.review} className="gap-1.5">
         <BoxIcon className="size-3.5" />
-        <span className="group-data-hide-mode-names/bar:sr-only">Preview</span>
+        <span className="group-data-hide-mode-names/bar:sr-only">{MODE_NAMES.review}</span>
       </ToggleGroupItem>
     </ToggleGroup>
   )
@@ -402,29 +420,34 @@ function useHasHollowBin(): boolean {
   return engine?.getAllGroups().some(isHollowBin) ?? false
 }
 
+/** Each tool's icon. Its name is in `TOOLS`. */
+const TOOL_ICONS: Record<ToolId, LucideIcon> = {
+  select: MousePointerIcon,
+  bin: Grid2x2PlusIcon,
+  rectangle: SquareIcon,
+  circle: CircleIcon,
+  polygon: PentagonIcon,
+  divider: Columns2Icon,
+  baseplate: Grid3x3Icon
+}
+
 function ToolBar() {
   const { mode, activeTool, setActiveTool } = useAppMode()
   const canDivide = useHasHollowBin()
 
   const hidden = mode !== 'layout'
 
-  const tools = [
-    { id: 'select' as const, label: 'Select', icon: MousePointerIcon },
-    { id: 'bin' as const, label: 'Bin', icon: Grid2x2PlusIcon },
-    { id: 'rectangle' as const, label: 'Rectangle', icon: SquareIcon },
-    { id: 'circle' as const, label: 'Ellipse', icon: CircleIcon },
-    { id: 'polygon' as const, label: 'Polygon', icon: PentagonIcon },
-    { id: 'divider' as const, label: 'Divider', icon: Columns2Icon },
-    { id: 'baseplate' as const, label: 'Baseplate', icon: Grid3x3Icon }
-  ]
+  const tools = TOOLS.map((tool) => ({ ...tool, icon: TOOL_ICONS[tool.id] }))
   // Offered, and kept where the keyboard can reach it, with the reason it can't be used yet.
   const unavailable = (id: string): string | undefined =>
-    id === 'divider' && !canDivide ? 'Divider. Make a bin hollow to add dividers to it.' : undefined
+    id === 'divider' && !canDivide
+      ? `${TOOL_NAMES.divider}. Make a bin hollow to add dividers to it.`
+      : undefined
 
   return (
     <ToggleGroup
       type="single"
-      aria-label="Tools"
+      aria-label={PANEL_NAMES.tools}
       // Hidden tools keep their width, so they must not take the keyboard either.
       inert={hidden}
       value={activeTool ?? ''}
@@ -438,7 +461,7 @@ function ToolBar() {
           key={tool.id}
           value={tool.id}
           aria-disabled={unavailable(tool.id) ? true : undefined}
-          title={unavailable(tool.id) ?? tool.label}
+          title={unavailable(tool.id) ?? tool.name}
           // Closer together than the mode switch, so the bar fits the default 1280px window.
           className="gap-1 px-1.5 aria-disabled:opacity-50 aria-disabled:cursor-not-allowed data-[state=on]:bg-blue-600 data-[state=on]:text-white dark:data-[state=on]:bg-blue-600 dark:data-[state=on]:text-white"
         >
@@ -449,7 +472,7 @@ function ToolBar() {
               tool.id === 'baseplate' && 'group-data-hide-baseplate-name/bar:sr-only'
             )}
           >
-            {tool.label}
+            {tool.name}
           </span>
         </ToggleGroupItem>
       ))}

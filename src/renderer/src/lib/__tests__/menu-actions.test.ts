@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest'
 import { depthChoices, movesIntoBin, movesOutOfBins, sizeSteps } from '../menu-actions'
 import type { ShapeAABB } from '@/layout-engine/containment'
 import type { LayoutGroup } from '@/layout-engine/types'
+import { COMMAND_NAMES } from '../../../../shared/names'
 
 function bin(id: string, x: number, y: number, width = 84, height = 84): LayoutGroup {
   return {
@@ -29,7 +30,12 @@ describe('sizeSteps', () => {
     const enabled = sizeSteps({ widthUnits: 100, depthUnits: 99, heightUnits: 1000, hasLip: true })
       .filter((step) => step.enabled)
       .map((step) => step.label)
-    expect(enabled).toEqual(['Remove a column', 'Add a row', 'Remove a row', 'Shorter'])
+    expect(enabled).toEqual([
+      COMMAND_NAMES.removeColumn,
+      COMMAND_NAMES.addRow,
+      COMMAND_NAMES.removeRow,
+      COMMAND_NAMES.shorter
+    ])
   })
 
   const steps = (widthUnits: number, depthUnits: number, heightUnits: number) =>
@@ -51,7 +57,11 @@ describe('sizeSteps', () => {
     const disabled = steps(1, 1, 1)
       .filter((step) => !step.enabled)
       .map((step) => step.label)
-    expect(disabled).toEqual(['Remove a column', 'Remove a row', 'Shorter'])
+    expect(disabled).toEqual([
+      COMMAND_NAMES.removeColumn,
+      COMMAND_NAMES.removeRow,
+      COMMAND_NAMES.shorter
+    ])
   })
 })
 

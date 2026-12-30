@@ -1,7 +1,7 @@
 import { copyFile, readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { expect, test } from '@playwright/test'
-import { StudioApp, mappingFromDrawnRect, readWhenComplete } from './app'
+import { StudioApp, escapeRegExp, mappingFromDrawnRect, readWhenComplete } from './app'
 import type { Point, SavedProject, SavedShape, WorldToScreen } from './app'
 
 type Layout = Omit<SavedProject['layoutSnapshot'], 'shapes'> & {
@@ -58,7 +58,7 @@ async function startWithPockets(): Promise<void> {
     { x: 820, y: 180 },
     { x: 880, y: 230 }
   ]
-  await app.selectTool('Rectangle')
+  await app.selectTool('rectangle')
   await app.drag(from, to)
   await app.expectShapeCount(1)
   const drawn = await layout()
@@ -66,7 +66,7 @@ async function startWithPockets(): Promise<void> {
   const [bin] = drawn.groups
   expect(shape.groupId, 'drawn outside the bin').toBeNull()
   toScreen = mappingFromDrawnRect(shape, from, to)
-  await app.menu('Edit', /^Undo/)
+  await app.menu('undo')
   await app.expectShapeCount(0)
   const top = bin.y - bin.height
   const centers = [
@@ -74,7 +74,7 @@ async function startWithPockets(): Promise<void> {
     { x: bin.x + 60, y: top + 60 }
   ]
   for (const [i, { x, y }] of centers.entries()) {
-    await app.selectTool('Rectangle')
+    await app.selectTool('rectangle')
     await app.drag(toScreen({ x: x - 6, y: y - 6 }), toScreen({ x: x + 6, y: y + 6 }))
     await app.expectShapeCount(i + 1)
   }
@@ -84,7 +84,7 @@ async function startWithPockets(): Promise<void> {
 async function stl(name: string): Promise<Buffer> {
   const { page } = app
   const path = join(app.dir, name)
-  await app.switchTo('preview')
+  await app.switchTo('review')
   await expect(page.getByText(/\bReady$/)).toHaveCount(1, { timeout: 30_000 })
   await app.stubSaveDialog(path)
   await app.exportAs('STL')
@@ -94,7 +94,7 @@ async function stl(name: string): Promise<Buffer> {
     }
     return bytes
   })
-  await app.switchTo('design')
+  await app.switchTo('layout')
   return readFile(path)
 }
 
@@ -103,7 +103,6 @@ test('group pockets, move and enter the group, open it again and ungroup it', as
   const { page } = app
   const { keyboard, mouse } = page
   const rows = app.selectedRows
-  const properties = app.properties
   const before = places(await layout())
   const [one, two] = Object.keys(before)
   const ungrouped = await stl('ungrouped.stl')
@@ -113,7 +112,7 @@ test('group pockets, move and enter the group, open it again and ungroup it', as
   await click(toScreen(before[two]))
   await keyboard.up('Shift')
   await keyboard.press('ControlOrMeta+g')
-  await expect(properties.getByText('Group properties', { exact: true })).toBeVisible()
+  await expect(app.sectionTitle('groupProperties')).toBeVisible()
   let saved = await layout()
   expect(saved.itemGroups).toMatchObject([{ name: 'Group 1', kind: 'pockets' }])
   const [{ id }] = saved.itemGroups
@@ -124,13 +123,13 @@ test('group pockets, move and enter the group, open it again and ungroup it', as
   await click({ x: 900, y: 700 })
   await expect(rows).toHaveCount(0)
   await click(toScreen(before[one]))
-  await expect(properties.getByText('Group properties', { exact: true })).toBeVisible()
+  await expect(app.sectionTitle('groupProperties')).toBeVisible()
   await dragBy(toScreen(before[one]), 20, 20)
   const moved = places(await layout())
   const step = { x: moved[one].x - before[one].x, y: moved[one].y - before[one].y }
   expect(step.x).toBeGreaterThan(15)
   expect({ x: moved[two].x - before[two].x, y: moved[two].y - before[two].y }).toEqual(step)
-  await app.menu('Edit', /^Undo/)
+  await app.menu('undo')
   expect(places(await layout()), 'one step to undo').toEqual(before)
 
   // A member selected in the sidebar isn't pulled out of the group by a drag.
@@ -147,7 +146,7 @@ test('group pockets, move and enter the group, open it again and ungroup it', as
   expect(apart[two]).toEqual(moved[two])
   expect(apart[one].y).toBeGreaterThan(moved[one].y + 15)
   await keyboard.press('Escape')
-  await expect(properties.getByText('Group properties', { exact: true })).toBeVisible()
+  await expect(app.sectionTitle('groupProperties')).toBeVisible()
 
   // Saved and opened again, it is still a group.
   await layout()
@@ -176,17 +175,21 @@ test('Group, Pattern and Unlock pattern say why they can’t be used', async () 
   const { page } = app
   const before = await layout()
   // Selects the bin.
-  await app.menu('Edit', /^Select all/)
-  await app.openMenu('Edit')
+  await app.menu('selectAll')
+  await app.openMenu('edit')
   // Each can be reached with the arrow keys, is read with its reason, and does nothing when chosen.
-  for (const [name, reason] of [
-    ['Pattern…', 'Select a pocket. Bins can’t be patterned yet.'],
-    ['Unlock pattern', 'Select one pattern.'],
-    ['Group', 'Select two or more pockets, or two or more bins.']
+  for (const [id, reason] of [
+    ['pattern', 'Select a pocket. Bins can’t be patterned yet.'],
+    ['unlockPattern', 'Select one pattern.'],
+    ['group', 'Select two or more pockets, or two or more bins.']
   ] as const) {
-    const item = app.menuItem(new RegExp(`^${name}`))
+    const item = app.menuItem(id)
+    const name = app.commandName(id)
     await expect(item).toBeDisabled()
-    await expect(item).toHaveAccessibleName(name === 'Group' ? /^Group\s*\S+G$/ : name)
+    // Its name alone, without the reason. Group has its shortcut after it.
+    await expect(item).toHaveAccessibleName(
+      id === 'group' ? new RegExp(`^${escapeRegExp(name)}\\s*\\S+G$`) : name
+    )
     await expect(item).toHaveAccessibleDescription(reason)
     // The menu moves the focus a moment after each key.
     const focused = (): Promise<string | null | undefined> =>

@@ -3,6 +3,7 @@ import { join } from 'node:path'
 import { expect, test } from '@playwright/test'
 import { StudioApp, readWhenComplete } from './app'
 import type { SavedProject } from './app'
+import type { CommandId, MenuId } from '../src/shared/names'
 
 let app: StudioApp
 
@@ -16,35 +17,35 @@ test('undo and redo work as before after a visit to Preview', async () => {
   const file = join(app.dir, 'undo.gfstudio')
 
   await page.getByRole('button', { name: 'New project' }).click()
-  await app.selectTool('Rectangle')
+  await app.selectTool('rectangle')
   await app.drag({ x: 820, y: 180 }, { x: 880, y: 230 })
   await app.expectShapeCount(1)
   // Drawing ends with the tool put back to Select.
-  await app.selectTool('Rectangle')
+  await app.selectTool('rectangle')
   await app.drag({ x: 820, y: 280 }, { x: 880, y: 330 })
   await app.expectShapeCount(2)
 
   // Round trip: the history is not part of what Preview shows, so it must survive.
-  await app.switchTo('preview')
-  await app.switchTo('design')
+  await app.switchTo('review')
+  await app.switchTo('layout')
   await app.expectShapeCount(2)
 
   // Both drawings are still on the history, newest first.
-  await app.menu('Edit', /^Undo/)
+  await app.menu('undo')
   await app.expectShapeCount(1)
-  await app.menu('Edit', /^Undo/)
+  await app.menu('undo')
   await app.expectShapeCount(0)
-  await app.menu('Edit', /^Redo/)
+  await app.menu('redo')
   await app.expectShapeCount(1)
 
   const saved = await app.save(file)
   expect(saved.layoutSnapshot.shapes).toHaveLength(1)
 
   // A new project starts a history of its own.
-  await app.menu('File', /^New project/)
+  await app.menu('newProject')
   await app.page.getByRole('button', { name: 'Create', exact: true }).click()
-  await app.openMenu('Edit')
-  await expect(app.menuItem(/^Undo/)).toBeDisabled()
+  await app.openMenu('edit')
+  await expect(app.menuItem('undo')).toBeDisabled()
 })
 
 test('the project base unit sets the grid, not the size stored in its layout', async () => {
@@ -58,7 +59,7 @@ test('the project base unit sets the grid, not the size stored in its layout', a
   }
 
   await app.page.getByRole('button', { name: 'New project' }).click()
-  await app.selectTool('Rectangle')
+  await app.selectTool('rectangle')
   await app.drag({ x: 820, y: 180 }, { x: 880, y: 230 })
   await app.save(first)
 
@@ -70,18 +71,18 @@ test('the project base unit sets the grid, not the size stored in its layout', a
 
   // Opened over a project that is already open, as from File > Open project.
   await app.stubOpenDialog(edited)
-  await app.menu('File', /^Open project/)
+  await app.menu('openProject')
   await app.expectShapeCount(1)
 
   // Draw, then undo back to the state the file opened in: the grid stays at the base unit.
-  await app.selectTool('Rectangle')
+  await app.selectTool('rectangle')
   await app.drag({ x: 820, y: 280 }, { x: 880, y: 330 })
   await app.expectShapeCount(2)
-  await app.menu('Edit', /^Undo/)
+  await app.menu('undo')
   await app.expectShapeCount(1)
 
   await app.stubSaveDialog(reopened)
-  await app.menu('File', /^Save as/)
+  await app.menu('saveAs')
   const saved = await readWhenComplete(
     reopened,
     async (bytes) => JSON.parse(bytes.toString('utf8')) as Grid
@@ -95,13 +96,13 @@ test('reopening the open project drops the edits and starts the history over', a
   const file = join(app.dir, 'reopen.gfstudio')
 
   await page.getByRole('button', { name: 'New project' }).click()
-  await app.selectTool('Rectangle')
+  await app.selectTool('rectangle')
   await app.drag({ x: 820, y: 180 }, { x: 880, y: 230 })
   await app.expectShapeCount(1)
   await app.save(file)
 
   // An edit that is not saved, with a step of history behind it.
-  await app.selectTool('Rectangle')
+  await app.selectTool('rectangle')
   await app.drag({ x: 820, y: 280 }, { x: 880, y: 330 })
   await app.expectShapeCount(2)
   await expect(page.getByText('Unsaved', { exact: true })).toBeVisible()
@@ -109,21 +110,21 @@ test('reopening the open project drops the edits and starts the history over', a
   // The same file again, as the way to throw the edit away.
   await app.answerUnsavedPrompt('discard')
   await app.stubOpenDialog(file)
-  await app.menu('File', /^Open project/)
+  await app.menu('openProject')
   await app.expectShapeCount(1)
   await expect(page.getByText('Unsaved', { exact: true })).toHaveCount(0)
 
   // The history is the opened file's: nothing to undo or redo.
-  await app.openMenu('Edit')
-  await expect(app.menuItem(/^Undo/)).toBeDisabled()
-  await expect(app.menuItem(/^Redo/)).toBeDisabled()
+  await app.openMenu('edit')
+  await expect(app.menuItem('undo')).toBeDisabled()
+  await expect(app.menuItem('redo')).toBeDisabled()
   await page.keyboard.press('Escape')
 
   // Saving to a new file writes what was opened, not the discarded edit. A new file, since
   // the opened one already holds one shape whatever the canvas shows.
   const copy = join(app.dir, 'reopen-copy.gfstudio')
   await app.stubSaveDialog(copy)
-  await app.menu('File', /^Save as/)
+  await app.menu('saveAs')
   const saved = await readWhenComplete(
     copy,
     async (bytes) => JSON.parse(bytes.toString('utf8')) as SavedProject
@@ -147,27 +148,27 @@ test('a base unit change starts the history over, so undo cannot bring back old 
   await app.addBin(2, 2)
   await app.expectBinCount(1)
   await app.row('Bin 1').click()
-  await page.getByRole('button', { name: 'Delete selected' }).click()
+  await app.commandButton('deleteSelected').click()
   await app.expectBinCount(0)
 
-  await app.menu('Edit', /^Preferences/)
+  await app.menu('preferences')
   await page.getByRole('tab', { name: 'Gridfinity' }).click()
   await page.getByRole('tabpanel').getByRole('spinbutton').first().fill('40')
   await page.keyboard.press('Escape')
 
   // Nothing to undo past the change: the bin is not coming back.
-  await app.openMenu('Edit')
-  await expect(app.menuItem(/^Undo/)).toBeDisabled()
+  await app.openMenu('edit')
+  await expect(app.menuItem('undo')).toBeDisabled()
   await page.keyboard.press('Escape')
 
   // Edits after it undo as usual, and only back to the change.
-  await app.selectTool('Rectangle')
+  await app.selectTool('rectangle')
   await app.drag({ x: 820, y: 280 }, { x: 880, y: 330 })
   await app.expectShapeCount(1)
-  await app.menu('Edit', /^Undo/)
+  await app.menu('undo')
   await app.expectShapeCount(0)
-  await app.openMenu('Edit')
-  await expect(app.menuItem(/^Undo/)).toBeDisabled()
+  await app.openMenu('edit')
+  await expect(app.menuItem('undo')).toBeDisabled()
   await page.keyboard.press('Escape')
 
   const saved = (await app.save(file)) as unknown as Grid
@@ -191,7 +192,7 @@ test('undo and Delete leave the canvas alone while a dialog is open', async () =
    */
   const pressInDialog = async (keys: string[]): Promise<void> => {
     await app.save(file)
-    await app.menu('File', /^New project/)
+    await app.menu('newProject')
     await expect(dialog).toBeVisible()
     await dialog.getByRole('button', { name: 'Cancel' }).focus()
     for (const key of keys) {
@@ -203,7 +204,7 @@ test('undo and Delete leave the canvas alone while a dialog is open', async () =
   }
 
   await page.getByRole('button', { name: 'New project' }).click()
-  await app.selectTool('Rectangle')
+  await app.selectTool('rectangle')
   await app.drag({ x: 820, y: 180 }, { x: 880, y: 230 })
   await app.expectShapeCount(1)
 
@@ -218,7 +219,7 @@ test('undo and Delete leave the canvas alone while a dialog is open', async () =
   await expect(rectangle).toHaveAttribute('aria-pressed', 'true')
 
   // The name field keeps its own Backspace.
-  await app.menu('File', /^New project/)
+  await app.menu('newProject')
   const name = dialog.getByRole('textbox').first()
   await name.fill('Drawer')
   await name.press('Backspace')
@@ -254,7 +255,7 @@ test('a polygon being drawn is left alone while a dialog is open', async () => {
   await app.save(file)
 
   // Three points of a polygon, not finished yet.
-  await app.selectTool('Polygon')
+  await app.selectTool('polygon')
   for (const [x, y] of [
     [820, 180],
     [880, 180],
@@ -264,14 +265,14 @@ test('a polygon being drawn is left alone while a dialog is open', async () => {
   }
 
   // Enter on the dialog's Cancel button closes the dialog and doesn't finish the polygon.
-  await app.menu('File', /^New project/)
+  await app.menu('newProject')
   await dialog.getByRole('button', { name: 'Cancel' }).focus()
   await page.keyboard.press('Enter')
   await expect(dialog).toHaveCount(0)
   await app.expectShapeCount(0)
 
   // Esc closes the dialog and doesn't throw the points away, with the keyboard on its button.
-  await app.menu('File', /^New project/)
+  await app.menu('newProject')
   await expect(dialog).toBeVisible()
   await dialog.getByRole('button', { name: 'Cancel' }).focus()
   await page.keyboard.press('Escape')
@@ -290,29 +291,29 @@ test('canvas keys leave the layout alone while a menu is open', async () => {
   const { page } = app
   const file = join(app.dir, 'menu-keys.gfstudio')
   const menu = app.menus
-  const item = (name: string): ReturnType<typeof page.getByRole> =>
-    app.menuItem(name, { exact: true })
+  const item = (id: CommandId | MenuId): ReturnType<typeof page.getByRole> =>
+    app.menuItem(id, { exact: true })
   const row = (name: string): ReturnType<typeof page.getByRole> => app.row(name)
   const rectangle = row('Rectangle 1')
   const unsaved = page.getByText('Unsaved', { exact: true })
 
   await page.getByRole('button', { name: 'New project' }).click()
-  await app.selectTool('Rectangle')
+  await app.selectTool('rectangle')
   await app.drag({ x: 820, y: 180 }, { x: 880, y: 230 })
-  await app.selectTool('Rectangle')
+  await app.selectTool('rectangle')
   await app.drag({ x: 820, y: 280 }, { x: 880, y: 330 })
   // A third, undone, so that redo in the menu would have something to bring back.
-  await app.selectTool('Rectangle')
+  await app.selectTool('rectangle')
   await app.drag({ x: 820, y: 380 }, { x: 880, y: 430 })
   await app.expectShapeCount(3)
-  await app.menu('Edit', /^Undo/)
+  await app.menu('undo')
   await app.expectShapeCount(2)
   await rectangle.click()
   const saved = await app.save(file)
 
   // ── With the context menu open, Delete, Backspace, undo, redo and select all do nothing ─
   await page.mouse.click(850, 205, { button: 'right' })
-  await expect(item('Delete')).toBeVisible()
+  await expect(item('delete')).toBeVisible()
   for (const key of ['Backspace', 'Delete', 'ControlOrMeta+z', 'ControlOrMeta+Shift+z']) {
     await page.keyboard.press(key)
     await expect(menu, `${key} left the menu open`).toBeVisible()
@@ -324,9 +325,9 @@ test('canvas keys leave the layout alone while a menu is open', async () => {
 
   // ── The menu keeps its own keys: typeahead, arrows and Escape ───────────────
   await page.keyboard.type('Sel')
-  await expect(item('Select all')).toBeFocused()
+  await expect(item('selectAll')).toBeFocused()
   await page.keyboard.press('ArrowDown')
-  await expect(item('Delete')).toBeFocused()
+  await expect(item('delete')).toBeFocused()
   await page.keyboard.press('Escape')
   await expect(menu).toHaveCount(0)
   // The sidebar is hidden from the accessibility tree while the menu is open, so the
@@ -341,7 +342,7 @@ test('canvas keys leave the layout alone while a menu is open', async () => {
   // Saved as a new file, so the comparison reads what the app holds now.
   const afterPath = join(app.dir, 'menu-keys-after.gfstudio')
   await app.stubSaveDialog(afterPath)
-  await app.menu('File', /^Save as/)
+  await app.menu('saveAs')
   const after = await readWhenComplete(
     afterPath,
     async (bytes) => JSON.parse(bytes.toString('utf8')) as SavedProject
@@ -351,13 +352,13 @@ test('canvas keys leave the layout alone while a menu is open', async () => {
   // ── Enter picks the focused item, and only that ─────────────────────────────
   await page.mouse.click(850, 205, { button: 'right' })
   await page.keyboard.type('Dup')
-  await expect(item('Duplicate')).toBeFocused()
+  await expect(item('duplicate')).toBeFocused()
   await page.keyboard.press('Enter')
   await expect(menu).toHaveCount(0)
   await app.expectShapeCount(3)
 
   // ── Escape closing a menu leaves a polygon being drawn, and Enter finishes it after ─
-  await app.selectTool('Polygon')
+  await app.selectTool('polygon')
   for (const [x, y] of [
     [820, 420],
     [880, 420],

@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { arrangeCommands, canRun, commandForKey } from '../arrange-commands'
 import type { ArrangeTarget } from '@/layout-engine/arrange-target'
+import { COMMANDS, COMMAND_NAMES } from '../../../../shared/names'
+import type { BinTarget, Command, CommandId } from '../../../../shared/names'
 
 const box = (id: string, minX: number, w: number): ArrangeTarget['boxes'][number] => ({
   id,
@@ -18,11 +20,26 @@ const byId = (
 ): Record<string, ReturnType<typeof arrangeCommands>[0]> =>
   Object.fromEntries(arrangeCommands(target).map((c) => [c.id, c]))
 
+/** What the window calls the command `id` where it works on `target`. */
+const nameFor = (id: CommandId, target: BinTarget): string => {
+  const command: Command = COMMANDS.find((one) => one.id === id)!
+  return command.targetNames![target]!
+}
+
 describe('arrangeCommands', () => {
   it('lists every command, none of them runnable, with nothing to arrange', () => {
     const commands = arrangeCommands(null)
     expect(commands).toHaveLength(8)
     expect(commands.some(canRun)).toBe(false)
+  })
+
+  it('names every command from the list of names, where both menus offer it', () => {
+    const named: readonly Command[] = COMMANDS
+    for (const { id, label } of arrangeCommands(null)) {
+      const entry = named.find((command) => command.id === id)
+      expect(entry?.name, id).toBe(label)
+      expect(entry?.menus, id).toEqual(['arrange', 'context'])
+    }
   })
 
   it('offers aligning and, from three shapes, distributing a selection', () => {
@@ -35,7 +52,7 @@ describe('arrangeCommands', () => {
     }
     const commands = byId(two)
     expect(canRun(commands['align-left'])).toBe(true)
-    expect(commands['align-left'].label).toBe('Align left')
+    expect(commands['align-left'].label).toBe(COMMAND_NAMES['align-left'])
     expect(canRun(commands['distribute-horizontal'])).toBe(false)
     expect(canRun(byId({ ...two, canDistribute: true })['distribute-horizontal'])).toBe(true)
   })
@@ -50,7 +67,7 @@ describe('arrangeCommands', () => {
       canDistribute: false
     })
     expect(commands['align-left'].offered).toBe(false)
-    expect(commands['align-centerX'].label).toBe('Center horizontally in bin')
+    expect(commands['align-centerX'].label).toBe(nameFor('align-centerX', 'shapeInBin'))
     expect(canRun(commands['align-centerY'])).toBe(true)
   })
 
@@ -63,8 +80,10 @@ describe('arrangeCommands', () => {
       modes: ['centerX', 'centerY'],
       canDistribute: true
     })
-    expect(commands['align-centerX'].label).toBe('Center pockets horizontally')
-    expect(commands['distribute-horizontal'].label).toBe('Distribute pockets horizontally')
+    expect(commands['align-centerX'].label).toBe(nameFor('align-centerX', 'binPockets'))
+    expect(commands['distribute-horizontal'].label).toBe(
+      nameFor('distribute-horizontal', 'binPockets')
+    )
     expect(canRun(commands['distribute-horizontal'])).toBe(true)
     // Two 10-high pockets one above the other need 20 in a 15-deep bin.
     expect(commands['distribute-vertical'].offered).toBe(true)

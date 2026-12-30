@@ -50,9 +50,9 @@ const dragThrough = async ([first, ...rest]: Point[]): Promise<void> => {
 /** The drop was one step, and undo and redo go between exactly these two layouts. */
 const expectOneStep = async (dropped: Layout): Promise<void> => {
   expect(await steps()).toBe(stepsAtStart + 1)
-  await app.menu('Edit', /^Undo/)
+  await app.menu('undo')
   expect(await layout()).toEqual(start)
-  await app.menu('Edit', /^Redo/)
+  await app.menu('redo')
   expect(await layout()).toEqual(dropped)
 }
 
@@ -69,17 +69,17 @@ test.beforeEach(async () => {
     { x: 820, y: 180 },
     { x: 880, y: 230 }
   ]
-  await app.selectTool('Rectangle')
+  await app.selectTool('rectangle')
   await app.drag(from, to)
   await app.expectShapeCount(1)
   const drawn = await layout()
   toScreen = mappingFromDrawnRect(drawn.shapes[0], from, to)
   bins = [...drawn.groups].sort((a, b) => a.x - b.x)
   expect(bins.map(({ x }) => x - bins[0].x)).toEqual([0, 84, 168])
-  await app.menu('Edit', /^Undo/)
+  await app.menu('undo')
   await app.expectShapeCount(0)
   const corner = { x: bins[0].x + 12, y: bins[0].y - 12 }
-  await app.selectTool('Rectangle')
+  await app.selectTool('rectangle')
   await app.drag(
     toScreen({ x: corner.x - 6, y: corner.y - 6 }),
     toScreen({ x: corner.x + 6, y: corner.y + 6 })
@@ -142,7 +142,7 @@ for (const by of ['pocket', 'bin'] as const) {
 
 test('after Select all, a drag by a pocket moves everything', async () => {
   const { page } = app
-  await app.menu('Edit', /^Select all/)
+  await app.menu('selectAll')
   const cell = toScreen({ x: 42, y: 0 }).x - toScreen({ x: 0, y: 0 }).x
   const down = [pocketAt, { x: pocketAt.x + cell, y: pocketAt.y + cell * 2 }]
   await dragThrough(down)
@@ -167,7 +167,7 @@ test('after Select all, a drag by a pocket moves everything', async () => {
   }
   for (const [where, take] of Object.entries(takeOut)) {
     // Undo leaves nothing selected, and from the keyboard it works the same.
-    await app.menu('Edit', /^Undo/)
+    await app.menu('undo')
     await page.keyboard.press('ControlOrMeta+a')
     await take()
     await dragThrough(down)
@@ -180,7 +180,7 @@ test('after Select all, a drag by a pocket moves everything', async () => {
   }
 
   // Taken out and put back in the sidebar, it goes along again, and so does the pocket.
-  await app.menu('Edit', /^Undo/)
+  await app.menu('undo')
   await page.keyboard.press('ControlOrMeta+a')
   await row.click({ modifiers: ['ControlOrMeta'] })
   await row.click({ modifiers: ['ControlOrMeta'] })
@@ -207,9 +207,9 @@ test('the only bin goes with its pocket after Select all, and stays when it was 
   expect(alone.groups[0]).toMatchObject({ x: bin.x, y: bin.y })
   expect(alone.shapes[0].groupId, 'the pocket is out of the bin').toBeNull()
   await expectOneStep(alone)
-  await app.menu('Edit', /^Undo/)
+  await app.menu('undo')
 
-  await app.menu('Edit', /^Select all/)
+  await app.menu('selectAll')
   await dragThrough([pocketAt, far])
   const together = await layout()
   expect(together.groups[0]).toMatchObject({ x: bin.x + 84, y: bin.y + 84 })
@@ -220,7 +220,7 @@ test('the only bin goes with its pocket after Select all, and stays when it was 
 test('the pocket of a pattern goes with the bins it was selected with', async () => {
   const { page } = app
   await page.mouse.click(pocketAt.x, pocketAt.y)
-  await app.menu('Edit', /^Pattern…/)
+  await app.menu('pattern')
   const dialog = page.getByRole('dialog', { name: 'Pattern' })
   await dialog.getByRole('button', { name: /^Count X, / }).click()
   const count = dialog.getByRole('textbox', { name: 'Count X', exact: true })
@@ -266,7 +266,7 @@ test('the pocket of a pattern goes with the bins it was selected with', async ()
         expect(down, what).toHaveLength(several)
         expect(dropped.shapes, what).toEqual(start.shapes)
         await expectOneStep(dropped)
-        await app.menu('Edit', /^Undo/)
+        await app.menu('undo')
       }
     }
   }

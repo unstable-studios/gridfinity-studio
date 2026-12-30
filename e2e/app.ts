@@ -2,6 +2,26 @@ import { mkdir, mkdtemp, readFile, rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import { _electron as electron, expect, test } from '@playwright/test'
 import type { ElectronApplication, Locator, Page } from '@playwright/test'
+import {
+  COMMANDS,
+  COMMAND_NAMES,
+  MENU_NAMES,
+  MODE_NAMES,
+  PANEL_NAMES,
+  PREVIEW_VIEW_NAMES,
+  SECTIONS,
+  SECTION_NAMES,
+  TOOL_NAMES
+} from '../src/shared/names'
+import type {
+  BinTarget,
+  Command,
+  CommandId,
+  MenuId,
+  ModeId,
+  PreviewViewId,
+  ToolId
+} from '../src/shared/names'
 
 export interface SavedShape {
   id: string
@@ -73,15 +93,63 @@ export interface Point {
 /** Maps world coordinates (mm) to window coordinates (px). */
 export type WorldToScreen = (world: Point) => Point
 
-/** The names on the mode switch in the top bar. */
-const MODE_NAMES = { design: 'Design', preview: 'Preview' } as const
-
-/** What the window shows: the layout to edit, or the 3D view of what will be exported. */
-export type Mode = keyof typeof MODE_NAMES
-
 /** `text` as a pattern that matches exactly those characters. */
-function escapeRegExp(text: string): string {
+export function escapeRegExp(text: string): string {
   return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+}
+
+/** Which of a command's names to look for: the one it has where it works on a bin. */
+export interface CommandNameOptions {
+  target?: BinTarget
+}
+
+const COMMAND_BY_ID = new Map<CommandId, Command>(COMMANDS.map((command) => [command.id, command]))
+
+/** What the window calls the command `id`, or what it calls it where it works on `target`. */
+function commandName(id: CommandId, { target }: CommandNameOptions = {}): string {
+  const command = COMMAND_BY_ID.get(id)!
+  if (!target) return command.name
+  const name = command.targetNames?.[target]
+  if (!name) throw new Error(`the command ${id} has no name of its own for ${target}`)
+  return name
+}
+
+/** The menu of the menu bar that offers the command `id`. */
+function menuOf(id: CommandId): MenuId {
+  const menu = COMMAND_BY_ID.get(id)!.menus.find((place): place is MenuId => place !== 'context')
+  if (!menu) throw new Error(`the command ${id} is not in the menu bar`)
+  return menu
+}
+
+type Section = (typeof SECTIONS)[number]
+
+/** A list of the left panel. Its title is followed by its count, and never reads alone there. */
+type ListId = Extract<Section, { counted: true }>['id']
+
+/** A part of one panel, whose title there is its name alone. */
+type TitledSectionId = Exclude<
+  Extract<Section, { panels: readonly [unknown] }>,
+  { counted: true }
+>['id']
+
+/** A part of the left panel that also titles a group of fields in Properties. */
+type PropertyGroupId = Extract<Section, { panels: readonly ['left', 'properties'] }>['id']
+
+/** A list's title with any count after it: "Bins (2)". */
+function countedTitle(name: string): RegExp {
+  return new RegExp(`^${escapeRegExp(name)} \\(\\d+\\)$`)
+}
+
+/**
+ * What a menu item named `name` reads as, whole: its name, then for some a measure in brackets
+ * ("Half (3.5 mm)") and, in the menu bar, a shortcut ("Ctrl+Z"). So Paste is not "Paste here",
+ * and Save is not "Save as…".
+ *
+ * It counts on a shortcut reading as keys joined by "+". If that changes, no item with a shortcut
+ * is found and every spec that uses one fails, so it cannot pass by mistake.
+ */
+function menuItemPattern(name: string): RegExp {
+  return new RegExp(`^${escapeRegExp(name)}(?: \\(.+\\))?(?:\\s*\\S+\\+\\S+)?$`)
 }
 
 export class StudioApp {
@@ -265,13 +333,13 @@ export class StudioApp {
   }
 
   /** A menu's name in the menu bar, such as File or Edit. */
-  menuBarItem(name: string): Locator {
-    return this.menuBar.getByRole('menuitem', { name, exact: true })
+  menuBarItem(menu: MenuId): Locator {
+    return this.menuBar.getByRole('menuitem', { name: MENU_NAMES[menu], exact: true })
   }
 
   /** Open a menu from the menu bar and leave it open, to look at its items. Escape closes it. */
-  async openMenu(name: string): Promise<void> {
-    await this.menuBarItem(name).click()
+  async openMenu(menu: MenuId): Promise<void> {
+    await this.menuBarItem(menu).click()
   }
 
   /** Every menu that is open: one from the menu bar or a right-click, and any submenu of it. */
@@ -279,30 +347,74 @@ export class StudioApp {
     return this.page.getByRole('menu')
   }
 
-  /** An item in a menu that is open. With `exact`, the name given is the item's whole name. */
-  menuItem(name: string | RegExp, options: { exact?: boolean } = {}): Locator {
+  /**
+   * A command's item in a menu that is open, by the command's id. A menu's id finds the item that
+   * opens it as a submenu of the right-click menu. The item reads as the command's name, then a
+   * measure or a shortcut if it has one. With `exact`, it reads as the name and nothing more.
+   */
+  menuItem(
+    id: CommandId | MenuId,
+    { exact, ...options }: CommandNameOptions & { exact?: boolean } = {}
+  ): Locator {
+    const name = id in MENU_NAMES ? MENU_NAMES[id as MenuId] : commandName(id as CommandId, options)
+    return this.menus.getByRole(
+      'menuitem',
+      exact ? { name, exact } : { name: menuItemPattern(name) }
+    )
+  }
+
+  /**
+   * An item in a menu that is open that is named by the project or the state of the app, not by
+   * a command: a bin under Move to bin, or a line about updates. With `exact`, the name given is
+   * the item's whole name.
+   */
+  menuItemNamed(name: string | RegExp, options: { exact?: boolean } = {}): Locator {
     return this.menus.getByRole('menuitem', { name, ...options })
   }
 
-  /** An item that shows a check mark in a menu that is open, such as Stacking lip. */
-  menuCheckbox(name: string | RegExp, options: { exact?: boolean } = {}): Locator {
-    return this.menus.getByRole('menuitemcheckbox', { name, ...options })
+  /**
+   * A command that shows a check mark in a menu that is open, such as Stacking lip. Any item with
+   * the command's name in its own is found, so a check that there is none misses no longer one.
+   */
+  menuCheckbox(id: CommandId): Locator {
+    return this.menus.getByRole('menuitemcheckbox', { name: commandName(id) })
   }
 
-  /** Choose an item from a menu in the menu bar. */
-  async menu(menuName: string, item: string | RegExp): Promise<void> {
-    await this.openMenu(menuName)
-    await this.menuItem(item).click()
+  /**
+   * What the window calls a command, for a spec that checks an item's name itself or looks for
+   * it from code that runs in the page. To find the item, use `menuItem`.
+   */
+  commandName(id: CommandId, options: CommandNameOptions = {}): string {
+    return commandName(id, options)
+  }
+
+  /** Choose a command from its menu in the menu bar. */
+  async menu(id: CommandId, options: CommandNameOptions = {}): Promise<void> {
+    await this.openMenu(menuOf(id))
+    await this.menuItem(id, options).click()
+  }
+
+  /**
+   * A button that runs a command, where the window has one: align, distribute, Arrange in rows,
+   * Join bins and Delete selected in Properties, and the two formats Export opens.
+   */
+  commandButton(id: CommandId, options: CommandNameOptions = {}): Locator {
+    return this.page.getByRole('button', { name: commandName(id, options), exact: true })
   }
 
   /** Design or Preview on the switch in the top bar. */
-  modeOption(mode: Mode): Locator {
+  modeOption(mode: ModeId): Locator {
     return this.page.getByRole('radio', { name: MODE_NAMES[mode], exact: true })
   }
 
-  /** Go to Design or to Preview with the switch in the top bar. */
-  async switchTo(mode: Mode): Promise<void> {
+  /** Go to Design (`layout`) or to Preview (`review`) with the switch in the top bar. */
+  async switchTo(mode: ModeId): Promise<void> {
     await this.modeOption(mode).click()
+  }
+
+  /** Layout or Plates on the switch at the top of the left panel in Preview. */
+  previewView(view: PreviewViewId): Locator {
+    return this.page.getByRole('radio', { name: PREVIEW_VIEW_NAMES[view], exact: true })
   }
 
   /**
@@ -333,8 +445,30 @@ export class StudioApp {
   }
 
   /** The title over a list in the left panel, with its count: "Bins (2)". */
-  listTitle(list: 'Bins' | 'Shapes' | 'Baseplates', count: number): Locator {
-    return this.page.getByText(`${list} (${count})`, { exact: true })
+  listTitle(list: ListId, count: number): Locator {
+    return this.page.getByText(`${SECTION_NAMES[list]} (${count})`, { exact: true })
+  }
+
+  /**
+   * The title of a part of the left panel or of Properties, by its id: "Bin properties" over a
+   * bin's fields. It is looked for in the one panel that has it. A list's title carries a count
+   * (`listTitle`), and Bins and Shapes in Properties title a group (`propertyGroup`), so those
+   * ids are not taken here.
+   */
+  sectionTitle(id: TitledSectionId): Locator {
+    const { name, panels } = SECTIONS.find((section) => section.id === id)!
+    const panel = panels[0] === 'left' ? this.leftPanel : this.properties
+    return panel.getByText(name, { exact: true })
+  }
+
+  /** The title of a part of the left panel that opens and closes by it, such as Add bin. */
+  sectionButton(id: TitledSectionId): Locator {
+    return this.page.getByRole('button', { name: SECTION_NAMES[id], exact: true })
+  }
+
+  /** The print plates listed in the left panel in Preview, each with what is on it. */
+  get plateList(): Locator {
+    return this.page.getByRole('list', { name: SECTION_NAMES.plates })
   }
 
   /** Every row of the left panel's lists: bins, shapes, patterns, groups and baseplates. */
@@ -360,12 +494,20 @@ export class StudioApp {
 
   /** The Properties panel at the right, which shows while something is selected. */
   get properties(): Locator {
-    return this.page.getByRole('region', { name: 'Properties' })
+    return this.page.getByRole('region', { name: PANEL_NAMES.properties })
   }
 
   /** Give what is selected this size, in grid units, from the grid of sizes in Properties. */
   async pickSize(width: number, depth: number): Promise<void> {
     await this.properties.getByRole('button', { name: `${width}×${depth}`, exact: true }).click()
+  }
+
+  /**
+   * In Properties with bins and shapes selected together: the fields that only the bins have, or
+   * only the shapes.
+   */
+  propertyGroup(kind: PropertyGroupId): Locator {
+    return this.properties.getByRole('group', { name: SECTION_NAMES[kind] })
   }
 
   /** A field in Properties by the short label beside it, such as X or H. */
@@ -377,12 +519,12 @@ export class StudioApp {
 
   /** The History button at the canvas's lower right. A click shows or hides the History panel. */
   get historyButton(): Locator {
-    return this.page.getByRole('button', { name: 'History', exact: true })
+    return this.page.getByRole('button', { name: PANEL_NAMES.history, exact: true })
   }
 
   /** The History panel: a list of the steps taken, and a button to close it. */
   get history(): Locator {
-    return this.page.getByRole('region', { name: 'History' })
+    return this.page.getByRole('region', { name: PANEL_NAMES.history })
   }
 
   /** The list in the History panel, which scrolls when the steps don't all fit. */
@@ -395,41 +537,57 @@ export class StudioApp {
     return this.historyList.locator('button')
   }
 
+  /** Export in the top bar, in Preview. A click opens what it holds: `exportPopover`. */
+  get exportButton(): Locator {
+    return this.page.getByRole('button', { name: COMMAND_NAMES.export, exact: true })
+  }
+
+  /** What Export in the top bar opens: what to export, and the two formats. */
+  get exportPopover(): Locator {
+    return this.page.getByRole('dialog', { name: COMMAND_NAMES.export })
+  }
+
   /** Open Export in the top bar, unless it is open already. Its options and formats are inside. */
   async openExport(): Promise<void> {
     // Ask the button, not the popover: a popover that is closing is still on the page.
-    const button = this.page.getByRole('button', { name: 'Export', exact: true })
+    const button = this.exportButton
     if ((await button.getAttribute('aria-expanded')) !== 'true') await button.click()
     await expect(button).toHaveAttribute('aria-expanded', 'true')
-    await expect(this.page.getByRole('button', { name: 'Export STL…' })).toBeVisible()
+    await expect(this.commandButton('exportAsStl')).toBeVisible()
   }
 
   /** Close Export with Escape. It fades out, and then the focus goes back to its button. */
   async closeExport(): Promise<void> {
     await this.page.keyboard.press('Escape')
-    await expect(this.page.getByRole('dialog', { name: 'Export', exact: true })).toHaveCount(0)
-    await expect(this.page.getByRole('button', { name: 'Export', exact: true })).toBeFocused()
+    await expect(
+      this.page.getByRole('dialog', { name: COMMAND_NAMES.export, exact: true })
+    ).toHaveCount(0)
+    await expect(this.exportButton).toBeFocused()
   }
 
   /** Export from the top bar. */
   async exportAs(format: '3MF' | 'STL'): Promise<void> {
     await this.openExport()
-    await this.page.getByRole('button', { name: `Export ${format}…` }).click()
+    await this.commandButton(format === '3MF' ? 'exportAs3mf' : 'exportAsStl').click()
   }
 
-  /** A tool in the toolbar. "Bin" is also an option elsewhere, so the toolbar is named. */
-  tool(
-    name: 'Select' | 'Bin' | 'Rectangle' | 'Ellipse' | 'Polygon' | 'Divider' | 'Baseplate'
-  ): Locator {
+  /**
+   * A tool in the toolbar, by its id: `circle` is Ellipse. "Bin" is also an option elsewhere, so
+   * the toolbar is named.
+   */
+  tool(id: ToolId): Locator {
     return this.page
-      .getByRole('radiogroup', { name: 'Tools' })
-      .getByRole('radio', { name, exact: true })
+      .getByRole('radiogroup', { name: PANEL_NAMES.tools })
+      .getByRole('radio', { name: TOOL_NAMES[id], exact: true })
   }
 
-  async selectTool(
-    name: 'Select' | 'Bin' | 'Rectangle' | 'Ellipse' | 'Polygon' | 'Divider' | 'Baseplate'
-  ): Promise<void> {
-    await this.tool(name).click()
+  async selectTool(id: ToolId): Promise<void> {
+    await this.tool(id).click()
+  }
+
+  /** A tool's name beside its icon. Where the top bar has no room it is there, and 1px wide. */
+  toolName(id: ToolId): Locator {
+    return this.tool(id).getByText(TOOL_NAMES[id])
   }
 
   /** Press-drag-release with intermediate moves, as a person would. */
@@ -460,24 +618,24 @@ export class StudioApp {
   async expectBinCount(count: number): Promise<void> {
     // Design shows no bin list at all while there are no bins.
     if (count === 0) {
-      await expect(this.page.getByText(/^Bins \(\d+\)$/)).toHaveCount(0)
+      await expect(this.page.getByText(countedTitle(SECTION_NAMES.bins))).toHaveCount(0)
     } else {
-      await expect(this.listTitle('Bins', count)).toBeVisible()
+      await expect(this.listTitle('bins', count)).toBeVisible()
     }
   }
 
   async expectShapeCount(count: number): Promise<void> {
     if (count === 0) {
-      await expect(this.page.getByText(/^Shapes \(\d+\)$/)).toHaveCount(0)
+      await expect(this.page.getByText(countedTitle(SECTION_NAMES.shapes))).toHaveCount(0)
     } else {
-      await expect(this.listTitle('Shapes', count)).toBeVisible()
+      await expect(this.listTitle('shapes', count)).toBeVisible()
     }
   }
 
   /** Save the project to `filePath` and return what was written. */
   async save(filePath: string): Promise<SavedProject> {
     await this.stubSaveDialog(filePath)
-    await this.menu('File', /^Save(?! as)/)
+    await this.menu('save')
     await expect(this.page.getByText('Unsaved', { exact: true })).toHaveCount(0)
     // When nothing had changed, "Unsaved" was never showing, so this can get here while the
     // file is still being written. Read until it is whole.
