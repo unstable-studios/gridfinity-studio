@@ -233,6 +233,39 @@ test.describe('a command in the middle of a drag works from where things were', 
     expect(await layout()).toEqual(start)
   })
 
+  test('letting go over a menu that is fading out drops the pocket, and runs nothing', async () => {
+    const { page } = app
+    // It fades for long enough to be there when the pocket is let go of.
+    await page.addStyleTag({
+      content: '[role="menu"][data-state="closed"] { animation-duration: 5s !important }'
+    })
+    await page.mouse.click(pocketAt.x + 60, pocketAt.y + 60, { button: 'right' })
+    const item = page.getByRole('menuitem', { name: 'Select all', exact: true })
+    const box = (await item.boundingBox())!
+    await page.keyboard.press('Escape')
+    await app.drag(pocketAt, { x: box.x + box.width / 2, y: box.y + box.height / 2 })
+    await expect(page.locator('[role="menu"][data-state="closed"]')).toHaveCount(1)
+    await expect(page.locator('aside button[aria-pressed="true"]')).toHaveCount(0)
+    const [dropped] = (await layout()).shapes
+    expect(dropped.x).toBeGreaterThan(start.shapes[0].x)
+    await undo()
+    expect(await layout()).toEqual(start)
+  })
+
+  test('a value typed after an arrow key is one step when the canvas is pressed', async () => {
+    const { page } = app
+    await selectPocket()
+    const properties = page.getByRole('region', { name: 'Properties' })
+    await properties.getByRole('button', { name: /^Width,/ }).click()
+    const field = properties.getByRole('textbox', { name: 'Width', exact: true })
+    await field.press('ArrowUp')
+    await field.fill('17')
+    await page.mouse.click(pocketAt.x + 60, pocketAt.y + 60)
+    expect((await layout()).shapes[0].width).toBeCloseTo(17, 3)
+    await undo()
+    expect(await layout()).toEqual(start)
+  })
+
   test('scrolling a field just before the drag is a step of its own', async () => {
     const { mouse } = app.page
     await selectPocket()
