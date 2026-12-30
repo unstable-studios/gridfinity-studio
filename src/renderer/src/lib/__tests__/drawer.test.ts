@@ -85,9 +85,9 @@ const place = (id: string): { x: number; y: number } => {
 
 describe('Fill drawer', () => {
   it('adds the largest baseplate that fits, where the alignment puts it', () => {
-    fillDrawer(engine, CENTERED)
+    const id = fillDrawer(engine, CENTERED)
     // 299 × 199 mm less the clearance: 7 × 4 cells, with 2.5 and 15.5 mm to spare on each side.
-    expect(only()).toMatchObject({ name: 'Baseplate 1', widthUnits: 7, depthUnits: 4 })
+    expect(only()).toMatchObject({ id, name: 'Baseplate 1', widthUnits: 7, depthUnits: 4 })
     expect(only().x).toBeCloseTo(3, 9)
     expect(only().y).toBeCloseTo(-16, 9)
     expect(engine.getSelectedIds()).toEqual([only().id])
@@ -116,7 +116,7 @@ describe('Fill drawer', () => {
       problem: 'No 42 mm cell fits in the drawer. Make the drawer larger or its clearance smaller.'
     })
     engine.setDrawer(small)
-    fillDrawer(engine, CENTERED)
+    expect(fillDrawer(engine, CENTERED)).toBeNull()
     expect(engine.getAllBaseplates()).toEqual([])
   })
 })
@@ -155,7 +155,6 @@ describe('Pad to drawer', () => {
     const wide = plate('a', { widthUnits: 8 })
     const problem = (plates: LayoutBaseplate[], drawer = DRAWER): unknown =>
       planPad(plates, drawer, CENTERED, UNIT)
-    expect(problem([])).toEqual({ problem: 'Select a baseplate to pad.' })
     expect(problem([wide])).toEqual({
       problem: 'The baseplate doesn’t fit in the drawer. Remove cells or make the drawer larger.'
     })
@@ -168,6 +167,14 @@ describe('Pad to drawer', () => {
     engine.addBaseplate(wide)
     const before = engine.toSnapshot()
     padToDrawer(engine, ['a'], CENTERED)
+    expect(engine.toSnapshot()).toEqual(before)
+  })
+
+  it('changes nothing with no baseplate to pad, or with one that is gone', () => {
+    engine.addBaseplate(plate('a'))
+    const before = engine.toSnapshot()
+    padToDrawer(engine, [], CENTERED)
+    padToDrawer(engine, ['gone'], CENTERED)
     expect(engine.toSnapshot()).toEqual(before)
   })
 })

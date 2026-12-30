@@ -13,8 +13,10 @@ your own reusable things is planned for and not built here (decision 4).
 The plan was merged on 2026-12-29 and the groundwork (phase 0, #881 to #885) was merged on
 2026-12-30. Phase 1's screens are drawn ([phase-1-outline.html](phase-1-outline.html), rendered as
 `images/phase-1-outline-1.png` to `-8.png`) and agreed (decision 9). Phase 1 is being built in six
-steps (#893 to #898): the first is merged, and the second (#894) lands in two halves. The window
-looks the same until #895 builds the outline. Phases 2 to 5 are not drawn yet. Mike has named two of the parts listed under
+steps (#893 to #898): the first is merged, and the second (#894) lands in two halves. Its second
+half is the first to change what the window shows: the drawer has a row that selects it, and the
+drawer's and a baseplate's controls moved from the left panel into the properties. The outline
+itself is #895. Phases 2 to 5 are not drawn yet. Mike has named two of the parts listed under
 [What is in good shape](#what-is-in-good-shape) so far: the grid of squares for picking a size goes
 (decision 6), and the tools become a rail beside the outline that follows the selection (decisions
 7 and 8).
@@ -285,13 +287,17 @@ The sections are flat on purpose. A bin can stand on several baseplates or on no
 bins under a baseplate would show something the data doesn't hold.
 
 **The properties** are the right panel, and show whatever row is selected. A baseplate's name,
-size, padding and features are there already (`PropertiesSidebar.tsx:292-293`). What moves in from
-the Baseplate tool's sidebar:
+size, padding and features were there already (`properties/BaseplateProperties.tsx`). What moved
+in from the Baseplate tool's sidebar with the second half of #894:
 
-- To a baseplate's properties: "Move contents with baseplate", and Pad to drawer with the
-  alignment buttons, which act on the selected baseplates (`DrawerSection.tsx:134,200`).
-- To the drawer's properties, a kind the panel does not have today: its width, depth and
-  clearance, the alignment that Fill drawer uses, and Fill drawer.
+- To a baseplate's properties, under "In the drawer": "Move contents with baseplate", and Pad to
+  drawer with the alignment buttons, which act on the selected baseplates
+  (`InTheDrawer` in `properties/BaseplateProperties.tsx`).
+- To the drawer's properties, a kind of its own (`properties/DrawerProperties.tsx`): its width,
+  depth and clearance, the alignment that Fill drawer uses, and Fill drawer.
+
+The alignment is one component (`properties/DrawerAlignment.tsx`) and one choice
+(`useDrawerAlign`), in both.
 
 **The canvas** shows the drawer's outline all the time, not only while baseplates are worked on.
 The outline takes no clicks and nothing snaps to it (`layout-engine/konva-baseplates.ts:163`), so
@@ -477,8 +483,9 @@ phase, and it was checked by keyboard and in both themes at a large and a small 
   one is set a press is the tool's whole: nothing under it is hit, moved or resized.
 - The drawer has no id in the file. In the selection it is `DRAWER_ID`
   (`src/shared/baseplates.ts`), a fixed id that the validator refuses in a project file (M9). The
-  engine selects it alone, and Delete removes it. Its row in the left panel selects it from the
-  second half of #894; until then nothing in the window does.
+  engine selects it alone, and Delete removes it. Its row in the left panel selects it
+  (`left-panel/DrawerSection.tsx`), and so does Add drawer; its outline on the canvas still takes
+  no clicks, so its right-click menu is on the row.
 - Fill drawer adds one baseplate and moves the grid's origin (`lib/drawer.ts:213-222`). New
   project's checkbox does the same, from plain data, with no change to the file format.
 - Two rules say what stands on a baseplate: the export lets a bin stand on several or none

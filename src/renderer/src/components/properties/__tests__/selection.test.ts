@@ -1,12 +1,17 @@
 import { describe, expect, it } from 'vitest'
 import type { LayoutEngine } from '@/layout-engine/interface'
+import { DRAWER_ID } from '../../../../../shared/baseplates'
+import type { DrawerData } from '../../../../../shared/baseplates'
 import { itemsKind, readSelection } from '../selection'
+
+const DRAWER: DrawerData = { x: 0, y: 0, width: 300, depth: 200, clearance: 0.5 }
 
 /**
  * An engine where an id says what the item is: `bin 1` is a bin, `shape 1` a shape, `pattern 1` a
- * pattern and `plate 1` a baseplate. `grouped` are the members of its one item group, if any.
+ * pattern and `plate 1` a baseplate. `grouped` are the members of its one item group, if any,
+ * and `drawer` is its drawer.
  */
-function engineWith(grouped: string[] = []): LayoutEngine {
+function engineWith(grouped: string[] = [], drawer: DrawerData | null = DRAWER): LayoutEngine {
   const is = (kind: string, id: string): { id: string } | undefined =>
     id.startsWith(kind) ? { id } : undefined
   const bin = { type: 'bin', widthUnits: 1, depthUnits: 1, heightUnits: 3, hasLip: true }
@@ -15,6 +20,7 @@ function engineWith(grouped: string[] = []): LayoutEngine {
     getShape: (id: string) => is('shape', id),
     getPattern: (id: string) => is('pattern', id),
     getBaseplate: (id: string) => is('plate', id),
+    getDrawer: () => drawer,
     getItemGroups: () => (grouped.length > 0 ? [{ id: 'group', kind: 'pockets' }] : []),
     getItemGroupOf: (id: string) => (grouped.includes(id) ? 'group' : null),
     getItemGroupMembers: () => grouped
@@ -27,6 +33,7 @@ function kinds(ids: string[], grouped?: string[]): string[] {
   if (!selection) return []
   return [
     selection.pattern && 'pattern',
+    selection.drawer && 'drawer',
     selection.baseplates.length > 0 && 'baseplates',
     selection.itemGroup && 'group',
     itemsKind(selection)
@@ -50,6 +57,33 @@ describe('the kind of selection the properties panel shows', () => {
   it('is the baseplates when any are selected', () => {
     expect(kinds(['plate 1'])).toEqual(['baseplates'])
     expect(kinds(['plate 1', 'plate 2'])).toEqual(['baseplates'])
+  })
+
+  it('is the drawer when the drawer is what is selected', () => {
+    expect(kinds([DRAWER_ID])).toEqual(['drawer'])
+    expect(readSelection(engineWith(), [DRAWER_ID], null)).toEqual({
+      ids: [DRAWER_ID],
+      enteredGroup: null,
+      pattern: undefined,
+      drawer: DRAWER,
+      baseplates: [],
+      itemGroup: null,
+      bins: [],
+      shapes: [],
+      patterns: 0
+    })
+    // Nothing else is: the drawer is never among what a baseplate, a bin or a shape gives.
+    for (const id of ['plate 1', 'bin 1', 'shape 1', 'pattern 1']) {
+      expect(readSelection(engineWith(), [id], null)?.drawer, id).toBeNull()
+    }
+  })
+
+  it('is none for the drawer’s id once the drawer is gone', () => {
+    expect(readSelection(engineWith([], null), [DRAWER_ID], null)).toBeNull()
+  })
+
+  it('is neither bins, shapes nor mixed for the drawer, so it is not joined or arranged', () => {
+    expect(itemsKind(readSelection(engineWith(), [DRAWER_ID], null)!)).toBeNull()
   })
 
   it('is bins for one bin or several', () => {

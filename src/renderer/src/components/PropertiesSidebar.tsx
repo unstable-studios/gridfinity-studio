@@ -5,6 +5,7 @@ import { SidebarSection } from './SidebarSection'
 import BaseplateProperties from './properties/BaseplateProperties'
 import BinProperties from './properties/BinProperties'
 import { DeleteSelected } from './properties/DeleteSelected'
+import DrawerProperties from './properties/DrawerProperties'
 import ItemGroupProperties from './properties/ItemGroupProperties'
 import MixedProperties from './properties/MixedProperties'
 import PatternProperties from './properties/PatternProperties'
@@ -167,11 +168,12 @@ export default function PropertiesSidebar(): React.JSX.Element | null {
  * except that a whole group has its own properties above its members'.
  */
 function kindFields(engine: LayoutEngine, selection: Selection): React.JSX.Element {
-  const { ids, pattern, baseplates, itemGroup, bins } = selection
+  const { ids, pattern, drawer, baseplates, itemGroup, bins } = selection
   const items = itemsKind(selection)
   return (
     <>
       {pattern && <PatternProperties engine={engine} pattern={pattern} />}
+      {drawer && <DrawerProperties engine={engine} drawer={drawer} />}
       {baseplates.length > 0 && <BaseplateProperties engine={engine} baseplates={baseplates} />}
       {itemGroup && <ItemGroupProperties engine={engine} itemGroup={itemGroup} members={ids} />}
       {items === 'bins' && <BinProperties engine={engine} bins={bins} />}
@@ -191,8 +193,8 @@ function SharedParts({
 }): React.JSX.Element {
   const gridfinity = useProject((s) => s.project?.gridfinity) ?? DEFAULT_GRIDFINITY_CONFIG
   const { ids, enteredGroup, bins, shapes } = selection
-  // One pattern on its own, and baseplates, are not joined or arranged.
-  const isItems = !selection.pattern && selection.baseplates.length === 0
+  // One pattern on its own, the drawer and baseplates are not joined or arranged.
+  const isItems = !selection.pattern && !selection.drawer && selection.baseplates.length === 0
 
   // Which arrange buttons to offer. Follows the items so it is not measured again on every
   // pan and zoom.

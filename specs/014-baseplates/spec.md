@@ -58,14 +58,18 @@ this spec and in the code), which is a state of its own and not the active tool 
   baseplate selects the baseplate under it.
 - The drawer can be selected too, alone, under the fixed id `DRAWER_ID`, which no file may use.
   Selected, its outline takes the selection color. It has no handles and still takes no clicks,
-  and of the commands only Delete applies to it. Nothing in the window selects it yet: its row
-  in the left panel does from the second half of #894.
+  and of the commands only Delete applies to it. Its row in the left panel selects it, and so
+  does adding it. A right-click on the canvas clears the selection first, so the drawer's menu
+  is on its row.
 - A copy goes to the right of the baseplates, at least one cell clear of them. **Paste here**
   is refused where the copy would overlap another baseplate. Either way it goes on the grid as it
   is by then, which aligning can have moved since the baseplate was copied.
-- The left sidebar has a size picker that adds a baseplate, and lists them. The properties show
-  the selected baseplate's name and size in cells, and from the steps that build them its
-  features (step 2) and padding (step 4).
+- The left sidebar has a size picker that adds a baseplate, the drawer's row (or "No drawer"
+  with Add drawer), and the list of baseplates, and nothing else. The properties show the
+  selected baseplate's name and size in cells, and from the steps that build them its features
+  (step 2) and padding (step 4), then "In the drawer": the alignment, Pad to drawer and "Move
+  contents with baseplate". The drawer's properties show its width, depth and clearance, then
+  "Fill": the alignment and Fill drawer. Both end with Delete selected (issue #894).
 - Escape goes back to the bins: a baseplate being drawn is called off first, and a baseplate
   that is held stays held. When the work ends with the Baseplate tool active, or starts with a
   tool for bins or pockets active, the tool becomes Select.
@@ -97,8 +101,9 @@ and 3 bins").
 
 ### User Story 2 - Contents follow the baseplate (P1)
 
-A checkbox in baseplate mode, "Move contents with baseplate", saved with the project and on by
-default (Illustrator's "Move/Copy Artwork with Artboard").
+A checkbox in a baseplate's properties, "Move contents with baseplate", one setting for the whole
+project, saved with it and on by default (Illustrator's "Move/Copy Artwork with Artboard").
+Changing it is not an undo step.
 
 - When it is on, moving a baseplate moves the bins on it, with their pockets; copying a
   baseplate copies them too. Deleting a baseplate leaves its bins ([decision 5](#decisions)).
@@ -129,20 +134,31 @@ default (Illustrator's "Move/Copy Artwork with Artboard").
 
 ### User Story 3 - Drawer bounds and alignment (P2)
 
-In baseplate mode the person can set the drawer (or tray) size: width and depth in mm. The
-drawer is drawn as an outline on the canvas. With a drawer set:
+In baseplate mode the person can add the drawer (or tray), which selects it, and set its size in
+its properties: width and depth in mm, and the clearance. The drawer is drawn as an outline on
+the canvas and listed in the left panel with its size. With a drawer set:
 
-- An alignment control with left / center / right and front / middle / back aligns the selected
-  baseplates, taken together, inside the drawer. With "Move contents" on, their bins go with
-  them.
-- **Fill drawer** creates the largest baseplate that fits (less a clearance, 0.5 mm per side by
-  default), placed by the current alignment. If it is larger than the print bed it is offered
-  for splitting (Story 5).
-- **Pad to drawer** sets the selected baseplates' padding so that, with the alignment, they
-  fill the drawer less the clearance. This is "where the extra space goes": aligned left, the
-  padding is all on the right.
+- An alignment control with left / center / right and front / middle / back, in a baseplate's
+  properties, aligns the selected baseplates, taken together, inside the drawer. With "Move
+  contents" on, their bins go with them. The same control in the drawer's properties moves
+  nothing: it chooses where Fill drawer puts the baseplate. It is one choice, shown in both.
+- **Fill drawer**, in the drawer's properties, creates the largest baseplate that fits (less a
+  clearance, 0.5 mm per side by default), placed by the current alignment. If it is larger than
+  the print bed it is offered for splitting (Story 5).
+- **Pad to drawer**, in a baseplate's properties, sets the selected baseplates' padding so
+  that, with the alignment, they fill the drawer less the clearance. This is "where the extra
+  space goes": aligned left, the padding is all on the right.
 
-Without a drawer set, the alignment and fill controls are disabled and say why.
+Without a drawer set, the alignment and Pad to drawer in a baseplate's properties are disabled
+and say why ("Add a drawer to align and pad to it."), and Fill drawer is not shown, since it is
+in the drawer's properties.
+
+- Add drawer and Fill drawer each take away the button they were started from, so the keyboard
+  goes to the row of what was added: the drawer's, or the new baseplate's. Delete then removes
+  it.
+- The drawer is deleted as anything selected is: Delete selected in its properties, the Delete
+  key, or Delete in its row's right-click menu. It is one step, "Delete drawer", and the
+  baseplates stay.
 
 - A new drawer starts at the lower-left corner of the baseplates there are, or else at the canvas
   origin. Changing its size keeps that corner. Changing the drawer moves no baseplate.

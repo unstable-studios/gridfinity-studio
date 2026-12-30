@@ -26,7 +26,7 @@ import type { LayoutEngine } from '@/layout-engine'
 import { createLayoutEngine } from '@/layout-engine/create-engine'
 import { LayoutEngineCtx } from '@/layout-engine/engine-context'
 import { useEngineUndoRedo } from '@/layout-engine/useEngineUndoRedo'
-import { NO_PADDING } from '../../../../shared/baseplates'
+import { DRAWER_ID, NO_PADDING } from '../../../../shared/baseplates'
 import { COMMAND_NAMES, PANEL_NAMES, SECTION_NAMES } from '../../../../shared/names'
 import { createEmptyProject } from '../../../../shared/types/project'
 import PropertiesSidebar from '../PropertiesSidebar'
@@ -52,6 +52,7 @@ beforeEach(async () => {
   engine.addShape({ ...style, id: 'pocket', type: 'rect', x: 20, y: 42, width: 10, height: 10, groupId: null, metadata: { name: 'Pocket' } }) // prettier-ignore
   engine.addToGroup('pocket', 'bin')
   engine.addBaseplate({ id: 'plate', x: 0, y: 420, widthUnits: 2, depthUnits: 2, padding: NO_PADDING, features: [] }) // prettier-ignore
+  engine.setDrawer({ x: 0, y: 420, width: 300, depth: 200, clearance: 0.5 })
 
   host = document.body.appendChild(document.createElement('div'))
   root = createRoot(host)
@@ -83,9 +84,12 @@ const buttons = (name: string): HTMLElement[] =>
   [...(panel()?.querySelectorAll<HTMLElement>('button, [role="button"]') ?? [])].filter(
     (one) => (one.getAttribute('aria-label') ?? one.textContent.trim()) === name
   )
-/** Whether the layout has this bin, shape or baseplate. */
+/** Whether the layout has this bin, shape or baseplate, or the drawer for the drawer's id. */
 const has = (id: string): boolean =>
-  Boolean(engine.getGroup(id) ?? engine.getShape(id) ?? engine.getBaseplate(id))
+  id === DRAWER_ID
+    ? engine.getDrawer() !== null
+    : Boolean(engine.getGroup(id) ?? engine.getShape(id) ?? engine.getBaseplate(id))
+const ALL = ['bin', 'pocket', 'plate', DRAWER_ID]
 
 it('is closed, with no button, while nothing is selected', () => {
   expect(panel()).toBeNull()
@@ -93,13 +97,15 @@ it('is closed, with no button, while nothing is selected', () => {
 
 it.each([
   ['a baseplate, in baseplate mode', 'plate', SECTION_NAMES.baseplateProperties],
+  ['the drawer, in baseplate mode', DRAWER_ID, SECTION_NAMES.drawerProperties],
   ['a bin', 'bin', SECTION_NAMES.binProperties],
   ['a pocket', 'pocket', SECTION_NAMES.shapeProperties]
 ])('removes %s, and one undo brings it back', async (_, id, title) => {
   await act(async () => {
-    engine.setBaseplateMode(id === 'plate')
+    engine.setBaseplateMode(id === 'plate' || id === DRAWER_ID)
     engine.select([id])
   })
+  const steps = useUndoRedo.getState().history.labels.length
   // The properties of that kind of selection, with one Delete selected button under them.
   expect(panel()!.textContent).toContain(title)
   const [button, ...others] = buttons(COMMAND_NAMES.deleteSelected)
@@ -110,13 +116,26 @@ it.each([
   const before = engine.toSnapshot()
   await act(async () => button.click())
   expect(has(id)).toBe(false)
-  // What else is in the layout stays.
-  expect(['bin', 'pocket', 'plate'].filter(has)).toEqual(
-    id === 'plate' ? ['bin', 'pocket'] : id === 'bin' ? ['plate'] : ['bin', 'plate']
-  )
+  // What else is in the layout stays. A bin takes the pocket in it along.
+  const gone = id === 'bin' ? ['bin', 'pocket'] : [id]
+  expect(ALL.filter(has)).toEqual(ALL.filter((one) => !gone.includes(one)))
   expect(panel(), 'nothing is selected, so the panel closes').toBeNull()
+  expect(useUndoRedo.getState().history.labels, 'it is one step').toHaveLength(steps + 1)
 
   await act(async () => useUndoRedo.getState().undo())
   expect(has(id)).toBe(true)
   expect(engine.toSnapshot()).toEqual(before)
+})
+
+it('names the step for the drawer, and offers nothing else under its properties', async () => {
+  await act(async () => engine.select([DRAWER_ID]))
+  expect(engine.getBaseplateMode(), 'selecting it starts work on baseplates').toBe(true)
+  // Join and Arrange are for bins and pockets.
+  expect(panel()!.textContent).not.toContain(SECTION_NAMES.join)
+  expect(buttons(COMMAND_NAMES.joinBins)).toEqual([])
+  expect(panel()!.querySelector('[role="group"][aria-label="Align"]')).toBeNull()
+  expect(buttons(COMMAND_NAMES['align-left'])).toEqual([])
+  await act(async () => buttons(COMMAND_NAMES.deleteSelected)[0].click())
+  expect(useUndoRedo.getState().history.labels.at(-1)).toBe('Delete drawer')
+  expect(engine.getBaseplateMode(), 'baseplates are still worked on').toBe(true)
 })
