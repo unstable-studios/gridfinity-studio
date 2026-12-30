@@ -3,13 +3,11 @@
  */
 import type { LayoutEngine } from '@/layout-engine'
 import type { NumericChange } from '@/components/ui/numeric-input'
+import { EDGE_SIZE } from './fit-edges'
 import { editedValue } from './selection-fields'
 import type { PocketEdge } from '../../../shared/types/project'
 
 export type EdgeStyle = 'sharp' | PocketEdge['style']
-
-/** The sizes an edge can be given, and the one it starts with, in mm. */
-export const EDGE_SIZE = { min: 0.2, max: 10, initial: 1 }
 
 /** The edge kept on a shape, or null when it is sharp. */
 export function storedPocketEdge(metadata: Record<string, unknown> | undefined): PocketEdge | null {
