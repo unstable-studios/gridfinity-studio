@@ -96,8 +96,9 @@ export class GestureRecognizer {
    * Draw with every drag, or stop with null. While a handler is set a press is taken whole,
    * wherever it lands: nothing under it is looked for, and the engine never sees it, so it
    * selects, moves and resizes nothing. A drag draws, on an item as on empty canvas and with
-   * Shift held or not, and a press that goes nowhere is a click on empty canvas. Panning and
-   * zooming go on as ever. Cancels any in-progress gesture.
+   * Shift held or not, and a press that goes nowhere is a click on empty canvas. What is above
+   * the canvas still hears of the press (`takeWhole`). Panning and zooming go on as ever.
+   * Cancels any in-progress gesture.
    */
   setDrawHandler(handler: DrawHandler | null): void {
     this.cancel()
@@ -166,9 +167,7 @@ export class GestureRecognizer {
       this.handler.setDragEnabled(false)
       this.activePointerId = e.pointerId
       this.container?.setPointerCapture(e.pointerId)
-      this.takeKeyboard()
-      e.preventDefault()
-      e.stopPropagation()
+      this.takeWhole(e)
       return
     }
 
@@ -188,9 +187,7 @@ export class GestureRecognizer {
       this.handler.setDragEnabled(false)
       this.activePointerId = e.pointerId
       this.container?.setPointerCapture(e.pointerId)
-      this.takeKeyboard()
-      e.preventDefault()
-      e.stopPropagation()
+      this.takeWhole(e)
       return
     }
 
@@ -411,6 +408,32 @@ export class GestureRecognizer {
 
   private handleBlur(): void {
     this.cancel()
+  }
+
+  /**
+   * Take a press whole: the canvas never hears of it, so the engine tests nothing under it and
+   * starts no drag or resize, and the browser makes no mouse press of it. The rest of the
+   * window loses nothing by that. The keyboard goes to the canvas (`takeKeyboard`), and what is
+   * above the canvas hears of the press as of any other (`passOn`).
+   */
+  private takeWhole(e: PointerEvent): void {
+    this.takeKeyboard()
+    e.preventDefault()
+    e.stopPropagation()
+    this.passOn(e)
+  }
+
+  /**
+   * Tell what is above the canvas of a press that was stopped on its way down to it. A press
+   * that is stopped there goes nowhere else, and what waits at the document for a press outside
+   * of it never ends: a menu of the menu bar stays open, and keeps Delete, Esc and undo from
+   * the canvas. So a copy of the press starts from the container's parent and goes up from
+   * there, as the press would have gone on from the canvas. What listens above the container for
+   * a press on its way down hears both, the press and its copy: today that is only the
+   * Properties panel noting that the keyboard went elsewhere, which is the same either time.
+   */
+  private passOn(e: PointerEvent): void {
+    this.container?.parentElement?.dispatchEvent(new PointerEvent(e.type, e))
   }
 
   /**

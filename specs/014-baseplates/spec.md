@@ -47,7 +47,8 @@ this spec and in the code), which is a state of its own and not the active tool 
   draws a new baseplate, snapped to whole cells, and the tool then goes back to Select with the
   new baseplate selected. A click with it selects nothing and clears the selection (Shift+click
   leaves it as it is). Its press takes the keyboard as any press on the canvas does: a name or
-  number being typed is entered first, and so it is for a press that pans.
+  number being typed is entered first, and so it is for a press that pans. Either closes a menu
+  of the menu bar that is open, as a press with Select does, and draws or pans all the same.
 - Every other way of adding a baseplate ends as drawing does, with it selected and the Select
   tool active: the size picker, Fill drawer, Paste, Paste here and Duplicate.
 - Select does the rest. A baseplate can be selected (click, Shift+click, a rubber band from empty

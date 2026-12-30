@@ -808,6 +808,45 @@ test('a name being typed is entered before the Baseplate tool draws or the canva
   await expect(steps.nth(1)).toHaveText('Rename Far')
   await expect(steps.nth(2)).toHaveText('Rename Right')
 
+  // ── And each closes a menu that is open, as any press on the canvas does ───
+  // A menu of the menu bar closes on a press outside of it, and the press does its work as
+  // well: so it is with Select, and with Rectangle. Left open, the menu would keep the keys.
+  const openFileMenu = async (): Promise<void> => {
+    await app.openMenu('file')
+    // The menu starts to wait for a press a moment after it opens, sooner than a hand can
+    // press: once it has the keyboard, and the timers queued by then have run.
+    await expect(app.menus).toBeFocused()
+    await page.evaluate(() => new Promise((ran) => setTimeout(ran, 0)))
+  }
+  await expect(app.tool('select')).toBeChecked()
+  await openFileMenu()
+  await page.mouse.click(430, 480)
+  await expect(app.menus, 'a press with Select').toHaveCount(0)
+
+  await app.selectTool('baseplate')
+  await openFileMenu()
+  await app.drag({ x: 430, y: 480 }, { x: 530, y: 560 })
+  await expect(app.menus, 'a press with the Baseplate tool').toHaveCount(0)
+  await expect(steps.nth(0)).toHaveText('Add Baseplate 1')
+  // The keys are the canvas's, which they are not while a menu is open.
+  await page.keyboard.press('Delete')
+  await expect(steps.nth(0)).toHaveText('Delete Baseplate 1')
+
+  await openFileMenu()
+  await page.mouse.move(430, 480)
+  await page.mouse.down({ button: 'middle' })
+  await page.mouse.move(480, 520, { steps: 4 })
+  await page.mouse.up({ button: 'middle' })
+  await expect(app.menus, 'a pan with the middle button').toHaveCount(0)
+
+  await openFileMenu()
+  await page.keyboard.down('Alt')
+  await app.drag({ x: 480, y: 520 }, { x: 430, y: 480 })
+  await page.keyboard.up('Alt')
+  await expect(app.menus, 'a pan with Alt').toHaveCount(0)
+  // History is a panel, not a menu: a press on the canvas leaves it open, with any tool.
+  await expect(app.history).toBeVisible()
+
   expect(app.errors, 'no renderer errors').toEqual([])
 })
 

@@ -295,6 +295,69 @@ describe('a press that is taken whole takes the keyboard too', () => {
   })
 })
 
+describe('a press that is taken whole is still a press to what is above the canvas', () => {
+  // A menu of the menu bar closes on a press outside of it, which it waits for at the document.
+  let frame: HTMLDivElement
+  let heard: Mock<(e: Event) => void>
+
+  beforeEach(() => {
+    frame = document.body.appendChild(document.createElement('div'))
+    frame.appendChild(container)
+    heard = vi.fn()
+    document.addEventListener('pointerdown', heard)
+  })
+
+  afterEach(() => {
+    document.removeEventListener('pointerdown', heard)
+    frame.remove()
+  })
+
+  const PRESSES: [string, MouseEventInit][] = [
+    ['of a drawing tool', {}],
+    ['of a drawing tool with Shift held', { shiftKey: true }],
+    ['that pans with the middle button', { button: 1 }],
+    ['that pans with Alt', { altKey: true }]
+  ]
+
+  it.each(PRESSES)('one %s is heard at the document, once, and not by the engine', (_, init) => {
+    fire('pointerdown', 10, 20, init)
+    expect(reached, 'the engine tests nothing and starts no drag').not.toHaveBeenCalled()
+    expect(heard).toHaveBeenCalledTimes(1)
+    const press = heard.mock.calls[0][0] as MouseEvent
+    expect(press.target, 'from above the canvas').toBe(frame)
+    expect({
+      button: press.button,
+      x: press.clientX,
+      y: press.clientY,
+      shift: press.shiftKey,
+      alt: press.altKey
+    }).toEqual({
+      button: init.button ?? 0,
+      x: 10,
+      y: 20,
+      shift: init.shiftKey ?? false,
+      alt: init.altKey ?? false
+    })
+  })
+
+  it('one of a drawing tool starts one drawing, not two', () => {
+    fire('pointerdown', 10, 10)
+    fire('pointermove', 60, 40)
+    fire('pointerup', 60, 40)
+    expect(draw.move).toHaveBeenCalledTimes(1)
+    expect(draw.end).toHaveBeenCalledTimes(1)
+    expect(container.setPointerCapture).toHaveBeenCalledTimes(1)
+  })
+
+  it('a press that is not taken goes up by itself, from the canvas', () => {
+    recognizer.setDrawHandler(null)
+    fire('pointerdown', 10, 10)
+    expect(reached).toHaveBeenCalledTimes(1)
+    expect(heard).toHaveBeenCalledTimes(1)
+    expect(heard.mock.calls[0][0].target).toBe(canvas)
+  })
+})
+
 describe('a press that the system takes away', () => {
   const cancelPress = (): boolean =>
     canvas.dispatchEvent(new MouseEvent('pointercancel', { bubbles: true, cancelable: true }))
