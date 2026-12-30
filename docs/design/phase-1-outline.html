@@ -966,6 +966,10 @@
           [
             'same',
             'Name, W and D, padding and features. A checked feature shows its settings under it (screen 7). “Move contents with baseplate” is still one setting for the whole project.'
+          ],
+          [
+            'new',
+            '“Drawer screw holes” is “Mounting screw holes”, and “In the drawer” is “In the space” (decision 10).'
           ]
         ]
       )
@@ -988,7 +992,7 @@
           ],
           [
             'new',
-            'The space can be selected, from its row only: its outline on the canvas takes no clicks, as now. Delete and undo treat it like any item.'
+            'The space can be selected, from its row only: its outline on the canvas takes no clicks, as now. Delete and undo treat it like any item, and deleting it leaves “No size set”.'
           ],
           ['same', 'One space per project. It has no height: the app does not store one.'],
           [
@@ -1028,7 +1032,7 @@
       shot(
         'l4',
         4,
-        'No space set yet, and the rows that nest',
+        'No size set yet, and the rows that nest',
         'The Socket tray example with a pattern, a group and one pocket outside the bin.',
         win({ canvas: socketScene, left: left('Socket tray', socketTray, false) }),
         [
