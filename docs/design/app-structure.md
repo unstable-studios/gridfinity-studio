@@ -12,10 +12,10 @@ your own reusable things is planned for and not built here (decision 4).
 
 The plan was merged on 2026-12-29 and the groundwork (phase 0, #881 to #885) was merged on
 2026-12-30. Phase 1's screens are drawn ([phase-1-outline.html](phase-1-outline.html), rendered as
-`images/phase-1-outline-1.png` to `-8.png`) and agreed (decision 9). Phase 1 is being built in six
-steps (#893 to #898): the first is merged, and the second (#894) lands in two halves. Its second
-half is the first to change what the window shows: the drawer has a row that selects it, and the
-drawer's and a baseplate's controls moved from the left panel into the properties. The outline
+`images/phase-1-outline-1.png` to `-8.png`) and agreed (decision 9). Phase 1 is being built in seven
+steps (#893 to #898, and #913): the first is merged, and the second (#894) lands in two halves. Its
+second half is the first to change what the window shows: the drawer has a row that selects it, and
+the drawer's and a baseplate's controls moved from the left panel into the properties. The outline
 itself is #895, which is built, in four parts. The drawer's outline is on the canvas all the time,
 behind the bins while they are worked on. Every list of the Design left panel is a tree view built
 from one row (`OutlineTree` and `OutlineRow` in `components/left-panel/`), with one Tab stop a list
@@ -27,7 +27,9 @@ close (`buildOutline` in `lib/outline.ts`, `useOutline`, and `useOutlineOpen` fo
 closed). A baseplate's row or the drawer's starts work on baseplates and a bin's or a pocket's ends
 it, and the first selected row is scrolled into view when the selection changes outside the panel
 (`useShowSelectedRow`). The Shapes list, the Add bin section and the baseplates' own set of sections
-are gone. Three steps remain: Add still opens the grid of squares, until #896 replaces it with a
+are gone. Four steps remain. The window still says "drawer" for what this plan now calls the space,
+until
+#913 (decision 10). Add still opens the grid of squares, until #896 replaces it with a
 width and a depth (decision 9, screen 4); the tools are still in the top bar, until #897 makes them
 the rail beside the outline; and hiding the outline, the heading that stays in place and the small
 window are #898. Phases 2 to 5 are not drawn yet. Of the parts listed under [What is in good
@@ -165,16 +167,16 @@ From the walk, not filed yet:
 Written from the walk, not from a stories document. The first is the one the structure is built
 around.
 
-| Story                                          | Today                                                                                                                                                               | In the new structure                                                                                           |
-| ---------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
-| Organize a drawer                              | New project, find the Baseplate tool, the sidebar swaps, Add drawer, type its size, Fill drawer, Esc, then lay out bins with the drawer's outline gone (until #895) | New project asks for the drawer. Its outline, the baseplates and the bins are on one canvas and in one outline |
-| Make a tray for a set of tools                 | New project, Add at Bins or the Bin tool, draw pockets with three tools, set sizes in the properties                                                                | Same steps. The drawer is optional                                                                             |
-| Fill a bin with batteries                      | Select the bin, open the collapsed Pocket library section, pick from the Item dropdown, choose One, Grid or Fill bin, Add pocket                                    | Library tab: the items are a list                                                                              |
-| Print it all, with one bin too big for the bed | Preferences > Printer, Preview, Plates, read "Split in Design", back to Design, the bin's properties, Split, Preview again, Plates, Export                          | Print: printer, plates, split and export are in one place                                                      |
-| Look at an example again                       | Quit and restart the app                                                                                                                                            | File > New from example                                                                                        |
-| Change one pocket among many                   | Scan a flat list of look-alike rows, or click on the canvas                                                                                                         | Outline: pockets are under their bin                                                                           |
-| Change the magnet holes for the project        | Edit > Preferences > This project > Gridfinity                                                                                                                      | Unchanged                                                                                                      |
-| Check the result in 3D                         | Preview                                                                                                                                                             | Print > Layout                                                                                                 |
+| Story                                          | Today                                                                                                                                                               | In the new structure                                                                                          |
+| ---------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
+| Organize a drawer                              | New project, find the Baseplate tool, the sidebar swaps, Add drawer, type its size, Fill drawer, Esc, then lay out bins with the drawer's outline gone (until #895) | New project asks for the space. Its outline, the baseplates and the bins are on one canvas and in one outline |
+| Make a tray for a set of tools                 | New project, Add at Bins or the Bin tool, draw pockets with three tools, set sizes in the properties                                                                | Same steps. The space is optional                                                                             |
+| Fill a bin with batteries                      | Select the bin, open the collapsed Pocket library section, pick from the Item dropdown, choose One, Grid or Fill bin, Add pocket                                    | Library tab: the items are a list                                                                             |
+| Print it all, with one bin too big for the bed | Preferences > Printer, Preview, Plates, read "Split in Design", back to Design, the bin's properties, Split, Preview again, Plates, Export                          | Print: printer, plates, split and export are in one place                                                     |
+| Look at an example again                       | Quit and restart the app                                                                                                                                            | File > New from example                                                                                       |
+| Change one pocket among many                   | Scan a flat list of look-alike rows, or click on the canvas                                                                                                         | Outline: pockets are under their bin                                                                          |
+| Change the magnet holes for the project        | Edit > Preferences > This project > Gridfinity                                                                                                                      | Unchanged                                                                                                     |
+| Check the result in 3D                         | Preview                                                                                                                                                             | Print > Layout                                                                                                |
 
 ### What is in good shape
 
@@ -232,7 +234,8 @@ size (decision 6) and the tools (decisions 7 and 8), and is still to say about t
 
 Names and sizes in the drawing are the Tool tray example's. Made up for it: the drawer's size and
 clearance, Baseplate 1 and the chosen printer. Amber marks what the app does not have. Blue
-headings mark fields the app has, in a new place.
+headings mark fields the app has, in a new place. The drawing predates decision 10: where it says
+"drawer", read "space".
 
 ### Areas
 
@@ -294,7 +297,7 @@ read 2026-12-29).
 **The outline** is the left panel, and it never swaps. Its sections follow the project's scope
 from the outside in:
 
-- **Space:** the drawer, with its size. With no drawer, a row that adds one.
+- **Space:** what the project has to fit in, with its size. With none set, a row that sets one.
 - **Baseplates (n):** one row each, with Add.
 - **Bins (n):** one row each, with Add. Each bin's pockets, patterns and groups are rows under it.
   Pockets in no bin are under their own heading.
@@ -391,30 +394,29 @@ its screens (decision 9).
   properties.
 - The Pocket library section of the sidebar (phase 2). It becomes the Library tab.
 - Preferences > Printer (phase 3). It moves to Print.
-- New project asks one more thing, the drawer's size, and it can be left empty (phase 2).
+- New project asks one more thing, the space's size, and it can be left empty (phase 2).
 
 ### Starting out
 
-New project asks for the name, the base unit and the tolerance, as now, and then for the drawer's
-width and depth, which can be left empty, with a checkbox to fill it with baseplates. Those are
-the drawer's own fields and Fill drawer, asked earlier. The Welcome screen keeps New project and
-Open project…, with a tagline that names bins, baseplates and drawer layouts. The examples get a
+New project asks for the name, the base unit and the tolerance, as now, and then for the space's
+width and depth, which can be left empty, with a checkbox to fill it with baseplates. Those are the
+space's own fields and Fill space, asked earlier. The Welcome screen keeps New project and Open
+project…, with a tagline that names bins, baseplates and the space they fit. The examples get a
 File > New from example submenu so they can be reached with a project open. They are starting
-points, not the library: a template, in Mike's sense, is a reusable part and lives in the Library
-tab.
+points, not the library: a template, in Mike's sense, is a reusable part and lives in the Library tab.
 
 ### Words
 
-| Word    | From now on                                                         | Renamed                                                                    |
-| ------- | ------------------------------------------------------------------- | -------------------------------------------------------------------------- |
-| Space   | The outline's first section: what the project has to fit in         | New heading. The thing in it is still a "drawer"                           |
-| Pocket  | A shape cut into a bin, everywhere a person reads it                | "Shape" in the list heading, the properties' title and the selection count |
-| Print   | The view for the 3D check, plates and export                        | "Preview" (decision 5)                                                     |
-| Layout  | The Print view that shows bins where they stand                     | Unchanged in the window. In code `layout` means Design                     |
-| Plate   | A print plate                                                       | Unchanged. "Baseplate" is never shortened to "plate"                       |
-| Arrange | Align and distribute: the menu and the properties section           | Auto-arrange keeps its name; the right-click submenu matches the menu      |
-| Library | The Library tab: the stock items now, and what a person saves later | "Pocket library". "Template" is not a separate word in the window (M7)     |
-| Example | A whole project to start from, under Welcome and File               | Unchanged                                                                  |
+| Word    | From now on                                                         | Renamed                                                                     |
+| ------- | ------------------------------------------------------------------- | --------------------------------------------------------------------------- |
+| Space   | What the project has to fit in: a drawer, a shelf or a box          | "Drawer" everywhere a person reads it (decision 10). In code it is `drawer` |
+| Pocket  | A shape cut into a bin, everywhere a person reads it                | "Shape" in the list heading, the properties' title and the selection count  |
+| Print   | The view for the 3D check, plates and export                        | "Preview" (decision 5)                                                      |
+| Layout  | The Print view that shows bins where they stand                     | Unchanged in the window. In code `layout` means Design                      |
+| Plate   | A print plate                                                       | Unchanged. "Baseplate" is never shortened to "plate"                        |
+| Arrange | Align and distribute: the menu and the properties section           | Auto-arrange keeps its name; the right-click submenu matches the menu       |
+| Library | The Library tab: the stock items now, and what a person saves later | "Pocket library". "Template" is not a separate word in the window (M7)      |
+| Example | A whole project to start from, under Welcome and File               | Unchanged                                                                   |
 
 ### Panel rules
 
@@ -554,14 +556,14 @@ The estimates are from reading the code, not from doing it.
 Each phase ships alone. Each starts with its screens drawn at a large and a small window, and
 Mike's yes.
 
-| Phase           | What ships                                                                                                                                                                                                                                                                                 | Answers                  |
-| --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------ |
-| 0. Groundwork   | Nothing visible. Area helpers in `e2e/app.ts` (lists, properties, history, mode, row, field, menu item) in place of inline locators; one module of names for areas, tools and menu items, read by the components and the tests; shells split from contents                                 | Finding 7                |
-| 1. The outline  | One left panel for the whole project: Space, Baseplates, Bins with pockets under them. The drawer's and a baseplate's fields in the properties. The drawer's outline always drawn. The tools as a rail beside the outline that follows the selection. **First phase that redraws a panel** | Findings 1, 5, part of 8 |
-| 2. Starting out | New project asks for the space. The Welcome tagline, File > New from example, the Library tab with its place for saved entries, examples that show a drawer and baseplates, README and guide                                                                                               | Findings 2, 4            |
-| 3. Print        | Printer, plates, split and export in one place                                                                                                                                                                                                                                             | Finding 3                |
-| 4. Commands     | Every right-click command in a menu, tool keys, "Arrange" meaning one thing                                                                                                                                                                                                                | Finding 6                |
-| 5. Last         | The words table applied everywhere, then the shared parts move upstream                                                                                                                                                                                                                    |                          |
+| Phase           | What ships                                                                                                                                                                                                                                                                                                                                         | Answers                  |
+| --------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------ |
+| 0. Groundwork   | Nothing visible. Area helpers in `e2e/app.ts` (lists, properties, history, mode, row, field, menu item) in place of inline locators; one module of names for areas, tools and menu items, read by the components and the tests; shells split from contents                                                                                         | Finding 7                |
+| 1. The outline  | One left panel for the whole project: Space, Baseplates, Bins with pockets under them. The drawer's and a baseplate's fields in the properties. The drawer's outline always drawn. "Space" for "drawer" in the window (#913, decision 10). The tools as a rail beside the outline that follows the selection. **First phase that redraws a panel** | Findings 1, 5, part of 8 |
+| 2. Starting out | New project asks for the space. The Welcome tagline, File > New from example, the Library tab with its place for saved entries, examples that show a drawer and baseplates, README and guide                                                                                                                                                       | Findings 2, 4            |
+| 3. Print        | Printer, plates, split and export in one place                                                                                                                                                                                                                                                                                                     | Finding 3                |
+| 4. Commands     | Every right-click command in a menu, tool keys, "Arrange" meaning one thing                                                                                                                                                                                                                                                                        | Finding 6                |
+| 5. Last         | The rest of the words table applied everywhere (Space is done in phase 1), then the shared parts move upstream                                                                                                                                                                                                                                     |                          |
 
 The polish list is separate and can be worked at any time. Saving to the library
 ([Your own library, later](#your-own-library-later)) comes after these phases, from its own
@@ -623,6 +625,19 @@ words, and how it ships.
    and a bin's properties keep the grid of squares. So: the screens as drawn, the rail swaps, Add
    asks for a width and a depth first, and the picker goes from all four places, which leaves
    `components/ui/grid-picker.tsx` with no user, so it is deleted.
+
+### Mike, 2026-12-30, on the built outline
+
+10. **"Space" replaces "drawer" everywhere a person reads it.** "not sure about calling it
+    "drawers" since there are other use cases for gridfinity. but i like the intent." He was shown
+    what the rename touches and asked which word: "Space". So the section keeps its heading, and
+    its row is "Size" with the size, or "No size set" and Set size. The properties are Space
+    properties. Fill drawer, Pad to drawer and In the drawer become Fill space, Pad to space and In
+    the space, and a baseplate's Drawer screw holes become Mounting screw holes. The project file
+    and the code keep `drawer`, so no saved file is converted. The Socket tray example's
+    description keeps "drawer", which it means. It is its own step in phase 1 (#913), after #896,
+    and does not wait for the last phase's pass over the words. Until it is built the window still
+    says "drawer", and so does this plan where it describes what is built.
 
 ### Waiting on Mike
 
