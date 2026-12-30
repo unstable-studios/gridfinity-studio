@@ -7,6 +7,7 @@ import type { ExportItem, ItemKind } from './export-items'
 import { storedName } from './item-name'
 import { boxFromPosition, copySourceId } from './pattern-pockets'
 import { overlaps } from './pattern-warnings'
+import { listed } from './pocket-floor'
 import { clearanceOf, grownBox } from './pocket-reach'
 
 /** Why a bin or baseplate is not sent to be built, or null when it can be. */
@@ -19,20 +20,31 @@ export function cannotBuild(
   return kind === 'baseplate' && baseUnit < BASEPLATE_LEAST_UNIT ? 'small-unit' : null
 }
 
-/** Said in Preview and in Export when some of `items` can't be built, or null. */
+/**
+ * The names of `items`, those with one first. Several without a name are only counted: "Bin and
+ * Bin" says less.
+ */
+function whichItems(items: readonly ExportItem[]): string {
+  const named = items.filter((item) => item.name !== undefined)
+  const unnamed = items.filter((item) => item.name === undefined)
+  if (unnamed.length < 2) return listed([...named, ...unnamed].map(itemLabel))
+  if (named.length === 0) return `${items.length} ${itemNoun(items)}`
+  return listed(named.map(itemLabel), unnamed.length)
+}
+
+/** Said in Preview and in Export when some of `items` can't be built, or null. It names them. */
 export function cannotBuildText(items: readonly ExportItem[], baseUnit: number): string | null {
   const why = (item: ExportItem): string | null => cannotBuild(item.kind, item, baseUnit)
   const large = items.filter((item) => why(item) === 'too-large')
   const said: string[] = []
   if (large.length > 0) {
     const one = large.length === 1
-    const who = one ? itemLabel(large[0]) : `${large.length} ${itemNoun(large)}`
     // Baseplates can't be split yet (spec 014, step 5).
     const splits = large.every((item) => item.kind === 'bin')
     const fix = splits
       ? `Split ${one ? 'it' : 'them'} in Design, or make ${one ? 'it' : 'them'} smaller.`
       : `Make ${one ? 'it' : 'them'} smaller in Design.`
-    said.push(`${who} ${one ? 'is' : 'are'} too large to build. ${fix}`)
+    said.push(`${whichItems(large)} ${one ? 'is' : 'are'} too large to build. ${fix}`)
   }
   if (items.some((item) => why(item) === 'small-unit')) {
     said.push(`Baseplates need a base unit of at least ${BASEPLATE_LEAST_UNIT} mm.`)
@@ -97,7 +109,9 @@ export function buildProblems(
     // Bins with no name, or the same one, can have the same reason.
     ...new Set(reasons),
     ...(unknown.length > 0
-      ? [`Couldn’t build one or more ${itemNoun(unknown, 2)}. Edit them in Design to try again.`]
+      ? [
+          `Couldn’t build ${whichItems(unknown)}. Edit ${unknown.length === 1 ? 'it' : 'them'} in Design to try again.`
+        ]
       : [])
   ]
 }
