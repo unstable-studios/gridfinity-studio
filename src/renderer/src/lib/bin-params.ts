@@ -55,8 +55,11 @@ export function buildBinParams(
     const clearance = meta?.pocket?.clearance ?? DEFAULT_CLEARANCE
     const edge = meta?.pocket?.edge
 
+    const source = copySourceId(shape.id)
     const pocket: PocketSpec = {
+      id: shape.id,
       name: storedName(shape.metadata),
+      ...(source !== shape.id && { copyOf: source }),
       ...outline,
       depth: setDepth ?? standardDepth,
       clearance,
@@ -74,7 +77,6 @@ export function buildBinParams(
     if (setDepth === undefined) {
       pocket.depth = autoPocketDepth(size, holesUnder(pocket, size).floorZ)
       if (pocket.depth < standardDepth) pocket.raised = true
-      const source = copySourceId(shape.id)
       const others = depthOfCopies.get(source)
       if (others === undefined) depthOfCopies.set(source, pocket.depth)
       else if (others !== pocket.depth) unevenCopies = true

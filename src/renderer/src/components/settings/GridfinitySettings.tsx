@@ -5,6 +5,7 @@ import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { FieldNote } from '@/components/FieldNote'
+import { DepthWarnings } from '@/components/WarningNote'
 import { BIN_HEIGHT_LIMIT_TEXT, BIN_LIMITS, limitBinUnits } from '../../../../shared/bin-limits'
 import { FILE_LIMITS, inRange, intoRange, rangeText } from '../../../../shared/file-limits'
 import type { NumberRange } from '../../../../shared/file-limits'
@@ -21,6 +22,8 @@ interface GridfinitySettingsProps {
   onChange: (config: GridfinityConfig) => void
   /** Bins or baseplates are sized for the base unit, so it can't be changed. */
   baseUnitLocked?: boolean
+  /** What is wrong with pockets too deep for their bins, as `binFloorWarnings` says it. */
+  depthWarnings?: string[]
 }
 
 const PRESET_KEYS: TolerancePreset[] = ['tight', 'standard', 'loose']
@@ -44,7 +47,8 @@ function holesText(holes: GridfinityConfig['magnetHoles']): string {
 export default function GridfinitySettings({
   config,
   onChange,
-  baseUnitLocked = false
+  baseUnitLocked = false,
+  depthWarnings = []
 }: GridfinitySettingsProps): React.JSX.Element {
   const activePreset = useMemo(() => detectTolerancePreset(config.tolerance), [config.tolerance])
 
@@ -62,6 +66,8 @@ export default function GridfinitySettings({
         newBin: { ...newBin, heightUnits: limitBinUnits('heightUnits', value) }
       })
   }
+  const depthWarningsId = useId()
+  const depthWarningsShown = depthWarnings.length > 0 ? depthWarningsId : undefined
   const heightNoteId = useId()
   const heightAtLimit = newBin.heightUnits >= BIN_LIMITS.heightUnits
 
@@ -96,6 +102,7 @@ export default function GridfinitySettings({
             name="Unit height"
             value={config.unitHeight}
             range={FILE_LIMITS.unitHeight}
+            describedBy={depthWarningsShown}
             onChange={(unitHeight) => onChange({ ...config, unitHeight })}
           />
         </div>
@@ -137,26 +144,39 @@ export default function GridfinitySettings({
       </div>
 
       {/* Mounting options */}
-      <div className="space-y-3">
-        <Label className="mb-1 block text-xs font-semibold uppercase tracking-wide text-zinc-500 dark:text-zinc-400">
-          Mounting options
-        </Label>
-        <ToggleRow
-          label="Magnet holes"
-          description={holesText(config.magnetHoles)}
-          checked={config.magnetHoles.enabled}
-          onCheckedChange={(checked) =>
-            onChange({ ...config, magnetHoles: { ...config.magnetHoles, enabled: checked } })
-          }
-        />
-        <ToggleRow
-          label="Screw holes"
-          description={holesText(config.screwHoles)}
-          checked={config.screwHoles.enabled}
-          onCheckedChange={(checked) =>
-            onChange({ ...config, screwHoles: { ...config.screwHoles, enabled: checked } })
-          }
-        />
+      <div>
+        <div className="space-y-3">
+          <Label className="mb-1 block text-xs font-semibold uppercase tracking-wide text-zinc-500 dark:text-zinc-400">
+            Mounting options
+          </Label>
+          <ToggleRow
+            label="Magnet holes"
+            description={holesText(config.magnetHoles)}
+            describedBy={depthWarningsShown}
+            checked={config.magnetHoles.enabled}
+            onCheckedChange={(checked) =>
+              onChange({ ...config, magnetHoles: { ...config.magnetHoles, enabled: checked } })
+            }
+          />
+          <ToggleRow
+            label="Screw holes"
+            description={holesText(config.screwHoles)}
+            describedBy={depthWarningsShown}
+            checked={config.screwHoles.enabled}
+            onCheckedChange={(checked) =>
+              onChange({ ...config, screwHoles: { ...config.screwHoles, enabled: checked } })
+            }
+          />
+        </div>
+        {/* The unit height and the holes can each cause these. The element is always here, so that
+            a change in it is announced, and has no margin of its own while it is empty. */}
+        <div role="status" id={depthWarningsId}>
+          {depthWarnings.length > 0 && (
+            <div className="pt-3">
+              <DepthWarnings warnings={depthWarnings} />
+            </div>
+          )}
+        </div>
       </div>
 
       {/* What a bin added from now on starts with. Bins already in the project keep theirs. */}
@@ -209,6 +229,7 @@ function LimitedInput({
   step = 1,
   disabled,
   className,
+  describedBy,
   onChange
 }: {
   name: string
@@ -217,6 +238,8 @@ function LimitedInput({
   step?: number
   disabled?: boolean
   className?: string
+  /** The id of what is said about the field elsewhere. */
+  describedBy?: string
   onChange: (value: number) => void
 }): React.JSX.Element {
   const [draft, setDraft] = useState<string | null>(null)
@@ -240,7 +263,9 @@ function LimitedInput({
           aria-label={name}
           // No `min`: the arrow keys would count their steps from it, 7 to 7.01.
           step={step}
-          aria-describedby={showNote ? noteId : undefined}
+          aria-describedby={
+            [describedBy, showNote && noteId].filter(Boolean).join(' ') || undefined
+          }
           value={draft ?? value}
           disabled={disabled}
           className={className}
@@ -313,11 +338,14 @@ function NumberField({
 function ToggleRow({
   label,
   description,
+  describedBy,
   checked,
   onCheckedChange
 }: {
   label: string
   description?: string
+  /** The id of what is said about the switch elsewhere. */
+  describedBy?: string
   checked: boolean
   onCheckedChange: (checked: boolean) => void
 }): React.JSX.Element {
@@ -341,7 +369,9 @@ function ToggleRow({
       </div>
       <Switch
         id={switchId}
-        aria-describedby={description ? descriptionId : undefined}
+        aria-describedby={
+          [description && descriptionId, describedBy].filter(Boolean).join(' ') || undefined
+        }
         checked={checked}
         onCheckedChange={onCheckedChange}
       />

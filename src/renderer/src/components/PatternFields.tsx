@@ -23,6 +23,7 @@ import { patternWarningText, type PatternWarning } from '@/lib/pattern-warnings'
 import type { Extent } from '../../../shared/patterns'
 import { typedReach } from '../../../shared/file-limits'
 import PatternSpacingList from './PatternSpacingList'
+import { WarningNote } from './WarningNote'
 
 const AXIS_LABEL: Record<AxisName, string> = { x: 'X', y: 'Y' }
 
@@ -180,19 +181,6 @@ export function PatternSettingsFields({
   )
 }
 
-/** A hint or warning line, in the style of the other sidebar warnings. */
-export function PatternNote({ id, text }: { id?: string; text: string }): React.JSX.Element {
-  return (
-    <div
-      id={id}
-      className="flex items-start gap-1 text-amber-700 dark:text-amber-400 text-[10px] leading-tight"
-    >
-      <span aria-hidden="true">⚠</span>
-      <span>{text}</span>
-    </div>
-  )
-}
-
 /**
  * The pattern's settings, with the spacing last set for an axis with one copy. That axis is
  * not stored, so without this its fields would go back to the defaults.
@@ -261,9 +249,9 @@ export function PatternProperties({
       ) : (
         <p className="text-zinc-500">Spacing along another direction can’t be edited here.</p>
       )}
-      <div role="status">{problem && <PatternNote text={problem} />}</div>
+      <div role="status">{problem && <WarningNote>{problem}</WarningNote>}</div>
       {warnings.map((warning) => (
-        <PatternNote key={warning} text={patternWarningText(warning)} />
+        <WarningNote key={warning}>{patternWarningText(warning)}</WarningNote>
       ))}
     </div>
   )

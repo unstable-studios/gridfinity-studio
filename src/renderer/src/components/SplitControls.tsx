@@ -18,6 +18,7 @@ import {
 } from '@/lib/split-cuts'
 import type { CutAxis } from '@/lib/split-cuts'
 import type { GridfinityConfig } from '../../../shared/types/project'
+import { WarningNote } from './WarningNote'
 
 const AXIS_NAME: Record<CutAxis, string> = { x: 'Vertical', y: 'Horizontal' }
 
@@ -192,12 +193,7 @@ export function SplitControls({
           Add horizontal cut
         </Button>
       </div>
-      {tooBig && (
-        <div className="flex items-start gap-1 text-amber-700 dark:text-amber-400 text-[10px] leading-tight">
-          <span aria-hidden="true">⚠</span>
-          <span>{tooBig}</span>
-        </div>
-      )}
+      {tooBig && <WarningNote>{tooBig}</WarningNote>}
       <div className="grid grid-cols-1 gap-1">
         <Button
           size="sm"
