@@ -1,5 +1,4 @@
 import { useRef } from 'react'
-import { Button } from '@unstable-studios/ui'
 import { Checkbox } from '@/components/ui/checkbox'
 import { GridPicker } from '@/components/ui/grid-picker'
 import { NumericInput } from '@/components/ui/numeric-input'
@@ -19,17 +18,16 @@ import {
   toggleFeature
 } from '@/lib/baseplates'
 import { leftOutText } from '@/lib/baseplate-params'
-import { removeItems } from '@/lib/remove-items'
 import { editedValue, shared } from '@/lib/selection-fields'
-import { BASEPLATE_FEATURES, baseplateCuts } from '../../../shared/baseplate-features'
-import type { BaseplateFeatureModule, FeatureField } from '../../../shared/baseplate-features'
-import { BASEPLATE_LIMITS, overlappingBaseplates } from '../../../shared/baseplates'
-import type { BaseplatePadding } from '../../../shared/baseplates'
-import { DEFAULT_GRIDFINITY_CONFIG } from '../../../shared/types/project'
-import { FieldNote } from './FieldNote'
-import NameField from './NameField'
-import { SidebarSection } from './SidebarSection'
-import { WarningNote } from './WarningNote'
+import { BASEPLATE_FEATURES, baseplateCuts } from '../../../../shared/baseplate-features'
+import type { BaseplateFeatureModule, FeatureField } from '../../../../shared/baseplate-features'
+import { BASEPLATE_LIMITS, overlappingBaseplates } from '../../../../shared/baseplates'
+import type { BaseplatePadding } from '../../../../shared/baseplates'
+import { DEFAULT_GRIDFINITY_CONFIG } from '../../../../shared/types/project'
+import { FieldNote } from '@/components/FieldNote'
+import NameField from '@/components/NameField'
+import { SidebarSection } from '@/components/SidebarSection'
+import { WarningNote } from '@/components/WarningNote'
 
 type UnitsKey = 'widthUnits' | 'depthUnits'
 
@@ -143,7 +141,7 @@ export default function BaseplateProperties({
   }
 
   return (
-    <div className="space-y-4">
+    <>
       <SidebarSection
         title={single ? 'Baseplate properties' : `${baseplates.length} baseplates selected`}
       >
@@ -201,20 +199,7 @@ export default function BaseplateProperties({
           ))}
         </div>
       </SidebarSection>
-
-      <Button
-        variant="outline"
-        className="w-full text-red-500 border-red-500/30 hover:bg-red-500/10"
-        onClick={() =>
-          removeItems(
-            engine,
-            baseplates.map((plate) => plate.id)
-          )
-        }
-      >
-        Delete selected
-      </Button>
-    </div>
+    </>
   )
 }
 
