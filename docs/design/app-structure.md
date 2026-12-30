@@ -1,0 +1,537 @@
+# App structure: one organization project, seen whole
+
+## Status
+
+Agreed in outline with Mike on 2026-12-29. The first drawing, with baseplates as a workspace of
+their own, was turned down (decision 1). The second
+([app-structure-frame.html](app-structure-frame.html), rendered as
+[images/app-structure-frame.png](images/app-structure-frame.png)) puts the space, the baseplates,
+the bins and their pockets in one outline and one canvas, and he agreed to it, to the words and to
+shipping phase by phase (decision 5). The library's meaning is settled (decision 3), and saving
+your own reusable things is planned for and not built here (decision 4). Still to come: every
+phase's screens, each drawn and agreed before it is built. Mike has not yet said what bothers him
+about the parts listed under [What is in good shape](#what-is-in-good-shape).
+
+This plan follows the `unst:app-restructure` skill, which was written from a web app. Gridfinity
+Studio is a desktop app, so four things differ:
+
+- There are no pages, addresses, routes file or phone width. The review inventoried the window's
+  areas instead, and walked the app at a large window (1600 × 1000) and the smallest it allows
+  (800 × 600), plus its default (1280 × 800).
+- "Who holds each address" became
+  [what outside the app depends on its shape](#what-outside-the-app-depends-on-its-shape).
+- `docs/` has no user stories. The [stories](#stories) below were written from the walk. The skill
+  marks that as untried.
+- The walk used the app's three built-in examples (Tool tray, Socket tray, Divided tray) and an
+  empty project, on a Linux build of 1.36.1 under a virtual display. Mike has no working projects
+  of his own (decision 2), so the examples are the test data. Not walked: macOS, a touch screen,
+  dividers and hollow bins (no example has one, and the Divider tool is off until a bin is hollow).
+
+## Intent
+
+> "It started as a way to generate bins for gridfinity without having to worry about the gridfinity
+> specifics but now it's a full spectrum designer with bins, templates, baseplates, stock
+> libraries." (Mike, 2026-12-29)
+
+> "I think of it more as here's the entire scope of an organization project including the
+> baseplates and the bins and the stuff being organized, and the constraints like space available,
+> etc" (Mike, 2026-12-29)
+
+> "I don't really have any working projects, it's not been useful enough so far to be worth it."
+> (Mike, 2026-12-29)
+
+The window still describes the bin generator. A project opens as a list of bins and a list of
+shapes. The space it has to fit and the baseplates it stands on are behind the seventh button of
+the drawing tools, in a mode that swaps the sidebar and hides again when you leave. The structure
+should show the project the way its owner thinks of it: a space, what stands in it, and what goes
+in that, all in view at once. The measure is whether it becomes useful enough to plan a real
+drawer with.
+
+How the premise's nouns map to the app today:
+
+| Mike's word               | In the app today                                                                                                          |
+| ------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
+| Bins                      | Bins, with pockets (called "shapes" in half the window), patterns and groups                                              |
+| Baseplates                | Baseplates, behind the Baseplate tool                                                                                     |
+| The space available       | The drawer: one per project, with a width, a depth and a clearance. No height                                             |
+| The stuff being organized | Only as pockets, named by hand, and the Pocket library's ten items                                                        |
+| Templates                 | Reusable things like the library's, patterns among them (decision 3). Nothing a person makes can be saved for reuse today |
+| Stock libraries           | The Pocket library: ten items, four categories (decision 3)                                                               |
+
+## What the review found
+
+### Structure
+
+1. **Half of the project is hidden behind a tool.** The tools array ends with Baseplate
+   (`components/Navbar.tsx:515-523`). Picking it swaps the whole left sidebar
+   (`BaseplateSidebar.tsx`), dims the bins and shows the hint "Esc back to bins". The drawer's
+   size, its alignment and Fill drawer are only in that sidebar, and the drawer's outline is drawn
+   only in that mode (`layout-engine/konva-baseplates.ts:240`). New project asks for a name, a
+   base unit and a tolerance, and nothing about the space. A person planning a drawer has no
+   reason to look for it among Rectangle, Ellipse and Polygon.
+2. **The window introduces a bin maker.** The Welcome tagline is "Design Gridfinity bins and export
+   them for printing." (`WelcomeScreen.tsx:27`). The README's "What it does" lists bins, pockets,
+   the 3D preview, export, projects and examples, and no baseplates, drawer, library, patterns or
+   dividers. None of the three examples has a baseplate, a pattern, a library pocket, a divider or
+   a group.
+3. **Printing is spread over six places.** The printer is chosen in Edit > Preferences > Printer.
+   Plates, Margin and Gap are in the Preview sidebar. A bin too big for the bed is reported in
+   Preview ("Bin 1 is larger than the print bed. Split in Design") and fixed in Design, in the
+   bin's properties. Export is a popover in the bar and also File > Export, which is disabled in
+   Design with no reason shown. Auto-arrange has its own "Print bed" option. With no printer
+   chosen, Plates shows the same 3D view and a line pointing at Preferences.
+4. **Nothing a person makes can be kept for the next project, and what ships with the app is hard
+   to get back to.** The Pocket library is fixed data (`lib/pocket-library.ts`). The examples are
+   listed only on the Welcome screen (`WelcomeScreen.tsx:45` is the only use of
+   `EXAMPLE_PROJECTS`), and there is no command that closes a project, so once one is open the
+   examples can't be reached without restarting the app. The library is a collapsed section with
+   one dropdown, with no room for more items or for anything a person saves.
+5. **One flat list, two words.** The left sidebar lists Bins and then Shapes, with every pocket in
+   the project in one list. In Socket tray that is "Shapes (14)" with seven rows that all read
+   "Small 12 mm Ellipse". A group's row reads "Group 1" and "2 pockets" under the heading
+   "Shapes (14)", and its properties show "Items: 2 pockets" above "2 shapes selected".
+6. **Commands are hard to find.** Nine commands exist only in the right-click menu: Add bin here,
+   Paste here, Add bin beside, Move to bin, Take out of bin, Put in a bin, Export this bin…,
+   Duplicate and Reset view. No tool has a key of its own: `setActiveTool` has 10 call sites, and
+   the only one from a key is Esc leaving the Baseplate tool (`BaseplateToolLayer.tsx:44-51`). "Arrange" names a menu, a section of the properties, a right-click submenu and the
+   Auto-arrange dialog.
+7. **The frame is welded to what it holds.** `Navbar.tsx` (637 lines) holds the menus, the mode
+   switch and the tools, and also mounts seven dialogs and owns the file keys, the close guard and
+   the update state. `Sidebar.tsx` (637) and `PropertiesSidebar.tsx` (1,118) are each a panel shell
+   and its contents in one file. These are the files that change most: of 132 commits in the last
+   30 days, 23 touched `Sidebar.tsx`, 19 `Navbar.tsx`, 18 `EditContextMenu.tsx` and 17
+   `PropertiesSidebar.tsx`. The tests are tied to the same shape: the specs call Playwright
+   locators directly 1,285 times, against 14 in the shared helper `e2e/app.ts`.
+8. **Small windows leave little canvas.** The window can be 800 wide and has no minimum height
+   (`src/main/index.ts:88`). At 800 × 600 the two floating panels leave 264 px of clear canvas
+   between them, the selected bin is half covered by its own properties, the bin's properties are
+   650 px of content in 457 px, and the History panel sits over the properties' Arrange buttons.
+   The bar already hides names to fit, in four steps.
+
+### Polish, fixable without the restructure
+
+One list, workable at any time. Filed already:
+
+- #862 unnamed controls in Preferences
+- #858 focus lost after Escape
+- #853 and #854 menu reasons
+- #873 a fading menu takes keys
+- #870 number fields
+- #843 a group's X and Y (waits on Mike's answer)
+
+From the walk, not filed yet:
+
+- Preferences > Gridfinity: the "mm" label is cut off behind the scrollbar, at both window sizes.
+- A bin's properties show two "the pockets don't fit" reasons under Arrange before anything was
+  tried.
+- An opened example is not fitted to the view: at 1600 × 1000 it sits small in the lower left.
+- The user guide is 13,016 px of text in a 650 px pane (390 px at 800 × 600) with no contents list.
+  About is 6,424 px in 222 px.
+- "Divided tray" has no dividers: it is six rectangle pockets in a solid bin.
+- File > Export is disabled in Design with no reason (may be what #853 and #854 cover).
+- `setDebugColors` and `setWireframe` (`App.tsx:74-75`) are never called: two preferences with no
+  control.
+- The window has no minimum height.
+- Not checked, needs a Mac: the app builds no native menu, so macOS may show Electron's default
+  menu in the system menu bar beside the in-window one.
+
+### Stories
+
+Written from the walk, not from a stories document. The first is the one the structure is built
+around.
+
+| Story                                          | Today                                                                                                                                                  | In the new structure                                                                                           |
+| ---------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------- |
+| Organize a drawer                              | New project, find the Baseplate tool, the sidebar swaps, Add drawer, type its size, Fill drawer, Esc, then lay out bins with the drawer's outline gone | New project asks for the drawer. Its outline, the baseplates and the bins are on one canvas and in one outline |
+| Make a tray for a set of tools                 | New project, Add bin or the Bin tool, draw pockets with three tools, set sizes in the properties                                                       | Same steps. The drawer is optional                                                                             |
+| Fill a bin with batteries                      | Select the bin, open the collapsed Pocket library section, pick from the Item dropdown, choose One, Grid or Fill bin, Add pocket                       | Library tab: the items are a list                                                                              |
+| Print it all, with one bin too big for the bed | Preferences > Printer, Preview, Plates, read "Split in Design", back to Design, the bin's properties, Split, Preview again, Plates, Export             | Print: printer, plates, split and export are in one place                                                      |
+| Look at an example again                       | Quit and restart the app                                                                                                                               | File > New from example                                                                                        |
+| Change one pocket among many                   | Scan a flat list of look-alike rows, or click on the canvas                                                                                            | Outline: pockets are under their bin                                                                           |
+| Change the magnet holes for the project        | Edit > Preferences > This project > Gridfinity                                                                                                         | Unchanged                                                                                                      |
+| Check the result in 3D                         | Preview                                                                                                                                                | Print > Layout                                                                                                 |
+
+### What is in good shape
+
+The review found these sound. That is a statement about how they work, not a decision to keep
+them as they are: Mike has not yet said whether any of them bothers him.
+
+- Drawing, moving, resizing and selecting on the canvas, and stepping into a group or pattern.
+- The properties' fields, including editing several items at once.
+- The 3D view, its list of what is ready and what is wrong, and the export formats.
+- Packing onto print plates.
+- Preferences' split into "App" and "This project".
+- Undo and the History panel.
+- The logic under the components: `lib/` has 103 files and 97 test files, and the layout engine
+  sits behind its own interface.
+- The project file: it stores nothing about the window, so no restructure needs a migration.
+- The end-to-end suite: 160 tests in 33 files, driving the real app.
+
+## Goals, Non-goals, Anti-goals
+
+**Goals**
+
+- A project is seen whole: its space, its baseplates, its bins and their pockets, in one outline
+  and on one canvas.
+- A project can start from the space it has to fit.
+- Everything about printing is in one place.
+- A pocket is found under its bin, and is called one thing.
+- The library has a home of its own, sized for today's ten items and laid out so that saved
+  pockets and patterns can join them later (decision 4).
+- The examples can be reached at any time.
+- Moving a panel or renaming an area changes one file in the app and one in the tests.
+
+**Non-goals**
+
+- New features. Saving your own reusable things is planned for under
+  [Your own library, later](#your-own-library-later) and is not built by this plan. A list of the
+  things being organized and a height for the space are not in the app and not in this plan.
+- A change to the project file format.
+- Native menus. The in-window menu bar stays (see [Constraints](#constraints)).
+- Redrawing the canvas or the 3D view.
+
+**Anti-goals**
+
+- A second app built beside the first and switched over at the end.
+- Baseplates, or any other part of a project, given a place of their own apart from the rest
+  (decision 1).
+- The quick job buried: a new project to a first bin must stay as short as it is now.
+- A shortcut or menu path that the guide teaches and that stops working without a replacement.
+- A release that ships half a frame.
+- A home screen of numbers nobody acts on.
+
+## The structure
+
+![The proposed window: one outline for the whole project, Print, the library and New project](images/app-structure-frame.png)
+
+Names and sizes in the drawing are the Tool tray example's. Made up for it: the drawer's size and
+clearance, Baseplate 1 and the chosen printer. Amber marks what the app does not have. Blue
+headings mark fields the app has, in a new place.
+
+### Areas
+
+| Area        | What is in it                                                                                                                                         | Today                                                                                |
+| ----------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------ |
+| Design      | One canvas with the drawer's outline, the baseplates and the bins. The outline of the whole project, the Library tab, the properties. All seven tools | Design, with the Baseplate tool's sidebar folded into the outline and the properties |
+| Print       | The 3D view; printer, Layout and Plates, what is ready, problems; Export                                                                              | Preview, plus the printer from Preferences and Split from a bin's properties         |
+| Welcome     | New project, Open project…, examples, recent projects                                                                                                 | The Welcome screen, with a new tagline                                               |
+| Preferences | App: General, Colors. This project: Units, Gridfinity                                                                                                 | Unchanged except that Printer moves to Print                                         |
+| Help        | User guide, About                                                                                                                                     | Unchanged                                                                            |
+
+### The bar
+
+Left to right: the mark, File, Edit, Arrange, Help, the Unsaved pill, then Design and Print, then
+the tools, or Export in Print. The tools are in the order of the outline, outermost first: Select,
+Baseplate, Bin, Rectangle, Ellipse, Polygon, Divider.
+
+In a small window the bar keeps hiding names in order, as it does today.
+
+### Design
+
+**The outline** is the left panel, and it never swaps. Its sections follow the project's scope
+from the outside in:
+
+- **Space:** the drawer, with its size. With no drawer, a row that adds one.
+- **Baseplates (n):** one row each, with Add.
+- **Bins (n):** one row each, with Add. Each bin's pockets, patterns and groups are rows under it.
+  Pockets in no bin are under their own heading.
+
+The sections are flat on purpose. A bin can stand on several baseplates or on none, so nesting
+bins under a baseplate would show something the data doesn't hold.
+
+**The properties** are the right panel, and show whatever row is selected. A baseplate's name,
+size, padding and features are there already (`PropertiesSidebar.tsx:292-293`). What moves in from
+the Baseplate tool's sidebar:
+
+- To a baseplate's properties: "Move contents with baseplate", and Pad to drawer with the
+  alignment buttons, which act on the selected baseplates (`DrawerSection.tsx:134,200`).
+- To the drawer's properties, a kind the panel does not have today: its width, depth and
+  clearance, the alignment that Fill drawer uses, and Fill drawer.
+
+**The canvas** shows the drawer's outline all the time, not only while baseplates are worked on.
+The outline takes no clicks and nothing snaps to it (`layout-engine/konva-baseplates.ts:163`), so
+showing it changes nothing else.
+
+**Working on baseplates** (my calls, M5 and M8). Selecting a baseplate's or the drawer's row, or
+picking the Baseplate tool, dims the bins and makes baseplates the things a click and a drag take,
+as the Baseplate tool does now. It stays that way until a bin's or a pocket's row is selected, a
+bin or pocket tool is picked, or Esc is pressed. It does not end just because the selection
+empties, or every undo would end it. While it lasts, the Select tool selects, moves and resizes
+baseplates and the Baseplate tool draws them, the same split as Select and Bin. This keeps the
+rule the baseplates spec agreed on 2026-12-22 (baseplates "handled like artboards", so they never
+get in the way of bins) and drops only the part that hid them: the swapped sidebar and the
+vanishing outline.
+
+**Library** is the outline's second tab: today's Pocket library section, with the Item dropdown
+turned into a list by category. Picking an item and adding it as One, Grid or Fill bin works as
+now. The tab has a marked place for what a person saves, described next.
+
+### Your own library, later
+
+Decision 4: saving custom reusable things is valuable, is not needed now, and is planned for. It
+gets its own design before it is built. What this plan fixes now so that it fits later:
+
+- **Where it shows.** A "Your own" section in the Library tab, above the stock categories. The
+  tab's list is built so that a section can hold either kind of entry.
+- **What an entry is.** A stock entry is an item: an outline (round, rectangle or hex), a depth, a
+  clearance and its source (`lib/pocket-library.ts`). A saved entry is different: a pocket or a
+  pattern as the project file already stores one, with its name. The list shows both as rows; the
+  fields under the list depend on the kind.
+- **How a thing gets there.** "Save to library" on a pocket or a pattern, in the right-click menu
+  and the properties. Phase 4 leaves room for it in both.
+- **Where it is kept.** On this computer, outside any project, so it is there for the next
+  project. That needs a store the app does not have, and a way to carry it to another computer.
+
+Left to that design: whether a whole bin can be saved, whether a saved entry stays linked to its
+copies, and the file it is kept in.
+
+### Print
+
+Today's Preview sidebar and 3D view, with the printer shown at the top of the panel and changed
+from there. Split and Place cuts for a bin that is larger than the bed are offered here, where the
+problem is reported, and stay in the bin's properties too. Export is the button in the bar. File
+
+> Export in Design goes to Print with the export open: nothing is built outside Print
+> (`hooks/useBinBaker.ts:23-24`), and Print is where progress and problems show.
+
+Room is left here for #601 step 5 (split baseplates for the print bed): the plates already take
+parts by id and size, not bins.
+
+### Settings
+
+One rule: **what belongs to the project is in the outline or the properties, where you use it;
+what belongs to the app on this computer is in Preferences.** The printer is the one setting that
+moves. It is chosen for printing, so it is shown and changed in Print, and the Printer tab leaves
+Preferences. Design goes on reading it for split cuts, the bed marks and Auto-arrange
+(`hooks/usePrintBed.ts`), and the two texts that point at Preferences
+(`lib/print-plates.ts:269`, `AutoArrangeDialog.tsx:162-167`) point at Print. It stays stored per
+computer (`lib/print-bed.ts:83`).
+
+### What is removed, and what is asked
+
+Each is Mike's to confirm on the drawing of the phase that does it.
+
+- The Baseplate tool's own sidebar (phase 1). Everything in it moves to the outline or the
+  properties.
+- The Pocket library section of the sidebar (phase 2). It becomes the Library tab.
+- Preferences > Printer (phase 3). It moves to Print.
+- New project asks one more thing, the drawer's size, and it can be left empty (phase 2).
+
+### Starting out
+
+New project asks for the name, the base unit and the tolerance, as now, and then for the drawer's
+width and depth, which can be left empty, with a checkbox to fill it with baseplates. Those are
+the drawer's own fields and Fill drawer, asked earlier. The Welcome screen keeps New project and
+Open project…, with a tagline that names bins, baseplates and drawer layouts. The examples get a
+File > New from example submenu so they can be reached with a project open. They are starting
+points, not the library: a template, in Mike's sense, is a reusable part and lives in the Library
+tab.
+
+### Words
+
+| Word    | From now on                                                         | Renamed                                                                    |
+| ------- | ------------------------------------------------------------------- | -------------------------------------------------------------------------- |
+| Space   | The outline's first section: what the project has to fit in         | New heading. The thing in it is still a "drawer"                           |
+| Pocket  | A shape cut into a bin, everywhere a person reads it                | "Shape" in the list heading, the properties' title and the selection count |
+| Print   | The view for the 3D check, plates and export                        | "Preview" (decision 5)                                                     |
+| Layout  | The Print view that shows bins where they stand                     | Unchanged in the window. In code `layout` means Design                     |
+| Plate   | A print plate                                                       | Unchanged. "Baseplate" is never shortened to "plate"                       |
+| Arrange | Align and distribute: the menu and the properties section           | Auto-arrange keeps its name; the right-click submenu matches the menu      |
+| Library | The Library tab: the stock items now, and what a person saves later | "Pocket library". "Template" is not a separate word in the window (M7)     |
+| Example | A whole project to start from, under Welcome and File               | Unchanged                                                                  |
+
+### Panel rules
+
+- The left panel is always the project. It does not change with the tool.
+- A row in any list is one line: name, then kind or size, then state at the right.
+- A panel never moves the canvas when it opens.
+- Every command in a right-click menu is also in a menu in the bar.
+
+## The list and table views
+
+The app has one kind of list, used in five places: bins, shapes, baseplates, the export list and
+the plates. The rules for all of them are under Panel rules. The one that changes shape is the
+outline.
+
+| Option                                                                               | Cost                                                     |                                                                                |
+| ------------------------------------------------------------------------------------ | -------------------------------------------------------- | ------------------------------------------------------------------------------ |
+| Keep the flat lists, rename "Shapes" to "Pockets", add Space and Baseplates sections | Small                                                    | Shows the whole project, but not the seven look-alike rows' bins               |
+| Sections in scope order, with pockets nested under their bin                         | A tree row with keyboard support, which the UI kit lacks | **Pick.** Also gives #793 a place: a split bin's pieces are rows under the bin |
+| One tree: space, then baseplates, then the bins on each, then pockets                | The same, plus rules for a bin on two baseplates or none | Reads well in the simple case and lies in the others                           |
+
+The nested row leaves room for #721 (a fit hint at the right of a bin's row) and #722 (a color
+swatch at its left).
+
+## What goes upstream
+
+Parts that look general. The counts are files matching each pattern, from
+`git grep -l -E '<pattern>' -- '*.tsx'` in each repo under `~/src/github.com/unstable-studios`,
+run 2026-12-29. The UI kit (`@unstable-studios/ui`) has none of these today.
+
+| Part                                   | Pattern                                            | Other apps that hand-roll it                                          | This app | Built in                         |
+| -------------------------------------- | -------------------------------------------------- | --------------------------------------------------------------------- | -------- | -------------------------------- |
+| Tabs                                   | `role="tablist"\|TabsList\|<Tabs`                  | dashboard 3, spoolbook 1, worklog 1                                   | 2        | Outline phase (Outline, Library) |
+| Segmented switch                       | `ToggleGroup\|role="radiogroup"`                   | spoolbook 5, tabstash 1, worklog 1                                    | 14       | Already in the app               |
+| Right-click menu                       | `ContextMenu\|onContextMenu`                       | dashboard 10, vtdb-editor 3                                           | 9        | Already in the app               |
+| Number field                           | `type="number"\|NumericInput\|inputMode="decimal"` | spoolbook 12, relay 4, worklog 2, dashboard 1, tabstash 1, workshop 1 | 16       | Already in the app (#870)        |
+| Tree rows                              | `role="tree"\|role="treeitem"`                     | none                                                                  | 0        | Outline phase                    |
+| Floating panel that does not trap keys | none to count                                      | none found                                                            | 2        | Already in the app               |
+
+Tabs, the segmented switch and the number field have the widest use and are the candidates. Tree
+rows and the floating panel have no second user yet and stay in the app. Mike picks what moves.
+
+"Polished" means: every panel its phase names uses the part, its props did not change for a
+phase, and it was checked by keyboard and in both themes at a large and a small window.
+
+## What outside the app depends on its shape
+
+| What                                                                                                                                         | Who holds it                                                                | What happens                                                                                                                                                                                                                                                                                                                  |
+| -------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| The project file (`docs/PROJECT_SCHEMA.md`)                                                                                                  | Everyone's saved projects                                                   | Nothing. It stores no window state, and the drawer and baseplates are already in it. Five lines of the schema doc say "shown in the sidebar" and get reworded                                                                                                                                                                 |
+| `docs/HELP.md`, shown in the app                                                                                                             | Readers                                                                     | 23 lines give a menu path, 10 say "sidebar", 3 "top bar", 12 "right-click". Each phase updates the lines it makes wrong, in the same PR                                                                                                                                                                                       |
+| README                                                                                                                                       | Visitors to the repo                                                        | "What it does" and two screenshots (`docs/images/design.png`, `preview.png`) are redone when the outline ships                                                                                                                                                                                                                |
+| Menu names File, Edit, Arrange, Help                                                                                                         | People's habits, and 198 `app.menu(` calls in the tests                     | Stay                                                                                                                                                                                                                                                                                                                          |
+| Keyboard shortcuts (`lib/file-keys.ts`, `lib/canvas-keys.ts`)                                                                                | People's hands                                                              | Every one stays. Tool keys are new                                                                                                                                                                                                                                                                                            |
+| The Welcome screen's "New project" button                                                                                                    | `tools/check-installers.mts:210` waits for it before a release is published | The label stays                                                                                                                                                                                                                                                                                                               |
+| `specs/014-baseplates/spec.md`                                                                                                               | The baseplates work, agreed 2026-12-22                                      | Its "baseplate mode" stays as a rule about what a click takes. Its sidebar and its "drawer bounds shown in baseplate mode" are replaced by this plan, and the spec gets a line saying so                                                                                                                                      |
+| `specs/017-split-unit/spec.md`                                                                                                               | The split work                                                              | Expects a bin's pieces as rows under it in Preview: the same shape as the outline                                                                                                                                                                                                                                             |
+| What the window remembers (`gfstudio:appMode` in session storage; theme, print bed, plate spacing and new-project defaults in local storage) | Each installed copy                                                         | All stay. The mode still has two values                                                                                                                                                                                                                                                                                       |
+| The end-to-end tests                                                                                                                         | CI                                                                          | 68 lines in 23 files name the Design or Preview switch, 18 calls in 3 files pick the Baseplate tool, 31 lines in 12 files name the Properties panel. Design, the Baseplate tool and Properties keep their names; "Preview" becomes "Print" (decision 5). The baseplate specs change most, since they read the swapped sidebar |
+
+## Constraints
+
+- Canvas keys are blocked while any open dialog, menu or listbox is on screen
+  (`lib/canvas-keys.ts:13-29`). A panel built on a dialog, as the UI kit's Panel is, would silence
+  them. Panels are plain regions.
+- The left panel's element is read in four places outside itself: the engine's insets, the 3D
+  camera's offset, where an imported SVG lands, and where focus falls back to. A new panel host
+  must provide the same.
+- The things `Navbar.tsx` mounts once (shortcuts, the close guard, update state, the export
+  choice reset, the recent-projects load and seven dialogs) must stay mounted exactly once.
+- Opening the properties never moves the canvas.
+- "The Baseplate tool is active" and "baseplates are being worked on" are the same test today, in
+  ten places: `Viewport.tsx:90,95`, `Sidebar.tsx:75`, `EditContextMenu.tsx:73`,
+  `DrawingToolLayer.tsx:491`, `useEditCommands.ts:439`, `useBaseplateCommands.ts:100`,
+  `useGroupCommands.ts:35,79`, `Navbar.tsx:221` and the hint (`HintCard.tsx:6`). Phase 1 gives
+  them one state to read that is not the tool.
+- Turning that state on or off clears the selection (`layout-engine/konva-engine.ts:1640-1643`),
+  so a click on a row switches first and selects second. SVG import switches it on its own
+  (`lib/import-svg.ts:166`), and the Design and Preview switch resets the tool
+  (`Navbar.tsx:476,479`).
+- The drawer has no id and can't be selected today (`src/shared/baseplates.ts:63-70`). Selecting
+  it is new in the engine, with a fixed id that is not written to the project file (M9).
+- Fill drawer adds one baseplate and moves the grid's origin (`lib/drawer.ts:213-222`). New
+  project's checkbox does the same, from plain data, with no change to the file format.
+- Two rules say what stands on a baseplate: the export lets a bin stand on several or none
+  (`lib/export-items.ts:55-57`), and "Move contents" puts a bin on at most one
+  (`layout-engine/containment.ts:84-99`).
+- A bin that stands on a baseplate covers it, and a plain drag on empty canvas can't be both "draw
+  a baseplate" and the rubber band. That is why baseplates are worked on with the bins dimmed, and
+  why that rule stays (M5).
+- Playwright cannot drive native menus, so the menu bar stays in the window.
+- A PR's CI takes 16 to 21 minutes (the last six full runs on 2026-12-29), and the end-to-end
+  tests run one at a time with a 60 s limit each.
+- `refactor`, `feat`, `fix` and `docs` commits each put a change in the next release. A release
+  goes out only when Mike merges its release PR. While a phase is half landed it stays unmerged
+  (decision 5).
+- `package.json` asks for the UI kit at `^2.3.0`; the kit is at 2.4.0.
+
+## Approaches
+
+|     | What it is                                                                                                                                      | Cost                                                                                                                                                          |                                                                 |
+| --- | ----------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------- |
+| A   | Unweld only: split shells from contents and move the mount-once things out of the bar, with no visible change                                   | 5 to 7 PRs; tests barely change                                                                                                                               | Needed first either way                                         |
+| B   | A, then the outline as the one left panel, with the drawer's and a baseplate's fields moved to the properties, and the other panels as they are | Not counted yet for this proposal. The mode switch and the tools keep their names, so fewer test files change than for the first proposal, where 23 of 33 did | **Pick, followed by one panel at a time**                       |
+| C   | B, with every panel recomposed and relabeled in the same program                                                                                | 25 to 40 PRs; over 85% of tests touched                                                                                                                       | Too much to hold in review at once, and nothing ships for weeks |
+
+The pick is A, then B, then the rest phase by phase, each from its own agreed drawing. The logic
+under the panels stays. After phase 1 the left panel and the way in to the drawer and baseplates
+are new. The properties of a bin and a pocket, the canvas and Preview look the same until their
+own phases.
+
+The estimates are from reading the code, not from doing it.
+
+## Phases
+
+Each phase ships alone. Each starts with its screens drawn at a large and a small window, and
+Mike's yes.
+
+| Phase           | What ships                                                                                                                                                                                                                                                 | Answers                  |
+| --------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------ |
+| 0. Groundwork   | Nothing visible. Area helpers in `e2e/app.ts` (lists, properties, history, mode, row, field, menu item) in place of inline locators; one module of names for areas, tools and menu items, read by the components and the tests; shells split from contents | Finding 7                |
+| 1. The outline  | One left panel for the whole project: Space, Baseplates, Bins with pockets under them. The drawer's and a baseplate's fields in the properties. The drawer's outline always drawn. Tools in outline order. **First phase that redraws a panel**            | Findings 1, 5, part of 8 |
+| 2. Starting out | New project asks for the space. The Welcome tagline, File > New from example, the Library tab with its place for saved entries, examples that show a drawer and baseplates, README and guide                                                               | Findings 2, 4            |
+| 3. Print        | Printer, plates, split and export in one place                                                                                                                                                                                                             | Finding 3                |
+| 4. Commands     | Every right-click command in a menu, tool keys, "Arrange" meaning one thing                                                                                                                                                                                | Finding 6                |
+| 5. Last         | The words table applied everywhere, then the shared parts move upstream                                                                                                                                                                                    |                          |
+
+The polish list is separate and can be worked at any time. Saving to the library
+([Your own library, later](#your-own-library-later)) comes after these phases, from its own
+design.
+
+## Decisions
+
+### Mike, 2026-12-29, on the first drawing
+
+It showed three workspaces in the bar: Bins, Baseplates and Print.
+
+1. **Baseplates are not a workspace of their own.** "I don't necessarily agree with making the
+   baseplates a separate workspace - I think of it more as here's the entire scope of an
+   organization project including the baseplates and the bins and the stuff being organized, and
+   the constraints like space available, etc"
+2. **The examples are the test data.** "I don't really have any working projects, it's not been
+   useful enough so far to be worth it. So the samples will have to be enough."
+
+### Mike, 2026-12-29, on the second drawing and the open questions
+
+The second drawing showed one Design view with the whole project in its outline, and Print. The
+questions were what "templates", "stock libraries" and "the stuff being organized" mean, the
+words, and how it ships.
+
+3. **The stock library is the Pocket library, and templates are more of the same kind of thing,
+   patterns included.** "The pocket library is what I meant for stock libraries and templates was
+   more of the same, also patterning and stuff"
+4. **Saving your own reusable things is planned for, not built now.** "I do think saving custom
+   reusables is valuable, though not needed right now we should plan for it."
+5. **The rest is agreed.** "Agreed on the rest". That covers the second drawing as the structure;
+   the words Design, Print, Space and pocket; the stuff being organized staying as named pockets;
+   and shipping phase by phase with the release PR left unmerged while a phase is half landed.
+
+### Waiting on Mike
+
+Nothing blocks the plan. Two questions are open and are asked again with the first phase's
+drawings:
+
+- What bothers him about the parts under [What is in good shape](#what-is-in-good-shape).
+- What first real drawer or job he would plan with the app.
+
+### Mine, to overrule
+
+- M1. Groundwork comes before any visible change.
+- M2. The menu bar stays in the window.
+- M3. Panels are plain regions, not dialogs.
+- M4. Tree rows and the floating panel stay in the app until a second app needs them.
+- M5. Baseplates and the drawer are worked on with the bins dimmed, as the Baseplate tool does
+  now. Not everything selectable at once. Selecting their rows starts it, and it lasts until a
+  bin or pocket is chosen or Esc is pressed.
+- M6. The outline's sections are flat, in scope order. Bins are not nested under baseplates.
+- M7. "Template" is not used as a word in the window. Decision 3 makes templates the same kind of
+  thing as library entries, so one word, Library, covers both. The examples keep the word
+  "example".
+- M8. While baseplates are worked on, Select selects and moves them and the Baseplate tool draws
+  them. Today the Baseplate tool does both.
+- M9. The drawer is selected like any other item, so Delete, Esc, the right-click menu and undo
+  treat it the same way.
+- M10. File > Export in Design goes to Print with the export open. It does not build in Design.
+
+## Left to the builder
+
+- What the panels do in a small window: dock, collapse to a rail, or overlap as now. Drawn with
+  the outline.
+- Whether a minimum height is set, and what it is.
+- The keys for the tools.
+- Where pockets in no bin sit in the outline, and where a group's row goes: a group of pockets
+  can have members in a bin and loose (`layout-engine/item-groups.ts:173-185`), and bins can be
+  grouped too.
+- How the outline shows which bins stand on the selected baseplate, if at all.
+- Whether New project's drawer fields are remembered by "Use for new projects".

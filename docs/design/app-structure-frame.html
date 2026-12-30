@@ -1,0 +1,777 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Gridfinity Studio: proposed window</title>
+    <style>
+      /* A drawing, not app code. Every row is nowrap and every part has a fixed size, so nothing can
+     wrap. Drawn 920 px wide. */
+      * {
+        box-sizing: border-box;
+        margin: 0;
+        padding: 0;
+      }
+      ::-webkit-scrollbar {
+        display: none;
+      }
+      body {
+        width: 920px;
+        background: #09090b;
+        color: #e4e4e7;
+        padding: 20px 20px 24px;
+        font:
+          12px/1.35 'Inter',
+          'Liberation Sans',
+          Arial,
+          sans-serif;
+      }
+      .nw,
+      .nw * {
+        white-space: nowrap;
+      }
+      h1 {
+        font-size: 15px;
+        font-weight: 600;
+        margin-bottom: 2px;
+      }
+      .sub {
+        color: #a1a1aa;
+        font-size: 12px;
+        margin-bottom: 14px;
+      }
+      .cap {
+        display: flex;
+        gap: 8px;
+        align-items: baseline;
+        margin: 0 0 6px;
+        white-space: nowrap;
+      }
+      .cap b {
+        font-size: 13px;
+      }
+      .cap span {
+        color: #a1a1aa;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      .num {
+        flex: none;
+        width: 18px;
+        height: 18px;
+        border-radius: 9px;
+        background: #2563eb;
+        color: #fff;
+        font-size: 11px;
+        font-weight: 700;
+        text-align: center;
+        line-height: 18px;
+      }
+      .win {
+        border: 1px solid #3f3f46;
+        border-radius: 8px;
+        overflow: hidden;
+        background: #111114;
+      }
+      .gap {
+        margin-top: 18px;
+      }
+      .bar {
+        height: 36px;
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        padding: 0 10px;
+        background: #09090b;
+        border-bottom: 1px solid #27272a;
+        white-space: nowrap;
+        overflow: hidden;
+      }
+      .bar > * {
+        flex: none;
+      }
+      .logo {
+        width: 20px;
+        height: 20px;
+        border-radius: 4px;
+        background: #e11d48;
+      }
+      .menus {
+        display: flex;
+        gap: 12px;
+        color: #d4d4d8;
+      }
+      .grow {
+        flex: 1 1 auto !important;
+      }
+      .seg {
+        display: flex;
+        border: 1px solid #3f3f46;
+        border-radius: 7px;
+        overflow: hidden;
+        width: fit-content;
+      }
+      .seg span {
+        padding: 4px 9px;
+        color: #a1a1aa;
+        border-left: 1px solid #27272a;
+      }
+      .seg span:first-child {
+        border-left: 0;
+      }
+      .seg .on {
+        background: #3f3f46;
+        color: #fff;
+        font-weight: 600;
+      }
+      .seg .tool {
+        background: #2563eb;
+        color: #fff;
+        font-weight: 600;
+      }
+      .seg .off {
+        color: #52525b;
+      }
+      .seg.sm span {
+        padding: 1px 8px;
+      }
+      .btn {
+        padding: 4px 10px;
+        border-radius: 7px;
+        background: #2563eb;
+        color: #fff;
+        font-weight: 600;
+      }
+      .body {
+        position: relative;
+        display: flex;
+      }
+      .canvas {
+        flex: 1 1 auto;
+        position: relative;
+        overflow: hidden;
+        background-color: #111114;
+        background-image:
+          linear-gradient(#1f1f24 1px, transparent 1px),
+          linear-gradient(90deg, #1f1f24 1px, transparent 1px);
+        background-size: 27px 27px;
+      }
+      .left {
+        flex: none;
+        margin: 8px 0 8px 8px;
+        padding: 10px 10px 12px;
+        border: 1px solid #3f3f46;
+        border-radius: 10px;
+        background: #18181b;
+        overflow: hidden;
+      }
+      .right {
+        flex: none;
+        margin: 8px 8px 8px 0;
+        padding: 10px;
+        border: 1px solid #3f3f46;
+        border-radius: 10px;
+        background: #18181b;
+        overflow: hidden;
+        align-self: flex-start;
+      }
+      .card {
+        flex: none;
+        margin: 8px;
+        padding: 10px;
+        border: 1px solid #3f3f46;
+        border-radius: 10px;
+        background: #18181b;
+        overflow: hidden;
+        align-self: flex-start;
+      }
+      .pname {
+        font-size: 13px;
+        font-weight: 600;
+        margin-bottom: 8px;
+      }
+      .tabs {
+        display: flex;
+        border-bottom: 1px solid #3f3f46;
+        margin-bottom: 9px;
+      }
+      .tabs span {
+        flex: none;
+        padding: 4px 10px 5px;
+        color: #a1a1aa;
+      }
+      .tabs .on {
+        color: #fff;
+        font-weight: 600;
+        border-bottom: 2px solid #3b82f6;
+        margin-bottom: -1px;
+      }
+      .sec {
+        font-size: 10px;
+        font-weight: 700;
+        letter-spacing: 0.12em;
+        color: #a1a1aa;
+        margin: 9px 0 4px;
+        display: flex;
+        justify-content: space-between;
+      }
+      .sec .add {
+        letter-spacing: 0;
+        font-weight: 500;
+        font-size: 11px;
+        color: #93c5fd;
+      }
+      .row {
+        display: flex;
+        gap: 6px;
+        padding: 3px 6px;
+        border-radius: 5px;
+        overflow: hidden;
+      }
+      .row > * {
+        flex: none;
+      }
+      .row .dim {
+        color: #71717a;
+      }
+      .row.sel {
+        background: #2563eb;
+        color: #fff;
+      }
+      .row.sel .dim {
+        color: #dbeafe;
+      }
+      .in {
+        padding-left: 22px;
+      }
+      .tw {
+        width: 10px;
+        color: #71717a;
+      }
+      .chk {
+        width: 12px;
+        height: 12px;
+        border-radius: 3px;
+        background: #2563eb;
+        margin-top: 2px;
+      }
+      .chk.no {
+        background: none;
+        border: 1px solid #52525b;
+      }
+      .ok {
+        color: #34d399;
+        margin-left: auto !important;
+        font-size: 11px;
+      }
+      .field {
+        display: flex;
+        justify-content: space-between;
+        gap: 8px;
+        padding: 3px 0;
+      }
+      .field .dim {
+        color: #a1a1aa;
+      }
+      .box {
+        border: 1px solid #3f3f46;
+        border-radius: 5px;
+        padding: 1px 7px;
+        background: #09090b;
+      }
+      .ghost {
+        border: 1px solid #3f3f46;
+        border-radius: 6px;
+        padding: 3px 8px;
+        text-align: center;
+      }
+      .bin {
+        position: absolute;
+        border: 1.5px solid #60a5fa;
+        border-radius: 4px;
+        background: rgba(96, 165, 250, 0.07);
+      }
+      .pk {
+        position: absolute;
+        border: 1.5px solid #c084fc;
+        background: rgba(192, 132, 252, 0.12);
+      }
+      .pk.sel {
+        border: 1.5px dashed #93c5fd;
+      }
+      .plate {
+        position: absolute;
+        border: 1.5px solid #2dd4bf;
+        background: rgba(45, 212, 191, 0.08);
+        border-radius: 3px;
+      }
+      .plate.sel {
+        border: 2px solid #5eead4;
+        background: rgba(45, 212, 191, 0.2);
+      }
+      .drawer {
+        position: absolute;
+        border: 1.5px dashed #a1a1aa;
+        border-radius: 2px;
+      }
+      .faint {
+        opacity: 0.3;
+      }
+      .lbl {
+        position: absolute;
+        font-size: 10px;
+        color: #a1a1aa;
+      }
+      .two {
+        display: flex;
+        gap: 16px;
+        margin-top: 18px;
+      }
+      .two > div {
+        flex: none;
+        width: 432px;
+      }
+      .solid {
+        position: absolute;
+        background: #3b82f6;
+        border-radius: 3px;
+        box-shadow: inset 0 0 0 2px #60a5fa;
+      }
+      .slab {
+        position: absolute;
+        background: #0f766e;
+        border-radius: 2px;
+        box-shadow: inset 0 0 0 2px #2dd4bf;
+      }
+      .note {
+        flex: 1 1 auto;
+        padding: 14px 12px 0 6px;
+        color: #a1a1aa;
+        font-size: 11.5px;
+        line-height: 1.5;
+      }
+      .note p + p {
+        margin-top: 8px;
+      }
+      .note .h {
+        color: #e4e4e7;
+        font-weight: 600;
+        margin-bottom: 4px;
+      }
+      .dialog {
+        width: 300px;
+        margin: 22px auto;
+        padding: 14px;
+        border: 1px solid #3f3f46;
+        border-radius: 10px;
+        background: #18181b;
+      }
+      .dialog .t {
+        font-size: 14px;
+        font-weight: 700;
+      }
+      .dialog .s {
+        color: #a1a1aa;
+        margin: 2px 0 10px;
+      }
+      .new {
+        color: #fbbf24;
+      }
+      .moved {
+        color: #93c5fd;
+      }
+      .foot {
+        margin-top: 14px;
+        color: #a1a1aa;
+        font-size: 11.5px;
+      }
+      .foot b {
+        color: #fbbf24;
+        font-weight: 600;
+      }
+      .foot i {
+        color: #93c5fd;
+        font-style: normal;
+        font-weight: 600;
+      }
+    </style>
+  </head>
+  <body>
+    <h1 class="nw">Gridfinity Studio: one project, seen whole</h1>
+    <p class="sub nw">
+      Agreed in outline on 2026-12-29. The space, the baseplates, the bins and what goes in them are
+      one outline and one canvas.
+    </p>
+
+    <!-- 1. Design, the whole project -->
+    <div class="cap">
+      <div class="num">1</div>
+      <b>Design</b
+      ><span
+        >The whole project in one outline, from the space down to each pocket. Here a pocket is
+        selected.</span
+      >
+    </div>
+    <div class="win">
+      <div class="bar">
+        <div class="logo"></div>
+        <div class="menus">
+          <span>File</span><span>Edit</span><span>Arrange</span><span>Help</span>
+        </div>
+        <div class="grow"></div>
+        <div class="seg"><span class="on">Design</span><span>Print</span></div>
+        <div class="seg">
+          <span class="tool">Select</span><span>Baseplate</span><span>Bin</span
+          ><span>Rectangle</span><span>Ellipse</span><span>Polygon</span
+          ><span class="off">Divider</span>
+        </div>
+      </div>
+      <div class="body" style="height: 392px">
+        <div class="left nw" style="width: 226px">
+          <div class="pname">Tool tray</div>
+          <div class="tabs"><span class="on">Outline</span><span>Library</span></div>
+          <div class="sec" style="margin-top: 0"><span>SPACE</span></div>
+          <div class="row"><b>Drawer</b><span class="dim">300 × 200 mm</span></div>
+          <div class="sec"><span>BASEPLATES (1)</span><span class="add">Add</span></div>
+          <div class="row"><b>Baseplate 1</b><span class="dim">4×2</span></div>
+          <div class="sec"><span>BINS (2)</span><span class="add">Add</span></div>
+          <div class="row">
+            <span class="tw">▾</span><b>Tools</b><span class="dim">3×2 (3u)</span>
+          </div>
+          <div class="row in sel"><b>Knife</b><span class="dim">Polygon</span></div>
+          <div class="row in"><b>Tape</b><span class="dim">Ellipse</span></div>
+          <div class="row in"><b>Bits</b><span class="dim">Rectangle</span></div>
+          <div class="row">
+            <span class="tw">▾</span><b>Spares</b><span class="dim">1×2 (3u)</span>
+          </div>
+          <div class="row in"><b>Blades</b><span class="dim">Rectangle</span></div>
+          <div class="row in"><b>Screws</b><span class="dim">Rectangle</span></div>
+        </div>
+        <div class="canvas">
+          <div class="lbl" style="left: 18px; top: 62px">Drawer</div>
+          <div class="drawer" style="left: 16px; top: 80px; width: 390px; height: 260px"></div>
+          <div class="plate" style="left: 20px; top: 227px; width: 218px; height: 109px"></div>
+          <div class="bin" style="left: 20px; top: 227px; width: 164px; height: 109px"></div>
+          <div class="pk sel" style="left: 37px; top: 239px; width: 130px; height: 34px"></div>
+          <div
+            class="pk"
+            style="left: 38px; top: 285px; width: 39px; height: 39px; border-radius: 20px"
+          ></div>
+          <div class="pk" style="left: 92px; top: 289px; width: 78px; height: 31px"></div>
+          <div class="bin" style="left: 184px; top: 227px; width: 54px; height: 109px"></div>
+          <div class="pk" style="left: 192px; top: 237px; width: 39px; height: 39px"></div>
+          <div class="pk" style="left: 192px; top: 287px; width: 39px; height: 39px"></div>
+        </div>
+        <div class="right nw" style="width: 208px">
+          <div class="sec" style="margin-top: 0"><span>POCKET PROPERTIES</span></div>
+          <div class="field">
+            <span class="dim">Name</span><span class="box" style="width: 130px">Knife</span>
+          </div>
+          <div class="field"><span class="dim">Type</span><span>Polygon</span></div>
+          <div class="field">
+            <span class="dim">Relative to</span
+            ><span class="seg sm"><span class="on">Canvas</span><span>Bin</span></span>
+          </div>
+          <div class="field">
+            <span class="dim">X</span><span class="box">63.0</span><span class="dim">Y</span
+            ><span class="box">62.0</span>
+          </div>
+          <div class="field">
+            <span class="dim">W</span><span class="box">100.0 mm</span><span class="dim">H</span
+            ><span class="box">26.0 mm</span>
+          </div>
+          <div class="field"><span class="dim">Depth</span><span>Auto</span></div>
+          <div class="field"><span class="dim">Top edge</span><span>Sharp</span></div>
+          <div class="sec"><span>ARRANGE</span></div>
+          <div class="ghost" style="color: #f87171; margin-top: 8px">Delete selected</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 2. Design, a baseplate selected -->
+    <div class="cap gap">
+      <div class="num">2</div>
+      <b>The same window, a baseplate selected</b
+      ><span>The outline stays. Bins dim while baseplates are worked on, as now.</span>
+    </div>
+    <div class="win">
+      <div class="bar">
+        <div class="logo"></div>
+        <div class="menus">
+          <span>File</span><span>Edit</span><span>Arrange</span><span>Help</span>
+        </div>
+        <div class="grow"></div>
+        <div class="seg"><span class="on">Design</span><span>Print</span></div>
+        <div class="seg">
+          <span class="tool">Select</span><span>Baseplate</span><span>Bin</span
+          ><span>Rectangle</span><span>Ellipse</span><span>Polygon</span
+          ><span class="off">Divider</span>
+        </div>
+      </div>
+      <div class="body" style="height: 440px">
+        <div class="left nw" style="width: 226px">
+          <div class="pname">Tool tray</div>
+          <div class="tabs"><span class="on">Outline</span><span>Library</span></div>
+          <div class="sec" style="margin-top: 0"><span>SPACE</span></div>
+          <div class="row"><b>Drawer</b><span class="dim">300 × 200 mm</span></div>
+          <div class="sec"><span>BASEPLATES (1)</span><span class="add">Add</span></div>
+          <div class="row sel"><b>Baseplate 1</b><span class="dim">4×2</span></div>
+          <div class="sec"><span>BINS (2)</span><span class="add">Add</span></div>
+          <div class="row">
+            <span class="tw">▸</span><b>Tools</b><span class="dim">3×2 (3u)</span>
+          </div>
+          <div class="row">
+            <span class="tw">▸</span><b>Spares</b><span class="dim">1×2 (3u)</span>
+          </div>
+        </div>
+        <div class="canvas">
+          <div class="lbl" style="left: 18px; top: 98px">Drawer</div>
+          <div class="drawer" style="left: 16px; top: 116px; width: 390px; height: 260px"></div>
+          <div class="plate sel" style="left: 20px; top: 263px; width: 218px; height: 109px"></div>
+          <div class="bin faint" style="left: 20px; top: 263px; width: 164px; height: 109px"></div>
+          <div class="pk faint" style="left: 37px; top: 275px; width: 130px; height: 34px"></div>
+          <div
+            class="pk faint"
+            style="left: 38px; top: 321px; width: 39px; height: 39px; border-radius: 20px"
+          ></div>
+          <div class="pk faint" style="left: 92px; top: 325px; width: 78px; height: 31px"></div>
+          <div class="bin faint" style="left: 184px; top: 263px; width: 54px; height: 109px"></div>
+          <div class="pk faint" style="left: 192px; top: 273px; width: 39px; height: 39px"></div>
+          <div class="pk faint" style="left: 192px; top: 323px; width: 39px; height: 39px"></div>
+        </div>
+        <div class="right nw" style="width: 224px">
+          <div class="sec" style="margin-top: 0"><span>BASEPLATE PROPERTIES</span></div>
+          <div class="field">
+            <span class="dim">Name</span><span class="box" style="width: 130px">Baseplate 1</span>
+          </div>
+          <div class="field">
+            <span class="dim">W</span><span class="box">4u</span><span class="dim">D</span
+            ><span class="box">2u</span>
+          </div>
+          <div class="sec"><span>PADDING</span></div>
+          <div class="field">
+            <span class="dim">Left</span><span class="box">0.00 mm</span
+            ><span class="dim">Right</span><span class="box">0.00 mm</span>
+          </div>
+          <div class="field">
+            <span class="dim">Front</span><span class="box">0.00 mm</span
+            ><span class="dim">Back</span><span class="box">0.00 mm</span>
+          </div>
+          <div class="sec"><span>FEATURES</span></div>
+          <div class="row" style="padding-left: 0">
+            <span class="chk"></span><span>Magnet holes</span>
+          </div>
+          <div class="row" style="padding-left: 0">
+            <span class="chk no"></span><span>Drawer screw holes</span>
+          </div>
+          <div class="row" style="padding-left: 0">
+            <span class="chk no"></span><span>Bin screw holes</span>
+          </div>
+          <div class="sec moved"><span>IN THE DRAWER</span></div>
+          <div class="seg sm" style="margin: 3px 0">
+            <span class="on">Left</span><span>Center</span><span>Right</span>
+          </div>
+          <div class="seg sm" style="margin: 3px 0">
+            <span class="on">Front</span><span>Middle</span><span>Back</span>
+          </div>
+          <div class="row" style="padding: 3px 0"><span class="ghost">Pad to drawer</span></div>
+          <div class="row moved" style="padding-left: 0; margin-top: 4px">
+            <span class="chk"></span><span>Move contents with baseplate</span>
+          </div>
+          <div class="ghost" style="color: #f87171; margin-top: 8px">Delete selected</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="two">
+      <!-- 3. The space -->
+      <div>
+        <div class="cap">
+          <div class="num">3</div>
+          <b>The space, selected</b><span>The drawer is the top of the outline.</span>
+        </div>
+        <div class="win">
+          <div class="body" style="height: 300px">
+            <div class="card nw" style="width: 214px">
+              <div class="sec" style="margin-top: 0"><span>DRAWER PROPERTIES</span></div>
+              <div class="field" style="justify-content: flex-start">
+                <span class="dim">W</span><span class="box">300.0 mm</span><span class="dim">D</span
+                ><span class="box">200.0 mm</span>
+              </div>
+              <div class="field">
+                <span class="dim">Clearance</span><span class="box">1.00 mm</span>
+              </div>
+              <div class="field new"><span>Height</span><span>not in the app</span></div>
+              <div class="sec"><span>FILL</span></div>
+              <div class="seg" style="margin: 4px 0">
+                <span class="on">Left</span><span>Center</span><span>Right</span>
+              </div>
+              <div class="seg" style="margin: 4px 0">
+                <span class="on">Front</span><span>Middle</span><span>Back</span>
+              </div>
+              <div class="row" style="padding: 3px 0"><span class="ghost">Fill drawer</span></div>
+              <div class="ghost" style="color: #f87171; margin-top: 8px">Delete selected</div>
+            </div>
+            <div class="note">
+              <p class="h nw">What changes</p>
+              <p>
+                Today these are in the Baseplate tool's sidebar, and the drawer's outline shows only
+                in that mode.
+              </p>
+              <p>
+                Here the drawer is a row like any other, and its outline is always on the canvas.
+              </p>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 4. Print -->
+      <div>
+        <div class="cap">
+          <div class="num">4</div>
+          <b>Print</b><span>Check in 3D, fit the print bed, export. Today: Preview.</span>
+        </div>
+        <div class="win">
+          <div class="bar">
+            <div class="logo"></div>
+            <div class="grow"></div>
+            <div class="seg"><span>Design</span><span class="on">Print</span></div>
+            <div class="btn">Export</div>
+          </div>
+          <div class="body" style="height: 263px">
+            <div class="left nw" style="width: 200px; padding-bottom: 6px">
+              <div class="sec" style="margin-top: 0"><span>PRINTER</span></div>
+              <div class="row" style="padding-left: 0"><span>Bambu Lab A1 mini</span></div>
+              <div class="row" style="padding-left: 0">
+                <span class="dim">180 × 180 mm</span
+                ><span class="ghost" style="padding: 0 7px">Change</span>
+              </div>
+              <div class="seg" style="margin: 7px 0 2px">
+                <span class="on">Layout</span><span>Plates</span>
+              </div>
+              <div class="sec"><span>BINS (2)</span></div>
+              <div class="row" style="padding-left: 0">
+                <span class="chk"></span><b>Tools</b><span class="dim">3×2 (3u)</span
+                ><span class="ok">Ready</span>
+              </div>
+              <div class="row" style="padding-left: 0">
+                <span class="chk"></span><b>Spares</b><span class="dim">1×2 (3u)</span
+                ><span class="ok">Ready</span>
+              </div>
+              <div class="sec"><span>BASEPLATES (1)</span></div>
+              <div class="row" style="padding-left: 0">
+                <span class="chk"></span><b>Baseplate 1</b><span class="dim">4×2</span
+                ><span class="ok">Ready</span>
+              </div>
+            </div>
+            <div class="canvas" style="background-image: none; background-color: #0b0b0e">
+              <div
+                class="slab"
+                style="left: 30px; top: 150px; width: 150px; height: 46px; transform: skewX(-24deg)"
+              ></div>
+              <div
+                class="solid"
+                style="left: 50px; top: 104px; width: 104px; height: 50px; transform: skewX(-24deg)"
+              ></div>
+              <div
+                class="solid"
+                style="left: 158px; top: 104px; width: 34px; height: 50px; transform: skewX(-24deg)"
+              ></div>
+              <div class="lbl" style="left: 14px; top: 236px">3D view, as today</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="two">
+      <!-- 5. Library -->
+      <div>
+        <div class="cap">
+          <div class="num">5</div>
+          <b>Library</b><span>The outline's second tab.</span>
+        </div>
+        <div class="win">
+          <div class="body" style="height: 350px">
+            <div class="left nw" style="width: 218px; margin-bottom: 8px">
+              <div class="pname">Tool tray</div>
+              <div class="tabs"><span>Outline</span><span class="on">Library</span></div>
+              <div class="sec new" style="margin-top: 0"><span>YOUR OWN</span></div>
+              <div class="row new"><span>Planned, not built</span></div>
+              <div class="sec"><span>BATTERIES</span></div>
+              <div class="row">
+                <span>AAA</span><span class="dim">·</span><span>AA</span><span class="dim">·</span
+                ><span>C</span><span class="dim">·</span><span>D</span>
+              </div>
+              <div class="row"><span>18650</span><span class="dim">·</span><span>CR2032</span></div>
+              <div class="sec"><span>BITS</span></div>
+              <div class="row"><span>1/4 in hex bit</span></div>
+              <div class="sec"><span>MEMORY CARDS</span></div>
+              <div class="row"><span>SD</span><span class="dim">·</span><span>microSD</span></div>
+              <div class="sec"><span>PLUGS</span></div>
+              <div class="row"><span>USB-A plug</span></div>
+            </div>
+            <div class="note" style="padding-left: 14px">
+              <p class="h nw">What is here today</p>
+              <p>The pocket library's ten items, as a list in place of the Item dropdown.</p>
+              <p>Pick one, then One, Grid or Fill bin, as now.</p>
+              <p class="new">
+                Planned for later: save a pocket or a pattern here and use it in the next project.
+              </p>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 6. Starting out -->
+      <div>
+        <div class="cap">
+          <div class="num">6</div>
+          <b>New project</b><span>Starts from the space, if you have one.</span>
+        </div>
+        <div class="win">
+          <div class="body" style="height: 350px; display: flow-root">
+            <div class="dialog nw">
+              <div class="t">New project</div>
+              <div class="s">Set the grid and the space for this project.</div>
+              <div class="field">
+                <span class="dim">Name</span
+                ><span class="box" style="width: 190px">Untitled project</span>
+              </div>
+              <div class="field">
+                <span class="dim">Base unit</span><span class="box">42 mm</span>
+              </div>
+              <div class="field">
+                <span class="dim">Tolerance</span
+                ><span class="seg sm"
+                  ><span>Tight</span><span class="on">Standard</span><span>Loose</span></span
+                >
+              </div>
+              <div class="sec moved"><span>DRAWER, IF THERE IS ONE</span></div>
+              <div class="field" style="justify-content: flex-start">
+                <span class="dim">W</span><span class="box" style="width: 86px">&nbsp;</span
+                ><span class="dim">D</span><span class="box" style="width: 86px">&nbsp;</span>
+              </div>
+              <div class="row" style="padding: 3px 0">
+                <span class="chk no"></span><span>Fill it with baseplates</span>
+              </div>
+              <div class="row" style="padding: 12px 0 0; justify-content: flex-end">
+                <span class="ghost">Cancel</span
+                ><span class="btn" style="padding: 3px 12px">Create</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <p class="foot nw">
+      Names and sizes are the Tool tray example's. Made up for the drawing: the drawer's size and
+      clearance, Baseplate 1 and the chosen printer.
+    </p>
+    <p class="foot nw" style="margin-top: 2px">
+      <b>Amber</b> is what the app does not have. <i>Blue</i> marks what the app has, in a new
+      place. “Space”, “Pocket” and “Print” are new words.
+    </p>
+  </body>
+</html>
