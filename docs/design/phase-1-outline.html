@@ -549,16 +549,11 @@
         position: absolute;
       }
       .drawer {
-        border: 1.5px dashed #a1a1aa;
+        border: 1.5px solid #71717a;
         border-radius: 2px;
       }
       .drawer.sel {
         border: 2px solid #2dd4bf;
-      }
-      .dlabel {
-        font-size: 11px;
-        color: #a1a1aa;
-        white-space: nowrap;
       }
       .plate {
         border: 1.5px solid #0f766e;
@@ -610,9 +605,9 @@
         align-items: center;
         justify-content: center;
         gap: 2px;
-        height: 42px;
-        min-width: 50px;
-        padding: 0 7px;
+        height: 44px;
+        min-width: 56px;
+        padding: 0 4px;
         border-radius: 7px;
         color: #a1a1aa;
         font-size: 10.5px;
@@ -635,56 +630,68 @@
       }
       .tools2 {
         display: flex;
-        align-items: center;
+        flex-direction: column;
+        align-items: stretch;
         gap: 2px;
-        flex: none;
       }
       .tsep {
-        width: 1px;
-        height: 28px;
+        height: 1px;
         background: #3f3f46;
-        margin: 0 6px;
+        margin: 5px 6px;
         flex: none;
       }
-      .strip,
-      .rail {
-        position: absolute;
+      .rail,
+      .fly {
         padding: 5px;
         border: 1px solid #3f3f46;
         border-radius: 12px;
         background: #18181b;
         box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
       }
-      .rail .tools2 {
-        flex-direction: column;
-      }
-      .rail .tb {
-        min-width: 36px;
-        height: 34px;
-        padding: 0;
-      }
-      .rail .tsep {
-        width: 24px;
-        height: 1px;
-        margin: 5px 0;
-      }
-      .tip {
+      .rail {
         position: absolute;
-        padding: 4px 8px;
-        border-radius: 6px;
-        background: #e4e4e7;
-        color: #18181b;
-        font-size: 12px;
-        font-weight: 600;
+      }
+      .rails {
+        display: flex;
+        gap: 40px;
+        align-items: flex-start;
+        margin: 6px 0 4px;
+      }
+      .rails > div {
+        width: 270px;
+      }
+      .rails b {
+        display: block;
+        font-size: 14px;
         white-space: nowrap;
       }
-      .cap.sub {
-        margin: 18px 0 8px;
+      .rails .why {
+        display: block;
+        color: #a1a1aa;
+        font-size: 12.5px;
+        white-space: nowrap;
       }
-      .cap.sub b {
-        font-size: 15px;
+      .railrow {
+        display: flex;
+        gap: 6px;
+        align-items: flex-end;
+        margin-top: 8px;
       }
-      .cap.sub i {
+      .railrow .rail {
+        position: static;
+      }
+      .fly {
+        font-size: 12.5px;
+        white-space: nowrap;
+      }
+      .fly div {
+        padding: 6px 10px;
+        color: #e4e4e7;
+      }
+      .fly hr {
+        height: 1px;
+        margin: 4px 6px;
+        border: 0;
         background: #3f3f46;
       }
       .hist {
@@ -706,8 +713,8 @@
     <header>
       <h1>Gridfinity Studio, phase 1: the outline</h1>
       <p>
-        Drawn on 2026-12-29 for agreement. Every window is at its real size: 1280 × 800, the size
-        the app opens at, and 800 × 600, the smallest. Nothing here is built.
+        Drawn on 2026-12-29, and agreed by Mike that day. Every window is at its real size: 1280 ×
+        800, the size the app opens at, and 800 × 600, the smallest. Nothing here is built.
       </p>
     </header>
     <script>
@@ -729,26 +736,54 @@
         Polygon: svg('<path d="M8 2.2 13.6 6.3 11.5 13H4.5L2.4 6.3z"/>'),
         Divider: svg('<rect x="2.5" y="2.5" width="11" height="11" rx="1.5"/><path d="M8 2.5v11"/>')
       }
+      Object.assign(ICON, {
+        Library: svg('<path d="M3.5 2.5h7a2 2 0 0 1 2 2v9h-7a2 2 0 0 1-2-2zM6 5.5h4M6 8h4"/>'),
+        Pattern: svg(
+          '<rect x="2.5" y="2.5" width="4" height="4" rx="1"/><rect x="9.5" y="2.5" width="4" height="4" rx="1"/><rect x="2.5" y="9.5" width="4" height="4" rx="1"/><rect x="9.5" y="9.5" width="4" height="4" rx="1"/>'
+        ),
+        Group: svg(
+          '<rect x="2.5" y="2.5" width="7.5" height="7.5" rx="1.5"/><rect x="6" y="6" width="7.5" height="7.5" rx="1.5"/>'
+        ),
+        More: svg(
+          '<circle cx="3.5" cy="8" r="0.9"/><circle cx="8" cy="8" r="0.9"/><circle cx="12.5" cy="8" r="0.9"/>'
+        )
+      })
       const MOON = svg('<path d="M13 9.5A5.5 5.5 0 0 1 6.5 3 5.5 5.5 0 1 0 13 9.5z"/>')
-      const TOOLS = ['Select', 'Baseplate', 'Bin', 'Rectangle', 'Ellipse', 'Polygon', 'Divider']
+      // The tool rail. What it holds follows the selection: all seven tools when nothing is
+      // selected, the tools that fit otherwise, with More for the rest.
+      const RAIL = {
+        none: [['Select'], ['Baseplate', 'Bin'], ['Rectangle', 'Ellipse', 'Polygon'], ['Divider']],
+        plates: [['Select'], ['Baseplate'], ['More']],
+        bin: [['Select'], ['Rectangle', 'Ellipse', 'Polygon', 'Library'], ['Divider'], ['More']],
+        pocket: [
+          ['Select'],
+          ['Rectangle', 'Ellipse', 'Polygon', 'Library'],
+          ['Pattern', 'Group'],
+          ['More']
+        ]
+      }
+      // Dimmed: Divider until a bin is hollow, Group until two or more are selected.
+      const OFF = ['Divider', 'Group']
+      const railTools = (ctx) =>
+        `<div class="tools2">${RAIL[ctx]
+          .map((g) =>
+            g
+              .map(
+                (t) =>
+                  `<span class="tb ${t === 'Select' ? 'on' : OFF.includes(t) ? 'off' : ''}">${ICON[t]}${t}</span>`
+              )
+              .join('')
+          )
+          .join('<span class="tsep"></span>')}</div>`
+      const rail = (ctx, x = 280, y = 12) =>
+        `<div class="rail" style="left: ${x}px; top: ${y}px">${railTools(ctx)}</div>`
 
-      const GROUPS = [
-        ['Select'],
-        ['Baseplate'],
-        ['Bin', 'Divider'],
-        ['Rectangle', 'Ellipse', 'Polygon']
-      ]
-      // The tools as a toolbar: separate buttons in groups, in place of one joined control.
-      const toolbar = (on, labels = true) =>
-        `<div class="tools2">${GROUPS.map((g) => g.map((t) => `<span class="tb ${t === on ? 'on' : t === 'Divider' ? 'off' : ''}">${ICON[t]}${labels ? t : ''}</span>`).join('')).join('<span class="tsep"></span>')}</div>`
-      function bar(small, tool, tools = 'joined') {
-        const item = (name, on, off) =>
-          `<span class="${on ? 'on' : off ? 'off' : ''}">${ICON[name]}${small ? '' : name}</span>`
+      function bar(small) {
+        const item = (name, on) => `<span class="${on ? 'on' : ''}">${ICON[name]}${name}</span>`
         return `<div class="bar"><div class="logo"></div>${small ? '' : '<div class="appname">Gridfinity Studio</div>'}
           <div class="menus"><span>File</span><span>Edit</span><span>Arrange</span><span>Help</span></div>
           <div class="grow"></div>
           <div class="seg">${item('Design', true)}${item('Preview')}</div>
-          ${tools === 'joined' ? `<div class="seg tools">${TOOLS.map((t) => item(t, t === tool, t === 'Divider')).join('')}</div>` : tools === 'toolbar' ? toolbar(tool) : ''}
           <div class="grow" style="max-width: ${small ? 0 : 60}px"></div><div class="moon">${MOON}</div></div>`
       }
       // A row of the outline: depth, chevron ('v', '>' or ''), name, kind, state
@@ -773,7 +808,7 @@
         sec('Baseplates (1)', 'Add') +
         row(0, '', 'Baseplate 1', '4×2', sel === 'plate' ? 'sel' : '') +
         sec('Bins (2)', 'Add') +
-        row(0, 'v', 'Tools', '3×2 (3u)') +
+        row(0, 'v', 'Tools', '3×2 (3u)', sel === 'bin' ? 'sel' : '') +
         row(1, '', 'Knife', 'Polygon', sel === 'knife' ? 'sel' : '') +
         row(1, '', 'Tape', 'Ellipse') +
         row(1, '', 'Bits', 'Rectangle') +
@@ -792,18 +827,23 @@
         <div class="f">Top edge</div>${sw(['Sharp', 'Chamfer', 'Fillet'], 'Sharp')}
         <div class="ph sub">ARRANGE</div><div class="f"><span class="btn">⇔</span><span class="btn">⇕</span></div>${del}`
 
-      const plateFields = `<div class="f"><span>Name</span><span class="in text">Baseplate 1</span></div>
+      // A checked feature shows its settings under it, as the app does now.
+      const plateFields = (
+        magnets = false
+      ) => `<div class="f"><span>Name</span><span class="in text">Baseplate 1</span></div>
         <div class="f2"><div class="f">W ${num('4', 'u')}</div><div class="f">D ${num('2', 'u')}</div></div>
         <div class="ph sub">PADDING</div>
         <div class="f2"><div class="f">Left ${num('0.00')}</div><div class="f">Right ${num('0.00')}</div></div>
         <div class="f2"><div class="f">Front ${num('0.00')}</div><div class="f">Back ${num('0.00')}</div></div>
         <div class="ph sub">FEATURES</div>
-        <div class="chk on">Magnet holes</div><div class="chk">Drawer screw holes</div><div class="chk">Bin screw holes</div>
+        <div class="chk ${magnets ? 'on' : ''}">Magnet holes</div>
+        ${magnets ? `<div class="f">Diameter ${num('6.50')}</div><div class="f">Depth ${num('2.40')}</div>` : ''}
+        <div class="chk">Drawer screw holes</div><div class="chk">Bin screw holes</div>
         <div class="ph sub moved">IN THE DRAWER</div>
         ${sw(['Left', 'Center', 'Right'], 'Left')}${sw(['Front', 'Middle', 'Back'], 'Front')}
         <div class="btn wide">Pad to drawer</div>
         <div class="chk on" style="margin-top: 8px">Move contents with baseplate</div>`
-      const plateProps = `<div class="ph">BASEPLATE PROPERTIES</div>${plateFields}${del}`
+      const plateProps = `<div class="ph">BASEPLATE PROPERTIES</div>${plateFields()}${del}`
 
       const drawerProps = `<div class="ph">DRAWER PROPERTIES</div>
         <div class="f2"><div class="f">W ${num('300.0')}</div><div class="f">D ${num('200.0')}</div></div>
@@ -817,8 +857,7 @@
         const dimBins = state === 'plate' || state === 'drawer' ? 'dim' : ''
         const bx = x + 2
         const by = y - 2 - 128
-        return `<div class="abs dlabel" style="left: ${x}px; top: ${y - 305 - 18}px">Drawer</div>
-          <div class="abs drawer ${state === 'drawer' ? 'sel' : ''}" style="left: ${x}px; top: ${y - 305}px; width: 457px; height: 305px"></div>
+        return `<div class="abs drawer ${state === 'drawer' ? 'sel' : ''}" style="left: ${x}px; top: ${y - 305}px; width: 457px; height: 305px"></div>
           <div class="abs plate ${state === 'plate' ? 'sel' : ''}" style="left: ${bx}px; top: ${by}px; width: 256px; height: 128px"></div>
           <div class="abs bin ${dimBins}" style="left: ${bx}px; top: ${by}px; width: 192px; height: 128px">
             <div class="pk ${state === 'knife' ? 'sel' : ''}" style="left: 18px; top: 14px; width: 152px; height: 34px; clip-path: polygon(0 20%, 68% 0, 100% 30%, 100% 100%, 0 100%); border-width: 0; background: rgba(192, 132, 252, 0.55)"></div>
@@ -834,17 +873,18 @@
           '<b>Shift+click</b> add to selection &nbsp; <b>Middle-drag</b> pan &nbsp; <b>Scroll</b> zoom'
         ],
         plates: [
-          'Click a baseplate to select it. Drag to move it.',
-          '<b>Shift+drag</b> select &nbsp; <b>Esc</b> back to bins'
+          'Click to select. Drag to move.',
+          '<b>Shift+click</b> add to selection &nbsp; <b>Esc</b> back to bins'
         ]
       }
+      // o.ctx: what is selected, for the rail. o.railAt: the rail's place when the outline is hidden.
       function win(o) {
-        const [w, h] = o.size ?? (o.small ? [800, 600] : [1280, 800])
+        const [w, h] = o.small ? [800, 600] : [1280, 800]
         const hint = HINT[o.hint ?? 'select']
-        return `<div class="win" style="width: ${w}px; height: ${h}px">${bar(o.small, o.tool ?? 'Select', o.tools)}
+        return `<div class="win" style="width: ${w}px; height: ${h}px">${bar(o.small)}
           <div class="stage" style="height: ${h - 53}px">${o.canvas}
-            <div class="hint" style="left: ${o.small ? 280 : 458}px; bottom: ${o.hintBottom ?? 12}px">${hint[0]}<br /><small>${hint[1]}</small></div>
-            <div class="hist">History</div>${o.left}${o.right ?? ''}</div></div>`
+            <div class="hint" style="left: ${o.small ? 280 : 500}px">${hint[0]}<br /><small>${hint[1]}</small></div>
+            <div class="hist">History</div>${o.left}${rail(o.ctx ?? 'none', ...(o.railAt ?? []))}${o.right ?? ''}</div></div>`
       }
       const right = (body, style = '') => `<div class="panel right" style="${style}">${body}</div>`
       const notes = (items) =>
@@ -861,7 +901,8 @@
         'A pocket selected',
         '1280 × 800. The left panel is the whole project and never swaps.',
         win({
-          canvas: scene(330, 650, 'knife'),
+          ctx: 'pocket',
+          canvas: scene(372, 650, 'knife'),
           left: left('Tool tray', toolTray('knife')),
           right: right(shapeProps)
         }),
@@ -876,15 +917,16 @@
           ],
           [
             'new',
-            'The drawer’s outline is always on the canvas. Tools are in the outline’s order: Baseplate is second.'
+            'The tools are a rail beside the outline, and what it holds follows the selection (screen 8). The bar keeps the menus and Design | Preview.'
+          ],
+          ['new', 'The drawer’s outline is always on the canvas.'],
+          [
+            'moved',
+            'The Pocket library section is last in the panel. Today it is second, above Bins. It becomes a tab in phase 2.'
           ],
           [
             'same',
-            'The properties, the hint, History and the Pocket library section. The library becomes a tab in phase 2.'
-          ],
-          [
-            'same',
-            'The heading still says “Shape properties”. “Pocket” replaces “shape” everywhere in the last phase, in one pass.'
+            'The properties, the hint and History. The heading says “Shape properties” until the last phase renames “shape” to “pocket” everywhere.'
           ]
         ]
       )
@@ -892,9 +934,10 @@
         'l2',
         2,
         'A baseplate selected',
-        'Click its row, or pick the Baseplate tool. Bins dim, and clicks and drags take baseplates.',
+        'Click its row. Bins dim, and clicks and drags take baseplates.',
         win({
-          canvas: scene(330, 650, 'plate'),
+          ctx: 'plates',
+          canvas: scene(372, 650, 'plate'),
           hint: 'plates',
           left: left('Tool tray', toolTray('plate'), false),
           right: right(plateProps)
@@ -906,19 +949,23 @@
           ],
           [
             'new',
-            'Selecting the row is enough: no tool to pick first. It lasts until you select a bin or a pocket, pick another tool, or press Esc.'
+            'Selecting the row is enough: no tool to pick first. It lasts until you select a bin or a pocket, pick a bin or pocket tool under More, or press Esc.'
           ],
           [
             'new',
-            'Select moves and resizes baseplates here. The Baseplate tool only draws new ones. Today the Baseplate tool does both.'
+            'Select moves and resizes baseplates here, and the Baseplate tool only draws new ones. Today the Baseplate tool does both.'
           ],
           [
             'new',
-            'The grid of squares for picking a size is gone, here and in a bin’s properties. W and D are the size.'
+            'The hint is Select’s own, with “Esc back to bins” from the Baseplate tool’s hint.'
+          ],
+          [
+            'new',
+            'The grid of squares is gone from here and from a bin’s properties too. W and D are the size.'
           ],
           [
             'same',
-            'Name, padding and features. “Move contents with baseplate” is still one setting for the whole project.'
+            'Name, W and D, padding and features. A checked feature shows its settings under it (screen 7). “Move contents with baseplate” is still one setting for the whole project.'
           ]
         ]
       )
@@ -928,7 +975,8 @@
         'The drawer selected',
         'The space is a row like any other, with its own properties.',
         win({
-          canvas: scene(330, 650, 'drawer'),
+          ctx: 'plates',
+          canvas: scene(372, 650, 'drawer'),
           hint: 'plates',
           left: left('Tool tray', toolTray('drawer', { closed: true }), false),
           right: right(drawerProps)
@@ -971,8 +1019,8 @@
           (_, i) =>
             `<div class="pk" style="left: ${x + i * gap}px; top: ${y}px; width: ${d}px; height: ${d}px; border-radius: 50%"></div>`
         ).join('')
-      const socketScene = `<div class="abs bin" style="left: 364px; top: 500px; width: 256px; height: 128px">${circles(8, 18, 22, 24, 27.5)}${circles(6, 26, 14, 76, 40)}</div>
-        <div class="abs pk" style="left: 660px; top: 576px; width: 90px; height: 36px"></div>`
+      const socketScene = `<div class="abs bin" style="left: 380px; top: 500px; width: 256px; height: 128px">${circles(8, 18, 22, 24, 27.5)}${circles(6, 26, 14, 76, 40)}</div>
+        <div class="abs pk" style="left: 676px; top: 576px; width: 90px; height: 36px"></div>`
       shot(
         'l4',
         4,
@@ -993,17 +1041,14 @@
             'The fields start at the last size you added, and take any size the app allows, not only up to 6×6. Add at Baseplates works the same.'
           ],
           [
-            'ask',
-            'The alternative: Add puts a bin in at once at the last size, and you change it in the properties. My pick is asking first.'
-          ],
-          [
             'same',
             'A pattern’s row holds its source, and a group’s row holds its members, as in today’s Shapes list. Here they sit under their bin.'
           ],
           [
             'new',
             'A pocket in no bin is under “Not in a bin”. A group with members in a bin and outside it is listed there too.'
-          ]
+          ],
+          ['new', 'Nothing is selected, so the rail holds all seven tools.']
         ]
       )
 
@@ -1014,14 +1059,20 @@
         '800 × 600. The panels float over the canvas, as now.',
         win({
           small: true,
-          canvas: scene(330, 456, 'knife'),
+          ctx: 'pocket',
+          canvas: scene(356, 456, 'knife'),
           left: left('Tool tray', toolTray('knife', { closed: true })),
           right: right(shapeProps)
         }),
         [
+          ['same', 'Both panels are 256 px wide, with 264 px between them.'],
           [
-            'same',
-            'Both panels are 256 px wide and leave 264 px of canvas between them. The bar shows icons.'
+            'new',
+            'The rail takes about 70 px of that. Hiding the outline gives the room back (screen 6).'
+          ],
+          [
+            'new',
+            'With the tools out of the bar, Design and Preview keep their names at this width.'
           ],
           ['new', '600 px becomes the smallest height. Today only the width has a minimum.']
         ]
@@ -1033,6 +1084,8 @@
         'The « button folds the panel to its title. » brings it back.',
         win({
           small: true,
+          ctx: 'pocket',
+          railAt: [12, 66],
           canvas: scene(330, 456, 'knife'),
           left: pill('Tool tray'),
           right: right(shapeProps)
@@ -1040,27 +1093,25 @@
         [
           [
             'new',
-            'Hidden, the outline is the project’s name and one button, and the canvas has 520 px. It stays hidden until you show it.'
+            'Hidden, the outline is the project’s name and one button, and the rail moves under it. It stays hidden until you show it.'
           ],
           [
             'new',
             'Edit &gt; Hide outline does the same, beside Hide history. It works at any window size.'
-          ],
-          [
-            'ask',
-            'The alternative is a narrow rail of icons down the left edge. My pick is this: it adds one button and no new part.'
           ]
         ]
       )
       const tall = `<div class="ph">BASEPLATE PROPERTIES</div>
-        <div class="scroll" style="height: 348px">${plateFields}</div><div class="pin">${del.replace('wide red', 'wide red" style="margin-top: 0')}</div>`
+        <div class="scroll" style="height: 348px">${plateFields(true)}</div><div class="pin">${del.replace('wide red', 'wide red" style="margin-top: 0')}</div>`
       shot(
         's3',
         7,
         'Properties taller than the window',
-        'A baseplate’s properties are about 520 px tall. The window has room for 460.',
+        'A baseplate with magnet holes on has more fields than fit.',
         win({
           small: true,
+          ctx: 'plates',
+          railAt: [12, 66],
           canvas: scene(330, 456, 'plate'),
           hint: 'plates',
           left: pill('Tool tray'),
@@ -1071,73 +1122,52 @@
             'new',
             'The heading and Delete selected stay in place, and the fields scroll between them. Today Delete scrolls out of sight.'
           ],
-          ['same', 'The panel stops above the History button.']
+          [
+            'same',
+            'Magnet holes shows its Diameter and Depth when checked. The panel stops above the History button.'
+          ]
         ]
       )
 
-      const short = (o) =>
-        win({
-          size: [1280, 400],
-          canvas: scene(330, 200, 'none') + (o.extra ?? ''),
-          left: left('Tool tray', toolTray('none'), false),
-          ...o
-        })
-      const sub = (letter, title, text) =>
-        `<div class="cap sub"><i>${letter}</i><b>${title}</b><span>${text}</span></div>`
+      const fly = `<div class="fly"><div>Baseplate</div><div>Bin</div><hr />
+        <div>Arrange pockets in rows</div><div>Auto-arrange bins…</div></div>`
+      const railCase = (ctx, title, why, extra = '') =>
+        `<div><b>${title}</b><span class="why">${why}</span><div class="railrow"><div class="rail">${railTools(ctx)}</div>${extra}</div></div>`
       shot(
         't',
         8,
-        'The tools as a tool menu: three ways',
-        'Each window is cut to 400 px high to fit three on a page. Select is the active tool.',
-        sub(
-          'A',
-          'A toolbar in the bar',
-          'Separate buttons in groups, each an icon over its name. My pick.'
-        ) +
-          short({ tools: 'toolbar' }) +
-          sub(
-            'B',
-            'A tool strip on the canvas',
-            'The same buttons, floating at the bottom of the canvas. The hint sits above it.'
-          ) +
-          short({
-            tools: 'none',
-            hintBottom: 76,
-            extra: `<div class="strip" style="left: 431px; bottom: 12px">${toolbar('Select')}</div>`
-          }) +
-          sub(
-            'C',
-            'A tool rail beside the outline',
-            'Icons only, down the left edge of the canvas. A name shows when you point at one: here, Bin.'
-          ) +
-          short({
-            tools: 'none',
-            extra: `<div class="rail" style="left: 280px; top: 12px">${toolbar('Select', false)}</div><div class="tip" style="left: 334px; top: 113px">Bin</div>`
-          }),
+        'The tool rail, by what is selected',
+        'Each tool is an icon over its name. Select is always first. The rest follows the selection.',
+        `<div class="rails">${railCase('none', 'Nothing selected', 'All seven tools, in the outline’s order.')}${railCase('plates', 'A baseplate or the drawer', 'While baseplates are worked on.')}${railCase('bin', 'A bin', 'What goes in a bin. More is open here.', fly)}${railCase('pocket', 'A pocket', 'More pockets, and what one makes.')}</div>`,
         [
           [
             'new',
-            'In all three the tools stop looking like a chooser: each is its own button, and Design and Preview stay the only switch in the bar.'
+            'The tools leave the bar and stop looking like a chooser: each is its own button, in a rail that floats beside the outline.'
           ],
           [
             'new',
-            'The groups follow the outline: Select, then the space (Baseplate), the bins (Bin, Divider), and the pockets (Rectangle, Ellipse, Polygon).'
+            'With nothing selected the rail holds every tool. Select something and it holds the tools that fit; More has the rest.'
           ],
           [
-            'ask',
-            'A keeps every tool named and in reach at any window size. At 800 px wide the names drop and the icons stay, as the bar does now.'
+            'new',
+            'More lists the other tools, then the commands that can run on this selection, in menu order: for this bin, Arrange pockets in rows and Auto-arrange bins…'
           ],
           [
-            'ask',
-            'B puts the tools next to the work, but at 800 px wide the strip is wider than the canvas between the two panels.'
-          ],
-          [
-            'ask',
-            'C takes 46 px from the canvas beside the outline, and its tools have no names until you point at them.'
+            'moved',
+            'Library is “Add pocket from library…” from a bin’s right-click menu. Pattern and Group are Pattern… and Group from the Edit menu. All three stay there too.'
           ],
           [
             'same',
-            'Screens 1 to 7 still show the tools as one joined control. They are redrawn with the one you pick.'
+            'A tool on the rail that can’t run yet is dimmed and gives its reason: Divider until the bin is hollow, Group until two or more are selected.'
+          ],
+          [
+            'new',
+            'Divider follows the selected bin. A hollow bin takes no pockets, so its rail holds Select, Divider and More.'
+          ],
+          ['new', 'The rail changes when the selection does, not when you pick a tool.'],
+          [
+            'new',
+            'Modeled on Shapr3D, whose left menu swaps to the tools for the selection, with More for the rest.'
           ]
         ]
       )

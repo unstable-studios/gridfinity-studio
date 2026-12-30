@@ -12,10 +12,11 @@ your own reusable things is planned for and not built here (decision 4).
 
 The plan was merged on 2026-12-29 and the groundwork (phase 0) is being built. Phase 1's screens
 are drawn ([phase-1-outline.html](phase-1-outline.html), rendered as
-`images/phase-1-outline-1.png` to `-8.png`) and wait for Mike's yes; nothing of phase 1 is built
-before it. Phases 2 to 5 are not drawn yet. Mike has said one thing about the parts listed under
+`images/phase-1-outline-1.png` to `-8.png`) and agreed (decision 9). Phase 1 is built after the
+groundwork, one PR per step. Phases 2 to 5 are not drawn yet. Mike has named two of the parts listed under
 [What is in good shape](#what-is-in-good-shape) so far: the grid of squares for picking a size goes
-(decision 6), and the tools should be a tool menu, not a chooser (decision 7).
+(decision 6), and the tools become a rail beside the outline that follows the selection (decisions
+7 and 8).
 
 This plan follows the `unst:app-restructure` skill, which was written from a web app. Gridfinity
 Studio is a desktop app, so four things differ:
@@ -159,7 +160,8 @@ around.
 ### What is in good shape
 
 The review found these sound. That is a statement about how they work, not a decision to keep
-them as they are: Mike has not yet said whether any of them bothers him.
+them as they are. Mike has named two that bother him so far, the grid of squares for picking a
+size (decision 6) and the tools (decisions 7 and 8), and is still to say about the rest.
 
 - Drawing, moving, resizing and selecting on the canvas, and stepping into a group or pattern.
 - The properties' fields, including editing several items at once.
@@ -225,11 +227,48 @@ headings mark fields the app has, in a new place.
 
 ### The bar
 
-Left to right: the mark, File, Edit, Arrange, Help, the Unsaved pill, then Design and Print, then
-the tools, or Export in Print. The tools are in the order of the outline, outermost first: Select,
-Baseplate, Bin, Rectangle, Ellipse, Polygon, Divider.
+Left to right: the mark, File, Edit, Arrange, Help, the Unsaved pill, then Design and Print, and
+Export in Print. The tools are not in the bar (decision 8).
 
-In a small window the bar keeps hiding names in order, as it does today.
+### The tool rail
+
+The tools are a rail that floats over the canvas beside the outline, each an icon over its name.
+Select is always first, and the rest follows the selection:
+
+- **Nothing selected, and baseplates not being worked on:** all seven tools, in the order of the
+  outline, outermost first: Select, Baseplate, Bin, Rectangle, Ellipse, Polygon, Divider.
+- **While baseplates are worked on:** Select, Baseplate. That is while a baseplate or the drawer
+  is selected, and after that selection empties, until working on baseplates ends
+  ([Design](#design)).
+- **A bin:** Select, the pocket tools (Rectangle, Ellipse, Polygon), Library, Divider. Divider
+  follows the selected bin: it is dimmed until that bin is hollow. Today it follows the whole
+  layout (`useHasHollowBin` in `Navbar.tsx`). A hollow bin takes no pockets
+  (`DrawingToolLayer.tsx:123-130`, `canHoldPockets`), so its rail holds Select and Divider.
+- **A pocket:** Select, the pocket tools, Library, Pattern, Group. For a pocket in no bin, Library
+  is dimmed with the section's own reason, "Select a bin."
+
+Whenever the rail holds less than everything it ends with More. More lists the other tools, then
+those of these commands that can run on the selection, in menu order and without the ones already
+on the rail: Pattern…, Unlock pattern, Group, Ungroup, Arrange pockets in rows, Join bins,
+Auto-arrange bins…. The clipboard commands and the align and distribute commands stay in the menus
+and the properties.
+
+Library, Pattern and Group are commands the app already has, and they stay where they are too.
+Library is Add pocket from library…, today only on a bin's right-click menu; it opens the Pocket
+library section, so it shows the outline first if that is hidden. A tool on the rail that can't
+run yet is dimmed and gives its reason, as Divider, Pattern… and Group do now. The rail changes
+when the selection does, not when a tool is picked. With the outline hidden the rail moves under
+its title.
+
+The end-to-end suite picks the Bin or the Baseplate tool about 25 times. With something selected
+those are under More, so the tool helper in `e2e/app.ts` looks there too.
+
+The model is Shapr3D: its main menu is on the left, floating over the canvas, and as you select
+things it "predicts what tools you want to use next and makes them available at the left", with
+More for "additional functions that are valid for your selections"
+([Accessing tools](https://support.shapr3d.com/hc/en-us/articles/7378907587484-Accessing-tools),
+[Adaptive user interface](https://support.shapr3d.com/hc/en-us/articles/7873882619548-Adaptive-user-interface),
+read 2026-12-29).
 
 ### Design
 
@@ -314,7 +353,8 @@ computer (`lib/print-bed.ts:83`).
 
 ### What is removed, and what is asked
 
-Each is Mike's to confirm on the drawing of the phase that does it.
+Each is Mike's to confirm on the drawing of the phase that does it. He confirmed phase 1's with
+its screens (decision 9).
 
 - The Baseplate tool's own sidebar (phase 1). Everything in it moves to the outline or the
   properties.
@@ -461,14 +501,14 @@ The estimates are from reading the code, not from doing it.
 Each phase ships alone. Each starts with its screens drawn at a large and a small window, and
 Mike's yes.
 
-| Phase           | What ships                                                                                                                                                                                                                                                 | Answers                  |
-| --------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------ |
-| 0. Groundwork   | Nothing visible. Area helpers in `e2e/app.ts` (lists, properties, history, mode, row, field, menu item) in place of inline locators; one module of names for areas, tools and menu items, read by the components and the tests; shells split from contents | Finding 7                |
-| 1. The outline  | One left panel for the whole project: Space, Baseplates, Bins with pockets under them. The drawer's and a baseplate's fields in the properties. The drawer's outline always drawn. Tools in outline order. **First phase that redraws a panel**            | Findings 1, 5, part of 8 |
-| 2. Starting out | New project asks for the space. The Welcome tagline, File > New from example, the Library tab with its place for saved entries, examples that show a drawer and baseplates, README and guide                                                               | Findings 2, 4            |
-| 3. Print        | Printer, plates, split and export in one place                                                                                                                                                                                                             | Finding 3                |
-| 4. Commands     | Every right-click command in a menu, tool keys, "Arrange" meaning one thing                                                                                                                                                                                | Finding 6                |
-| 5. Last         | The words table applied everywhere, then the shared parts move upstream                                                                                                                                                                                    |                          |
+| Phase           | What ships                                                                                                                                                                                                                                                                                 | Answers                  |
+| --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------ |
+| 0. Groundwork   | Nothing visible. Area helpers in `e2e/app.ts` (lists, properties, history, mode, row, field, menu item) in place of inline locators; one module of names for areas, tools and menu items, read by the components and the tests; shells split from contents                                 | Finding 7                |
+| 1. The outline  | One left panel for the whole project: Space, Baseplates, Bins with pockets under them. The drawer's and a baseplate's fields in the properties. The drawer's outline always drawn. The tools as a rail beside the outline that follows the selection. **First phase that redraws a panel** | Findings 1, 5, part of 8 |
+| 2. Starting out | New project asks for the space. The Welcome tagline, File > New from example, the Library tab with its place for saved entries, examples that show a drawer and baseplates, README and guide                                                                                               | Findings 2, 4            |
+| 3. Print        | Printer, plates, split and export in one place                                                                                                                                                                                                                                             | Finding 3                |
+| 4. Commands     | Every right-click command in a menu, tool keys, "Arrange" meaning one thing                                                                                                                                                                                                                | Finding 6                |
+| 5. Last         | The words table applied everywhere, then the shared parts move upstream                                                                                                                                                                                                                    |                          |
 
 The polish list is separate and can be worked at any time. Saving to the library
 ([Your own library, later](#your-own-library-later)) comes after these phases, from its own
@@ -509,23 +549,30 @@ words, and how it ships.
    is in four places: Add bin, Add baseplate, a bin's properties and a baseplate's properties.
    Phase 1's drawing removes it from all four: Add asks for a width and a depth in number fields,
    and the properties keep their W and D fields. Taking it out of the two baseplate places as
-   well is my reading of his words, shown on the drawing for him to overrule.
+   well was my reading of his words, and he confirmed it for the properties too (decision 9).
 
 7. **The tools become a tool menu, not a chooser.** "The tool picker (select, bins, baseplate,
    etc) is also dated feeling- it looks like a chooser but it's serving as a tool menu. It should
    be more of a modern cad tool style tool menu". Today the tools are one joined control, a radio
    group drawn like the Design and Preview switch beside it (`components/Navbar.tsx`, `ToolBar`).
-   Screen 8 of phase 1's drawing shows three ways to make them separate buttons in groups: a
-   toolbar in the bar (my pick), a strip floating on the canvas, and a rail beside the outline.
-   The groups follow the outline and put Divider beside Bin, which replaces the order under
-   [The bar](#the-bar) once he has picked.
+   He was shown three ways to make them separate buttons: a toolbar in the bar, a strip floating
+   on the canvas, and a rail beside the outline.
+8. **The tools are a rail beside the outline, and it follows the selection.** "C tool rail is best
+   but it should be more context aware I think", then "Shapr3d is a good reference". Screen 8 of
+   phase 1's drawing shows the rail for each kind of selection, and
+   [The tool rail](#the-tool-rail) describes it. Which tools each selection gets, and that a tool
+   that doesn't fit is under More and not dimmed in place, was my reading of his words, and he agreed
+   to it as drawn (decision 9).
+9. **Phase 1's eight screens are agreed, and the grid of squares goes from the properties too.**
+   "Agreed but kill the grid picker there as well". He was asked whether the eight screens match
+   what he wants, whether the rail swaps its tools with the selection or always holds all seven,
+   whether Add asks for a size first or adds at once at the last size, and whether a baseplate's
+   and a bin's properties keep the grid of squares. So: the screens as drawn, the rail swaps, Add
+   asks for a width and a depth first, and the picker goes from all four places, which leaves
+   `components/ui/grid-picker.tsx` with no user, so it is deleted.
 
 ### Waiting on Mike
 
-- **Phase 1's screens** ([phase-1-outline.html](phase-1-outline.html)), eight of them. Three
-  calls are marked on the drawing: whether Add asks for a size first or adds at once at the last
-  size (screen 4), whether a hidden outline folds to its title or to a rail of icons (screen 6),
-  and which of three tool menus he wants (screen 8).
 - What else bothers him about the parts under [What is in good shape](#what-is-in-good-shape).
 - What first real drawer or job he would plan with the app.
 
@@ -547,6 +594,13 @@ words, and how it ships.
 - M9. The drawer is selected like any other item, so Delete, Esc, the right-click menu and undo
   treat it the same way.
 - M10. File > Export in Design goes to Print with the export open. It does not build in Design.
+- M11. After Mike's yes, a review of the rail against the code changed three things about screen
+  8 without changing what the rail is. More lists only the commands that can run on the
+  selection; it was drawn with Join bins and Group dimmed in it, and those two give no reason in
+  the menus today. A hollow bin's rail holds Select and Divider, since a hollow bin takes no
+  pockets. And while baseplates are worked on the rail stays theirs when the selection empties.
+
+M5, M8 and M9 are drawn on phase 1's screens 2 and 3, which Mike agreed to (decision 9).
 
 ## Left to the builder
 
@@ -558,4 +612,7 @@ words, and how it ships.
   can have members in a bin and loose (`layout-engine/item-groups.ts:173-185`), and bins can be
   grouped too.
 - How the outline shows which bins stand on the selected baseplate, if at all.
+- What the rail holds for several pockets or several bins (the only selections Group and Join
+  bins can run on), for a divider, for a pattern's or a group's row, and for a selection of mixed
+  kinds. The rule to follow: the tools that fit the kind of thing selected, then More.
 - Whether New project's drawer fields are remembered by "Use for new projects".
