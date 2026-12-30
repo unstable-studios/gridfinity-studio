@@ -456,7 +456,10 @@ async function drawBinWithPocket(file: string): Promise<{
   return { bin, toScreen }
 }
 
-/** Make a pattern of what the pocket at `at` is part of: "Rectangle 2", or a pattern of it. */
+/**
+ * Make a pattern of what the pocket at `at` is part of: "Rectangle 2", or a pattern of it. The
+ * Select tool has to be chosen, and stays so in Preview.
+ */
 async function patternPocketAt(
   at: Point,
   source: RegExp,
@@ -464,7 +467,6 @@ async function patternPocketAt(
 ): Promise<void> {
   const { page } = app
   await page.getByRole('radio', { name: 'Design', exact: true }).click()
-  await app.selectTool('Select')
   await page.mouse.click(at.x, at.y)
   await expect(page.locator('aside button[aria-pressed="true"]')).toHaveText(source)
   await pattern(counts)
@@ -475,6 +477,7 @@ test('Preview and both exports cut every copy of a pattern', async () => {
   const { page } = app
   // The loose rectangle is not exported.
   const { bin, toScreen } = await drawBinWithPocket(join(app.dir, 'cut.gfstudio'))
+  await app.selectTool('Select')
   const one = await previewAndExport()
 
   // A row of three.
@@ -492,6 +495,7 @@ test('Preview and both exports cut every copy of a pattern in a pattern', async 
   app = await StudioApp.launch()
   const { page } = app
   const { bin, toScreen } = await drawBinWithPocket(join(app.dir, 'cut.gfstudio'))
+  await app.selectTool('Select')
   const pocket = toScreen({ x: bin.x + 10, y: bin.y - 10 })
   await patternPocketAt(pocket, /^Rectangle 2/, { x: 3, y: 1 })
   const row = await previewAndExport()
@@ -512,9 +516,14 @@ test('a file keeps a pattern in a pattern, and cuts the same when it is opened a
   const file = test.info().outputPath('cut.gfstudio')
   const { bin, toScreen } = await drawBinWithPocket(file)
   const pocket = toScreen({ x: bin.x + 10, y: bin.y - 10 })
+  await app.selectTool('Select')
   await patternPocketAt(pocket, /^Rectangle 2/, { x: 3, y: 1 })
+  await page.getByRole('radio', { name: 'Preview', exact: true }).click()
+  await expect(page.getByText(/\bReady$/)).toBeVisible({ timeout: 30_000 })
+  const row = await exportedTriangles('STL')
   await patternPocketAt(pocket, /^Pattern/, { x: 1, y: 2 })
   const grid = await previewAndExport()
+  expect(grid.stl, 'both rows are cut').toBeGreaterThan(row)
 
   // The file keeps the two patterns and the one pocket, not the copies.
   await page.getByRole('radio', { name: 'Design', exact: true }).click()

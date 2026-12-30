@@ -495,6 +495,8 @@ test('a baseplate and the bin on it are each exported on the ground', async () =
   await inExport('Baseplate 1').click()
   expect((await save3MF('bin.3mf')).map(box)).toEqual([[41, 41, 0, 25.4]])
   await inExport('Baseplate 1').click()
+  await app.openExport()
+  await expect(page.getByText('2 of 2 items')).toBeVisible()
 
   expect(app.errors, 'no renderer errors').toEqual([])
 })
@@ -777,8 +779,8 @@ async function openFourBins(
 }
 
 /**
- * Start the app, and save a project of four bins with every kind of pocket twice: as it is, and
- * with a baseplate under each bin.
+ * Start the app, and save a project of four bins twice: as it is, and with a baseplate under each
+ * bin. The pockets are from the library, from an SVG file, and one with a top edge.
  */
 async function saveWithAndWithoutBaseplates(): Promise<{
   files: { plain: string; both: string }
@@ -907,9 +909,11 @@ test('baseplates change nothing about the layout exported, whatever is cut in th
       return bytes.subarray(80).toString('base64')
     })
   }
+  // With baseplates first, so that one left behind would show without them.
+  const over = await exported('both')
   const without = await exported('plain')
   // Not `toBe`: a difference would print megabytes.
-  expect((await exported('both')) === without, 'the STL file is the same').toBe(true)
+  expect(over === without, 'the STL file is the same').toBe(true)
   expect(app.errors).toEqual([])
 })
 

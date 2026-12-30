@@ -143,6 +143,8 @@ test('there are no plates, and none to export, until a printer is chosen', async
   await page.keyboard.press('Escape')
   await expect(page.getByRole('dialog')).toHaveCount(0)
   await expectBarsOnPlates()
+  await app.openExport()
+  await expect(page.getByRole('button', { name: 'Export 3MF…' })).toBeEnabled()
 
   expect(app.errors, 'no renderer errors').toEqual([])
 })
@@ -169,13 +171,15 @@ test('the 3D view shows the plates, not the layout', async () => {
 })
 
 test('the plates shown are the plates exported', async () => {
-  await startWithBins(BARS, BED)
+  await startWithBins(BARS)
   const { page } = app
   const file = join(app.dir, 'kit.gfstudio')
   const before = await app.save(file)
   await show('Preview')
   await show('Plates')
   await expect(page.getByText(/\bReady$/)).toHaveCount(BARS.length, { timeout: 30_000 })
+  await choosePrinter('Bambu Lab A1 mini')
+  await page.keyboard.press('Escape')
   await expectBarsOnPlates()
 
   // Export saves what shows, a file for each plate, with nothing else to choose.
@@ -213,7 +217,7 @@ test('the plates shown are the plates exported', async () => {
   await app.exportAs('3MF')
   await expect(page.getByText('Bin 1 wasn’t exported')).toHaveCount(0)
 
-  // Exporting plates leaves the project as it was, and its history.
+  // Choosing a printer and exporting plates leave the project as it was, and its history.
   await show('Design')
   await expect(page.getByText('Unsaved', { exact: true })).toHaveCount(0)
   expect((await app.save(file)).layoutSnapshot).toEqual(before.layoutSnapshot)
@@ -335,8 +339,8 @@ test('the plates change no other export, and one bin has a plate too', async () 
 const CLOSE = { plateSpacing: { margin: 1, gap: 2 } }
 /** Four bins to a plate of 256 mm, and one that fills most of it. */
 const CUPS = ['3×3', '3×3', '3×3', '3×3', '6×6']
-/** The Bambu Lab P1, X1, which keeps 18 × 28 mm free at the front left. */
-const P1 = { printBed: { width: 256, depth: 256, printer: 'bambu-a1-p1-x1' } }
+/** The Bambu Lab A1, which keeps nothing free. */
+const A1 = { printBed: { width: 256, depth: 256, printer: 'bambu-a1' } }
 
 test('a bin too large to clear the corner a printer keeps free is named, and fits once split', async () => {
   await startWithBins(CUPS, CLOSE)
@@ -369,13 +373,18 @@ test('a bin too large to clear the corner a printer keeps free is named, and fit
 })
 
 test('a printer that keeps a corner of its bed free gets no bin in it', async () => {
-  await startWithBins(CUPS, { ...CLOSE, ...P1 })
+  await startWithBins(CUPS, { ...CLOSE, ...A1 })
   const { page } = app
   await app.save(join(app.dir, 'kit.gfstudio'))
   await show('Preview')
   await show('Plates')
   await expect(page.getByText(/\bReady$/)).toHaveCount(CUPS.length, { timeout: 30_000 })
+  await expect(page.getByText('Plates (2)', { exact: true })).toBeVisible()
+  await expect(leftOutList()).toHaveCount(0)
+
   // The large bin is left out, and the others are laid out and exported without it.
+  await choosePrinter('Bambu Lab P1, X1')
+  await page.keyboard.press('Escape')
   await expect(
     leftOutList().getByText('Bin 5 is too large to clear the corner the printer keeps free.')
   ).toBeVisible()
