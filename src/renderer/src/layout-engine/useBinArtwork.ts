@@ -128,7 +128,7 @@ export function useBinArtwork(
       `|mag=${cutsHole(config.magnetHoles)}:${config.magnetHoles.diameter}` +
       `|scr=${cutsHole(config.screwHoles)}:${config.screwHoles.diameter}`
 
-    const withHoles = binsWithHoles(binGroups)
+    const withHoles = binsWithHoles(binGroups, config)
     const nextKeys = new Map<string, string>()
 
     for (const group of binGroups) {

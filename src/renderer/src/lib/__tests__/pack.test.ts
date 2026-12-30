@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest'
+import { afterEach, describe, it, expect, vi } from 'vitest'
 import { TakenCells, pack, packRows, packSmallest } from '../pack'
 import type { PackItem, PackRect, PackResult } from '../pack'
 
@@ -176,6 +176,25 @@ describe('packSmallest', () => {
 
   it('packs nothing into nothing', () => {
     expect(packSmallest([], {})).toEqual({ placed: [], unplaced: [], width: 0, height: 0 })
+  })
+})
+
+describe('TakenCells', () => {
+  afterEach(() => vi.restoreAllMocks())
+
+  it('looks only at the rows that are taken, however high a place is', () => {
+    const cells = new TakenCells([
+      { x: 5, y: 2, width: 3, height: 2 },
+      { x: 9, y: 40_000, width: 1, height: 1 }
+    ])
+    const rows = vi.spyOn(Map.prototype, 'get')
+    const untils = [0, 3, 4, 40_000, 40_001].map((y) =>
+      cells.blockedUntil({ x: 0, y, width: 100_000, height: 100_000 })
+    )
+    const looks = rows.mock.calls.length
+    rows.mockRestore()
+    expect(untils).toEqual([8, 8, 10, 10, null])
+    expect(looks).toBeLessThanOrEqual(5)
   })
 })
 

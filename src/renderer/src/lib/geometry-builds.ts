@@ -23,7 +23,8 @@ interface Build {
  * A build that fails, for lack of memory above all, leaves the geometry module unable to build
  * anything after it, so the worker is replaced by a new one. Only the build that failed is
  * rejected, with a `BuildCrash` when that is how it failed. The ones waiting have not been sent
- * yet, and go to the new worker.
+ * yet, and go to the new worker. One that can't be sent is rejected too: the worker knows
+ * nothing of it, and gets the next one.
  */
 export class GeometryBuilds {
   private worker: Worker | null = null
@@ -99,16 +100,25 @@ export class GeometryBuilds {
   }
 
   private next(): void {
-    if (!this.worker || !this.loaded || this.current) return
-    const build = this.waiting.shift()
-    if (!build) return
-    this.current = build
-    const { id, job } = build
+    while (this.worker && this.loaded && !this.current) {
+      const build = this.waiting.shift()
+      if (!build) return
+      this.current = build
+      try {
+        this.send(this.worker, build)
+      } catch (error) {
+        this.current = null
+        build.reject(error instanceof Error ? error : new Error(String(error)))
+      }
+    }
+  }
+
+  private send(worker: Worker, { id, job }: Build): void {
     // Moved to the worker, not copied: a pattern can add thousands of pockets. The params are
     // built for this build alone, and no one reads them after.
     const pockets = job.type === 'bake-pockets' ? job.binParams.pockets : []
     const buffers = new Set(pockets.map((pocket) => pocket.vertices.buffer))
-    this.worker.postMessage({ ...job, id } satisfies WorkerRequest, { transfer: [...buffers] })
+    worker.postMessage({ ...job, id } satisfies WorkerRequest, { transfer: [...buffers] })
   }
 
   /** The build under way failed: go on with the rest in a new worker. */

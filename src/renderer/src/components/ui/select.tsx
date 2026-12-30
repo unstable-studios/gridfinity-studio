@@ -2,6 +2,7 @@ import * as React from 'react'
 import * as SelectPrimitive from '@radix-ui/react-select'
 import { ChevronDownIcon } from 'lucide-react'
 
+import { keepMovedFocus } from '@/lib/moved-focus'
 import { cn } from '@/lib/utils'
 
 function Select({ ...props }: React.ComponentProps<typeof SelectPrimitive.Root>) {
@@ -34,6 +35,7 @@ function SelectContent({
   className,
   position = 'popper',
   onKeyDown,
+  onCloseAutoFocus,
   children,
   ...props
 }: React.ComponentProps<typeof SelectPrimitive.Content>) {
@@ -53,6 +55,10 @@ function SelectContent({
         onKeyDown={(e) => {
           onKeyDown?.(e)
           if (e.key === 'Enter') e.preventDefault()
+        }}
+        onCloseAutoFocus={(e) => {
+          onCloseAutoFocus?.(e)
+          keepMovedFocus(e)
         }}
         {...props}
       >

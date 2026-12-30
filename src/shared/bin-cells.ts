@@ -49,7 +49,10 @@ export function binCellMiddles(
   return middles
 }
 
-/** The middle of every magnet or screw hole of a bin: four to a cell, one in each corner. */
+/** The holes of one kind, for magnets or screws, in each cell: one in each corner. */
+export const HOLES_PER_CELL = 4
+
+/** The middle of every magnet or screw hole of a bin: `HOLES_PER_CELL` in each cell. */
 export function binHoleCenters(
   size: { widthUnits: number; depthUnits: number },
   baseUnit: number

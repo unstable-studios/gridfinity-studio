@@ -8,8 +8,13 @@ class FakeWorker {
   onmessage: ((event: { data: WorkerResponse }) => void) | null = null
   onerror: ((event: { message: string }) => void) | null = null
   sent: WorkerRequest[] = []
+  /** The bins it can't be sent, as when there is no memory for the message. */
+  static refused = new Set<string>()
   ended = false
   postMessage(message: WorkerRequest): void {
+    if (message.type === 'bake-pockets' && FakeWorker.refused.has(message.binParams.name ?? '')) {
+      throw new Error('Data cannot be cloned, out of memory.')
+    }
     this.sent.push(message)
   }
   terminate(): void {
@@ -62,6 +67,7 @@ describe('GeometryBuilds', () => {
 
   beforeEach(() => {
     workers = []
+    FakeWorker.refused.clear()
     results.length = 0
     crashed.length = 0
     ready.mockClear()
@@ -103,6 +109,25 @@ describe('GeometryBuilds', () => {
     expect(workers).toHaveLength(2)
     // Bins are asked for again whenever this changes, the one that failed too.
     expect(ready.mock.calls.every(([isReady]) => isReady === true)).toBe(true)
+  })
+
+  it('fails a build that can’t be sent, and goes on with the next in the same worker', async () => {
+    for (const name of ['b', 'c', 'e']) FakeWorker.refused.add(name)
+    // Sent when it is asked for, and when the one before it is done.
+    workers[0].load()
+    for (const name of ['a', 'b', 'c', 'd']) build(name)
+    workers[0].finish()
+    await settle()
+    expect(results).toEqual(['a built', 'b failed', 'c failed'])
+    expect(workers[0].names()).toEqual(['a', 'd'])
+    workers[0].finish()
+    build('e')
+    build('f')
+    workers[0].finish()
+    await settle()
+    expect(results.slice(3)).toEqual(['d built', 'e failed', 'f built'])
+    expect(workers).toHaveLength(1)
+    expect(crashed, 'nothing is said of its copies').toEqual([])
   })
 
   it('tries a new worker at the next build when a replacement does not load', async () => {

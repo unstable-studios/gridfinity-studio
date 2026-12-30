@@ -262,10 +262,7 @@ export class StudioApp {
     await expect(this.page.getByRole('button', { name: 'Export STL…' })).toBeVisible()
   }
 
-  /**
-   * Close Export with Escape. It fades out, and then puts the focus back on its button, which
-   * closes a menu opened in the meantime. So this waits until it has.
-   */
+  /** Close Export with Escape. It fades out, and then the focus goes back to its button. */
   async closeExport(): Promise<void> {
     await this.page.keyboard.press('Escape')
     await expect(this.page.getByRole('dialog', { name: 'Export', exact: true })).toHaveCount(0)
