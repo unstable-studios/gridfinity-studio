@@ -284,6 +284,44 @@ describe('auto-arrange beside a shape of any size', () => {
   })
 })
 
+describe('auto-arrange of bins as large as only a file can hold', () => {
+  afterEach(() => vi.restoreAllMocks())
+
+  /** The rows of cells looked at for each place tried for three bins, sides of about `side`. */
+  function rowsLookedAt(side: number): number {
+    const groups = [0, 1, 2].map((i) => bin(`b${i}`, i * 2 * side, 0, side - i, side - i))
+    const loose = { minX: 0, maxX: 2 * U, minY: -2 * U, maxY: 0 }
+    // Counted by hand: a spy that keeps millions of calls runs out of memory.
+    let looks = 0
+    const get = Map.prototype.get
+    const places = vi.spyOn(TakenCells.prototype, 'blockedUntil')
+    const ids = groups.map((group) => group.id)
+    let placements: ReturnType<typeof planAutoArrange>['placements']
+    try {
+      Map.prototype.get = function (key) {
+        looks++
+        return get.call(this, key)
+      }
+      placements = planAutoArrange(groups, ids, { kind: 'smallest' }, true, U, 0, [
+        loose
+      ]).placements
+    } finally {
+      Map.prototype.get = get
+    }
+    const tried = places.mock.calls.length
+    expect(tried).toBeGreaterThan(0)
+    const placed = after(groups, placements)
+    expect(placed.size).toBe(3)
+    expectNoOverlap(placed)
+    for (const [, [x, y]] of placed) expect(x >= 2 || y <= -2).toBe(true)
+    return looks / tried
+  }
+
+  it('looks only at the few rows with a shape for each place, however tall the bins are', () => {
+    expect(rowsLookedAt(20_000)).toBeLessThan(10)
+  })
+})
+
 describe('auto-arrange around thousands of loose copies', () => {
   afterEach(() => vi.restoreAllMocks())
 

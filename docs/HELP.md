@@ -14,7 +14,7 @@ Open **Add bin** in the sidebar and pick a size, or choose the **Bin** tool and 
 
 Select a bin and its properties open at the right of the canvas, to change its width, depth and height, or to turn the stacking lip off. A bin grows to the right and upward. If another bin is in the way, it grows the other way or moves to the nearest place its new size fits, and says so. With no room nearby it stays as it is, and the notice names the bin in the way.
 
-A bin can be up to 100 × 100 units, 1,000 units high. A project saved before there was a limit opens with its larger bins as they are, and a notice says so. They can be made smaller but not larger, and can be moved but not copied. The canvas shows holes for the first 20,000 grid squares of bins.
+A bin can be up to 100 × 100 units, 1,000 units high. A project saved before there was a limit opens with its larger bins as they are, and a notice says so. They can be made smaller but not larger, and can be moved but not copied. The canvas shows up to 80,000 holes, enough for 20,000 grid squares of bins, or 10,000 with both magnet and screw holes. A bin that would go past that shows none.
 
 Preview and export build bins of up to 1,024 grid squares, such as 32 × 32 units. A larger one is marked **Too large** in Preview: split it in Design, or make it smaller. Uncheck it to export the others.
 
@@ -219,7 +219,7 @@ Holes that don't fit in a cell, or are too close to other holes, are left out. T
 
 Switch to **Preview** to see the bins and baseplates in 3D, with the stacking lip, feet, and magnet and screw holes. A bin on a baseplate sits in it. One that isn't in line with the baseplate's cells rests on top. One across several baseplates stands on the highest. Drag to orbit, scroll to zoom, and drag with the right button to pan.
 
-The sidebar lists each bin and baseplate and says when it is ready. One of more than 1,024 cells is too large to build. Thousands of overlapping copies of a pocket can keep a bin from being built. The message then names the pocket: use fewer copies, or space them farther apart. Warnings about pockets that could not be cut, that leave a thin wall, or whose top edge is cut smaller are listed below. So are pockets in no bin, every copy in a pattern counted, and copies that are wholly outside their pattern's bin, as they aren't cut.
+The sidebar lists each bin and baseplate and says when it is ready. One of more than 1,024 cells is too large to build. Below the list, and in **Export**, a message names the checked ones that are too large or couldn't be built, up to three of each. Thousands of overlapping copies of a pocket can keep a bin from being built. The message then names the pocket: use fewer copies, or space them farther apart. Warnings about pockets that could not be cut, that leave a thin wall, or whose top edge is cut smaller are listed below. So are pockets in no bin, every copy in a pattern counted, and copies that are wholly outside their pattern's bin, as they aren't cut.
 
 ### Print plates
 

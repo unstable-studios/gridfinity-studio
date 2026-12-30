@@ -1,6 +1,7 @@
 import { mkdir, readdir, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { expect, test } from '@playwright/test'
+import type { Locator } from '@playwright/test'
 import JSZip from 'jszip'
 import { StudioApp, mappingFromDrawnRect, readWhenComplete } from './app'
 import type { Point, SavedProject } from './app'
@@ -385,26 +386,13 @@ async function partsInFile(path: string): Promise<Part[]> {
   })
 }
 
-// eslint-disable-next-line no-empty-pattern
-test('a baseplate with holes is previewed with its bin on it, and each exports', async ({}, testInfo) => {
-  // Five exports with the 3D view on, which CI draws without a graphics card.
-  test.slow()
+/**
+ * Start a project with a 1×1 bin on a baseplate of 3×2 that has every kind of hole, and go to
+ * Preview once both are cut.
+ */
+async function previewBinOnBaseplate(): Promise<void> {
   app = await StudioApp.launch()
   const { page } = app
-  const mode = (name: 'Design' | 'Preview'): Promise<void> =>
-    page.getByRole('radio', { name, exact: true }).click()
-  const exported = (name: string): ReturnType<typeof page.getByRole> =>
-    page.getByRole('checkbox', { name: `Export ${name}`, exact: true })
-  const save3MF = async (name: string): Promise<Part[]> => {
-    const path = join(app.dir, name)
-    await app.stubSaveDialog(path)
-    await app.exportAs('3MF')
-    return partsInFile(path)
-  }
-  /** Sizes and heights, to 0.01 mm. */
-  const box = ({ min, max }: Part): number[] =>
-    [max[0] - min[0], max[1] - min[1], min[2], max[2]].map((n) => Math.round(n * 100) / 100)
-
   // A bed 180 mm square, as if chosen before.
   await page.evaluate(() =>
     localStorage.setItem('gfstudio:printBed', JSON.stringify({ width: 180, depth: 180 }))
@@ -433,7 +421,7 @@ test('a baseplate with holes is previewed with its bin on it, and each exports',
   await properties.getByRole('checkbox', { name: 'Drawer screw holes' }).click()
   await properties.getByRole('radio', { name: 'Every other' }).click()
   await expect(properties.getByText('A solid magnet blocks the screw in its corner.')).toBeVisible()
-  await properties.screenshot({ path: testInfo.outputPath('features.png') })
+  await properties.screenshot({ path: test.info().outputPath('features.png') })
   const saved = await app.save(file)
   expect(saved.layoutSnapshot.baseplates[0]).toMatchObject({
     features: [
@@ -443,14 +431,33 @@ test('a baseplate with holes is previewed with its bin on it, and each exports',
     ]
   })
 
-  // ── Both in Preview, the bin in the sockets ────────────────────────────────
-  await mode('Preview')
+  await page.getByRole('radio', { name: 'Preview', exact: true }).click()
   await expect(page.getByText(/\bReady$/)).toHaveCount(2, { timeout: 30_000 })
+}
+
+/** Export what is shown in one 3MF file. */
+async function save3MF(name: string): Promise<Part[]> {
+  const path = join(app.dir, name)
+  await app.stubSaveDialog(path)
+  await app.exportAs('3MF')
+  return partsInFile(path)
+}
+
+/** The size across and up, and the lowest and highest point, to 0.01 mm. */
+const box = ({ min, max }: Part): number[] =>
+  [max[0] - min[0], max[1] - min[1], min[2], max[2]].map((n) => Math.round(n * 100) / 100)
+
+const inExport = (name: string): Locator =>
+  app.page.getByRole('checkbox', { name: `Export ${name}`, exact: true })
+
+test('a baseplate with holes is previewed with its bin on it, and exported so in one file', async () => {
+  await previewBinOnBaseplate()
+  const { page } = app
   await expect(page.getByText('Baseplates (1)', { exact: true })).toBeVisible()
-  await expect(exported('Bin 1')).toBeChecked()
-  await expect(exported('Baseplate 1')).toBeChecked()
+  await expect(inExport('Bin 1')).toBeChecked()
+  await expect(inExport('Baseplate 1')).toBeChecked()
   // For a person to look at.
-  await page.screenshot({ path: testInfo.outputPath('baseplate-preview.png') })
+  await page.screenshot({ path: test.info().outputPath('baseplate-preview.png') })
 
   // ── In one file they are where Preview shows them ──────────────────────────
   await app.openExport()
@@ -468,8 +475,15 @@ test('a baseplate with holes is previewed with its bin on it, and each exports',
   expect(box(both[0])).toEqual([41, 41, 7.2, 32.6])
   expect(box(both[1])).toEqual([126, 84, 0, 11.85])
 
+  expect(app.errors, 'no renderer errors').toEqual([])
+})
+
+test('a baseplate and the bin on it are each exported on the ground', async () => {
+  await previewBinOnBaseplate()
+  const { page } = app
+
   // ── Each on its own, named after itself and standing on the ground ─────────
-  await exported('Bin 1').click()
+  await inExport('Bin 1').click()
   await app.openExport()
   await expect(page.getByText('1 of 2 items')).toBeVisible()
   await expect(page.getByText(/^This file shows bins in place/)).toHaveCount(0)
@@ -477,11 +491,19 @@ test('a baseplate with holes is previewed with its bin on it, and each exports',
   const plate = await save3MF('plate.3mf')
   expect(plate.map(({ name, open }) => [name, open])).toEqual([['Baseplate 1', 0]])
   expect(plate.map(box)).toEqual([[126, 84, 0, 11.85]])
-  await exported('Bin 1').click()
-  await exported('Baseplate 1').click()
+  await inExport('Bin 1').click()
+  await inExport('Baseplate 1').click()
   expect((await save3MF('bin.3mf')).map(box)).toEqual([[41, 41, 0, 25.4]])
-  await exported('Baseplate 1').click()
+  await inExport('Baseplate 1').click()
+  await app.openExport()
+  await expect(page.getByText('2 of 2 items')).toBeVisible()
 
+  expect(app.errors, 'no renderer errors').toEqual([])
+})
+
+test('a baseplate and the bin on it get a file each, and lie side by side on a print plate', async () => {
+  await previewBinOnBaseplate()
+  const { page } = app
   const folder = join(app.dir, 'parts')
   await mkdir(folder)
   await app.stubOpenDialog(folder)
@@ -742,18 +764,30 @@ test('files from before baseplates open as they are, and a damaged baseplate is 
   await app.expectBinCount(1)
 })
 
-test('baseplates change nothing about the bins over them, whatever is cut in those', async () => {
+/** Open one of the projects `saveWithAndWithoutBaseplates` saved, by the name of its file. */
+async function openFourBins(
+  files: { plain: string; both: string },
+  name: 'plain' | 'both'
+): Promise<void> {
+  await app.stubOpenDialog(files[name])
+  await app.menu('File', 'Open project…')
+  // The project open before can have as many bins and shapes, so the title tells them apart.
+  await expect(app.page).toHaveTitle(new RegExp(`^${name} - `))
+  await expect(app.page.getByText('Unsaved', { exact: true })).toHaveCount(0)
+  await app.expectBinCount(4)
+  await app.expectShapeCount(3)
+}
+
+/**
+ * Start the app, and save a project of four bins twice: as it is, and with a baseplate under each
+ * bin. The pockets are from the library, from an SVG file, and one with a top edge.
+ */
+async function saveWithAndWithoutBaseplates(): Promise<{
+  files: { plain: string; both: string }
+  withBaseplates: SavedProject
+}> {
   app = await StudioApp.launch()
   const { page } = app
-  const mode = (name: 'Design' | 'Preview'): Promise<void> =>
-    page.getByRole('radio', { name, exact: true }).click()
-  const open = async (file: string): Promise<void> => {
-    await app.stubOpenDialog(file)
-    await app.menu('File', 'Open project…')
-    await expect(page.getByText('Unsaved', { exact: true })).toHaveCount(0)
-    await app.expectBinCount(4)
-  }
-
   // ── Bins with pockets from the library, from an SVG file and with a top edge ──
   await page.getByRole('button', { name: 'New project' }).click()
   await page.getByRole('button', { name: '1×1', exact: true }).first().click()
@@ -819,10 +853,13 @@ test('baseplates change nothing about the bins over them, whatever is cut in tho
   const files = { plain: join(app.dir, 'plain.gfstudio'), both: join(app.dir, 'both.gfstudio') }
   await writeFile(files.plain, JSON.stringify(plain))
   await writeFile(files.both, JSON.stringify(withBaseplates))
+  return { files, withBaseplates }
+}
 
-  // ── Opens as it is, and saves and undoes to the same ───────────────────────
-  await open(files.both)
-  await app.expectShapeCount(3)
+test('a project with baseplates under its bins opens as it is, and saves and undoes to the same', async () => {
+  const { files, withBaseplates } = await saveWithAndWithoutBaseplates()
+  const { page } = app
+  await openFourBins(files, 'both')
   await page.getByRole('button', { name: /^Bin 3/ }).click()
   await page.keyboard.press('Delete')
   await app.expectBinCount(3)
@@ -838,9 +875,51 @@ test('baseplates change nothing about the bins over them, whatever is cut in tho
   await app.menu('Edit', /^Undo/)
   await app.menu('Edit', /^Undo/)
   expect((await app.save(files.both)).layoutSnapshot).toEqual(withBaseplates.layoutSnapshot)
-  await app.selectTool('Select')
+  expect(app.errors).toEqual([])
+})
 
-  // ── With the baseplates left out, the same plates and files as without them ──────────────
+/** Open a project of four bins in Preview, with every bin to be exported and no baseplate. */
+async function previewItsBins(
+  files: { plain: string; both: string },
+  name: 'plain' | 'both'
+): Promise<void> {
+  const { page } = app
+  await page.getByRole('radio', { name: 'Design', exact: true }).click()
+  await openFourBins(files, name)
+  await page.getByRole('radio', { name: 'Preview', exact: true }).click()
+  const items = name === 'both' ? 8 : 4
+  await expect(page.getByText(/\bReady$/)).toHaveCount(items, { timeout: 60_000 })
+  await expect(page.getByText('Baseplates (4)', { exact: true })).toHaveCount(
+    name === 'both' ? 1 : 0
+  )
+  if (name === 'both') await page.getByRole('checkbox', { name: 'All baseplates' }).click()
+}
+
+test('baseplates change nothing about the layout exported, whatever is cut in the bins', async () => {
+  const { files } = await saveWithAndWithoutBaseplates()
+  const exported = async (name: 'plain' | 'both'): Promise<string> => {
+    await previewItsBins(files, name)
+    const stl = join(app.dir, `${name}.stl`)
+    await app.stubSaveDialog(stl)
+    await app.exportAs('STL')
+    return readWhenComplete(stl, async (bytes) => {
+      if (bytes.length < 84 || bytes.length !== 84 + bytes.readUInt32LE(80) * 50) {
+        throw new Error(`STL is ${bytes.length} bytes`)
+      }
+      return bytes.subarray(80).toString('base64')
+    })
+  }
+  // With baseplates first, so that one left behind would show without them.
+  const over = await exported('both')
+  const without = await exported('plain')
+  // Not `toBe`: a difference would print megabytes.
+  expect(over === without, 'the STL file is the same').toBe(true)
+  expect(app.errors).toEqual([])
+})
+
+test('baseplates change nothing about the plates of bins, whatever is cut in those', async () => {
+  const { files } = await saveWithAndWithoutBaseplates()
+  const { page } = app
   await app.menu('Edit', /^Preferences/)
   await page.getByRole('tab', { name: 'Printer' }).click()
   await page.getByRole('combobox', { name: 'Print bed' }).click()
@@ -849,23 +928,8 @@ test('baseplates change nothing about the bins over them, whatever is cut in tho
   await page.keyboard.press('Escape')
   await expect(page.getByRole('dialog')).toHaveCount(0)
 
-  const exported = async (name: 'plain' | 'both'): Promise<Record<string, unknown>> => {
-    await mode('Design')
-    await open(files[name])
-    await mode('Preview')
-    const items = name === 'both' ? 8 : 4
-    await expect(page.getByText(/\bReady$/)).toHaveCount(items, { timeout: 60_000 })
-    if (name === 'both') await page.getByRole('checkbox', { name: 'All baseplates' }).click()
-    await page.getByRole('radio', { name: 'Layout', exact: true }).click()
-    const stl = join(app.dir, `${name}.stl`)
-    await app.stubSaveDialog(stl)
-    await app.exportAs('STL')
-    const layout = await readWhenComplete(stl, async (bytes) => {
-      if (bytes.length < 84 || bytes.length !== 84 + bytes.readUInt32LE(80) * 50) {
-        throw new Error(`STL is ${bytes.length} bytes`)
-      }
-      return bytes.subarray(80).toString('base64')
-    })
+  const exported = async (name: 'plain' | 'both'): Promise<{ shown: string; plates: string[] }> => {
+    await previewItsBins(files, name)
     await page.getByRole('radio', { name: 'Plates', exact: true }).click()
     const shown = await page.getByRole('list', { name: 'Plates' }).innerText()
     const folder = join(app.dir, name)
@@ -886,16 +950,16 @@ test('baseplates change nothing about the bins over them, whatever is cut in tho
         })
       )
     )
-    return { layout, shown, plates }
+    return { shown, plates }
   }
   const without = await exported('plain')
   const over = await exported('both')
   expect(without.shown).toContain('Bin 3')
-  // Not `toEqual` on the whole: a difference would print megabytes.
   expect(over.shown).toBe(without.shown)
-  expect(over.layout === without.layout, 'the STL file is the same').toBe(true)
-  expect(JSON.stringify(over.plates) === JSON.stringify(without.plates), 'so are the plates').toBe(
-    true
-  )
+  // Not `toEqual`: a difference would print megabytes.
+  expect(
+    JSON.stringify(over.plates) === JSON.stringify(without.plates),
+    'the plates are the same'
+  ).toBe(true)
   expect(app.errors).toEqual([])
 })
