@@ -466,15 +466,18 @@ describe('a command in the middle of a drag', () => {
     engine.addToGroup('wall', 'hollow')
     start = engine.toSnapshot()
     engine.select(['wall'])
+    // Near enough to the bin's side that a longer divider would be moved back from it.
     const moved = (): LayoutShape => {
-      drag('wall', 6)
+      drag('wall', 20)
       mouse('mouseup')
       return engine.getShape('wall')!
     }
+    const from = engine.getShape('wall')!.x
     const undisturbed = moved()
+    expect(undisturbed.x - from).toBeCloseTo(20, 6)
     engine.loadSnapshot(start)
     engine.select(['wall'])
-    pull('middle-right', 12, 0)
+    pull('middle-right', 20, 0)
     press('Escape')
     release()
     expect(engine.toSnapshot()).toEqual(start)
