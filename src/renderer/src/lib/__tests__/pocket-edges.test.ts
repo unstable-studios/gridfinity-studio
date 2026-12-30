@@ -518,6 +518,9 @@ describe('an edge with too little room', () => {
     expect(texts([{ pocket: 1, issue: 'lip', wanted, size: 2 }])).toEqual([
       'Bin 1: Cup reaches the stacking lip. The chamfer ends there.'
     ])
+    expect(texts([{ pocket: 1, issue: 'oversized', wanted: chamfer(1000), size: 0 }])).toEqual([
+      'Bin 1: Cup has a top edge too large to fit. It is left sharp. Set it to 10 mm or less.'
+    ])
     expect(
       texts([
         { pocket: 0, issue: 'pocket', wanted, size: 0.6 },
