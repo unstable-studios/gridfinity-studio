@@ -10,6 +10,7 @@
  * The recognizer never touches shapes, groups, or engine internals.
  */
 
+import { finishFields } from '@/lib/pending-commits'
 import type { InputActionHandler } from './input-action-handler'
 
 // ─── Constants ──────────────────────────────────────────────────────────────
@@ -22,9 +23,9 @@ const DOUBLE_CLICK_MS = 400
 
 // ─── Gesture Mode ───────────────────────────────────────────────────────────
 
-type GestureMode = 'idle' | 'panning' | 'dragReady' | 'rubberBand' | 'drawing'
+type GestureMode = 'idle' | 'panning' | 'dragReady' | 'drawReady' | 'rubberBand' | 'drawing'
 
-/** What a drag from empty canvas draws, while something does. Points are in world units. */
+/** What a drag draws, while something does. Points are in world units. */
 export interface DrawHandler {
   move(start: { x: number; y: number }, current: { x: number; y: number }): void
   end(start: { x: number; y: number }, current: { x: number; y: number }): void
@@ -67,6 +68,7 @@ export class GestureRecognizer {
   private readonly onPointerMove = this.handlePointerMove.bind(this)
   private readonly onPointerUp = this.handlePointerUp.bind(this)
   private readonly onWheel = this.handleWheel.bind(this)
+  private readonly onPointerCancel = this.handlePointerCancel.bind(this)
   private readonly onBlur = this.handleBlur.bind(this)
   private readonly onContextMenu = this.handleContextMenu.bind(this)
 
@@ -78,6 +80,7 @@ export class GestureRecognizer {
     container.addEventListener('pointerdown', this.onPointerDown, { capture: true })
     container.addEventListener('pointermove', this.onPointerMove, { capture: true })
     container.addEventListener('pointerup', this.onPointerUp, { capture: true })
+    container.addEventListener('pointercancel', this.onPointerCancel, { capture: true })
     container.addEventListener('wheel', this.onWheel, { capture: true, passive: false })
     container.addEventListener('contextmenu', this.onContextMenu, { capture: true })
     window.addEventListener('blur', this.onBlur)
@@ -90,8 +93,11 @@ export class GestureRecognizer {
   }
 
   /**
-   * Draw with a drag from empty canvas, or stop with null. Shift+drag is the rubber band
-   * then, and a drag on an item still moves it. Cancels any in-progress gesture.
+   * Draw with every drag, or stop with null. While a handler is set a press is taken whole,
+   * wherever it lands: nothing under it is looked for, and the engine never sees it, so it
+   * selects, moves and resizes nothing. A drag draws, on an item as on empty canvas and with
+   * Shift held or not, and a press that goes nowhere is a click on empty canvas. Panning and
+   * zooming go on as ever. Cancels any in-progress gesture.
    */
   setDrawHandler(handler: DrawHandler | null): void {
     this.cancel()
@@ -110,6 +116,7 @@ export class GestureRecognizer {
       this.container.removeEventListener('pointerdown', this.onPointerDown, { capture: true })
       this.container.removeEventListener('pointermove', this.onPointerMove, { capture: true })
       this.container.removeEventListener('pointerup', this.onPointerUp, { capture: true })
+      this.container.removeEventListener('pointercancel', this.onPointerCancel, { capture: true })
       this.container.removeEventListener('wheel', this.onWheel, { capture: true })
       this.container.removeEventListener('contextmenu', this.onContextMenu, { capture: true })
       window.removeEventListener('blur', this.onBlur)
@@ -125,6 +132,9 @@ export class GestureRecognizer {
     }
     if (this.mode === 'rubberBand') {
       this.handler?.hideRubberBand()
+      this.handler?.setDragEnabled(true)
+    }
+    if (this.mode === 'drawReady') {
       this.handler?.setDragEnabled(true)
     }
     if (this.mode === 'drawing') {
@@ -156,6 +166,7 @@ export class GestureRecognizer {
       this.handler.setDragEnabled(false)
       this.activePointerId = e.pointerId
       this.container?.setPointerCapture(e.pointerId)
+      this.takeKeyboard()
       e.preventDefault()
       e.stopPropagation()
       return
@@ -163,6 +174,25 @@ export class GestureRecognizer {
 
     // Only handle primary button from here
     if (e.button !== 0) return
+
+    if (this.drawHandler) {
+      // A drawing tool takes the press whole, as a pan does: no hit test, and the engine
+      // starts no drag or resize of what is under it.
+      this.mode = 'drawReady'
+      this.startTargetId = null
+      this.startScreenX = e.clientX
+      this.startScreenY = e.clientY
+      this.lastScreenX = e.clientX
+      this.lastScreenY = e.clientY
+      this.startShift = e.shiftKey
+      this.handler.setDragEnabled(false)
+      this.activePointerId = e.pointerId
+      this.container?.setPointerCapture(e.pointerId)
+      this.takeKeyboard()
+      e.preventDefault()
+      e.stopPropagation()
+      return
+    }
 
     // Hit-test to determine what's under the pointer
     const sc = this.toContainerCoords(e.clientX, e.clientY)
@@ -210,20 +240,13 @@ export class GestureRecognizer {
         const dist = Math.sqrt(dx * dx + dy * dy)
         if (dist >= DRAG_THRESHOLD) {
           if (this.startTargetId === null && !this.handler.isInteracting()) {
-            // Empty canvas drag (no engine interaction in progress) → draw or rubber-band
+            // Empty canvas drag (no engine interaction in progress) → rubber-band
             // Suppress the engine's own drag handling meanwhile
             this.handler.setDragEnabled(false)
             this.activePointerId = e.pointerId
             this.container?.setPointerCapture(e.pointerId)
-            if (this.drawHandler && !this.startShift) {
-              this.mode = 'drawing'
-              const [start, current] = this.dragPoints(e)
-              this.drawStart = start
-              this.drawHandler.move(start, current)
-            } else {
-              this.mode = 'rubberBand'
-              this.updateRubberBand(e)
-            }
+            this.mode = 'rubberBand'
+            this.updateRubberBand(e)
             e.preventDefault()
             e.stopPropagation()
           } else {
@@ -233,6 +256,20 @@ export class GestureRecognizer {
             this.startTargetId = null
           }
         }
+        break
+      }
+
+      case 'drawReady': {
+        const dx = e.clientX - this.startScreenX
+        const dy = e.clientY - this.startScreenY
+        if (Math.sqrt(dx * dx + dy * dy) >= DRAG_THRESHOLD) {
+          this.mode = 'drawing'
+          const [start, current] = this.dragPoints(e)
+          this.drawStart = start
+          this.drawHandler?.move(start, current)
+        }
+        e.preventDefault()
+        e.stopPropagation()
         break
       }
 
@@ -306,6 +343,20 @@ export class GestureRecognizer {
         break
       }
 
+      case 'drawReady': {
+        // Released without drawing: a click on empty canvas, whatever is under it.
+        this.handler.setDragEnabled(true)
+        if (this.activePointerId !== null) {
+          this.container?.releasePointerCapture(this.activePointerId)
+          this.activePointerId = null
+        }
+        this.mode = 'idle'
+        if (!this.startShift) this.handler.clearSelection()
+        e.preventDefault()
+        e.stopPropagation()
+        break
+      }
+
       case 'drawing': {
         this.handler.setDragEnabled(true)
         if (this.activePointerId !== null) {
@@ -353,8 +404,25 @@ export class GestureRecognizer {
     this.handler.applyZoom(e.deltaY, sc.x, sc.y)
   }
 
+  /** The system took the press away (a touch that became a scroll, a pen lifted out of range). */
+  private handlePointerCancel(): void {
+    this.cancel()
+  }
+
   private handleBlur(): void {
     this.cancel()
+  }
+
+  /**
+   * Take the keyboard for the canvas, as the browser does for a press on it. A press that is
+   * taken whole is cancelled, and the browser then leaves the keyboard where it was: with a
+   * field that is being typed in, or with the button last clicked. So a field enters its value
+   * here, before the press does anything, and Delete, Esc and undo after it are for the canvas.
+   */
+  private takeKeyboard(): void {
+    finishFields()
+    const focused = document.activeElement
+    if (focused instanceof HTMLElement && focused !== document.body) focused.blur()
   }
 
   private handleContextMenu(e: MouseEvent): void {

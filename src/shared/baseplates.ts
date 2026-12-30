@@ -69,6 +69,12 @@ export interface DrawerData {
   clearance: number
 }
 
+/**
+ * The drawer's id in the selection. There is one drawer and the file gives it no id, so this one
+ * is fixed, and never written to a project file: the validator refuses a file that uses it.
+ */
+export const DRAWER_ID = '__drawer__'
+
 /** Choices about baseplates that hold for the whole project. Not part of undo. */
 export interface BaseplateSettings {
   /** Moving or copying a baseplate takes the bins on it along. */

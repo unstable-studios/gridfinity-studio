@@ -19,7 +19,7 @@ test.afterEach(async ({}, testInfo) => {
 
 const CELL = 42
 
-test('baseplates are drawn, moved, resized, copied and deleted in their own mode', async () => {
+test('baseplates are drawn, moved, resized, copied and deleted while they are worked on', async () => {
   app = await StudioApp.launch()
   const { page } = app
   const file = join(app.dir, 'baseplates.gfstudio')
@@ -67,9 +67,16 @@ test('baseplates are drawn, moved, resized, copied and deleted in their own mode
   await expect(app.tool('baseplate')).toBeChecked()
 
   // ── Drawn over the bin, three cells by two ─────────────────────────────────
+  await expect(page.getByText('Drag to draw a baseplate.', { exact: true })).toBeVisible()
   await app.drag(cell(0, 0), cell(2, 1))
   await expect(app.listTitle('baseplates', 1)).toBeVisible()
   await expect(row('Baseplate 1')).toHaveAttribute('aria-pressed', 'true')
+  // Drawn, the tool is Select again, which moves and resizes what was drawn. Baseplates are
+  // still what is worked on.
+  await expect(app.tool('select')).toBeChecked()
+  await app.expectWorkingOnBaseplates(true)
+  await expect(page.getByText('Click to select. Drag to move.', { exact: true })).toBeVisible()
+  await expect(page.getByText('back to bins')).toBeVisible()
   await expect(row('Baseplate 1')).toHaveAccessibleName('Baseplate 1 3×2')
   await expect(app.sectionTitle('baseplateProperties')).toBeVisible()
   expect(await topStep()).toBe('Add Baseplate 1')
@@ -78,7 +85,7 @@ test('baseplates are drawn, moved, resized, copied and deleted in their own mode
   const [drawn] = saved.layoutSnapshot.baseplates
   expect(drawn).toMatchObject({ x: bin.x, y: bin.y, widthUnits: 3, depthUnits: 2 })
 
-  // ── Moved by its middle, from on top of the bin: only the baseplate goes ───
+  // ── Moved with Select by its middle, from on top of the bin: only the baseplate goes ──
   await page.getByRole('checkbox', { name: 'Move contents with baseplate' }).click()
   await page.mouse.click(cell(6, 6).x, cell(6, 6).y)
   await expect(properties).toHaveCount(0)
@@ -92,13 +99,43 @@ test('baseplates are drawn, moved, resized, copied and deleted in their own mode
   await undo()
   expect((await app.save(file)).layoutSnapshot.baseplates).toEqual([drawn])
 
-  // ── Resized by its right handle ────────────────────────────────────────────
+  // ── Resized with Select by its right handle ────────────────────────────────
   await row('Baseplate 1').click()
   const handle = toScreen({ x: drawn.x + 3 * CELL, y: drawn.y - CELL })
   await app.drag({ x: handle.x + 2, y: handle.y }, { x: cell(3, 0).x + 10, y: handle.y })
   expect(await topStep()).toBe('Resize Baseplate 1')
   saved = await app.save(file)
-  expect(saved.layoutSnapshot.baseplates).toEqual([{ ...drawn, widthUnits: 4 }])
+  const [resized] = saved.layoutSnapshot.baseplates
+  expect(resized).toEqual({ ...drawn, widthUnits: 4 })
+
+  // ── The Baseplate tool only draws: on a baseplate it selects, moves and resizes nothing ──
+  await app.selectTool('baseplate')
+  // Picking it keeps what is selected, so the handles are there to be pressed.
+  await expect(row('Baseplate 1')).toHaveAttribute('aria-pressed', 'true')
+  // From the right handle, which resizes with Select: another baseplate is drawn, over it.
+  const widerHandle = toScreen({ x: resized.x + 4 * CELL, y: resized.y - CELL })
+  await app.drag({ x: widerHandle.x + 2, y: widerHandle.y }, { x: cell(5, 0).x, y: cell(5, 0).y })
+  await expect(app.listTitle('baseplates', 2)).toBeVisible()
+  expect(await topStep()).toBe('Add Baseplate 2')
+  await expect(app.tool('select')).toBeChecked()
+  expect((await app.save(file)).layoutSnapshot.baseplates[0]).toEqual(resized)
+  await undo()
+  // Undo leaves nothing selected, and the baseplates are still what is worked on.
+  await expect(app.listTitle('baseplates', 1)).toBeVisible()
+  await expect(properties).toHaveCount(0)
+  // A click on it selects nothing, and a drag from its middle, which moves it with Select,
+  // draws.
+  await row('Baseplate 1').click()
+  await app.selectTool('baseplate')
+  await page.mouse.click(cell(1, 0).x, cell(1, 0).y)
+  await expect(properties).toHaveCount(0)
+  await expect(app.tool('baseplate')).toBeChecked()
+  await app.drag(cell(1, 0), cell(2, 1))
+  await expect(app.listTitle('baseplates', 2)).toBeVisible()
+  expect((await app.save(file)).layoutSnapshot.baseplates[0]).toEqual(resized)
+  await undo()
+  await expect(app.listTitle('baseplates', 1)).toBeVisible()
+  await row('Baseplate 1').click()
 
   // ── A scrub of the width is one step, however far it goes ───────────────────
   const label = properties
@@ -124,17 +161,25 @@ test('baseplates are drawn, moved, resized, copied and deleted in their own mode
   await page.keyboard.type('1000000000000')
   await page.keyboard.press('Enter')
   await expect(row('Baseplate 1')).toHaveAccessibleName('Baseplate 1 100×2')
+  // Added by its size with the Baseplate tool, it ends as a drawn one does: selected, with
+  // Select to move it, and baseplates still worked on.
+  await app.selectTool('baseplate')
   await app.addBaseplate(1, 1)
   await expect(app.listTitle('baseplates', 2)).toBeVisible()
+  await expect(app.tool('select')).toBeChecked()
+  await expect(row('Baseplate 2')).toHaveAttribute('aria-pressed', 'true')
   await undo()
   await undo()
   await row('Baseplate 1').click()
 
   // ── Copied with the keyboard, and both selected with Shift+drag ────────────
+  await app.selectTool('baseplate')
   await page.keyboard.press('ControlOrMeta+c')
   await page.keyboard.press('ControlOrMeta+v')
   await expect(app.listTitle('baseplates', 2)).toBeVisible()
   expect(await topStep()).toBe('Add Baseplate 1 copy')
+  // A paste ends with Select too.
+  await expect(app.tool('select')).toBeChecked()
   await undo()
   await page.keyboard.down('Shift')
   await app.drag(cell(-1, 3), cell(1, 1))
@@ -150,8 +195,9 @@ test('baseplates are drawn, moved, resized, copied and deleted in their own mode
   await page.keyboard.press('Enter')
   expect(await topStep()).toBe('Rename Top drawer')
 
-  // ── Outside the mode the baseplate is out of the way ───────────────────────
-  // Esc calls a drawing off first, then leaves.
+  // ── Back at the bins the baseplate is out of the way ───────────────────────
+  // Esc calls a drawing off first, then goes back to the bins.
+  await app.selectTool('baseplate')
   await page.mouse.move(cell(5, 4).x, cell(5, 4).y)
   await page.mouse.down()
   await page.mouse.move(cell(6, 5).x, cell(6, 5).y, { steps: 4 })
@@ -159,7 +205,8 @@ test('baseplates are drawn, moved, resized, copied and deleted in their own mode
   await page.mouse.up()
   await expect(app.tool('baseplate')).toBeChecked()
   await expect(app.listTitle('baseplates', 1)).toBeVisible()
-  await page.keyboard.press('Escape')
+  await app.backToBins()
+  // The Baseplate tool has nothing to draw on there, so the tool is Select.
   await expect(app.tool('select')).toBeChecked()
   await app.expectBinCount(1)
   await page.mouse.click(cell(2, 1).x, cell(2, 1).y)
@@ -186,8 +233,19 @@ test('baseplates are drawn, moved, resized, copied and deleted in their own mode
   await app.menu('newProject')
   await page.getByRole('button', { name: 'Create' }).click()
   await expect(row('Top drawer')).toHaveCount(0)
+  // The new project starts at its bins, though baseplates were worked on when it was made.
+  await app.expectWorkingOnBaseplates(false)
+  await expect(app.tool('select')).toBeChecked()
+  // So does one that is opened while baseplates are worked on with Select: its bins are
+  // listed, and its baseplates once they are worked on.
+  await app.selectTool('baseplate')
+  await app.selectTool('select')
+  await app.expectWorkingOnBaseplates(true)
   await app.stubOpenDialog(file)
   await app.menu('openProject')
+  await app.expectBinCount(2)
+  await app.expectWorkingOnBaseplates(false)
+  await app.selectTool('baseplate')
   await expect(row('Top drawer')).toContainText('4×2')
   await expect(page.getByText('Unsaved', { exact: true })).toHaveCount(0)
   expect(app.errors, 'no renderer errors').toEqual([])
@@ -248,13 +306,21 @@ test('the bins on a baseplate move, copy and cut with it, unless the project say
     )
   })
 
+  // Drawn, the tool is Select, which moves it.
+  await expect(app.tool('select')).toBeChecked()
   await app.drag(cell(1, 0), cell(1, 2))
   expect(await topStep()).toBe('Move Baseplate 1 and 2 bins')
-  // Esc after the drop leaves the mode, and the move as it is.
-  await page.keyboard.press('Escape')
-  await expect(app.tool('select')).toBeChecked()
+  // Esc after the drop goes back to the bins, and leaves the move as it is.
+  await app.backToBins()
+  await app.expectBinCount(3)
   expect(await layoutNow()).toEqual(movedUp(2))
+  // Picking the Baseplate tool starts the work again, and picking Select does not end it:
+  // Select is the tool that moves baseplates.
   await app.selectTool('baseplate')
+  await app.selectTool('select')
+  await expect(app.tool('select')).toBeChecked()
+  await app.expectWorkingOnBaseplates(true)
+  await expect(row).toBeVisible()
 
   // ── Undo halfway through a drag undoes the last step, from where things were ─
   await page.mouse.move(cell(1, 2).x, cell(1, 2).y)
@@ -263,6 +329,8 @@ test('the bins on a baseplate move, copy and cut with it, unless the project say
   await page.keyboard.press('ControlOrMeta+z')
   await page.mouse.up()
   expect(await layoutNow()).toEqual(start)
+  // Undo does not go back to the bins.
+  await expect(app.listTitle('baseplates', 1)).toBeVisible()
 
   // ── Not onto another bin, and Esc calls a drag off ─────────────────────────
   await app.drag(cell(1, 0), cell(3, 0))
@@ -278,15 +346,15 @@ test('the bins on a baseplate move, copy and cut with it, unless the project say
   await page.keyboard.up('Escape')
   await page.mouse.move(cell(1, 4).x, cell(1, 4).y, { steps: 3 })
   await page.mouse.up()
-  await expect(app.tool('baseplate')).toBeChecked()
+  await expect(app.listTitle('baseplates', 1)).toBeVisible()
   expect(await layoutNow()).toEqual(start)
 
-  // With a baseplate held that hasn't moved yet, Esc doesn't leave the mode.
+  // With a baseplate held that hasn't moved yet, Esc doesn't go back to the bins.
   await page.mouse.move(cell(1, 0).x, cell(1, 0).y)
   await page.mouse.down()
   await page.keyboard.press('Escape')
   await page.mouse.up()
-  await expect(app.tool('baseplate')).toBeChecked()
+  await expect(app.listTitle('baseplates', 1)).toBeVisible()
   expect(await layoutNow()).toEqual(start)
 
   // ── Deleted halfway through a drag, the bins are where they were ───────────
@@ -347,11 +415,17 @@ test('the bins on a baseplate move, copy and cut with it, unless the project say
   expect(saved.layoutSnapshot).toEqual(movedUp(2, false))
   expect(saved.baseplates).toEqual({ moveContents: false })
 
+  // A project that takes the open one's place starts at its bins: the checkbox is with the
+  // baseplates, so the Baseplate tool is picked to see it.
   await app.menu('newProject')
   await page.getByRole('button', { name: 'Create' }).click()
+  await app.expectWorkingOnBaseplates(false)
+  await app.selectTool('baseplate')
   await expect(checkbox).toBeChecked()
   await app.stubOpenDialog(file)
   await app.menu('openProject')
+  await app.expectWorkingOnBaseplates(false)
+  await app.selectTool('baseplate')
   await expect(row).toBeVisible()
   await expect(checkbox).not.toBeChecked()
   // For a person to look at.
@@ -606,6 +680,9 @@ test('a drawer is filled with a baseplate that is padded to its sides, with a bi
   // ── Filled, with what is left over split evenly ────────────────────────────
   await action('Fill drawer').click()
   await expect(app.row('Baseplate 1')).toHaveAccessibleName('Baseplate 1 7×4')
+  // Filled with the Baseplate tool, it ends as a drawn one does: with Select to move it.
+  await expect(app.tool('select')).toBeChecked()
+  await app.expectWorkingOnBaseplates(true)
   let { layoutSnapshot } = await app.save(file)
   expect(layoutSnapshot.drawer).toEqual({ x: 0, y: 0, width: 300, depth: 200, clearance: 0.5 })
   expect(layoutSnapshot.baseplates).toMatchObject([{ x: 3, y: -16, widthUnits: 7, depthUnits: 4 }])
@@ -620,14 +697,14 @@ test('a drawer is filled with a baseplate that is padded to its sides, with a bi
   await page.getByRole('radio', { name: 'Center', exact: true }).click()
 
   // ── A bin that was cut goes on the grid as it is when pasted ───────────────
-  await app.selectTool('select')
+  await app.backToBins()
   await app.addBin(1, 1)
   await app.menu('cut')
   await app.expectBinCount(0)
   await app.selectTool('baseplate')
   await app.row('Baseplate 1').click()
   await page.getByRole('radio', { name: 'Left', exact: true }).click()
-  await app.selectTool('select')
+  await app.backToBins()
   await app.menu('paste')
   await app.expectBinCount(1)
   expect((await app.save(file)).layoutSnapshot.groups).toMatchObject([{ x: 0.5, y: -16 }])
@@ -646,7 +723,7 @@ test('a drawer is filled with a baseplate that is padded to its sides, with a bi
   await page.screenshot({ path: testInfo.outputPath('drawer.png') })
 
   // ── A bin goes on the cells, off the canvas origin ─────────────────────────
-  await app.selectTool('select')
+  await app.backToBins()
   await app.addBin(1, 1)
   await app.expectBinCount(1)
   ;({ layoutSnapshot } = await app.save(file))
@@ -673,6 +750,63 @@ test('a drawer is filled with a baseplate that is padded to its sides, with a bi
   expect(plate.max[0] - plate.min[0]).toBeCloseTo(299, 2)
   expect(plate.max[1] - plate.min[1]).toBeCloseTo(199, 2)
   expect(bin.min[2]).toBeLessThan(plate.max[2])
+
+  expect(app.errors, 'no renderer errors').toEqual([])
+})
+
+test('a name being typed is entered before the Baseplate tool draws or the canvas is panned, and the keys go back to the canvas', async () => {
+  app = await StudioApp.launch()
+  const { page } = app
+  const steps = app.historySteps
+  await page.getByRole('button', { name: 'New project' }).click()
+  await app.selectTool('baseplate')
+  await app.addBaseplate(1, 1)
+  // The Baseplate tool again, which keeps what is selected: its name is there to type.
+  await app.selectTool('baseplate')
+  const name = app.properties.getByRole('textbox', { name: 'Baseplate name' })
+
+  // ── A press of the Baseplate tool takes the keyboard from the field ────────
+  await name.fill('Left')
+  await expect(name).toBeFocused()
+  await app.drag({ x: 430, y: 480 }, { x: 530, y: 560 })
+  await expect(app.listTitle('baseplates', 2)).toBeVisible()
+  await expect(app.row('Left')).toBeVisible()
+  // Delete is for the baseplate just drawn, which is selected, not for a letter of a name.
+  await page.keyboard.press('Delete')
+  await expect(app.listTitle('baseplates', 1)).toBeVisible()
+  await expect(app.row('Left')).toHaveAccessibleName('Left 1×1')
+  await app.historyButton.click()
+  // The name was entered before the baseplate was drawn, which so got the name that was
+  // free again. Newest first.
+  await expect(steps.nth(0)).toHaveText('Delete Baseplate 1')
+  await expect(steps.nth(1)).toHaveText('Add Baseplate 1')
+  await expect(steps.nth(2)).toHaveText('Rename Left')
+  await expect(steps.nth(3)).toHaveText('Add Baseplate 1')
+  await app.historyButton.click()
+
+  // ── So does a pan, with the middle button or with Alt ──────────────────────
+  await app.row('Left').click()
+  await name.fill('Right')
+  await expect(name).toBeFocused()
+  await page.mouse.move(430, 480)
+  await page.mouse.down({ button: 'middle' })
+  await page.mouse.move(480, 520, { steps: 4 })
+  await page.mouse.up({ button: 'middle' })
+  await expect(app.row('Right')).toBeVisible()
+  await expect(name).not.toBeFocused()
+
+  await name.fill('Far')
+  await expect(name).toBeFocused()
+  await page.keyboard.down('Alt')
+  await app.drag({ x: 480, y: 520 }, { x: 430, y: 480 })
+  await page.keyboard.up('Alt')
+  await expect(app.row('Far')).toBeVisible()
+  await page.keyboard.press('Delete')
+  await expect(app.row('Far')).toHaveCount(0)
+  await app.historyButton.click()
+  await expect(steps.nth(0)).toHaveText('Delete Far')
+  await expect(steps.nth(1)).toHaveText('Rename Far')
+  await expect(steps.nth(2)).toHaveText('Rename Right')
 
   expect(app.errors, 'no renderer errors').toEqual([])
 })
@@ -706,6 +840,9 @@ test('a baseplate left off the grid by lining up another goes back on it when it
   expect(isWhole(cellsFrom(aligned.x, origin.x))).toBe(true)
   expect(isWhole(cellsFrom(left.x, origin.x)), 'the other is off the grid').toBe(false)
 
+  // Select moves a baseplate, and picking it does not go back to the bins.
+  await app.selectTool('select')
+  await expect(app.listTitle('baseplates', 2)).toBeVisible()
   const middle = { x: left.x + CELL / 2, y: left.y - CELL / 2 }
   await app.drag(toScreen(middle), toScreen({ x: middle.x + CELL, y: middle.y }))
   ;({ layoutSnapshot } = await app.save(file))

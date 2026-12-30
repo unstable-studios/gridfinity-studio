@@ -156,7 +156,7 @@ function BaseplateMenuItems({ canvasPoint, afterClose }: MenuItemsProps): React.
           {COMMAND_NAMES.resetView}
         </ContextMenuItem>
       )}
-      {edit.canCopy && (
+      {edit.canRemove && (
         <>
           <ContextMenuSeparator />
           <ContextMenuItem variant="destructive" onSelect={edit.remove}>

@@ -320,8 +320,10 @@ export type EngineEventMap = {
   /** `loadSnapshot` replaced every bin and shape: anything kept about the old ones is stale. */
   snapshotLoaded: Record<string, never>
   /**
-   * Work on the baseplates started or ended (`setBaseplateMode`), after the selection was
-   * cleared. Not a change to the layout: nothing is recorded or saved.
+   * Work on the baseplates started or ended, with nothing selected by then. From
+   * `setBaseplateMode` it comes after the `selectionChanged` that cleared the selection, and
+   * from `select` before the one with the new selection. Not a change to the layout: nothing
+   * is recorded or saved.
    */
   baseplateModeChanged: { on: boolean }
 }

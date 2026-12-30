@@ -32,23 +32,45 @@ centroid rule as pockets in bins (`containment.ts`).
 
 ### User Story 1 - Add and edit baseplates in baseplate mode (P1)
 
-A Baseplate tool joins the toolbar. Choosing it enters baseplate mode, like the artboard tool:
+A Baseplate tool joins the toolbar. Choosing it starts work on baseplates ("baseplate mode" in
+this spec and in the code), which is a state of its own and not the active tool (issue #894,
+`docs/design/app-structure.md` M5, M8 and M9):
 
 - Bins and pockets are dimmed and cannot be selected or moved. Baseplates can.
-- Dragging on empty canvas, or over a bin that is on no baseplate, draws a new baseplate,
-  snapped to whole cells. A plain drag can't also be the rubber band, so that is Shift+drag, as
-  it already is over bins.
-- A baseplate can be selected (click, Shift+drag, shift-click), moved, which snaps the corner of
-  its cells to the grid as a bin's does while others selected keep their distance from it, resized
-  from its handles (whole cells only), copied, pasted and deleted, with the usual shortcuts and
-  menus. Clicking a bin that is on a baseplate selects the baseplate under it.
+- The work starts when the Baseplate tool is picked, or when a baseplate or the drawer is
+  selected. It ends with Escape, when a bin, a pocket or a pattern is selected, when a tool that
+  draws a bin or a pocket is picked, on leaving Design, or when another project takes the open
+  one's place (New, Open, Open recent). Picking Select does not end it, and neither do an
+  emptied selection, undo or redo. Starting or ending it by a tool or by Escape
+  clears the selection.
+- The Baseplate tool only draws. A drag anywhere, also from a baseplate or from a handle of one,
+  draws a new baseplate, snapped to whole cells, and the tool then goes back to Select with the
+  new baseplate selected. A click with it selects nothing and clears the selection (Shift+click
+  leaves it as it is). Its press takes the keyboard as any press on the canvas does: a name or
+  number being typed is entered first, and so it is for a press that pans.
+- Every other way of adding a baseplate ends as drawing does, with it selected and the Select
+  tool active: the size picker, Fill drawer, Paste, Paste here and Duplicate.
+- Select does the rest. A baseplate can be selected (click, Shift+click, a rubber band from empty
+  canvas), moved, which snaps the corner of its cells to the grid as a bin's does while others
+  selected keep their distance from it, and resized from its handles (whole cells only). It is
+  copied, pasted and deleted with the usual shortcuts and menus. Clicking a bin that is on a
+  baseplate selects the baseplate under it.
+- The drawer can be selected too, alone, under the fixed id `DRAWER_ID`, which no file may use.
+  Selected, its outline takes the selection color. It has no handles and still takes no clicks,
+  and of the commands only Delete applies to it. Nothing in the window selects it yet: its row
+  in the left panel does from the second half of #894.
 - A copy goes to the right of the baseplates, at least one cell clear of them. **Paste here**
   is refused where the copy would overlap another baseplate. Either way it goes on the grid as it
   is by then, which aligning can have moved since the baseplate was copied.
 - The left sidebar has a size picker that adds a baseplate, and lists them. The properties show
   the selected baseplate's name and size in cells, and from the steps that build them its
   features (step 2) and padding (step 4).
-- Escape or the Select tool leaves baseplate mode.
+- Escape goes back to the bins: a baseplate being drawn is called off first, and a baseplate
+  that is held stays held. When the work ends with the Baseplate tool active, or starts with a
+  tool for bins or pockets active, the tool becomes Select.
+- The hint under the canvas says what the tool does there: with Select, "Click to select. Drag
+  to move.", and with the Baseplate tool, "Drag to draw a baseplate.". Both name Esc as the way
+  back to the bins.
 - The project's base unit can't be changed while it has baseplates, as with bins.
 
 Outside baseplate mode baseplates are drawn under everything else, outlined with their cell
@@ -61,11 +83,16 @@ and 3 bins").
 
 1. **Given** an empty project, **When** the person chooses the Baseplate tool and drags out a
    rectangle 3 × 2 cells, **Then** a 3 × 2 baseplate appears, is listed in the sidebar and is
-   selected.
+   selected, and the tool is Select.
 2. **Given** baseplate mode, **When** the person clicks a bin that is on no baseplate,
    **Then** nothing is selected.
 3. **Given** a baseplate, **When** the person leaves baseplate mode and clicks on it,
    **Then** it is not selected and a bin drawn there lands on top of it.
+4. **Given** baseplate mode, **When** the person picks Select, **Then** baseplates are still what
+   is worked on, and Escape goes back to the bins.
+5. **Given** the Baseplate tool and a selected baseplate, **When** the person drags from its
+   middle or from a handle, **Then** it neither moves nor changes size, and a new baseplate is
+   drawn.
 
 ### User Story 2 - Contents follow the baseplate (P1)
 

@@ -419,8 +419,8 @@ export class StudioApp {
 
   /**
    * The panel down the left side. Under the project's name it has the lists of bins and shapes
-   * in Design, the sizes and list of baseplates with the Baseplate tool, and what to export in
-   * Preview.
+   * in Design, the sizes and list of baseplates while baseplates are worked on, and what to
+   * export in Preview.
    */
   get leftPanel(): Locator {
     return this.page.locator('aside')
@@ -437,11 +437,27 @@ export class StudioApp {
   }
 
   /**
-   * Add a baseplate this many grid units wide and deep, from the sizes the left panel shows with
-   * the Baseplate tool. Select that tool first.
+   * Add a baseplate this many grid units wide and deep, from the sizes the left panel shows
+   * while baseplates are worked on. Select the Baseplate tool first, which starts that.
    */
   async addBaseplate(width: number, depth: number): Promise<void> {
     await this.sizeButton(width, depth).click()
+  }
+
+  /**
+   * Whether baseplates are what is worked on in Design: the left panel is then theirs, with
+   * their sizes and their list in place of the bins. Picking the Baseplate tool starts it, and
+   * picking Select does not end it.
+   */
+  async expectWorkingOnBaseplates(working: boolean): Promise<void> {
+    await expect(this.sectionTitle('addBaseplate')).toHaveCount(working ? 1 : 0)
+  }
+
+  /** Go from work on baseplates back to the bins, as a person does: with Esc on the canvas. */
+  async backToBins(): Promise<void> {
+    await this.expectWorkingOnBaseplates(true)
+    await this.page.keyboard.press('Escape')
+    await this.expectWorkingOnBaseplates(false)
   }
 
   /** The title over a list in the left panel, with its count: "Bins (2)". */

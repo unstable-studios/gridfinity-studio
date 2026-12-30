@@ -41,9 +41,10 @@ function isValidSnapshot(data: unknown): data is LayoutSnapshot {
  *   sessionStorage always has the latest layout (survives page refresh). The
  *   store compares it with what is saved, so the "Unsaved" badge goes away
  *   when Undo, or putting something back, makes them the same again.
- * - After load: reads project.layoutSnapshot → engine.loadSnapshot(), with the
- *   grid at the project's base unit, takes the layout as the engine has it for
- *   the one that was opened, then resets the undo history
+ * - After load: ends work on baseplates, reads project.layoutSnapshot →
+ *   engine.loadSnapshot(), with the grid at the project's base unit, takes the
+ *   layout as the engine has it for the one that was opened, then resets the undo
+ *   history
  *
  * Call it from a component that stays mounted: the restore resets the undo history, and a
  * remount would run it again (it remembers what it loaded in a ref).
@@ -77,6 +78,10 @@ export function useProjectEngineSync(): void {
     // in its layout, and loading that would put it in the undo baseline, for Undo to restore.
     const snapshot = project.layoutSnapshot as unknown as LayoutSnapshot
     isRestoringRef.current = true
+    // Another project is in place of the one that was open, and it starts at its bins. Left on,
+    // work on baseplates would show them dimmed and out of reach, with the Select tool active.
+    // Undo and redo load a snapshot too, another way (`useEngineUndoRedo`), and leave the work.
+    engine.setBaseplateMode(false)
     engine.loadSnapshot({
       ...snapshot,
       gridConfig: { ...snapshot.gridConfig, size: baseUnit ?? snapshot.gridConfig.size }

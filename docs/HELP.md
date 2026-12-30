@@ -181,11 +181,12 @@ Select two or more pockets of one bin, two or more loose ones, or two or more bi
 
 A baseplate is the grid that bins stand on. Lay it out in Design, then [preview](#preview) and [export](#export) it like a bin.
 
-Choose the **Baseplate** tool, the last one in the top bar. While it is on, bins and pockets are dimmed and can't be selected or moved. Choose **Select**, or press **Esc**, to go back to them. With any other tool, baseplates lie under the bins and can't be selected.
+Choose the **Baseplate** tool, the last one in the top bar. From then on you work on baseplates: bins and pockets are dimmed and can't be selected or moved. Press **Esc** to go back to the bins, or choose a tool that draws a bin or a pocket. Choosing **Select** doesn't go back: it selects, moves and resizes baseplates, as it does bins. Back at the bins, baseplates lie under them and can't be selected. A project you open or start begins at its bins.
 
-- Drag on the canvas to draw a baseplate, or pick a size under **Add baseplate** in the sidebar. Baseplates snap to the grid, and can be up to 100×100.
-- Click a baseplate to select it, on the canvas or in the sidebar. **Shift+click** adds to the selection, and **Shift+drag** selects every baseplate it touches.
-- Drag a baseplate to move it. Its cells snap to the grid, whatever padding it has, and others selected with it keep their distance from it. Drag its handles to resize it. Its properties have its name, width and depth. Press **Esc** before letting go to put it back, with the bins that go along.
+- With the **Baseplate** tool, drag on the canvas to draw a baseplate, or pick a size under **Add baseplate** in the sidebar. Either way the tool then goes back to **Select**, with the new baseplate selected, so you can drag it into place. The same goes for **Fill drawer**, paste and duplicate. Baseplates snap to the grid, and can be up to 100×100.
+- The **Baseplate** tool only draws. A drag that starts on a baseplate draws another over it, and a click selects nothing.
+- With **Select**, click a baseplate to select it, on the canvas or in the sidebar. **Shift+click** adds to the selection. A drag from empty canvas selects every baseplate it touches, and with **Shift** adds them.
+- With **Select**, drag a baseplate to move it. Its cells snap to the grid, whatever padding it has, and others selected with it keep their distance from it. Drag its handles to resize it. Its properties have its name, width and depth. Press **Esc** before letting go to put it back, with the bins that go along.
 - **Move contents with baseplate**, in the sidebar, is on in a new project and saved with it. While it is on, moving, cutting, copying or duplicating a baseplate takes the bins on it along, with everything in them. A bin is on the baseplate its center is on; where two overlap, on the one whose center is nearest. Resizing or deleting a baseplate leaves its bins where they are.
 - Cut, copy, paste, duplicate, rename and delete work as for bins, from the keyboard, the **Edit** menu and the right-click menu. A copy goes to the right of the other baseplates, and with bins on it to the right of every bin too.
 - Bins that go along can't land on other bins. A move that would do that is undone, and **Paste here** isn't available there.
@@ -195,7 +196,7 @@ Each change is one step for **Edit > Undo**. A scrub or scroll of a field is one
 
 ### Fit a drawer
 
-With the **Baseplate** tool on, choose **Add drawer** in the sidebar and set its inside width and depth. The drawer is outlined on the canvas. **Clearance** is what stays free on every side, 0.5 mm to start with.
+While you work on baseplates, choose **Add drawer** in the sidebar and set its inside width and depth. The drawer is outlined on the canvas. **Clearance** is what stays free on every side, 0.5 mm to start with.
 
 - **Fill drawer** adds the largest baseplate that fits, where the alignment puts it.
 - **Left**, **Center** or **Right**, and **Front**, **Middle** or **Back**, line up the selected baseplates in the drawer, taken together. With **Move contents with baseplate** on, their bins go along. Choose the same one again after a move to line them up again.

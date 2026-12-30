@@ -19,6 +19,7 @@ import { act, useEffect, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import type { Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { AppModeCtx, type ActiveTool, type AppModeContext } from '@/hooks/useAppMode'
 import { useBaseplateCommands } from '@/hooks/useBaseplateCommands'
 import { useDrawerAlign } from '@/hooks/useDrawerAlign'
 import type { EditCommands } from '@/hooks/useEditCommands'
@@ -42,6 +43,14 @@ let engine: LayoutEngine
 let root: Root
 let host: HTMLElement
 let commands: EditCommands
+/** The tools picked by what is under test. The Baseplate tool is the active one. */
+const picked = vi.fn<(tool: ActiveTool) => void>()
+const TOOLS: AppModeContext = {
+  mode: 'layout',
+  setMode: () => {},
+  activeTool: 'baseplate',
+  setActiveTool: picked
+}
 
 /** Takes the fields away, as leaving baseplate mode does. The history goes on recording. */
 let hideFields: () => void
@@ -81,13 +90,16 @@ beforeEach(async () => {
   root = createRoot(host)
   await act(async () =>
     root.render(
-      <LayoutEngineCtx.Provider value={{ engine } as never}>
-        <Controls />
-      </LayoutEngineCtx.Provider>
+      <AppModeCtx.Provider value={TOOLS}>
+        <LayoutEngineCtx.Provider value={{ engine } as never}>
+          <Controls />
+        </LayoutEngineCtx.Provider>
+      </AppModeCtx.Provider>
     )
   )
 })
 afterEach(async () => {
+  picked.mockClear()
   await act(async () => root.unmount())
   engine.dispose()
   document.body.replaceChildren()
@@ -130,6 +142,23 @@ it('can do nothing without a drawer, and says why', async () => {
   expect(button('Left').disabled).toBe(true)
   await press('Fill drawer')
   expect(engine.getAllBaseplates()).toEqual([])
+  expect(picked).not.toHaveBeenCalled()
+})
+
+it('fills the drawer and ends with the Select tool, as drawing a baseplate does', async () => {
+  await press('Add drawer')
+  await type('Drawer width', '300')
+  await type('Drawer depth', '200')
+  expect(picked).not.toHaveBeenCalled()
+  await press('Fill drawer')
+  const [filled] = engine.getAllBaseplates()
+  expect(engine.getSelectedIds(), 'the new baseplate is selected').toEqual([filled.id])
+  expect(picked.mock.calls, 'and Select is what moves it').toEqual([['select']])
+  expect(engine.getBaseplateMode(), 'with baseplates still worked on').toBe(true)
+  // Lining it up and padding it add nothing, and pick no tool.
+  await press('Left')
+  await press('Pad to drawer')
+  expect(picked).toHaveBeenCalledTimes(1)
 })
 
 it('adds a drawer, sets its size, fills it and pads to it, one step each', async () => {
