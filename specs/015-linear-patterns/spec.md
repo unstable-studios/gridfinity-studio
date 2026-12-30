@@ -564,9 +564,10 @@ the usual warning. Only moving it, or removing the pattern, can leave the source
 **Move to bin** puts the pattern in the bin that is named, with the center of all its instances in
 the middle. When they don't fit inside the walls, it goes only as near to that as keeps the root
 source inside them, or centers a source that is itself too large. With instances on both sides of
-the source, or of the sources that go together, along either axis, that can push the source to a wall and the instances near it out:
-on an axis where they don't all fit, the source is centered instead when that leaves more instances
-wholly inside the walls, or as many and more that are cut at all. Items selected together keep
+the source, or of the sources that go together, along either axis, that can push the source to a
+wall and the instances near it out: on an axis where they don't all fit, the source is centered
+instead when that leaves more instances wholly inside the walls, or as many and more that are cut
+at all. Items selected together keep
 their arrangement when their root sources fit in the bin together, and go by the center of all
 their instances. A pattern in an item group goes by the center of the whole group (spec 016),
 and a group counts with all its instances.

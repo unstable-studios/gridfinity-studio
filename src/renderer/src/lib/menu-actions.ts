@@ -90,10 +90,11 @@ function around(boxes: ShapeAABB[]): ShapeAABB {
  * outside the bin. They then go only as near to the middle as keeps the pockets in `room`, the
  * inside of the bin's walls (`binFrame`), or in the middle of it when they are too large for that.
  *
- * With copies on both sides of a pocket, or of several that go together, that can take it to a wall and the copies near it out of
- * the bin. So where they are longer than the room, the pockets themselves go to the middle instead
- * if that keeps more in the bin: more wholly inside its walls, or as many and more that cut it. A
- * pocket that runs through a wall counts for less than one that doesn't.
+ * With copies on both sides of a pocket, or of several that go together, that can take it to a
+ * wall and the copies near it out of the bin. So where they are longer than the room, the pockets
+ * themselves go to the middle instead if that keeps more in the bin: more wholly inside its walls,
+ * or as many and more that cut it. A pocket that runs through a wall counts for less than one that
+ * doesn't.
  */
 export function movesIntoBin(boxes: Box[], bin: LayoutGroup, room: ShapeAABB): ShapeMove[] {
   if (boxes.length === 0) return []
