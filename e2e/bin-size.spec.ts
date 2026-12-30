@@ -96,9 +96,10 @@ test('a bin stops at the size limit, and a file with a larger one opens or is re
   await page.getByRole('radio', { name: 'Preview', exact: true }).click()
   await expect(page.getByText(/\bReady$/)).toHaveCount(1, { timeout: 30_000 })
   await expect(page.getByText(/\bToo large$/)).toHaveCount(100)
-  await expect(page.getByText('100 bins are too large to build.')).toBeVisible()
+  const tooLarge = 'Drawer 0, Drawer 1, Drawer 2 and 97 more are too large to build.'
+  await expect(page.getByText(tooLarge)).toBeVisible()
   await app.openExport()
-  await expect(page.getByText('100 bins are too large to build.')).toHaveCount(2)
+  await expect(page.getByText(tooLarge)).toHaveCount(2)
   await expect(page.getByRole('button', { name: 'Export STL…' })).toBeDisabled()
   await app.closeExport()
   await page.getByRole('radio', { name: 'Design', exact: true }).click()

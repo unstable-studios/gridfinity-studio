@@ -162,7 +162,14 @@ describe('cannotBuildText', () => {
       'Baseplate is too large to build. Make it smaller in Design.'
     )
     expect(cannotBuildText(large, 40)).toBe(
-      '2 items are too large to build. Make them smaller in Design.'
+      'Tray and Baseplate are too large to build. Make them smaller in Design.'
+    )
+    const bins = ['A', 'B', 'C', 'D', 'E'].map((name) => bin(name, 0, 0, 1025))
+    expect(cannotBuildText(exportItems(bins.slice(0, 2), [], config), 40)).toBe(
+      'A and B are too large to build. Split them in Design, or make them smaller.'
+    )
+    expect(cannotBuildText(exportItems(bins, [], config), 40)).toBe(
+      'A, B, C and 2 more are too large to build. Split them in Design, or make them smaller.'
     )
   })
 

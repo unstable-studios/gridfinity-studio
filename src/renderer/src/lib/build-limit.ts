@@ -2,11 +2,12 @@ import { tooLargeToBuild } from '../../../shared/bin-limits'
 import { BASEPLATE_LEAST_UNIT } from '../../../shared/baseplates'
 import type { ShapeAABB } from '@/layout-engine/containment'
 import type { LayoutGroup, LayoutShape } from '@/layout-engine/types'
-import { itemLabel, itemNoun } from './export-items'
+import { itemLabel } from './export-items'
 import type { ExportItem, ItemKind } from './export-items'
 import { storedName } from './item-name'
 import { boxFromPosition, copySourceId } from './pattern-pockets'
 import { overlaps } from './pattern-warnings'
+import { listed } from './pocket-floor'
 import { clearanceOf, grownBox } from './pocket-reach'
 
 /** Why a bin or baseplate is not sent to be built, or null when it can be. */
@@ -19,20 +20,19 @@ export function cannotBuild(
   return kind === 'baseplate' && baseUnit < BASEPLATE_LEAST_UNIT ? 'small-unit' : null
 }
 
-/** Said in Preview and in Export when some of `items` can't be built, or null. */
+/** Said in Preview and in Export when some of `items` can't be built, or null. It names them. */
 export function cannotBuildText(items: readonly ExportItem[], baseUnit: number): string | null {
   const why = (item: ExportItem): string | null => cannotBuild(item.kind, item, baseUnit)
   const large = items.filter((item) => why(item) === 'too-large')
   const said: string[] = []
   if (large.length > 0) {
     const one = large.length === 1
-    const who = one ? itemLabel(large[0]) : `${large.length} ${itemNoun(large)}`
     // Baseplates can't be split yet (spec 014, step 5).
     const splits = large.every((item) => item.kind === 'bin')
     const fix = splits
       ? `Split ${one ? 'it' : 'them'} in Design, or make ${one ? 'it' : 'them'} smaller.`
       : `Make ${one ? 'it' : 'them'} smaller in Design.`
-    said.push(`${who} ${one ? 'is' : 'are'} too large to build. ${fix}`)
+    said.push(`${listed(large.map(itemLabel))} ${one ? 'is' : 'are'} too large to build. ${fix}`)
   }
   if (items.some((item) => why(item) === 'small-unit')) {
     said.push(`Baseplates need a base unit of at least ${BASEPLATE_LEAST_UNIT} mm.`)
@@ -97,7 +97,9 @@ export function buildProblems(
     // Bins with no name, or the same one, can have the same reason.
     ...new Set(reasons),
     ...(unknown.length > 0
-      ? [`Couldn’t build one or more ${itemNoun(unknown, 2)}. Edit them in Design to try again.`]
+      ? [
+          `Couldn’t build ${listed(unknown.map(itemLabel))}. Edit ${unknown.length === 1 ? 'it' : 'them'} in Design to try again.`
+        ]
       : [])
   ]
 }

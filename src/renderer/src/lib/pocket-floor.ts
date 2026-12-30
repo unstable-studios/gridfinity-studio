@@ -150,7 +150,7 @@ export function unevenWarning(bin: { name?: string }): string {
 }
 
 /** "Slot", "Slot and Cup", or "Slot, Cup, Tray and 2 more". */
-function listed(names: string[]): string {
+export function listed(names: string[]): string {
   const shown = names.length > 3 ? [...names.slice(0, 3), `${names.length - 3} more`] : names
   if (shown.length === 1) return shown[0]
   return `${shown.slice(0, -1).join(', ')} and ${shown[shown.length - 1]}`
