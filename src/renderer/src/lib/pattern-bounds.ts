@@ -1,6 +1,6 @@
 /**
- * The room patterned pockets take on the canvas, copies included, for arranging (#682): a
- * pocket is arranged as a whole with its copies, which follow their source.
+ * The room patterned pockets take on the canvas, copies included, for arranging (#682) and for
+ * moving to a bin and out of it: a pocket goes as a whole with its copies, which follow it.
  */
 import type { LayoutEngine } from '@/layout-engine/interface'
 import { movedBox } from '@/layout-engine/containment'

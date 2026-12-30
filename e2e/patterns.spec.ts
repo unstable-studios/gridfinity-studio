@@ -192,6 +192,48 @@ test('pattern a pattern, step in level by level, undo only the outer one', async
   expect(app.errors, 'no renderer errors').toEqual([])
 })
 
+test('the right-click menu moves a pocket with all its copies into and out of a bin', async () => {
+  app = await StudioApp.launch()
+  const { page } = app
+  const file = join(app.dir, 'moved.gfstudio')
+  const menuItem = (name: string): Locator => page.getByRole('menuitem', { name, exact: true })
+  await drawSource(file)
+  // Small enough that three of them fit in the bin.
+  const properties = page.getByRole('region', { name: 'Properties' })
+  await setField(properties, 'Width', 10)
+  await setField(properties, 'Height', 10)
+  await pattern({ x: 3, y: 1 })
+  const [shape] = (await savePatterns(file)).shapes
+  await page.getByRole('button', { name: '2×2', exact: true }).first().click()
+  await app.expectBinCount(1)
+  const row = page.locator('aside').getByRole('button', { name: /^Pattern/ })
+  await row.click()
+
+  await row.click({ button: 'right' })
+  await menuItem('Move to bin').hover()
+  await menuItem('Bin 1').click()
+  let saved = await savePatterns(file)
+  const [bin] = saved.groups
+  const reach = 2 * saved.patterns[0].axes[0].spacing.value
+  expect(saved.shapes[0].groupId).toBe(bin.id)
+  // The middle copy is in the middle of the bin, which a pocket in it is saved relative to.
+  expect(saved.shapes[0].x + reach / 2).toBeCloseTo(0, 3)
+  expect(saved.shapes[0].y).toBeCloseTo(0, 3)
+
+  await row.click({ button: 'right' })
+  await menuItem('Take out of bin').click()
+  saved = await savePatterns(file)
+  expect(saved.shapes[0].groupId, 'in no bin').toBeNull()
+  expect(saved.shapes[0].x - shape.width! / 2).toBeGreaterThan(bin.x + bin.width)
+
+  // Each was one step.
+  await app.menu('Edit', /^Undo/)
+  await app.menu('Edit', /^Undo/)
+  saved = await savePatterns(file)
+  expect(saved.shapes[0]).toMatchObject({ groupId: null, x: shape.x, y: shape.y })
+  expect(app.errors, 'no renderer errors').toEqual([])
+})
+
 test('place copies by a list, in the dialog and in properties, and reopen the file', async () => {
   app = await StudioApp.launch()
   const { page } = app
