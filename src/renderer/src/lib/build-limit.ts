@@ -2,7 +2,7 @@ import { tooLargeToBuild } from '../../../shared/bin-limits'
 import { BASEPLATE_LEAST_UNIT } from '../../../shared/baseplates'
 import type { ShapeAABB } from '@/layout-engine/containment'
 import type { LayoutGroup, LayoutShape } from '@/layout-engine/types'
-import { itemLabel } from './export-items'
+import { itemLabel, itemNoun } from './export-items'
 import type { ExportItem, ItemKind } from './export-items'
 import { storedName } from './item-name'
 import { boxFromPosition, copySourceId } from './pattern-pockets'
@@ -20,6 +20,13 @@ export function cannotBuild(
   return kind === 'baseplate' && baseUnit < BASEPLATE_LEAST_UNIT ? 'small-unit' : null
 }
 
+/** The names of `items`, or how many there are when several have none: "Bin and Bin" says less. */
+function whichItems(items: readonly ExportItem[]): string {
+  return items.filter((item) => item.name === undefined).length < 2
+    ? listed(items.map(itemLabel))
+    : `${items.length} ${itemNoun(items)}`
+}
+
 /** Said in Preview and in Export when some of `items` can't be built, or null. It names them. */
 export function cannotBuildText(items: readonly ExportItem[], baseUnit: number): string | null {
   const why = (item: ExportItem): string | null => cannotBuild(item.kind, item, baseUnit)
@@ -32,7 +39,7 @@ export function cannotBuildText(items: readonly ExportItem[], baseUnit: number):
     const fix = splits
       ? `Split ${one ? 'it' : 'them'} in Design, or make ${one ? 'it' : 'them'} smaller.`
       : `Make ${one ? 'it' : 'them'} smaller in Design.`
-    said.push(`${listed(large.map(itemLabel))} ${one ? 'is' : 'are'} too large to build. ${fix}`)
+    said.push(`${whichItems(large)} ${one ? 'is' : 'are'} too large to build. ${fix}`)
   }
   if (items.some((item) => why(item) === 'small-unit')) {
     said.push(`Baseplates need a base unit of at least ${BASEPLATE_LEAST_UNIT} mm.`)
@@ -98,7 +105,7 @@ export function buildProblems(
     ...new Set(reasons),
     ...(unknown.length > 0
       ? [
-          `Couldn’t build ${listed(unknown.map(itemLabel))}. Edit ${unknown.length === 1 ? 'it' : 'them'} in Design to try again.`
+          `Couldn’t build ${whichItems(unknown)}. Edit ${unknown.length === 1 ? 'it' : 'them'} in Design to try again.`
         ]
       : [])
   ]

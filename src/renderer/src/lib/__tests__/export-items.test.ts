@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { BinMetadata, LayoutBaseplate, LayoutGroup, LayoutShape } from '@/layout-engine/types'
 import type { BakeResult } from '@/hooks/useProject'
 import { NO_PADDING } from '../../../../shared/baseplates'
-import { cannotBuildText, manyCopiesText } from '../build-limit'
+import { buildProblems, cannotBuildText, manyCopiesText } from '../build-limit'
 import { combineBakedMeshes, placementsFromItems } from '../export-baked'
 import { exportItems, hasBinsInPlace, itemLabel, itemNoun, liftOf } from '../export-items'
 
@@ -171,6 +171,18 @@ describe('cannotBuildText', () => {
     expect(cannotBuildText(exportItems(bins, [], config), 40)).toBe(
       'A, B, C and 2 more are too large to build. Split them in Design, or make them smaller.'
     )
+    // Only a file can hold bins with no name.
+    const unnamed = exportItems(bins, [], config).map((item, i) =>
+      i > 2 ? { ...item, name: undefined } : item
+    )
+    expect(cannotBuildText(unnamed, 40)).toBe(
+      '5 bins are too large to build. Split them in Design, or make them smaller.'
+    )
+    const small = unnamed.map((item) => ({ ...item, widthUnits: 1, depthUnits: 1 }))
+    const failed = new Map(small.map(({ id }) => [id, 'error' as const]))
+    expect(buildProblems(small, 40, failed, new Map())).toEqual([
+      'Couldn’t build 5 bins. Edit them in Design to try again.'
+    ])
   })
 
   it('says when the base unit leaves no room for a socket, and nothing when all can be built', () => {
