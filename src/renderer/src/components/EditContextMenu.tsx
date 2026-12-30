@@ -38,6 +38,7 @@ import {
 import { shapeAutoDepth, withPocketDepth } from '@/lib/pocket-depth'
 import { storedName } from '@/lib/item-name'
 import { useAppMode } from '@/hooks/useAppMode'
+import { useWorkingOnBaseplates } from '@/hooks/useBaseplateWork'
 import { exportOnly } from '@/hooks/useExport'
 import { isBinGroup, isDivider } from '@/layout-engine/types'
 import { canHold, canHoldPockets } from '@/layout-engine/bin-contents'
@@ -70,7 +71,7 @@ export default function EditContextMenu({
   // Rename puts the keyboard in a text field. The closing menu would take it straight back,
   // so the rename starts once the menu has closed.
   const afterClose = useRef<(() => void) | null>(null)
-  const Items = useAppMode().activeTool === 'baseplate' ? BaseplateMenuItems : MenuItems
+  const Items = useWorkingOnBaseplates() ? BaseplateMenuItems : MenuItems
 
   return (
     <ContextMenu>

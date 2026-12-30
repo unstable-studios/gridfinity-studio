@@ -454,11 +454,11 @@ phase, and it was checked by keyboard and in both themes at a large and a small 
 - The things `Navbar.tsx` mounts once (shortcuts, the close guard, update state, the export
   choice reset, the recent-projects load and seven dialogs) must stay mounted exactly once.
 - Opening the properties never moves the canvas.
-- "The Baseplate tool is active" and "baseplates are being worked on" are the same test today, in
-  ten places: `Viewport.tsx:90,95`, `Sidebar.tsx:75`, `EditContextMenu.tsx:73`,
-  `DrawingToolLayer.tsx:491`, `useEditCommands.ts:439`, `useBaseplateCommands.ts:100`,
-  `useGroupCommands.ts:35,79`, `Navbar.tsx:221` and the hint (`HintCard.tsx:6`). Phase 1 gives
-  them one state to read that is not the tool.
+- "The Baseplate tool is active" and "baseplates are being worked on" were the same test, in ten
+  places. Since phase 1's first step (#893) they are two facts: the engine owns whether baseplates
+  are being worked on (`setBaseplateMode`, `getBaseplateMode`), everything that asks reads it
+  through `useWorkingOnBaseplates` (`hooks/useBaseplateWork.ts`), and one hook there still starts
+  and ends it with the tool. That hook is what the next step (#894) changes.
 - Turning that state on or off clears the selection (`layout-engine/konva-engine.ts:1640-1643`),
   so a click on a row switches first and selects second. SVG import switches it on its own
   (`lib/import-svg.ts:166`), and the Design and Preview switch resets the tool

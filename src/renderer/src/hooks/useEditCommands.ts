@@ -41,6 +41,7 @@ import { outermostFinder } from '@/lib/pattern-tree'
 import { overBinLimits } from '../../../shared/bin-limits'
 import { expandPattern, indexPatterns } from '../../../shared/patterns'
 import { useAppMode } from './useAppMode'
+import { useWorkingOnBaseplates } from './useBaseplateWork'
 import { clearBaseplateClipboard, useBaseplateCommands } from './useBaseplateCommands'
 import { useProject } from './useProject'
 
@@ -217,7 +218,8 @@ export function refusesLargeCopies(engine: LayoutEngine, largeBins: readonly str
 export function useEditCommands(): EditCommands {
   const engine = useLayoutEngine()
   const { selectedIds, tick } = useEngineState()
-  const { mode, activeTool } = useAppMode()
+  const { mode } = useAppMode()
+  const workingOnBaseplates = useWorkingOnBaseplates()
   const baseplates = useBaseplateCommands()
   const hasContent = useClipboard((s) => s.content !== null)
   const designing = mode === 'layout' && engine !== null
@@ -436,7 +438,7 @@ export function useEditCommands(): EditCommands {
   const unlockReason = unlockProblem(designing ? engine.getPatterns() : [], selectedIds)
   const offersUnlock = unlockReason === null || unlockReason === UNLOCK_OUTER_TEXT
 
-  if (activeTool === 'baseplate') return baseplates
+  if (workingOnBaseplates) return baseplates
   return {
     canCopy,
     canPaste,

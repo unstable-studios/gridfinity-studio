@@ -28,6 +28,7 @@ import { GROUP_KEY, useGroupCommands } from '@/hooks/useGroupCommands'
 import { JOIN_KEY, useJoinCommand } from '@/hooks/useJoinBins'
 import { useUndoRedo } from '@/hooks/useUndoRedo'
 import { useAppMode } from '@/hooks/useAppMode'
+import { useWorkingOnBaseplates } from '@/hooks/useBaseplateWork'
 import { showAppDialog } from '@/hooks/useAppDialogs'
 import { newProject, openProject } from '@/hooks/useFileShortcuts'
 import { isBinGroup, useEngineState, useLayoutEngine } from '@/layout-engine'
@@ -152,7 +153,8 @@ function AppMenubar() {
   const canUndo = useUndoRedo((s) => s.canUndo)
   const canRedo = useUndoRedo((s) => s.canRedo)
   const historyOpen = useUndoRedo((s) => s.historyOpen)
-  const { mode, activeTool } = useAppMode()
+  const { mode } = useAppMode()
+  const baseplates = useWorkingOnBaseplates()
   const edit = useEditCommands()
   const arrange = useArrangeCommands()
   const pocketRows = usePocketRows()
@@ -162,12 +164,9 @@ function AppMenubar() {
   const engine = useLayoutEngine()
   const { tick } = useEngineState()
   void tick
-  // Bins can't be moved in baseplate mode.
+  // Bins can't be moved while baseplates are worked on.
   const canAutoArrange =
-    mode === 'layout' &&
-    activeTool !== 'baseplate' &&
-    engine !== null &&
-    engine.getAllGroups().some(isBinGroup)
+    mode === 'layout' && !baseplates && engine !== null && engine.getAllGroups().some(isBinGroup)
 
   const { canExport, exportAs } = useExport()
   const { canImport, importFile } = useImportSvg()

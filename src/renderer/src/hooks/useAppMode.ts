@@ -8,7 +8,10 @@ export type ActiveTool =
   | 'rectangle'
   | 'polygon'
   | 'divider'
-  /** Baseplate mode (spec 014): baseplates are worked on, and bins and shapes can't be. */
+  /**
+   * Draws baseplates (spec 014). Picking it also starts work on baseplates, which is a fact of
+   * its own: ask `useWorkingOnBaseplates` (`useBaseplateWork.ts`), never this.
+   */
   | 'baseplate'
   | null
 

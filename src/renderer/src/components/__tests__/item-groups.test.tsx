@@ -24,6 +24,7 @@ import { LayoutEngineCtx } from '@/layout-engine/engine-context'
 import type { LayoutEngine } from '@/layout-engine'
 import { AppModeCtx } from '@/hooks/useAppMode'
 import type { AppModeContext } from '@/hooks/useAppMode'
+import { useBaseplateWorkFollowsTool } from '@/hooks/useBaseplateWork'
 import { useEditCommands, useRenaming } from '@/hooks/useEditCommands'
 import type { EditCommands } from '@/hooks/useEditCommands'
 import { useGroupCommands, useGroupShortcuts } from '@/hooks/useGroupCommands'
@@ -46,6 +47,8 @@ describe('item groups in the panels', () => {
   let edit: EditCommands
 
   function Commands(): null {
+    // As the Viewport does: the Baseplate tool starts work on baseplates.
+    useBaseplateWorkFollowsTool(engine)
     useGroupShortcuts()
     grouping = useGroupCommands()
     edit = useEditCommands()
@@ -239,12 +242,44 @@ describe('item groups in the panels', () => {
     it.each([{ mode: 'review' }, { activeTool: 'baseplate' }] as const)(
       'can’t be used with %o',
       async (now) => {
+        const info = vi.spyOn(toast, 'info').mockReturnValue('')
+        /** Whether the key was taken, so that nothing else gets it. */
+        const taken = async (init: KeyboardEventInit): Promise<boolean> => {
+          const event = new KeyboardEvent('keydown', {
+            ctrlKey: true,
+            bubbles: true,
+            cancelable: true,
+            ...init
+          })
+          await act(async () => void window.dispatchEvent(event))
+          return event.defaultPrevented
+        }
+        const padding = { left: 0, right: 0, front: 0, back: 0 }
+        const plate = { y: 84, widthUnits: 3, depthUnits: 2, padding, features: [] }
+        await act(async () => {
+          engine.addBaseplate({ ...plate, id: 'p1', name: 'Baseplate 1', x: 0 })
+          engine.addBaseplate({ ...plate, id: 'p2', name: 'Baseplate 2', x: 420 })
+        })
         await makeGroup('a', 'b')
         await select('b', 'c')
         expect(grouping).toMatchObject({ canGroup: true, canUngroup: true, offersGroup: true })
+        expect(await taken({ key: 'G', shiftKey: true }), 'the key works in Design').toBe(true)
+        expect(engine.getItemGroups()).toEqual([])
+        await makeGroup('a', 'b')
+        await select('b', 'c')
+
         await show(now)
+        if (now.activeTool === 'baseplate') {
+          // Starting work on baseplates cleared the selection, and with nothing selected the
+          // commands are off anyway. Two baseplates leave that work as the only reason.
+          expect(selected()).toEqual([])
+          await select('p1', 'p2')
+          expect(selected()).toEqual(['p1', 'p2'])
+        }
         expect(grouping).toMatchObject({ canGroup: false, canUngroup: false, offersGroup: false })
-        await press({ key: 'G', shiftKey: true })
+        expect(await taken({ key: 'G', shiftKey: true })).toBe(false)
+        expect(await taken({ key: 'g' })).toBe(false)
+        expect(info).not.toHaveBeenCalled()
         expect(engine.getItemGroups()).toHaveLength(1)
       }
     )

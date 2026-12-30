@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useAppMode } from '@/hooks/useAppMode'
+import { useBaseplateWorkFollowsTool, useWorkingOnBaseplates } from '@/hooks/useBaseplateWork'
 import { useProject } from '@/hooks/useProject'
 import { useUndoRedo } from '@/hooks/useUndoRedo'
 import { useBedMarks } from '@/hooks/useBedMarks'
@@ -86,12 +87,12 @@ export default function Viewport(): React.JSX.Element {
   useProjectEngineSync()
   const baseUnit = useBaseUnitGrid()
 
-  // Baseplate mode lasts as long as its tool (spec 014).
-  const baseplates = mode === 'layout' && activeTool === 'baseplate'
-  useEffect(() => engine?.setBaseplateMode(baseplates), [engine, baseplates])
+  // Work on baseplates lasts as long as the Baseplate tool (spec 014).
+  useBaseplateWorkFollowsTool(engine)
+  const baseplates = useWorkingOnBaseplates()
 
-  // The right-click menu belongs to the Select tool and baseplate mode. A drawing tool keeps
-  // its own clicks.
+  // The right-click menu belongs to the Select tool and to work on baseplates. A drawing tool
+  // keeps its own clicks.
   const canUseMenu =
     mode === 'layout' && (activeTool === 'select' || activeTool === null || baseplates)
   // Where the last right-click on the canvas was, for the menu's "Add bin here".
