@@ -59,7 +59,7 @@ export function buildBinParams(
     const source = copySourceId(shape.id)
     const copyOf = source === shape.id ? undefined : names.get(source)
     const pocket: PocketSpec = {
-      name: names.get(shape.id),
+      name: storedName(shape.metadata),
       ...(copyOf !== undefined && { copyOf }),
       ...outline,
       depth: setDepth ?? standardDepth,
