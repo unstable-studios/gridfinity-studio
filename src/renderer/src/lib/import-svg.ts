@@ -114,7 +114,7 @@ function placeDrawing(
   // The file was being read. Something can have been picked up since, or typed in a field, which
   // goes away when the outlines are selected.
   engine.callOffDrag()
-  finishFields()
+  finishFields({ inDialogs: false })
   const center = selectedBinCenter(engine) ?? viewCenter
   const names = outlineNames(path, drawing.outlines.length)
   const placed: Array<{ shape: SvgPathShape; bin: LayoutGroup | null }> = []

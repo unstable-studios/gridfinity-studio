@@ -168,6 +168,32 @@ describe('NumericInput', () => {
       expect(input.value).toBe('8.0')
       await wheel(1)
       expect(onChange).toHaveBeenLastCalledWith(7, 'typed')
+      // Leaving the field applies nothing more: a step has been applied, and the value can have
+      // changed since or be finer than the text.
+      onChange.mockClear()
+      await show(2.25)
+      await press(input, 'Enter')
+      expect(onChange).not.toHaveBeenCalled()
+    })
+
+    it('counts every step of the wheel, though two come before the first is drawn', async () => {
+      let shown = 0
+      function Field(): React.JSX.Element {
+        const [value, setValue] = useState(5)
+        shown = value
+        return <NumericInput ariaLabel="Gap" value={value} onChange={setValue} />
+      }
+      await act(async () => root.render(<Field />))
+      await act(async () => container.querySelector('button')?.click())
+      const input = container.querySelector('input')!
+      await type(input, '40')
+      await act(async () => {
+        for (let i = 0; i < 2; i++) {
+          input.dispatchEvent(new WheelEvent('wheel', { deltaY: -1, bubbles: true }))
+        }
+      })
+      expect(shown).toBe(42)
+      expect(input.value).toBe('42.0')
     })
 
     it('leaves the wheel to step each of several values, when none is typed', async () => {

@@ -53,8 +53,13 @@ export function flushPendingCommits(): void {
  * Settle every field that is still changing. One being typed in keeps its value to itself until
  * it loses the keyboard, or until a step before it is recorded. One being scrolled or scrubbed
  * has not recorded its steps.
+ *
+ * What happens by itself, such as the end of an import, leaves a field in a dialog to be typed in.
  */
-export function finishFields(): void {
-  if (document.activeElement instanceof HTMLInputElement) document.activeElement.blur()
+export function finishFields({ inDialogs = true } = {}): void {
+  const focused = document.activeElement
+  if (focused instanceof HTMLInputElement && (inDialogs || !focused.closest('[role="dialog"]'))) {
+    focused.blur()
+  }
   flushPendingCommits()
 }

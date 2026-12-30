@@ -130,6 +130,16 @@ describe('importSvg', () => {
     expect(count()).toBe(2)
   })
 
+  it('leaves the keyboard in the field of a dialog opened while the file was read', async () => {
+    const importing = importFile(file(PAIR))
+    const dialog = container.appendChild(document.createElement('div'))
+    dialog.setAttribute('role', 'dialog')
+    const input = dialog.appendChild(document.createElement('input'))
+    input.focus()
+    expect(await importing).toBe(true)
+    expect(document.activeElement).toBe(input)
+  })
+
   it('leaves baseplate mode to select the outlines, but only once there are some', async () => {
     engine.setBaseplateMode(true)
     const leaves = vi.spyOn(engine, 'setBaseplateMode')

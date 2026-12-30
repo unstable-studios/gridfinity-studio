@@ -99,10 +99,8 @@ export function NumericInput({
   const buttonRef = useRef<HTMLButtonElement>(null)
   // Enter or Escape ends the edit from the keyboard: the field keeps the keyboard.
   const keepFocus = useRef(false)
-  // Set once the text is typed in or stepped. The text is rounded, so entering it unedited
-  // would change a value with more digits.
-  const edited = useRef(false)
-  // Set while there is typed text that has not been applied yet. A step applies it.
+  // Set while there is typed text that has not been applied yet. A step applies it. Other text
+  // is never applied: it is rounded, and the value can have changed since.
   const typed = useRef(false)
   const dragRef = useRef<{
     startX: number
@@ -234,7 +232,6 @@ export function NumericInput({
   const startEditing = useCallback(() => {
     // Several different values: start empty, for one value that all of them take.
     setEditText(mixed ? '' : displayValue)
-    edited.current = false
     typed.current = false
     setEditing(true)
   }, [displayValue, mixed])
@@ -250,10 +247,11 @@ export function NumericInput({
   }, [editing])
 
   const commitEdit = useCallback(() => {
+    const entered = typed.current
     typed.current = false
     setEditing(false)
     const parsed = displayUnit ? parseDimension(editText, displayUnit) : parseFloat(editText)
-    if (edited.current && Number.isFinite(parsed)) {
+    if (entered && Number.isFinite(parsed)) {
       finishOthers()
       apply(parsed, 'typed')
     }
@@ -275,7 +273,6 @@ export function NumericInput({
       if (!Number.isFinite(from)) return false
       const next = clamp(roundTo(from + direction * s, precision), min, max)
       setEditText(next.toFixed(precision))
-      edited.current = true
       typed.current = false
       // A step from typed text is a value typed: every item takes it.
       finishOthers()
@@ -317,9 +314,10 @@ export function NumericInput({
     const onWheel = (e: WheelEvent): void => {
       e.preventDefault()
       // Finishing another field can apply a value typed there. It is drawn first, so the step
-      // starts from it: some fields write back every value they were drawn with.
+      // starts from it: some fields write back every value they were drawn with. So is the step,
+      // for the next one, which can come before React would draw it.
       flushSync(finishOthers)
-      stepByWheelRef.current(e)
+      flushSync(() => stepByWheelRef.current(e))
     }
     root.addEventListener('wheel', onWheel, { passive: false })
     return () => root.removeEventListener('wheel', onWheel)
@@ -392,7 +390,6 @@ export function NumericInput({
             className="w-20 max-w-full bg-zinc-100 text-zinc-800 dark:bg-zinc-800 dark:text-zinc-200 font-mono text-xs text-right rounded px-1.5 py-0.5 outline-none ring-1 ring-blue-500"
             value={editText}
             onChange={(e) => {
-              edited.current = true
               typed.current = true
               // A step just before is recorded with the text, however long the typing takes.
               if (commitTimerRef.current) clearTimeout(commitTimerRef.current)
