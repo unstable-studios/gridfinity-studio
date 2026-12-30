@@ -13,9 +13,9 @@ your own reusable things is planned for and not built here (decision 4).
 The plan was merged on 2026-12-29 and the groundwork (phase 0, #881 to #885) was merged on
 2026-12-30. Phase 1's screens are drawn ([phase-1-outline.html](phase-1-outline.html), rendered as
 `images/phase-1-outline-1.png` to `-8.png`) and agreed (decision 9). Phase 1 is being built in seven
-steps (#893 to #898, and #913): the first is merged, and the second (#894) lands in two halves. Its second
-half is the first to change what the window shows: the drawer has a row that selects it, and the
-drawer's and a baseplate's controls moved from the left panel into the properties. The outline
+steps (#893 to #898, and #913): the first is merged, and the second (#894) lands in two halves. Its
+second half is the first to change what the window shows: the drawer has a row that selects it, and
+the drawer's and a baseplate's controls moved from the left panel into the properties. The outline
 itself is #895, which is built, in four parts. The drawer's outline is on the canvas all the time,
 behind the bins while they are worked on. Every list of the Design left panel is a tree view built
 from one row (`OutlineTree` and `OutlineRow` in `components/left-panel/`), with one Tab stop a list
@@ -27,7 +27,8 @@ close (`buildOutline` in `lib/outline.ts`, `useOutline`, and `useOutlineOpen` fo
 closed). A baseplate's row or the drawer's starts work on baseplates and a bin's or a pocket's ends
 it, and the first selected row is scrolled into view when the selection changes outside the panel
 (`useShowSelectedRow`). The Shapes list, the Add bin section and the baseplates' own set of sections
-are gone. Four steps remain. The window still says "drawer" for what this plan now calls the space, until
+are gone. Four steps remain. The window still says "drawer" for what this plan now calls the space,
+until
 #913 (decision 10). Add still opens the grid of squares, until #896 replaces it with a
 width and a depth (decision 9, screen 4); the tools are still in the top bar, until #897 makes them
 the rail beside the outline; and hiding the outline, the heading that stays in place and the small
@@ -398,12 +399,11 @@ its screens (decision 9).
 ### Starting out
 
 New project asks for the name, the base unit and the tolerance, as now, and then for the space's
-width and depth, which can be left empty, with a checkbox to fill it with baseplates. Those are
-the space's own fields and Fill space, asked earlier. The Welcome screen keeps New project and
-Open project…, with a tagline that names bins, baseplates and the space they fit. The examples get a
-File > New from example submenu so they can be reached with a project open. They are starting
-points, not the library: a template, in Mike's sense, is a reusable part and lives in the Library
-tab.
+width and depth, which can be left empty, with a checkbox to fill it with baseplates. Those are the
+space's own fields and Fill space, asked earlier. The Welcome screen keeps New project and Open
+project…, with a tagline that names bins, baseplates and the space they fit. The examples get a File
+> New from example submenu so they can be reached with a project open. They are starting points, not
+the library: a template, in Mike's sense, is a reusable part and lives in the Library tab.
 
 ### Words
 
