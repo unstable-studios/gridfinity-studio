@@ -12,10 +12,10 @@ your own reusable things is planned for and not built here (decision 4).
 
 The plan was merged on 2026-12-29 and the groundwork (phase 0) is being built. Phase 1's screens
 are drawn ([phase-1-outline.html](phase-1-outline.html), rendered as
-`images/phase-1-outline-1.png` to `-7.png`) and wait for Mike's yes; nothing of phase 1 is built
+`images/phase-1-outline-1.png` to `-8.png`) and wait for Mike's yes; nothing of phase 1 is built
 before it. Phases 2 to 5 are not drawn yet. Mike has said one thing about the parts listed under
-[What is in good shape](#what-is-in-good-shape): the grid of squares for picking a size goes
-(decision 6).
+[What is in good shape](#what-is-in-good-shape) so far: the grid of squares for picking a size goes
+(decision 6), and the tools should be a tool menu, not a chooser (decision 7).
 
 This plan follows the `unst:app-restructure` skill, which was written from a web app. Gridfinity
 Studio is a desktop app, so four things differ:
@@ -511,11 +511,21 @@ words, and how it ships.
    and the properties keep their W and D fields. Taking it out of the two baseplate places as
    well is my reading of his words, shown on the drawing for him to overrule.
 
+7. **The tools become a tool menu, not a chooser.** "The tool picker (select, bins, baseplate,
+   etc) is also dated feeling- it looks like a chooser but it's serving as a tool menu. It should
+   be more of a modern cad tool style tool menu". Today the tools are one joined control, a radio
+   group drawn like the Design and Preview switch beside it (`components/Navbar.tsx`, `ToolBar`).
+   Screen 8 of phase 1's drawing shows three ways to make them separate buttons in groups: a
+   toolbar in the bar (my pick), a strip floating on the canvas, and a rail beside the outline.
+   The groups follow the outline and put Divider beside Bin, which replaces the order under
+   [The bar](#the-bar) once he has picked.
+
 ### Waiting on Mike
 
-- **Phase 1's screens** ([phase-1-outline.html](phase-1-outline.html)), seven of them. Two calls
-  are marked on the drawing: whether Add asks for a size first or adds at once at the last size
-  (screen 4), and whether a hidden outline folds to its title or to a rail of icons (screen 6).
+- **Phase 1's screens** ([phase-1-outline.html](phase-1-outline.html)), eight of them. Three
+  calls are marked on the drawing: whether Add asks for a size first or adds at once at the last
+  size (screen 4), whether a hidden outline folds to its title or to a rail of icons (screen 6),
+  and which of three tool menus he wants (screen 8).
 - What else bothers him about the parts under [What is in good shape](#what-is-in-good-shape).
 - What first real drawer or job he would plan with the app.
 

@@ -604,6 +604,89 @@
         color: #e4e4e7;
         font-weight: 600;
       }
+      .tb {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 2px;
+        height: 42px;
+        min-width: 50px;
+        padding: 0 7px;
+        border-radius: 7px;
+        color: #a1a1aa;
+        font-size: 10.5px;
+        white-space: nowrap;
+        flex: none;
+      }
+      .tb svg {
+        width: 17px;
+        height: 17px;
+        fill: none;
+        stroke: currentColor;
+        stroke-width: 1.6;
+      }
+      .tb.on {
+        background: #2563eb;
+        color: #fff;
+      }
+      .tb.off {
+        color: #52525b;
+      }
+      .tools2 {
+        display: flex;
+        align-items: center;
+        gap: 2px;
+        flex: none;
+      }
+      .tsep {
+        width: 1px;
+        height: 28px;
+        background: #3f3f46;
+        margin: 0 6px;
+        flex: none;
+      }
+      .strip,
+      .rail {
+        position: absolute;
+        padding: 5px;
+        border: 1px solid #3f3f46;
+        border-radius: 12px;
+        background: #18181b;
+        box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
+      }
+      .rail .tools2 {
+        flex-direction: column;
+      }
+      .rail .tb {
+        min-width: 36px;
+        height: 34px;
+        padding: 0;
+      }
+      .rail .tsep {
+        width: 24px;
+        height: 1px;
+        margin: 5px 0;
+      }
+      .tip {
+        position: absolute;
+        padding: 4px 8px;
+        border-radius: 6px;
+        background: #e4e4e7;
+        color: #18181b;
+        font-size: 12px;
+        font-weight: 600;
+        white-space: nowrap;
+      }
+      .cap.sub {
+        margin: 18px 0 8px;
+      }
+      .cap.sub b {
+        font-size: 15px;
+      }
+      .cap.sub i {
+        background: #3f3f46;
+      }
       .hist {
         position: absolute;
         right: 8px;
@@ -649,14 +732,23 @@
       const MOON = svg('<path d="M13 9.5A5.5 5.5 0 0 1 6.5 3 5.5 5.5 0 1 0 13 9.5z"/>')
       const TOOLS = ['Select', 'Baseplate', 'Bin', 'Rectangle', 'Ellipse', 'Polygon', 'Divider']
 
-      function bar(small, tool) {
+      const GROUPS = [
+        ['Select'],
+        ['Baseplate'],
+        ['Bin', 'Divider'],
+        ['Rectangle', 'Ellipse', 'Polygon']
+      ]
+      // The tools as a toolbar: separate buttons in groups, in place of one joined control.
+      const toolbar = (on, labels = true) =>
+        `<div class="tools2">${GROUPS.map((g) => g.map((t) => `<span class="tb ${t === on ? 'on' : t === 'Divider' ? 'off' : ''}">${ICON[t]}${labels ? t : ''}</span>`).join('')).join('<span class="tsep"></span>')}</div>`
+      function bar(small, tool, tools = 'joined') {
         const item = (name, on, off) =>
           `<span class="${on ? 'on' : off ? 'off' : ''}">${ICON[name]}${small ? '' : name}</span>`
         return `<div class="bar"><div class="logo"></div>${small ? '' : '<div class="appname">Gridfinity Studio</div>'}
           <div class="menus"><span>File</span><span>Edit</span><span>Arrange</span><span>Help</span></div>
           <div class="grow"></div>
           <div class="seg">${item('Design', true)}${item('Preview')}</div>
-          <div class="seg tools">${TOOLS.map((t) => item(t, t === tool, t === 'Divider')).join('')}</div>
+          ${tools === 'joined' ? `<div class="seg tools">${TOOLS.map((t) => item(t, t === tool, t === 'Divider')).join('')}</div>` : tools === 'toolbar' ? toolbar(tool) : ''}
           <div class="grow" style="max-width: ${small ? 0 : 60}px"></div><div class="moon">${MOON}</div></div>`
       }
       // A row of the outline: depth, chevron ('v', '>' or ''), name, kind, state
@@ -747,11 +839,11 @@
         ]
       }
       function win(o) {
-        const [w, h] = o.small ? [800, 600] : [1280, 800]
+        const [w, h] = o.size ?? (o.small ? [800, 600] : [1280, 800])
         const hint = HINT[o.hint ?? 'select']
-        return `<div class="win" style="width: ${w}px; height: ${h}px">${bar(o.small, 'Select')}
+        return `<div class="win" style="width: ${w}px; height: ${h}px">${bar(o.small, o.tool ?? 'Select', o.tools)}
           <div class="stage" style="height: ${h - 53}px">${o.canvas}
-            <div class="hint" style="left: ${o.small ? 280 : 458}px">${hint[0]}<br /><small>${hint[1]}</small></div>
+            <div class="hint" style="left: ${o.small ? 280 : 458}px; bottom: ${o.hintBottom ?? 12}px">${hint[0]}<br /><small>${hint[1]}</small></div>
             <div class="hist">History</div>${o.left}${o.right ?? ''}</div></div>`
       }
       const right = (body, style = '') => `<div class="panel right" style="${style}">${body}</div>`
@@ -980,6 +1072,73 @@
             'The heading and Delete selected stay in place, and the fields scroll between them. Today Delete scrolls out of sight.'
           ],
           ['same', 'The panel stops above the History button.']
+        ]
+      )
+
+      const short = (o) =>
+        win({
+          size: [1280, 400],
+          canvas: scene(330, 200, 'none') + (o.extra ?? ''),
+          left: left('Tool tray', toolTray('none'), false),
+          ...o
+        })
+      const sub = (letter, title, text) =>
+        `<div class="cap sub"><i>${letter}</i><b>${title}</b><span>${text}</span></div>`
+      shot(
+        't',
+        8,
+        'The tools as a tool menu: three ways',
+        'Each window is cut to 400 px high to fit three on a page. Select is the active tool.',
+        sub(
+          'A',
+          'A toolbar in the bar',
+          'Separate buttons in groups, each an icon over its name. My pick.'
+        ) +
+          short({ tools: 'toolbar' }) +
+          sub(
+            'B',
+            'A tool strip on the canvas',
+            'The same buttons, floating at the bottom of the canvas. The hint sits above it.'
+          ) +
+          short({
+            tools: 'none',
+            hintBottom: 76,
+            extra: `<div class="strip" style="left: 431px; bottom: 12px">${toolbar('Select')}</div>`
+          }) +
+          sub(
+            'C',
+            'A tool rail beside the outline',
+            'Icons only, down the left edge of the canvas. A name shows when you point at one: here, Bin.'
+          ) +
+          short({
+            tools: 'none',
+            extra: `<div class="rail" style="left: 280px; top: 12px">${toolbar('Select', false)}</div><div class="tip" style="left: 334px; top: 113px">Bin</div>`
+          }),
+        [
+          [
+            'new',
+            'In all three the tools stop looking like a chooser: each is its own button, and Design and Preview stay the only switch in the bar.'
+          ],
+          [
+            'new',
+            'The groups follow the outline: Select, then the space (Baseplate), the bins (Bin, Divider), and the pockets (Rectangle, Ellipse, Polygon).'
+          ],
+          [
+            'ask',
+            'A keeps every tool named and in reach at any window size. At 800 px wide the names drop and the icons stay, as the bar does now.'
+          ],
+          [
+            'ask',
+            'B puts the tools next to the work, but at 800 px wide the strip is wider than the canvas between the two panels.'
+          ],
+          [
+            'ask',
+            'C takes 46 px from the canvas beside the outline, and its tools have no names until you point at them.'
+          ],
+          [
+            'same',
+            'Screens 1 to 7 still show the tools as one joined control. They are redrawn with the one you pick.'
+          ]
         ]
       )
 
