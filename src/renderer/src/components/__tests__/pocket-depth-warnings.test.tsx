@@ -104,6 +104,20 @@ describe('the warning under a pocket’s depth', () => {
     expect(`Low 1 ${ofPocket.charAt(0).toLowerCase()}${ofPocket.slice(1)}`).toBe(ofBin)
   })
 
+  // An edge is cut 1 mm past the height set, which is enough to open this one at the top.
+  it.each([
+    [undefined, 'doesn’t open at the top'],
+    [{ style: 'chamfer', size: 1 }, 'cuts through the bottom']
+  ])('says the same as its bin in a low bin without a lip, with edge %j', async (edge, issue) => {
+    addBin('Flat', 0, [9], false)
+    engine.updateShape('Flat 1', { metadata: { name: 'Flat 1', pocket: { depth: 9, edge } } })
+    setUnitHeight(6.5)
+    await render(<PropertiesSidebar />)
+    expect(await warnings(['Flat'])).toEqual([`Flat 1 ${issue}. Make the bin taller.`])
+    const [ofPocket] = await warnings(['Flat 1'])
+    expect(ofPocket.toLowerCase()).toBe(`${issue}. make the bin taller.`)
+  })
+
   it('asks to make several pockets shallower only when that helps', async () => {
     addBin('Low', 0, [9, 9.5])
     addBin('Flat', 1, [9, 9.5], false)
@@ -156,8 +170,8 @@ describe('Unit height in Preferences', () => {
     expect(said()).toEqual([])
     await type('10')
     expect(said()).toEqual([
-      'Tray: Tray 1 cuts into the base. Max depth 4.0 mm.',
-      'Box: Box 1 cuts into the base. Max depth 4.0 mm.'
+      'Tray: Tray 1 cuts into the base. Max depth 4.1 mm.',
+      'Box: Box 1 cuts into the base. Max depth 4.1 mm.'
     ])
     await type('20')
     expect(said()).toEqual([])
