@@ -26,7 +26,7 @@ import { LayoutEngineCtx } from '@/layout-engine/engine-context'
 import type { LayoutEngine } from '@/layout-engine/interface'
 import { useEngineUndoRedo } from '@/layout-engine/useEngineUndoRedo'
 import { repairLayout } from '../../../../shared/validation/project-validator'
-import PocketLibraryFields from '../PocketLibraryFields'
+import PocketLibraryFields from '../left-panel/PocketLibraryFields'
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
 const start = usePocketLibrary.getState()

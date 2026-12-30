@@ -28,7 +28,7 @@ import type { BaseplatePadding } from '../../../shared/baseplates'
 import { DEFAULT_GRIDFINITY_CONFIG } from '../../../shared/types/project'
 import { FieldNote } from './FieldNote'
 import NameField from './NameField'
-import { SidebarSection } from './Sidebar'
+import { SidebarSection } from './SidebarSection'
 import { WarningNote } from './WarningNote'
 
 type UnitsKey = 'widthUnits' | 'depthUnits'

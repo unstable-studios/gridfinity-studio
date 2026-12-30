@@ -33,7 +33,7 @@ import { finishFields } from '@/lib/pending-commits'
 import { removeItems } from '@/lib/remove-items'
 import { NO_PADDING } from '../../../../shared/baseplates'
 import BaseplateProperties from '../BaseplateProperties'
-import DrawerSection from '../DrawerSection'
+import DrawerSection from '../left-panel/DrawerSection'
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
 let engine: LayoutEngine
@@ -60,7 +60,7 @@ function Controls(): React.JSX.Element | null {
   if (!isShown) return null
   return (
     <>
-      <DrawerSection engine={engine} plates={plates} />
+      <DrawerSection />
       {selected.length > 0 && <BaseplateProperties engine={engine} baseplates={selected} />}
     </>
   )
