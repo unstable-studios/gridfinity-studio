@@ -27,7 +27,7 @@ test('a pocket gets a chamfer or fillet around its top, down to the exported fil
   app = await StudioApp.launch()
   const { page } = app
   const file = join(app.dir, 'edge.gfstudio')
-  const properties = page.getByRole('region', { name: 'Properties' })
+  const properties = app.properties
   const style = (name: string): ReturnType<typeof page.getByRole> =>
     properties.getByRole('radiogroup', { name: 'Top edge' }).getByRole('radio', { name })
   const setNumber = async (label: string, value: string): Promise<void> => {
@@ -37,15 +37,15 @@ test('a pocket gets a chamfer or fillet around its top, down to the exported fil
     await input.press('Enter')
   }
   const lastStep = async (): Promise<string | null> => {
-    await page.getByRole('button', { name: 'History', exact: true }).click()
-    const steps = page.getByRole('region', { name: 'History' }).locator('ol button')
+    await app.historyButton.click()
+    const steps = app.historySteps
     const text = await steps.first().textContent()
-    await page.getByRole('button', { name: 'History', exact: true }).click()
+    await app.historyButton.click()
     return text
   }
 
   await page.getByRole('button', { name: 'New project' }).click()
-  await page.getByRole('button', { name: '2×2', exact: true }).first().click()
+  await app.addBin(2, 2)
   await app.expectBinCount(1)
   await page.keyboard.press('Escape')
 
@@ -91,7 +91,7 @@ test('a pocket gets a chamfer or fillet around its top, down to the exported fil
   })
 
   // The exported pocket is its own size 2 mm down, and 2 mm larger all around at the top.
-  await page.getByRole('radio', { name: 'Preview', exact: true }).click()
+  await app.switchTo('preview')
   await expect(page.getByText(/\bReady$/)).toHaveCount(1, { timeout: 30_000 })
   const stl = join(app.dir, 'edge.stl')
   await app.stubSaveDialog(stl)
@@ -106,24 +106,24 @@ test('a pocket gets a chamfer or fillet around its top, down to the exported fil
   }
 
   // More than fits is cut smaller, and Preview says so.
-  await page.getByRole('radio', { name: 'Design', exact: true }).click()
+  await app.switchTo('design')
   await page.mouse.click(toPage(center).x, toPage(center).y)
   await style('Fillet').click()
   await setNumber('Edge size', '8')
-  await page.getByRole('radio', { name: 'Preview', exact: true }).click()
+  await app.switchTo('preview')
   await expect(
     page.getByText(/is too shallow for its 8 mm fillet\. The top edge is cut at 5\.9 mm\.$/)
   ).toBeVisible({ timeout: 30_000 })
 
   // One undo takes back the size, another the style.
-  await page.getByRole('radio', { name: 'Design', exact: true }).click()
+  await app.switchTo('design')
   await app.menu('Edit', /^Undo/)
   expect((await pocket()).metadata?.pocket?.edge).toEqual({ style: 'fillet', size: 2 })
   await app.menu('Edit', /^Undo/)
   expect((await pocket()).metadata?.pocket?.edge).toEqual({ style: 'chamfer', size: 2 })
 
   // The 6 mm deep pocket has no room in a bin 1 unit high: said at the height and in Preview.
-  await page.getByRole('button', { name: /^Bin 1/ }).click()
+  await app.row('Bin 1').click()
   await properties.getByRole('button', { name: /^Height, \d+u$/ }).click()
   const height = properties.getByRole('textbox', { name: 'Height', exact: true })
   await height.fill('1')
@@ -134,6 +134,6 @@ test('a pocket gets a chamfer or fillet around its top, down to the exported fil
     tooDeep
   )
   expect((await pocket()).metadata?.pocket?.depth, 'the depth is kept').toBe(6)
-  await page.getByRole('radio', { name: 'Preview', exact: true }).click()
+  await app.switchTo('preview')
   await expect(page.getByText(tooDeep)).toBeVisible({ timeout: 30_000 })
 })

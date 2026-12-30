@@ -31,7 +31,7 @@ test('join bins that differ, choosing what to keep', async () => {
   const file = join(app.dir, 'join.gfstudio')
   // A bin's row is its name, then its size.
   const row = (name: string): ReturnType<typeof page.getByRole> =>
-    page.locator('aside').getByRole('button', { name: new RegExp(`^${name} \\d+×\\d+`) })
+    app.row(new RegExp(`^${name} \\d+×\\d+`))
   let project: SavedProject
   const bins = async (): Promise<SavedBin[]> => {
     project = await app.save(file)
@@ -49,7 +49,7 @@ test('join bins that differ, choosing what to keep', async () => {
   // Three 1×1 bins in a row, a square apart.
   await page.getByRole('button', { name: 'New project' }).click()
   for (let i = 0; i < 3; i++) {
-    await page.getByRole('button', { name: '1×1', exact: true }).first().click()
+    await app.addBin(1, 1)
   }
   await app.expectBinCount(3)
   const [first, second, third] = [...(await bins())].sort((a, b) => a.x - b.x)
@@ -60,13 +60,10 @@ test('join bins that differ, choosing what to keep', async () => {
   const binName = page.getByRole('textbox', { name: 'Bin name' })
   await binName.fill('Screws')
   await binName.press('Enter')
-  await page
-    .getByRole('region', { name: 'Properties' })
-    .getByRole('switch', { name: 'Stacking lip' })
-    .click()
+  await app.properties.getByRole('switch', { name: 'Stacking lip' }).click()
   await row('Screws').click({ button: 'right' })
-  await page.getByRole('menuitem', { name: 'Size' }).hover()
-  await page.getByRole('menuitem', { name: 'Taller' }).click()
+  await app.menuItem('Size').hover()
+  await app.menuItem('Taller').click()
 
   // A pocket in Screws. A rectangle drawn first, and deleted, says where the canvas is.
   const from = { x: 820, y: 180 }
@@ -122,7 +119,7 @@ test('join bins that differ, choosing what to keep', async () => {
 
   // From the right-click menu this time: keep Screws's name and Bin 1's lip.
   await row('Screws').click({ button: 'right' })
-  await page.getByRole('menuitem', { name: 'Join bins' }).click()
+  await app.menuItem('Join bins').click()
   await expect(dialog).toBeVisible()
   await name.getByRole('radio', { name: 'Screws', exact: true }).check()
   await lip.getByRole('radio', { name: /^Off/ }).check()
@@ -151,10 +148,8 @@ test('join bins that differ, choosing what to keep', async () => {
   expect(saved.find((bin) => bin.id !== joined.id)!.x).toBeCloseTo(third.x, 3)
 
   // One step, named for the bins, and Undo puts both back as they were.
-  await page.getByRole('button', { name: 'History', exact: true }).click()
-  await expect(
-    page.getByRole('region', { name: 'History' }).locator('ol button').first()
-  ).toHaveText('Join Bin 1 and Screws')
+  await app.historyButton.click()
+  await expect(app.historySteps.first()).toHaveText('Join Bin 1 and Screws')
   await app.menu('Edit', /^Undo/)
   await app.expectBinCount(3)
   saved = await bins()
@@ -171,19 +166,14 @@ test('join bins that differ, choosing what to keep', async () => {
   // Bin 3 is made hollow. Screws has a pocket, so a bin joined from the two can't be hollow,
   // and the prompt doesn't ask.
   await row('Bin 3').click()
-  const hollow = page
-    .getByRole('region', { name: 'Properties' })
-    .getByRole('switch', { name: 'Hollow' })
+  const hollow = app.properties.getByRole('switch', { name: 'Hollow' })
   await hollow.click()
   await expect(hollow).toBeChecked()
 
   // From the properties: the last two, keeping what Screws has.
   await row('Screws').click()
   await row('Bin 3').click({ modifiers: ['ControlOrMeta'] })
-  await page
-    .getByRole('region', { name: 'Properties' })
-    .getByRole('button', { name: 'Join bins' })
-    .click()
+  await app.properties.getByRole('button', { name: 'Join bins' }).click()
   await expect(dialog).toBeVisible()
   await expect(dialog.getByRole('group', { name: 'Hollow' })).toHaveCount(0)
   await expect(dialog.getByRole('group')).toHaveCount(2)
@@ -207,7 +197,7 @@ test('hollow bins join into a hollow bin, and a loose shape between them stays l
   const { page } = app
   const file = join(app.dir, 'join-hollow.gfstudio')
   const row = (name: string): ReturnType<typeof page.getByRole> =>
-    page.locator('aside').getByRole('button', { name: new RegExp(`^${name} \\d+×\\d+`) })
+    app.row(new RegExp(`^${name} \\d+×\\d+`))
   let project: SavedProject
   const bins = async (): Promise<SavedBin[]> => {
     project = await app.save(file)
@@ -218,7 +208,7 @@ test('hollow bins join into a hollow bin, and a loose shape between them stays l
   // Two 1×1 bins, a square apart.
   await page.getByRole('button', { name: 'New project' }).click()
   for (let i = 0; i < 2; i++) {
-    await page.getByRole('button', { name: '1×1', exact: true }).first().click()
+    await app.addBin(1, 1)
   }
   await app.expectBinCount(2)
   const [first, second] = [...(await bins())].sort((a, b) => a.x - b.x)
@@ -250,9 +240,7 @@ test('hollow bins join into a hollow bin, and a loose shape between them stays l
   expect(project!.layoutSnapshot.shapes[0].groupId, 'loose, between the bins').toBeNull()
 
   // Both are made hollow.
-  const hollow = page
-    .getByRole('region', { name: 'Properties' })
-    .getByRole('switch', { name: 'Hollow' })
+  const hollow = app.properties.getByRole('switch', { name: 'Hollow' })
   for (const name of ['Bin 1', 'Bin 2']) {
     await row(name).click()
     await hollow.click()
@@ -275,8 +263,8 @@ test('hollow bins join into a hollow bin, and a loose shape between them stays l
   await dialog.getByRole('button', { name: 'Join', exact: true }).click()
   await app.expectBinCount(1)
   await expect(page.getByText('Not added: Bin 1 is hollow')).toBeVisible()
-  await page.getByRole('menuitem', { name: 'Edit', exact: true }).click()
-  await expect(page.getByRole('menuitem', { name: /^Paste/ }), 'nothing was copied').toBeDisabled()
+  await app.openMenu('Edit')
+  await expect(app.menuItem(/^Paste/), 'nothing was copied').toBeDisabled()
   await page.keyboard.press('Escape')
 
   saved = await bins()

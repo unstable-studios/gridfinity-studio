@@ -25,8 +25,8 @@ test('undo and redo work as before after a visit to Preview', async () => {
   await app.expectShapeCount(2)
 
   // Round trip: the history is not part of what Preview shows, so it must survive.
-  await page.getByRole('radio', { name: 'Preview', exact: true }).click()
-  await page.getByRole('radio', { name: 'Design', exact: true }).click()
+  await app.switchTo('preview')
+  await app.switchTo('design')
   await app.expectShapeCount(2)
 
   // Both drawings are still on the history, newest first.
@@ -43,8 +43,8 @@ test('undo and redo work as before after a visit to Preview', async () => {
   // A new project starts a history of its own.
   await app.menu('File', /^New project/)
   await app.page.getByRole('button', { name: 'Create', exact: true }).click()
-  await app.page.getByRole('menuitem', { name: 'Edit', exact: true }).click()
-  await expect(app.page.getByRole('menuitem', { name: /^Undo/ })).toBeDisabled()
+  await app.openMenu('Edit')
+  await expect(app.menuItem(/^Undo/)).toBeDisabled()
 })
 
 test('the project base unit sets the grid, not the size stored in its layout', async () => {
@@ -114,9 +114,9 @@ test('reopening the open project drops the edits and starts the history over', a
   await expect(page.getByText('Unsaved', { exact: true })).toHaveCount(0)
 
   // The history is the opened file's: nothing to undo or redo.
-  await page.getByRole('menuitem', { name: 'Edit', exact: true }).click()
-  await expect(page.getByRole('menuitem', { name: /^Undo/ })).toBeDisabled()
-  await expect(page.getByRole('menuitem', { name: /^Redo/ })).toBeDisabled()
+  await app.openMenu('Edit')
+  await expect(app.menuItem(/^Undo/)).toBeDisabled()
+  await expect(app.menuItem(/^Redo/)).toBeDisabled()
   await page.keyboard.press('Escape')
 
   // Saving to a new file writes what was opened, not the discarded edit. A new file, since
@@ -144,9 +144,9 @@ test('a base unit change starts the history over, so undo cannot bring back old 
 
   await page.getByRole('button', { name: 'New project' }).click()
   // A bin sized for the old unit, added and then deleted: the base unit is locked while one exists.
-  await page.getByRole('button', { name: '2×2', exact: true }).first().click()
+  await app.addBin(2, 2)
   await app.expectBinCount(1)
-  await page.getByRole('button', { name: /^Bin 1/ }).click()
+  await app.row('Bin 1').click()
   await page.getByRole('button', { name: 'Delete selected' }).click()
   await app.expectBinCount(0)
 
@@ -156,8 +156,8 @@ test('a base unit change starts the history over, so undo cannot bring back old 
   await page.keyboard.press('Escape')
 
   // Nothing to undo past the change: the bin is not coming back.
-  await page.getByRole('menuitem', { name: 'Edit', exact: true }).click()
-  await expect(page.getByRole('menuitem', { name: /^Undo/ })).toBeDisabled()
+  await app.openMenu('Edit')
+  await expect(app.menuItem(/^Undo/)).toBeDisabled()
   await page.keyboard.press('Escape')
 
   // Edits after it undo as usual, and only back to the change.
@@ -166,8 +166,8 @@ test('a base unit change starts the history over, so undo cannot bring back old 
   await app.expectShapeCount(1)
   await app.menu('Edit', /^Undo/)
   await app.expectShapeCount(0)
-  await page.getByRole('menuitem', { name: 'Edit', exact: true }).click()
-  await expect(page.getByRole('menuitem', { name: /^Undo/ })).toBeDisabled()
+  await app.openMenu('Edit')
+  await expect(app.menuItem(/^Undo/)).toBeDisabled()
   await page.keyboard.press('Escape')
 
   const saved = (await app.save(file)) as unknown as Grid
@@ -183,7 +183,7 @@ test('undo and Delete leave the canvas alone while a dialog is open', async () =
   const { page } = app
   const file = join(app.dir, 'dialog-keys.gfstudio')
   const dialog = page.getByRole('dialog', { name: 'New project' })
-  const rectangle = page.locator('aside').getByRole('button', { name: /^Rectangle 1/ })
+  const rectangle = app.row('Rectangle 1')
   const unsaved = page.getByText('Unsaved', { exact: true })
   /**
    * Save, open the New project dialog, press `keys` away from its fields, and close it. Each key
@@ -289,11 +289,10 @@ test('canvas keys leave the layout alone while a menu is open', async () => {
   app = await StudioApp.launch()
   const { page } = app
   const file = join(app.dir, 'menu-keys.gfstudio')
-  const menu = page.getByRole('menu')
+  const menu = app.menus
   const item = (name: string): ReturnType<typeof page.getByRole> =>
-    menu.getByRole('menuitem', { name, exact: true })
-  const row = (name: string): ReturnType<typeof page.getByRole> =>
-    page.locator('aside').getByRole('button', { name: new RegExp(`^${name}`) })
+    app.menuItem(name, { exact: true })
+  const row = (name: string): ReturnType<typeof page.getByRole> => app.row(name)
   const rectangle = row('Rectangle 1')
   const unsaved = page.getByText('Unsaved', { exact: true })
 

@@ -62,7 +62,7 @@ test('a bin saved upside down opens upright, with its pocket where it was shown'
   // As for any file brought up to date on open, there is nothing of the person's to save.
   await expect(page.getByText('Unsaved', { exact: true })).toHaveCount(0)
 
-  await page.getByRole('radio', { name: 'Preview' }).click()
+  await app.switchTo('preview')
   const stl = join(app.dir, 'turned.stl')
   await app.stubSaveDialog(stl)
   await app.exportAs('STL')
@@ -90,7 +90,7 @@ test('a bin saved upside down opens upright, with its pocket where it was shown'
   expect(Math.min(...floor.map(([, y]) => y))).toBeCloseTo(-11, 1)
   expect(Math.max(...floor.map(([, y]) => y))).toBeCloseTo(-1, 1)
 
-  await page.getByRole('radio', { name: 'Design' }).click()
+  await app.switchTo('design')
   const { groups, shapes } = (await app.save(file)).layoutSnapshot
   expect(groups[0]).toMatchObject({ x: 0, y: 0, width: 84, height: 42, rotation: 0 })
   expect(shapes[0]).toMatchObject({ x: 20, y: 6, rotation: 0, groupId: 'bin' })

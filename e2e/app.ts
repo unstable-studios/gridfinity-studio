@@ -73,6 +73,17 @@ export interface Point {
 /** Maps world coordinates (mm) to window coordinates (px). */
 export type WorldToScreen = (world: Point) => Point
 
+/** The names on the mode switch in the top bar. */
+const MODE_NAMES = { design: 'Design', preview: 'Preview' } as const
+
+/** What the window shows: the layout to edit, or the 3D view of what will be exported. */
+export type Mode = keyof typeof MODE_NAMES
+
+/** `text` as a pattern that matches exactly those characters. */
+function escapeRegExp(text: string): string {
+  return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+}
+
 export class StudioApp {
   readonly errors: string[] = []
 
@@ -248,9 +259,140 @@ export class StudioApp {
     })
   }
 
+  /** The menu bar at the left of the top bar: File, Edit, Arrange and Help. */
+  get menuBar(): Locator {
+    return this.page.getByRole('menubar')
+  }
+
+  /** A menu's name in the menu bar, such as File or Edit. */
+  menuBarItem(name: string): Locator {
+    return this.menuBar.getByRole('menuitem', { name, exact: true })
+  }
+
+  /** Open a menu from the menu bar and leave it open, to look at its items. Escape closes it. */
+  async openMenu(name: string): Promise<void> {
+    await this.menuBarItem(name).click()
+  }
+
+  /** Every menu that is open: one from the menu bar or a right-click, and any submenu of it. */
+  get menus(): Locator {
+    return this.page.getByRole('menu')
+  }
+
+  /** An item in a menu that is open. With `exact`, the name given is the item's whole name. */
+  menuItem(name: string | RegExp, options: { exact?: boolean } = {}): Locator {
+    return this.menus.getByRole('menuitem', { name, ...options })
+  }
+
+  /** An item that shows a check mark in a menu that is open, such as Stacking lip. */
+  menuCheckbox(name: string | RegExp, options: { exact?: boolean } = {}): Locator {
+    return this.menus.getByRole('menuitemcheckbox', { name, ...options })
+  }
+
+  /** Choose an item from a menu in the menu bar. */
   async menu(menuName: string, item: string | RegExp): Promise<void> {
-    await this.page.getByRole('menuitem', { name: menuName, exact: true }).click()
-    await this.page.getByRole('menuitem', { name: item }).click()
+    await this.openMenu(menuName)
+    await this.menuItem(item).click()
+  }
+
+  /** Design or Preview on the switch in the top bar. */
+  modeOption(mode: Mode): Locator {
+    return this.page.getByRole('radio', { name: MODE_NAMES[mode], exact: true })
+  }
+
+  /** Go to Design or to Preview with the switch in the top bar. */
+  async switchTo(mode: Mode): Promise<void> {
+    await this.modeOption(mode).click()
+  }
+
+  /**
+   * The panel down the left side. Under the project's name it has the lists of bins and shapes
+   * in Design, the sizes and list of baseplates with the Baseplate tool, and what to export in
+   * Preview.
+   */
+  get leftPanel(): Locator {
+    return this.page.locator('aside')
+  }
+
+  /** A size in the grid of sizes the left panel shows: "2×1" is two units wide and one deep. */
+  private sizeButton(width: number, depth: number): Locator {
+    return this.leftPanel.getByRole('button', { name: `${width}×${depth}`, exact: true })
+  }
+
+  /** Add a bin this many grid units wide and deep, from the left panel's Add bin section. */
+  async addBin(width: number, depth: number): Promise<void> {
+    await this.sizeButton(width, depth).click()
+  }
+
+  /**
+   * Add a baseplate this many grid units wide and deep, from the sizes the left panel shows with
+   * the Baseplate tool. Select that tool first.
+   */
+  async addBaseplate(width: number, depth: number): Promise<void> {
+    await this.sizeButton(width, depth).click()
+  }
+
+  /** The title over a list in the left panel, with its count: "Bins (2)". */
+  listTitle(list: 'Bins' | 'Shapes' | 'Baseplates', count: number): Locator {
+    return this.page.getByText(`${list} (${count})`, { exact: true })
+  }
+
+  /** Every row of the left panel's lists: bins, shapes, patterns, groups and baseplates. */
+  get rows(): Locator {
+    return this.leftPanel.locator('button[aria-pressed]')
+  }
+
+  /** The rows that are selected, shown filled in. */
+  get selectedRows(): Locator {
+    return this.leftPanel.locator('button[aria-pressed="true"]')
+  }
+
+  /** The rows of the bins. */
+  get binRows(): Locator {
+    return this.leftPanel.locator('[data-bin-row]')
+  }
+
+  /** A row by the name it starts with ("Bin 1"), or by a pattern for all it reads. */
+  row(name: string | RegExp): Locator {
+    const starts = typeof name === 'string' ? new RegExp(`^${escapeRegExp(name)}`) : name
+    return this.leftPanel.getByRole('button', { name: starts })
+  }
+
+  /** The Properties panel at the right, which shows while something is selected. */
+  get properties(): Locator {
+    return this.page.getByRole('region', { name: 'Properties' })
+  }
+
+  /** Give what is selected this size, in grid units, from the grid of sizes in Properties. */
+  async pickSize(width: number, depth: number): Promise<void> {
+    await this.properties.getByRole('button', { name: `${width}×${depth}`, exact: true }).click()
+  }
+
+  /** A field in Properties by the short label beside it, such as X or H. */
+  propertyField(label: string): Locator {
+    return this.properties.locator(
+      `xpath=.//span[normalize-space(.)="${label}"]/following-sibling::div[1]`
+    )
+  }
+
+  /** The History button at the canvas's lower right. A click shows or hides the History panel. */
+  get historyButton(): Locator {
+    return this.page.getByRole('button', { name: 'History', exact: true })
+  }
+
+  /** The History panel: a list of the steps taken, and a button to close it. */
+  get history(): Locator {
+    return this.page.getByRole('region', { name: 'History' })
+  }
+
+  /** The list in the History panel, which scrolls when the steps don't all fit. */
+  get historyList(): Locator {
+    return this.history.locator('ol')
+  }
+
+  /** The steps listed in the History panel, newest first. */
+  get historySteps(): Locator {
+    return this.historyList.locator('button')
   }
 
   /** Open Export in the top bar, unless it is open already. Its options and formats are inside. */
@@ -320,7 +462,7 @@ export class StudioApp {
     if (count === 0) {
       await expect(this.page.getByText(/^Bins \(\d+\)$/)).toHaveCount(0)
     } else {
-      await expect(this.page.getByText(`Bins (${count})`, { exact: true })).toBeVisible()
+      await expect(this.listTitle('Bins', count)).toBeVisible()
     }
   }
 
@@ -328,7 +470,7 @@ export class StudioApp {
     if (count === 0) {
       await expect(this.page.getByText(/^Shapes \(\d+\)$/)).toHaveCount(0)
     } else {
-      await expect(this.page.getByText(`Shapes (${count})`, { exact: true })).toBeVisible()
+      await expect(this.listTitle('Shapes', count)).toBeVisible()
     }
   }
 

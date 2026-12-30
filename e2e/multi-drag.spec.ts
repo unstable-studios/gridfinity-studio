@@ -18,10 +18,9 @@ const layout = async (): Promise<Layout> =>
   (await app.save(join(app.dir, 'multi-drag.gfstudio'))).layoutSnapshot
 
 const steps = async (): Promise<number> => {
-  const { page } = app
-  const history = page.getByRole('button', { name: 'History', exact: true })
+  const history = app.historyButton
   await history.click()
-  const count = await page.getByRole('region', { name: 'History' }).locator('ol button').count()
+  const count = await app.historySteps.count()
   await history.click()
   return count
 }
@@ -62,7 +61,7 @@ test.beforeEach(async () => {
   const { page } = app
   await page.getByRole('button', { name: 'New project' }).click()
   for (const count of [1, 2, 3]) {
-    await page.getByRole('button', { name: '1×1', exact: true }).first().click()
+    await app.addBin(1, 1)
     await app.expectBinCount(count)
   }
   // A rectangle drawn first, and undone, says where the canvas is.
@@ -157,7 +156,7 @@ test('after Select all, a drag by a pocket moves everything', async () => {
   await expectOneStep(dropped)
 
   // The last bin, taken out of the selection, stays. The rest still goes as one.
-  const row = page.locator('aside button[aria-pressed]').filter({ hasText: /^Bin 3/ })
+  const row = app.rows.filter({ hasText: /^Bin 3/ })
   const takeOut = {
     'on the canvas': async () => {
       await page.keyboard.down('Shift')
@@ -235,8 +234,7 @@ test('the pocket of a pattern goes with the bins it was selected with', async ()
   const pitch = pattern.axes[0].spacing.value
   const mm = toScreen({ x: 1, y: 0 }).x - toScreen({ x: 0, y: 0 }).x
   const copyAt = { x: pocketAt.x + pitch * mm, y: pocketAt.y }
-  const row = (name: RegExp): Locator =>
-    page.locator('aside button[aria-pressed]').filter({ hasText: name })
+  const row = (name: RegExp): Locator => app.rows.filter({ hasText: name })
 
   const selectPocket = {
     'on the canvas': async () => {

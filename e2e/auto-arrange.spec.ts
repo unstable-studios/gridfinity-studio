@@ -49,15 +49,20 @@ test('auto-arrange packs bins with no gaps, into the smallest area or a drawer',
   const { page } = app
   const file = join(app.dir, 'auto-arrange.gfstudio')
   const row = (name: string): ReturnType<typeof page.getByRole> =>
-    page.getByRole('button', { name: new RegExp(`^${name} \\d+×\\d+ \\(`) })
+    app.row(new RegExp(`^${name} \\d+×\\d+ \\(`))
   const named = (saved: SavedProject, name: string): SavedGroup =>
     saved.layoutSnapshot.groups.find((g) => g.metadata?.name === name)!
   const dialog = page.getByRole('dialog', { name: 'Auto-arrange bins' })
 
   // Four bins, added a grid unit apart: 2×2, 1×1, 1×1 and a long 1×4.
   await page.getByRole('button', { name: 'New project' }).click()
-  for (const size of ['2×2', '1×1', '1×1', '1×4']) {
-    await page.getByRole('button', { name: size, exact: true }).first().click()
+  for (const [width, depth] of [
+    [2, 2],
+    [1, 1],
+    [1, 1],
+    [1, 4]
+  ]) {
+    await app.addBin(width, depth)
   }
   await app.expectBinCount(4)
   const start = await app.save(file)

@@ -18,11 +18,9 @@ test('the properties of the selection open beside the canvas, for one item or se
   app = await StudioApp.launch()
   const { page } = app
   const file = join(app.dir, 'properties.gfstudio')
-  const properties = page.getByRole('region', { name: 'Properties' })
-  const row = (name: string): ReturnType<typeof page.getByRole> =>
-    page.getByRole('complementary').getByRole('button', { name: new RegExp(`^${name}`) })
-  const field = (label: string): ReturnType<typeof page.locator> =>
-    properties.locator(`xpath=.//span[normalize-space(.)="${label}"]/following-sibling::div[1]`)
+  const properties = app.properties
+  const row = (name: string): ReturnType<typeof page.getByRole> => app.row(name)
+  const field = (label: string): ReturnType<typeof page.locator> => app.propertyField(label)
   const toggle = process.platform === 'darwin' ? 'Meta' : 'Control'
   const binNamed = (
     saved: SavedProject,
@@ -35,7 +33,7 @@ test('the properties of the selection open beside the canvas, for one item or se
 
   // ── One bin: adding it selects it, and its properties open with nothing moved. ──
   const canvasBefore = await page.locator('canvas').first().boundingBox()
-  await page.getByRole('button', { name: '2×2', exact: true }).first().click()
+  await app.addBin(2, 2)
   await app.expectBinCount(1)
   await expect(properties).toBeVisible()
   await expect(properties.getByText('Bin properties')).toBeVisible()
@@ -58,7 +56,7 @@ test('the properties of the selection open beside the canvas, for one item or se
   expect(saved.layoutSnapshot.groups[0].metadata?.heightUnits, 'typed height').toBe(height + 2)
 
   // ── Two bins of different heights: a step moves each by one, as one undo step. ──
-  await page.getByRole('button', { name: '1×1', exact: true }).first().click()
+  await app.addBin(1, 1)
   await app.expectBinCount(2)
   await row('Bin 1').click()
   await row('Bin 2').click({ modifiers: [toggle] })
@@ -164,11 +162,11 @@ test('the properties of the selection open beside the canvas, for one item or se
   expect(nameOf(saved, bin1.id), 'Bin 1 was not selected').toBe('Bin 1')
   // The History list opens over the properties, which are tall with a bin selected: its
   // newest step and Close can be clicked.
-  await page.getByRole('button', { name: 'History', exact: true }).click()
-  const history = page.getByRole('region', { name: 'History' })
-  expect(await history.locator('ol button').count(), 'more steps than fit').toBeGreaterThan(8)
-  const listBox = (await history.locator('ol').boundingBox())!
-  const propsBox = (await page.getByRole('region', { name: 'Properties' }).boundingBox())!
+  await app.historyButton.click()
+  const history = app.history
+  expect(await app.historySteps.count(), 'more steps than fit').toBeGreaterThan(8)
+  const listBox = (await app.historyList.boundingBox())!
+  const propsBox = (await app.properties.boundingBox())!
   expect(
     listBox.x < propsBox.x + propsBox.width &&
       propsBox.x < listBox.x + listBox.width &&
@@ -176,7 +174,7 @@ test('the properties of the selection open beside the canvas, for one item or se
       propsBox.y < listBox.y + listBox.height,
     'the list reaches over the properties'
   ).toBe(true)
-  const newest = history.locator('ol button').first()
+  const newest = app.historySteps.first()
   await expect(newest).toHaveText('Rename 2 items')
   await newest.click()
   await history.getByRole('button', { name: 'Close history' }).click()
@@ -222,9 +220,7 @@ test('the properties of the selection open beside the canvas, for one item or se
 
   // ── Nothing selected: the properties close. ──
   await page.mouse.click(900, 300)
-  await expect(page.getByRole('complementary').locator('button[aria-pressed="true"]')).toHaveCount(
-    0
-  )
+  await expect(app.selectedRows).toHaveCount(0)
   await expect(properties).toHaveCount(0)
 
   // One undo takes back the rename of both, and nothing before it.
@@ -241,8 +237,8 @@ test('the properties of the selection open beside the canvas, for one item or se
   await page.keyboard.press('Enter')
   await app.expectBinCount(1)
   await expect(properties).toHaveCount(0)
-  const focusInSidebar = await page.evaluate(
-    () => document.querySelector('aside')?.contains(document.activeElement) ?? false
+  const focusInSidebar = await app.leftPanel.evaluate((panel) =>
+    panel.contains(document.activeElement)
   )
   expect(focusInSidebar, 'focus goes to the sidebar, not lost').toBe(true)
 

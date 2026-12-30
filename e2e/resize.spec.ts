@@ -13,17 +13,16 @@ test('resizing a bin with its handle takes in and lets go of pockets', async () 
   app = await StudioApp.launch()
   const { page } = app
   const file = join(app.dir, 'resize-handle.gfstudio')
-  const panel = page.getByRole('region', { name: 'History' })
-  const steps = panel.locator('ol button')
+  const steps = app.historySteps
   const binOf = (p: SavedProject): SavedGroup => p.layoutSnapshot.groups[0]
   const pocketOf = (p: SavedProject, id: string): SavedShape =>
     p.layoutSnapshot.shapes.find((s) => s.id === id)!
   const selectBin = async (): Promise<void> => {
-    await page.getByRole('button', { name: /^Bin 1/ }).click()
+    await app.row('Bin 1').click()
   }
 
   await page.getByRole('button', { name: 'New project' }).click()
-  await page.getByRole('button', { name: '2×2', exact: true }).first().click()
+  await app.addBin(2, 2)
   await app.expectBinCount(1)
 
   // Calibrate world→screen from a rectangle drawn on empty canvas, far from the bin.
@@ -55,7 +54,7 @@ test('resizing a bin with its handle takes in and lets go of pockets', async () 
   const pocketId = saved.layoutSnapshot.shapes.find((s) => s.id !== calibration.id)!.id
   expect(pocketOf(saved, pocketId).groupId, 'drawn outside the bin').toBeNull()
 
-  await page.getByRole('button', { name: 'History', exact: true }).click()
+  await app.historyButton.click()
   await app.selectTool('Select')
 
   // Grow the bin one unit to the right with its handle: it takes the pocket in.
@@ -107,10 +106,9 @@ test('resizing a bin with its handle takes in and lets go of pockets', async () 
   expect(pocketOf(saved, pocketId).groupId, 'a click takes nothing in').toBeNull()
   await expect(steps, 'and adds no step').toHaveCount(countBeforeClick)
 
-  // Nor is a click on the size the bin already has, in the sidebar's size grid (its own is
-  // the second one while it is selected).
+  // Nor is a click on the size the bin already has, in the size grid of its properties.
   await selectBin()
-  await page.getByRole('button', { name: '2×2', exact: true }).nth(1).click()
+  await app.pickSize(2, 2)
   saved = await app.save(file)
   expect(binOf(saved).width, 'same size from the sidebar').toBeCloseTo(unit * 2, 3)
   expect(pocketOf(saved, pocketId).groupId, 'the sidebar takes nothing in').toBeNull()
