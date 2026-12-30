@@ -42,7 +42,7 @@ export interface Box {
 
 /** Identical pockets that are cut with one stamp. */
 export interface StampPlan {
-  /** One of the pockets. The others differ from it only in name and position. */
+  /** One of the pockets. The others differ from it only in names and position. */
   pocket: PocketSpec
   /** The cell around the pocket, from the pocket's position. */
   cell: Box
@@ -95,7 +95,9 @@ function cutBox(pocket: PocketSpec): Box | null {
 
 /** What can differ between two pockets that are cut the same. The edge is compared on its own. */
 const NOT_CUT: ReadonlySet<string> = new Set<keyof PocketSpec>([
+  'id',
   'name',
+  'copyOf',
   'raised',
   'posX',
   'posY',

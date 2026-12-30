@@ -29,6 +29,7 @@ import { DEFAULT_GRIDFINITY_CONFIG } from '../../../shared/types/project'
 import { FieldNote } from './FieldNote'
 import NameField from './NameField'
 import { SidebarSection } from './Sidebar'
+import { WarningNote } from './WarningNote'
 
 type UnitsKey = 'widthUnits' | 'depthUnits'
 
@@ -174,10 +175,7 @@ export default function BaseplateProperties({
             {unitsField('D', 'Depth', 'depthUnits')}
           </div>
           {single && overlapping.has(single.id) && (
-            <div className="flex items-start gap-1 text-[10px] leading-tight text-amber-700 dark:text-amber-400">
-              <span aria-hidden="true">⚠</span>
-              <span>{BASEPLATE_OVERLAP_TEXT}</span>
-            </div>
+            <WarningNote>{BASEPLATE_OVERLAP_TEXT}</WarningNote>
           )}
         </div>
       </SidebarSection>
