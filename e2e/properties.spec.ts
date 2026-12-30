@@ -20,8 +20,7 @@ test('the properties of the selection open beside the canvas, for one item or se
   const file = join(app.dir, 'properties.gfstudio')
   const properties = app.properties
   const row = (name: string): ReturnType<typeof page.getByRole> => app.row(name)
-  const field = (label: string): ReturnType<typeof page.locator> =>
-    properties.locator(`xpath=.//span[normalize-space(.)="${label}"]/following-sibling::div[1]`)
+  const field = (label: string): ReturnType<typeof page.locator> => app.propertyField(label)
   const toggle = process.platform === 'darwin' ? 'Meta' : 'Control'
   const binNamed = (
     saved: SavedProject,
@@ -165,8 +164,8 @@ test('the properties of the selection open beside the canvas, for one item or se
   // newest step and Close can be clicked.
   await app.historyButton.click()
   const history = app.history
-  expect(await history.locator('ol button').count(), 'more steps than fit').toBeGreaterThan(8)
-  const listBox = (await history.locator('ol').boundingBox())!
+  expect(await app.historySteps.count(), 'more steps than fit').toBeGreaterThan(8)
+  const listBox = (await app.historyList.boundingBox())!
   const propsBox = (await app.properties.boundingBox())!
   expect(
     listBox.x < propsBox.x + propsBox.width &&
@@ -175,7 +174,7 @@ test('the properties of the selection open beside the canvas, for one item or se
       propsBox.y < listBox.y + listBox.height,
     'the list reaches over the properties'
   ).toBe(true)
-  const newest = history.locator('ol button').first()
+  const newest = app.historySteps.first()
   await expect(newest).toHaveText('Rename 2 items')
   await newest.click()
   await history.getByRole('button', { name: 'Close history' }).click()

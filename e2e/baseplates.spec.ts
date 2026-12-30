@@ -54,7 +54,7 @@ test('baseplates are drawn, moved, resized, copied and deleted in their own mode
 
   // ── Baseplate mode: bins can't be selected ─────────────────────────────────
   await app.selectTool('Baseplate')
-  await expect(page.getByText(/^Bins \(\d+\)$/)).toHaveCount(0)
+  await app.expectBinCount(0)
   await page.mouse.click(binAt.x, binAt.y)
   await expect(properties).toHaveCount(0)
 
@@ -144,7 +144,7 @@ test('baseplates are drawn, moved, resized, copied and deleted in their own mode
 
   // ── The right-click menu is for baseplates ─────────────────────────────────
   await page.mouse.click(cell(1, 1).x, cell(1, 1).y, { button: 'right' })
-  await expect(app.menuItem('Stacking lip')).toHaveCount(0)
+  await expect(app.menuCheckbox('Stacking lip')).toHaveCount(0)
   await app.menuItem('Rename').click()
   await page.getByRole('textbox', { name: 'Baseplate name' }).first().fill('Top drawer')
   await page.keyboard.press('Enter')
@@ -584,7 +584,6 @@ test('a drawer is filled with a baseplate that is padded to its sides, with a bi
   app = await StudioApp.launch()
   const { page } = app
   const file = join(app.dir, 'drawer.gfstudio')
-  const sidebar = app.leftPanel
   const action = (name: string): ReturnType<typeof page.getByRole> =>
     page.getByRole('button', { name, exact: true })
   const setSide = async (name: RegExp, mm: string): Promise<void> => {
@@ -606,9 +605,7 @@ test('a drawer is filled with a baseplate that is padded to its sides, with a bi
 
   // ── Filled, with what is left over split evenly ────────────────────────────
   await action('Fill drawer').click()
-  await expect(sidebar.getByRole('button', { name: /^Baseplate 1/ })).toHaveAccessibleName(
-    'Baseplate 1 7×4'
-  )
+  await expect(app.row('Baseplate 1')).toHaveAccessibleName('Baseplate 1 7×4')
   let { layoutSnapshot } = await app.save(file)
   expect(layoutSnapshot.drawer).toEqual({ x: 0, y: 0, width: 300, depth: 200, clearance: 0.5 })
   expect(layoutSnapshot.baseplates).toMatchObject([{ x: 3, y: -16, widthUnits: 7, depthUnits: 4 }])
@@ -628,7 +625,7 @@ test('a drawer is filled with a baseplate that is padded to its sides, with a bi
   await app.menu('Edit', 'Cut')
   await app.expectBinCount(0)
   await app.selectTool('Baseplate')
-  await sidebar.getByRole('button', { name: /^Baseplate 1/ }).click()
+  await app.row('Baseplate 1').click()
   await page.getByRole('radio', { name: 'Left', exact: true }).click()
   await app.selectTool('Select')
   await app.menu('Edit', 'Paste')
@@ -641,7 +638,7 @@ test('a drawer is filled with a baseplate that is padded to its sides, with a bi
   await page.getByRole('radio', { name: 'Center', exact: true }).click()
 
   // ── Padded out to the drawer ───────────────────────────────────────────────
-  await sidebar.getByRole('button', { name: /^Baseplate 1/ }).click()
+  await app.row('Baseplate 1').click()
   await action('Pad to drawer').click()
   const properties = app.properties
   await expect(properties.getByText('15.5')).toHaveCount(2)

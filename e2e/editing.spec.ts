@@ -172,7 +172,7 @@ test('edit bins and pockets', async () => {
 
   // Resize the selected bin from its properties.
   await app.row('Bin 1').click()
-  await page.getByRole('button', { name: '3×2', exact: true }).last().click()
+  await app.pickSize(3, 2)
   saved = await app.save(file)
   expect
     .soft(saved.layoutSnapshot.groups[0].width, 'bin resized to 3 units wide')
@@ -639,18 +639,16 @@ test('a bin resized into its neighbor moves to make room', async () => {
   const start = await firstBin()
   const unit = start.width
 
-  // With the first bin selected, the second size grid in the sidebar is its own.
+  // With the first bin selected, the size grid in its properties is its own.
   await app.row('Bin 1').click()
-  const sizeGrid = (size: string): ReturnType<typeof page.getByRole> =>
-    page.getByRole('button', { name: size, exact: true }).nth(1)
 
   // Two wide only touches the second bin: it grows where it is, and nothing is said.
-  await sizeGrid('2×1').click()
+  await app.pickSize(2, 1)
   expect(await firstBin(), 'grows to meet its neighbor').toEqual({ x: start.x, width: unit * 2 })
   await expect(page.getByText('Bin 1 moved to make room')).toHaveCount(0)
 
   // Three wide would cover it. The bin grows the other way: one unit left, and says so.
-  await sizeGrid('3×1').click()
+  await app.pickSize(3, 1)
   await expect(page.getByText('Bin 1 moved to make room')).toBeVisible()
   expect(await firstBin(), 'three wide, one unit left').toEqual({
     x: start.x - unit,
@@ -869,7 +867,7 @@ test('cut, copy and paste bins and shapes', async () => {
   // Delete takes the bin with everything in it, as one undo step.
   await page.keyboard.press('Delete')
   await app.expectShapeCount(0)
-  await expect(page.getByText(/^Bins \(\d+\)$/)).toHaveCount(0)
+  await app.expectBinCount(0)
   await app.menu('Edit', /^Undo/)
   await app.expectBinCount(1)
   await app.expectShapeCount(2)
@@ -1134,7 +1132,7 @@ test('the history lists each step by what it did, and goes to the one clicked', 
   app = await StudioApp.launch()
   const { page } = app
   const panel = app.history
-  const steps = panel.locator('ol button')
+  const steps = app.historySteps
   const step = (name: string): ReturnType<typeof panel.getByRole> =>
     panel.getByRole('button', { name, exact: true })
 

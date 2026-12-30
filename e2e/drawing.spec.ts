@@ -348,7 +348,7 @@ test('a pocket in no bin is marked in Design and counted in Preview', async () =
   const { page } = app
   const preview = app.modeOption('preview')
   const design = app.modeOption('design')
-  const row = app.leftPanel.getByRole('button', { name: /^Rectangle/, pressed: true })
+  const row = app.row(/^Rectangle/).and(app.selectedRows)
 
   await page.getByRole('button', { name: 'New project' }).click()
   await app.addBin(2, 2)

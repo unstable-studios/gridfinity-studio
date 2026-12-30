@@ -259,9 +259,14 @@ export class StudioApp {
     })
   }
 
+  /** The menu bar at the left of the top bar: File, Edit, Arrange and Help. */
+  get menuBar(): Locator {
+    return this.page.getByRole('menubar')
+  }
+
   /** A menu's name in the menu bar, such as File or Edit. */
   menuBarItem(name: string): Locator {
-    return this.page.getByRole('menuitem', { name, exact: true })
+    return this.menuBar.getByRole('menuitem', { name, exact: true })
   }
 
   /** Open a menu from the menu bar and leave it open, to look at its items. Escape closes it. */
@@ -311,7 +316,7 @@ export class StudioApp {
 
   /** A size in the grid of sizes the left panel shows: "2×1" is two units wide and one deep. */
   private sizeButton(width: number, depth: number): Locator {
-    return this.leftPanel.getByRole('button', { name: `${width}×${depth}`, exact: true }).first()
+    return this.leftPanel.getByRole('button', { name: `${width}×${depth}`, exact: true })
   }
 
   /** Add a bin this many grid units wide and deep, from the left panel's Add bin section. */
@@ -358,6 +363,11 @@ export class StudioApp {
     return this.page.getByRole('region', { name: 'Properties' })
   }
 
+  /** Give what is selected this size, in grid units, from the grid of sizes in Properties. */
+  async pickSize(width: number, depth: number): Promise<void> {
+    await this.properties.getByRole('button', { name: `${width}×${depth}`, exact: true }).click()
+  }
+
   /** A field in Properties by the short label beside it, such as X or H. */
   propertyField(label: string): Locator {
     return this.properties.locator(
@@ -375,9 +385,14 @@ export class StudioApp {
     return this.page.getByRole('region', { name: 'History' })
   }
 
+  /** The list in the History panel, which scrolls when the steps don't all fit. */
+  get historyList(): Locator {
+    return this.history.locator('ol')
+  }
+
   /** The steps listed in the History panel, newest first. */
   get historySteps(): Locator {
-    return this.history.locator('ol button')
+    return this.historyList.locator('button')
   }
 
   /** Open Export in the top bar, unless it is open already. Its options and formats are inside. */
