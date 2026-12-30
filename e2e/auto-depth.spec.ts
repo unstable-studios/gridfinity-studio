@@ -65,6 +65,25 @@ test('a pocket on Auto stops above a screw hole, and what that changes is said',
   await depth.fill('15.1')
   await depth.press('Enter')
   await expect(properties.getByText('Opens into a hole under it. Max depth 14.0 mm.')).toBeVisible()
+
+  // Preferences says what a lower unit height does to it: the bin is then 15 mm high.
+  await app.menu('Edit', /^Preferences/)
+  await page.getByRole('tab', { name: 'Gridfinity' }).click()
+  const unitHeight = page.getByRole('spinbutton', { name: 'Unit height', exact: true })
+  await unitHeight.fill('5')
+  await expect(unitHeight).toHaveAccessibleDescription(
+    /Bin 1: .+ cuts through the bottom\. Max depth 8\.0 mm\.$/
+  )
+  await unitHeight.fill('7')
+  await expect(unitHeight).toHaveAccessibleDescription(
+    /Bin 1: .+ opens into a hole under it\. Max depth 14\.0 mm\.$/
+  )
+  // It says so about the holes too, which are what is under the pocket.
+  await expect(page.getByRole('switch', { name: 'Screw holes' })).toHaveAccessibleDescription(
+    /opens into a hole under it\. Max depth 14\.0 mm\.$/
+  )
+  await page.keyboard.press('Escape')
+  await expect(page.getByRole('dialog')).toHaveCount(0)
   await page.getByRole('radio', { name: 'Preview', exact: true }).click()
   await expect(page.getByText(/opens into a hole under it\. Max depth 14\.0 mm\.$/)).toBeVisible({
     timeout: 30_000
