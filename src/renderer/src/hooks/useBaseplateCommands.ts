@@ -20,7 +20,7 @@ import {
   contentOf,
   largeBinIds,
   refusesLargeCopies,
-  useRenaming,
+  startRenaming,
   type EditCommands
 } from './useEditCommands'
 import { useProject } from './useProject'
@@ -178,7 +178,7 @@ export function useBaseplateCommands(): EditCommands {
       },
       rename: () => {
         const ids = engine?.getSelectedIds() ?? []
-        if (ids.length === 1 && engine?.getBaseplate(ids[0])) useRenaming.setState({ id: ids[0] })
+        if (ids.length === 1 && engine?.getBaseplate(ids[0])) startRenaming(ids[0])
       },
       selectAll: () => engine?.select(engine.getAllBaseplates().map((plate) => plate.id))
     }

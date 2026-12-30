@@ -81,18 +81,24 @@ interface Section extends Named {
    * alone there.
    */
   counted?: true
+  /**
+   * In Properties it is the title over a group of fields, with bins and shapes selected together:
+   * the fields only the one kind has.
+   */
+  fieldGroup?: true
 }
 
 /**
- * The titled parts of a panel. Bins and Shapes are lists in the left panel and, in Properties
- * with bins and shapes selected together, the titles over the fields only the one kind has.
- * Properties also has a part named for the Arrange menu, which holds the same commands.
+ * The titled parts of a panel, the left panel's in the order it lists them in Design: the bins
+ * with what is in them, what is in no bin, and the pocket library. Bins and Shapes are also, in
+ * Properties with bins and shapes selected together, the titles over the fields only the one
+ * kind has. Properties also has a part named for the Arrange menu, which holds the same commands.
  */
 export const SECTIONS = [
-  { id: 'addBin', name: 'Add bin', panels: ['left'] },
+  { id: 'bins', name: 'Bins', panels: ['left', 'properties'], counted: true, fieldGroup: true },
+  { id: 'notInBin', name: 'Not in a bin', panels: ['left'], counted: true },
   { id: 'pocketLibrary', name: 'Pocket library', panels: ['left'] },
-  { id: 'bins', name: 'Bins', panels: ['left', 'properties'], counted: true },
-  { id: 'shapes', name: 'Shapes', panels: ['left', 'properties'], counted: true },
+  { id: 'shapes', name: 'Shapes', panels: ['properties'], fieldGroup: true },
   { id: 'addBaseplate', name: 'Add baseplate', panels: ['left'] },
   { id: 'drawer', name: 'Drawer', panels: ['left'] },
   { id: 'baseplates', name: 'Baseplates', panels: ['left'], counted: true },
@@ -146,9 +152,10 @@ export interface Command extends Named {
 
 /**
  * Every command a menu offers, in menu order: the menu bar's from File to Help, then what only
- * the right-click menu has, then the ones that are only a button: two in Properties, and the
- * two formats that Export in the top bar opens. An item that only opens a submenu is here too, before what is in it,
- * and so is the line a submenu shows when it has nothing to list.
+ * the right-click menu has, then the ones that are only a button: Add beside Bins in the left
+ * panel, which reads "Add" there, two in Properties, and the two formats that Export in the top
+ * bar opens. An item that only opens a submenu is here too, before what is in it, and so is the
+ * line a submenu shows when it has nothing to list.
  *
  * Not here, since they are not commands with a name of their own: the files under Open recent,
  * the bins under Move to bin, "Put in 3 bins" for more than one bin, and Help's lines about the
@@ -248,6 +255,7 @@ export const COMMANDS = [
   { id: 'duplicate', name: 'Duplicate', menus: ['context'] },
   { id: 'resetView', name: 'Reset view', menus: ['context'] },
   { id: 'delete', name: 'Delete', menus: ['context'] },
+  { id: 'addBin', name: 'Add bin', menus: [] },
   { id: 'arrangeInRows', name: 'Arrange in rows', menus: [] },
   { id: 'deleteSelected', name: 'Delete selected', menus: [] },
   { id: 'exportAs3mf', name: 'Export 3MF…', menus: [] },

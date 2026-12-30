@@ -1,5 +1,15 @@
 import { useContext, useLayoutEffect, useRef, useState } from 'react'
-import { RENAME_FIELD_CLASS, RENAME_ROW_CLASS, ROW_NAME_CLASS, listRowClass } from '@/lib/list-row'
+import { ChevronDownIcon, ChevronRightIcon } from 'lucide-react'
+import {
+  HOLDS_SELECTION_TEXT,
+  RENAME_FIELD_CLASS,
+  RENAME_ROW_CLASS,
+  ROW_NAME_CLASS,
+  ROW_TOGGLE_CLASS,
+  listRowClass,
+  rowIndent,
+  rowKindClass
+} from '@/lib/list-row'
 import NameField from '../NameField'
 import { OutlineTreeContext } from './outline-tree-context'
 
@@ -12,10 +22,22 @@ export interface OutlineRowProps {
   /** The muted text after the name: a size, a type, a count. */
   kind: string
   selected: boolean
+  /**
+   * Not selected itself, but closed over a row that is and does not show: it gets a lighter mark
+   * than a selected row's, and says so to a screen reader.
+   */
+  holdsSelection?: boolean
+  /**
+   * Whether the rows under it show. Left out for a row with none under it, which has no
+   * triangle.
+   */
+  open?: boolean
+  /** A click on its triangle, or the key that opens or closes it (`OutlineTree`). */
+  onToggle?: () => void
   /** Said at the right as ⚠, with this text for a tooltip and for screen readers. */
   warning?: string
-  /** A bin's row is marked as one (`data-bin-row`). */
-  rowKind?: 'bin'
+  /** A bin's row and a shape's are marked as one (`data-bin-row`, `data-shape-row`). */
+  rowKind?: 'bin' | 'shape'
   /** Given while its name is being typed: the field is in the row, in place of its text. */
   renaming?: {
     /** The field's name for screen readers, such as "Bin name". */
@@ -33,17 +55,18 @@ export interface OutlineRowProps {
   onContextMenu: () => void
 }
 
-/** A row's indent for its depth in the tree. */
-function treeIndent(depth: number): React.CSSProperties | undefined {
-  return depth === 0 ? undefined : { paddingLeft: `${0.5 + depth * 0.75}rem` }
-}
-
 /**
  * A row of a list in the left panel, the one every list uses: a name, what kind of thing it is,
  * and a warning at the right. It is a row of a tree (`OutlineTree`), which says which row Tab
  * stops at and moves the keyboard between rows; Enter and Space on the row select as a click
  * does. One line whatever its name: a long name is cut with "…", and then shown whole in a
  * tooltip.
+ *
+ * A row with rows under it starts with a triangle that shows or hides them. A click on the
+ * triangle does only that: it selects nothing, and a click on the rest of the row selects and
+ * leaves the rows under it as they are. The triangle is not a control of its own for the keyboard
+ * or a screen reader: the row says whether it is open (`aria-expanded`), and Right and Left on the
+ * row open and close it.
  *
  * While its name is typed the row is still a row of the tree, with the field in it: the tree view
  * pattern (https://www.w3.org/WAI/ARIA/apg/patterns/treeview/) has only rows in a tree and says
@@ -55,6 +78,9 @@ export default function OutlineRow({
   name,
   kind,
   selected,
+  holdsSelection = false,
+  open,
+  onToggle,
   warning,
   rowKind,
   renaming,
@@ -62,7 +88,7 @@ export default function OutlineRow({
   onRenameStart,
   onContextMenu
 }: OutlineRowProps): React.JSX.Element {
-  const { tabStop, places, parents, onLeaveWithKeyboard } = useContext(OutlineTreeContext)
+  const { tabStop, places, onLeaveWithKeyboard } = useContext(OutlineTreeContext)
   const rowRef = useRef<HTMLDivElement>(null)
   // Whether the name is too long for its line, asked while the pointer is over it. Not when it
   // comes over it: the name, or the panel's width, can change under a pointer that is at rest.
@@ -85,11 +111,13 @@ export default function OutlineRow({
     'aria-level': depth + 1,
     'aria-posinset': place?.posInSet,
     'aria-setsize': place?.setSize,
-    // Said only of a row with rows under it, which are always shown: no row closes yet.
-    'aria-expanded': parents.has(id) ? true : undefined,
+    // Said only of a row with rows under it.
+    'aria-expanded': open,
     'data-row': id,
-    'data-bin-row': rowKind === 'bin' ? id : undefined
+    'data-bin-row': rowKind === 'bin' ? id : undefined,
+    'data-shape-row': rowKind === 'shape' ? id : undefined
   } as const
+  const Triangle = open ? ChevronDownIcon : ChevronRightIcon
 
   if (renaming) {
     return (
@@ -117,8 +145,8 @@ export default function OutlineRow({
       ref={rowRef}
       {...treeItem}
       tabIndex={tabStop === id ? 0 : -1}
-      className={listRowClass(selected)}
-      style={treeIndent(depth)}
+      className={listRowClass(selected ? 'selected' : holdsSelection ? 'holdsSelection' : 'none')}
+      style={{ paddingLeft: rowIndent(depth) }}
       onClick={onClick}
       onDoubleClick={onRenameStart}
       onContextMenu={onContextMenu}
@@ -133,6 +161,26 @@ export default function OutlineRow({
       }}
     >
       <span
+        data-row-toggle=""
+        className={`${ROW_TOGGLE_CLASS} ${open === undefined ? '' : 'opacity-60 hover:opacity-100'}`}
+        // The row says what this shows (`aria-expanded`), so it is not read out a second time.
+        aria-hidden="true"
+        // Only on a row with rows under it. The click is the triangle's alone: the row is not
+        // selected by it, and a second one does not start its name.
+        onClick={
+          open === undefined
+            ? undefined
+            : (e) => {
+                e.stopPropagation()
+                onToggle?.()
+              }
+        }
+        onDoubleClick={open === undefined ? undefined : (e) => e.stopPropagation()}
+      >
+        {open !== undefined && <Triangle className="size-3" />}
+      </span>
+      <span
+        data-row-name=""
         className={ROW_NAME_CLASS}
         // A tooltip only for a name that is cut: one that fits is all there to read.
         title={nameCut ? name : undefined}
@@ -141,7 +189,9 @@ export default function OutlineRow({
         {name}
       </span>
       {/* The space keeps the name and the kind apart for screen readers. */}{' '}
-      <span className="ml-2 shrink-0 opacity-60">{kind}</span>
+      <span data-row-kind="" className={rowKindClass(depth)}>
+        {kind}
+      </span>
       {warning && (
         <span
           className={`ml-auto shrink-0 pl-2 ${selected ? 'text-white' : 'text-amber-700 dark:text-amber-400'}`}
@@ -151,6 +201,7 @@ export default function OutlineRow({
           <span className="sr-only">, {warning}</span>
         </span>
       )}
+      {holdsSelection && !selected && <span className="sr-only">, {HOLDS_SELECTION_TEXT}</span>}
     </div>
   )
 }

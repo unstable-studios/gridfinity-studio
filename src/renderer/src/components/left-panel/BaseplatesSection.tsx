@@ -8,7 +8,7 @@ import { overlappingBaseplates } from '../../../../shared/baseplates'
 import { SidebarSection } from '../SidebarSection'
 import OutlineRow from './OutlineRow'
 import OutlineTree from './OutlineTree'
-import { renamingProps } from './item-rows'
+import { renamingProps } from './outline-rows'
 import { useBaseplates } from './useBaseplates'
 import { SECTION_NAMES } from '../../../../shared/names'
 
@@ -26,7 +26,7 @@ export default function BaseplatesSection(): React.JSX.Element | null {
     [engine, plates]
   )
 
-  // As in the lists of bins and shapes.
+  // As in the outline's rows (`useOutline`), in a list with no row under another.
   const handleRowClick = (id: string, press: RowPress): void => {
     const next = selectionAfterClick({
       order: plates.map((plate) => plate.id),

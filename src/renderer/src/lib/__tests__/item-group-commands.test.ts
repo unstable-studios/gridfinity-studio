@@ -17,7 +17,7 @@ describe('listSections', () => {
   const list = (ids: string, groups: Record<string, string[]>): string[] =>
     listSections(
       [...ids].map((id) => ({ id })),
-      Object.keys(groups).map((id) => itemGroup(id)),
+      new Map(Object.keys(groups).map((id) => [id, itemGroup(id)])),
       inGroups(groups)
     ).map(({ itemGroup: group, items }) => `${group?.id ?? ''}:${items.map((i) => i.id).join('')}`)
 

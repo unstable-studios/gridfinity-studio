@@ -194,7 +194,7 @@ test('defaults saved past the limits are changed, and said, after an update', as
   const { page } = app
   // The project that was open is not kept, so none can come from before the update.
   await expect.poll(session).toContain('"project":null')
-  await app.expectBinCount(0)
+  await app.expectNoBinList()
   await page.getByRole('button', { name: 'New project' }).click()
   const said = page.getByText(
     'Base unit 0.5 mm is now 1 mm. To change it, choose Edit > Preferences.'

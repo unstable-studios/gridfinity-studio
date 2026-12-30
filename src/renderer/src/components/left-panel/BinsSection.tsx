@@ -1,70 +1,78 @@
-import { useId, useMemo } from 'react'
-import { usePrintBed } from '@/hooks/usePrintBed'
+import { useId, useState } from 'react'
+import { GridPicker } from '@/components/ui/grid-picker'
 import { useProject } from '@/hooks/useProject'
-import { storedName } from '@/lib/item-name'
-import { binFootprint, tooBigBinIds, tooBigText } from '@/lib/print-bed'
-import { sentence } from '@/lib/sentence'
-import { DEFAULT_GRIDFINITY_CONFIG } from '../../../../shared/types/project'
+import {
+  addBinSection,
+  addBinSectionOpen,
+  chooseAddBinOpen,
+  noteAddBinUsed
+} from '@/lib/add-bin-section'
+import { addBin, placeForNewBin } from '@/lib/new-bin'
+import { DEFAULT_GRIDFINITY_CONFIG, newBinDefaults } from '../../../../shared/types/project'
 import { SidebarSection } from '../SidebarSection'
-import OutlineRow from './OutlineRow'
 import OutlineTree from './OutlineTree'
-import { listRows, renamingProps } from './item-rows'
-import type { RowElement } from './item-rows'
-import type { BinGroup, ItemLists } from './useItemLists'
-import { SECTION_NAMES } from '../../../../shared/names'
+import { outlineRows } from './outline-rows'
+import type { OutlineState } from './useOutline'
+import { COMMAND_NAMES, SECTION_NAMES } from '../../../../shared/names'
 
-/** Bins: a row for each bin, under its group's row when it is in one. Nothing with no bins. */
-export default function BinsSection({ lists }: { lists: ItemLists }): React.JSX.Element | null {
-  const { engine, selectedIds, renamingId, binGroups, binSections } = lists
-  const { handleRowClick, selectForMenu } = lists
-  const gridfinity = useProject((s) => s.project?.gridfinity) ?? DEFAULT_GRIDFINITY_CONFIG
+/**
+ * Bins: a row for each bin, under its group's row when it is in one, and under each bin a row for
+ * every pocket, divider, pattern and group of pockets in it. Its heading is always there, with
+ * the number of bins, and Add at its right, which shows and hides the sizes a bin is added from.
+ */
+export default function BinsSection({ outline }: { outline: OutlineState }): React.JSX.Element {
+  const { engine, bins } = outline
+  const { shown, count } = outline.outline.bins
+  const project = useProject((s) => s.project)
+  const baseUnit = project?.gridfinity.baseUnit ?? 42
+  const gridfinity = project?.gridfinity ?? DEFAULT_GRIDFINITY_CONFIG
   const titleId = useId()
+  const sizesId = useId()
 
-  // Bins that do not fit the person's print bed. A warning, never a block.
-  const printBed = usePrintBed()
-  const tooBig = useMemo(
-    () => new Set(tooBigBinIds(binGroups, gridfinity, printBed)),
-    [binGroups, gridfinity, printBed]
-  )
+  const [addBinState, setAddBinSection] = useState(addBinSection)
+  const adding = addBinSectionOpen(addBinState, count)
 
-  const renameGroup = (id: string, name: string): void => {
-    const group = engine?.getGroup(id)
-    if (group) engine?.updateGroup(id, { metadata: { ...group.metadata, name } })
+  const handleAddBin = (widthUnits: number, depthUnits: number): void => {
+    if (!engine) return
+    const { origin } = engine.getGridConfig()
+    const place = placeForNewBin([...bins.values()], widthUnits, depthUnits, baseUnit, origin)
+    addBin(engine, { ...place, widthUnits, depthUnits }, baseUnit, newBinDefaults(gridfinity))
+    // Someone adding bins from the grid wants it to stay there for the next one.
+    setAddBinSection(noteAddBinUsed())
   }
 
-  /** The row of a bin, `depth` steps into the tree. */
-  const binRow = (group: BinGroup, depth: number): RowElement => {
-    const meta = group.metadata
-    const name = storedName(meta) ?? 'Bin'
-    return (
-      <OutlineRow
-        key={group.id}
-        id={group.id}
-        rowKind="bin"
-        depth={depth}
-        name={name}
-        kind={`${meta.widthUnits}×${meta.depthUnits} (${meta.heightUnits}u${meta.hollow === true ? ', hollow' : ''})`}
-        selected={selectedIds.includes(group.id)}
-        warning={
-          tooBig.has(group.id) && printBed
-            ? sentence(tooBigText(binFootprint(meta, gridfinity), printBed))
-            : undefined
-        }
-        {...renamingProps(renamingId, group.id, 'Bin name', name, (next) =>
-          renameGroup(group.id, next)
-        )}
-        onClick={(e) => handleRowClick(group.id, e)}
-        onContextMenu={() => selectForMenu(group.id)}
-      />
-    )
-  }
-
-  if (binGroups.length === 0) return null
   return (
-    <SidebarSection title={`${SECTION_NAMES.bins} (${binGroups.length})`} titleId={titleId}>
-      <OutlineTree labelledBy={titleId} multiselectable>
-        {listRows(lists, binSections, (group, depth) => [binRow(group, depth)])}
-      </OutlineTree>
+    <SidebarSection
+      title={`${SECTION_NAMES.bins} (${count})`}
+      titleId={titleId}
+      action={
+        <button
+          type="button"
+          // It reads "Add", and what it adds is the heading beside it.
+          aria-label={COMMAND_NAMES.addBin}
+          aria-expanded={adding}
+          aria-controls={adding ? sizesId : undefined}
+          onClick={() => setAddBinSection(chooseAddBinOpen(!adding))}
+          className={`-my-1 rounded px-1.5 py-1 text-xs font-medium outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${
+            adding
+              ? 'bg-blue-100 text-blue-800 dark:bg-blue-900 dark:text-blue-100'
+              : 'text-blue-600 hover:text-blue-800 dark:text-blue-400 dark:hover:text-blue-200'
+          }`}
+        >
+          Add
+        </button>
+      }
+    >
+      {adding && (
+        <div id={sizesId} className="mb-2">
+          <GridPicker onChange={handleAddBin} />
+        </div>
+      )}
+      {shown.length > 0 && (
+        <OutlineTree labelledBy={titleId} multiselectable>
+          {outlineRows(outline, shown)}
+        </OutlineTree>
+      )}
     </SidebarSection>
   )
 }

@@ -392,26 +392,26 @@ test('a pocket in no bin is marked in Design and counted in Preview', async () =
   expect(app.errors, 'no renderer errors').toEqual([])
 })
 
-test('the Add bin section gets out of the way, and remembers being opened or closed', async () => {
+test('Add at Bins gets out of the way, and remembers being opened or closed', async () => {
   app = await StudioApp.launch()
   const { page } = app
-  const section = app.sectionButton('addBin')
+  const add = app.commandButton('addBin')
   const size = page.getByRole('button', { name: '1×1', exact: true })
 
   // An empty project: the size grid is there to start from.
   await page.getByRole('button', { name: 'New project' }).click()
-  await expect(section).toHaveAttribute('aria-expanded', 'true')
+  await expect(add).toHaveAttribute('aria-expanded', 'true')
 
   // Adding a bin from it keeps it there for the next one.
   await app.addBin(1, 1)
   await app.expectBinCount(1)
-  await expect(section).toHaveAttribute('aria-expanded', 'true')
+  await expect(add).toHaveAttribute('aria-expanded', 'true')
 
   // That was not a choice. The next time the app starts on a project with bins, the grid
   // is closed, and the only size grid is the selected bin's own.
   await page.reload()
   await app.expectBinCount(1)
-  await expect(section).toHaveAttribute('aria-expanded', 'false')
+  await expect(add).toHaveAttribute('aria-expanded', 'false')
   await app.row('Bin 1').click()
   await expect(size).toHaveCount(1)
 
@@ -419,19 +419,19 @@ test('the Add bin section gets out of the way, and remembers being opened or clo
   await app.selectTool('bin')
   await page.mouse.click(900, 250)
   await app.expectBinCount(2)
-  await expect(section).toHaveAttribute('aria-expanded', 'false')
+  await expect(add).toHaveAttribute('aria-expanded', 'false')
 
-  // Opened by its title, it is open the next time too.
-  await section.click()
-  await expect(section).toHaveAttribute('aria-expanded', 'true')
+  // Opened with Add, it is open the next time too.
+  await add.click()
+  await expect(add).toHaveAttribute('aria-expanded', 'true')
   await page.reload()
-  await expect(section).toHaveAttribute('aria-expanded', 'true')
+  await expect(add).toHaveAttribute('aria-expanded', 'true')
 
-  // And closed by its title, it stays closed.
-  await section.click()
-  await expect(section).toHaveAttribute('aria-expanded', 'false')
+  // And closed with Add, it stays closed.
+  await add.click()
+  await expect(add).toHaveAttribute('aria-expanded', 'false')
   await page.reload()
-  await expect(section).toHaveAttribute('aria-expanded', 'false')
+  await expect(add).toHaveAttribute('aria-expanded', 'false')
 
   expect(app.errors, 'no renderer errors').toEqual([])
 })

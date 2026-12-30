@@ -1,10 +1,10 @@
 /**
- * Whether the sidebar's Add bin section is open.
+ * Whether the sizes to add a bin from are open, under the title of the left panel's Bins.
  *
- * It starts open only while the project has no bins, when its size grid is the obvious way
- * to begin. After that it stays out of the way unless the person opens it. Opening or
- * closing it by its title is a choice, kept between sessions. Adding a bin from the grid is
- * not: it keeps the grid there for the next bin, until the app is closed.
+ * They start open only while the project has no bins, when the size grid is the obvious way
+ * to begin. After that they stay out of the way unless the person opens them. Opening or
+ * closing them with Add, in the title's line, is a choice, kept between sessions. Adding a bin
+ * from the grid is not: it keeps the grid there for the next bin, until the app is closed.
  */
 
 const STORAGE_KEY = 'gridfinity-studio:add-bin-open'
@@ -36,7 +36,7 @@ export function addBinSection(): AddBinSection {
   return section
 }
 
-/** The person opened or closed the section by its title. */
+/** The person opened or closed the sizes with Add. */
 export function chooseAddBinOpen(open: boolean): AddBinSection {
   section = { ...addBinSection(), chosen: open }
   try {

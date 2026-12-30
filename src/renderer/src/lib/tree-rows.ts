@@ -8,6 +8,11 @@ export interface TreeRow {
   id: string
   /** Steps into the tree: 0 for a row with no row above it in the tree. */
   depth: number
+  /**
+   * Whether the rows under it show. Left out for a row with none under it. The rows under a closed
+   * row are not in the list.
+   */
+  open?: boolean
 }
 
 /** A row among the rows under the same parent, counted from 1. */
@@ -41,9 +46,10 @@ export function treePlaces(rows: readonly TreeRow[]): Map<string, TreePlace> {
 }
 
 /**
- * The rows with rows under them: each one whose next row is deeper. A tree says of those that
- * they are open (`aria-expanded`), and of no other row, which is how a row with nothing under it
- * is told from one that has.
+ * The rows with rows under them: each one whose next row is deeper, in a list that has every row,
+ * the ones under a closed row too. A tree says of those that they are open or closed
+ * (`aria-expanded`), and of no other row, which is how a row with nothing under it is told from
+ * one that has.
  */
 export function rowsWithRowsUnder(rows: readonly TreeRow[]): Set<string> {
   const parents = new Set<string>()
@@ -62,12 +68,20 @@ export function isTreeKey(key: string): boolean {
 }
 
 /**
- * The row a key moves the keyboard to from the row `from`, or null when it moves nowhere. Up and
- * Down go to the row before and after, Home and End to the first and the last. Right goes to the
- * first row under this one, and Left to the row this one is under.
- *
- * In the pattern Left closes a row that is open, and only goes to the row above from one that is
- * closed or has nothing under it. No row closes yet, so Left goes up from every row.
+ * Whether a key opens or closes the row `from` and moves the keyboard nowhere: Right opens a
+ * closed row, and Left closes an open one.
+ */
+export function keyToggles(rows: readonly TreeRow[], from: string, key: string): boolean {
+  const open = rows.find((row) => row.id === from)?.open
+  return (key === 'ArrowRight' && open === false) || (key === 'ArrowLeft' && open === true)
+}
+
+/**
+ * The row a key moves the keyboard to from the row `from`, or null when it moves nowhere. `rows`
+ * is the rows that show. Up and Down go to the row before and after, Home and End to the first
+ * and the last. Right goes to the first row under an open row. Left goes to the row this one is
+ * under, from a row that is closed or has nothing under it: on an open row it closes the row
+ * (`keyToggles`).
  */
 export function rowForKey(rows: readonly TreeRow[], from: string, key: string): string | null {
   const at = rows.findIndex((row) => row.id === from)
@@ -87,6 +101,7 @@ export function rowForKey(rows: readonly TreeRow[], from: string, key: string): 
         return next !== undefined && next.depth > rows[at].depth ? next : undefined
       }
       case 'ArrowLeft':
+        if (rows[at].open === true) return undefined
         for (let above = at - 1; above >= 0; above--) {
           if (rows[above].depth < rows[at].depth) return rows[above]
         }
@@ -99,22 +114,34 @@ export function rowForKey(rows: readonly TreeRow[], from: string, key: string): 
 }
 
 /**
- * The row that takes the place of one that is gone: the next row that is still there, or with
- * none after it the last one before it. `before` is the rows while it was there, `now` the rows
- * left. Null when no row of `before` is left.
+ * The row that takes the place of one that is gone. `before` is the rows while it was there,
+ * `now` the ids of the rows left. In order: the first row that was under it and is still there,
+ * as a group's first item after Ungroup; the next row beside it, under the same row; the last
+ * one before it there; the row they were under, or with that gone too, the row in its place. So
+ * after a bin is deleted with its pockets the keyboard is on a bin, never on a pocket of the
+ * bin before it, and after a bin's last pocket it stays in that bin. Null when none of those is
+ * left.
  */
 export function rowInPlaceOf(
-  before: readonly string[],
+  before: readonly TreeRow[],
   gone: string,
   now: readonly string[]
 ): string | null {
   const left = new Set(now)
-  const at = before.indexOf(gone)
-  for (let after = at + 1; after < before.length; after++) {
-    if (left.has(before[after])) return before[after]
+  const at = before.findIndex((row) => row.id === gone)
+  if (at < 0) return null
+  const { depth } = before[at]
+  let after = at + 1
+  for (; after < before.length && before[after].depth > depth; after++) {
+    if (left.has(before[after].id)) return before[after].id
+  }
+  for (; after < before.length && before[after].depth >= depth; after++) {
+    if (before[after].depth === depth && left.has(before[after].id)) return before[after].id
   }
   for (let above = at - 1; above >= 0; above--) {
-    if (left.has(before[above])) return before[above]
+    const row = before[above]
+    if (row.depth < depth) return left.has(row.id) ? row.id : rowInPlaceOf(before, row.id, now)
+    if (row.depth === depth && left.has(row.id)) return row.id
   }
   return null
 }

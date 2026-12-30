@@ -16,6 +16,12 @@ export interface ListClick {
   shift: boolean
   /** Cmd on a Mac, Ctrl elsewhere. */
   toggle: boolean
+  /**
+   * For a list whose rows are under other rows: what a Shift-click reaches from the row last
+   * picked to the one clicked, or null with nothing to reach between. Left out, it is every row
+   * of `order` from the one to the other.
+   */
+  rangeOf?: (anchor: string, clicked: string) => string[] | null
 }
 
 export interface ListSelection {
@@ -58,11 +64,14 @@ export function selectionAfterClick(click: ListClick): ListSelection {
     : (selected.filter((id) => order.includes(id)).at(-1) ?? null)
 
   if (shift) {
-    const from = anchor === null ? -1 : order.indexOf(anchor)
-    const to = order.indexOf(clicked)
+    const between = (from: string): string[] | null => {
+      const [start, end] = [order.indexOf(from), order.indexOf(clicked)]
+      if (start === -1 || end === -1) return null
+      return order.slice(Math.min(start, end), Math.max(start, end) + 1)
+    }
+    const range = anchor === null ? null : (click.rangeOf ?? between)(anchor, clicked)
     // With nothing to reach back to, a Shift-click is a plain click.
-    if (from === -1 || to === -1) return { selected: [clicked], anchor: clicked }
-    const range = order.slice(Math.min(from, to), Math.max(from, to) + 1)
+    if (range === null) return { selected: [clicked], anchor: clicked }
     // With Cmd or Ctrl as well, the range is added to what is already selected.
     const kept = toggle ? selected.filter((id) => !range.includes(id)) : []
     return { selected: [...kept, ...range], anchor }

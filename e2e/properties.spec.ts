@@ -182,8 +182,9 @@ test('the properties of the selection open beside the canvas, for one item or se
 
   // ── Two shapes, one in no bin: they share X and Y, and only the pocket has a depth. ──
   await row('Rectangle 1').click()
+  // The pocket named Tools is under Bin 1, so its row comes before that of the bin named Tools.
   await row('Tools')
-    .last()
+    .first()
     .click({ modifiers: [toggle] })
   await expect(properties.getByText('2 shapes selected')).toBeVisible()
   await expect(field('X').getByRole('button')).toBeEnabled()

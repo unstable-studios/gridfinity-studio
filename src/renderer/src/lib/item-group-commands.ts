@@ -76,13 +76,15 @@ export interface ListSection<Item> {
   items: Item[]
 }
 
-/** A list with its groups: each is where its first member was, with the others after that. */
+/**
+ * A list with its groups: each is where its first member was, with the others after that.
+ * `known` is the layout's item groups by id, made once for the lists of a layout.
+ */
 export function listSections<Item extends { id: string }>(
   items: readonly Item[],
-  itemGroups: readonly LayoutItemGroup[],
+  known: ReadonlyMap<string, LayoutItemGroup>,
   groupOf: (id: string) => string | null
 ): ListSection<Item>[] {
-  const known = new Map(itemGroups.map((itemGroup) => [itemGroup.id, itemGroup]))
   const byGroup = new Map<string, ListSection<Item>>()
   const sections: ListSection<Item>[] = []
   for (const item of items) {
