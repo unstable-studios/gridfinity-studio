@@ -1,10 +1,11 @@
 /**
  * @vitest-environment jsdom
  */
-import { act } from 'react'
+import { act, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import type { Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { flushPendingCommits, hasPendingCommits } from '@/lib/pending-commits'
 import { NumericInput } from '../numeric-input'
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
@@ -59,5 +60,113 @@ describe('NumericInput', () => {
     await press(input, 'Enter')
 
     expect(onChange).toHaveBeenCalledExactlyOnceWith(2.3, 'typed')
+  })
+
+  describe('text typed right after a step', () => {
+    /** What was applied when each adjustment was recorded. */
+    let recorded: Array<number | undefined>
+    const openStepped = async (): Promise<HTMLInputElement> => {
+      recorded = []
+      const onCommit = (): void => void recorded.push(onChange.mock.lastCall?.[0])
+      await act(async () =>
+        root.render(
+          <NumericInput ariaLabel="Gap" value={5} onChange={onChange} onCommit={onCommit} />
+        )
+      )
+      await act(async () => container.querySelector('button')?.click())
+      const input = container.querySelector('input')!
+      await press(input, 'ArrowUp')
+      expect(onChange).toHaveBeenLastCalledWith(6, 'typed')
+      expect(recorded).toEqual([])
+      return input
+    }
+
+    it('is recorded with it, as one change, when something else ends the edit', async () => {
+      await type(await openStepped(), '42')
+      // As a press on the canvas, an undo and a command do, before the field loses the keyboard.
+      await act(async () => flushPendingCommits())
+      expect(recorded).toEqual([42])
+      expect(container.querySelector('input')).toBeNull()
+      await act(async () => flushPendingCommits())
+      expect(recorded).toEqual([42])
+    })
+
+    it('is recorded with it however long the typing takes', async () => {
+      vi.useFakeTimers()
+      try {
+        const input = await openStepped()
+        await type(input, '4')
+        await act(async () => vi.advanceTimersByTime(5000))
+        expect(recorded).toEqual([])
+        expect(hasPendingCommits()).toBe(true)
+        await type(input, '42')
+        await press(input, 'Enter')
+        expect(recorded).toEqual([42])
+        expect(hasPendingCommits()).toBe(false)
+      } finally {
+        vi.useRealTimers()
+      }
+    })
+
+    it('is left out when Esc gave it up, and the step is recorded', async () => {
+      const input = await openStepped()
+      await type(input, '42')
+      await press(input, 'Escape')
+      expect(recorded).toEqual([6])
+      expect(hasPendingCommits()).toBe(false)
+    })
+
+    it('leaves the step recorded when the field goes away', async () => {
+      await type(await openStepped(), '42')
+      await act(async () => root.render(null))
+      expect(recorded).toEqual([6])
+      expect(hasPendingCommits()).toBe(false)
+    })
+
+    it('keeps the field open when nothing was typed since the step', async () => {
+      const input = await openStepped()
+      await act(async () => flushPendingCommits())
+      expect(recorded).toEqual([6])
+      expect(input.isConnected).toBe(true)
+    })
+
+    it('is kept when the wheel then steps a field that writes back both values', async () => {
+      const recordedBoth: Array<{ count: number; spacing: number }> = []
+      function Both(): React.JSX.Element {
+        const [both, setBoth] = useState({ count: 3, spacing: 10 })
+        const onCommit = (): void => void recordedBoth.push(shown)
+        shown = both
+        return (
+          <>
+            <NumericInput
+              ariaLabel="Count"
+              value={both.count}
+              onChange={(count) => setBoth({ ...both, count })}
+              onCommit={onCommit}
+            />
+            <NumericInput
+              ariaLabel="Spacing"
+              value={both.spacing}
+              onChange={(spacing) => setBoth({ ...both, spacing })}
+              onCommit={onCommit}
+            />
+          </>
+        )
+      }
+      let shown = { count: 0, spacing: 0 }
+      await act(async () => root.render(<Both />))
+      const [count, spacing] = container.querySelectorAll('button')
+      await act(async () => count.click())
+      const input = container.querySelector('input')!
+      await press(input, 'ArrowUp')
+      await type(input, '8')
+      await act(async () => {
+        spacing.dispatchEvent(new WheelEvent('wheel', { deltaY: -1, bubbles: true }))
+      })
+      expect(shown).toEqual({ count: 8, spacing: 11 })
+      await act(async () => flushPendingCommits())
+      expect(recordedBoth).toHaveLength(2)
+      expect(recordedBoth[1]).toEqual({ count: 8, spacing: 11 })
+    })
   })
 })
