@@ -127,7 +127,8 @@ interface FoundPockets {
 /**
  * One warning per kind of issue in a bin, naming the pockets. The bin is named if it has a name.
  * A copy in a pattern is named only when its source doesn't have the issue, or when a hole under
- * the copy changes what to do about it. The depth to use instead leaves the floor at `fixFloorZ` or higher.
+ * the copy changes what to do about it. The depth to use instead leaves the floor at `fixFloorZ`
+ * or higher.
  */
 export function floorWarnings(
   bin: BinHeight & { name?: string },
