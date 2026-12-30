@@ -26,7 +26,7 @@ import { AppModeCtx } from '@/hooks/useAppMode'
 import type { AppModeContext } from '@/hooks/useAppMode'
 import { useEditCommands, useRenaming } from '@/hooks/useEditCommands'
 import type { EditCommands } from '@/hooks/useEditCommands'
-import { useGroupShortcuts } from '@/hooks/useGroupCommands'
+import { useGroupCommands, useGroupShortcuts } from '@/hooks/useGroupCommands'
 import type { GroupCommands } from '@/hooks/useGroupCommands'
 import { usePositionFrame } from '@/hooks/usePositionFrame'
 import { useProject } from '@/hooks/useProject'
@@ -46,7 +46,8 @@ describe('item groups in the panels', () => {
   let edit: EditCommands
 
   function Commands(): null {
-    grouping = useGroupShortcuts()
+    useGroupShortcuts()
+    grouping = useGroupCommands()
     edit = useEditCommands()
     return null
   }

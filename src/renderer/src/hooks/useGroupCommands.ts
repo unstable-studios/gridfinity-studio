@@ -71,11 +71,10 @@ export function groupCommandForKey(e: KeyPress): 'group' | 'ungroup' | null {
 }
 
 /** The keyboard shortcuts for Group and Ungroup. Mount this once. */
-export function useGroupShortcuts(): GroupCommands {
-  const commands = useGroupCommands()
+export function useGroupShortcuts(): void {
   const engine = useLayoutEngine()
   const { mode, activeTool } = useAppMode()
-  const { group, ungroup } = commands
+  const { group, ungroup } = useGroupCommands()
   const designing = mode === 'layout' && activeTool !== 'baseplate' && engine !== null
 
   useEffect(() => {
@@ -98,6 +97,4 @@ export function useGroupShortcuts(): GroupCommands {
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   }, [designing, engine, group, ungroup])
-
-  return commands
 }

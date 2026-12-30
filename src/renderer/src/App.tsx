@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react'
+import AppHost from '@/components/AppHost'
 import Navbar from '@/components/Navbar'
 import Sidebar from '@/components/Sidebar'
 import PropertiesSidebar from '@/components/PropertiesSidebar'
@@ -41,6 +42,8 @@ function AppContent(): React.JSX.Element {
   return (
     <LayoutEngineProvider>
       <BakeLoop />
+      {/* The shortcuts, the close guard and the dialogs: once, whatever the bar shows */}
+      <AppHost />
       {/* Navbar: solid bar at top */}
       <Navbar />
       {/* Canvas fills remaining space; the sidebar and the properties float above it */}
