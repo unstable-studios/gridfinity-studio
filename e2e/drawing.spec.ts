@@ -188,7 +188,7 @@ test('drag on the canvas to draw a bin on the grid', async () => {
   await mouse.up()
   await app.expectBinCount(1)
   await expect(app.tool('select')).toBeChecked()
-  await expect(app.row('Bin 1')).toHaveAttribute('aria-pressed', 'true')
+  await app.expectRowSelected(app.row('Bin 1'))
 
   const [first] = (await app.save(file)).layoutSnapshot.groups
   expect(first.x, 'left edge is on the grid').toBe(column(origin) * UNIT)

@@ -137,7 +137,7 @@ export interface EditCommands {
   /** Paste a copy of the selection without changing what is on the clipboard. */
   duplicate: () => void
   remove: () => void
-  /** Start typing a new name for the selected bin, shape or group, in the sidebar list. */
+  /** Start typing a new name for the selected bin, shape or group, in its row in the left panel. */
   rename: () => void
   selectAll: () => void
 }
@@ -145,7 +145,7 @@ export interface EditCommands {
 /** The item the Pattern dialog is open for, if it is open. */
 export const usePatternDialog = create<{ sourceId: string | null }>(() => ({ sourceId: null }))
 
-/** The row in the sidebar lists whose name is being typed, if any. */
+/** The row in the left panel's lists whose name is being typed, if any. */
 export const useRenaming = create<{ id: string | null }>(() => ({ id: null }))
 
 /**

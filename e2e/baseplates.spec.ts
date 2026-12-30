@@ -70,7 +70,7 @@ test('baseplates are drawn, moved, resized, copied and deleted while they are wo
   await expect(page.getByText('Drag to draw a baseplate.', { exact: true })).toBeVisible()
   await app.drag(cell(0, 0), cell(2, 1))
   await expect(app.listTitle('baseplates', 1)).toBeVisible()
-  await expect(row('Baseplate 1')).toHaveAttribute('aria-pressed', 'true')
+  await app.expectRowSelected(row('Baseplate 1'))
   // Drawn, the tool is Select again, which moves and resizes what was drawn. Baseplates are
   // still what is worked on.
   await expect(app.tool('select')).toBeChecked()
@@ -113,7 +113,7 @@ test('baseplates are drawn, moved, resized, copied and deleted while they are wo
   // ── The Baseplate tool only draws: on a baseplate it selects, moves and resizes nothing ──
   await app.selectTool('baseplate')
   // Picking it keeps what is selected, so the handles are there to be pressed.
-  await expect(row('Baseplate 1')).toHaveAttribute('aria-pressed', 'true')
+  await app.expectRowSelected(row('Baseplate 1'))
   // From the right handle, which resizes with Select: another baseplate is drawn, over it.
   const widerHandle = toScreen({ x: resized.x + 4 * CELL, y: resized.y - CELL })
   await app.drag({ x: widerHandle.x + 2, y: widerHandle.y }, { x: cell(5, 0).x, y: cell(5, 0).y })
@@ -169,7 +169,7 @@ test('baseplates are drawn, moved, resized, copied and deleted while they are wo
   await app.addBaseplate(1, 1)
   await expect(app.listTitle('baseplates', 2)).toBeVisible()
   await expect(app.tool('select')).toBeChecked()
-  await expect(row('Baseplate 2')).toHaveAttribute('aria-pressed', 'true')
+  await app.expectRowSelected(row('Baseplate 2'))
   await undo()
   await undo()
   await row('Baseplate 1').click()
@@ -186,7 +186,7 @@ test('baseplates are drawn, moved, resized, copied and deleted while they are wo
   await page.keyboard.down('Shift')
   await app.drag(cell(-1, 3), cell(1, 1))
   await page.keyboard.up('Shift')
-  await expect(row('Baseplate 1')).toHaveAttribute('aria-pressed', 'true')
+  await app.expectRowSelected(row('Baseplate 1'))
   await expect(app.listTitle('baseplates', 1)).toBeVisible()
 
   // ── The right-click menu is for baseplates ─────────────────────────────────
@@ -701,7 +701,7 @@ test('a drawer is filled with a baseplate that is padded to its sides, with a bi
 
   // ── Added, the drawer is selected, and its size is in its properties ───────
   await action('Add drawer').click()
-  await expect(app.drawerRow).toHaveAttribute('aria-pressed', 'true')
+  await app.expectRowSelected(app.drawerRow)
   await expect(app.sectionTitle('drawer')).toBeVisible()
   await expect(app.sectionTitle('drawerProperties')).toBeVisible()
   await expect(app.sectionTitle('fill')).toBeVisible()
@@ -724,7 +724,7 @@ test('a drawer is filled with a baseplate that is padded to its sides, with a bi
 
   // ── Fill drawer leaves the keys with the canvas: Delete removes what it added ──
   await action('Fill drawer').click()
-  await expect(app.row('Baseplate 1')).toHaveAttribute('aria-pressed', 'true')
+  await app.expectRowSelected(app.row('Baseplate 1'))
   // The button went with the drawer's properties. The keyboard is on the new baseplate's row,
   // not on a control of its properties, where Enter would change it and Delete could be a
   // field's.
@@ -1090,8 +1090,8 @@ test('a baseplate left off the grid by lining up another goes back on it when it
   await expect(drawer).toBeFocused()
   // Added, it is selected, and the panel at the right is its properties.
   await expect(drawer).toHaveAccessibleName('Drawer 400 × 300 mm')
-  await expect(drawer).toHaveAttribute('aria-pressed', 'true')
-  await expect(app.row('Baseplate 2')).toHaveAttribute('aria-pressed', 'false')
+  await app.expectRowSelected(drawer)
+  await app.expectRowSelected(app.row('Baseplate 2'), false)
   await expect(app.sectionTitle('drawerProperties')).toBeVisible()
   const withDrawer = (await app.save(file)).layoutSnapshot
   expect(withDrawer.drawer).toMatchObject({ width: 400, depth: 300, clearance: 0.5 })
@@ -1104,13 +1104,13 @@ test('a baseplate left off the grid by lining up another goes back on it when it
   expect((await app.save(file)).layoutSnapshot.drawer).toBeUndefined()
   // One undo brings it back, not selected, with baseplates still what is worked on.
   await app.menu('undo')
-  await expect(drawer).toHaveAttribute('aria-pressed', 'false')
+  await app.expectRowSelected(drawer, false)
   await app.expectWorkingOnBaseplates(true)
   await expect(app.listTitle('baseplates', 2)).toBeVisible()
   expect((await app.save(file)).layoutSnapshot).toEqual(withDrawer)
   // The Delete key does the same for the row that was clicked.
   await drawer.click()
-  await expect(drawer).toHaveAttribute('aria-pressed', 'true')
+  await app.expectRowSelected(drawer)
   await expect(app.sectionTitle('drawerProperties')).toBeVisible()
   await page.keyboard.press('Delete')
   await expect(drawer).toHaveCount(0)
@@ -1128,7 +1128,7 @@ test('a baseplate left off the grid by lining up another goes back on it when it
   // An open menu hides the rest of the window from a reader, so the row is read once it closes.
   await page.keyboard.press('Escape')
   await expect(app.menuItem('delete')).toHaveCount(0)
-  await expect(drawer).toHaveAttribute('aria-pressed', 'true')
+  await app.expectRowSelected(drawer)
   await expect(app.sectionTitle('drawerProperties')).toBeVisible()
   await app.expectWorkingOnBaseplates(true)
   // Chosen from that menu, Delete removes the drawer and not the baseplate that was selected.
@@ -1148,7 +1148,7 @@ test('a baseplate left off the grid by lining up another goes back on it when it
   await app.backToBins()
   await expect(app.properties).toHaveCount(0)
   await app.selectTool('baseplate')
-  await expect(drawer).toHaveAttribute('aria-pressed', 'false')
+  await app.expectRowSelected(drawer, false)
   await expect(app.properties).toHaveCount(0)
   await app.selectTool('select')
   await app.expectWorkingOnBaseplates(true)

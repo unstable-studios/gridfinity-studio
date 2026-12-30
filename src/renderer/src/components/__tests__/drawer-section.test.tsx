@@ -120,8 +120,8 @@ const select = (...ids: string[]): Promise<void> => act(async () => engine.selec
 const panel = (): HTMLElement | null =>
   host.querySelector(`section[aria-label="${PANEL_NAMES.properties}"]`)
 /** The drawer's row in the left panel, which is there while there is a drawer. */
-const drawerRow = (): HTMLButtonElement | undefined =>
-  [...host.querySelectorAll<HTMLButtonElement>('button[aria-pressed]')].find((one) =>
+const drawerRow = (): HTMLElement | undefined =>
+  [...host.querySelectorAll<HTMLElement>('[role="treeitem"]')].find((one) =>
     one.textContent.startsWith('Drawer')
   )
 /** The titles of the parts of the properties panel, from the top. */
@@ -605,7 +605,7 @@ describe('the drawer’s row in the left panel', () => {
     expect(engine.getDrawer()).toEqual({ x: 0, y: 0, width: 400, depth: 300, clearance: 0.5 })
     expect(engine.getSelectedIds()).toEqual([DRAWER_ID])
     expect(drawerRow()!.textContent).toBe('Drawer 400 × 300 mm')
-    expect(drawerRow()!.getAttribute('aria-pressed')).toBe('true')
+    expect(drawerRow()!.getAttribute('aria-selected')).toBe('true')
     expect(button('Add drawer')).toBeUndefined()
     expect(host.textContent).not.toContain('No drawer')
     expect(titles()[0]).toBe(SECTION_NAMES.drawerProperties)
@@ -628,13 +628,13 @@ describe('the drawer’s row in the left panel', () => {
       engine.select(['a'])
     })
     expect(drawerRow()!.textContent).toBe('Drawer 1,300.5 × 200 mm')
-    expect(drawerRow()!.getAttribute('aria-pressed')).toBe('false')
+    expect(drawerRow()!.getAttribute('aria-selected')).toBe('false')
     expect(titles()[0]).toBe(SECTION_NAMES.baseplateProperties)
     const before = steps()
 
     await act(async () => drawerRow()!.click())
     expect(engine.getSelectedIds()).toEqual([DRAWER_ID])
-    expect(drawerRow()!.getAttribute('aria-pressed')).toBe('true')
+    expect(drawerRow()!.getAttribute('aria-selected')).toBe('true')
     expect(titles()).toEqual([SECTION_NAMES.drawerProperties, SECTION_NAMES.fill])
     expect(steps(), 'selecting is no step').toEqual(before)
 
@@ -643,7 +643,7 @@ describe('the drawer’s row in the left panel', () => {
     expect(drawerRow()!.textContent).toBe('Drawer 1,300.5 × 250 mm')
     // A baseplate selected takes the selection from it.
     await select('a')
-    expect(drawerRow()!.getAttribute('aria-pressed')).toBe('false')
+    expect(drawerRow()!.getAttribute('aria-selected')).toBe('false')
   })
 
   it('has a right-click menu that deletes the drawer, selecting it first', async () => {
@@ -776,7 +776,7 @@ describe('the drawer’s properties', () => {
     expect(button('Add drawer')).toBeDefined()
     await undo()
     expect(engine.toSnapshot()).toEqual(before)
-    expect(drawerRow()!.getAttribute('aria-pressed'), 'undo selects nothing').toBe('false')
+    expect(drawerRow()!.getAttribute('aria-selected'), 'undo selects nothing').toBe('false')
   })
 })
 

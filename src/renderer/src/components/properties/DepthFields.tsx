@@ -18,7 +18,7 @@ import {
 } from '../../../../shared/types/project'
 import type { GridfinityConfig } from '../../../../shared/types/project'
 import type { Bin } from './selection'
-import { sentence } from './sentence'
+import { sentence } from '@/lib/sentence'
 
 /** Depth threshold (mm) below the bin's max safe depth at which we warn. */
 const DEPTH_WARN_MARGIN = 2

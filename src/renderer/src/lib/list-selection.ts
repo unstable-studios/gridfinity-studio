@@ -1,7 +1,7 @@
 /**
  * Selection in a list of rows, as file managers do it: a plain click picks one row,
  * Cmd or Ctrl adds or removes a row, and Shift picks everything from the last row
- * clicked to this one.
+ * clicked to this one. A row takes the same from the keyboard (`pressModifiers`).
  */
 
 export interface ListClick {
@@ -21,6 +21,30 @@ export interface ListClick {
 export interface ListSelection {
   selected: string[]
   anchor: string | null
+}
+
+/** A click or a key press on a row, as far as the selection reads it. */
+export interface RowPress {
+  shiftKey: boolean
+  metaKey: boolean
+  ctrlKey: boolean
+  /** The key, for a press of the keyboard. */
+  key?: string
+}
+
+/**
+ * What a press on a row asks of the selection. A click, or Enter, picks the row alone; with Cmd
+ * or Ctrl it adds or removes the row, and with Shift it reaches from the last row picked. Space
+ * adds or removes the row with no other key held, and reaches with Shift, as the tree view
+ * pattern has it for a tree where several rows can be selected
+ * (https://www.w3.org/WAI/ARIA/apg/patterns/treeview/).
+ */
+export function pressModifiers(press: RowPress): Pick<ListClick, 'shift' | 'toggle'> {
+  const space = press.key === ' '
+  return {
+    shift: press.shiftKey,
+    toggle: press.metaKey || press.ctrlKey || (space && !press.shiftKey)
+  }
 }
 
 export function selectionAfterClick(click: ListClick): ListSelection {

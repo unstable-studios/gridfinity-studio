@@ -1,15 +1,15 @@
-import { useMemo } from 'react'
-import { useRenaming } from '@/hooks/useEditCommands'
+import { useId, useMemo } from 'react'
 import { usePrintBed } from '@/hooks/usePrintBed'
 import { useProject } from '@/hooks/useProject'
 import { storedName } from '@/lib/item-name'
-import { RENAME_ROW_CLASS, listRowClass } from '@/lib/list-row'
 import { binFootprint, tooBigBinIds, tooBigText } from '@/lib/print-bed'
+import { sentence } from '@/lib/sentence'
 import { DEFAULT_GRIDFINITY_CONFIG } from '../../../../shared/types/project'
-import EditContextMenu from '../EditContextMenu'
-import NameField from '../NameField'
 import { SidebarSection } from '../SidebarSection'
-import { listRows, sentence, treeIndent } from './item-rows'
+import OutlineRow from './OutlineRow'
+import OutlineTree from './OutlineTree'
+import { listRows, renamingProps } from './item-rows'
+import type { RowElement } from './item-rows'
 import type { BinGroup, ItemLists } from './useItemLists'
 import { SECTION_NAMES } from '../../../../shared/names'
 
@@ -18,6 +18,7 @@ export default function BinsSection({ lists }: { lists: ItemLists }): React.JSX.
   const { engine, selectedIds, renamingId, binGroups, binSections } = lists
   const { handleRowClick, selectForMenu } = lists
   const gridfinity = useProject((s) => s.project?.gridfinity) ?? DEFAULT_GRIDFINITY_CONFIG
+  const titleId = useId()
 
   // Bins that do not fit the person's print bed. A warning, never a block.
   const printBed = usePrintBed()
@@ -32,63 +33,38 @@ export default function BinsSection({ lists }: { lists: ItemLists }): React.JSX.
   }
 
   /** The row of a bin, `depth` steps into the tree. */
-  const binRow = (group: BinGroup, depth: number): React.JSX.Element => {
+  const binRow = (group: BinGroup, depth: number): RowElement => {
     const meta = group.metadata
-    const isSelected = selectedIds.includes(group.id)
-    if (renamingId === group.id) {
-      return (
-        <NameField
-          key={group.id}
-          autoFocus
-          aria-label="Bin name"
-          className={RENAME_ROW_CLASS}
-          value={storedName(meta) ?? 'Bin'}
-          onRename={(name) => renameGroup(group.id, name)}
-          onDone={() => useRenaming.setState({ id: null })}
-        />
-      )
-    }
+    const name = storedName(meta) ?? 'Bin'
     return (
-      <button
+      <OutlineRow
         key={group.id}
-        type="button"
-        data-row={group.id}
-        data-bin-row={group.id}
-        aria-pressed={isSelected}
-        className={listRowClass(isSelected)}
-        style={treeIndent(depth)}
+        id={group.id}
+        rowKind="bin"
+        depth={depth}
+        name={name}
+        kind={`${meta.widthUnits}×${meta.depthUnits} (${meta.heightUnits}u${meta.hollow === true ? ', hollow' : ''})`}
+        selected={selectedIds.includes(group.id)}
+        warning={
+          tooBig.has(group.id) && printBed
+            ? sentence(tooBigText(binFootprint(meta, gridfinity), printBed))
+            : undefined
+        }
+        {...renamingProps(renamingId, group.id, 'Bin name', name, (next) =>
+          renameGroup(group.id, next)
+        )}
         onClick={(e) => handleRowClick(group.id, e)}
-        onDoubleClick={() => useRenaming.setState({ id: group.id })}
         onContextMenu={() => selectForMenu(group.id)}
-      >
-        <span className="font-medium">{storedName(meta) ?? 'Bin'}</span>
-        {tooBig.has(group.id) && printBed && (
-          <span
-            className={`float-right pl-2 ${isSelected ? 'text-white' : 'text-amber-700 dark:text-amber-400'}`}
-            title={sentence(tooBigText(binFootprint(meta, gridfinity), printBed))}
-          >
-            <span aria-hidden="true">⚠</span>
-            <span className="sr-only">
-              , {sentence(tooBigText(binFootprint(meta, gridfinity), printBed))}
-            </span>
-          </span>
-        )}{' '}
-        <span className="ml-1 opacity-60">
-          {meta.widthUnits}×{meta.depthUnits} ({meta.heightUnits}u
-          {meta.hollow === true && ', hollow'})
-        </span>
-      </button>
+      />
     )
   }
 
   if (binGroups.length === 0) return null
   return (
-    <SidebarSection title={`${SECTION_NAMES.bins} (${binGroups.length})`}>
-      <EditContextMenu>
-        <div className="space-y-0.5">
-          {listRows(lists, binSections, (group, depth) => [binRow(group, depth)])}
-        </div>
-      </EditContextMenu>
+    <SidebarSection title={`${SECTION_NAMES.bins} (${binGroups.length})`} titleId={titleId}>
+      <OutlineTree labelledBy={titleId} multiselectable>
+        {listRows(lists, binSections, (group, depth) => [binRow(group, depth)])}
+      </OutlineTree>
     </SidebarSection>
   )
 }

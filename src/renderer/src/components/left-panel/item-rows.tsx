@@ -2,54 +2,52 @@ import { useRenaming } from '@/hooks/useEditCommands'
 import type { LayoutItemGroup } from '@/layout-engine/types'
 import { itemGroupCount, itemGroupLabel } from '@/lib/item-group-commands'
 import type { ListSection } from '@/lib/item-group-commands'
-import { RENAME_ROW_CLASS, listRowClass } from '@/lib/list-row'
-import NameField from '../NameField'
+import OutlineRow from './OutlineRow'
+import type { OutlineRowProps } from './OutlineRow'
 import type { ItemLists } from './useItemLists'
 
-/** "leaves a thin wall" -> "Leaves a thin wall." */
-export function sentence(text: string): string {
-  return `${text.charAt(0).toUpperCase()}${text.slice(1)}.`
-}
+/** A row of a list, as `OutlineTree` takes them. */
+export type RowElement = React.ReactElement<OutlineRowProps>
 
-/** A row's indent for its depth in the tree. */
-export function treeIndent(depth: number): React.CSSProperties | undefined {
-  return depth === 0 ? undefined : { paddingLeft: `${0.5 + depth * 0.75}rem` }
+/**
+ * What a row whose name can be typed in place needs for it, as `OutlineRow` takes it.
+ * `renamingId` is the row being renamed now (`useRenaming`).
+ */
+export function renamingProps(
+  renamingId: string | null,
+  id: string,
+  label: string,
+  value: string,
+  onRename: (name: string) => void
+): Pick<OutlineRowProps, 'renaming' | 'onRenameStart'> {
+  return {
+    renaming:
+      renamingId === id
+        ? { label, value, onRename, onDone: () => useRenaming.setState({ id: null }) }
+        : undefined,
+    onRenameStart: () => useRenaming.setState({ id })
+  }
 }
 
 /** The row of an item group, above those of its members. */
-function itemGroupRow(lists: ItemLists, itemGroup: LayoutItemGroup): React.JSX.Element {
+function itemGroupRow(lists: ItemLists, itemGroup: LayoutItemGroup): RowElement {
   const { engine, renamingId, membersOf, isGroupSelected, handleRowClick, selectForMenu } = lists
   const { id } = itemGroup
-  if (renamingId === id) {
-    return (
-      <NameField
-        key={id}
-        autoFocus
-        aria-label="Group name"
-        className={RENAME_ROW_CLASS}
-        value={itemGroupLabel(itemGroup)}
-        onRename={(name) => engine?.renameItemGroup(id, name)}
-        onDone={() => useRenaming.setState({ id: null })}
-      />
-    )
-  }
-  const isSelected = isGroupSelected(id)
+  const name = itemGroupLabel(itemGroup)
   return (
-    <button
+    <OutlineRow
       key={id}
-      type="button"
-      data-row={id}
-      aria-pressed={isSelected}
-      className={listRowClass(isSelected)}
+      id={id}
+      depth={0}
+      name={name}
+      kind={itemGroupCount(itemGroup, membersOf.get(id)!.length)}
+      selected={isGroupSelected(id)}
+      {...renamingProps(renamingId, id, 'Group name', name, (next) =>
+        engine?.renameItemGroup(id, next)
+      )}
       onClick={(e) => handleRowClick(id, e)}
-      onDoubleClick={() => useRenaming.setState({ id })}
       onContextMenu={() => selectForMenu(id)}
-    >
-      <span className="font-medium">{itemGroupLabel(itemGroup)}</span>{' '}
-      <span className="ml-1 opacity-60">
-        {itemGroupCount(itemGroup, membersOf.get(id)!.length)}
-      </span>
-    </button>
+    />
   )
 }
 
@@ -60,8 +58,8 @@ function itemGroupRow(lists: ItemLists, itemGroup: LayoutItemGroup): React.JSX.E
 export function listRows<Item extends { id: string }>(
   lists: ItemLists,
   sections: ListSection<Item>[],
-  rowsOf: (item: Item, depth: number) => React.JSX.Element[]
-): React.JSX.Element[] {
+  rowsOf: (item: Item, depth: number) => RowElement[]
+): RowElement[] {
   return sections.flatMap(({ itemGroup, items }) => [
     ...(itemGroup ? [itemGroupRow(lists, itemGroup)] : []),
     ...items.flatMap((item) => rowsOf(item, itemGroup ? 1 : 0))

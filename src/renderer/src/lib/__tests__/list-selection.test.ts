@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { selectionAfterClick } from '../list-selection'
+import { pressModifiers, selectionAfterClick } from '../list-selection'
 
 const order = ['a', 'b', 'c', 'd', 'e']
 const plain = { order, shift: false, toggle: false }
@@ -125,5 +125,26 @@ describe('selectionAfterClick', () => {
         }
       }
     }
+  })
+})
+
+describe('pressModifiers', () => {
+  const none = { shiftKey: false, metaKey: false, ctrlKey: false }
+
+  it('reads a click and Enter alike: alone, with Cmd or Ctrl, with Shift', () => {
+    for (const key of [undefined, 'Enter']) {
+      expect(pressModifiers({ ...none, key })).toEqual({ shift: false, toggle: false })
+      expect(pressModifiers({ ...none, key, metaKey: true })).toEqual({ shift: false, toggle: true }) // prettier-ignore
+      expect(pressModifiers({ ...none, key, ctrlKey: true })).toEqual({ shift: false, toggle: true }) // prettier-ignore
+      expect(pressModifiers({ ...none, key, shiftKey: true })).toEqual({ shift: true, toggle: false }) // prettier-ignore
+    }
+  })
+
+  it('reads Space as adding or removing the row, and Shift+Space as reaching to it', () => {
+    expect(pressModifiers({ ...none, key: ' ' })).toEqual({ shift: false, toggle: true })
+    expect(pressModifiers({ ...none, key: ' ', ctrlKey: true })).toEqual({ shift: false, toggle: true }) // prettier-ignore
+    // The range alone, not added to what is selected.
+    expect(pressModifiers({ ...none, key: ' ', shiftKey: true })).toEqual({ shift: true, toggle: false }) // prettier-ignore
+    expect(pressModifiers({ ...none, key: ' ', shiftKey: true, metaKey: true })).toEqual({ shift: true, toggle: true }) // prettier-ignore
   })
 })

@@ -16,9 +16,12 @@ The plan was merged on 2026-12-29 and the groundwork (phase 0, #881 to #885) was
 steps (#893 to #898): the first is merged, and the second (#894) lands in two halves. Its second
 half is the first to change what the window shows: the drawer has a row that selects it, and the
 drawer's and a baseplate's controls moved from the left panel into the properties. The outline
-itself is #895, which lands in four parts. The first is built: the drawer's outline is on the canvas
-all the time, behind the bins while they are worked on. The other three, which make the left panel
-the outline, are not. Phases 2 to 5 are not drawn yet. Mike has named two of the parts listed under
+itself is #895, which lands in four parts. Two are built. The drawer's outline is on the canvas all
+the time, behind the bins while they are worked on. And every list of the Design left panel is a
+tree view built from one row (`OutlineTree` and `OutlineRow` in `components/left-panel/`), with one
+Tab stop a list and the arrow keys between its rows. The sections are still today's, and no row
+closes yet: those are the other two parts. Phases 2 to 5 are not drawn yet. Mike has named two of
+the parts listed under
 [What is in good shape](#what-is-in-good-shape) so far: the grid of squares for picking a size goes
 (decision 6), and the tools become a rail beside the outline that follows the selection (decisions 7
 and 8).
@@ -417,11 +420,16 @@ outline.
 The nested row leaves room for #721 (a fit hint at the right of a bin's row) and #722 (a color
 swatch at its left).
 
+The tree row with keyboard support is in the app (#895), after the tree view pattern
+(https://www.w3.org/WAI/ARIA/apg/patterns/treeview/). Today's lists use it as they are. Nesting
+the pockets under their bin, with rows that open and close, is the next step of #895.
+
 ## What goes upstream
 
 Parts that look general. The counts are files matching each pattern, from
 `git grep -l -E '<pattern>' -- '*.tsx'` in each repo under `~/src/github.com/unstable-studios`,
-run 2026-12-29. The UI kit (`@unstable-studios/ui`) has none of these today.
+run 2026-12-29 (the tree rows' count for this app is from 2026-12-30, tests included). The UI kit
+(`@unstable-studios/ui`) has none of these today.
 
 | Part                                   | Pattern                                            | Other apps that hand-roll it                                          | This app | Built in                         |
 | -------------------------------------- | -------------------------------------------------- | --------------------------------------------------------------------- | -------- | -------------------------------- |
@@ -429,7 +437,7 @@ run 2026-12-29. The UI kit (`@unstable-studios/ui`) has none of these today.
 | Segmented switch                       | `ToggleGroup\|role="radiogroup"`                   | spoolbook 5, tabstash 1, worklog 1                                    | 14       | Already in the app               |
 | Right-click menu                       | `ContextMenu\|onContextMenu`                       | dashboard 10, vtdb-editor 3                                           | 9        | Already in the app               |
 | Number field                           | `type="number"\|NumericInput\|inputMode="decimal"` | spoolbook 12, relay 4, worklog 2, dashboard 1, tabstash 1, workshop 1 | 16       | Already in the app (#870)        |
-| Tree rows                              | `role="tree"\|role="treeitem"`                     | none                                                                  | 0        | Outline phase                    |
+| Tree rows                              | `role="tree"\|role="treeitem"`                     | none                                                                  | 3        | Already in the app (#895)        |
 | Floating panel that does not trap keys | none to count                                      | none found                                                            | 2        | Already in the app               |
 
 Tabs, the segmented switch and the number field have the widest use and are the candidates. Tree

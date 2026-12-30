@@ -6,11 +6,14 @@ import { ChevronDownIcon, ChevronRightIcon } from 'lucide-react'
  */
 export function SidebarSection({
   title,
+  titleId,
   open,
   onOpenChange,
   children
 }: {
   title: string
+  /** An id for the title's element, for what it names: a list under it (`OutlineTree`). */
+  titleId?: string
   open?: boolean
   onOpenChange?: (open: boolean) => void
   children: React.ReactNode
@@ -20,7 +23,9 @@ export function SidebarSection({
   if (open === undefined || !onOpenChange) {
     return (
       <div>
-        <p className={`${titleClass} mb-2`}>{title}</p>
+        <p id={titleId} className={`${titleClass} mb-2`}>
+          {title}
+        </p>
         {children}
       </div>
     )
@@ -31,6 +36,7 @@ export function SidebarSection({
     <div>
       <button
         type="button"
+        id={titleId}
         aria-expanded={open}
         onClick={() => onOpenChange(!open)}
         className={`${titleClass} -my-1 flex w-full items-center justify-between rounded py-1 text-left outline-none hover:text-zinc-700 focus-visible:ring-2 focus-visible:ring-blue-500 dark:hover:text-zinc-200 ${open ? 'mb-2' : ''}`}

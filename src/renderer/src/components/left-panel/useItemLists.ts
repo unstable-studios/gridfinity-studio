@@ -6,7 +6,8 @@ import { indexItemGroups } from '@/layout-engine/item-groups'
 import type { LayoutGroup, LayoutPattern, LayoutShape } from '@/layout-engine/types'
 import { listSections, outsideItemGroupsBin } from '@/lib/item-group-commands'
 import type { ListSection } from '@/lib/item-group-commands'
-import { selectionAfterClick } from '@/lib/list-selection'
+import { pressModifiers, selectionAfterClick } from '@/lib/list-selection'
+import type { RowPress } from '@/lib/list-selection'
 import { patternLevelsByRoot } from '@/lib/pattern-tree'
 
 /** A group that is a bin. */
@@ -33,7 +34,8 @@ export interface ItemLists {
   /** The shapes in no bin while others of their item group are in one. */
   outside: Set<string>
   isGroupSelected: (id: string) => boolean
-  handleRowClick: (id: string, e: React.MouseEvent) => void
+  /** A click on a row, or Enter or Space with the keyboard on it. */
+  handleRowClick: (id: string, press: RowPress) => void
   /** A right-click acts on the row under it: select that row unless it already is. */
   selectForMenu: (id: string) => void
 }
@@ -80,9 +82,9 @@ export function useItemLists(): ItemLists {
   // Clicking rows in the two lists selects as in a file manager. A group's row stands for all of
   // its members, and a member's row for that member alone.
   const listAnchorRef = useRef<string | null>(null)
-  const handleRowClick = (id: string, e: React.MouseEvent): void => {
+  const handleRowClick = (id: string, press: RowPress): void => {
     if (!engine) return
-    const toggle = e.metaKey || e.ctrlKey
+    const { shift, toggle } = pressModifiers(press)
     const next = selectionAfterClick({
       order: [...binSections, ...shapeSections].flatMap(({ itemGroup, items }) => [
         ...(itemGroup ? [itemGroup.id] : []),
@@ -91,7 +93,7 @@ export function useItemLists(): ItemLists {
       selected: [...selectedIds, ...[...membersOf.keys()].filter(isGroupSelected)],
       clicked: id,
       anchor: listAnchorRef.current,
-      shift: e.shiftKey,
+      shift,
       toggle
     })
     listAnchorRef.current = next.anchor

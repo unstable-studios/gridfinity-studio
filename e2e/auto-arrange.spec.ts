@@ -92,10 +92,10 @@ test('auto-arrange packs bins with no gaps, into the smallest area or a drawer',
   // ── None selected: all four, into a 3 × 2 drawer. The long bin doesn't fit, even turned,
   // and is named and left where it is. ──
   for (const name of ['Bin 1', 'Bin 2', 'Bin 3', 'Bin 4']) {
-    if ((await row(name).getAttribute('aria-pressed')) === 'true') {
+    if (await app.isRowSelected(row(name))) {
       await row(name).click({ modifiers: ['ControlOrMeta'] })
     }
-    await expect(row(name)).toHaveAttribute('aria-pressed', 'false')
+    await app.expectRowSelected(row(name), false)
   }
   await app.menu('autoArrange')
   await expect(dialog.getByText(/^All 4 bins go side by side/)).toBeVisible()

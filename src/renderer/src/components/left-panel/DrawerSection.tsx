@@ -1,13 +1,14 @@
+import { useId } from 'react'
 import { Button } from '@unstable-studios/ui'
 import { useEngineState, useLayoutEngine } from '@/layout-engine'
 import { newDrawer } from '@/lib/drawer'
 import { focusRow } from '@/lib/focus-row'
-import { listRowClass } from '@/lib/list-row'
 import { flushPendingCommits } from '@/lib/pending-commits'
 import { DRAWER_ID } from '../../../../shared/baseplates'
 import { numberText } from '../../../../shared/file-limits'
-import EditContextMenu from '../EditContextMenu'
 import { SidebarSection } from '../SidebarSection'
+import OutlineRow from './OutlineRow'
+import OutlineTree from './OutlineTree'
 import { useBaseplates } from './useBaseplates'
 import { SECTION_NAMES } from '../../../../shared/names'
 
@@ -21,36 +22,33 @@ export default function DrawerSection(): React.JSX.Element | null {
   const engine = useLayoutEngine()
   const plates = useBaseplates()
   const { selectedIds } = useEngineState()
+  const titleId = useId()
   if (!engine) return null
   const drawer = engine.getDrawer()
   const isSelected = selectedIds.includes(DRAWER_ID)
 
   return (
-    <SidebarSection title={SECTION_NAMES.drawer}>
+    <SidebarSection title={SECTION_NAMES.drawer} titleId={titleId}>
       {drawer ? (
-        <EditContextMenu>
-          <div>
-            <button
-              type="button"
-              // For `focusRow`, as the rows of the lists have.
-              data-row={DRAWER_ID}
-              aria-pressed={isSelected}
-              className={`${listRowClass(isSelected)} font-medium`}
+        <OutlineTree labelledBy={titleId}>
+          {[
+            <OutlineRow
+              key={DRAWER_ID}
+              // `id` is also for `focusRow`, as the rows of the lists have.
+              id={DRAWER_ID}
+              depth={0}
+              name="Drawer"
+              kind={`${numberText(drawer.width)} × ${numberText(drawer.depth)} mm`}
+              selected={isSelected}
+              // Alone whatever keys are held: the drawer is never selected with anything else.
               onClick={() => engine.select([DRAWER_ID])}
               // The menu acts on the selection, and a right-click on the canvas can't select it.
               onContextMenu={() => {
                 if (!isSelected) engine.select([DRAWER_ID])
               }}
-            >
-              {/* Not an element of its own, so only the section's title reads as "Drawer" alone.
-                  The space keeps the name and the size apart for screen readers. */}
-              Drawer{' '}
-              <span className="ml-1 font-normal opacity-60">
-                {numberText(drawer.width)} × {numberText(drawer.depth)} mm
-              </span>
-            </button>
-          </div>
-        </EditContextMenu>
+            />
+          ]}
+        </OutlineTree>
       ) : (
         <div className="flex items-center justify-between gap-2 pl-2 text-xs text-zinc-600 dark:text-zinc-400">
           <span className="font-medium">No drawer</span>
