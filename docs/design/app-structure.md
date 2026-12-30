@@ -16,19 +16,24 @@ The plan was merged on 2026-12-29 and the groundwork (phase 0, #881 to #885) was
 steps (#893 to #898): the first is merged, and the second (#894) lands in two halves. Its second
 half is the first to change what the window shows: the drawer has a row that selects it, and the
 drawer's and a baseplate's controls moved from the left panel into the properties. The outline
-itself is #895, which lands in four parts. Three are built. The drawer's outline is on the canvas
-all the time, behind the bins while they are worked on. Every list of the Design left panel is a
-tree view built from one row (`OutlineTree` and `OutlineRow` in `components/left-panel/`), with one
-Tab stop a list and the arrow keys between its rows. And the bin side of the outline is in place:
-Bins, with Add at its title and each bin's pockets, dividers, patterns and groups under the bin's
-row, then Not in a bin, then Pocket library, with rows that open and close (`buildOutline` in
-`lib/outline.ts`, `useOutline`, and `useOutlineOpen` for which rows are closed). The Shapes list and
-the Add bin section are gone. Add still opens the grid of squares, until #896 replaces it with a
-width and a depth (decision 9, screen 4). The last part puts Space and Baseplates in the same panel,
-which until then still swaps to the baseplates' own set when the Baseplate tool is picked. Phases 2
-to 5 are not drawn yet. Of the parts listed under [What is in good shape](#what-is-in-good-shape),
-Mike has named two so far: the grid of squares for picking a size goes (decision 6), and the tools
-become a rail beside the outline that follows the selection (decisions 7 and 8).
+itself is #895, which is built, in four parts. The drawer's outline is on the canvas all the time,
+behind the bins while they are worked on. Every list of the Design left panel is a tree view built
+from one row (`OutlineTree` and `OutlineRow` in `components/left-panel/`), with one Tab stop a list
+and the arrow keys between its rows. The panel is the outline of the whole project and no longer
+swaps with the Baseplate tool: Space, with the drawer's row or Add drawer; Baseplates, with Add at
+its title and a row for each; Bins, with Add at its title and each bin's pockets, dividers, patterns
+and groups under the bin's row; then Not in a bin, then Pocket library, with rows that open and
+close (`buildOutline` in `lib/outline.ts`, `useOutline`, and `useOutlineOpen` for which rows are
+closed). A baseplate's row or the drawer's starts work on baseplates and a bin's or a pocket's ends
+it, and the first selected row is scrolled into view when the selection changes outside the panel
+(`useShowSelectedRow`). The Shapes list, the Add bin section and the baseplates' own set of sections
+are gone. Three steps remain: Add still opens the grid of squares, until #896 replaces it with a
+width and a depth (decision 9, screen 4); the tools are still in the top bar, until #897 makes them
+the rail beside the outline; and hiding the outline, the heading that stays in place and the small
+window are #898. Phases 2 to 5 are not drawn yet. Of the parts listed under [What is in good
+shape](#what-is-in-good-shape), Mike has named two so far: the grid of squares for picking a size
+goes (decision 6), and the tools become a rail beside the outline that follows the selection
+(decisions 7 and 8).
 
 This plan follows the `unst:app-restructure` skill, which was written from a web app. Gridfinity
 Studio is a desktop app, so four things differ:
@@ -59,11 +64,11 @@ Studio is a desktop app, so four things differ:
 > (Mike, 2026-12-29)
 
 The window still describes the bin generator. A project opens as a list of bins and a list of
-shapes. The space it has to fit and the baseplates it stands on are behind the seventh button of
-the drawing tools, in a mode that swaps the sidebar and hides again when you leave. The structure
-should show the project the way its owner thinks of it: a space, what stands in it, and what goes
-in that, all in view at once. The measure is whether it becomes useful enough to plan a real
-drawer with.
+shapes. The space it has to fit and the baseplates it stands on are behind the seventh button of the
+drawing tools, in a mode that swaps the sidebar and hides again when you leave (until #895). The
+structure should show the project the way its owner thinks of it: a space, what stands in it, and
+what goes in that, all in view at once. The measure is whether it becomes useful enough to plan a
+real drawer with.
 
 How the premise's nouns map to the app today:
 
@@ -82,7 +87,8 @@ How the premise's nouns map to the app today:
 
 1. **Half of the project is hidden behind a tool.** The tools array ends with Baseplate
    (`components/Navbar.tsx:515-523`). Picking it swaps the whole left sidebar
-   (`BaseplateSidebar.tsx`), dims the bins and shows the hint "Esc back to bins". The drawer's
+   (`BaseplateSidebar.tsx`; until #895, whose last part lists both sides in one panel), dims the
+   bins and shows the hint "Esc back to bins". The drawer's
    size, its alignment and Fill drawer are only in that sidebar, and the drawer's outline is drawn
    only in that mode (until #895, whose first part draws it all the time). New project asks for a
    name, a base unit and a tolerance, and nothing about the space. A person planning a drawer has
@@ -293,6 +299,13 @@ from the outside in:
 - **Bins (n):** one row each, with Add. Each bin's pockets, patterns and groups are rows under it.
   Pockets in no bin are under their own heading.
 
+Built with #895: `DesignSections` in `components/Sidebar.tsx` lists `SpaceSection`,
+`BaseplatesSection`, `BinsSection`, `NotInABinSection` and `PocketLibrarySection`, and reads
+neither the tool nor which side is worked on. No row is dimmed while the other side is worked on.
+A Shift, Cmd or Ctrl click on a row of the other side selects that row alone (`handleRowClick` in
+`left-panel/useOutline.ts` gives `selectionAfterClick` only the clicked row's side, and
+`shownOrder` in `lib/outline.ts` is that side's rows).
+
 The sections are flat on purpose. A bin can stand on several baseplates or on none, so nesting
 bins under a baseplate would show something the data doesn't hold.
 
@@ -457,7 +470,7 @@ phase, and it was checked by keyboard and in both themes at a large and a small 
 
 | What                                                                                                                                         | Who holds it                                                                | What happens                                                                                                                                                                                                                                                                                                                  |
 | -------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| The project file (`docs/PROJECT_SCHEMA.md`)                                                                                                  | Everyone's saved projects                                                   | Nothing. It stores no window state, and the drawer and baseplates are already in it. Five lines of the schema doc say "shown in the sidebar" and get reworded                                                                                                                                                                 |
+| The project file (`docs/PROJECT_SCHEMA.md`)                                                                                                  | Everyone's saved projects                                                   | Nothing. It stores no window state, and the drawer and baseplates are already in it. Five lines of the schema doc said "shown in the sidebar" and were reworded with #895                                                                                                                                                     |
 | `docs/HELP.md`, shown in the app                                                                                                             | Readers                                                                     | 23 lines give a menu path, 10 say "sidebar", 3 "top bar", 12 "right-click". Each phase updates the lines it makes wrong, in the same PR                                                                                                                                                                                       |
 | README                                                                                                                                       | Visitors to the repo                                                        | "What it does" and two screenshots (`docs/images/design.png`, `preview.png`) are redone when the outline ships                                                                                                                                                                                                                |
 | Menu names File, Edit, Arrange, Help                                                                                                         | People's habits, and 198 `app.menu(` calls in the tests                     | Stay                                                                                                                                                                                                                                                                                                                          |
@@ -495,14 +508,15 @@ phase, and it was checked by keyboard and in both themes at a large and a small 
   one ends it (`layout-engine/useProjectEngineSync.ts`), and the Design and Preview switch
   resets the tool (`Navbar.tsx`).
 - Every way of adding a baseplate (drawing, a size, Fill drawer, paste, duplicate) ends with it
-  selected and the Select tool active (`useSelectToolForNewBaseplates`).
+  selected and the Select tool active (`useSelectToolForNewBaseplates`). Since #895 a size is
+  picked under Add at Baseplates, from either side of the project.
 - With the Baseplate tool a press on the canvas only draws; Select selects, moves and resizes
   baseplates (M8). The Baseplate tool sets a draw handler on the `GestureRecognizer`, and while
   one is set a press is the tool's whole: nothing under it is hit, moved or resized.
 - The drawer has no id in the file. In the selection it is `DRAWER_ID`
   (`src/shared/baseplates.ts`), a fixed id that the validator refuses in a project file (M9). The
   engine selects it alone, and Delete removes it. Its row in the left panel selects it
-  (`left-panel/DrawerSection.tsx`), and so does Add drawer; its outline on the canvas still takes
+  (`left-panel/SpaceSection.tsx`), and so does Add drawer; its outline on the canvas still takes
   no clicks, so its right-click menu is on the row.
 - Fill drawer adds one baseplate and moves the grid's origin (`lib/drawer.ts:213-222`). New
   project's checkbox does the same, from plain data, with no change to the file format.

@@ -1,6 +1,7 @@
 import { join } from 'node:path'
 import { expect, test } from '@playwright/test'
 import type { Locator } from '@playwright/test'
+import { TOOLS } from '../src/shared/names'
 import { StudioApp, mappingFromDrawnRect, readWhenComplete } from './app'
 import type { Point, SavedGroup, SavedProject, WorldToScreen } from './app'
 
@@ -20,7 +21,8 @@ test.afterEach(async () => {
 
 const row = (name: string): Locator => app.row(name)
 /** The rows of a list of the left panel, top to bottom. */
-const rowsIn = (list: 'bins' | 'notInBin'): Locator => app.section(list).getByRole('treeitem')
+const rowsIn = (list: 'space' | 'baseplates' | 'bins' | 'notInBin'): Locator =>
+  app.section(list).getByRole('treeitem')
 
 /**
  * Two 2 by 2 bins with a pocket in each, and a pocket in no bin: "Rectangle 1" in none,
@@ -102,13 +104,16 @@ async function setField(scope: Locator, name: string, value: number): Promise<vo
   await input.press('Enter')
 }
 
-/** Make a pattern of the selection through the dialog: two copies, one over the other. */
-async function patternUp(): Promise<void> {
+/**
+ * Make a pattern of the selection through the dialog: two copies, one over the other, or this
+ * many across and up.
+ */
+async function patternUp(across = 1, up = 2): Promise<void> {
   await app.menu('pattern')
   const dialog = app.page.getByRole('dialog', { name: 'Pattern' })
   await expect(dialog).toBeVisible()
-  await setField(dialog, 'Count X', 1)
-  await setField(dialog, 'Count Y', 2)
+  await setField(dialog, 'Count X', across)
+  await setField(dialog, 'Count Y', up)
   await dialog.getByRole('button', { name: 'Create', exact: true }).click()
   await expect(dialog).toHaveCount(0)
 }
@@ -738,6 +743,653 @@ test('what is in no bin is listed under Not in a bin, and a group of bins over i
   await app.expectBinCount(2)
   await app.rowToggle('Group 3').click()
   await expect(rowsIn('bins')).toHaveCount(4)
+
+  expect(app.errors, 'no renderer errors').toEqual([])
+})
+
+// ── Both sides of the project in the one panel ───────────────────────────────
+
+/** The side of a grid cell, in mm. */
+const CELL = 42
+
+/** Whether a place in the layout is on a bin or a baseplate, given by its lower left corner. */
+const isOn = (
+  at: Point,
+  { x, y, width, height }: { x: number; y: number; width: number; height: number }
+): boolean => at.x > x && at.x < x + width && at.y < y && at.y > y - height
+
+/** The middle of a bin, in the layout. */
+const middleOf = (bin: SavedGroup): Point => ({
+  x: bin.x + bin.width / 2,
+  y: bin.y - bin.height / 2
+})
+
+/** Whether all of a row is inside the left panel's box, and so there to see without scrolling. */
+async function showsInPanel(of: Locator): Promise<boolean> {
+  const [box, panel] = [await of.boundingBox(), (await app.leftPanel.boundingBox())!]
+  return box !== null && box.y >= panel.y - 1 && box.y + box.height <= panel.y + panel.height + 1
+}
+
+/** How far the left panel is scrolled, and to scroll it to its top or its end. */
+const panelScroll = async (): Promise<number> => app.leftPanel.evaluate((el) => el.scrollTop)
+const scrollPanel = async (to: 'top' | 'end'): Promise<void> =>
+  app.leftPanel.evaluate((el, end) => {
+    el.scrollTop = end ? el.scrollHeight : 0
+  }, to === 'end')
+
+/** The size of the window's page, as the drawing has it. */
+async function sizeWindow(width: number, height: number): Promise<void> {
+  await app.electronApp.evaluate(
+    ({ BrowserWindow }, [w, h]) => BrowserWindow.getAllWindows()[0].setContentSize(w, h),
+    [width, height]
+  )
+  await expect
+    .poll(() => app.page.evaluate(() => [innerWidth, innerHeight]))
+    .toEqual([width, height])
+}
+
+/** Type a size of the selected drawer into its properties. */
+async function setDrawerSide(side: 'width' | 'depth', mm: number): Promise<void> {
+  await app.page.getByRole('button', { name: new RegExp(`^Drawer ${side}`) }).click()
+  await app.page.keyboard.type(String(mm))
+  await app.page.keyboard.press('Enter')
+}
+
+/**
+ * That the panel is laid out as the drawing has it: its parts in this order with these titles,
+ * Pocket library under the last, Add on the line of Baseplates and of Bins, and every row on one
+ * line, its name starting 14 px further in for each step it is under another.
+ */
+async function expectDrawnLayout(titles: string[]): Promise<void> {
+  expect(await app.sectionTitles()).toEqual(titles)
+  const top = async (of: Locator): Promise<number> => (await of.boundingBox())!.y
+  const tops = [
+    await top(app.sectionTitle('space')),
+    await top(app.section('baseplates')),
+    await top(app.section('bins')),
+    ...(titles.length > 3 ? [await top(app.section('notInBin'))] : []),
+    await top(app.pocketLibraryTitle)
+  ]
+  expect(
+    [...tops].sort((a, b) => a - b),
+    'in the drawing’s order, top to bottom'
+  ).toEqual(tops)
+  await expect(app.pocketLibraryTitle).toHaveAttribute('aria-expanded', 'false')
+
+  // Add is at the right of its title, on the title's line.
+  const middle = (box: { y: number; height: number }): number => box.y + box.height / 2
+  for (const [add, title] of [
+    [app.commandButton('addBaseplate'), titles[1]],
+    [app.commandButton('addBin'), titles[2]]
+  ] as const) {
+    await expect(add).toHaveText('Add')
+    const [addBox, titleBox] = [
+      (await add.boundingBox())!,
+      (await app.leftPanel.getByText(title, { exact: true }).boundingBox())!
+    ]
+    expect(addBox.x, `${title}: Add is right of it`).toBeGreaterThan(titleBox.x + titleBox.width)
+    expect(
+      Math.abs(middle(addBox) - middle(titleBox)),
+      `${title}: on its line`
+    ).toBeLessThanOrEqual(2)
+  }
+
+  // Every row is one line: as high as every other, and less than two lines of its text.
+  const rows = await app.rows.evaluateAll((all) =>
+    all.map((one) => ({
+      height: one.getBoundingClientRect().height,
+      line: parseFloat(getComputedStyle(one).lineHeight),
+      level: Number(one.getAttribute('aria-level')),
+      nameLeft: one.querySelector('[data-row-name]')!.getBoundingClientRect().left,
+      reachesOut: one.scrollWidth > one.clientWidth
+    }))
+  )
+  expect(rows.length).toBeGreaterThan(0)
+  for (const [i, one] of rows.entries()) {
+    expect(one.height, `row ${i + 1} is as high as the first`).toBe(rows[0].height)
+    expect(one.height, `row ${i + 1} is one line`).toBeLessThan(2 * one.line)
+    expect(one.reachesOut, `row ${i + 1} fits its line`).toBe(false)
+    expect(one.nameLeft - rows[0].nameLeft, `row ${i + 1} is indented by its level`).toBeCloseTo(
+      14 * (one.level - 1),
+      0
+    )
+  }
+}
+
+test('a baseplate’s row and the drawer’s start work on baseplates with Select active, and a bin’s row ends it', async () => {
+  await startWithTwoBins()
+  const { page } = app
+  // A baseplate one cell wide and four deep, so that part of it is under no bin, and a drawer.
+  await app.addBaseplate(1, 4)
+  await app.commandButton('addDrawer').click()
+  await app.expectRowSelected(app.drawerRow)
+  await app.backToBins()
+  const { layoutSnapshot } = await app.save(file)
+  const [plate] = layoutSnapshot.baseplates
+  const plateBox = { ...plate, width: plate.widthUnits * CELL, height: plate.depthUnits * CELL }
+  // A place on the baseplate and on no bin, and one on Bin 1, near a corner, and off the baseplate.
+  const far = ({ x, y }: Point): boolean => Math.abs(x - 880) > 60 || Math.abs(y - 155) > 60
+  const onPlateWorld = Array.from({ length: plate.depthUnits }, (_, up) => ({
+    x: plate.x + CELL / 2,
+    y: plate.y - (up + 0.5) * CELL
+  })).find((at) => bins.every((bin) => !isOn(at, bin)) && far(toScreen(at)))
+  const onBinWorld = [8, bins[0].width - 8]
+    .flatMap((right) => [8, bins[0].height - 8].map((up) => ({ right, up })))
+    .map(({ right, up }) => ({ x: bins[0].x + right, y: bins[0].y - up }))
+    .find((at) => !isOn(at, plateBox))
+  expect(onPlateWorld, 'a place on the baseplate and on no bin').toBeDefined()
+  expect(onBinWorld, 'a place on Bin 1 and off the baseplate').toBeDefined()
+  const [onPlate, onBin] = [toScreen(onPlateWorld!), toScreen(onBinWorld!)]
+
+  // ── Among the bins, with Select: the baseplate takes no click on the canvas ──
+  await expect(app.tool('select')).toBeChecked()
+  await app.expectWorkingOnBaseplates(false)
+  await page.mouse.click(onPlate.x, onPlate.y)
+  await expect(app.selectedRows).toHaveCount(0)
+  await expect(app.properties).toHaveCount(0)
+  await page.mouse.click(onBin.x, onBin.y)
+  await expect(app.selectedRows).toHaveText([/^Bin 1/])
+  /** How a row looks: how strong it is drawn, and the color of its text. */
+  const looks = async (of: Locator): Promise<string[]> =>
+    of.evaluate((el) => [getComputedStyle(el).opacity, getComputedStyle(el).color])
+  const amongBins = await looks(row('Bin 2'))
+
+  // ── Its row takes one, and that starts work on baseplates ──────────────────
+  await row('Baseplate 1').click()
+  await expect(app.selectedRows).toHaveText([/^Baseplate 1/])
+  await app.expectWorkingOnBaseplates(true)
+  await expect(app.tool('select')).toBeChecked()
+  await expect(app.sectionTitle('baseplateProperties')).toBeVisible()
+  // The bins are dimmed and take no click: one on Bin 1 only lets go of the baseplate.
+  await page.mouse.click(onBin.x, onBin.y)
+  await expect(app.selectedRows).toHaveCount(0)
+  await expect(app.properties).toHaveCount(0)
+  await app.expectWorkingOnBaseplates(true)
+  // The baseplate takes one now.
+  await page.mouse.click(onPlate.x, onPlate.y)
+  await expect(app.selectedRows).toHaveText([/^Baseplate 1/])
+  // Every row is still listed, and a bin's looks as it did among the bins: none is dimmed.
+  await expect(rowsIn('bins')).toHaveText([/^Bin 1/, /^Rectangle 2/, /^Bin 2/, /^Rectangle 3/])
+  await expect(rowsIn('notInBin')).toHaveText([/^Rectangle 1/])
+  expect(await looks(row('Bin 2'))).toEqual(amongBins)
+
+  // ── A bin's row ends it ────────────────────────────────────────────────────
+  await row('Bin 1').click()
+  await expect(app.selectedRows).toHaveText([/^Bin 1/])
+  await app.expectWorkingOnBaseplates(false)
+  await expect(app.tool('select')).toBeChecked()
+  await expect(app.sectionTitle('binProperties')).toBeVisible()
+  // The baseplate takes no click again: one on it only lets go of the bin.
+  await page.mouse.click(onPlate.x, onPlate.y)
+  await expect(app.selectedRows).toHaveCount(0)
+  await app.expectWorkingOnBaseplates(false)
+  await page.mouse.click(onBin.x, onBin.y)
+  await expect(app.selectedRows).toHaveText([/^Bin 1/])
+
+  // ── The drawer's row starts it, and a pocket's row ends it ─────────────────
+  await app.drawerRow.click()
+  await expect(app.selectedRows).toHaveText([/^Drawer/])
+  await app.expectWorkingOnBaseplates(true)
+  await expect(app.tool('select')).toBeChecked()
+  await expect(app.sectionTitle('drawerProperties')).toBeVisible()
+  await page.mouse.click(onBin.x, onBin.y)
+  await expect(app.selectedRows).toHaveCount(0)
+  await app.expectWorkingOnBaseplates(true)
+  await row('Rectangle 2').click()
+  await expect(app.selectedRows).toHaveText([/^Rectangle 2/])
+  await app.expectWorkingOnBaseplates(false)
+  await expect(app.sectionTitle('shapeProperties')).toBeVisible()
+
+  // ── From the keyboard, as by a click ───────────────────────────────────────
+  await row('Baseplate 1').focus()
+  await page.keyboard.press('Enter')
+  await expect(app.selectedRows).toHaveText([/^Baseplate 1/])
+  await app.expectWorkingOnBaseplates(true)
+  await row('Rectangle 1').focus()
+  await page.keyboard.press('Enter')
+  await expect(app.selectedRows).toHaveText([/^Rectangle 1/])
+  await app.expectWorkingOnBaseplates(false)
+
+  // Selecting is no step to undo, and nothing in the layout moved.
+  expect((await app.save(file)).layoutSnapshot).toEqual(layoutSnapshot)
+  expect(app.errors, 'no renderer errors').toEqual([])
+})
+
+test('a Shift or Cmd/Ctrl click on a row of the other side selects that row alone', async () => {
+  await startWithTwoBins()
+  for (let i = 0; i < 3; i++) await app.addBaseplate(1, 1)
+  await app.commandButton('addDrawer').click()
+  await app.backToBins()
+  await expect(rowsIn('baseplates')).toHaveText([/^Baseplate 1/, /^Baseplate 2/, /^Baseplate 3/])
+
+  // ── Cmd or Ctrl, from two pockets to a baseplate and back ──────────────────
+  await row('Rectangle 2').click()
+  await row('Rectangle 3').click({ modifiers: ['ControlOrMeta'] })
+  await expect(app.selectedRows).toHaveText([/^Rectangle 2/, /^Rectangle 3/])
+  await row('Baseplate 2').click({ modifiers: ['ControlOrMeta'] })
+  await expect(app.selectedRows).toHaveText([/^Baseplate 2/])
+  await app.expectWorkingOnBaseplates(true)
+  await expect(app.sectionTitle('baseplateProperties')).toBeVisible()
+  // On its own side it adds, as before.
+  await row('Baseplate 3').click({ modifiers: ['ControlOrMeta'] })
+  await expect(app.selectedRows).toHaveText([/^Baseplate 2/, /^Baseplate 3/])
+  await row('Rectangle 1').click({ modifiers: ['ControlOrMeta'] })
+  await expect(app.selectedRows).toHaveText([/^Rectangle 1/])
+  await app.expectWorkingOnBaseplates(false)
+
+  // ── Shift reaches along one side only ──────────────────────────────────────
+  await row('Baseplate 1').click({ modifiers: ['Shift'] })
+  await expect(app.selectedRows).toHaveText([/^Baseplate 1/])
+  await app.expectWorkingOnBaseplates(true)
+  await row('Baseplate 3').click({ modifiers: ['Shift'] })
+  await expect(app.selectedRows).toHaveText([/^Baseplate 1/, /^Baseplate 2/, /^Baseplate 3/])
+  await row('Bin 2').click({ modifiers: ['Shift'] })
+  await expect(app.selectedRows).toHaveText([/^Bin 2/])
+  await app.expectWorkingOnBaseplates(false)
+  // From the bin down to what is in none: its pocket goes with it, and is not marked itself.
+  await row('Rectangle 1').click({ modifiers: ['Shift'] })
+  await expect(app.selectedRows).toHaveText([/^Bin 2/, /^Rectangle 1/])
+
+  // ── The drawer is always selected alone, and nothing reaches to it or from it ──
+  await app.drawerRow.click({ modifiers: ['Shift'] })
+  await expect(app.selectedRows).toHaveText([/^Drawer/])
+  await app.expectWorkingOnBaseplates(true)
+  await row('Baseplate 3').click({ modifiers: ['Shift'] })
+  await expect(app.selectedRows).toHaveText([/^Baseplate 3/])
+  await app.drawerRow.click({ modifiers: ['ControlOrMeta'] })
+  await expect(app.selectedRows).toHaveText([/^Drawer/])
+  await row('Baseplate 1').click({ modifiers: ['ControlOrMeta'] })
+  await expect(app.selectedRows).toHaveText([/^Baseplate 1/])
+  await row('Bin 1').click({ modifiers: ['Shift'] })
+  await expect(app.selectedRows).toHaveText([/^Bin 1/])
+  await app.expectWorkingOnBaseplates(false)
+
+  // ── A right-click on a row of the other side opens that row's menu ─────────
+  await row('Baseplate 2').click({ button: 'right' })
+  await expect(app.selectedRows).toHaveText([/^Baseplate 2/])
+  await app.expectWorkingOnBaseplates(true)
+  await expect(app.menuItem('rename')).toBeVisible()
+  await expect(app.menuItem('exportThisBin')).toHaveCount(0)
+  await app.page.keyboard.press('Escape')
+  await expect(app.menus).toHaveCount(0)
+  await row('Bin 2').click({ button: 'right' })
+  await expect(app.selectedRows).toHaveText([/^Bin 2/])
+  await app.expectWorkingOnBaseplates(false)
+  await expect(app.menuItem('exportThisBin')).toBeVisible()
+  await app.page.keyboard.press('Escape')
+
+  expect(app.errors, 'no renderer errors').toEqual([])
+})
+
+test('the left panel lists the same whatever tool is active, among the bins and among the baseplates', async () => {
+  await startWithTwoBins()
+  // A hollow bin, so that the Divider tool can be picked as well.
+  await app.addBin(1, 1)
+  await row('Bin 3').click()
+  await app.page.getByRole('switch', { name: 'Hollow' }).click()
+  await expect(row('Bin 3')).toHaveText('Bin 3 1×1 (3u, hollow)')
+  await app.addBaseplate(2, 1)
+  await app.commandButton('addDrawer').click()
+  await app.backToBins()
+  /** What the panel reads as: its parts, its rows and their steps, and every word in it. */
+  const read = async (): Promise<unknown> => ({
+    sections: await app.sectionTitles(),
+    rows: await app.rows.allInnerTexts(),
+    levels: await levelsOf(app.rows),
+    words: await app.leftPanel.innerText()
+  })
+  const before = await read()
+  expect(await app.sectionTitles()).toEqual([
+    'Space',
+    'Baseplates (1)',
+    'Bins (3)',
+    'Not in a bin (1)'
+  ])
+  await expect(app.rows).toHaveText([
+    /^Drawer/,
+    /^Baseplate 1/,
+    /^Bin 1/,
+    /^Rectangle 2/,
+    /^Bin 2/,
+    /^Rectangle 3/,
+    /^Bin 3/,
+    /^Rectangle 1/
+  ])
+  await expect(app.pocketLibraryTitle).toBeVisible()
+
+  // ── Each tool in turn, the Baseplate tool last ─────────────────────────────
+  expect(TOOLS.at(-1)!.id).toBe('baseplate')
+  for (const { id } of TOOLS) {
+    await app.selectTool(id)
+    await expect(app.tool(id)).toBeChecked()
+    // What is worked on first: it waits, so the panel is not read a frame early. The Baseplate
+    // tool's own hint says nothing of the engine, so that pass reads it through Select.
+    if (id === 'baseplate') await app.expectBaseplateToolWorksOnBaseplates()
+    else await app.expectWorkingOnBaseplates(false)
+    expect(await read(), `with the ${id} tool`).toEqual(before)
+  }
+  // The Baseplate tool says what it does, and how to get back.
+  await expect(app.page.getByText('Drag to draw a baseplate.', { exact: true })).toBeVisible()
+
+  // ── Among the baseplates, with Select and with something selected ──────────
+  await app.selectTool('select')
+  await app.expectWorkingOnBaseplates(true)
+  expect(await read(), 'Select, among the baseplates').toEqual(before)
+  await row('Baseplate 1').click()
+  expect(await read(), 'a baseplate selected').toEqual(before)
+  await app.drawerRow.click()
+  expect(await read(), 'the drawer selected').toEqual(before)
+  await row('Rectangle 2').click()
+  await app.expectWorkingOnBaseplates(false)
+  expect(await read(), 'a pocket selected').toEqual(before)
+
+  expect(app.errors, 'no renderer errors').toEqual([])
+})
+
+// Playwright requires the fixtures argument to be an object pattern.
+// eslint-disable-next-line no-empty-pattern
+test('the panel is the drawing’s with the Tool tray example: a pocket, a baseplate and the drawer selected', async ({}, testInfo) => {
+  app = await StudioApp.launch()
+  const { page } = app
+  await sizeWindow(1280, 800)
+  const picture = async (name: string): Promise<void> =>
+    testInfo.attach(name, { body: await page.screenshot(), contentType: 'image/png' })
+  await page.getByRole('button', { name: /^Tool tray/ }).click()
+  await app.expectBinCount(2)
+  // The example has no drawer and no baseplate: the drawing's are added here.
+  await app.addBaseplate(4, 2)
+  await app.commandButton('addDrawer').click()
+  await setDrawerSide('width', 300)
+  await setDrawerSide('depth', 200)
+  // The sizes Add at Baseplates opened are hidden again, as the drawing has them.
+  for (const add of [app.commandButton('addBaseplate'), app.commandButton('addBin')]) {
+    if ((await add.getAttribute('aria-expanded')) === 'true') await add.click()
+    await expect(add).toHaveAttribute('aria-expanded', 'false')
+  }
+  const titles = ['Space', 'Baseplates (1)', 'Bins (2)']
+  const open = [
+    'Drawer 300 × 200 mm',
+    'Baseplate 1 4×2',
+    'Tools 3×2 (3u)',
+    'Knife Polygon',
+    'Tape Ellipse',
+    'Bits Rectangle',
+    'Spares 1×2 (3u)',
+    'Blades Rectangle',
+    'Screws Rectangle'
+  ]
+
+  // ── Screen 1: a pocket selected ────────────────────────────────────────────
+  await row('Knife').click()
+  await expect(app.selectedRows).toHaveText(['Knife Polygon'])
+  await app.expectWorkingOnBaseplates(false)
+  await expect(app.rows).toHaveText(open)
+  expect(await levelsOf(app.rows)).toEqual(['1', '1', '1', '2', '2', '2', '1', '2', '2'])
+  await expectDrawnLayout(titles)
+  // Space has no Add while there is a drawer, and no count.
+  await expect(app.commandButton('addDrawer')).toHaveCount(0)
+  await expect(app.section('space').getByRole('button')).toHaveCount(0)
+  await app.expectRowOpen(row('Tools'))
+  await app.expectRowOpen(row('Spares'))
+  await expect(app.sectionTitle('shapeProperties')).toBeVisible()
+  await picture('screen-1-a-pocket-selected')
+
+  // ── Screen 2: a baseplate selected ─────────────────────────────────────────
+  await row('Baseplate 1').click()
+  await expect(app.selectedRows).toHaveText(['Baseplate 1 4×2'])
+  await app.expectWorkingOnBaseplates(true)
+  await expect(page.getByText('back to bins')).toBeVisible()
+  await expect(app.rows).toHaveText(open)
+  await expectDrawnLayout(titles)
+  await expect(app.sectionTitle('baseplateProperties')).toBeVisible()
+  await picture('screen-2-a-baseplate-selected')
+
+  // ── Screen 3: the drawer selected, and Spares closed ───────────────────────
+  await app.drawerRow.click()
+  await app.rowToggle('Spares').click()
+  await expect(app.selectedRows).toHaveText(['Drawer 300 × 200 mm'])
+  await app.expectWorkingOnBaseplates(true)
+  await app.expectRowOpen(row('Spares'), false)
+  await expect(app.rows).toHaveText(open.slice(0, 7))
+  expect(await levelsOf(app.rows)).toEqual(['1', '1', '1', '2', '2', '2', '1'])
+  await expectDrawnLayout(titles)
+  await expect(app.sectionTitle('drawerProperties')).toBeVisible()
+  await picture('screen-3-the-drawer-selected')
+
+  expect(app.errors, 'no renderer errors').toEqual([])
+})
+
+// eslint-disable-next-line no-empty-pattern
+test('the panel is the drawing’s with the Socket tray example: no drawer, and the rows that nest', async ({}, testInfo) => {
+  app = await StudioApp.launch()
+  const { page } = app
+  file = join(app.dir, 'socket-tray.gfstudio')
+  await sizeWindow(1280, 800)
+  await page.getByRole('button', { name: /^Socket tray/ }).click()
+  await app.expectBinCount(1)
+  await app.expectShapeCount(14)
+  await expect(rowsIn('bins')).toHaveCount(15)
+
+  // ── The drawing's pattern: one small socket, eight across ──────────────────
+  // The example has eight pockets there. All but the first go, and the first is patterned.
+  await rowsIn('bins').nth(2).click()
+  await rowsIn('bins')
+    .nth(8)
+    .click({ modifiers: ['Shift'] })
+  await expect(app.selectedRows).toHaveCount(7)
+  await expect(app.selectedRows.first()).toHaveText('Small 12 mm Ellipse')
+  await expect(app.selectedRows.last()).toHaveText('Small 12 mm Ellipse')
+  await page.keyboard.press('Delete')
+  await app.expectShapeCount(7)
+  await rowsIn('bins').nth(1).click()
+  await expect(app.selectedRows).toHaveText(['Small 12 mm Ellipse'])
+  await patternUp(8, 1)
+  await expect(row('Pattern')).toBeVisible()
+
+  // ── Its group: the two largest sockets ─────────────────────────────────────
+  await row('Large 22 mm').click()
+  await row('Large 24 mm').click({ modifiers: ['ControlOrMeta'] })
+  await group('Group 1')
+
+  // ── Its pocket in no bin, named Label ──────────────────────────────────────
+  // A rectangle drawn anywhere says where the layout is on screen, and is then taken back.
+  const [probeFrom, probeTo] = [
+    { x: 860, y: 140 },
+    { x: 900, y: 170 }
+  ]
+  await app.selectTool('rectangle')
+  await app.drag(probeFrom, probeTo)
+  await app.expectShapeCount(8)
+  const probed = await app.save(file)
+  const [bin] = probed.layoutSnapshot.groups
+  const probe = probed.layoutSnapshot.shapes.find((shape) => shape.type === 'rect')!
+  // Drawn on the bin, it is stored from the bin's middle.
+  const from = probe.groupId === null ? { x: 0, y: 0 } : middleOf(bin)
+  toScreen = mappingFromDrawnRect(
+    { ...probe, x: probe.x + from.x, y: probe.y + from.y },
+    probeFrom,
+    probeTo
+  )
+  await app.menu('undo')
+  await app.expectShapeCount(7)
+  // Beside the bin, clear of it and of the panels and the bars around the canvas.
+  const corners = [
+    toScreen({ x: bin.x, y: bin.y }),
+    toScreen({ x: bin.x + bin.width, y: bin.y - bin.height })
+  ]
+  const [xs, ys] = [corners.map(({ x }) => x), corners.map(({ y }) => y)]
+  const box = {
+    left: Math.min(...xs),
+    right: Math.max(...xs),
+    top: Math.min(...ys),
+    bottom: Math.max(...ys)
+  }
+  const [midX, midY] = [(box.left + box.right) / 2, (box.top + box.bottom) / 2]
+  const spot = [
+    { x: box.right + 60, y: midY },
+    { x: midX, y: box.top - 50 },
+    { x: midX, y: box.bottom + 50 },
+    { x: box.left - 60, y: midY }
+  ].find(({ x, y }) => x > 330 && x < 1180 && y > 110 && y < 660)
+  expect(spot, `room on the canvas beside the bin at ${JSON.stringify(box)}`).toBeDefined()
+  await app.selectTool('rectangle')
+  await app.drag({ x: spot!.x - 20, y: spot!.y - 12 }, { x: spot!.x + 20, y: spot!.y + 12 })
+  await app.expectShapeCount(8)
+  await expect(app.listTitle('notInBin', 1)).toBeVisible()
+  await rowsIn('notInBin').first().dblclick()
+  await page.keyboard.type('Label')
+  await page.keyboard.press('Enter')
+  await expect(row('Label')).toBeVisible()
+  // Add at Bins is open, as the drawing has it.
+  const addBin = app.commandButton('addBin')
+  if ((await addBin.getAttribute('aria-expanded')) !== 'true') await addBin.click()
+  await expect(addBin).toHaveAttribute('aria-expanded', 'true')
+
+  // ── Screen 4 ───────────────────────────────────────────────────────────────
+  await expectDrawnLayout(['Space', 'Baseplates (0)', 'Bins (1)', 'Not in a bin (1)'])
+  // Space: a line that says there is no drawer, starting where a row's name does, and its button.
+  const space = app.section('space')
+  await expect(space.getByRole('treeitem')).toHaveCount(0)
+  await expect(space).toHaveText('SpaceNo drawerAdd drawer')
+  const addDrawer = app.commandButton('addDrawer')
+  await expect(addDrawer).toHaveText('Add drawer')
+  const none = space.getByText('No drawer', { exact: true })
+  const [noneBox, addDrawerBox, nameBox] = [
+    (await none.boundingBox())!,
+    (await addDrawer.boundingBox())!,
+    (await row('Sockets').locator('[data-row-name]').boundingBox())!
+  ]
+  expect(noneBox.x).toBeCloseTo(nameBox.x, 0)
+  expect(addDrawerBox.x).toBeGreaterThan(noneBox.x + noneBox.width)
+  expect(noneBox.y + noneBox.height / 2).toBeGreaterThan(addDrawerBox.y)
+  expect(noneBox.y + noneBox.height / 2).toBeLessThan(addDrawerBox.y + addDrawerBox.height)
+  // Baseplates: its title with (0) and Add, and nothing under it.
+  await expect(app.section('baseplates')).toHaveText('Baseplates (0)Add')
+  await expect(app.commandButton('addBaseplate')).toHaveAttribute('aria-expanded', 'false')
+  // Bins: the bin, its pattern with the one pocket it copies, four pockets, and the group.
+  await expect(rowsIn('bins')).toHaveText([
+    'Sockets 4×2 (3u)',
+    'Pattern 8',
+    'Small 12 mm Ellipse',
+    'Large 17 mm Ellipse',
+    'Large 18 mm Ellipse',
+    'Large 19 mm Ellipse',
+    'Large 20 mm Ellipse',
+    'Group 1 2 pockets',
+    'Large 22 mm Ellipse',
+    'Large 24 mm Ellipse'
+  ])
+  expect(await levelsOf(rowsIn('bins'))).toEqual(['1', '2', '3', '2', '2', '2', '2', '2', '3', '3'])
+  for (const name of ['Sockets', 'Pattern', 'Group 1']) await app.expectRowOpen(row(name))
+  // The pocket in no bin has the mark that says it isn't cut, after its name and type.
+  await expect(rowsIn('notInBin')).toHaveText([/^Label Rectangle/])
+  await expect(rowsIn('notInBin').locator('[data-row-name]')).toHaveText(['Label'])
+  await expect(rowsIn('notInBin').locator('[data-row-kind]')).toHaveText(['Rectangle'])
+  expect(await levelsOf(rowsIn('notInBin'))).toEqual(['1'])
+  await app.expectWorkingOnBaseplates(false)
+  await testInfo.attach('screen-4-no-drawer-and-rows-that-nest', {
+    body: await page.screenshot(),
+    contentType: 'image/png'
+  })
+
+  expect(app.errors, 'no renderer errors').toEqual([])
+})
+
+test('the first selected row is scrolled into view when the selection changes outside the panel, and the keyboard stays where it is', async () => {
+  await startWithTwoBins()
+  const { page } = app
+  // Baseplates enough for the panel to scroll, added from the panel.
+  for (let i = 0; i < 24; i++) await app.addBaseplate(1, 1)
+  await expect(app.listTitle('baseplates', 24)).toBeVisible()
+  expect(
+    await app.leftPanel.evaluate((el) => el.scrollHeight - el.clientHeight),
+    'the panel is longer than its room'
+  ).toBeGreaterThan(300)
+  const plates = rowsIn('baseplates')
+  const firstPlate = plates.first()
+  await expect(firstPlate).toHaveText('Baseplate 1 1×1')
+
+  // ── A command run by a key, with the keyboard on a row ─────────────────────
+  // The last baseplate's row has the keyboard, and the first is out of sight above.
+  await row('Baseplate 24').click()
+  await app.expectWorkingOnBaseplates(true)
+  await expect(row('Baseplate 24')).toBeFocused()
+  await scrollPanel('end')
+  expect(await showsInPanel(firstPlate), 'Baseplate 1 is out of sight').toBe(false)
+  await page.keyboard.press('ControlOrMeta+a')
+  await expect(app.selectedRows).toHaveCount(24)
+  await expect.poll(() => showsInPanel(firstPlate), 'Baseplate 1 is in sight').toBe(true)
+  await expect(row('Baseplate 24'), 'the keyboard stays on its row').toBeFocused()
+
+  // ── A click in the panel moves nothing ─────────────────────────────────────
+  await firstPlate.click()
+  await expect(app.selectedRows).toHaveText(['Baseplate 1 1×1'])
+  await scrollPanel('end')
+  const scrolled = await panelScroll()
+  expect(scrolled).toBeGreaterThan(300)
+  expect(await showsInPanel(firstPlate), 'Baseplate 1 is out of sight').toBe(false)
+  // A baseplate's row that is in sight. With it added, the first selected row is still
+  // Baseplate 1's, out of sight, and it is not scrolled to.
+  let inSight = -1
+  for (let i = 23; i > 0 && inSight < 0; i--) if (await showsInPanel(plates.nth(i))) inSight = i
+  expect(inSight, 'a baseplate’s row in sight with the panel at its end').toBeGreaterThan(0)
+  await plates.nth(inSight).click({ modifiers: ['ControlOrMeta'] })
+  await expect(app.selectedRows).toHaveCount(2)
+  await expect(app.selectedRows.first()).toHaveText('Baseplate 1 1×1')
+  expect(await panelScroll()).toBe(scrolled)
+  // Nor by Space on that row, which takes it out of the selection again.
+  await plates.nth(inSight).press('Space')
+  await expect(app.selectedRows).toHaveText(['Baseplate 1 1×1'])
+  expect(await panelScroll()).toBe(scrolled)
+
+  // ── A click on the canvas ──────────────────────────────────────────────────
+  // The pocket in Bin 1: its row is far down the panel, which is at its top.
+  await row('Rectangle 1').click()
+  await app.expectWorkingOnBaseplates(false)
+  await scrollPanel('top')
+  expect(await panelScroll()).toBe(0)
+  expect(await showsInPanel(row('Rectangle 2')), 'Rectangle 2 is out of sight').toBe(false)
+  await page.mouse.click(first.x, first.y)
+  await expect(app.selectedRows).toHaveText([/^Rectangle 2/])
+  await expect.poll(() => showsInPanel(row('Rectangle 2')), 'Rectangle 2 is in sight').toBe(true)
+  // No further than it takes: the row is at the foot of the panel, not in its middle.
+  const [rowBox, panelBox] = [
+    (await row('Rectangle 2').boundingBox())!,
+    (await app.leftPanel.boundingBox())!
+  ]
+  expect(panelBox.y + panelBox.height - (rowBox.y + rowBox.height)).toBeLessThan(rowBox.height)
+  await expect(row('Rectangle 2'), 'the row does not take the keyboard').not.toBeFocused()
+  // A row that is in sight already moves nothing: the bin's, just above its pocket's.
+  const resting = await panelScroll()
+  expect(resting).toBeGreaterThan(0)
+  expect(await showsInPanel(row('Bin 1'))).toBe(true)
+  const corner = toScreen({ x: bins[0].x + 8, y: bins[0].y - 8 })
+  await page.mouse.click(corner.x, corner.y)
+  await expect(app.selectedRows).toHaveText([/^Bin 1/])
+  expect(await panelScroll()).toBe(resting)
+
+  // ── Duplicate, from the right-click menu on the canvas ─────────────────────
+  // The keyboard is on a tool in the top bar, so no row has it.
+  const rowWithKeyboard = (): Promise<string | null> =>
+    page.evaluate(() => document.activeElement?.closest('[role="treeitem"]')?.textContent ?? null)
+  await app.tool('select').focus()
+  expect(await rowWithKeyboard()).toBeNull()
+  // Bin 1 is selected already, so the right-click on it selects nothing new and scrolls
+  // nothing. Its copy is listed after the last bin, under 24 baseplates and two bins, and the
+  // panel is at its top: the copy's row starts out of sight.
+  await scrollPanel('top')
+  expect(await showsInPanel(app.binRows.last()), 'the last bin is out of sight').toBe(false)
+  await page.mouse.click(corner.x, corner.y, { button: 'right' })
+  await expect(app.menuItem('duplicate', { exact: true })).toBeVisible()
+  expect(await panelScroll()).toBe(0)
+  await app.menuItem('duplicate', { exact: true }).click()
+  await app.expectBinCount(3)
+  await expect(app.binRows.last()).toHaveText(/^Bin 1 copy/)
+  await expect(app.selectedRows).toHaveText([/^Bin 1 copy/])
+  await expect.poll(() => showsInPanel(row('Bin 1 copy')), 'the copy is in sight').toBe(true)
+  expect(await panelScroll()).toBeGreaterThan(0)
+  await expect(row('Bin 1 copy'), 'the row does not take the keyboard').not.toBeFocused()
+  expect(await rowWithKeyboard(), 'no row takes the keyboard').toBeNull()
 
   expect(app.errors, 'no renderer errors').toEqual([])
 })

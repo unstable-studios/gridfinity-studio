@@ -8,12 +8,16 @@ import type {
 import {
   buildOutline,
   closedOverSelection,
+  keptForClick,
   rowsOver,
   shiftRange,
   shownOrder,
-  shownRowOver
+  shownRowOver,
+  shownRows,
+  sideOfKind
 } from '../outline'
 import type { Outline, OutlineLayout, OutlineRow } from '../outline'
+import { DRAWER_ID } from '../../../../shared/baseplates'
 
 /** A bin, in the group of bins `itemGroupId` if one is given. */
 const bin = (id: string, itemGroupId: string | null = null): LayoutGroup => ({
@@ -47,7 +51,16 @@ const itemGroup = (id: string, kind: LayoutItemGroup['kind'] = 'pockets'): Layou
   parentId: null
 })
 
-const NOTHING: OutlineLayout = { groups: [], shapes: [], patterns: [], itemGroups: [] }
+const NOTHING: OutlineLayout = {
+  groups: [],
+  shapes: [],
+  patterns: [],
+  itemGroups: [],
+  baseplates: [],
+  hasDrawer: false
+}
+/** Baseplates with these ids, in this order. */
+const plates = (...ids: string[]): Array<{ id: string }> => ids.map((id) => ({ id }))
 const outlineOf = (layout: Partial<OutlineLayout>, closed: string[] = []): Outline =>
   buildOutline({ ...NOTHING, ...layout }, new Set(closed))
 /** Rows as text: each row's id, after one "> " for every row it is under. */
@@ -213,6 +226,101 @@ describe('buildOutline', () => {
     const outline = outlineOf({})
     expect(outline.bins).toEqual({ rows: [], shown: [], count: 0 })
     expect(outline.notInBin).toEqual({ rows: [], shown: [], count: 0 })
+    // Nor a drawer or a baseplate.
+    expect(outline.space).toEqual({ rows: [], shown: [], count: 0 })
+    expect(outline.baseplates).toEqual({ rows: [], shown: [], count: 0 })
+    expect(outline.byId.size).toBe(0)
+  })
+})
+
+describe('the drawer and the baseplates', () => {
+  const outline = outlineOf({
+    groups: [bin('A')],
+    shapes: [pocket('a1', 'A'), pocket('l1', null)],
+    baseplates: plates('p2', 'p1', 'p3'),
+    hasDrawer: true
+  })
+
+  it('lists the drawer under Space, as one row under no other', () => {
+    expect(outline.space.rows).toEqual([
+      { id: DRAWER_ID, kind: 'drawer', depth: 0, parentId: null }
+    ])
+    expect(outline.space.shown).toEqual(outline.space.rows)
+    expect(outline.space.count).toBe(1)
+  })
+
+  it('lists each baseplate in the layout’s order, under no other row, and counts them', () => {
+    expect(text(outline.baseplates.shown)).toEqual(['p2', 'p1', 'p3'])
+    expect(outline.baseplates.rows.map(({ kind, parentId }) => [kind, parentId])).toEqual([
+      ['baseplate', null],
+      ['baseplate', null],
+      ['baseplate', null]
+    ])
+    expect(outline.baseplates.count).toBe(3)
+    expect(outline.baseplates.rows.some((row) => 'open' in row)).toBe(false)
+  })
+
+  it('leaves the bins and what is in none as they are without them', () => {
+    const without = outlineOf({
+      groups: [bin('A')],
+      shapes: [pocket('a1', 'A'), pocket('l1', null)]
+    })
+    expect(outline.bins).toEqual(without.bins)
+    expect(outline.notInBin).toEqual(without.notInBin)
+  })
+
+  it('finds each by its id, with the rows of the bins', () => {
+    expect([...outline.byId.keys()]).toEqual([DRAWER_ID, 'p2', 'p1', 'p3', 'A', 'a1', 'l1'])
+    expect(outline.byId.get('p1')).toBe(outline.baseplates.rows[1])
+    expect(rowsOver(outline, 'p1')).toEqual([])
+    expect(rowsOver(outline, DRAWER_ID)).toEqual([])
+    expect(shownRowOver(outline, 'p1')).toBeNull()
+  })
+
+  it('lists every row that shows from Space down to Not in a bin', () => {
+    expect(shownRows(outline).map(({ id }) => id)).toEqual([DRAWER_ID, 'p2', 'p1', 'p3', 'A', 'a1', 'l1']) // prettier-ignore
+    const closed = buildOutline(
+      { ...NOTHING, groups: [bin('A')], shapes: [pocket('a1', 'A')], baseplates: plates('p1') },
+      new Set(['A', 'p1', DRAWER_ID])
+    )
+    // A row with nothing under it does not close, and there is no row for a drawer that is not.
+    expect(shownRows(closed).map(({ id }) => id)).toEqual(['p1', 'A'])
+  })
+
+  it('says which side each kind of row is of', () => {
+    expect((['drawer', 'baseplate'] as const).map(sideOfKind)).toEqual(['baseplates', 'baseplates'])
+    expect((['bin', 'shape', 'pattern', 'itemGroup'] as const).map(sideOfKind)).toEqual(['bins', 'bins', 'bins', 'bins']) // prettier-ignore
+  })
+
+  it('keeps, for a click on a baseplate’s row, only what has a baseplate’s row', () => {
+    const kept = (id: string): boolean => keptForClick(outline, 'baseplates', id)
+    expect(['p1', 'p2', 'p3'].map(kept)).toEqual([true, true, true])
+    // Not the drawer, which is selected alone, nor anything of the bins’ side.
+    expect([DRAWER_ID, 'A', 'a1', 'l1'].map(kept)).toEqual([false, false, false, false])
+    // Nor an id with no row, as that of a baseplate that is gone: with a baseplate it would be
+    // a mix, which selects nothing.
+    expect(kept('gone')).toBe(false)
+  })
+
+  it('keeps, for a click on a row of the bins’ side, what is of that side or has no row', () => {
+    const kept = (id: string): boolean => keptForClick(outline, 'bins', id)
+    expect(['A', 'a1', 'l1', 'gone'].map(kept)).toEqual([true, true, true, true])
+    expect([DRAWER_ID, 'p1', 'p2', 'p3'].map(kept)).toEqual([false, false, false, false])
+  })
+
+  it('marks no closed row for a selected baseplate or the drawer', () => {
+    const closed = outlineOf(
+      {
+        groups: [bin('A')],
+        shapes: [pocket('a1', 'A')],
+        baseplates: plates('p1'),
+        hasDrawer: true
+      },
+      ['A']
+    )
+    for (const id of ['p1', DRAWER_ID]) {
+      expect([...closedOverSelection(closed, [id], (row) => row === id)], id).toEqual([])
+    }
   })
 })
 
@@ -290,7 +398,7 @@ describe('rowsOver', () => {
     expect(rowsOver(outline, 'l1')).toEqual([])
   })
 
-  it('is null for an id with no row, as a baseplate’s', () => {
+  it('is null for an id with no row, as that of a baseplate that is gone', () => {
     expect(rowsOver(outline, 'plate')).toBeNull()
   })
 })
@@ -298,15 +406,28 @@ describe('rowsOver', () => {
 describe('shownOrder', () => {
   const layout: Partial<OutlineLayout> = {
     groups: [bin('A'), bin('B')],
-    shapes: [pocket('l1', null), pocket('a1', 'A'), pocket('b1', 'B'), pocket('l2', null)]
+    shapes: [pocket('l1', null), pocket('a1', 'A'), pocket('b1', 'B'), pocket('l2', null)],
+    baseplates: plates('p1', 'p2'),
+    hasDrawer: true
   }
 
-  it('is the rows of Bins as shown, then those of Not in a bin', () => {
-    expect(shownOrder(outlineOf(layout))).toEqual(['A', 'a1', 'B', 'b1', 'l1', 'l2'])
+  it('is, of the bins’ side, the rows of Bins as shown, then those of Not in a bin', () => {
+    expect(shownOrder(outlineOf(layout), 'bins')).toEqual(['A', 'a1', 'B', 'b1', 'l1', 'l2'])
   })
 
   it('leaves out the rows under a closed row', () => {
-    expect(shownOrder(outlineOf(layout, ['A']))).toEqual(['A', 'B', 'b1', 'l1', 'l2'])
+    expect(shownOrder(outlineOf(layout, ['A']), 'bins')).toEqual(['A', 'B', 'b1', 'l1', 'l2'])
+  })
+
+  it('is, of the baseplates’ side, the baseplates and never the drawer', () => {
+    expect(shownOrder(outlineOf(layout), 'baseplates')).toEqual(['p1', 'p2'])
+    expect(shownOrder(outlineOf({ hasDrawer: true }), 'baseplates')).toEqual([])
+  })
+
+  it('has every row that shows but the drawer’s in one side or the other, once', () => {
+    const outline = outlineOf(layout, ['B'])
+    const both = [...shownOrder(outline, 'baseplates'), ...shownOrder(outline, 'bins')]
+    expect(both).toEqual(shownRows(outline).map(({ id }) => id).filter((id) => id !== DRAWER_ID)) // prettier-ignore
   })
 })
 
@@ -353,7 +474,7 @@ describe('closedOverSelection', () => {
   })
 
   it('goes by what is selected and never reads the rows that do not show', () => {
-    // An id with no row, as a baseplate's, marks nothing.
+    // An id with no row marks nothing.
     expect(holding(['A'], 'plate')).toEqual([])
     // A bin under a closed group of bins, selected with its pockets: the group's row.
     const grouped = outlineOf(
@@ -476,12 +597,49 @@ describe('shiftRange', () => {
     expect(range('a1', 'a2', ['A'])).toBeNull()
   })
 
+  describe('with baseplates and a drawer', () => {
+    const both = outlineOf({
+      ...layout,
+      baseplates: plates('p1', 'p2', 'p3', 'p4'),
+      hasDrawer: true
+    })
+
+    it('reaches along the baseplates, either way', () => {
+      expect(shiftRange(both, 'p1', 'p3')).toEqual(['p1', 'p2', 'p3'])
+      expect(shiftRange(both, 'p4', 'p2')).toEqual(['p2', 'p3', 'p4'])
+      expect(shiftRange(both, 'p2', 'p2')).toEqual(['p2'])
+    })
+
+    it('is null from one side to the other, whichever way', () => {
+      expect(shiftRange(both, 'p1', 'a1')).toBeNull()
+      expect(shiftRange(both, 'a1', 'p1')).toBeNull()
+      expect(shiftRange(both, 'p4', 'A')).toBeNull()
+      expect(shiftRange(both, 'l3', 'p4')).toBeNull()
+      // Nor from a row closed over the row reached back to.
+      const closed = outlineOf({ ...layout, baseplates: plates('p1'), hasDrawer: true }, ['A'])
+      expect(shiftRange(closed, 'a1', 'p1')).toBeNull()
+    })
+
+    it('is null to the drawer and from it: the drawer is never reached', () => {
+      expect(shiftRange(both, DRAWER_ID, 'p3')).toBeNull()
+      expect(shiftRange(both, 'p1', DRAWER_ID)).toBeNull()
+      expect(shiftRange(both, DRAWER_ID, DRAWER_ID)).toBeNull()
+      expect(shiftRange(both, DRAWER_ID, 'a1')).toBeNull()
+      expect(shiftRange(both, 'a1', DRAWER_ID)).toBeNull()
+    })
+
+    it('reaches among the bins as without them', () => {
+      expect(shiftRange(both, 'a1', 'a4')).toEqual(range('a1', 'a4'))
+      expect(shiftRange(both, 'b2', 'l1')).toEqual(range('b2', 'l1'))
+    })
+  })
+
   it('always has the clicked row, the row reached back to unless the clicked row is under it, and neither one’s rows over it', () => {
     const closedSets = [[], ['A'], ['G'], ['B', 'L'], ['Bins'], ['A', 'G', 'P'], ['C', 'L']]
     let pairs = 0
     for (const closed of closedSets) {
       const outline = outlineOf(layout, closed)
-      const order = shownOrder(outline)
+      const order = shownOrder(outline, 'bins')
       for (const anchor of outline.byId.keys()) {
         for (const clicked of order) {
           const reached = shiftRange(outline, anchor, clicked)!
@@ -542,6 +700,7 @@ describe('the outline of a layout with many pockets in each bin', () => {
   const itemGroups = Array.from({ length: BINS / 2 }, (_, g) => itemGroup(`group${g}`))
   const copies = { ...pattern('copies', 'bin1-p0', 'bin1'), axes: [{ count: 100 }, { count: 100 }] }
   const large: OutlineLayout = {
+    ...NOTHING,
     groups,
     shapes,
     patterns: [copies as unknown as LayoutPattern],
@@ -591,7 +750,7 @@ describe('the outline of a layout with many bins and groups', () => {
     )
   )
   const itemGroups = Array.from({ length: GROUPS }, (_, g) => itemGroup(`group${g}`))
-  const many: OutlineLayout = { groups, shapes, patterns: [], itemGroups }
+  const many: OutlineLayout = { ...NOTHING, groups, shapes, itemGroups }
   const closed = new Set(groups.filter((_, b) => b % 3 === 0).map(({ id }) => id))
 
   it('lists every bin, group and pocket once', () => {

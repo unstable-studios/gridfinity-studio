@@ -84,6 +84,19 @@ describe('selectionAfterClick', () => {
     }
   })
 
+  it('treats Shift as a plain click when the row to reach back to is not in the list', () => {
+    // As when it is of another list: selected still, and nothing of this list is.
+    for (const toggle of [false, true]) {
+      expect(
+        selectionAfterClick({ order, toggle, shift: true, selected: ['x'], clicked: 'c', anchor: 'x' }) // prettier-ignore
+      ).toEqual({ selected: ['c'], anchor: 'c' })
+    }
+    // And when nothing of this list is selected, whatever was clicked before.
+    expect(
+      selectionAfterClick({ ...plain, shift: true, selected: [], clicked: 'c', anchor: 'a' })
+    ).toEqual({ selected: ['c'], anchor: 'c' })
+  })
+
   it('reaches back to what was selected on the canvas since the last row click', () => {
     // Row a was clicked, then c was selected on the canvas.
     const result = selectionAfterClick({

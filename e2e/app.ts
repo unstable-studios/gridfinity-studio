@@ -129,8 +129,11 @@ type ListId = Extract<Section, { counted: true }>['id']
 /** Where in the drawer, across it or front to back. */
 type DrawerPlace = 'Left' | 'Center' | 'Right' | 'Front' | 'Middle' | 'Back'
 
-/** A list of the left panel in Design, which is a group named by its title: `section`. */
-type OutlineSectionId = Exclude<ListId, 'plates'>
+/**
+ * A part of the left panel in Design that lists rows, which is a group named by its title:
+ * `section`. Space, whose title has no count, and the lists.
+ */
+type OutlineSectionId = 'space' | Exclude<ListId, 'plates'>
 
 /** A part of one panel, whose title there is its name alone. */
 type TitledSectionId = Exclude<
@@ -424,20 +427,45 @@ export class StudioApp {
   }
 
   /**
-   * The panel down the left side. Under the project's name it has, in Design, the bins with what
-   * is in each under it, what is in no bin, and the pocket library; the sizes and list of
-   * baseplates while baseplates are worked on; and what to export in Preview.
+   * The panel down the left side. Under the project's name it has, in Design, the drawer, the
+   * baseplates, the bins with what is in each under it, what is in no bin, and the pocket
+   * library, whatever tool is active and whether baseplates or bins are worked on; and what to
+   * export in Preview.
    */
   get leftPanel(): Locator {
     return this.page.locator('aside')
   }
 
   /**
-   * A list of the left panel in Design, whole: its title, what its title's line holds, and its
-   * rows. Bins is always there, and Not in a bin while something is in none.
+   * A part of the left panel in Design that lists rows, whole: its title, what its title's line
+   * holds, and its rows. Space, Baseplates and Bins are always there, and Not in a bin while
+   * something is in none. Space's title is its name alone; the others' carry a count.
    */
   section(id: OutlineSectionId): Locator {
-    return this.leftPanel.getByRole('group', { name: countedTitle(SECTION_NAMES[id]) })
+    const name = SECTION_NAMES[id]
+    return id === 'space'
+      ? this.leftPanel.getByRole('group', { name, exact: true })
+      : this.leftPanel.getByRole('group', { name: countedTitle(name) })
+  }
+
+  /**
+   * The titles of the parts of the left panel in Design that list rows, from the top, as they
+   * read: "Space", "Baseplates (1)", "Bins (2)". Pocket library, whose title opens and closes
+   * it, lists none and is not among them: `pocketLibraryTitle`.
+   */
+  async sectionTitles(): Promise<string[]> {
+    // A part is a group named by a title inside it. A group of options is named otherwise.
+    return this.leftPanel.locator('[role="group"][aria-labelledby]').evaluateAll((all) =>
+      all.flatMap((one) => {
+        const title = document.getElementById(one.getAttribute('aria-labelledby')!)
+        return title && one.contains(title) ? [title.textContent] : []
+      })
+    )
+  }
+
+  /** The title of Pocket library in the left panel, last in Design. A click opens and closes it. */
+  get pocketLibraryTitle(): Locator {
+    return this.leftPanel.getByRole('button', { name: SECTION_NAMES.pocketLibrary, exact: true })
   }
 
   /**
@@ -459,20 +487,43 @@ export class StudioApp {
   }
 
   /**
-   * Add a baseplate this many grid units wide and deep, from the sizes the left panel shows
-   * while baseplates are worked on. Select the Baseplate tool first, which starts that.
+   * Add a baseplate this many grid units wide and deep, from the sizes that Add at Baseplates
+   * shows in the left panel. It opens them first if they are closed. The new baseplate is
+   * selected, so baseplates are what is worked on afterwards, with the Select tool.
    */
   async addBaseplate(width: number, depth: number): Promise<void> {
-    await this.sizeButton(this.leftPanel, width, depth).click()
+    const add = this.commandButton('addBaseplate')
+    if ((await add.getAttribute('aria-expanded')) !== 'true') await add.click()
+    await this.sizeButton(this.section('baseplates'), width, depth).click()
   }
 
   /**
-   * Whether baseplates are what is worked on in Design: the left panel is then theirs, with
-   * their sizes and their list in place of the bins. Picking the Baseplate tool starts it, and
-   * picking Select does not end it.
+   * Whether baseplates are what is worked on in Design: a click and a drag on the canvas then
+   * take them, and the bins are dimmed. The hint at the foot of the canvas says so, with "Esc
+   * back to bins", and that is what is read here: the left panel lists the same whichever is
+   * worked on. Picking the Baseplate tool starts it, and so does selecting a baseplate or the
+   * drawer; picking Select does not end it.
+   *
+   * With the Baseplate tool active the hint is that tool's own, whatever is worked on, so this
+   * then reads the tool and cannot fail. To read the engine, pick Select first, which leaves the
+   * work as it is: `expectBaseplateToolWorksOnBaseplates` does that.
    */
   async expectWorkingOnBaseplates(working: boolean): Promise<void> {
-    await expect(this.sectionTitle('addBaseplate')).toHaveCount(working ? 1 : 0)
+    await expect(this.page.getByText('back to bins')).toHaveCount(working ? 1 : 0)
+  }
+
+  /**
+   * With the Baseplate tool active, that baseplates are what is worked on, read from the engine:
+   * Select is picked, which leaves the work as it is and whose hint follows the engine, and then
+   * the Baseplate tool again, so what comes next runs with the tool it had.
+   */
+  async expectBaseplateToolWorksOnBaseplates(): Promise<void> {
+    await expect(this.tool('baseplate')).toBeChecked()
+    await this.selectTool('select')
+    await expect(this.tool('select')).toBeChecked()
+    await this.expectWorkingOnBaseplates(true)
+    await this.selectTool('baseplate')
+    await expect(this.tool('baseplate')).toBeChecked()
   }
 
   /** Go from work on baseplates back to the bins, as a person does: with Esc on the canvas. */
@@ -496,7 +547,7 @@ export class StudioApp {
   sectionTitle(id: TitledSectionId): Locator {
     const { name, panels } = SECTIONS.find((section) => section.id === id)!
     const panel = panels[0] === 'left' ? this.leftPanel : this.properties
-    // Not a row that reads the same: under Drawer, the drawer's row is named "Drawer" too.
+    // Not a row that reads the same, as one named for its part of the panel would.
     return panel
       .getByText(name, { exact: true })
       .and(this.page.locator(':not([role="treeitem"] *)'))
@@ -571,9 +622,9 @@ export class StudioApp {
   }
 
   /**
-   * The drawer's row in the left panel, which is there while baseplates are worked on and the
-   * project has a drawer. It reads as "Drawer 300 × 200 mm". A click selects the drawer, which
-   * nothing on the canvas does, and Properties then shows the drawer's.
+   * The drawer's row in the left panel, under Space, which is there in Design while the project
+   * has a drawer. It reads as "Drawer 300 × 200 mm". A click selects the drawer, which nothing
+   * on the canvas does: work on baseplates starts, and Properties then shows the drawer's.
    */
   get drawerRow(): Locator {
     return this.row('Drawer')
@@ -745,8 +796,8 @@ export class StudioApp {
   }
 
   /**
-   * That the window has no list of bins at all, as while baseplates are worked on or with no
-   * project open: its title is not there with any count.
+   * That the window has no list of bins at all, as in Preview or with no project open: its title
+   * is not there with any count.
    */
   async expectNoBinList(): Promise<void> {
     await expect(this.page.getByText(countedTitle(SECTION_NAMES.bins))).toHaveCount(0)

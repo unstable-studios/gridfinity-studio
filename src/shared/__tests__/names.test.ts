@@ -62,14 +62,13 @@ const WRITTEN_OUT: Record<string, Array<[id: string, name: string]>> = {
     ['history', 'History']
   ],
   SECTIONS: [
+    ['space', 'Space'],
+    ['baseplates', 'Baseplates'],
     ['bins', 'Bins'],
     ['notInBin', 'Not in a bin'],
     ['pocketLibrary', 'Pocket library'],
-    ['shapes', 'Shapes'],
-    ['addBaseplate', 'Add baseplate'],
-    ['drawer', 'Drawer'],
-    ['baseplates', 'Baseplates'],
     ['plates', 'Plates'],
+    ['shapes', 'Shapes'],
     ['binProperties', 'Bin properties'],
     ['shapeProperties', 'Shape properties'],
     ['dividerProperties', 'Divider properties'],
@@ -153,6 +152,8 @@ const WRITTEN_OUT: Record<string, Array<[id: string, name: string]>> = {
     ['duplicate', 'Duplicate'],
     ['resetView', 'Reset view'],
     ['delete', 'Delete'],
+    ['addDrawer', 'Add drawer'],
+    ['addBaseplate', 'Add baseplate'],
     ['addBin', 'Add bin'],
     ['arrangeInRows', 'Arrange in rows'],
     ['deleteSelected', 'Delete selected'],
@@ -176,7 +177,15 @@ const TARGET_NAMES_WRITTEN_OUT: Record<string, Record<string, string>> = {
 }
 
 /** The commands that are a button and in no menu. Any other command with no menu is a slip. */
-const BUTTONS_ONLY = ['addBin', 'arrangeInRows', 'deleteSelected', 'exportAs3mf', 'exportAsStl']
+const BUTTONS_ONLY = [
+  'addDrawer',
+  'addBaseplate',
+  'addBin',
+  'arrangeInRows',
+  'deleteSelected',
+  'exportAs3mf',
+  'exportAsStl'
+]
 
 /** The parts whose name is also the title over a group of fields in Properties. */
 const FIELD_GROUPS = ['bins', 'shapes']
