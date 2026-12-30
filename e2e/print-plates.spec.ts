@@ -72,8 +72,9 @@ test('the plates shown are the plates exported, and the project stays as it was'
   const printer = page.getByRole('combobox', { name: 'Print bed' })
   await expect(printer).toHaveText('Bambu Lab A1 mini')
   // The list has the focus again, also when it was opened from a field that is gone once left.
-  await page.getByRole('button', { name: /^Width, / }).click()
-  await expect(page.getByRole('textbox', { name: 'Width', exact: true })).toBeFocused()
+  const preferences = page.getByRole('dialog')
+  await preferences.getByRole('button', { name: /^180\s*mm$/ }).first().click()
+  await expect(preferences.getByRole('textbox')).toBeFocused()
   await printer.click()
   await page.getByRole('option', { name: 'Bambu Lab A1 mini', exact: true }).click()
   await expect(printer).toBeFocused()
