@@ -401,9 +401,9 @@ its screens (decision 9).
 New project asks for the name, the base unit and the tolerance, as now, and then for the space's
 width and depth, which can be left empty, with a checkbox to fill it with baseplates. Those are the
 space's own fields and Fill space, asked earlier. The Welcome screen keeps New project and Open
-project…, with a tagline that names bins, baseplates and the space they fit. The examples get a File
-> New from example submenu so they can be reached with a project open. They are starting points, not
-the library: a template, in Mike's sense, is a reusable part and lives in the Library tab.
+project…, with a tagline that names bins, baseplates and the space they fit. The examples get a
+File > New from example submenu so they can be reached with a project open. They are starting
+points, not the library: a template, in Mike's sense, is a reusable part and lives in the Library tab.
 
 ### Words
 
