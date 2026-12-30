@@ -63,12 +63,21 @@ export const MIN_PILED_EDGES = 8
  */
 const ONE_BY_ONE_LIMIT = 2000
 
-/** Thrown past `FIT_LIMITS`. */
-class TooMuchWork extends Error {}
+/** Thrown past `FIT_LIMITS`, with what to say about it. */
+class TooMuchWork extends Error {
+  readonly issue: 'crowded' | 'oversized'
+
+  constructor(issue: 'crowded' | 'oversized') {
+    super(issue)
+    this.issue = issue
+  }
+}
 
 /**
  * - `crowded`: too many pockets in the bin lie on each other (`EDGE_PAIR_LIMIT`) or are near
- *   each other, or they have too many walls (`FIT_LIMITS`).
+ *   each other (`FIT_LIMITS`).
+ * - `oversized`: an edge larger than the app's fields go to takes too long to fit, for all the
+ *   walls it reaches (`FIT_LIMITS.walls`). No edge in the bin is cut.
  * - `shallow`: the pocket is not deep enough.
  * - `pocket`: another pocket is too close.
  * - `thin`: material beside the pocket, or between it and pockets it touches, is too thin.
@@ -78,7 +87,16 @@ class TooMuchWork extends Error {}
  * - `lip`, `wall`: the edge is cut at its size, but ends at the stacking lip or the wall.
  */
 export type EdgeIssue =
-  'crowded' | 'shallow' | 'opening' | 'pocket' | 'hole' | 'thin' | 'tight' | 'lip' | 'wall'
+  | 'crowded'
+  | 'oversized'
+  | 'shallow'
+  | 'opening'
+  | 'pocket'
+  | 'hole'
+  | 'thin'
+  | 'tight'
+  | 'lip'
+  | 'wall'
 
 /** A pocket whose edge is not cut as it is set. */
 export interface EdgeLimit {
@@ -147,8 +165,9 @@ export function fitEdges(
     return fitEach(pockets, cuts, work)
   } catch (error) {
     if (!(error instanceof TooMuchWork)) throw error
+    const { issue } = error
     const limits = pockets.flatMap(({ edge }, pocket): EdgeLimit[] =>
-      edge ? [{ pocket, issue: 'crowded', wanted: edge, size: 0 }] : []
+      edge ? [{ pocket, issue, wanted: edge, size: 0 }] : []
     )
     return { pockets: pockets.map(withoutEdge), limits, piles: [] }
   }
@@ -178,7 +197,7 @@ function fitEach(pockets: PocketSpec[], cuts: PocketCuts, work: FitWork): Fitted
   const wallLimit = oversized ? FIT_LIMITS.walls : Infinity
   const count: Count = (steps) => {
     work.walls += steps
-    if (work.walls > wallLimit) throw new TooMuchWork()
+    if (work.walls > wallLimit) throw new TooMuchWork('oversized')
   }
   const shapeAt = (index: number): (typeof shapes)[number] => shapes[kindOf[index] ?? -1] ?? null
   /** The most each pocket can use, whatever its neighbors leave it. */
@@ -755,11 +774,11 @@ function* closePockets(
     for (const box of open) if (box.maxX >= next.minX) open[kept++] = box
     open.length = kept
     work.compared += open.length
-    if (work.compared > FIT_LIMITS.compared) throw new TooMuchWork()
+    if (work.compared > FIT_LIMITS.compared) throw new TooMuchWork('crowded')
     for (const box of open) {
       if (box.maxY < next.minY || next.maxY < box.minY) continue
       if (apart(box.index, next.index) > box.grow + next.grow) continue
-      if (++work.pairs > FIT_LIMITS.pairs) throw new TooMuchWork()
+      if (++work.pairs > FIT_LIMITS.pairs) throw new TooMuchWork('crowded')
       yield [box.index, next.index]
     }
     open.push(next)
@@ -768,7 +787,10 @@ function* closePockets(
 
 // ─── Notices ─────────────────────────────────────────────────────
 
-const ISSUE_TEXT: Record<Exclude<EdgeIssue, 'lip' | 'wall'>, [one: string, several: string]> = {
+const ISSUE_TEXT: Record<
+  Exclude<EdgeIssue, 'oversized' | 'lip' | 'wall'>,
+  [one: string, several: string]
+> = {
   crowded: ['has too many pockets on or near it', 'have too many pockets on or near them'],
   shallow: ['is too shallow', 'are too shallow'],
   opening: ['opens into a pocket too shallow', 'open into pockets too shallow'],
@@ -783,7 +805,7 @@ export function edgeWarnings(params: CSGBinParams, limits: readonly EdgeLimit[])
   const where = params.name ? `${params.name}: ` : ''
   const mm = (size: number): string => `${Number(size.toFixed(2))} mm`
   const warnings: string[] = []
-  const issues = [...(Object.keys(ISSUE_TEXT) as Array<keyof typeof ISSUE_TEXT>), 'lip', 'wall'] as const // prettier-ignore
+  const issues = ['oversized', ...(Object.keys(ISSUE_TEXT) as Array<keyof typeof ISSUE_TEXT>), 'lip', 'wall'] as const // prettier-ignore
   for (const issue of issues) {
     for (const leftOff of [false, true]) {
       const found = limits.filter(
@@ -793,6 +815,16 @@ export function edgeWarnings(params: CSGBinParams, limits: readonly EdgeLimit[])
       const [{ wanted, size, pocket }] = found
       const one = found.length === 1
       const subject = one ? (params.pockets[pocket].name ?? 'A shape') : `${found.length} shapes`
+      if (issue === 'oversized') {
+        // Every edge in the bin is left off, also those that aren't too large themselves.
+        const most = mm(EDGE_SIZE.max)
+        warnings.push(
+          one
+            ? `${where}${subject} has a top edge too large to fit. It is left sharp. Set it to ${most} or less.`
+            : `${where}Some top edges are too large to fit, so all are left sharp. Set each to ${most} or less.`
+        )
+        continue
+      }
       if (issue === 'lip' || issue === 'wall') {
         const at = issue === 'lip' ? 'the stacking lip' : 'the bin’s wall'
         warnings.push(

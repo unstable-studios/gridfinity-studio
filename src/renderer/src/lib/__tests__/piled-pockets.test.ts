@@ -208,6 +208,9 @@ describe('fitting edges in a pile', () => {
   /** Fit the edges, and count how often the solid's maker is asked something. */
   function fit(pockets: PocketSpec[]): {
     issues: Array<string | null>
+    /** The size of each edge that isn't cut as it is set. */
+    sizes: number[]
+    warnings: string[]
     asked: number
     work: FitWork
   } {
@@ -228,9 +231,16 @@ describe('fitting edges in a pile', () => {
       stopsOf: () => ask(new Map())
     }
     const work = { pairs: 0, compared: 0, walls: 0 }
-    const { limits } = fitEdges(binParams({ pockets }), cuts, work)
+    const params = binParams({ pockets })
+    const { limits } = fitEdges(params, cuts, work)
     const issueOf = new Map(limits.map(({ pocket, issue }) => [pocket, issue]))
-    return { issues: pockets.map((_, i) => issueOf.get(i) ?? null), asked, work }
+    return {
+      issues: pockets.map((_, i) => issueOf.get(i) ?? null),
+      sizes: limits.map(({ size }) => size),
+      warnings: edgeWarnings(params, limits),
+      asked,
+      work
+    }
   }
   const edge = { style: 'fillet', size: 1 } as const
 
@@ -273,8 +283,11 @@ describe('fitting edges in a pile', () => {
     ['in one column', (i) => ({ posX: 0, posY: i * 20 })]
   ])('gives up in time on the most pockets a layout can hold, %s', (_, at) => {
     const pockets = Array.from({ length: 50_000 }, (_, i) => square(0, { edge, ...at(i) }))
-    const { issues, work } = fit(pockets)
+    const { issues, warnings, work } = fit(pockets)
     expect(new Set(issues)).toEqual(new Set(['crowded']))
+    expect(warnings).toEqual([
+      '50000 shapes have too many pockets on or near them for their top edges. The top edges are left sharp.'
+    ])
     expect(work.pairs).toBeLessThanOrEqual(FIT_LIMITS.pairs + 1)
     expect(work.compared).toBeLessThanOrEqual(FIT_LIMITS.compared + pockets.length)
   })
@@ -307,8 +320,8 @@ describe('fitting edges in a pile', () => {
   }
 
   /** Two pockets 10 mm apart with thousands of walls each, as a drawing can have. */
-  const jagged = (size: number): PocketSpec[] => {
-    const top = Array.from({ length: 6400 }, (_, i) => [5 - i * 0.0015, 5 + (i % 2) * 0.01])
+  const jagged = (size: number, teeth = 6400): PocketSpec[] => {
+    const top = Array.from({ length: teeth }, (_, i) => [5 - i * 0.0015, 5 + (i % 2) * 0.01])
     const vertices = new Float32Array([[-5, -5], [5, -5], ...top].flat())
     return [0, 20].map((posX) =>
       square(posX, { vertices, depth: 2000, edge: { style: 'chamfer', size } })
@@ -322,8 +335,11 @@ describe('fitting edges in a pile', () => {
     'gives up by the walls it goes through for edges no field of the app can set',
     () => {
       // As in a file written by hand: few pairs of pockets, and 4096 pairs of walls in each.
-      const { issues, work } = fit(round(400, 1000))
-      expect(new Set(issues)).toEqual(new Set(['crowded']))
+      const { issues, warnings, work } = fit(round(400, 1000))
+      expect(new Set(issues)).toEqual(new Set(['oversized']))
+      expect(warnings).toEqual([
+        'Some top edges are too large to fit, so all are left sharp. Set each to 10 mm or less.'
+      ])
       expect(work.pairs).toBeLessThan(FIT_LIMITS.pairs / 20)
       expect(work.walls).toBeGreaterThan(FIT_LIMITS.walls)
       expect(work.walls).toBeLessThan(FIT_LIMITS.walls * 1.01)
@@ -335,9 +351,41 @@ describe('fitting edges in a pile', () => {
     'gives up in the middle of one pair with very many walls',
     () => {
       const { issues, work } = fit(jagged(1000))
-      expect(issues).toEqual(['crowded', 'crowded'])
+      expect(issues).toEqual(['oversized', 'oversized'])
       expect(work.walls).toBeGreaterThan(FIT_LIMITS.walls)
       expect(work.walls).toBeLessThan(FIT_LIMITS.walls * 1.01)
+    },
+    LONG
+  )
+
+  it(
+    'leaves every edge off when only one is too large, and says which size fits',
+    () => {
+      const [large, small] = jagged(1000)
+      const { issues, warnings } = fit([large, { ...small, edge }])
+      expect(issues).toEqual(['oversized', 'oversized'])
+      expect(warnings).toEqual([
+        'Some top edges are too large to fit, so all are left sharp. Set each to 10 mm or less.'
+      ])
+      const alone = fit([
+        { ...large, name: 'Cup' },
+        { ...small, edge: undefined }
+      ])
+      expect(alone.warnings).toEqual([
+        'Cup has a top edge too large to fit. It is left sharp. Set it to 10 mm or less.'
+      ])
+    },
+    LONG
+  )
+
+  it(
+    'fits larger edges just under the limit',
+    () => {
+      const { issues, sizes, work } = fit(jagged(1000, 4400))
+      expect(issues).toEqual(['pocket', 'pocket'])
+      for (const size of sizes) expect(size).toBeGreaterThan(4)
+      expect(work.walls).toBeLessThan(FIT_LIMITS.walls)
+      expect(work.walls).toBeGreaterThan(FIT_LIMITS.walls * 0.95)
     },
     LONG
   )
