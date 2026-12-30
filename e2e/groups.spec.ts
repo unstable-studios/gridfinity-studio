@@ -170,6 +170,42 @@ test('group pockets, move and enter the group, open it again and ungroup it', as
   expect(places(saved)).toEqual(apart)
 })
 
+test('Y of a group goes back to a value it just had, with its middle outside the bin', async () => {
+  await startWithPockets()
+  const y = app.propertyField('Y')
+  const type = async (value: string): Promise<void> => {
+    await y.getByRole('button').click()
+    await y.locator('input').fill(value)
+    await y.locator('input').press('Enter')
+  }
+  const drawn = await layout()
+  const [one, two] = Object.keys(places(drawn))
+  await app.row(one).click()
+  await app.row(two).click({ modifiers: ['Shift'] })
+  await app.menu('group')
+  await expect(app.sectionTitle('groupProperties')).toBeVisible()
+
+  // One pocket goes so far below the bin that the middle of the two is below it as well. The file
+  // has Y down, and the field up.
+  await app.row(two).click()
+  await type(String(-(drawn.groups[0].y + 110)))
+  await app.row('Group 1').click()
+  await app.properties.getByRole('radio', { name: 'Bin', exact: true }).click()
+  const before = await layout()
+  expect(before.shapes.map(({ groupId }) => groupId)).toEqual([drawn.groups[0].id, null])
+  const start = (await y.getByRole('button').textContent())!
+  expect(Number(start), 'below the bin').toBeLessThan(0)
+
+  await type('10')
+  await expect(y.getByRole('button')).toHaveText('10.0')
+  await type(start)
+  await expect(y.getByRole('button')).toHaveText(start)
+  const after = await layout()
+  expect(places(after)).toEqual(places(before))
+  expect(after.shapes.map(({ groupId }) => groupId)).toEqual([drawn.groups[0].id, null])
+  expect(app.errors).toEqual([])
+})
+
 test('Group, Pattern and Unlock pattern say why they can’t be used', async () => {
   await startWithPockets()
   const { page } = app
