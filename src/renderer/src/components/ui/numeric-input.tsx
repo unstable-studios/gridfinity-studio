@@ -265,12 +265,15 @@ export function NumericInput({
 
   // ── Steps while the field is open ────────────────────────────
 
-  /** Step from the text in the field, which then shows the new value. False with no number in it. */
+  /**
+   * Step the open field, which then shows the new value: from the text while something is typed,
+   * or else from the value, which can have changed since. False with no number to step from.
+   */
   const stepText = useCallback(
     (direction: number, s: number): boolean => {
-      const parsed = parseFloat(editText)
-      if (!Number.isFinite(parsed)) return false
-      const next = roundTo(parsed + direction * s, precision)
+      const from = typed.current || mixed ? parseFloat(editText) : value
+      if (!Number.isFinite(from)) return false
+      const next = clamp(roundTo(from + direction * s, precision), min, max)
       setEditText(next.toFixed(precision))
       edited.current = true
       typed.current = false
@@ -280,7 +283,7 @@ export function NumericInput({
       commitSoon()
       return true
     },
-    [editText, precision, apply, commitSoon, finishOthers]
+    [editText, value, mixed, min, max, precision, apply, commitSoon, finishOthers]
   )
 
   // ── Wheel ────────────────────────────────────────────────────

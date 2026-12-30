@@ -113,13 +113,21 @@ describe('importSvg', () => {
     ])
   })
 
-  it('records a field changed while the file was read first, as a step of its own', async () => {
+  it('finishes a field changed while the file was read first, as a step of its own', async () => {
     const importing = importFile(file(PAIR))
-    let recorded: number | null = null
-    addPendingCommit(() => (recorded = engine.getAllShapes().length))
+    const count = (): number => engine.getAllShapes().length
+    const done: Array<[string, number]> = []
+    // One being typed in, which takes its text when it loses the keyboard, and one stepped.
+    const input = container.appendChild(document.createElement('input'))
+    input.addEventListener('blur', () => done.push(['typed', count()]))
+    input.focus()
+    addPendingCommit(() => done.push(['stepped', count()]))
     expect(await importing).toBe(true)
-    expect(recorded).toBe(0)
-    expect(engine.getAllShapes()).toHaveLength(2)
+    expect(done).toEqual([
+      ['typed', 0],
+      ['stepped', 0]
+    ])
+    expect(count()).toBe(2)
   })
 
   it('leaves baseplate mode to select the outlines, but only once there are some', async () => {

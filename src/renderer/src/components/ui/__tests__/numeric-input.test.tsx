@@ -143,6 +143,33 @@ describe('NumericInput', () => {
       expect(recorded).toEqual([43])
     })
 
+    it('is not what a step starts from once the value has changed, or past its limits', async () => {
+      const show = (value: number): Promise<void> =>
+        act(async () =>
+          root.render(<NumericInput ariaLabel="Gap" value={value} max={8} onChange={onChange} />)
+        )
+      const wheel = (deltaY: number): Promise<void> =>
+        act(async () => {
+          input.dispatchEvent(new WheelEvent('wheel', { deltaY, bubbles: true }))
+        })
+      await show(5)
+      await act(async () => container.querySelector('button')?.click())
+      const input = container.querySelector('input')!
+      // As another field's change can: the text still shows 5.
+      await show(2)
+      await wheel(-1)
+      expect(onChange).toHaveBeenLastCalledWith(3, 'typed')
+      await show(3)
+      await press(input, 'ArrowUp')
+      expect(onChange).toHaveBeenLastCalledWith(4, 'typed')
+      await show(8)
+      await wheel(-1)
+      await wheel(-1)
+      expect(input.value).toBe('8.0')
+      await wheel(1)
+      expect(onChange).toHaveBeenLastCalledWith(7, 'typed')
+    })
+
     it('leaves the wheel to step each of several values, when none is typed', async () => {
       await act(async () =>
         root.render(<NumericInput ariaLabel="Gap" value={5} mixed onChange={onChange} />)

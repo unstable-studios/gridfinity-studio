@@ -12,7 +12,7 @@ import { DEFAULT_CLEARANCE } from './bin-params'
 import { fileName } from './file-errors'
 import { MAX_NAME_LENGTH, nameToStore, storedName } from './item-name'
 import { refusesNewPockets } from './pattern-edits'
-import { flushPendingCommits } from './pending-commits'
+import { finishFields } from './pending-commits'
 import {
   dismissImporting,
   notifyImported,
@@ -111,9 +111,10 @@ function placeDrawing(
   path: string,
   viewCenter: Point
 ): boolean {
-  // The file was being read. Something can have been picked up since, or a field changed.
+  // The file was being read. Something can have been picked up since, or typed in a field, which
+  // goes away when the outlines are selected.
   engine.callOffDrag()
-  flushPendingCommits()
+  finishFields()
   const center = selectedBinCenter(engine) ?? viewCenter
   const names = outlineNames(path, drawing.outlines.length)
   const placed: Array<{ shape: SvgPathShape; bin: LayoutGroup | null }> = []
