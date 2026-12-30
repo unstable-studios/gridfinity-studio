@@ -194,6 +194,18 @@ describe('floorWarnings', () => {
     ])
   })
 
+  it('names a copy with a worse issue than its source, also when no depth helps either', () => {
+    const under = { floorZ: 7, opens: true }
+    const pockets = [
+      { id: 'a', name: 'AA', depth: 0.1 },
+      { name: 'AA copy', copyOf: 'a', depth: 0.1, under }
+    ]
+    expect(floorWarnings(units(1, 5.5), pockets)).toEqual([
+      'AA copy opens into a hole under it. Make the bin taller.',
+      'AA leaves a floor thinner than 1 mm. Make the bin taller.'
+    ])
+  })
+
   it('tells the sources of copies apart when they have the same name', () => {
     const under = { floorZ: 7, opens: true }
     const pockets = [
