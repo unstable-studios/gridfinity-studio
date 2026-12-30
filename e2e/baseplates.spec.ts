@@ -762,12 +762,14 @@ test('files from before baseplates open as they are, and a damaged baseplate is 
   await app.expectBinCount(1)
 })
 
-/** Open a saved project of four bins. */
+/** Open one of the projects `saveWithAndWithoutBaseplates` saved. */
 async function openFourBins(file: string): Promise<void> {
   await app.stubOpenDialog(file)
   await app.menu('File', 'Open project…')
   await expect(app.page.getByText('Unsaved', { exact: true })).toHaveCount(0)
   await app.expectBinCount(4)
+  // The project open before has one shape fewer.
+  await app.expectShapeCount(3)
 }
 
 /**
@@ -852,7 +854,6 @@ test('a project with baseplates under its bins opens as it is, and saves and und
   const { files, withBaseplates } = await saveWithAndWithoutBaseplates()
   const { page } = app
   await openFourBins(files.both)
-  await app.expectShapeCount(3)
   await page.getByRole('button', { name: /^Bin 3/ }).click()
   await page.keyboard.press('Delete')
   await app.expectBinCount(3)

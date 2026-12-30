@@ -97,6 +97,7 @@ test('the list of print beds has the focus again once a bed is chosen', async ()
   await startWithBins([])
   const { page } = app
   const printer = await choosePrinter('Bambu Lab A1 mini')
+  await expect(printer).toBeFocused()
   // Also when it was opened from a field that is gone once left.
   const preferences = page.getByRole('dialog')
   await preferences
@@ -209,10 +210,14 @@ test('the plates shown are the plates exported', async () => {
   await app.exportAs('3MF')
   await expect(page.getByText('Bin 1 wasn’t exported')).toHaveCount(0)
 
-  // Exporting plates leaves the project as it was.
+  // Exporting plates leaves the project as it was, and its history.
   await show('Design')
   await expect(page.getByText('Unsaved', { exact: true })).toHaveCount(0)
   expect((await app.save(file)).layoutSnapshot).toEqual(before.layoutSnapshot)
+  await app.menu('Edit', /^Undo/)
+  await app.expectBinCount(BARS.length - 1)
+  await app.menu('Edit', /^Redo/)
+  await app.expectBinCount(BARS.length)
 
   expect(app.errors, 'no renderer errors').toEqual([])
 })
