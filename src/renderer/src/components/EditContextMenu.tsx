@@ -246,7 +246,9 @@ function MenuItems({ canvasPoint, afterClose }: MenuItemsProps): React.JSX.Eleme
           (bin) => bin.id !== home && selectedShapes.every((shape) => canHold(bin, shape))
         )
       : []
-  const missed = engine ? binsMissed(engine, blocks, otherBins) : new Set<string>()
+  const missed = engine
+    ? binsMissed(engine, blocks, otherBins, gridfinity.tolerance)
+    : new Set<string>()
   // Loose shapes among the selection go in new bins: one per cluster of shapes near each other.
   const wrapPlan =
     engine && target.kind === 'shapes' ? planWrapSelection(engine, selectedIds, gridfinity) : null
@@ -402,7 +404,7 @@ function MenuItems({ canvasPoint, afterClose }: MenuItemsProps): React.JSX.Eleme
                 label={storedName(bin.metadata) ?? 'Bin'}
                 disabled={missed.has(bin.id)}
                 reason={missed.has(bin.id) ? LANDS_OUTSIDE_TEXT : null}
-                onSelect={() => moveIntoBin(engine, blocks, bin)}
+                onSelect={() => moveIntoBin(engine, blocks, bin, gridfinity.tolerance)}
               />
             ))}
           </ContextMenuSubContent>

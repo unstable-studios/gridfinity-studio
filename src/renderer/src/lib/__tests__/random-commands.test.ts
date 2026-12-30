@@ -260,8 +260,8 @@ describe('random commands', () => {
     const { isHollow, isIn } = layout
     const blocks = wholeBlocks(engine, engine.getSelectedIds())
     const named = random.pick(engine.getAllGroups().filter((bin) => !isHollow(bin)))
-    const isMissed = binsMissed(engine, blocks, [named]).has(named.id)
-    moveIntoBin(engine, blocks, named)
+    const isMissed = binsMissed(engine, blocks, [named], TOLERANCE).has(named.id)
+    moveIntoBin(engine, blocks, named, TOLERANCE)
     const { at, binOf } = layout.read()
     // It is grayed out when nothing of a group would be cut in it.
     const isNoneIn = blocks.some(

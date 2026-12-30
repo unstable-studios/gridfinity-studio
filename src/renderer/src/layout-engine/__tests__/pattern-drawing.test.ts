@@ -27,6 +27,9 @@ import {
   enginePatternWarnings
 } from '@/lib/pattern-edits'
 import { moveIntoBin, takeOutOfBins } from '@/lib/menu-actions'
+import { binFrame, largestClearance } from '../arrange-target'
+
+const TOLERANCE = 0.25
 
 /**
  * How the Konva adapter draws patterns and drags them. The copies are Konva internals, so
@@ -248,11 +251,14 @@ describe('drawing and dragging patterns', () => {
 
     it('moves to the bin chosen in the menu, though its middle stays in the old one', () => {
       engine.createGroup({ ...bin(), id: 'next', x: 216 })
-      moveIntoBin(engine, wholeBlocks(engine, ['s']), engine.getGroup('next')!)
+      moveIntoBin(engine, wholeBlocks(engine, ['s']), engine.getGroup('next')!, TOLERANCE)
       expect(binOf('s')).toBe('next')
-      // Its source in the middle of the bin, 258, and its copies with it.
-      expect(engine.getShapeBounds('s')!.minX).toBeCloseTo(248)
-      expect(copies()).toContain('288,42')
+      // They don't fit. Its source is inside the left wall, at 216, and its copies go right.
+      const next = engine.getGroup('next')!
+      const { minX } = binFrame(next, largestClearance(engine, ['s']), TOLERANCE)
+      expect(minX).toBeGreaterThan(217)
+      expect(engine.getShapeBounds('s')!.minX).toBeCloseTo(minX)
+      expect(copies()).toContain(`${Math.round(minX + 40)},42`)
 
       takeOutOfBins(engine, wholeBlocks(engine, ['s']), engine.getAllGroups())
       expect(binOf('s')).toBeNull()
@@ -603,18 +609,18 @@ describe('drawing and dragging patterns', () => {
       expect(binOf()).toBe('bin')
     })
 
-    it('is taken out of its bin though the middle of its copies is over a hollow one', () => {
+    it('is taken out of its bin and past a hollow one, copies to its left included', () => {
       const refused = vi.fn()
       engine.on('shapesRefused', refused)
       engine.removeGroup('bin')
       engine.createGroup({ ...bin(), metadata: { ...bin().metadata, hollow: true } })
-      // Taken out to the right of the bins, at 483, its copies are at 373 and 263.
+      // The bins end at 468. The last copy, 220 to the left of the source, is 10 past that.
       const [axis] = spaced(110).axes
       engine.updatePattern('p', { axes: [{ ...axis, direction: { x: -1, y: 0 } }] })
       expect(binOf()).toBe('b')
       takeOutOfBins(engine, wholeBlocks(engine, ['s']), engine.getAllGroups())
       expect(binOf()).toBeNull()
-      expect(engine.getShapeBounds('s')!.minX).toBeCloseTo(478)
+      expect(engine.getShapeBounds('s')!.minX).toBeCloseTo(698)
       expect(refused).not.toHaveBeenCalled()
     })
   })
@@ -846,7 +852,7 @@ describe('drawing and dragging patterns', () => {
     engine.addShape(socket('s', 342, 42))
     expect(engine.getShape('s')!.groupId).toBeNull()
     const { minX } = engine.getShapeBounds('s')!
-    moveIntoBin(engine, wholeBlocks(engine, ['s']), engine.getGroup('bin')!)
+    moveIntoBin(engine, wholeBlocks(engine, ['s']), engine.getGroup('bin')!, TOLERANCE)
     expect(engine.getShape('s')!.groupId).toBe('bin')
     expect(engine.getShapeBounds('s')!.minX).toBeCloseTo(minX)
   })
