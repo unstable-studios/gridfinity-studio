@@ -100,7 +100,8 @@ export const TALLER = 'Make the bin taller.'
 /**
  * What to do about it. Even the least depth is too much for a bin hardly taller than its base,
  * and no depth opens a pocket that stops below the top. An edge opens it only at a depth that
- * leaves the edge some room: without that the edge is left off.
+ * leaves the edge some room: without that the edge is left off. One that is left off for what is
+ * beside the pocket counts as cut, as in `closedOnTop`.
  */
 export function floorFix(bin: BinHeight, floorZ = STANDARD_FLOOR_Z, edge = false): string {
   const max = autoPocketDepth(bin, floorZ)

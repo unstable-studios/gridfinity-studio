@@ -131,7 +131,7 @@ describe('floorWarnings', () => {
     expect(floorFix(units(1, 7, false))).toBe('Max depth 1.0 mm.')
   })
 
-  it('names a copy only when its source doesn’t have the same issue', () => {
+  it('names a copy only when nothing is said about its source', () => {
     const source = { id: 'a', name: 'AA', depth: 12 }
     const copy = { name: 'AA copy', copyOf: 'a', depth: 12 }
     const base = 'into the base. Max depth 8.1 mm.'
