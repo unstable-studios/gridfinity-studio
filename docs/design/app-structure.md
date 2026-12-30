@@ -8,9 +8,14 @@ their own, was turned down (decision 1). The second
 [images/app-structure-frame.png](images/app-structure-frame.png)) puts the space, the baseplates,
 the bins and their pockets in one outline and one canvas, and he agreed to it, to the words and to
 shipping phase by phase (decision 5). The library's meaning is settled (decision 3), and saving
-your own reusable things is planned for and not built here (decision 4). Still to come: every
-phase's screens, each drawn and agreed before it is built. Mike has not yet said what bothers him
-about the parts listed under [What is in good shape](#what-is-in-good-shape).
+your own reusable things is planned for and not built here (decision 4).
+
+The plan was merged on 2026-12-29 and the groundwork (phase 0) is being built. Phase 1's screens
+are drawn ([phase-1-outline.html](phase-1-outline.html), rendered as
+`images/phase-1-outline-1.png` to `-7.png`) and wait for Mike's yes; nothing of phase 1 is built
+before it. Phases 2 to 5 are not drawn yet. Mike has said one thing about the parts listed under
+[What is in good shape](#what-is-in-good-shape): the grid of squares for picking a size goes
+(decision 6).
 
 This plan follows the `unst:app-restructure` skill, which was written from a web app. Gridfinity
 Studio is a desktop app, so four things differ:
@@ -497,12 +502,21 @@ words, and how it ships.
    the words Design, Print, Space and pocket; the stuff being organized staying as named pockets;
    and shipping phase by phase with the release PR left unmerged while a phase is half landed.
 
+### Mike, 2026-12-29, while phase 1 was being drawn
+
+6. **The grid of squares for picking a size goes.** "I also don't love the grid view picker for
+   the bin sizing, we've grown beyond needing rhat". The picker (`components/ui/grid-picker.tsx`)
+   is in four places: Add bin, Add baseplate, a bin's properties and a baseplate's properties.
+   Phase 1's drawing removes it from all four: Add asks for a width and a depth in number fields,
+   and the properties keep their W and D fields. Taking it out of the two baseplate places as
+   well is my reading of his words, shown on the drawing for him to overrule.
+
 ### Waiting on Mike
 
-Nothing blocks the plan. Two questions are open and are asked again with the first phase's
-drawings:
-
-- What bothers him about the parts under [What is in good shape](#what-is-in-good-shape).
+- **Phase 1's screens** ([phase-1-outline.html](phase-1-outline.html)), seven of them. Two calls
+  are marked on the drawing: whether Add asks for a size first or adds at once at the last size
+  (screen 4), and whether a hidden outline folds to its title or to a rail of icons (screen 6).
+- What else bothers him about the parts under [What is in good shape](#what-is-in-good-shape).
 - What first real drawer or job he would plan with the app.
 
 ### Mine, to overrule

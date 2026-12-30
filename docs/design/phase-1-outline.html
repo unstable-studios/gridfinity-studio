@@ -1,0 +1,993 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Gridfinity Studio, phase 1: the outline</title>
+    <style>
+      * {
+        box-sizing: border-box;
+      }
+      ::-webkit-scrollbar {
+        display: none;
+      }
+      body {
+        margin: 0;
+        padding: 20px;
+        width: 1320px;
+        background: #09090b;
+        color: #e4e4e7;
+        font:
+          13px/1.4 Inter,
+          'Helvetica Neue',
+          Arial,
+          sans-serif;
+      }
+      body.one {
+        padding: 0;
+        width: auto;
+        display: inline-block;
+      }
+      body.one > header,
+      body.one .shot:not(.on) {
+        display: none;
+      }
+      body.one .shot {
+        margin: 0;
+        padding: 20px;
+      }
+      header h1 {
+        margin: 0 0 4px;
+        font-size: 22px;
+      }
+      header p {
+        margin: 0 0 8px;
+        color: #a1a1aa;
+        font-size: 14px;
+        max-width: 1100px;
+      }
+      .shot {
+        margin-top: 28px;
+        width: max-content;
+      }
+      .cap {
+        display: flex;
+        align-items: baseline;
+        gap: 10px;
+        margin-bottom: 10px;
+        white-space: nowrap;
+      }
+      .cap b {
+        font-size: 17px;
+      }
+      .cap i {
+        font-style: normal;
+        display: inline-block;
+        width: 24px;
+        height: 24px;
+        line-height: 24px;
+        text-align: center;
+        border-radius: 12px;
+        background: #2563eb;
+        color: #fff;
+        font-weight: 700;
+        font-size: 13px;
+      }
+      .cap span {
+        color: #a1a1aa;
+        font-size: 14px;
+      }
+      .notes {
+        margin: 10px 0 0;
+        padding: 0;
+        list-style: none;
+        font-size: 13.5px;
+        color: #d4d4d8;
+      }
+      .notes li {
+        margin: 3px 0;
+        white-space: nowrap;
+      }
+      .tag {
+        display: inline-block;
+        width: 78px;
+        margin-right: 8px;
+        padding: 1px 0;
+        border-radius: 4px;
+        text-align: center;
+        font-size: 11px;
+        font-weight: 700;
+        letter-spacing: 0.04em;
+      }
+      .tag.new {
+        background: #1d4ed8;
+        color: #fff;
+      }
+      .tag.moved {
+        background: #0f766e;
+        color: #fff;
+      }
+      .tag.same {
+        background: #3f3f46;
+        color: #e4e4e7;
+      }
+      .tag.ask {
+        background: #b45309;
+        color: #fff;
+      }
+
+      /* The window */
+      .win {
+        position: relative;
+        border: 1px solid #3f3f46;
+        border-radius: 8px;
+        overflow: hidden;
+        background: #0b0b10;
+      }
+      .bar {
+        height: 52px;
+        display: flex;
+        align-items: center;
+        gap: 14px;
+        padding: 0 22px;
+        border-bottom: 1px solid #27272a;
+        background: #0c0c0f;
+        white-space: nowrap;
+      }
+      .logo {
+        width: 32px;
+        height: 32px;
+        border-radius: 6px;
+        background: #e11d48;
+        flex: none;
+      }
+      .appname {
+        font-weight: 700;
+        font-size: 18px;
+        margin-left: -4px;
+      }
+      .menus {
+        display: flex;
+        gap: 22px;
+        color: #a1a1aa;
+        font-size: 15px;
+        margin: 0 8px 0 18px;
+      }
+      .grow {
+        flex: 1;
+      }
+      .seg {
+        display: flex;
+        border: 1px solid #3f3f46;
+        border-radius: 8px;
+        overflow: hidden;
+        flex: none;
+      }
+      .seg > span {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        height: 28px;
+        padding: 0 10px;
+        font-size: 13px;
+        color: #a1a1aa;
+        white-space: nowrap;
+      }
+      .seg > span + span {
+        border-left: 1px solid #27272a;
+      }
+      .seg > span.on {
+        background: #3f3f46;
+        color: #fff;
+        font-weight: 600;
+      }
+      .seg.tools > span.on {
+        background: #2563eb;
+      }
+      .seg > span.off {
+        color: #52525b;
+      }
+      .seg svg,
+      .moon svg {
+        width: 15px;
+        height: 15px;
+        fill: none;
+        stroke: currentColor;
+        stroke-width: 1.6;
+        flex: none;
+      }
+      .moon {
+        color: #a1a1aa;
+        margin-left: 6px;
+        display: flex;
+      }
+      .moon svg {
+        width: 18px;
+        height: 18px;
+      }
+      .stage {
+        position: relative;
+        overflow: hidden;
+        background:
+          linear-gradient(#1c1c22 1px, transparent 1px) 0 -8px / 64px 64px,
+          linear-gradient(90deg, #1c1c22 1px, transparent 1px) 44px 0 / 64px 64px,
+          #0b0b10;
+      }
+
+      /* Panels */
+      .panel {
+        position: absolute;
+        width: 256px;
+        border: 1px solid #3f3f46;
+        border-radius: 12px;
+        background: #18181b;
+        padding: 16px 8px 16px 16px;
+        box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
+        font-size: 12px;
+        overflow: hidden;
+      }
+      .panel.left {
+        top: 12px;
+        left: 12px;
+        bottom: 12px;
+      }
+      .panel.right {
+        top: 12px;
+        right: 12px;
+      }
+      .panel.pill {
+        bottom: auto;
+        width: auto;
+        padding: 9px 10px 9px 16px;
+      }
+      .ptitle {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        font-size: 14px;
+        font-weight: 600;
+        height: 22px;
+        margin-bottom: 8px;
+        white-space: nowrap;
+      }
+      .pill .ptitle {
+        margin: 0;
+        gap: 12px;
+      }
+      .ibtn {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: 22px;
+        height: 22px;
+        border-radius: 5px;
+        color: #a1a1aa;
+        font-size: 14px;
+        line-height: 1;
+      }
+      .ibtn.mark {
+        outline: 1.5px solid #3b82f6;
+        color: #dbeafe;
+      }
+      .sec {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        height: 24px;
+        margin-top: 10px;
+        font-size: 11.5px;
+        font-weight: 600;
+        letter-spacing: 0.14em;
+        color: #a1a1aa;
+        white-space: nowrap;
+      }
+      .sec > span:first-child {
+        text-transform: uppercase;
+      }
+      .sec a {
+        letter-spacing: 0;
+        font-weight: 500;
+        font-size: 12px;
+        color: #60a5fa;
+        padding: 0 6px;
+      }
+      .sec a.open {
+        background: #1e3a8a;
+        border-radius: 4px;
+        color: #dbeafe;
+      }
+      .sec .chev {
+        color: #a1a1aa;
+        letter-spacing: 0;
+        padding: 0 6px;
+        font-size: 13px;
+      }
+      .r {
+        display: flex;
+        align-items: center;
+        height: 24px;
+        margin: 2px 0;
+        padding-right: 8px;
+        border-radius: 4px;
+        white-space: nowrap;
+        overflow: hidden;
+      }
+      .r .c {
+        width: 14px;
+        flex: none;
+        color: #71717a;
+        font-size: 9px;
+        text-align: center;
+      }
+      .r b {
+        font-weight: 500;
+        color: #d4d4d8;
+      }
+      .r u {
+        text-decoration: none;
+        color: #71717a;
+        margin-left: 8px;
+      }
+      .r.sel {
+        background: #2563eb;
+      }
+      .r.sel b {
+        color: #fff;
+        font-weight: 600;
+      }
+      .r.sel u,
+      .r.sel .c {
+        color: #bfdbfe;
+      }
+      .r.also {
+        background: rgba(37, 99, 235, 0.28);
+      }
+      .r .btn {
+        margin-left: auto;
+      }
+      .btn {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        height: 24px;
+        padding: 0 10px;
+        border: 1px solid #3f3f46;
+        border-radius: 6px;
+        background: #0f0f12;
+        color: #e4e4e7;
+        font-size: 12px;
+        font-weight: 500;
+        white-space: nowrap;
+      }
+      .btn.wide {
+        display: flex;
+        height: 30px;
+        margin-top: 6px;
+      }
+      .btn.red {
+        border-color: rgba(239, 68, 68, 0.35);
+        color: #ef4444;
+        font-weight: 600;
+        font-size: 13px;
+        height: 34px;
+      }
+      .addrow {
+        margin: 2px 0 6px;
+      }
+      .btn.go {
+        background: #2563eb;
+        border-color: #2563eb;
+        color: #fff;
+        flex: none;
+      }
+
+      /* Properties */
+      .ph {
+        font-size: 12px;
+        font-weight: 600;
+        letter-spacing: 0.14em;
+        color: #a1a1aa;
+        height: 20px;
+        margin-bottom: 6px;
+        white-space: nowrap;
+      }
+      .ph.sub {
+        margin-top: 12px;
+      }
+      .ph.moved {
+        color: #5eead4;
+      }
+      .f {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        height: 28px;
+        white-space: nowrap;
+        color: #a1a1aa;
+      }
+      .f.sp {
+        justify-content: space-between;
+      }
+      .f .v {
+        color: #e4e4e7;
+      }
+      .in {
+        display: inline-flex;
+        align-items: center;
+        justify-content: flex-end;
+        gap: 2px;
+        height: 22px;
+        padding: 0 6px;
+        border-radius: 4px;
+        background: #1f1f23;
+        color: #e4e4e7;
+        font:
+          12px ui-monospace,
+          Menlo,
+          monospace;
+        flex: 1;
+        min-width: 0;
+      }
+      .in.text {
+        justify-content: flex-start;
+        font:
+          12px Inter,
+          Arial,
+          sans-serif;
+        border: 1px solid #3f3f46;
+        height: 26px;
+        padding: 0 8px;
+      }
+      .in small {
+        color: #71717a;
+        font-size: 10px;
+      }
+      .f2 {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 10px;
+      }
+      .sw {
+        display: flex;
+        border: 1px solid #3f3f46;
+        border-radius: 8px;
+        overflow: hidden;
+        margin: 4px 0;
+      }
+      .sw span {
+        flex: 1;
+        height: 24px;
+        line-height: 24px;
+        text-align: center;
+        color: #a1a1aa;
+        font-size: 12px;
+        white-space: nowrap;
+      }
+      .sw span.on {
+        background: #3f3f46;
+        color: #fff;
+        font-weight: 600;
+      }
+      .sw.mini {
+        display: inline-flex;
+        margin: 0;
+      }
+      .sw.mini span {
+        flex: none;
+        padding: 0 8px;
+        height: 22px;
+        line-height: 22px;
+      }
+      .chk {
+        display: flex;
+        align-items: center;
+        gap: 9px;
+        height: 24px;
+        color: #e4e4e7;
+        white-space: nowrap;
+      }
+      .chk::before {
+        content: '';
+        width: 14px;
+        height: 14px;
+        border: 1px solid #52525b;
+        border-radius: 3px;
+        flex: none;
+      }
+      .chk.on::before {
+        background: #2563eb;
+        border-color: #2563eb;
+      }
+      .tog {
+        width: 34px;
+        height: 18px;
+        border-radius: 9px;
+        background: #10b981;
+        position: relative;
+        display: inline-block;
+      }
+      .tog::after {
+        content: '';
+        position: absolute;
+        right: 2px;
+        top: 2px;
+        width: 14px;
+        height: 14px;
+        border-radius: 7px;
+        background: #fff;
+      }
+      .scroll {
+        overflow: hidden;
+        margin-right: -2px;
+        position: relative;
+      }
+      .scroll::after {
+        content: '';
+        position: absolute;
+        right: 0;
+        top: 4px;
+        width: 3px;
+        height: 96px;
+        border-radius: 2px;
+        background: #52525b;
+      }
+      .pin {
+        border-top: 1px solid #3f3f46;
+        margin: 0 8px 0 0;
+        padding-top: 10px;
+      }
+      .ref {
+        width: 68px;
+        height: 68px;
+        border: 1px solid #3f3f46;
+        border-radius: 6px;
+        flex: none;
+        background: radial-gradient(#71717a 2px, transparent 2.5px) 0 0 / 22.6px 22.6px;
+      }
+
+      /* Canvas items */
+      .abs {
+        position: absolute;
+      }
+      .drawer {
+        border: 1.5px dashed #a1a1aa;
+        border-radius: 2px;
+      }
+      .drawer.sel {
+        border: 2px solid #2dd4bf;
+      }
+      .dlabel {
+        font-size: 11px;
+        color: #a1a1aa;
+        white-space: nowrap;
+      }
+      .plate {
+        border: 1.5px solid #0f766e;
+        background: rgba(20, 184, 166, 0.1);
+      }
+      .plate.sel {
+        border: 2px solid #2dd4bf;
+        background: rgba(20, 184, 166, 0.2);
+      }
+      .bin {
+        border: 1.5px solid #60a5fa;
+        border-radius: 4px;
+        background: rgba(30, 41, 59, 0.75);
+      }
+      .pk {
+        position: absolute;
+        border: 1.5px solid #c084fc;
+        background: rgba(88, 28, 135, 0.3);
+      }
+      .pk.sel {
+        outline: 1.5px dashed #93c5fd;
+        outline-offset: 4px;
+      }
+      .dim {
+        opacity: 0.3;
+      }
+      .hint {
+        position: absolute;
+        bottom: 12px;
+        border: 1px solid #3f3f46;
+        border-radius: 10px;
+        background: rgba(24, 24, 27, 0.94);
+        padding: 8px 12px;
+        font-size: 12.5px;
+        white-space: nowrap;
+        line-height: 1.7;
+      }
+      .hint small {
+        color: #a1a1aa;
+        font-size: 12px;
+      }
+      .hint small b {
+        color: #e4e4e7;
+        font-weight: 600;
+      }
+      .hist {
+        position: absolute;
+        right: 8px;
+        bottom: 32px;
+        height: 22px;
+        padding: 0 9px;
+        border: 1px solid #3f3f46;
+        border-radius: 6px;
+        background: #18181b;
+        font-size: 12px;
+        line-height: 20px;
+        white-space: nowrap;
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <h1>Gridfinity Studio, phase 1: the outline</h1>
+      <p>
+        Drawn on 2026-12-29 for agreement. Every window is at its real size: 1280 × 800, the size
+        the app opens at, and 800 × 600, the smallest. Nothing here is built.
+      </p>
+    </header>
+    <script>
+      const svg = (d) => `<svg viewBox="0 0 16 16">${d}</svg>`
+      const ICON = {
+        Design: svg(
+          '<rect x="2.5" y="2.5" width="11" height="11" rx="1.5" stroke-dasharray="2.4 2"/>'
+        ),
+        Preview: svg('<path d="M8 1.8 13.5 5v6L8 14.2 2.5 11V5zM2.5 5 8 8l5.5-3M8 8v6.2"/>'),
+        Select: svg('<path d="M3 2.5 12.5 7 8.6 8.6 7 12.5z"/>'),
+        Baseplate: svg(
+          '<rect x="2.5" y="2.5" width="11" height="11" rx="1.5"/><path d="M6.2 2.5v11M9.8 2.5v11M2.5 6.2h11M2.5 9.8h11"/>'
+        ),
+        Bin: svg(
+          '<rect x="2.5" y="2.5" width="8" height="8" rx="1"/><path d="M12.5 10.5v4M10.5 12.5h4"/>'
+        ),
+        Rectangle: svg('<rect x="2.5" y="3.5" width="11" height="9" rx="1.5"/>'),
+        Ellipse: svg('<circle cx="8" cy="8" r="5.5"/>'),
+        Polygon: svg('<path d="M8 2.2 13.6 6.3 11.5 13H4.5L2.4 6.3z"/>'),
+        Divider: svg('<rect x="2.5" y="2.5" width="11" height="11" rx="1.5"/><path d="M8 2.5v11"/>')
+      }
+      const MOON = svg('<path d="M13 9.5A5.5 5.5 0 0 1 6.5 3 5.5 5.5 0 1 0 13 9.5z"/>')
+      const TOOLS = ['Select', 'Baseplate', 'Bin', 'Rectangle', 'Ellipse', 'Polygon', 'Divider']
+
+      function bar(small, tool) {
+        const item = (name, on, off) =>
+          `<span class="${on ? 'on' : off ? 'off' : ''}">${ICON[name]}${small ? '' : name}</span>`
+        return `<div class="bar"><div class="logo"></div>${small ? '' : '<div class="appname">Gridfinity Studio</div>'}
+          <div class="menus"><span>File</span><span>Edit</span><span>Arrange</span><span>Help</span></div>
+          <div class="grow"></div>
+          <div class="seg">${item('Design', true)}${item('Preview')}</div>
+          <div class="seg tools">${TOOLS.map((t) => item(t, t === tool, t === 'Divider')).join('')}</div>
+          <div class="grow" style="max-width: ${small ? 0 : 60}px"></div><div class="moon">${MOON}</div></div>`
+      }
+      // A row of the outline: depth, chevron ('v', '>' or ''), name, kind, state
+      const row = (depth, chev, name, kind, cls = '', extra = '') =>
+        `<div class="r ${cls}" style="padding-left: ${8 + depth * 14}px"><span class="c">${chev === 'v' ? '▼' : chev === '>' ? '▶' : ''}</span><b>${name}</b><u>${kind}</u>${extra}</div>`
+      const sec = (title, add = '', open = false) =>
+        `<div class="sec"><span>${title}</span>${add === '>' ? '<span class="chev">›</span>' : add ? `<a class="${open ? 'open' : ''}">${add}</a>` : ''}</div>`
+      const addRow = (what) =>
+        `<div class="f addrow">W ${num('2', 'u')} D ${num('2', 'u')}<span class="btn go">Add ${what}</span></div>`
+      const left = (name, body, mark = true) =>
+        `<div class="panel left"><div class="ptitle"><span>${name}</span><span class="ibtn ${mark ? 'mark' : ''}">«</span></div>${body}</div>`
+      const pill = (name) =>
+        `<div class="panel left pill"><div class="ptitle"><span>${name}</span><span class="ibtn mark">»</span></div></div>`
+      const num = (v, unit = 'mm') => `<span class="in">${v}<small>${unit}</small></span>`
+      const sw = (items, on, cls = '') =>
+        `<div class="sw ${cls}">${items.map((i) => `<span class="${i === on ? 'on' : ''}">${i}</span>`).join('')}</div>`
+      const del = '<div class="btn wide red">Delete selected</div>'
+
+      const toolTray = (sel, opts = {}) =>
+        sec('Space') +
+        row(0, '', 'Drawer', '300 × 200 mm', sel === 'drawer' ? 'sel' : '') +
+        sec('Baseplates (1)', 'Add') +
+        row(0, '', 'Baseplate 1', '4×2', sel === 'plate' ? 'sel' : '') +
+        sec('Bins (2)', 'Add') +
+        row(0, 'v', 'Tools', '3×2 (3u)') +
+        row(1, '', 'Knife', 'Polygon', sel === 'knife' ? 'sel' : '') +
+        row(1, '', 'Tape', 'Ellipse') +
+        row(1, '', 'Bits', 'Rectangle') +
+        row(0, opts.closed ? '>' : 'v', 'Spares', '1×2 (3u)') +
+        (opts.closed ? '' : row(1, '', 'Blades', 'Rectangle') + row(1, '', 'Screws', 'Rectangle')) +
+        sec('Pocket library', '>')
+
+      const shapeProps = `<div class="ph">SHAPE PROPERTIES</div>
+        <div class="f"><span>Name</span><span class="in text">Knife</span></div>
+        <div class="f sp"><span>Type</span><span class="v">Polygon</span></div>
+        <div class="f sp"><span>Relative to</span>${sw(['Canvas', 'Bin'], 'Canvas', 'mini')}</div>
+        <div class="f" style="height: 76px"><span class="ref"></span><span style="flex: 1">
+          <div class="f">X ${num('63.0', '')}</div><div class="f">Y ${num('62.0', '')}</div></span></div>
+        <div class="f2"><div class="f">W ${num('100.0')}</div><div class="f">H ${num('26.0')}</div></div>
+        <div class="f sp"><span>Depth</span><span class="f" style="gap: 6px">Auto <span class="tog"></span></span></div>
+        <div class="f">Top edge</div>${sw(['Sharp', 'Chamfer', 'Fillet'], 'Sharp')}
+        <div class="ph sub">ARRANGE</div><div class="f"><span class="btn">⇔</span><span class="btn">⇕</span></div>${del}`
+
+      const plateFields = `<div class="f"><span>Name</span><span class="in text">Baseplate 1</span></div>
+        <div class="f2"><div class="f">W ${num('4', 'u')}</div><div class="f">D ${num('2', 'u')}</div></div>
+        <div class="ph sub">PADDING</div>
+        <div class="f2"><div class="f">Left ${num('0.00')}</div><div class="f">Right ${num('0.00')}</div></div>
+        <div class="f2"><div class="f">Front ${num('0.00')}</div><div class="f">Back ${num('0.00')}</div></div>
+        <div class="ph sub">FEATURES</div>
+        <div class="chk on">Magnet holes</div><div class="chk">Drawer screw holes</div><div class="chk">Bin screw holes</div>
+        <div class="ph sub moved">IN THE DRAWER</div>
+        ${sw(['Left', 'Center', 'Right'], 'Left')}${sw(['Front', 'Middle', 'Back'], 'Front')}
+        <div class="btn wide">Pad to drawer</div>
+        <div class="chk on" style="margin-top: 8px">Move contents with baseplate</div>`
+      const plateProps = `<div class="ph">BASEPLATE PROPERTIES</div>${plateFields}${del}`
+
+      const drawerProps = `<div class="ph">DRAWER PROPERTIES</div>
+        <div class="f2"><div class="f">W ${num('300.0')}</div><div class="f">D ${num('200.0')}</div></div>
+        <div class="f">Clearance ${num('1.00')}</div>
+        <div class="ph sub">FILL</div>
+        ${sw(['Left', 'Center', 'Right'], 'Left')}${sw(['Front', 'Middle', 'Back'], 'Front')}
+        <div class="btn wide">Fill drawer</div>${del}`
+
+      // The Tool tray example on the canvas. x, y: the drawer's lower-left corner in the stage.
+      function scene(x, y, state) {
+        const dimBins = state === 'plate' || state === 'drawer' ? 'dim' : ''
+        const bx = x + 2
+        const by = y - 2 - 128
+        return `<div class="abs dlabel" style="left: ${x}px; top: ${y - 305 - 18}px">Drawer</div>
+          <div class="abs drawer ${state === 'drawer' ? 'sel' : ''}" style="left: ${x}px; top: ${y - 305}px; width: 457px; height: 305px"></div>
+          <div class="abs plate ${state === 'plate' ? 'sel' : ''}" style="left: ${bx}px; top: ${by}px; width: 256px; height: 128px"></div>
+          <div class="abs bin ${dimBins}" style="left: ${bx}px; top: ${by}px; width: 192px; height: 128px">
+            <div class="pk ${state === 'knife' ? 'sel' : ''}" style="left: 18px; top: 14px; width: 152px; height: 34px; clip-path: polygon(0 20%, 68% 0, 100% 30%, 100% 100%, 0 100%); border-width: 0; background: rgba(192, 132, 252, 0.55)"></div>
+            <div class="pk" style="left: 22px; top: 66px; width: 46px; height: 46px; border-radius: 50%"></div>
+            <div class="pk" style="left: 84px; top: 72px; width: 88px; height: 38px"></div></div>
+          <div class="abs bin ${dimBins}" style="left: ${bx + 192}px; top: ${by}px; width: 64px; height: 128px">
+            <div class="pk" style="left: 10px; top: 12px; width: 44px; height: 44px"></div>
+            <div class="pk" style="left: 10px; top: 70px; width: 44px; height: 46px"></div></div>`
+      }
+      const HINT = {
+        select: [
+          'Click to select. Drag to move.',
+          '<b>Shift+click</b> add to selection &nbsp; <b>Middle-drag</b> pan &nbsp; <b>Scroll</b> zoom'
+        ],
+        plates: [
+          'Click a baseplate to select it. Drag to move it.',
+          '<b>Shift+drag</b> select &nbsp; <b>Esc</b> back to bins'
+        ]
+      }
+      function win(o) {
+        const [w, h] = o.small ? [800, 600] : [1280, 800]
+        const hint = HINT[o.hint ?? 'select']
+        return `<div class="win" style="width: ${w}px; height: ${h}px">${bar(o.small, 'Select')}
+          <div class="stage" style="height: ${h - 53}px">${o.canvas}
+            <div class="hint" style="left: ${o.small ? 280 : 458}px">${hint[0]}<br /><small>${hint[1]}</small></div>
+            <div class="hist">History</div>${o.left}${o.right ?? ''}</div></div>`
+      }
+      const right = (body, style = '') => `<div class="panel right" style="${style}">${body}</div>`
+      const notes = (items) =>
+        `<ul class="notes">${items.map(([t, text]) => `<li><span class="tag ${t}">${{ new: 'NEW', moved: 'MOVED', same: 'AS NOW', ask: 'YOUR CALL' }[t]}</span>${text}</li>`).join('')}</ul>`
+      function shot(id, n, title, sub, body, list) {
+        document.write(
+          `<section class="shot" data-shot="${id}"><div class="cap"><i>${n}</i><b>${title}</b><span>${sub}</span></div>${body}${notes(list)}</section>`
+        )
+      }
+
+      shot(
+        'l1',
+        1,
+        'A pocket selected',
+        '1280 × 800. The left panel is the whole project and never swaps.',
+        win({
+          canvas: scene(330, 650, 'knife'),
+          left: left('Tool tray', toolTray('knife')),
+          right: right(shapeProps)
+        }),
+        [
+          [
+            'new',
+            'Space, Baseplates and Bins are sections of one panel, in that order. The Shapes list is gone: a pocket is a row under its bin.'
+          ],
+          [
+            'new',
+            'A bin’s row opens and closes. Add at a heading asks for a size, then adds (screen 4). The « button hides the panel (screen 6).'
+          ],
+          [
+            'new',
+            'The drawer’s outline is always on the canvas. Tools are in the outline’s order: Baseplate is second.'
+          ],
+          [
+            'same',
+            'The properties, the hint, History and the Pocket library section. The library becomes a tab in phase 2.'
+          ],
+          [
+            'same',
+            'The heading still says “Shape properties”. “Pocket” replaces “shape” everywhere in the last phase, in one pass.'
+          ]
+        ]
+      )
+      shot(
+        'l2',
+        2,
+        'A baseplate selected',
+        'Click its row, or pick the Baseplate tool. Bins dim, and clicks and drags take baseplates.',
+        win({
+          canvas: scene(330, 650, 'plate'),
+          hint: 'plates',
+          left: left('Tool tray', toolTray('plate'), false),
+          right: right(plateProps)
+        }),
+        [
+          [
+            'moved',
+            'In the drawer (the alignment and Pad to drawer) and Move contents with baseplate come from the Baseplate tool’s sidebar, which is gone.'
+          ],
+          [
+            'new',
+            'Selecting the row is enough: no tool to pick first. It lasts until you select a bin or a pocket, pick another tool, or press Esc.'
+          ],
+          [
+            'new',
+            'Select moves and resizes baseplates here. The Baseplate tool only draws new ones. Today the Baseplate tool does both.'
+          ],
+          [
+            'new',
+            'The grid of squares for picking a size is gone, here and in a bin’s properties. W and D are the size.'
+          ],
+          [
+            'same',
+            'Name, padding and features. “Move contents with baseplate” is still one setting for the whole project.'
+          ]
+        ]
+      )
+      shot(
+        'l3',
+        3,
+        'The drawer selected',
+        'The space is a row like any other, with its own properties.',
+        win({
+          canvas: scene(330, 650, 'drawer'),
+          hint: 'plates',
+          left: left('Tool tray', toolTray('drawer', { closed: true }), false),
+          right: right(drawerProps)
+        }),
+        [
+          [
+            'moved',
+            'Width, depth, clearance and Fill drawer, with the alignment it uses, come from the Baseplate tool’s sidebar.'
+          ],
+          [
+            'new',
+            'The drawer can be selected, from its row only: its outline on the canvas takes no clicks, as now. Delete and undo treat it like any item.'
+          ],
+          ['same', 'One drawer per project. It has no height: the app does not store one.']
+        ]
+      )
+
+      const socketTray =
+        sec('Space') +
+        row(0, '', 'No drawer', '', '', '<span class="btn">Add drawer</span>') +
+        sec('Baseplates (0)', 'Add') +
+        sec('Bins (1)', 'Add', true) +
+        addRow('bin') +
+        row(0, 'v', 'Sockets', '4×2 (3u)') +
+        row(1, 'v', 'Pattern', '8') +
+        row(2, '', 'Small 12 mm', 'Ellipse') +
+        row(1, '', 'Large 17 mm', 'Ellipse') +
+        row(1, '', 'Large 18 mm', 'Ellipse') +
+        row(1, '', 'Large 19 mm', 'Ellipse') +
+        row(1, '', 'Large 20 mm', 'Ellipse') +
+        row(1, 'v', 'Group 1', '2 pockets') +
+        row(2, '', 'Large 22 mm', 'Ellipse') +
+        row(2, '', 'Large 24 mm', 'Ellipse') +
+        sec('Not in a bin (1)') +
+        row(0, '', 'Label', 'Rectangle') +
+        sec('Pocket library', '>')
+      const circles = (n, d, x, y, gap) =>
+        Array.from(
+          { length: n },
+          (_, i) =>
+            `<div class="pk" style="left: ${x + i * gap}px; top: ${y}px; width: ${d}px; height: ${d}px; border-radius: 50%"></div>`
+        ).join('')
+      const socketScene = `<div class="abs bin" style="left: 364px; top: 500px; width: 256px; height: 128px">${circles(8, 18, 22, 24, 27.5)}${circles(6, 26, 14, 76, 40)}</div>
+        <div class="abs pk" style="left: 660px; top: 576px; width: 90px; height: 36px"></div>`
+      shot(
+        'l4',
+        4,
+        'No drawer yet, and the rows that nest',
+        'The Socket tray example with a pattern, a group and one pocket outside the bin.',
+        win({ canvas: socketScene, left: left('Socket tray', socketTray, false) }),
+        [
+          [
+            'new',
+            'With no drawer, Space says so and offers Add drawer. Baseplates shows its heading with a count of 0.'
+          ],
+          [
+            'new',
+            'Add at Bins asks for a width and a depth in grid units, then adds the bin. It replaces the Add bin section and its grid of squares.'
+          ],
+          [
+            'new',
+            'The fields start at the last size you added, and take any size the app allows, not only up to 6×6. Add at Baseplates works the same.'
+          ],
+          [
+            'ask',
+            'The alternative: Add puts a bin in at once at the last size, and you change it in the properties. My pick is asking first.'
+          ],
+          [
+            'same',
+            'A pattern’s row holds its source, and a group’s row holds its members, as in today’s Shapes list. Here they sit under their bin.'
+          ],
+          [
+            'new',
+            'A pocket in no bin is under “Not in a bin”. A group with members in a bin and outside it is listed there too.'
+          ]
+        ]
+      )
+
+      shot(
+        's1',
+        5,
+        'The smallest window, both panels open',
+        '800 × 600. The panels float over the canvas, as now.',
+        win({
+          small: true,
+          canvas: scene(330, 456, 'knife'),
+          left: left('Tool tray', toolTray('knife', { closed: true })),
+          right: right(shapeProps)
+        }),
+        [
+          [
+            'same',
+            'Both panels are 256 px wide and leave 264 px of canvas between them. The bar shows icons.'
+          ],
+          ['new', '600 px becomes the smallest height. Today only the width has a minimum.']
+        ]
+      )
+      shot(
+        's2',
+        6,
+        'The outline hidden',
+        'The « button folds the panel to its title. » brings it back.',
+        win({
+          small: true,
+          canvas: scene(330, 456, 'knife'),
+          left: pill('Tool tray'),
+          right: right(shapeProps)
+        }),
+        [
+          [
+            'new',
+            'Hidden, the outline is the project’s name and one button, and the canvas has 520 px. It stays hidden until you show it.'
+          ],
+          [
+            'new',
+            'Edit &gt; Hide outline does the same, beside Hide history. It works at any window size.'
+          ],
+          [
+            'ask',
+            'The alternative is a narrow rail of icons down the left edge. My pick is this: it adds one button and no new part.'
+          ]
+        ]
+      )
+      const tall = `<div class="ph">BASEPLATE PROPERTIES</div>
+        <div class="scroll" style="height: 348px">${plateFields}</div><div class="pin">${del.replace('wide red', 'wide red" style="margin-top: 0')}</div>`
+      shot(
+        's3',
+        7,
+        'Properties taller than the window',
+        'A baseplate’s properties are about 520 px tall. The window has room for 460.',
+        win({
+          small: true,
+          canvas: scene(330, 456, 'plate'),
+          hint: 'plates',
+          left: pill('Tool tray'),
+          right: right(tall)
+        }),
+        [
+          [
+            'new',
+            'The heading and Delete selected stay in place, and the fields scroll between them. Today Delete scrolls out of sight.'
+          ],
+          ['same', 'The panel stops above the History button.']
+        ]
+      )
+
+      const only = new URLSearchParams(location.search).get('shot')
+      if (only) {
+        document.body.classList.add('one')
+        document.querySelector(`[data-shot="${only}"]`).classList.add('on')
+      }
+    </script>
+  </body>
+</html>
