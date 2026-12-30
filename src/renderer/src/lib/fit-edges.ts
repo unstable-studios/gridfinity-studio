@@ -33,7 +33,10 @@ export interface FitWork {
   pairs: number
   /** Pockets compared, near each other or only in one line. */
   compared: number
-  /** Walls gone through to measure what is between two pockets. */
+  /**
+   * Walls gone through to measure what is between two pockets, and pairs gone through to share
+   * that out.
+   */
   walls: number
 }
 
@@ -168,12 +171,14 @@ function fitEach(pockets: PocketSpec[], cuts: PocketCuts, work: FitWork): Fitted
     lower(own, pocket.depth - MIN_WALL_BELOW, 'shallow')
     settle(own, cuts, { outlines, style })
     const walls = wallsOf(outlines)
-    return { walls, outlines, box: boxOf(walls), own, style, depth: pocket.depth }
+    const box = boxOf(walls)
+    return { walls, byLeft: byLeft(walls), outlines, box, own, style, depth: pocket.depth }
   })
   const oversized = shapes.some((shape) => shape && shape.own.size > EDGE_SIZE.max)
   const wallLimit = oversized ? FIT_LIMITS.walls : Infinity
-  const countWall = (): void => {
-    if (++work.walls > wallLimit) throw new TooMuchWork()
+  const count: Count = (steps) => {
+    work.walls += steps
+    if (work.walls > wallLimit) throw new TooMuchWork()
   }
   const shapeAt = (index: number): (typeof shapes)[number] => shapes[kindOf[index] ?? -1] ?? null
   /** The most each pocket can use, whatever its neighbors leave it. */
@@ -214,7 +219,7 @@ function fitEach(pockets: PocketSpec[], cuts: PocketCuts, work: FitWork): Fitted
     const by = offset(a, b)
     const key = [kindOf[a], placeKey(b, by)].join()
     const reach = shapeA.own.size + shapeB.own.size + MIN_LAND
-    const found = between.get(key) ?? betweenPockets(shapeA, shapeB, by, reach, countWall)
+    const found = between.get(key) ?? betweenPockets(shapeA, shapeB, by, reach, count)
     between.set(key, found)
     pairs.push({ a, b, ...found })
     if (!found.together) continue
@@ -237,6 +242,7 @@ function fitEach(pockets: PocketSpec[], cuts: PocketCuts, work: FitWork): Fitted
     let fits = wanted
     let changed: boolean
     do {
+      count(pairs.length)
       const next = wanted.map((room) => ({ ...room }))
       for (const { a, b, gap, together } of pairs) {
         if (together) continue
@@ -518,35 +524,45 @@ function boxOf(walls: Wall[]): Box {
   return box
 }
 
-/**
- * Pairs of walls no more than `reach` apart across and down, `b` moved by `by`. `count` is called
- * for every wall gone through.
- */
+/** Told of the steps taken, and throws when they are too many. */
+type Count = (steps: number) => void
+
+/** A pocket's walls from left to right, and how far across the widest goes. */
+interface ByLeft {
+  sorted: Wall[]
+  lefts: number[]
+  widest: number
+}
+
+const leftOf = ({ a, b }: Wall): number => Math.min(a[0], b[0])
+
+function byLeft(walls: readonly Wall[]): ByLeft {
+  const sorted = [...walls].sort((p, q) => leftOf(p) - leftOf(q))
+  const widest = walls.reduce((most, { a, b }) => Math.max(most, Math.abs(a[0] - b[0])), 0)
+  return { sorted, lefts: sorted.map(leftOf), widest }
+}
+
+/** Pairs of walls no more than `reach` apart across and down, `b` moved by `by`. */
 function* closeWalls(
   a: readonly Wall[],
-  b: readonly Wall[],
+  { sorted, lefts, widest }: ByLeft,
   by: Point,
   reach: number,
-  count: () => void
+  count: Count
 ): Generator<[Wall, Wall]> {
-  const left = (wall: Wall): number => Math.min(wall.a[0], wall.b[0])
-  const sorted = [...b].sort((p, q) => left(p) - left(q))
-  const lefts = sorted.map((wall) => left(wall) + by[0])
-  const widest = b.reduce((most, wall) => Math.max(most, Math.abs(wall.a[0] - wall.b[0])), 0)
   for (const wall of a) {
-    count()
-    const [minX, maxX] = [left(wall) - reach, Math.max(wall.a[0], wall.b[0]) + reach]
+    const [minX, maxX] = [leftOf(wall) - reach, Math.max(wall.a[0], wall.b[0]) + reach]
     const minY = Math.min(wall.a[1], wall.b[1]) - reach
     const maxY = Math.max(wall.a[1], wall.b[1]) + reach
     // The first that could reach this far right, by halving.
     let first = 0
     for (let end = lefts.length; first < end;) {
       const middle = (first + end) >> 1
-      if (lefts[middle] < minX - widest) first = middle + 1
+      if (lefts[middle] + by[0] < minX - widest) first = middle + 1
       else end = middle
     }
-    for (let i = first; i < sorted.length && lefts[i] <= maxX; i++) {
-      count()
+    for (let i = first; i < sorted.length && lefts[i] + by[0] <= maxX; i++) {
+      count(1)
       const { a: from, b: to } = sorted[i]
       if (Math.max(from[0], to[0]) + by[0] < minX) continue
       if (Math.max(from[1], to[1]) + by[1] < minY) continue
@@ -584,6 +600,7 @@ function pointDistance(p: Point, a: Point, b: Point): number {
 
 interface Placed {
   walls: Wall[]
+  byLeft: ByLeft
   outlines: Outline[]
 }
 
@@ -598,15 +615,11 @@ interface Between {
 }
 
 /** What is between two pockets no more than `reach` apart, `b` moved by `by`. */
-function betweenPockets(
-  a: Placed,
-  b: Placed,
-  by: Point,
-  reach: number,
-  count: () => void
-): Between {
+function betweenPockets(a: Placed, b: Placed, by: Point, reach: number, count: Count): Between {
   let gap = Infinity
-  for (const [wallA, wallB] of closeWalls(a.walls, b.walls, by, reach, count)) {
+  // Each is gone through once whatever is near: to find the walls that are, and what is inside.
+  count(a.walls.length + b.walls.length)
+  for (const [wallA, wallB] of closeWalls(a.walls, b.byLeft, by, reach, count)) {
     const apart = wallDistance(wallA, wallB, by)
     if (apart <= reach) gap = Math.min(gap, apart)
   }
@@ -710,8 +723,8 @@ const withReach = (box: Box | null, reach: number): (Box & { reach: number }) | 
   box && { ...box, reach }
 
 /**
- * Pairs of pockets whose edges could meet: less than both edges and a land apart. All that is
- * done for pairs goes by these, so `FIT_LIMITS` bounds it.
+ * Pairs of pockets whose edges could meet: less than both edges and a land apart.
+ * `FIT_LIMITS` bounds how many are found.
  */
 function* closePockets(
   pockets: readonly PocketSpec[],

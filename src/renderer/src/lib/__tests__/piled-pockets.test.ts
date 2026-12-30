@@ -325,7 +325,8 @@ describe('fitting edges in a pile', () => {
       const { issues, work } = fit(round(400, 1000))
       expect(new Set(issues)).toEqual(new Set(['crowded']))
       expect(work.pairs).toBeLessThan(FIT_LIMITS.pairs / 20)
-      expect(work.walls).toBe(FIT_LIMITS.walls + 1)
+      expect(work.walls).toBeGreaterThan(FIT_LIMITS.walls)
+      expect(work.walls).toBeLessThan(FIT_LIMITS.walls * 1.01)
     },
     LONG
   )
@@ -335,7 +336,8 @@ describe('fitting edges in a pile', () => {
     () => {
       const { issues, work } = fit(jagged(1000))
       expect(issues).toEqual(['crowded', 'crowded'])
-      expect(work.walls).toBe(FIT_LIMITS.walls + 1)
+      expect(work.walls).toBeGreaterThan(FIT_LIMITS.walls)
+      expect(work.walls).toBeLessThan(FIT_LIMITS.walls * 1.01)
     },
     LONG
   )
