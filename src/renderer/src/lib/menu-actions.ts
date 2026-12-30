@@ -66,7 +66,7 @@ type Box = ShapeAABB & {
   id: string
   /** The box around a pocket without its copies. A group has none and counts with its copies. */
   source?: ShapeAABB
-  /** The box around each pocket, copies included. Absent when there is only the one. */
+  /** The box around each pocket, copies included. Absent counts as one pocket. */
   copies?: ShapeAABB[]
 }
 
@@ -90,7 +90,7 @@ function around(boxes: ShapeAABB[]): ShapeAABB {
  * outside the bin. They then go only as near to the middle as keeps the pockets in `room`, the
  * inside of the bin's walls (`binFrame`), or in the middle of it when they are too large for that.
  *
- * With copies on both sides of a pocket, that can take it to a wall and the copies near it out of
+ * With copies on both sides of a pocket, or of several that go together, that can take it to a wall and the copies near it out of
  * the bin. So where they are longer than the room, the pockets themselves go to the middle instead
  * if that keeps more in the bin: more wholly inside its walls, or as many and more that cut it. A
  * pocket that runs through a wall counts for less than one that doesn't.
@@ -109,9 +109,11 @@ export function movesIntoBin(boxes: Box[], bin: LayoutGroup, room: ShapeAABB): S
     const [all, own] = [toMiddle(whole), toMiddle(sources)]
     const dx = moveWithin(all.dx, [sources.minX, sources.maxX], [room.minX, room.maxX])
     const dy = moveWithin(all.dy, [sources.minY, sources.maxY], [room.minY, room.maxY])
-    // Where they all fit, nothing keeps more of them.
-    const dxs = whole.maxX - whole.minX > room.maxX - room.minX ? [dx, own.dx] : [dx]
-    const dys = whole.maxY - whole.minY > room.maxY - room.minY ? [dy, own.dy] : [dy]
+    // Where they all fit, nothing keeps more of them. The two are the same for a group.
+    const isLong = whole.maxX - whole.minX > room.maxX - room.minX
+    const isTall = whole.maxY - whole.minY > room.maxY - room.minY
+    const dxs = isLong && Math.abs(own.dx - dx) > NEAR ? [dx, own.dx] : [dx]
+    const dys = isTall && Math.abs(own.dy - dy) > NEAR ? [dy, own.dy] : [dy]
     const moves = dxs.flatMap((dx) => dys.map((dy) => ({ dx, dy })))
     if (moves.length === 1) return moves[0]
     const pockets = some.flatMap((box) => box.copies ?? [box.source ?? box])
@@ -131,6 +133,9 @@ export function movesIntoBin(boxes: Box[], bin: LayoutGroup, room: ShapeAABB): S
   return boxes.map((box) => ({ id: box.id, ...(together ?? place([box])) }))
 }
 
+/** A pocket moved right up to a wall is inside it, however the sum is rounded. In mm. */
+const NEAR = 1e-6
+
 interface Offset {
   dx: number
   dy: number
@@ -143,18 +148,16 @@ function pocketsKept(
   room: ShapeAABB,
   bin: LayoutGroup
 ): { inside: number; cut: number } {
-  // One moved right up to a wall is inside, however the sum is rounded.
-  const near = 1e-6
   let inside = 0
   let cut = 0
   for (const pocket of pockets) {
     const box = movedBox(pocket, dx, dy)
     if (isOverGroup(box, bin)) cut++
     const isInside =
-      box.minX >= room.minX - near &&
-      box.maxX <= room.maxX + near &&
-      box.minY >= room.minY - near &&
-      box.maxY <= room.maxY + near
+      box.minX >= room.minX - NEAR &&
+      box.maxX <= room.maxX + NEAR &&
+      box.minY >= room.minY - NEAR &&
+      box.maxY <= room.maxY + NEAR
     if (isInside) inside++
   }
   return { inside, cut }

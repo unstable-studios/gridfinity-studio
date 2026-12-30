@@ -271,6 +271,17 @@ describe('movesIntoBin', () => {
       expect(Math.min(pocketWins, allWins)).toBeGreaterThan(rows / 50)
     })
 
+    it('chooses along X and along Y apart', () => {
+      // One way in X, so at the wall there. Both ways in Y, so in the middle there.
+      const copies = [0, 50, 100, 150, 200].flatMap((x) =>
+        [0, -15, -30, 200].map((y) => ({ minX: x, minY: y, maxX: x + 10, maxY: y + 10 }))
+      )
+      const patterned = { ...box('s', 0, -30, 210, 210), source: copies[0], copies }
+      const [move] = movesIntoBin([patterned], inBin, WALLS)
+      expect(move.dx).toBeCloseTo(3.1, 6)
+      expect(move.dy).toBeCloseTo(37, 6)
+    })
+
     it('leaves rows that run one way at the wall their pocket starts from', () => {
       for (const size of [6, 10, 20])
         for (const spacing of [12, 25, 45])
