@@ -16,10 +16,12 @@ The plan was merged on 2026-12-29 and the groundwork (phase 0, #881 to #885) was
 steps (#893 to #898): the first is merged, and the second (#894) lands in two halves. Its second
 half is the first to change what the window shows: the drawer has a row that selects it, and the
 drawer's and a baseplate's controls moved from the left panel into the properties. The outline
-itself is #895. Phases 2 to 5 are not drawn yet. Mike has named two of the parts listed under
+itself is #895, which lands in four parts. The first is built: the drawer's outline is on the canvas
+all the time, behind the bins while they are worked on. The other three, which make the left panel
+the outline, are not. Phases 2 to 5 are not drawn yet. Mike has named two of the parts listed under
 [What is in good shape](#what-is-in-good-shape) so far: the grid of squares for picking a size goes
-(decision 6), and the tools become a rail beside the outline that follows the selection (decisions
-7 and 8).
+(decision 6), and the tools become a rail beside the outline that follows the selection (decisions 7
+and 8).
 
 This plan follows the `unst:app-restructure` skill, which was written from a web app. Gridfinity
 Studio is a desktop app, so four things differ:
@@ -75,9 +77,9 @@ How the premise's nouns map to the app today:
    (`components/Navbar.tsx:515-523`). Picking it swaps the whole left sidebar
    (`BaseplateSidebar.tsx`), dims the bins and shows the hint "Esc back to bins". The drawer's
    size, its alignment and Fill drawer are only in that sidebar, and the drawer's outline is drawn
-   only in that mode (`layout-engine/konva-baseplates.ts:240`). New project asks for a name, a
-   base unit and a tolerance, and nothing about the space. A person planning a drawer has no
-   reason to look for it among Rectangle, Ellipse and Polygon.
+   only in that mode (until #895, whose first part draws it all the time). New project asks for a
+   name, a base unit and a tolerance, and nothing about the space. A person planning a drawer has
+   no reason to look for it among Rectangle, Ellipse and Polygon.
 2. **The window introduces a bin maker.** The Welcome tagline is "Design Gridfinity bins and export
    them for printing." (`WelcomeScreen.tsx:27`). The README's "What it does" lists bins, pockets,
    the 3D preview, export, projects and examples, and no baseplates, drawer, library, patterns or
@@ -149,16 +151,16 @@ From the walk, not filed yet:
 Written from the walk, not from a stories document. The first is the one the structure is built
 around.
 
-| Story                                          | Today                                                                                                                                                  | In the new structure                                                                                           |
-| ---------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------- |
-| Organize a drawer                              | New project, find the Baseplate tool, the sidebar swaps, Add drawer, type its size, Fill drawer, Esc, then lay out bins with the drawer's outline gone | New project asks for the drawer. Its outline, the baseplates and the bins are on one canvas and in one outline |
-| Make a tray for a set of tools                 | New project, Add bin or the Bin tool, draw pockets with three tools, set sizes in the properties                                                       | Same steps. The drawer is optional                                                                             |
-| Fill a bin with batteries                      | Select the bin, open the collapsed Pocket library section, pick from the Item dropdown, choose One, Grid or Fill bin, Add pocket                       | Library tab: the items are a list                                                                              |
-| Print it all, with one bin too big for the bed | Preferences > Printer, Preview, Plates, read "Split in Design", back to Design, the bin's properties, Split, Preview again, Plates, Export             | Print: printer, plates, split and export are in one place                                                      |
-| Look at an example again                       | Quit and restart the app                                                                                                                               | File > New from example                                                                                        |
-| Change one pocket among many                   | Scan a flat list of look-alike rows, or click on the canvas                                                                                            | Outline: pockets are under their bin                                                                           |
-| Change the magnet holes for the project        | Edit > Preferences > This project > Gridfinity                                                                                                         | Unchanged                                                                                                      |
-| Check the result in 3D                         | Preview                                                                                                                                                | Print > Layout                                                                                                 |
+| Story                                          | Today                                                                                                                                                               | In the new structure                                                                                           |
+| ---------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
+| Organize a drawer                              | New project, find the Baseplate tool, the sidebar swaps, Add drawer, type its size, Fill drawer, Esc, then lay out bins with the drawer's outline gone (until #895) | New project asks for the drawer. Its outline, the baseplates and the bins are on one canvas and in one outline |
+| Make a tray for a set of tools                 | New project, Add bin or the Bin tool, draw pockets with three tools, set sizes in the properties                                                                    | Same steps. The drawer is optional                                                                             |
+| Fill a bin with batteries                      | Select the bin, open the collapsed Pocket library section, pick from the Item dropdown, choose One, Grid or Fill bin, Add pocket                                    | Library tab: the items are a list                                                                              |
+| Print it all, with one bin too big for the bed | Preferences > Printer, Preview, Plates, read "Split in Design", back to Design, the bin's properties, Split, Preview again, Plates, Export                          | Print: printer, plates, split and export are in one place                                                      |
+| Look at an example again                       | Quit and restart the app                                                                                                                                            | File > New from example                                                                                        |
+| Change one pocket among many                   | Scan a flat list of look-alike rows, or click on the canvas                                                                                                         | Outline: pockets are under their bin                                                                           |
+| Change the magnet holes for the project        | Edit > Preferences > This project > Gridfinity                                                                                                                      | Unchanged                                                                                                      |
+| Check the result in 3D                         | Preview                                                                                                                                                             | Print > Layout                                                                                                 |
 
 ### What is in good shape
 
@@ -299,9 +301,10 @@ in from the Baseplate tool's sidebar with the second half of #894:
 The alignment is one component (`properties/DrawerAlignment.tsx`) and one choice
 (`useDrawerAlign`), in both.
 
-**The canvas** shows the drawer's outline all the time, not only while baseplates are worked on.
-The outline takes no clicks and nothing snaps to it (`layout-engine/konva-baseplates.ts:163`), so
-showing it changes nothing else.
+**The canvas** shows the drawer's outline all the time, not only while baseplates are worked on
+(built, as the first part of #895). The outline takes no clicks and nothing snaps to it
+(`KonvaBaseplates.drawDrawer` in `layout-engine/konva-baseplates.ts`), so showing it changes
+nothing else.
 
 **Working on baseplates** (my calls, M5 and M8). Selecting a baseplate's or the drawer's row, or
 picking the Baseplate tool, dims the bins and makes baseplates the things a click and a drag take,

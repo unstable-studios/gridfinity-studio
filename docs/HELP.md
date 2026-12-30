@@ -198,6 +198,8 @@ Each change is one step for **Edit > Undo**. A scrub or scroll of a field is one
 
 While you work on baseplates, choose **Add drawer** under **Drawer** in the sidebar. The drawer is outlined on the canvas and listed in the sidebar with its size, selected. Click its row in the sidebar to select it again: a click on its outline selects nothing.
 
+The outline stays on the canvas when you go back to the bins, behind them, so you can see what fits in the drawer while you lay them out. It takes no clicks there either, so it is never in the way of a bin or a pocket.
+
 With the drawer selected, its properties have:
 
 - **W** and **D**, its inside width and depth.

@@ -196,9 +196,13 @@ export interface LayoutEngine {
    */
   moveBaseplates(ids: readonly string[], dx: number, dy: number): boolean
   /**
-   * Set the drawer the baseplates go in, or take it away with null. It is outlined in
-   * baseplate mode. With `transient` it is one step of a change still in progress: the last
-   * step has to be set again without it to be recorded.
+   * Set the drawer the baseplates go in, or take it away with null. With `transient` it is
+   * one step of a change still in progress: the last step has to be set again without it to be
+   * recorded.
+   *
+   * The drawer is outlined on the canvas at all times, in baseplate mode and out of it, where
+   * the outline lies under the bins and shapes as the baseplates do. It looks the same in both
+   * and never takes a click: `objectAt` and `objectsInRect` never give it.
    *
    * The drawer can be what is selected, by the id `DRAWER_ID` (`shared/baseplates.ts`): alone,
    * never with baseplates. Its outline then takes the baseplates' color, with no handles, and
