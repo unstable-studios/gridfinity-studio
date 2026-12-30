@@ -294,14 +294,14 @@ describe('auto-arrange of bins as large as only a file can hold', () => {
     // Counted by hand: a spy that keeps millions of calls runs out of memory.
     let looks = 0
     const get = Map.prototype.get
-    Map.prototype.get = function (key) {
-      looks++
-      return get.call(this, key)
-    }
     const places = vi.spyOn(TakenCells.prototype, 'blockedUntil')
     const ids = groups.map((group) => group.id)
     let placements: ReturnType<typeof planAutoArrange>['placements']
     try {
+      Map.prototype.get = function (key) {
+        looks++
+        return get.call(this, key)
+      }
       placements = planAutoArrange(groups, ids, { kind: 'smallest' }, true, U, 0, [
         loose
       ]).placements

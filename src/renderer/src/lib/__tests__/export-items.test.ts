@@ -172,9 +172,15 @@ describe('cannotBuildText', () => {
       'A, B, C and 2 more are too large to build. Split them in Design, or make them smaller.'
     )
     // Only a file can hold bins with no name.
-    const unnamed = exportItems(bins, [], config).map((item, i) =>
-      i > 2 ? { ...item, name: undefined } : item
-    )
+    const without = (nameless: number[]): ReturnType<typeof exportItems> =>
+      exportItems(bins, [], config).map((item, i) =>
+        nameless.includes(i) ? { ...item, name: undefined } : item
+      )
+    const said = (nameless: number[]): string => cannotBuildText(without(nameless), 40)!
+    expect(said([1])).toMatch(/^A, Bin, C and 2 more are too large/)
+    expect(said([0, 1])).toMatch(/^C, D, E and 2 more are too large/)
+    expect(said([0, 1, 2, 3])).toMatch(/^E and 4 more are too large/)
+    const unnamed = without([0, 1, 2, 3, 4])
     expect(cannotBuildText(unnamed, 40)).toBe(
       '5 bins are too large to build. Split them in Design, or make them smaller.'
     )

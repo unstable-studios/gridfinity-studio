@@ -149,9 +149,10 @@ export function unevenWarning(bin: { name?: string }): string {
   return `${where}Some pockets are shallower than others, to clear the holes under them.`
 }
 
-/** "Slot", "Slot and Cup", or "Slot, Cup, Tray and 2 more". */
-export function listed(names: string[]): string {
-  const shown = names.length > 3 ? [...names.slice(0, 3), `${names.length - 3} more`] : names
+/** "Slot", "Slot and Cup", or "Slot, Cup, Tray and 2 more". `others` have no name to list. */
+export function listed(names: string[], others = 0): string {
+  const more = Math.max(0, names.length - 3) + others
+  const shown = more > 0 ? [...names.slice(0, 3), `${more} more`] : names
   if (shown.length === 1) return shown[0]
   return `${shown.slice(0, -1).join(', ')} and ${shown[shown.length - 1]}`
 }

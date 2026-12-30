@@ -20,11 +20,16 @@ export function cannotBuild(
   return kind === 'baseplate' && baseUnit < BASEPLATE_LEAST_UNIT ? 'small-unit' : null
 }
 
-/** The names of `items`, or how many there are when several have none: "Bin and Bin" says less. */
+/**
+ * The names of `items`, those with one first. Several without a name are only counted: "Bin and
+ * Bin" says less.
+ */
 function whichItems(items: readonly ExportItem[]): string {
-  return items.filter((item) => item.name === undefined).length < 2
-    ? listed(items.map(itemLabel))
-    : `${items.length} ${itemNoun(items)}`
+  const named = items.filter((item) => item.name !== undefined)
+  const unnamed = items.length - named.length
+  if (unnamed < 2) return listed(items.map(itemLabel))
+  if (named.length === 0) return `${items.length} ${itemNoun(items)}`
+  return listed(named.map(itemLabel), unnamed)
 }
 
 /** Said in Preview and in Export when some of `items` can't be built, or null. It names them. */
