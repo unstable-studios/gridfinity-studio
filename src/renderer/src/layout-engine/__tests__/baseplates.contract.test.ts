@@ -278,18 +278,98 @@ describe('baseplates in the engine', () => {
       expect(reported.at(-1)).toBe('drawerChanged')
     })
 
-    it('outlines the drawer in baseplate mode only, out of the way of clicks', () => {
+    describe('its outline', () => {
       const outline = (): Konva.Rect => Konva.stages.at(-1)!.findOne<Konva.Rect>('.drawer')!
-      engine.setDrawer(drawer)
-      expect(outline().visible()).toBe(false)
-      engine.setBaseplateMode(true)
-      expect(outline().visible()).toBe(true)
-      expect(outline().listening()).toBe(false)
-      expect(outline().getAttrs()).toMatchObject({ x: 10, y: -180, width: 300, height: 200 })
-      engine.setDrawer({ ...drawer, depth: 100 })
-      expect(outline().getAttrs()).toMatchObject({ y: -80, height: 100 })
-      engine.setDrawer(null)
-      expect(outline()).toBeUndefined()
+      /** How the outline is drawn, and whether it is. */
+      const look = (): unknown[] => [
+        outline().isVisible(),
+        outline().getAbsoluteOpacity(),
+        outline().stroke(),
+        outline().strokeWidth(),
+        outline().dash()
+      ]
+      /** Neither the outline nor the layer it is on takes a pointer event for it. */
+      const takesClicks = (): boolean => outline().listening() || outline().isListening()
+
+      it('is there all the time, out of the way of clicks', () => {
+        engine.createGroup(bin)
+        engine.setDrawer(drawer)
+        expect(engine.getBaseplateMode()).toBe(false)
+        expect(outline().isVisible(), 'while bins are worked on').toBe(true)
+        expect(takesClicks()).toBe(false)
+        expect(outline().getAttrs()).toMatchObject({ x: 10, y: -180, width: 300, height: 200 })
+        expect(hits(), 'a drag over everything takes the bin alone').toEqual(['bin'])
+
+        engine.setBaseplateMode(true)
+        expect(outline().isVisible(), 'while baseplates are worked on').toBe(true)
+        expect(takesClicks(), 'its layer takes clicks now, for the baseplates').toBe(false)
+        expect(outline().getLayer()!.isListening()).toBe(true)
+        expect(hits()).toEqual([])
+
+        engine.setBaseplateMode(false)
+        expect(outline().isVisible(), 'back at the bins').toBe(true)
+        expect(takesClicks()).toBe(false)
+
+        // Drawn anew when the drawer changes, in either mode.
+        engine.setDrawer({ ...drawer, depth: 100 })
+        expect(outline().getAttrs()).toMatchObject({ y: -80, height: 100 })
+        expect(outline().isVisible()).toBe(true)
+        expect(takesClicks()).toBe(false)
+        engine.setBaseplateMode(true)
+        engine.setDrawer({ ...drawer, depth: 150 })
+        expect(outline().getAttrs()).toMatchObject({ y: -130, height: 150 })
+        expect(outline().isVisible()).toBe(true)
+        expect(takesClicks()).toBe(false)
+      })
+
+      it('looks the same whichever side is worked on, and lies under the bins and baseplates', () => {
+        engine.createGroup(bin)
+        engine.addBaseplate(plate('a'))
+        engine.setDrawer(drawer)
+        const amongBins = look()
+        expect(amongBins.slice(0, 2), 'shown, and not dimmed').toEqual([true, 1])
+        const layer = outline().getLayer()!
+        expect(layer).toBe(node('a').getLayer())
+        expect(layer.zIndex()).toBeLessThan(node('bin').getLayer()!.zIndex())
+        expect(outline().zIndex()).toBeLessThan(node('a').zIndex())
+
+        engine.setBaseplateMode(true)
+        expect(look()).toEqual(amongBins)
+        expect(outline().zIndex()).toBeLessThan(node('a').zIndex())
+
+        // Selected, it is drawn in another color, and that ends with the work.
+        engine.select([DRAWER_ID])
+        expect(look()).not.toEqual(amongBins)
+        expect(takesClicks()).toBe(false)
+        engine.select(['bin'])
+        expect(engine.getBaseplateMode()).toBe(false)
+        expect(look()).toEqual(amongBins)
+        expect(layer.zIndex()).toBeLessThan(node('bin').getLayer()!.zIndex())
+      })
+
+      it('goes with the drawer in either mode, and comes with one that is loaded', () => {
+        engine.setDrawer(drawer)
+        engine.setDrawer(null)
+        expect(outline()).toBeUndefined()
+        engine.setBaseplateMode(true)
+        expect(outline()).toBeUndefined()
+
+        engine.setDrawer(drawer)
+        expect(outline().isVisible()).toBe(true)
+        engine.setDrawer(null)
+        expect(outline()).toBeUndefined()
+        engine.setBaseplateMode(false)
+        expect(outline()).toBeUndefined()
+
+        // As a project is opened: with the bins worked on.
+        const empty = engine.toSnapshot()
+        engine.loadSnapshot({ ...empty, drawer })
+        expect(engine.getBaseplateMode()).toBe(false)
+        expect(outline().isVisible()).toBe(true)
+        expect(takesClicks()).toBe(false)
+        engine.loadSnapshot(empty)
+        expect(outline()).toBeUndefined()
+      })
     })
 
     it('moves the grid, and nothing on it', () => {

@@ -69,9 +69,10 @@ interface Drag {
  * They can be picked, moved and resized only while `setActive(true)` holds (baseplate mode).
  * At any other time the layer takes no pointer events and has nothing selected.
  *
- * The drawer's outline is on this layer too, and can be what is selected, by `DRAWER_ID`: alone,
- * never with baseplates. It is then drawn in the baseplates' color, with no handles, and still
- * takes no clicks.
+ * The drawer's outline is on this layer too, at all times: under the bins while those are worked
+ * on, as the baseplates are, and looking the same then. It never takes a click. It can be what
+ * is selected, by `DRAWER_ID`: alone, never with baseplates. It is then drawn in the baseplates'
+ * color, with no handles.
  */
 export class KonvaBaseplates {
   readonly layer = new Konva.Layer({ listening: false })
@@ -92,7 +93,6 @@ export class KonvaBaseplates {
   })
   private drag: Drag | null = null
   private resizePreview: Konva.Rect | null = null
-  private active = false
   private refused: { marks: Konva.Rect[]; timer: ReturnType<typeof setTimeout> } | null = null
   private drawer: Konva.Rect | null = null
   /** Whether the drawer is what is selected. Then no baseplate is. */
@@ -165,8 +165,6 @@ export class KonvaBaseplates {
   setActive(active: boolean): void {
     this.clearRefused()
     this.layer.listening(active)
-    this.active = active
-    this.drawer?.visible(active)
     this.transformer.nodes([])
     this.selectDrawer(false)
     // The handles have to be reachable, so in baseplate mode the plates are on top. Their
@@ -266,8 +264,10 @@ export class KonvaBaseplates {
   }
 
   /**
-   * Outline the drawer under the baseplates, in baseplate mode only. A drawer that is selected
-   * stays selected when it changes, and is not once it is gone.
+   * Outline the drawer under the baseplates, in baseplate mode and out of it. The outline
+   * takes no pointer events itself, whatever its layer does, so nothing under or over it is
+   * kept from a click. A drawer that is selected stays selected when it changes, and is not
+   * once it is gone.
    */
   drawDrawer(drawer: DrawerData | null): void {
     this.drawer?.destroy()
@@ -283,8 +283,7 @@ export class KonvaBaseplates {
         stroke: this.drawerSelected ? STROKE : DRAWER_STROKE,
         strokeWidth: 2,
         strokeScaleEnabled: false,
-        listening: false,
-        visible: this.active
+        listening: false
       })
       this.layer.add(this.drawer)
       this.drawer.moveToBottom()

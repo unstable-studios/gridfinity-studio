@@ -858,6 +858,93 @@ test('a drawer is filled with a baseplate that is padded to its sides, with a bi
   ])
   expect(layoutSnapshot.groups).toMatchObject([{ x: 3, y: -16 }])
 
+  // ── The drawer's outline stays while bins are worked on, out of the way of clicks ──
+  {
+    // A loose rectangle, to find places on screen from the saved file.
+    const looseFrom = { x: 860, y: 140 }
+    const looseTo = { x: 900, y: 170 }
+    await app.selectTool('rectangle')
+    await app.drag(looseFrom, looseTo)
+    await app.expectShapeCount(1)
+    const [loose] = (await app.save(file)).layoutSnapshot.shapes
+    const toScreen = mappingFromDrawnRect(loose, looseFrom, looseTo)
+    await app.menu('undo')
+    await app.expectShapeCount(0)
+    await app.selectTool('select')
+    const selectedBin = app.binRows.and(app.selectedRows)
+
+    // The bin goes a cell to the left, so the drawer's left side runs under it.
+    const inBin = toScreen({ x: 3 + CELL / 2, y: -16 - CELL / 2 })
+    const inMovedBin = toScreen({ x: 3 - CELL / 2, y: -16 - CELL / 2 })
+    await app.drag(inBin, inMovedBin)
+    expect((await app.save(file)).layoutSnapshot.groups).toMatchObject([{ x: 3 - CELL, y: -16 }])
+    await page.mouse.click(inMovedBin.x, inMovedBin.y)
+    await expect(selectedBin).toHaveCount(1)
+    // On the drawer's left side: above the bin, and where the bin lies over it.
+    const onOutline = toScreen({ x: 0, y: -120 })
+    const onOutlineOverBin = toScreen({ x: 0, y: -16 - CELL / 2 })
+
+    // A click on the outline is a click on the empty canvas.
+    await page.mouse.click(onOutline.x, onOutline.y)
+    await expect(app.selectedRows).toHaveCount(0)
+    await expect(app.properties).toHaveCount(0)
+    // A drag from it is a rubber band, which takes the bin it reaches.
+    await app.drag(onOutline, inMovedBin)
+    await expect(selectedBin).toHaveCount(1)
+    await page.mouse.click(onOutline.x, onOutline.y)
+    await expect(app.selectedRows).toHaveCount(0)
+    // And a click on a bin where the outline runs under it takes the bin.
+    await page.mouse.click(onOutlineOverBin.x, onOutlineOverBin.y)
+    await expect(selectedBin).toHaveCount(1)
+    await expect(app.sectionTitle('binProperties')).toBeVisible()
+    // The bin goes back.
+    await app.menu('undo')
+    await expect(app.selectedRows).toHaveCount(0)
+
+    // The outline is drawn the same whichever side is worked on. Its back right corner is
+    // clear of the bin, the panels and the hint, and nothing is selected in either picture.
+    const corner = toScreen({ x: 300, y: -200 })
+    const clip = {
+      x: Math.round(corner.x) - 24,
+      y: Math.round(corner.y) - 24,
+      width: 48,
+      height: 48
+    }
+    /**
+     * The corner as the canvas draws it now. Call it once the window shows that what was done
+     * is done: the canvas draws on the next frame, so this lets two go by and takes one picture.
+     * A picture taken sooner could be of the canvas as it was, and match by that alone.
+     */
+    const cornerDrawn = async (): Promise<Buffer> => {
+      await page.evaluate(
+        () =>
+          new Promise<void>((drawn) =>
+            requestAnimationFrame(() => requestAnimationFrame(() => drawn()))
+          )
+      )
+      return page.screenshot({ clip })
+    }
+    const amongBins = await cornerDrawn()
+    await app.selectTool('baseplate')
+    await app.expectWorkingOnBaseplates(true)
+    expect((await cornerDrawn()).equals(amongBins), 'the same among baseplates').toBe(true)
+    // It is the outline that the picture is of: with the drawer deleted it is another. This one
+    // waits for a change, so it looks until there is one.
+    await app.drawerRow.click({ button: 'right' })
+    await app.menuItem('delete').click()
+    await expect(app.drawerRow).toHaveCount(0)
+    await expect
+      .poll(async () => (await page.screenshot({ clip })).equals(amongBins), 'gone with the drawer')
+      .toBe(false)
+    await app.menu('undo')
+    await expect(app.drawerRow).toHaveAccessibleName('Drawer 300 × 200 mm')
+    expect((await cornerDrawn()).equals(amongBins), 'back with the drawer').toBe(true)
+    // Esc: `backToBins` returns once the left panel is the bins' again.
+    await app.backToBins()
+    expect((await cornerDrawn()).equals(amongBins), 'the same back among the bins').toBe(true)
+    expect((await app.save(file)).layoutSnapshot).toEqual(layoutSnapshot)
+  }
+
   // ── Reopened as it was, and built with its padding ─────────────────────────
   await app.menu('newProject')
   await page.getByRole('button', { name: 'Create' }).click()

@@ -6,8 +6,8 @@
 **Input**: #601 "Generate baseplates", and the direction on it: modular and extensible, magnets
 and screw holes to start; baseplates handled like artboards in Illustrator, in their own mode;
 moving, copying or deleting a baseplate optionally takes its contents, set per project; drawer
-bounds shown in baseplate mode, with alignment of the baseplates inside them; export like bins;
-cut by print bed size.
+bounds shown on the canvas (in baseplate mode only at first, at all times since #895), with
+alignment of the baseplates inside them; export like bins; cut by print bed size.
 
 The five questions this spec started with are answered under [Decisions](#decisions).
 
@@ -79,7 +79,10 @@ this spec and in the code), which is a state of its own and not the active tool 
 - The project's base unit can't be changed while it has baseplates, as with bins.
 
 Outside baseplate mode baseplates are drawn under everything else, outlined with their cell
-grid, and cannot be selected, so they never get in the way of bins.
+grid, and cannot be selected, so they never get in the way of bins. The drawer's outline is
+drawn under everything else then too (#895), under the baseplates and as it looks in baseplate
+mode when it is not selected. It takes no clicks in either: a click on it reaches the bin, the
+pocket or the empty canvas there, and a rubber band starts on it as anywhere.
 
 Every change is one undo step, named in History ("Add Baseplate 1", "Move Baseplate 1", and from step 3 "Move Baseplate 1
 and 3 bins").
@@ -136,7 +139,8 @@ Changing it is not an undo step.
 
 In baseplate mode the person can add the drawer (or tray), which selects it, and set its size in
 its properties: width and depth in mm, and the clearance. The drawer is drawn as an outline on
-the canvas and listed in the left panel with its size. With a drawer set:
+the canvas, which stays there outside baseplate mode (#895), and listed in the left panel with
+its size. With a drawer set:
 
 - An alignment control with left / center / right and front / middle / back, in a baseplate's
   properties, aligns the selected baseplates, taken together, inside the drawer. With "Move
@@ -322,8 +326,9 @@ type BaseplateFeature =
 - `LayoutEngine` gains baseplate operations (add, update, remove, list, hit testing in
   baseplate mode) and a mode switch that changes what can be selected. Konva draws baseplates
   in a layer under the bins. It also gains drawer operations (set, update, remove), and Konva
-  draws the drawer outline in baseplate mode. Baseplates and the drawer are part of
-  `LayoutSnapshot`, so undo and redo, save and open cover them with no extra work.
+  draws the drawer outline on the baseplates' layer, in baseplate mode and outside it (#895).
+  Baseplates and the drawer are part of `LayoutSnapshot`, so undo and redo, save and open cover
+  them with no extra work.
 - "Contents" is computed outside the adapter, from snapshots (`containment.ts`), so it is the
   same for any engine.
 - Positions shown in the sidebar use `position-frame.ts`, like everything else.
