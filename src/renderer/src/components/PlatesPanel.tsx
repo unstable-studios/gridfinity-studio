@@ -9,13 +9,16 @@ import { itemLabel, itemNoun } from '@/lib/export-items'
 import { PRINTERS, bedSizeText, noPlateText } from '@/lib/print-bed'
 import { NO_BED_TEXT, PLATE_SPACING_LIMITS, platesCount } from '@/lib/print-plates'
 import type { PlatePlan, PlateSpacing } from '@/lib/print-plates'
-import { SidebarSection } from './Sidebar'
+import { SidebarSection } from './SidebarSection'
 
 const LINK_STYLE =
   'rounded underline outline-none hover:no-underline focus-visible:ring-2 focus-visible:ring-blue-500'
 
-/** In Preview's sidebar: the switch between the layout and the plates, and what is on each. */
-export default function PlatesPanel(): React.JSX.Element {
+/**
+ * In Preview's sidebar: the switch between the layout and the plates, and what is on each. Nothing
+ * while the project has nothing to export.
+ */
+export default function PlatesPanel(): React.JSX.Element | null {
   const { items, chosen, view, setView, plates } = useExport()
   const bed = useBedChoice()
   const spacing = usePlateSpacing()
@@ -39,6 +42,7 @@ export default function PlatesPanel(): React.JSX.Element {
     />
   )
 
+  if (items.length === 0) return null
   return (
     <>
       <ToggleGroup

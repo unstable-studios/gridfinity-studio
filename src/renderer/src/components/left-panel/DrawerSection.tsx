@@ -3,16 +3,17 @@ import { Button } from '@unstable-studios/ui'
 import { NumericInput } from '@/components/ui/numeric-input'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { useDrawerAlign } from '@/hooks/useDrawerAlign'
-import { useEngineState } from '@/layout-engine'
+import { useEngineState, useLayoutEngine } from '@/layout-engine'
 import type { LayoutEngine } from '@/layout-engine'
 import type { LayoutBaseplate } from '@/layout-engine/types'
 import { alignInDrawer, fillDrawer, newDrawer, padToDrawer, planFill, planPad } from '@/lib/drawer'
 import type { DrawerAlign } from '@/lib/drawer'
 import { flushPendingCommits } from '@/lib/pending-commits'
-import { BASEPLATE_LIMITS } from '../../../shared/baseplates'
-import type { DrawerData } from '../../../shared/baseplates'
-import { FieldNote } from './FieldNote'
-import { SidebarSection } from './Sidebar'
+import { BASEPLATE_LIMITS } from '../../../../shared/baseplates'
+import type { DrawerData } from '../../../../shared/baseplates'
+import { FieldNote } from '../FieldNote'
+import { SidebarSection } from '../SidebarSection'
+import { useBaseplates } from './useBaseplates'
 
 const ACROSS = [
   { value: 'left', label: 'Left' },
@@ -26,14 +27,11 @@ const DEEP = [
 ] as const
 
 /** The drawer the baseplates go in (spec 014): its size, and lining them up in it. */
-export default function DrawerSection({
-  engine,
-  plates
-}: {
-  engine: LayoutEngine
-  plates: LayoutBaseplate[]
-}): React.JSX.Element {
+export default function DrawerSection(): React.JSX.Element | null {
+  const engine = useLayoutEngine()
+  const plates = useBaseplates()
   const { selectedIds } = useEngineState()
+  if (!engine) return null
   const drawer = engine.getDrawer()
   const { size } = engine.getGridConfig()
 
