@@ -126,7 +126,6 @@ test('pattern a pocket, select it by any copy, edit its source, undo it', async 
   expect((await savePatterns(file)).shapes[0]).toMatchObject({ x: shape.x, y: shape.y })
   await page.keyboard.press('Escape')
   await expect(selectedRows).toHaveText(/^Pattern/)
-  await page.waitForTimeout(500)
   await page.mouse.dblclick(third.x, third.y)
   await expect(selectedRows).toHaveText(/^Rectangle 1/)
   const width = Math.round(shape.width!) + 2

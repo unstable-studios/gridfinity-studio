@@ -484,6 +484,9 @@ describe('a command in the middle of a drag', () => {
     expect(moved()).toEqual(undisturbed)
   })
 
+  // This passes on main too, on purpose. It holds that an Esc after the first of two items is
+  // dropped doesn't take the drop back while its undo step stays (#782). What is left is that the
+  // second item stays drawn where it was dragged (#874), which this doesn't look at.
   it('leaves a finished drop as it is when a second finger still holds another item', () => {
     const finger = (identifier: number, x: number, y: number): void => {
       const touches = [{ identifier, clientX: x, clientY: y }]
