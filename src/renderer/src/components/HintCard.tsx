@@ -1,9 +1,11 @@
 import { useAppMode } from '@/hooks/useAppMode'
+import { useWorkingOnBaseplates } from '@/hooks/useBaseplateWork'
 import { getHint } from '@/lib/hints'
 
 export default function HintCard(): React.JSX.Element {
   const { mode, activeTool } = useAppMode()
-  const hint = getHint(mode, activeTool)
+  const baseplates = useWorkingOnBaseplates()
+  const hint = getHint(mode, activeTool, baseplates)
 
   return (
     <div className="pointer-events-none absolute bottom-3 left-1/2 -translate-x-1/2 max-w-sm rounded-lg border border-zinc-200/60 bg-white/70 px-3 py-2 text-xs backdrop-blur dark:border-zinc-700/60 dark:bg-zinc-900/70">

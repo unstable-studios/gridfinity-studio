@@ -1,4 +1,5 @@
 import { useAppMode } from '@/hooks/useAppMode'
+import { useWorkingOnBaseplates } from '@/hooks/useBaseplateWork'
 import PlatesPanel from './PlatesPanel'
 import AddBaseplateSection from './left-panel/AddBaseplateSection'
 import AddBinSection from './left-panel/AddBinSection'
@@ -13,20 +14,22 @@ import ShapesSection from './left-panel/ShapesSection'
 import { useItemLists } from './left-panel/useItemLists'
 
 /**
- * The left panel and what it lists now: Preview's sections, the Baseplate tool's (spec 014), or
- * Design's. This is the only place that knows which. A section (`left-panel/`) takes what it
- * shows from hooks and props and never asks the mode or the tool. Preview's two use `useExport`,
- * which has plates only in Preview.
+ * The left panel and what it lists now: Preview's sections, the ones for work on baseplates
+ * (spec 014), or Design's. This is the only place that knows which. A section (`left-panel/`)
+ * takes what it shows from hooks and props and never asks the mode, the tool or whether
+ * baseplates are being worked on. Preview's two use `useExport`, which has plates only in
+ * Preview.
  */
 export default function Sidebar(): React.JSX.Element {
-  const { mode, activeTool } = useAppMode()
+  const { mode } = useAppMode()
+  const baseplates = useWorkingOnBaseplates()
 
   // One panel whatever it lists: its element is read from outside (see LeftPanel).
   return (
     <LeftPanel>
       {mode === 'review' ? (
         <PreviewSections />
-      ) : activeTool === 'baseplate' ? (
+      ) : baseplates ? (
         <BaseplateToolSections />
       ) : (
         <DesignSections />

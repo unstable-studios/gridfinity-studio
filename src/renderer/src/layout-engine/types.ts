@@ -319,4 +319,9 @@ export type EngineEventMap = {
   pocketLimitRefused: { max: number; moved: boolean }
   /** `loadSnapshot` replaced every bin and shape: anything kept about the old ones is stale. */
   snapshotLoaded: Record<string, never>
+  /**
+   * Work on the baseplates started or ended (`setBaseplateMode`), after the selection was
+   * cleared. Not a change to the layout: nothing is recorded or saved.
+   */
+  baseplateModeChanged: { on: boolean }
 }

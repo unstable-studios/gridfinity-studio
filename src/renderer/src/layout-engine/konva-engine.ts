@@ -1648,6 +1648,12 @@ export class KonvaEngine implements LayoutEngine {
     this.mainLayer.opacity(on ? DIMMED_OPACITY : 1)
     if (!on) this.mainLayer.moveToTop()
     this.stage?.batchDraw()
+    // Straight to the listeners: the layout has not changed, so this is not counted as a change.
+    this.emitter.emit('baseplateModeChanged', { on })
+  }
+
+  getBaseplateMode(): boolean {
+    return this.baseplateMode
   }
 
   setMoveContents(on: boolean): void {

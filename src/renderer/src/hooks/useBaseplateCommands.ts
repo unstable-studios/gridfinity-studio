@@ -14,6 +14,7 @@ import { notifyNoRoomForBaseplates } from '@/lib/project-notices'
 import { removeItems } from '@/lib/remove-items'
 import { DEFAULT_BASEPLATE_SETTINGS } from '../../../shared/baseplates'
 import { useAppMode } from './useAppMode'
+import { useWorkingOnBaseplates } from './useBaseplateWork'
 import {
   addPlanned,
   contentOf,
@@ -95,9 +96,10 @@ const NOTHING = (): void => {}
 export function useBaseplateCommands(): EditCommands {
   const engine = useLayoutEngine()
   const { selectedIds, tick } = useEngineState()
-  const { mode, activeTool } = useAppMode()
+  const { mode } = useAppMode()
+  const working = useWorkingOnBaseplates()
   const hasContent = useBaseplateClipboard((s) => s.copied.plates.length > 0)
-  const editing = mode === 'layout' && activeTool === 'baseplate' && engine !== null
+  const editing = mode === 'layout' && working && engine !== null
 
   const planAt = useCallback(
     (point: { x: number; y: number }): BaseplatePastePlan | null => {

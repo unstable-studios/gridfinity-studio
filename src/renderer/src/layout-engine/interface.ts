@@ -205,9 +205,16 @@ export interface LayoutEngine {
   /**
    * Work on the baseplates instead of the bins and shapes, or go back. While on, only
    * baseplates can be hit, selected, moved and resized, and the rest is dimmed; while off,
-   * baseplates can't be. Changing it clears the selection. It is not part of a snapshot.
+   * baseplates can't be. Changing it clears the selection and raises `baseplateModeChanged`.
+   * It is not part of a snapshot.
+   *
+   * The engine owns this: it is the one record of whether baseplates are being worked on. No
+   * tool has to be active for it. React reads it with `useWorkingOnBaseplates`
+   * (`hooks/useBaseplateWork.ts`) and keeps no copy.
    */
   setBaseplateMode(on: boolean): void
+  /** Whether baseplates are being worked on: see `setBaseplateMode`. */
+  getBaseplateMode(): boolean
   /**
    * Whether dragging baseplates takes the bins on them along, as the project is set. Which
    * bins those are is settled when the drag starts (`binsOnBaseplates`), and until it ends

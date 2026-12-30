@@ -370,6 +370,49 @@ describe('baseplates in the engine', () => {
       expect(engine.getSelectedIds()).toEqual([])
     })
 
+    it('says whether it is on', () => {
+      expect(engine.getBaseplateMode()).toBe(true)
+      engine.setBaseplateMode(false)
+      expect(engine.getBaseplateMode()).toBe(false)
+      engine.setBaseplateMode(false)
+      expect(engine.getBaseplateMode()).toBe(false)
+      engine.setBaseplateMode(true)
+      expect(engine.getBaseplateMode()).toBe(true)
+    })
+
+    it('tells of each change once, with the selection cleared and the new answer given', () => {
+      const told: unknown[] = []
+      engine.on('selectionChanged', ({ ids }) => told.push(['selection', ids]))
+      engine.on('baseplateModeChanged', ({ on }) =>
+        told.push({ on, answer: engine.getBaseplateMode(), selected: engine.getSelectedIds() })
+      )
+      engine.select(['a'])
+      told.length = 0
+
+      engine.setBaseplateMode(true)
+      expect(told, 'asking for what it is already is no change').toEqual([])
+      expect(engine.getSelectedIds(), 'and keeps the selection').toEqual(['a'])
+
+      engine.setBaseplateMode(false)
+      expect(told).toEqual([['selection', []], { on: false, answer: false, selected: [] }])
+      engine.setBaseplateMode(false)
+      expect(told).toHaveLength(2)
+
+      engine.select(['bin'])
+      told.length = 0
+      engine.setBaseplateMode(true)
+      expect(told).toEqual([['selection', []], { on: true, answer: true, selected: [] }])
+    })
+
+    it('neither changes nor tells of it once the engine is disposed', () => {
+      const told = vi.fn()
+      engine.on('baseplateModeChanged', told)
+      engine.dispose()
+      engine.setBaseplateMode(false)
+      expect(told).not.toHaveBeenCalled()
+      expect(engine.getBaseplateMode()).toBe(true)
+    })
+
     it('finds and selects only baseplates', () => {
       expect(engine.objectsInRect(everything)).toEqual([
         { type: 'baseplate', id: 'a' },

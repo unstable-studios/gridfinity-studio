@@ -35,6 +35,7 @@ import * as notices from '@/lib/project-notices'
 import { createEmptyProject } from '../../../../shared/types/project'
 import { validateProject } from '../../../../shared/validation/project-validator'
 import { AppModeCtx, type ActiveTool } from '../useAppMode'
+import { useBaseplateWorkFollowsTool } from '../useBaseplateWork'
 import { useEditCommands, useEditShortcuts, type EditCommands } from '../useEditCommands'
 import { useProject } from '../useProject'
 import { useUndoRedo } from '../useUndoRedo'
@@ -104,6 +105,8 @@ describe('edit commands in baseplate mode', () => {
   let commands: EditCommands
 
   function Editor(): null {
+    // As the Viewport does: the Baseplate tool starts work on baseplates.
+    useBaseplateWorkFollowsTool(engine)
     useEditShortcuts()
     commands = useEditCommands()
     useEngineUndoRedo(engine)
@@ -111,7 +114,6 @@ describe('edit commands in baseplate mode', () => {
   }
 
   const use = async (activeTool: ActiveTool): Promise<void> => {
-    engine.setBaseplateMode(activeTool === 'baseplate')
     await act(async () =>
       root.render(
         <AppModeCtx.Provider
