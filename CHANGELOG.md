@@ -1,5 +1,25 @@
 # Changelog
 
+## [1.36.1](https://github.com/unstable-studios/gridfinity-studio/compare/v1.36.0...v1.36.1) (2026-12-30)
+
+
+### Bug Fixes
+
+* **core:** bound the work of very large bins and name each one that fails ([#864](https://github.com/unstable-studios/gridfinity-studio/issues/864)) ([450a5b4](https://github.com/unstable-studios/gridfinity-studio/commit/450a5b40b5f2c87e06d0e7b0a8be6dc9df4a7ebb))
+* **core:** build a bin whose holes have a size of 0 ([#825](https://github.com/unstable-studios/gridfinity-studio/issues/825)) ([1b48533](https://github.com/unstable-studios/gridfinity-studio/commit/1b48533efdbcd3c6264add37e3bc1903304c1a6d))
+* **core:** call off a drag without changing what is selected ([#872](https://github.com/unstable-studios/gridfinity-studio/issues/872)) ([f778d57](https://github.com/unstable-studios/gridfinity-studio/commit/f778d573609212db6a5d372d2356af591d5e5841))
+* **core:** clear the unsaved mark when undo brings the saved project back ([#826](https://github.com/unstable-studios/gridfinity-studio/issues/826)) ([b6c016d](https://github.com/unstable-studios/gridfinity-studio/commit/b6c016d111d1b6e31b408724fee5662e5d001f0a))
+* **core:** keep a group whole when a bin takes in its pocket ([#841](https://github.com/unstable-studios/gridfinity-studio/issues/841)) ([9051538](https://github.com/unstable-studios/gridfinity-studio/commit/90515381fb6ed835e59251c3abac14cd2fc127a2))
+* **core:** keep bins beside a baseplate down at tolerance 0 ([#824](https://github.com/unstable-studios/gridfinity-studio/issues/824)) ([73e280f](https://github.com/unstable-studios/gridfinity-studio/commit/73e280f72b9a4ee385b249fc2c0d016761a828d1))
+* **core:** keep patterns selected with bins, and ignore a bin put back ([#827](https://github.com/unstable-studios/gridfinity-studio/issues/827)) ([0a7267c](https://github.com/unstable-studios/gridfinity-studio/commit/0a7267c01c21fd2ad9cae05cddfe51c5c85bfdb2))
+* **core:** limit the work of fitting oversized edges by walls compared ([#863](https://github.com/unstable-studios/gridfinity-studio/issues/863)) ([de5c801](https://github.com/unstable-studios/gridfinity-studio/commit/de5c80175cd17b4d6e6253cf653933510a8c99c2))
+* **ui:** keep a menu open that is opened just after export closes ([#856](https://github.com/unstable-studios/gridfinity-studio/issues/856)) ([3a8b1b8](https://github.com/unstable-studios/gridfinity-studio/commit/3a8b1b8f27a43870f230a4806697082d48853e4e))
+* **ui:** let a group's X and Y go back with its middle outside the bin ([#847](https://github.com/unstable-studios/gridfinity-studio/issues/847)) ([4591b19](https://github.com/unstable-studios/gridfinity-studio/commit/4591b19f3057114cc86b40e01352898b2694a97f))
+* **ui:** let the keyboard reach grayed-out menu items with a reason ([#852](https://github.com/unstable-studios/gridfinity-studio/issues/852)) ([042de8b](https://github.com/unstable-studios/gridfinity-studio/commit/042de8bc8fc86b62247e2528c0bd126886e6d4bc))
+* **ui:** make a scrub of a baseplate size one undo step ([#828](https://github.com/unstable-studios/gridfinity-studio/issues/828)) ([5f59d10](https://github.com/unstable-studios/gridfinity-studio/commit/5f59d101fb41ffc7900822a2b85a222a2ce4ad26))
+* **ui:** make pocket depth warnings agree, and show them in preferences ([#855](https://github.com/unstable-studios/gridfinity-studio/issues/855)) ([f18dd7d](https://github.com/unstable-studios/gridfinity-studio/commit/f18dd7ddba9908a65a6400e7fd91e0b6b3a7386c))
+* **ui:** move a pocket with all its copies into and out of a bin ([#848](https://github.com/unstable-studios/gridfinity-studio/issues/848)) ([22a9fec](https://github.com/unstable-studios/gridfinity-studio/commit/22a9fecdd182e6cf93128bb11f574cd649e352d2))
+
 ## [1.36.0](https://github.com/unstable-studios/gridfinity-studio/compare/v1.35.1...v1.36.0) (2026-12-25)
 
 
