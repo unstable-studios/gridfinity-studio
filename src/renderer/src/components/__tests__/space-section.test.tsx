@@ -2,9 +2,9 @@
  * @vitest-environment jsdom
  *
  * The drawer and the numbers of a baseplate (spec 014), on a real engine with the undo history
- * recording: what each control does, and that it is one step. The drawer's row is in the left
- * panel, and everything else is in the real properties panel, which shows the drawer's
- * properties or a baseplate's by what is selected.
+ * recording: what each control does, and that it is one step. The drawer's row is under Space
+ * in the left panel (`SpaceSection`), and everything else is in the real properties panel, which
+ * shows the drawer's properties or a baseplate's by what is selected.
  */
 import 'vitest-canvas-mock'
 
@@ -16,6 +16,8 @@ globalThis.ResizeObserver = class ResizeObserver {
   // eslint-disable-next-line @typescript-eslint/no-empty-function
   disconnect(): void {}
 }
+// jsdom has no layout, and so no scrolling: a selected row is scrolled into view.
+Element.prototype.scrollIntoView = (): void => {}
 
 import { act, useEffect, useState } from 'react'
 import { createRoot } from 'react-dom/client'
@@ -38,7 +40,8 @@ import { DRAWER_ID, NO_PADDING } from '../../../../shared/baseplates'
 import { COMMAND_NAMES, PANEL_NAMES, SECTION_NAMES } from '../../../../shared/names'
 import { createEmptyProject } from '../../../../shared/types/project'
 import PropertiesSidebar from '../PropertiesSidebar'
-import DrawerSection from '../left-panel/DrawerSection'
+import SpaceSection from '../left-panel/SpaceSection'
+import { useOutline } from '../left-panel/useOutline'
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
 let engine: LayoutEngine
@@ -57,6 +60,11 @@ const TOOLS: AppModeContext = {
 /** Takes the fields away, as leaving Design does. The history goes on recording. */
 let hideFields: () => void
 
+/** The drawer's part of the left panel, given the panel's outline as the panel gives it. */
+function Space(): React.JSX.Element {
+  return <SpaceSection outline={useOutline()} />
+}
+
 /** The drawer's part of the left panel, and the properties panel as the app mounts it. */
 function Controls(): React.JSX.Element | null {
   useEngineUndoRedo(engine)
@@ -71,7 +79,7 @@ function Controls(): React.JSX.Element | null {
   if (!isShown) return null
   return (
     <>
-      <DrawerSection />
+      <Space />
       <PropertiesSidebar />
     </>
   )
@@ -595,7 +603,7 @@ it('goes on from a typed value with the steps after it, for every selected basep
   expect(engine.getAllBaseplates().map(({ padding }) => padding.left)).toEqual([7, 7])
 })
 
-describe('the drawer’s row in the left panel', () => {
+describe('Space in the left panel', () => {
   it('says there is no drawer, and Add drawer adds one and selects it', async () => {
     expect(drawerRow()).toBeUndefined()
     expect(host.textContent).toContain('No drawer')

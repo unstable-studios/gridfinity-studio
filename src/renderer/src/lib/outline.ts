@@ -1,10 +1,15 @@
 /**
- * The outline of a project, as the left panel lists it in Design: each bin with its pockets,
- * dividers, patterns and groups under it, then what is in no bin. Worked out on plain data: the
- * rows of each section in order, each with its depth and the row it is under, and which of them
- * show when some rows are closed.
+ * The outline of a project, as the left panel lists it in Design: the drawer, the baseplates,
+ * each bin with its pockets, dividers, patterns and groups under it, then what is in no bin.
+ * Worked out on plain data: the rows of each section in order, each with its depth and the row
+ * it is under, and which of them show when some rows are closed.
  *
  * A section is one tree (`OutlineTree`), and a row is listed once, in one section.
+ *
+ * A project has two sides, and one is worked on at a time (`hooks/useBaseplateWork.ts`): the
+ * drawer and the baseplates, or the bins and what is in them. The outline lists both at all
+ * times. What is selected is of one side only, so a row says which side it is of (`sideOfKind`)
+ * and a Shift-click reaches along the rows of its own side (`shownOrder`).
  */
 import { indexItemGroups } from '@/layout-engine/item-groups'
 import { isBinGroup } from '@/layout-engine/types'
@@ -14,6 +19,7 @@ import type {
   LayoutPattern,
   LayoutShape
 } from '@/layout-engine/types'
+import { DRAWER_ID } from '../../../shared/baseplates'
 import { listSections } from './item-group-commands'
 import { patternLevelsByRoot } from './pattern-tree'
 import { rowsWithRowsUnder } from './tree-rows'
@@ -25,10 +31,22 @@ export interface OutlineLayout {
   shapes: LayoutShape[]
   patterns: LayoutPattern[]
   itemGroups: LayoutItemGroup[]
+  /** The baseplates, in the order they are listed. Only their ids are read. */
+  baseplates: readonly { id: string }[]
+  /** Whether the project has a drawer. */
+  hasDrawer: boolean
 }
 
 /** What a row stands for. A shape is a pocket or a divider. */
-export type OutlineRowKind = 'bin' | 'shape' | 'pattern' | 'itemGroup'
+export type OutlineRowKind = 'drawer' | 'baseplate' | 'bin' | 'shape' | 'pattern' | 'itemGroup'
+
+/** A side of a project: the drawer and the baseplates, or the bins and what is in them. */
+export type OutlineSide = 'baseplates' | 'bins'
+
+/** The side a kind of row is of. */
+export function sideOfKind(kind: OutlineRowKind): OutlineSide {
+  return kind === 'drawer' || kind === 'baseplate' ? 'baseplates' : 'bins'
+}
 
 export interface OutlineRow {
   /** The id of the item it stands for. */
@@ -54,6 +72,13 @@ export interface OutlineSection {
 /** The sections that list rows, in the panel's order. */
 export interface Outline {
   /**
+   * Space: the drawer's row (`DRAWER_ID`), or no row with no drawer. Its heading carries no
+   * number; its count is the number of drawers, 0 or 1.
+   */
+  space: OutlineSection
+  /** Baseplates (n): a row for each baseplate. n is the number of baseplates. */
+  baseplates: OutlineSection
+  /**
    * Bins (n): a group of bins above its bins, and under each bin what is in it. n is the number
    * of bins.
    */
@@ -68,7 +93,9 @@ export interface Outline {
 }
 
 /** The sections of an outline, in the panel's order. */
-const sectionsOf = (outline: Pick<Outline, 'bins' | 'notInBin'>): OutlineSection[] => [
+const sectionsOf = (outline: Omit<Outline, 'byId'>): OutlineSection[] => [
+  outline.space,
+  outline.baseplates,
   outline.bins,
   outline.notInBin
 ]
@@ -170,7 +197,18 @@ export function buildOutline(layout: OutlineLayout, closed: ReadonlySet<string>)
     ]
   })
 
+  const top = (id: string, kind: OutlineRowKind): Row => ({ id, kind, depth: 0, parentId: null })
   const sections = {
+    space: section(
+      layout.hasDrawer ? [top(DRAWER_ID, 'drawer')] : [],
+      closed,
+      layout.hasDrawer ? 1 : 0
+    ),
+    baseplates: section(
+      layout.baseplates.map(({ id }) => top(id, 'baseplate')),
+      closed,
+      layout.baseplates.length
+    ),
     bins: section(binRows, closed, bins.length),
     notInBin: section(
       shapeRows(listedIn(null), 0, null),
@@ -211,12 +249,33 @@ export function shownRowOver(outline: Outline, id: string): string | null {
   return closed
 }
 
+/** Every row that shows, in the panel's order from Space down to Not in a bin. */
+export function shownRows(outline: Outline): OutlineRow[] {
+  return sectionsOf(outline).flatMap(({ shown }) => shown)
+}
+
 /**
- * The rows a Shift-click reaches along: the rows that show, Bins first and then Not in a bin, as
- * one list. A row under a closed row is not among them.
+ * Whether a selected item stays in what a click on a row of this side adds to, removes from or
+ * reaches back from. One of the other side does not, and neither does the drawer, which is never
+ * selected with anything else. Of the baseplates' side, only an item with a row there stays:
+ * baseplates are selected as listed, and an id with no row would make a mix that the engine
+ * turns down whole. Of the bins' side, an item with no row stays, as it always has.
  */
-export function shownOrder(outline: Outline): string[] {
-  return sectionsOf(outline).flatMap(({ shown }) => shown.map(({ id }) => id))
+export function keptForClick(outline: Outline, side: OutlineSide, id: string): boolean {
+  const kind = outline.byId.get(id)?.kind
+  if (kind === undefined) return side === 'bins'
+  return kind !== 'drawer' && sideOfKind(kind) === side
+}
+
+/**
+ * The rows a Shift-click on a row of this side reaches along, as one list. Of the bins' side,
+ * the rows that show, Bins first and then Not in a bin: a row under a closed row is not among
+ * them. Of the baseplates' side, the baseplates. The drawer's row is in neither: the drawer is
+ * selected alone, and never by reaching.
+ */
+export function shownOrder(outline: Outline, side: OutlineSide): string[] {
+  const sections = side === 'bins' ? [outline.bins, outline.notInBin] : [outline.baseplates]
+  return sections.flatMap(({ shown }) => shown.map(({ id }) => id))
 }
 
 /**
@@ -228,12 +287,16 @@ export function shownOrder(outline: Outline): string[] {
  *
  * An anchor that does not show, under a closed row, is stood for by that row. The clicked row is
  * always among them: when it is over the anchor it is taken, and the anchor goes with it.
- * Null when there is no row to reach back to or to reach.
+ *
+ * It reaches along the rows of the clicked row's side only (`shownOrder`). Null when there is no
+ * row to reach back to or to reach: an anchor of the other side, or the drawer's row as either,
+ * is none.
  */
 export function shiftRange(outline: Outline, anchor: string, clicked: string): string[] | null {
-  if (!outline.byId.has(anchor)) return null
+  const to = outline.byId.get(clicked)
+  if (!to || !outline.byId.has(anchor)) return null
   const from = shownRowOver(outline, anchor) ?? anchor
-  const order = shownOrder(outline)
+  const order = shownOrder(outline, sideOfKind(to.kind))
   const [start, end] = [order.indexOf(from), order.indexOf(clicked)]
   if (start === -1 || end === -1) return null
   const over = new Set([...rowsOver(outline, from)!, ...rowsOver(outline, clicked)!])

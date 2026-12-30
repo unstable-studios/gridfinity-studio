@@ -2,7 +2,7 @@
  * @vitest-environment jsdom
  *
  * What the left panel's outline costs: it is worked out again when the layout or the closed rows
- * change, and not for a click that only selects.
+ * change, and not for a click that only selects, on either side of the project.
  */
 import 'vitest-canvas-mock'
 
@@ -14,6 +14,8 @@ globalThis.ResizeObserver = class ResizeObserver {
   // eslint-disable-next-line @typescript-eslint/no-empty-function
   disconnect(): void {}
 }
+// jsdom has no layout, and so no scrolling: a selected row is scrolled into view.
+Element.prototype.scrollIntoView = (): void => {}
 
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
@@ -27,6 +29,7 @@ import type { AppModeContext } from '@/hooks/useAppMode'
 import { useOutlineOpen } from '@/hooks/useOutlineOpen'
 import { useProject } from '@/hooks/useProject'
 import { buildOutline } from '@/lib/outline'
+import { DRAWER_ID, NO_PADDING } from '../../../../shared/baseplates'
 import { createEmptyProject } from '../../../../shared/types/project'
 import Sidebar from '../Sidebar'
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
@@ -67,6 +70,8 @@ beforeEach(async () => {
     engine.addShape({ ...style, id, type: 'rect', x, y: 42, width: 10, height: 10, groupId: null, metadata: { name: id } }) // prettier-ignore
     engine.addToGroup(id, binId)
   }
+  engine.setDrawer({ x: 0, y: 0, width: 300, depth: 200, clearance: 0.5 })
+  engine.addBaseplate({ id: 'p1', name: 'First', x: 0, y: 300, widthUnits: 2, depthUnits: 1, padding: NO_PADDING, features: [] }) // prettier-ignore
   engine.select([])
   root = createRoot(panel)
   const refs = {
@@ -118,6 +123,20 @@ it('is not worked out again for a change of selection alone', async () => {
   expect(selectedRows()).toEqual(['Bin one', 'Bin two'])
   await act(async () => engine.select([]))
   expect(selectedRows()).toEqual([])
+  // A baseplate and the drawer, on the canvas and by their rows: that starts work on
+  // baseplates, and a bin's row ends it. What is worked on is no part of the outline either.
+  await act(async () => engine.select(['p1']))
+  expect(selectedRows()).toEqual(['First'])
+  expect(engine.getBaseplateMode()).toBe(true)
+  await act(async () => engine.select([DRAWER_ID]))
+  expect(selectedRows()).toEqual(['Drawer'])
+  await click(row('p1'))
+  expect(selectedRows()).toEqual(['First'])
+  await click(row(DRAWER_ID))
+  expect(selectedRows()).toEqual(['Drawer'])
+  await click(row('one'))
+  expect(selectedRows()).toEqual(['Bin one'])
+  expect(engine.getBaseplateMode()).toBe(false)
   expect(built(), 'none of that changed the layout').toBe(before)
 })
 

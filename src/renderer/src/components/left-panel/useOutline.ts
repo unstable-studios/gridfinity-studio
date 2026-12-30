@@ -7,30 +7,44 @@ import { isBinGroup, useEngineState, useLayoutEngine } from '@/layout-engine'
 import type { BinMetadata, LayoutEngine } from '@/layout-engine'
 import { indexItemGroups } from '@/layout-engine/item-groups'
 import type {
+  LayoutBaseplate,
   LayoutGroup,
   LayoutItemGroup,
   LayoutPattern,
   LayoutShape
 } from '@/layout-engine/types'
+import { BASEPLATE_OVERLAP_TEXT } from '@/lib/baseplates'
 import { outsideItemGroupsBin } from '@/lib/item-group-commands'
 import { pressModifiers, selectionAfterClick } from '@/lib/list-selection'
 import type { RowPress } from '@/lib/list-selection'
 import { LOOSE_POCKET_TEXT, OUTSIDE_GROUPS_BIN_TEXT, isLoosePocket } from '@/lib/loose-pockets'
-import { buildOutline, closedOverSelection, rowsOver, shiftRange, shownOrder } from '@/lib/outline'
+import {
+  buildOutline,
+  closedOverSelection,
+  keptForClick,
+  rowsOver,
+  shiftRange,
+  shownOrder,
+  shownRows,
+  sideOfKind
+} from '@/lib/outline'
 import type { Outline } from '@/lib/outline'
 import { enginePatternWarnings } from '@/lib/pattern-edits'
 import { patternWarningText } from '@/lib/pattern-warnings'
 import { binFootprint, tooBigBinIds, tooBigText } from '@/lib/print-bed'
 import { sentence } from '@/lib/sentence'
 import { shapeWallIssue, wallIssueText } from '@/lib/wall-clearance'
+import { DRAWER_ID, overlappingBaseplates } from '../../../../shared/baseplates'
+import type { DrawerData } from '../../../../shared/baseplates'
 import { DEFAULT_GRIDFINITY_CONFIG } from '../../../../shared/types/project'
+import { useShowSelectedRow } from './useShowSelectedRow'
 
 /** A group that is a bin. */
 export type BinGroup = LayoutGroup & { metadata: BinMetadata }
 
 /**
- * What the outline in the left panel shows of bins and of what is in them, and what a click on a
- * row does. The sections that list rows all take this.
+ * What the outline in the left panel shows of the drawer, the baseplates, the bins and what is in
+ * them, and what a click on a row does. The sections that list rows all take this.
  */
 export interface OutlineState {
   engine: LayoutEngine | null
@@ -38,7 +52,10 @@ export interface OutlineState {
   renamingId: string | null
   /** The rows of each section, in order, and the ones of them that show. */
   outline: Outline
+  /** The drawer its row stands for, or null with none. */
+  drawer: DrawerData | null
   /** The items the rows stand for, by id. */
+  baseplates: ReadonlyMap<string, LayoutBaseplate>
   bins: ReadonlyMap<string, BinGroup>
   shapes: ReadonlyMap<string, LayoutShape>
   patterns: ReadonlyMap<string, LayoutPattern>
@@ -64,8 +81,15 @@ const byId = <Item extends { id: string }>(items: readonly Item[]): Map<string, 
 
 /**
  * The outline of the project for the left panel: read from the engine once, for every section
- * that lists rows. They select as one list, in the order shown, so a Shift-click reaches from a
- * row of Bins down into Not in a bin: there is one row a Shift-click reaches back to, held here.
+ * that lists rows. The rows of a side select as one list, in the order shown, so a Shift-click
+ * reaches from a row of Bins down into Not in a bin: there is one row a Shift-click reaches back
+ * to for the whole panel, held here.
+ *
+ * Both sides of the project are listed at all times, and one is worked on (`useBaseplateWork`).
+ * Nothing here asks which: a row only selects, and the engine starts work on baseplates for a
+ * baseplate or the drawer and ends it for a bin or what is in one. A selection is of one side, so
+ * a click with Shift, Cmd or Ctrl on a row of the other side has nothing to add to or reach from
+ * and selects that row alone, as a plain click does.
  *
  * Which rows are closed is `useOutlineOpen`'s. Nothing here changes it but a row's own triangle
  * or key. A command that puts the keyboard on a row that does not show, or types a name in it,
@@ -87,23 +111,29 @@ export function useOutline(): OutlineState {
   const patterns = useMemo(() => engine?.getPatterns() ?? [], [engine, tick])
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const itemGroups = useMemo(() => engine?.getItemGroups() ?? [], [engine, tick])
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const baseplates = useMemo(() => engine?.getAllBaseplates() ?? [], [engine, tick])
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const drawer = useMemo(() => engine?.getDrawer() ?? null, [engine, tick])
+  const hasDrawer = drawer !== null
   const binGroups = useMemo(() => groups.filter(isBinGroup), [groups])
 
   const lookups = useMemo(
     () => ({
+      baseplates: byId(baseplates),
       bins: byId(binGroups),
       shapes: byId(shapes),
       patterns: byId(patterns),
       itemGroups: byId(itemGroups)
     }),
-    [binGroups, shapes, patterns, itemGroups]
+    [baseplates, binGroups, shapes, patterns, itemGroups]
   )
 
   const closed = useOutlineOpen((state) => state.closed)
   const toggleRow = useOutlineOpen((state) => state.toggle)
   const outline = useMemo(
-    () => buildOutline({ groups, shapes, patterns, itemGroups }, closed),
-    [groups, shapes, patterns, itemGroups, closed]
+    () => buildOutline({ groups, shapes, patterns, itemGroups, baseplates, hasDrawer }, closed),
+    [groups, shapes, patterns, itemGroups, baseplates, hasDrawer, closed]
   )
 
   // For a command that puts the keyboard on a row that does not show (`focusRow`): which rows
@@ -143,9 +173,22 @@ export function useOutline(): OutlineState {
   // `shiftRange`.
   const anchorRef = useRef<string | null>(null)
   const handleRowClick = (id: string, press: RowPress): void => {
-    if (!engine) return
+    const row = outline.byId.get(id)
+    if (!engine || !row) return
+    if (row.kind === 'drawer') {
+      // Alone whatever keys are held: the drawer is never selected with anything else.
+      anchorRef.current = id
+      engine.select([DRAWER_ID])
+      return
+    }
     const { shift, toggle } = pressModifiers(press)
-    const selected = [...selectedIds, ...[...membersOf.keys()].filter(isGroupSelected)]
+    const side = sideOfKind(row.kind)
+    // What the click adds to, removes from or reaches back to: what is selected of the clicked
+    // row's side (`keptForClick`). A selection of the other side is not kept, and neither is the
+    // drawer.
+    const selected = [...selectedIds, ...[...membersOf.keys()].filter(isGroupSelected)].filter(
+      (item) => keptForClick(outline, side, item)
+    )
     // The selection can change on the canvas between clicks. A row that is no longer selected is
     // not where the person last was: reach back from the last selected item with a row instead,
     // shown or under a closed row.
@@ -154,7 +197,7 @@ export function useOutline(): OutlineState {
         ? anchorRef.current
         : (selected.filter((item) => outline.byId.has(item)).at(-1) ?? null)
     const next = selectionAfterClick({
-      order: shownOrder(outline),
+      order: shownOrder(outline, side),
       selected,
       clicked: id,
       anchor,
@@ -163,6 +206,11 @@ export function useOutline(): OutlineState {
       rangeOf: (from, to) => shiftRange(outline, from, to)
     })
     anchorRef.current = next.anchor
+    // Baseplates are selected as listed: nothing goes with one that is not listed itself.
+    if (side === 'baseplates') {
+      engine.select(next.selected)
+      return
+    }
     // Pockets can be selected together with their bin, and only the bin is listed as selected.
     // Changing the selection keeps them, where selecting the listed ones again would not.
     if (toggle && !next.selected.includes(id)) engine.removeFromSelection(itemsOf([id]))
@@ -183,9 +231,14 @@ export function useOutline(): OutlineState {
     if (!selected) engine?.select([id])
   }
 
-  // What is wrong with an item is a warning on its row, never a block: a bin that does not fit
-  // the person's print bed, a pattern whose copies reach outside their bin or overlap, a pocket
-  // that comes too close to its bin's wall, and a pocket in no bin.
+  // What is wrong with an item is a warning on its row, never a block: a baseplate that covers
+  // part of another, a bin that does not fit the person's print bed, a pattern whose copies reach
+  // outside their bin or overlap, a pocket that comes too close to its bin's wall, and a pocket in
+  // no bin.
+  const overlapping = useMemo(
+    () => overlappingBaseplates(baseplates, engine?.getGridConfig().size ?? 1),
+    [engine, baseplates]
+  )
   const patternIssues = useMemo(
     () => (engine ? enginePatternWarnings(engine) : new Map<string, never>()),
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -194,6 +247,7 @@ export function useOutline(): OutlineState {
   const warnings = useMemo(() => {
     const found = new Map<string, string>()
     const { bins } = lookups
+    for (const id of overlapping) found.set(id, BASEPLATE_OVERLAP_TEXT)
     if (printBed) {
       for (const id of tooBigBinIds(binGroups, gridfinity, printBed)) {
         const footprint = binFootprint(bins.get(id)!.metadata, gridfinity)
@@ -213,12 +267,20 @@ export function useOutline(): OutlineState {
       if (issue) found.set(shape.id, sentence(wallIssueText(issue)))
     }
     return found
-  }, [lookups, binGroups, shapes, outside, patternIssues, gridfinity, printBed])
+  }, [lookups, binGroups, shapes, outside, patternIssues, overlapping, gridfinity, printBed])
+
+  // The first row that is marked, selected or closed over the selection, top to bottom.
+  const firstMarked = useMemo(
+    () => shownRows(outline).find(({ id }) => isSelected(id) || holdsSelection.has(id))?.id ?? null,
+    [outline, isSelected, holdsSelection]
+  )
+  useShowSelectedRow(selectedIds, firstMarked)
 
   return {
     engine,
     renamingId,
     outline,
+    drawer,
     ...lookups,
     membersOf,
     warnings,

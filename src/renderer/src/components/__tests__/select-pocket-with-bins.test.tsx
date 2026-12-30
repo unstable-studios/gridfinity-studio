@@ -14,6 +14,8 @@ globalThis.ResizeObserver = class ResizeObserver {
   // eslint-disable-next-line @typescript-eslint/no-empty-function
   disconnect(): void {}
 }
+// jsdom has no layout, and so no scrolling: a selected row is scrolled into view.
+Element.prototype.scrollIntoView = (): void => {}
 
 import Konva from 'konva'
 import { act } from 'react'

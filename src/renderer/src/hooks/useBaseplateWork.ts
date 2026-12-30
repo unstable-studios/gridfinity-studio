@@ -1,6 +1,7 @@
 /**
  * Whether baseplates are being worked on (spec 014): they are what a click and a drag take, the
- * bins and shapes are dimmed, and the left panel, the menus and the edit commands are theirs.
+ * bins and shapes are dimmed on the canvas, and the menus, the hint and the edit commands are
+ * theirs. The left panel lists the same either way.
  *
  * The engine owns that fact (`setBaseplateMode`, `getBaseplateMode`). What is selected decides
  * it: `engine.select` starts the work for baseplates or the drawer and ends it for bins, pockets

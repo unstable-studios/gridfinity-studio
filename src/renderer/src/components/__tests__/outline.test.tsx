@@ -2,8 +2,9 @@
  * @vitest-environment jsdom
  *
  * The outline of the project in the left panel, on a real engine: its sections and their order,
- * Add at Bins, each bin's pockets under it, and rows that open and close. Opening and closing
- * are the tree view pattern's: https://www.w3.org/WAI/ARIA/apg/patterns/treeview/
+ * Add at Bins and at Baseplates, each bin's pockets under it, rows that open and close, the two
+ * sides of the project in the one panel, and the selected row brought into view. Opening and
+ * closing are the tree view pattern's: https://www.w3.org/WAI/ARIA/apg/patterns/treeview/
  */
 import 'vitest-canvas-mock'
 
@@ -15,6 +16,8 @@ globalThis.ResizeObserver = class ResizeObserver {
   // eslint-disable-next-line @typescript-eslint/no-empty-function
   disconnect(): void {}
 }
+// jsdom has no layout, and so no scrolling: a selected row is scrolled into view.
+Element.prototype.scrollIntoView = (): void => {}
 
 import { act, useEffect } from 'react'
 import { createRoot } from 'react-dom/client'
@@ -25,24 +28,31 @@ import { LayoutEngineCtx } from '@/layout-engine/engine-context'
 import { useEngineUndoRedo } from '@/layout-engine'
 import type { LayoutEngine } from '@/layout-engine'
 import { AppModeCtx } from '@/hooks/useAppMode'
-import type { AppModeContext } from '@/hooks/useAppMode'
+import type { ActiveTool, AppModeContext } from '@/hooks/useAppMode'
 import { useEditCommands, useEditShortcuts, useRenaming } from '@/hooks/useEditCommands'
 import type { EditCommands } from '@/hooks/useEditCommands'
 import { useOutlineOpen } from '@/hooks/useOutlineOpen'
 import { useProject } from '@/hooks/useProject'
 import { focusRow } from '@/lib/focus-row'
 import { HOLDS_SELECTION_TEXT } from '@/lib/list-row'
+import { BASEPLATE_OVERLAP_TEXT } from '@/lib/baseplates'
+import { DRAWER_ID, NO_PADDING } from '../../../../shared/baseplates'
+import { COMMAND_NAMES, TOOLS } from '../../../../shared/names'
 import { createEmptyProject } from '../../../../shared/types/project'
 import Sidebar from '../Sidebar'
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
 const style = { rotation: 0, fill: '#eeeeee', stroke: '#000000', strokeWidth: 1 }
-const APP_MODE: AppModeContext = {
+/** The tool that is active when the window's parts are next drawn (`show`). */
+let tool: ActiveTool = 'select'
+/** The tools picked by what is under test. */
+const picked = vi.fn<(tool: ActiveTool) => void>()
+const appMode = (): AppModeContext => ({
   mode: 'layout',
   setMode: () => undefined,
-  activeTool: 'select',
-  setActiveTool: () => undefined
-}
+  activeTool: tool,
+  setActiveTool: picked
+})
 
 let engine: LayoutEngine
 let panel: HTMLElement
@@ -101,7 +111,7 @@ const show = async (withPanel = true): Promise<void> => {
   }
   await act(async () =>
     root.render(
-      <AppModeCtx.Provider value={APP_MODE}>
+      <AppModeCtx.Provider value={appMode()}>
         <LayoutEngineCtx.Provider value={{ engine, ...refs }}>
           <Commands />
           {withPanel && <Sidebar />}
@@ -128,6 +138,8 @@ afterEach(async () => {
   useOutlineOpen.getState().reset()
   localStorage.clear()
   vi.restoreAllMocks()
+  tool = 'select'
+  picked.mockClear()
 })
 
 /** Bin one with a, a group of b and c, and d; bin two with e; and f in no bin. */
@@ -190,6 +202,15 @@ const nextFrame = async (): Promise<void> =>
   act(async () => new Promise((resolve) => requestAnimationFrame(() => resolve())))
 const addButton = (): HTMLButtonElement =>
   panel.querySelector<HTMLButtonElement>('button[aria-label="Add bin"]')!
+/** A section of the panel, whole, by its title without the count: "Space" or "Baseplates". */
+const section = (title: string): HTMLElement =>
+  [...panel.querySelectorAll<HTMLElement>('[role="group"][aria-labelledby]')].find((one) =>
+    titleOf(one).startsWith(title)
+  )!
+/** The sizes a section's Add shows, as "2×1", while it shows them. */
+const sizesIn = (title: string): HTMLElement[] => [
+  ...section(title).querySelectorAll<HTMLElement>('button[aria-label*="×"]')
+]
 const sizeButtons = (): HTMLElement[] => [
   ...panel.querySelectorAll<HTMLElement>('button[aria-label="1×1"]')
 ]
@@ -201,12 +222,12 @@ const nameField = (id: string): HTMLInputElement | null =>
   panel.querySelector<HTMLInputElement>(`[data-row="${id}"] input`)
 
 describe('the sections of the left panel in Design', () => {
-  it('are Bins, Not in a bin and Pocket library, in that order', async () => {
+  it('are Space, Baseplates, Bins, Not in a bin and Pocket library, in that order', async () => {
     await showTray()
-    expect(sections()).toEqual(['Bins (2)', 'Not in a bin (1)'])
+    expect(sections()).toEqual(['Space', 'Baseplates (0)', 'Bins (2)', 'Not in a bin (1)'])
     const text = panel.textContent
-    const at = ['Bins (2)', 'Not in a bin (1)', 'Pocket library'].map((title) =>
-      text.indexOf(title)
+    const at = ['Space', 'Baseplates (0)', 'Bins (2)', 'Not in a bin (1)', 'Pocket library'].map(
+      (title) => text.indexOf(title)
     )
     expect(at.every((place) => place !== -1)).toBe(true)
     expect([...at].sort((a, b) => a - b)).toEqual(at)
@@ -234,11 +255,11 @@ describe('the sections of the left panel in Design', () => {
     addBin('one', 0)
     addPocket('a', 15, 'one')
     await show()
-    expect(sections()).toEqual(['Bins (1)'])
+    expect(sections()).toEqual(['Space', 'Baseplates (0)', 'Bins (1)'])
     expect(panel.textContent).not.toContain('Not in a bin')
     // A pocket taken out of its bin is listed there, and the bin has nothing under it.
     await act(async () => engine.removeFromGroup('a'))
-    expect(sections()).toEqual(['Bins (1)', 'Not in a bin (1)'])
+    expect(sections()).toEqual(['Space', 'Baseplates (0)', 'Bins (1)', 'Not in a bin (1)'])
     expect(shown()).toEqual(['Bin one', 'a'])
     expect(row('Bin one').hasAttribute('aria-expanded')).toBe(false)
   })
@@ -251,7 +272,7 @@ describe('the sections of the left panel in Design', () => {
     engine.groupItems(['b', 'out'])
     engine.select([])
     await show()
-    expect(sections()).toEqual(['Bins (1)', 'Not in a bin (1)'])
+    expect(sections()).toEqual(['Space', 'Baseplates (0)', 'Bins (1)', 'Not in a bin (1)'])
     expect(shown(tree('Bins'))).toEqual(['Bin one', '> a'])
     expect(shown(tree('Not in a bin'))).toEqual(['Group 1', '> b', '> out'])
     expect(row('out').textContent).toContain('Not in its group’s bin, so it isn’t cut.')
@@ -261,7 +282,7 @@ describe('the sections of the left panel in Design', () => {
   // app runs (`lib/add-bin-section.ts`), and no other test reads it.
   it('keep the Bins title with no bins, and show and hide the sizes to add one from with Add', async () => {
     await show()
-    expect(sections()).toEqual(['Bins (0)'])
+    expect(sections()).toEqual(['Space', 'Baseplates (0)', 'Bins (0)'])
     expect(trees()).toEqual([])
     // It reads "Add", and is named for what it adds. With no bins the sizes are open already.
     const add = addButton()
@@ -276,7 +297,7 @@ describe('the sections of the left panel in Design', () => {
 
     // A bin drawn on the canvas: the sizes get out of the way.
     await act(async () => addBin('one', 0))
-    expect(sections()).toEqual(['Bins (1)'])
+    expect(sections()).toEqual(['Space', 'Baseplates (0)', 'Bins (1)'])
     expect(add.getAttribute('aria-expanded')).toBe('false')
     expect(add.hasAttribute('aria-controls')).toBe(false)
     expect(sizeButtons()).toHaveLength(0)
@@ -294,7 +315,7 @@ describe('the sections of the left panel in Design', () => {
     await click(add)
     await click(sizeButtons()[0])
     expect(engine.getAllGroups()).toHaveLength(2)
-    expect(sections()).toEqual(['Bins (2)'])
+    expect(sections()).toEqual(['Space', 'Baseplates (0)', 'Bins (2)'])
     expect(add.getAttribute('aria-expanded')).toBe('true')
     const size = sizeButtons()[0]
     const follows = (a: Node, b: Node): boolean =>
@@ -374,7 +395,7 @@ describe('rows that open and close', () => {
     expect(shown(tree('Not in a bin'))).toEqual(['Group 2'])
     expect(expanded('Group 2')).toBe('false')
     // The count is of the pockets in no bin, shown or not.
-    expect(sections()).toEqual(['Bins (2)', 'Not in a bin (2)'])
+    expect(sections()).toEqual(['Space', 'Baseplates (0)', 'Bins (2)', 'Not in a bin (2)'])
   })
 
   it('are not opened or closed by a click on the rest of the row, or by Enter, which select', async () => {
@@ -869,5 +890,475 @@ describe('a row that moves between the lists', () => {
     await act(async () => engine.removeFromGroup('a'))
     await nextFrame()
     expect(document.activeElement).toBe(elsewhere)
+  })
+})
+
+const PLATE = { x: 0, y: 300, widthUnits: 2, depthUnits: 1, padding: NO_PADDING, features: [] }
+/** The tray, with a drawer and three baseplates side by side. Bins are what is worked on. */
+const showBoth = async (): Promise<void> => {
+  engine.setDrawer({ x: 0, y: 0, width: 300, depth: 200, clearance: 0.5 })
+  engine.addBaseplate({ ...PLATE, id: 'p1', name: 'First' })
+  engine.addBaseplate({ ...PLATE, id: 'p2', name: 'Second', x: 126 })
+  engine.addBaseplate({ ...PLATE, id: 'p3', name: 'Third', x: 252 })
+  await showTray()
+}
+/** Whether baseplates are what is worked on. */
+const onBaseplates = (): boolean => engine.getBaseplateMode()
+/** Right-click a row, and give the names of the items its menu offers. */
+const menuOf = async (name: string): Promise<Array<string | null>> => {
+  await act(async () => {
+    row(name).dispatchEvent(new MouseEvent('contextmenu', { bubbles: true }))
+  })
+  return [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].map(
+    (one) => one.textContent
+  )
+}
+
+describe('the drawer and the baseplates, listed with the bins', () => {
+  it('are there whatever tool is active, and whichever side is worked on', async () => {
+    await showBoth()
+    /** What the panel reads as: its sections, its rows, and every word in it. */
+    const read = (): unknown => ({ sections: sections(), rows: shown(), text: panel.textContent })
+    const before = read()
+    expect(sections()).toEqual(['Space', 'Baseplates (3)', 'Bins (2)', 'Not in a bin (1)'])
+    expect(shown()).toEqual(['Drawer', 'First', 'Second', 'Third', 'Bin one', '> a', '> Group 1', '> > b', '> > c', '> d', 'Bin two', '> e', 'f']) // prettier-ignore
+    expect(panel.textContent.indexOf('Pocket library')).toBeGreaterThan(panel.textContent.indexOf('Not in a bin (1)')) // prettier-ignore
+
+    for (const next of [...TOOLS.map(({ id }) => id), null]) {
+      tool = next
+      await show()
+      expect(read(), `with the tool ${next}`).toEqual(before)
+    }
+    tool = 'select'
+    await show()
+    // No row of either side is dimmed or kept from a click, whichever is worked on: each looks
+    // the same among the baseplates as among the bins.
+    const looks = (): string[] => rowsOf(panel).map((one) => `${nameOf(one)}: ${one.className}`)
+    const amongBins = looks()
+    await act(async () => engine.setBaseplateMode(true))
+    expect(onBaseplates()).toBe(true)
+    expect(read(), 'while baseplates are worked on').toEqual(before)
+    expect(looks()).toEqual(amongBins)
+    for (const one of rowsOf(panel)) {
+      expect(one.getAttribute('aria-disabled'), nameOf(one)!).toBeNull()
+    }
+    await act(async () => engine.setBaseplateMode(false))
+    expect(read(), 'back at the bins').toEqual(before)
+  })
+
+  it('read as the drawing has them: the drawer with its size in mm, a baseplate with its cells', async () => {
+    await showBoth()
+    expect(rowsOf(tree('Space')).map((one) => one.textContent)).toEqual(['Drawer 300 × 200 mm'])
+    expect(rowsOf(tree('Baseplates')).map((one) => one.textContent)).toEqual(['First 2×1', 'Second 2×1', 'Third 2×1']) // prettier-ignore
+    expect(tree('Space').getAttribute('aria-multiselectable'), 'one row').toBeNull()
+    expect(tree('Baseplates').getAttribute('aria-multiselectable')).toBe('true')
+    // Each is a row of the first level, with nothing under it to open.
+    for (const one of [...rowsOf(tree('Space')), ...rowsOf(tree('Baseplates'))]) {
+      expect(one.getAttribute('aria-level')).toBe('1')
+      expect(one.hasAttribute('aria-expanded')).toBe(false)
+    }
+    // The section's title counts the baseplates, and the drawer's has no number.
+    await act(async () => engine.removeBaseplate('p2'))
+    expect(sections().slice(0, 2)).toEqual(['Space', 'Baseplates (2)'])
+  })
+
+  it('say Baseplates (0) and No drawer for a project with neither, and nothing of what is in no bin', async () => {
+    await show()
+    expect(sections()).toEqual(['Space', 'Baseplates (0)', 'Bins (0)'])
+    expect(trees()).toEqual([])
+    expect(section('Space').textContent).toBe('SpaceNo drawerAdd drawer')
+    expect(panel.textContent).not.toContain('Not in a bin')
+    // Add at Baseplates reads "Add", is named for what it adds, and is closed until clicked.
+    const add = section('Baseplates').querySelector<HTMLButtonElement>('button')!
+    expect(add.textContent).toBe('Add')
+    expect(add.getAttribute('aria-label')).toBe(COMMAND_NAMES.addBaseplate)
+    expect(add.getAttribute('aria-expanded')).toBe('false')
+    expect(add.parentElement!.textContent).toBe('Baseplates (0)Add')
+    expect(sizesIn('Baseplates')).toEqual([])
+    expect(section('Baseplates').textContent).toBe('Baseplates (0)Add')
+  })
+
+  it('add a drawer from under Space, selected, which starts work on baseplates', async () => {
+    await showTray()
+    await select('one')
+    const add = [...section('Space').querySelectorAll('button')].find(
+      (one) => one.textContent === COMMAND_NAMES.addDrawer
+    )!
+    await click(add)
+    expect(engine.getDrawer()).toMatchObject({ width: 400, depth: 300 })
+    expect(selected()).toEqual([DRAWER_ID])
+    expect(onBaseplates()).toBe(true)
+    expect(section('Space').textContent).toBe('SpaceDrawer 400 × 300 mm')
+    expect(isSelected('Drawer')).toBe(true)
+    expect(isSelected('Bin one')).toBe(false)
+    // The bins are all still listed.
+    expect(sections()).toEqual(['Space', 'Baseplates (0)', 'Bins (2)', 'Not in a bin (1)'])
+  })
+
+  it('add a baseplate from the sizes Add at Baseplates shows, selected, with Select to move it', async () => {
+    await showTray()
+    await select('one')
+    const add = section('Baseplates').querySelector<HTMLButtonElement>('button')!
+    await click(add)
+    expect(add.getAttribute('aria-expanded')).toBe('true')
+    expect(sizesIn('Baseplates').length).toBeGreaterThan(0)
+    expect(add.getAttribute('aria-controls')).toBe(sizesIn('Baseplates')[0].closest('[id]')!.id)
+    // Opening the sizes selects nothing and starts nothing.
+    expect(selected()).toEqual(['one'])
+    expect(onBaseplates()).toBe(false)
+    expect(picked).not.toHaveBeenCalled()
+
+    await click(section('Baseplates').querySelector<HTMLElement>('button[aria-label="2×1"]')!)
+    const [plate] = engine.getAllBaseplates()
+    expect(plate).toMatchObject({ widthUnits: 2, depthUnits: 1 })
+    expect(selected()).toEqual([plate.id])
+    expect(onBaseplates()).toBe(true)
+    expect(picked.mock.calls).toEqual([['select']])
+    expect(sections()).toEqual(['Space', 'Baseplates (1)', 'Bins (2)', 'Not in a bin (1)'])
+    expect(rowsOf(tree('Baseplates')).map((one) => one.textContent)).toEqual(['Baseplate 1 2×1'])
+    expect(isSelected('Baseplate 1')).toBe(true)
+    // The sizes stay for the next one, between the title and the rows, until Add hides them.
+    expect(add.getAttribute('aria-expanded')).toBe('true')
+    const follows = (a: Node, b: Node): boolean =>
+      (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0
+    expect(follows(add, sizesIn('Baseplates')[0])).toBe(true)
+    expect(follows(sizesIn('Baseplates')[0], tree('Baseplates'))).toBe(true)
+    await click(sizesIn('Baseplates')[0])
+    expect(engine.getAllBaseplates()).toHaveLength(2)
+    await click(add)
+    expect(add.getAttribute('aria-expanded')).toBe('false')
+    expect(sizesIn('Baseplates')).toEqual([])
+    expect(engine.getAllBaseplates()).toHaveLength(2)
+  })
+
+  it('warn on the row of a baseplate that lies on another', async () => {
+    engine.addBaseplate({ ...PLATE, id: 'p4', name: 'Fourth', x: 42 })
+    await showBoth()
+    const warned = (name: string): boolean => row(name).textContent.includes(BASEPLATE_OVERLAP_TEXT)
+    // Edges that touch are no overlap: the second begins where the fourth ends.
+    expect(['Fourth', 'First', 'Second', 'Third'].map(warned)).toEqual([true, true, false, false])
+    await act(async () => engine.removeBaseplate('p4'))
+    expect(['First', 'Second', 'Third'].map(warned)).toEqual([false, false, false])
+  })
+
+  it('take a baseplate’s name typed in its row', async () => {
+    await showBoth()
+    await act(async () => useRenaming.setState({ id: 'p2' }))
+    const field = nameField('p2')!
+    expect(field.getAttribute('aria-label')).toBe('Baseplate name')
+    expect(field.value).toBe('Second')
+    expect(field.closest('[role="treeitem"]')!.getAttribute('data-row')).toBe('p2')
+    const setText = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!
+    await act(async () => {
+      setText.call(field, 'Tray')
+      field.dispatchEvent(new Event('input', { bubbles: true }))
+    })
+    await act(async () => {
+      field.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
+    })
+    expect(engine.getBaseplate('p2')!.name).toBe('Tray')
+    expect(rowsOf(tree('Baseplates')).map((one) => one.textContent)).toEqual(['First 2×1', 'Tray 2×1', 'Third 2×1']) // prettier-ignore
+    // The drawer has no name to type.
+    await act(async () => useRenaming.setState({ id: DRAWER_ID }))
+    expect(nameField(DRAWER_ID)).toBeNull()
+  })
+})
+
+describe('a row of the side that is not worked on', () => {
+  beforeEach(showBoth)
+
+  it('starts work on baseplates when it is a baseplate’s or the drawer’s, and ends it when it is a bin’s or a pocket’s', async () => {
+    expect(onBaseplates()).toBe(false)
+    await click(row('Second'))
+    expect(selected()).toEqual(['p2'])
+    expect(onBaseplates()).toBe(true)
+    expect(isSelected('Second')).toBe(true)
+
+    await click(row('Bin one'))
+    expect(selected()).toEqual(['one'])
+    expect(onBaseplates()).toBe(false)
+    expect(isSelected('Second')).toBe(false)
+
+    await click(row('Drawer'))
+    expect(selected()).toEqual([DRAWER_ID])
+    expect(onBaseplates()).toBe(true)
+
+    await click(row('f'))
+    expect(selected()).toEqual(['f'])
+    expect(onBaseplates()).toBe(false)
+
+    // A group's row and a pattern's member end it too, and the keyboard starts it as a click does.
+    await click(row('First'))
+    await click(row('Group 1'))
+    expect(selected()).toEqual(['b', 'c'])
+    expect(onBaseplates()).toBe(false)
+    await focus(row('Third'))
+    await press('Enter')
+    expect(selected()).toEqual(['p3'])
+    expect(onBaseplates()).toBe(true)
+    // No tool is picked by any of it: Select, which was active, stays.
+    expect(picked).not.toHaveBeenCalled()
+  })
+
+  it('is selected alone by a click with Cmd, Ctrl or Shift, as by a plain click', async () => {
+    await click(row('a'))
+    await click(row('d'), { ctrlKey: true })
+    expect(selected()).toEqual(['a', 'd'])
+
+    // From the bins to a baseplate: nothing of the bins is kept, and none is added to.
+    await click(row('Second'), { metaKey: true })
+    expect(selected()).toEqual(['p2'])
+    expect(onBaseplates()).toBe(true)
+    // And back, to a pocket.
+    await click(row('e'), { ctrlKey: true })
+    expect(selected()).toEqual(['e'])
+    expect(onBaseplates()).toBe(false)
+
+    // Shift reaches back to nothing on the other side: the clicked row alone.
+    await click(row('Third'), { shiftKey: true })
+    expect(selected()).toEqual(['p3'])
+    expect(onBaseplates()).toBe(true)
+    await click(row('Bin two'), { shiftKey: true })
+    expect(selected()).toEqual(['two'])
+    expect(onBaseplates()).toBe(false)
+    await click(row('First'), { shiftKey: true, ctrlKey: true })
+    expect(selected()).toEqual(['p1'])
+
+    // A group's row with Cmd takes the group, whole and alone.
+    await click(row('Group 1'), { metaKey: true })
+    expect(selected()).toEqual(['b', 'c'])
+    expect(onBaseplates()).toBe(false)
+    // Space on a row is Cmd or Ctrl with a click.
+    await focus(row('Second'))
+    await press(' ')
+    expect(selected()).toEqual(['p2'])
+    expect(onBaseplates()).toBe(true)
+  })
+
+  it('is where the next Shift-click reaches back to, along its own side', async () => {
+    await click(row('a'))
+    await click(row('First'), { metaKey: true })
+    await click(row('Third'), { shiftKey: true })
+    expect(selected()).toEqual(['p1', 'p2', 'p3'])
+    // Not from the pocket picked before it, which is of the other side.
+    await click(row('d'), { shiftKey: true })
+    expect(selected()).toEqual(['d'])
+    await click(row('f'), { shiftKey: true })
+    // e goes with its bin, and is not listed as selected.
+    expect(selected()).toEqual(['d', 'f', 'two'])
+  })
+
+  it('leaves the clicked row marked after every Shift-click from one side to the other', async () => {
+    const baseplateSide = ['Drawer', 'First', 'Second', 'Third']
+    const binSide = ['Bin one', 'a', 'Group 1', 'b', 'd', 'Bin two', 'e', 'f']
+    for (const [from, to] of [
+      ...baseplateSide.flatMap((a) => binSide.map((b) => [a, b])),
+      ...binSide.flatMap((a) => baseplateSide.map((b) => [a, b]))
+    ]) {
+      await click(row(from))
+      await click(row(to), { shiftKey: true })
+      expect(isSelected(to), `${from} to ${to}: the clicked row`).toBe(true)
+      expect(isSelected(from), `${from} to ${to}: the row of the other side`).toBe(false)
+      expect(onBaseplates(), `${from} to ${to}`).toBe(baseplateSide.includes(to))
+    }
+  })
+})
+
+describe('the baseplates’ rows and the drawer’s', () => {
+  beforeEach(showBoth)
+
+  it('select as the rows of a list: Cmd or Ctrl adds and removes, Shift reaches', async () => {
+    await click(row('First'))
+    await click(row('Third'), { shiftKey: true })
+    expect(selected()).toEqual(['p1', 'p2', 'p3'])
+    await click(row('Second'), { ctrlKey: true })
+    expect(selected()).toEqual(['p1', 'p3'])
+    await click(row('Second'), { metaKey: true })
+    expect(selected()).toEqual(['p1', 'p2', 'p3'])
+    await click(row('Second'))
+    expect(selected()).toEqual(['p2'])
+    // Selected on the canvas since, a baseplate is where Shift reaches back to.
+    await select('p3')
+    await click(row('First'), { shiftKey: true })
+    expect(selected()).toEqual(['p1', 'p2', 'p3'])
+  })
+
+  it('never select the drawer with a baseplate, and never reach to it or from it', async () => {
+    await click(row('First'))
+    await click(row('Drawer'), { metaKey: true })
+    expect(selected()).toEqual([DRAWER_ID])
+    // Shift from the drawer reaches along no baseplates.
+    await click(row('Third'), { shiftKey: true })
+    expect(selected()).toEqual(['p3'])
+    await click(row('Drawer'), { shiftKey: true })
+    expect(selected()).toEqual([DRAWER_ID])
+    // Cmd or Ctrl on a baseplate does not keep the drawer.
+    await click(row('Second'), { ctrlKey: true })
+    expect(selected()).toEqual(['p2'])
+    await click(row('Third'), { ctrlKey: true })
+    expect(selected()).toEqual(['p2', 'p3'])
+    // The drawer's row with Cmd or Ctrl again takes the drawer alone.
+    await click(row('Drawer'), { ctrlKey: true })
+    expect(selected()).toEqual([DRAWER_ID])
+    expect(isSelected('Second')).toBe(false)
+  })
+})
+
+describe('a right-click on a row of the side that is not worked on', () => {
+  beforeEach(showBoth)
+
+  it('on a baseplate’s row, with a bin selected, opens the baseplate’s menu', async () => {
+    await select('one')
+    const names = await menuOf('Second')
+    expect(selected()).toEqual(['p2'])
+    expect(onBaseplates()).toBe(true)
+    expect(names).toEqual(
+      (['rename', 'cut', 'copy', 'paste', 'duplicate', 'selectAll', 'delete'] as const).map(
+        (id) => COMMAND_NAMES[id]
+      )
+    )
+  })
+
+  it('on the drawer’s row, with a pocket selected, opens the drawer’s menu', async () => {
+    await select('a')
+    const names = await menuOf('Drawer')
+    expect(selected()).toEqual([DRAWER_ID])
+    expect(onBaseplates()).toBe(true)
+    expect(names).toEqual((['paste', 'selectAll', 'delete'] as const).map((id) => COMMAND_NAMES[id])) // prettier-ignore
+  })
+
+  it('on a bin’s row, with a baseplate selected, opens the bin’s menu', async () => {
+    await select('p2')
+    expect(onBaseplates()).toBe(true)
+    const names = await menuOf('Bin one')
+    expect(selected()).toEqual(['one'])
+    expect(onBaseplates()).toBe(false)
+    expect(names).toContain(COMMAND_NAMES.exportThisBin)
+    expect(names).toContain(COMMAND_NAMES.addBinBeside)
+  })
+
+  it('on a pocket’s row, with the drawer selected, opens the pocket’s menu', async () => {
+    await select(DRAWER_ID)
+    expect(onBaseplates()).toBe(true)
+    const names = await menuOf('a')
+    expect(selected()).toEqual(['a'])
+    expect(onBaseplates()).toBe(false)
+    expect(names).toContain(COMMAND_NAMES.takeOutOfBin)
+    expect(names).not.toContain(COMMAND_NAMES.exportThisBin)
+  })
+})
+
+describe('the first selected row, when the selection changes outside the panel', () => {
+  /** Each row that was scrolled into view, by its name, with how. */
+  let scrolled: Array<[name: string | null | undefined, how: unknown]>
+
+  beforeEach(async () => {
+    scrolled = []
+    vi.spyOn(Element.prototype, 'scrollIntoView').mockImplementation(function (
+      this: Element,
+      how?: boolean | ScrollIntoViewOptions
+    ) {
+      scrolled.push([nameOf(this), how])
+    })
+    await showBoth()
+  })
+
+  /** A press of the pointer outside the panel, as on the canvas or on a menu. */
+  const pressOutside = async (): Promise<void> =>
+    act(async () => {
+      elsewhere.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true }))
+    })
+  /** Select as a click on the canvas does: a press outside the panel, and then the selection. */
+  const selectOutside = async (...ids: string[]): Promise<void> => {
+    await pressOutside()
+    await select(...ids)
+  }
+  const NEAREST = { block: 'nearest' }
+
+  it('is scrolled into view, no further than it takes, and the keyboard stays where it is', async () => {
+    await focus(elsewhere)
+    await selectOutside('e')
+    expect(scrolled).toEqual([['e', NEAREST]])
+    expect(document.activeElement).toBe(elsewhere)
+
+    // With the keyboard on a row, that row keeps it.
+    await focus(row('f'))
+    await selectOutside('a')
+    expect(scrolled).toEqual([['e', NEAREST], ['a', NEAREST]]) // prettier-ignore
+    expect(focused()).toBe('f')
+    expect(document.activeElement).toBe(row('f'))
+  })
+
+  it('is the topmost of several, whatever order they were selected in', async () => {
+    await selectOutside('f', 'd', 'e')
+    expect(scrolled).toEqual([['d', NEAREST]])
+    // A group whose pockets are all selected is selected by its row, which is above them.
+    await selectOutside('c', 'b')
+    expect(scrolled.at(-1)).toEqual(['Group 1', NEAREST])
+    // A baseplate's row and the drawer's are rows as any other.
+    await selectOutside('p3', 'p2')
+    expect(scrolled.at(-1)).toEqual(['Second', NEAREST])
+    await selectOutside(DRAWER_ID)
+    expect(scrolled.at(-1)).toEqual(['Drawer', NEAREST])
+    expect(scrolled).toHaveLength(4)
+  })
+
+  it('is the closed row over it, when its own row does not show', async () => {
+    await click(toggleOf('Bin two'))
+    await click(toggleOf('Group 1'))
+    expect(scrolled, 'closing a row scrolls nothing').toEqual([])
+    await selectOutside('e')
+    expect(scrolled).toEqual([['Bin two', NEAREST]])
+    expect(expanded('Bin two'), 'and it stays closed').toBe('false')
+    await selectOutside('c')
+    expect(scrolled.at(-1)).toEqual(['Group 1', NEAREST])
+    await click(toggleOf('Bin one'))
+    await selectOutside('b', 'c')
+    expect(scrolled.at(-1)).toEqual(['Bin one', NEAREST])
+  })
+
+  it('is scrolled to for a command run by a key, also with the keyboard on a row', async () => {
+    await click(row('f'))
+    await focus(row('f'))
+    expect(scrolled).toEqual([])
+    // Cmd or Ctrl+A is the window's command, from wherever the keyboard is.
+    await press('a', { ctrlKey: true })
+    await act(async () => edit.selectAll())
+    expect(scrolled).toEqual([['Bin one', NEAREST]])
+    expect(focused()).toBe('f')
+  })
+
+  it('moves nothing when the panel made the change: a click, Enter or Space on a row, or a right-click', async () => {
+    await click(row('f'))
+    await click(row('a'), { shiftKey: true })
+    await click(row('e'), { ctrlKey: true })
+    await click(row('Second'))
+    await click(row('Drawer'))
+    await focus(row('Bin two'))
+    await press('Enter')
+    await focus(row('f'))
+    await press(' ')
+    expect(selected()).toEqual(['f', 'two'])
+    await menuOf('d')
+    expect(selected()).toEqual(['d'])
+    expect(scrolled).toEqual([])
+  })
+
+  it('moves nothing when nothing is selected any more, or the same is selected still', async () => {
+    await selectOutside('e')
+    expect(scrolled).toHaveLength(1)
+    // The layout changes and the selection does not.
+    await pressOutside()
+    await act(async () => engine.updateShape('a', { x: 20 }))
+    await act(async () => engine.select(['e']))
+    expect(scrolled).toHaveLength(1)
+    // Closing the row over it marks that row, and scrolls nothing: the selection is the same.
+    await click(toggleOf('Bin two'))
+    await pressOutside()
+    await act(async () => engine.updateShape('a', { x: 22 }))
+    expect(scrolled).toHaveLength(1)
+    await selectOutside()
+    expect(selected()).toEqual([])
+    expect(scrolled).toHaveLength(1)
   })
 })

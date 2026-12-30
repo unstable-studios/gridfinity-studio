@@ -102,7 +102,7 @@ Bin `metadata`:
 | `heightUnits`              | number  | Height in height units. New bins get 3.                                          |
 | `hasLip`                   | boolean | Whether the bin has a stacking lip.                                              |
 | `hollow`                   | boolean | Optional. Walls and floor only, no pockets; it can hold dividers. Absent: solid. |
-| `name`                     | string  | Optional. Shown in the sidebar and used for export file names.                   |
+| `name`                     | string  | Optional. Shown in the left panel and used for export file names.                |
 
 ### Shapes
 
@@ -141,7 +141,7 @@ Shape `metadata`:
 
 | Field              | Type   | Notes                                                                                                                                                                                                                                                                     |
 | ------------------ | ------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `name`             | string | Optional. Shown in the sidebar.                                                                                                                                                                                                                                           |
+| `name`             | string | Optional. Shown in the left panel.                                                                                                                                                                                                                                        |
 | `pocket.depth`     | number | Optional. How deep the pocket is cut from the top of the bin. When absent, the pocket goes down to the bin's floor, or to 1 mm above a deeper magnet or screw hole it is over.                                                                                            |
 | `pocket.clearance` | number | Optional. Extra room around the shape. 0.25 when absent, and what a shape drawn in a bin is given.                                                                                                                                                                        |
 | `pocket.edge`      | object | Optional. The edge around the pocket's top: `style`, `"chamfer"` or `"fillet"`, and `size`, in mm, how far it reaches out from the pocket and down its walls. When absent, the edge is sharp. It is stored as it was set; when a pocket has less room, it is cut smaller. |
@@ -153,7 +153,7 @@ A pattern repeats one item, its **source**, along one or more axes. The source i
 | Field         | Type           | Notes                                                                                                                                   |
 | ------------- | -------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
 | `id`          | string         | Unique across bins, shapes, patterns, item groups and baseplates.                                                                       |
-| `name`        | string         | Optional. Shown in the sidebar.                                                                                                         |
+| `name`        | string         | Optional. Shown in the left panel.                                                                                                      |
 | `sourceId`    | string         | The item repeated: a shape, a bin or a pattern. No two patterns repeat the same item.                                                   |
 | `groupId`     | string or null | The bin the pattern is in: its root source's (the shape or bin at the end of the chain). Null for a pattern of bins or of loose shapes. |
 | `itemGroupId` | string or null | Optional. The [item group](#item-groups) the pattern is in. A pattern's source is never in one: the outermost pattern is the member.    |
@@ -193,7 +193,7 @@ Pockets, or whole bins, that are selected and moved as one. An item says which g
 | Field      | Type   | Notes                                                                                                                              |
 | ---------- | ------ | ---------------------------------------------------------------------------------------------------------------------------------- |
 | `id`       | string | Unique across bins, shapes, patterns, item groups and baseplates.                                                                  |
-| `name`     | string | Optional. Shown in the sidebar.                                                                                                    |
+| `name`     | string | Optional. Shown in the left panel.                                                                                                 |
 | `kind`     | string | `"pockets"` or `"bins"`: what it holds, never both. A pattern counts as what it repeats in the end. A divider is in no item group. |
 | `parentId` | null   | The item group this one is in. The app doesn't nest them, and writes null.                                                         |
 
@@ -214,7 +214,7 @@ A baseplate is the grid bins stand on: a plate of whole cells, `gridfinity.baseU
 | Field                      | Type     | Notes                                                                                                                          |
 | -------------------------- | -------- | ------------------------------------------------------------------------------------------------------------------------------ |
 | `id`                       | string   | Unique across bins, shapes, patterns, item groups and baseplates.                                                              |
-| `name`                     | string   | Optional. Shown in the sidebar.                                                                                                |
+| `name`                     | string   | Optional. Shown in the left panel.                                                                                             |
 | `x`, `y`                   | number   | The lower-left corner of the cells, as for a bin. The padding is outside it. From -100,000 to 100,000.                         |
 | `widthUnits`, `depthUnits` | number   | Size in cells. Whole numbers from 1 to 100.                                                                                    |
 | `padding`                  | object   | `{ left, right, front, back }`: solid frame outside the cells, in mm, each from 0 to 1,000.                                    |

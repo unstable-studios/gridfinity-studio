@@ -1,4 +1,5 @@
 import { startRenaming, useRenaming } from '@/hooks/useEditCommands'
+import { baseplateName, renameBaseplates } from '@/lib/baseplates'
 import { itemGroupCount, itemGroupLabel } from '@/lib/item-group-commands'
 import { storedName } from '@/lib/item-name'
 import type { OutlineRow as OutlineRowData } from '@/lib/outline'
@@ -7,6 +8,7 @@ import { shapeTypeLabel } from '@/lib/shape-labels'
 import OutlineRow from './OutlineRow'
 import type { OutlineRowProps } from './OutlineRow'
 import type { OutlineState } from './useOutline'
+import { numberText } from '../../../../shared/file-limits'
 
 /** A row of a list, as `OutlineTree` takes them. */
 export type RowElement = React.ReactElement<OutlineRowProps>
@@ -38,6 +40,27 @@ function rowText(
 ): Pick<OutlineRowProps, 'name' | 'kind' | 'rowKind' | 'renaming' | 'onRenameStart'> {
   const { engine, renamingId } = state
   switch (kind) {
+    case 'drawer': {
+      // It is there while it has a row. "Drawer" is what the item is called, as "Bin 1" is: it
+      // has no name of its own to type.
+      const { width, depth } = state.drawer!
+      return { name: 'Drawer', kind: `${numberText(width)} × ${numberText(depth)} mm` }
+    }
+    case 'baseplate': {
+      const plate = state.baseplates.get(id)!
+      const name = baseplateName(plate)
+      return {
+        name,
+        kind: `${plate.widthUnits}×${plate.depthUnits}`,
+        ...renamingProps(
+          renamingId,
+          id,
+          'Baseplate name',
+          name,
+          (next) => engine && renameBaseplates(engine, [id], next)
+        )
+      }
+    }
     case 'bin': {
       const meta = state.bins.get(id)!.metadata
       const name = storedName(meta) ?? 'Bin'
@@ -87,6 +110,9 @@ function rowText(
  * The rows of a section of the outline, as elements, all side by side whatever their depth: a
  * row in an element of its own with the rows under it would be drawn anew, and lose the keyboard,
  * when the items around it are grouped or deleted. `rows` is the rows that show.
+ *
+ * A row's element has the item's id (`data-row`), which is what `focusRow` finds it by: Add drawer
+ * and Fill drawer put the keyboard on the row of what they added.
  */
 export function outlineRows(state: OutlineState, rows: readonly OutlineRowData[]): RowElement[] {
   return rows.map((row) => (
