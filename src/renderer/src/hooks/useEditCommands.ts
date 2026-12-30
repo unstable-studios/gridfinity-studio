@@ -13,6 +13,7 @@ import { canHoldPockets, isHollowBin } from '@/layout-engine/bin-contents'
 import { binsForItemGroup, isInBin, refusingItemGroup } from '@/layout-engine/item-groups'
 import { isDivider } from '@/layout-engine/types'
 import type { LayoutGroup, LayoutShape } from '@/layout-engine/types'
+import { rowOf } from '@/lib/focus-row'
 import { storedName } from '@/lib/item-name'
 import {
   notifyCopyTooLarge,
@@ -43,6 +44,7 @@ import { expandPattern, indexPatterns } from '../../../shared/patterns'
 import { useAppMode } from './useAppMode'
 import { useWorkingOnBaseplates } from './useBaseplateWork'
 import { clearBaseplateClipboard, useBaseplateCommands } from './useBaseplateCommands'
+import { useOutlineOpen } from './useOutlineOpen'
 import { useProject } from './useProject'
 
 interface ClipboardState {
@@ -145,8 +147,25 @@ export interface EditCommands {
 /** The item the Pattern dialog is open for, if it is open. */
 export const usePatternDialog = create<{ sourceId: string | null }>(() => ({ sourceId: null }))
 
-/** The row in the left panel's lists whose name is being typed, if any. */
+/**
+ * The row in the left panel's lists whose name is being typed, if any. Start one with
+ * `startRenaming`, never by setting this.
+ */
 export const useRenaming = create<{ id: string | null }>(() => ({ id: null }))
+
+/**
+ * Start typing a new name for an item, in its row in the left panel: every way a rename starts
+ * comes here. The row draws the field, so the rows it is under are opened first (`reveal`). An
+ * item with no row on the page a frame later, as a bin while the panel lists baseplates, is not
+ * being renamed: nothing stays waiting to show up when its row next does.
+ */
+export function startRenaming(id: string): void {
+  useOutlineOpen.getState().reveal(id)
+  useRenaming.setState({ id })
+  requestAnimationFrame(() => {
+    if (useRenaming.getState().id === id && rowOf(id) === null) useRenaming.setState({ id: null })
+  })
+}
 
 /**
  * The bin each shape of a pasted item group goes in (spec 016), or the one that refuses it. The
@@ -380,7 +399,7 @@ export function useEditCommands(): EditCommands {
     const ids = engine.getSelectedIds()
     const id =
       ids.length === 1 && !engine.getPattern(ids[0]) ? ids[0] : selectedItemGroup(engine, ids)?.id
-    if (id) useRenaming.setState({ id })
+    if (id) startRenaming(id)
   }, [engine])
 
   const pattern = useCallback(() => {
@@ -481,8 +500,10 @@ export function editCommandForKey(e: KeyPress): EditCommand | undefined {
 }
 
 /**
- * The keyboard shortcuts for the edit commands, and the clipboard's reset when the project
- * changes. Mount this once: two would run every shortcut twice.
+ * The keyboard shortcuts for the edit commands, and what is reset when the project changes: the
+ * clipboard and the name being typed in a row. Which rows of the outline are closed is reset
+ * each time a project is put in place (`loadId`), the open one's own file included, and not by
+ * Save as. Mount this once: two would run every shortcut twice.
  */
 export function useEditShortcuts(): void {
   const engine = useLayoutEngine()
@@ -499,6 +520,14 @@ export function useEditShortcuts(): void {
     useClipboard.setState({ content: null, nextOffset: 0, largeBins: [] })
     useRenaming.setState({ id: null })
   }, [projectKey])
+
+  // Which rows are closed is the person's view of one project as it is open now. Every project
+  // put in place starts all open: a new one, an opened one or an example, the same file opened
+  // again too, which `settings.createdAt` cannot tell apart. Save and Save as put none in place.
+  const loadId = useProject((s) => s.loadId)
+  useEffect(() => {
+    useOutlineOpen.getState().reset()
+  }, [loadId])
 
   // Cutting the last baseplate lets the base unit change, and one cut before would then be
   // pasted off the grid.

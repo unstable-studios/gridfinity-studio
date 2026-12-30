@@ -129,14 +129,17 @@ type ListId = Extract<Section, { counted: true }>['id']
 /** Where in the drawer, across it or front to back. */
 type DrawerPlace = 'Left' | 'Center' | 'Right' | 'Front' | 'Middle' | 'Back'
 
+/** A list of the left panel in Design, which is a group named by its title: `section`. */
+type OutlineSectionId = Exclude<ListId, 'plates'>
+
 /** A part of one panel, whose title there is its name alone. */
 type TitledSectionId = Exclude<
   Extract<Section, { panels: readonly [unknown] }>,
-  { counted: true }
+  { counted: true } | { fieldGroup: true }
 >['id']
 
-/** A part of the left panel that also titles a group of fields in Properties. */
-type PropertyGroupId = Extract<Section, { panels: readonly ['left', 'properties'] }>['id']
+/** A name that titles a group of fields in Properties. */
+type PropertyGroupId = Extract<Section, { fieldGroup: true }>['id']
 
 /** A list's title with any count after it: "Bins (2)". */
 function countedTitle(name: string): RegExp {
@@ -421,22 +424,38 @@ export class StudioApp {
   }
 
   /**
-   * The panel down the left side. Under the project's name it has the lists of bins and shapes
-   * in Design, the sizes and list of baseplates while baseplates are worked on, and what to
-   * export in Preview.
+   * The panel down the left side. Under the project's name it has, in Design, the bins with what
+   * is in each under it, what is in no bin, and the pocket library; the sizes and list of
+   * baseplates while baseplates are worked on; and what to export in Preview.
    */
   get leftPanel(): Locator {
     return this.page.locator('aside')
   }
 
-  /** A size in the grid of sizes the left panel shows: "2×1" is two units wide and one deep. */
-  private sizeButton(width: number, depth: number): Locator {
-    return this.leftPanel.getByRole('button', { name: `${width}×${depth}`, exact: true })
+  /**
+   * A list of the left panel in Design, whole: its title, what its title's line holds, and its
+   * rows. Bins is always there, and Not in a bin while something is in none.
+   */
+  section(id: OutlineSectionId): Locator {
+    return this.leftPanel.getByRole('group', { name: countedTitle(SECTION_NAMES[id]) })
   }
 
-  /** Add a bin this many grid units wide and deep, from the left panel's Add bin section. */
+  /**
+   * A size in a grid of sizes of the left panel: "2×1" is two units wide and one deep. `within`
+   * is the part of the panel whose grid it is.
+   */
+  private sizeButton(within: Locator, width: number, depth: number): Locator {
+    return within.getByRole('button', { name: `${width}×${depth}`, exact: true })
+  }
+
+  /**
+   * Add a bin this many grid units wide and deep, from the sizes that Add at Bins shows in the
+   * left panel. It opens them first if they are closed.
+   */
   async addBin(width: number, depth: number): Promise<void> {
-    await this.sizeButton(width, depth).click()
+    const add = this.commandButton('addBin')
+    if ((await add.getAttribute('aria-expanded')) !== 'true') await add.click()
+    await this.sizeButton(this.section('bins'), width, depth).click()
   }
 
   /**
@@ -444,7 +463,7 @@ export class StudioApp {
    * while baseplates are worked on. Select the Baseplate tool first, which starts that.
    */
   async addBaseplate(width: number, depth: number): Promise<void> {
-    await this.sizeButton(width, depth).click()
+    await this.sizeButton(this.leftPanel, width, depth).click()
   }
 
   /**
@@ -471,8 +490,8 @@ export class StudioApp {
   /**
    * The title of a part of the left panel or of Properties, by its id: "Bin properties" over a
    * bin's fields. It is looked for in the one panel that has it. A list's title carries a count
-   * (`listTitle`), and Bins and Shapes in Properties title a group (`propertyGroup`), so those
-   * ids are not taken here.
+   * (`listTitle`), and Bins and Shapes in Properties title a group of fields (`propertyGroup`),
+   * so those ids are not taken here.
    */
   sectionTitle(id: TitledSectionId): Locator {
     const { name, panels } = SECTIONS.find((section) => section.id === id)!
@@ -483,20 +502,15 @@ export class StudioApp {
       .and(this.page.locator(':not([role="treeitem"] *)'))
   }
 
-  /** The title of a part of the left panel that opens and closes by it, such as Add bin. */
-  sectionButton(id: TitledSectionId): Locator {
-    return this.page.getByRole('button', { name: SECTION_NAMES[id], exact: true })
-  }
-
   /** The print plates listed in the left panel in Preview, each with what is on it. */
   get plateList(): Locator {
     return this.page.getByRole('list', { name: SECTION_NAMES.plates })
   }
 
   /**
-   * Every row of the left panel's lists: bins, shapes, patterns, groups and baseplates, and the
+   * Every row the left panel shows: bins, shapes, patterns, groups and baseplates, and the
    * drawer's. Each list is a tree and each row a row of it, so Tab stops at one row of a list and
-   * the arrow keys move between its rows.
+   * the arrow keys move between its rows. The rows under a closed row are not on the page.
    */
   get rows(): Locator {
     return this.leftPanel.getByRole('treeitem')
@@ -529,6 +543,31 @@ export class StudioApp {
   /** Whether a row is selected now, for a spec that goes on by it. To check it, `expectRowSelected`. */
   async isRowSelected(row: Locator): Promise<boolean> {
     return (await row.getAttribute('aria-selected')) === 'true'
+  }
+
+  /**
+   * The triangle at the start of a row with rows under it, by the name the row starts with. A
+   * click shows or hides those rows and selects nothing.
+   */
+  rowToggle(name: string | RegExp): Locator {
+    return this.row(name).locator('[data-row-toggle]')
+  }
+
+  /**
+   * That a row's rows show, or with `false` that the row is closed. With `null`, that it has no
+   * rows under it, and so says neither.
+   */
+  async expectRowOpen(row: Locator, open: boolean | null = true): Promise<void> {
+    if (open === null) await expect(row).not.toHaveAttribute('aria-expanded', /.*/)
+    else await expect(row).toHaveAttribute('aria-expanded', String(open))
+  }
+
+  /**
+   * That a closed row is marked as holding the selection, or with `false` that it is not: it is
+   * not selected itself, and something under it that does not show is.
+   */
+  async expectRowHoldsSelection(row: Locator, holds = true): Promise<void> {
+    await expect(row.getByText(', selection inside')).toHaveCount(holds ? 1 : 0)
   }
 
   /**
@@ -700,21 +739,26 @@ export class StudioApp {
     for (const key of keys) await keyboard.up(key)
   }
 
+  /** How many bins the title over them says there are. Design says it with none too: "Bins (0)". */
   async expectBinCount(count: number): Promise<void> {
-    // Design shows no bin list at all while there are no bins.
-    if (count === 0) {
-      await expect(this.page.getByText(countedTitle(SECTION_NAMES.bins))).toHaveCount(0)
-    } else {
-      await expect(this.listTitle('bins', count)).toBeVisible()
-    }
+    await expect(this.listTitle('bins', count)).toBeVisible()
   }
 
+  /**
+   * That the window has no list of bins at all, as while baseplates are worked on or with no
+   * project open: its title is not there with any count.
+   */
+  async expectNoBinList(): Promise<void> {
+    await expect(this.page.getByText(countedTitle(SECTION_NAMES.bins))).toHaveCount(0)
+  }
+
+  /**
+   * How many pockets and dividers the left panel lists, in a bin or in none: one row each, a
+   * pattern's source once. The rows under a closed row are not on the page, so a spec that closes
+   * a row counts before it does, or opens it again first.
+   */
   async expectShapeCount(count: number): Promise<void> {
-    if (count === 0) {
-      await expect(this.page.getByText(countedTitle(SECTION_NAMES.shapes))).toHaveCount(0)
-    } else {
-      await expect(this.listTitle('shapes', count)).toBeVisible()
-    }
+    await expect(this.leftPanel.locator('[data-shape-row]')).toHaveCount(count)
   }
 
   /** Save the project to `filePath` and return what was written. */

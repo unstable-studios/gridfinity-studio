@@ -54,7 +54,7 @@ test('baseplates are drawn, moved, resized, copied and deleted while they are wo
 
   // ── Baseplate mode: bins can't be selected ─────────────────────────────────
   await app.selectTool('baseplate')
-  await app.expectBinCount(0)
+  await app.expectNoBinList()
   await page.mouse.click(binAt.x, binAt.y)
   await expect(properties).toHaveCount(0)
 

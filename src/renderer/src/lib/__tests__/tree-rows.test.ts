@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest'
-import { isTreeKey, rowForKey, rowInPlaceOf, rowsWithRowsUnder, treePlaces } from '../tree-rows'
+import {
+  isTreeKey,
+  keyToggles,
+  rowForKey,
+  rowInPlaceOf,
+  rowsWithRowsUnder,
+  treePlaces
+} from '../tree-rows'
+import type { TreeRow } from '../tree-rows'
 
 // a
 // b
@@ -97,6 +105,65 @@ describe('rowForKey', () => {
   })
 })
 
+// The rows that show of the tree above, with what each says of the rows under it: b is open, and
+// c is closed over d.
+// a
+// b      open
+//   c    closed
+//   e
+// f
+const shown = [
+  { id: 'a', depth: 0 },
+  { id: 'b', depth: 0, open: true },
+  { id: 'c', depth: 1, open: false },
+  { id: 'e', depth: 1 },
+  { id: 'f', depth: 0 }
+]
+
+describe('keyToggles', () => {
+  it('opens a closed row with Right, and closes an open one with Left', () => {
+    expect(keyToggles(shown, 'c', 'ArrowRight')).toBe(true)
+    expect(keyToggles(shown, 'b', 'ArrowLeft')).toBe(true)
+  })
+
+  it('leaves the other way, and a row with nothing under it, to move the keyboard', () => {
+    expect(keyToggles(shown, 'c', 'ArrowLeft')).toBe(false)
+    expect(keyToggles(shown, 'b', 'ArrowRight')).toBe(false)
+    for (const key of ['ArrowLeft', 'ArrowRight']) {
+      expect(keyToggles(shown, 'a', key), key).toBe(false)
+      expect(keyToggles(shown, 'e', key), key).toBe(false)
+      expect(keyToggles(shown, 'gone', key), key).toBe(false)
+    }
+  })
+
+  it('is no other key', () => {
+    for (const key of ['ArrowUp', 'ArrowDown', 'Home', 'End', 'Enter', ' ']) {
+      expect(keyToggles(shown, 'b', key), key).toBe(false)
+      expect(keyToggles(shown, 'c', key), key).toBe(false)
+    }
+  })
+})
+
+describe('rowForKey, with rows that open and close', () => {
+  const to = (from: string, key: string): string | null => rowForKey(shown, from, key)
+
+  it('goes with Right to the first row under an open row, and nowhere from a closed one', () => {
+    expect(to('b', 'ArrowRight')).toBe('c')
+    expect(to('c', 'ArrowRight')).toBeNull()
+  })
+
+  it('goes with Left to the row a closed row is under, and nowhere from an open one', () => {
+    expect(to('c', 'ArrowLeft')).toBe('b')
+    expect(to('e', 'ArrowLeft')).toBe('b')
+    expect(to('b', 'ArrowLeft')).toBeNull()
+  })
+
+  it('goes up and down over the rows that show, opening and closing none', () => {
+    expect(['a', 'b', 'c', 'e'].map((id) => to(id, 'ArrowDown'))).toEqual(['b', 'c', 'e', 'f'])
+    expect(['f', 'e', 'c', 'b'].map((id) => to(id, 'ArrowUp'))).toEqual(['e', 'c', 'b', 'a'])
+  })
+})
+
 describe('isTreeKey', () => {
   it('is the six keys that move between rows', () => {
     const keys = ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Home', 'End']
@@ -106,7 +173,8 @@ describe('isTreeKey', () => {
 })
 
 describe('rowInPlaceOf', () => {
-  const before = ['a', 'b', 'c', 'd']
+  // A list with no row under another.
+  const before = ['a', 'b', 'c', 'd'].map((id): TreeRow => ({ id, depth: 0 }))
 
   it('is the next row still there', () => {
     expect(rowInPlaceOf(before, 'b', ['a', 'c', 'd'])).toBe('c')
@@ -121,5 +189,59 @@ describe('rowInPlaceOf', () => {
   it('is no row when none is left', () => {
     expect(rowInPlaceOf(before, 'b', [])).toBeNull()
     expect(rowInPlaceOf(before, 'b', ['x'])).toBeNull()
+  })
+})
+
+describe('rowInPlaceOf, with rows under rows', () => {
+  // Two bins with two pockets each, then a group of two under a third.
+  const before: TreeRow[] = [
+    { id: 'one', depth: 0 },
+    { id: 'a', depth: 1 },
+    { id: 'b', depth: 1 },
+    { id: 'two', depth: 0 },
+    { id: 'c', depth: 1 },
+    { id: 'd', depth: 1 },
+    { id: 'three', depth: 0 },
+    { id: 'group', depth: 1 },
+    { id: 'e', depth: 2 },
+    { id: 'f', depth: 2 }
+  ]
+  const ids = before.map(({ id }) => id)
+  const without = (...gone: string[]): string[] => ids.filter((id) => !gone.includes(id))
+
+  it('is the next row beside it, under the same row', () => {
+    expect(rowInPlaceOf(before, 'a', without('a'))).toBe('b')
+    expect(rowInPlaceOf(before, 'one', without('one', 'a', 'b'))).toBe('two')
+  })
+
+  it('is the row before it under the same row, not the next row down the list', () => {
+    // The last pocket of a bin: the keyboard stays in that bin.
+    expect(rowInPlaceOf(before, 'b', without('b'))).toBe('a')
+    expect(rowInPlaceOf(before, 'f', without('f'))).toBe('e')
+  })
+
+  it('is the row before it at its own depth, not the last row under that one', () => {
+    // The last bin, deleted with its rows: the bin before it, and not that bin's last pocket.
+    expect(rowInPlaceOf(before, 'three', without('three', 'group', 'e', 'f'))).toBe('two')
+    expect(rowInPlaceOf(before, 'two', without('two', 'c', 'd', 'three', 'group', 'e', 'f'))).toBe(
+      'one'
+    )
+  })
+
+  it('is the row it was under once no row beside it is left', () => {
+    expect(rowInPlaceOf(before, 'a', without('a', 'b'))).toBe('one')
+    expect(rowInPlaceOf(before, 'group', without('group', 'e', 'f'))).toBe('three')
+  })
+
+  it('is the first row that was under it, when those are left', () => {
+    // Ungroup: the items take the group's place.
+    expect(rowInPlaceOf(before, 'group', without('group'))).toBe('e')
+  })
+
+  it('is the place of the row it was under, when that is gone too', () => {
+    // A bin deleted with the keyboard on one of its pockets.
+    expect(rowInPlaceOf(before, 'c', without('two', 'c', 'd'))).toBe('three')
+    expect(rowInPlaceOf(before, 'e', without('three', 'group', 'e', 'f'))).toBe('two')
+    expect(rowInPlaceOf(before, 'e', [])).toBeNull()
   })
 })

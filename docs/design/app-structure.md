@@ -16,15 +16,19 @@ The plan was merged on 2026-12-29 and the groundwork (phase 0, #881 to #885) was
 steps (#893 to #898): the first is merged, and the second (#894) lands in two halves. Its second
 half is the first to change what the window shows: the drawer has a row that selects it, and the
 drawer's and a baseplate's controls moved from the left panel into the properties. The outline
-itself is #895, which lands in four parts. Two are built. The drawer's outline is on the canvas all
-the time, behind the bins while they are worked on. And every list of the Design left panel is a
+itself is #895, which lands in four parts. Three are built. The drawer's outline is on the canvas
+all the time, behind the bins while they are worked on. Every list of the Design left panel is a
 tree view built from one row (`OutlineTree` and `OutlineRow` in `components/left-panel/`), with one
-Tab stop a list and the arrow keys between its rows. The sections are still today's, and no row
-closes yet: those are the other two parts. Phases 2 to 5 are not drawn yet. Mike has named two of
-the parts listed under
-[What is in good shape](#what-is-in-good-shape) so far: the grid of squares for picking a size goes
-(decision 6), and the tools become a rail beside the outline that follows the selection (decisions 7
-and 8).
+Tab stop a list and the arrow keys between its rows. And the bin side of the outline is in place:
+Bins, with Add at its title and each bin's pockets, dividers, patterns and groups under the bin's
+row, then Not in a bin, then Pocket library, with rows that open and close (`buildOutline` in
+`lib/outline.ts`, `useOutline`, and `useOutlineOpen` for which rows are closed). The Shapes list and
+the Add bin section are gone. Add still opens the grid of squares, until #896 replaces it with a
+width and a depth (decision 9, screen 4). The last part puts Space and Baseplates in the same panel,
+which until then still swaps to the baseplates' own set when the Baseplate tool is picked. Phases 2
+to 5 are not drawn yet. Of the parts listed under [What is in good shape](#what-is-in-good-shape),
+Mike has named two so far: the grid of squares for picking a size goes (decision 6), and the tools
+become a rail beside the outline that follows the selection (decisions 7 and 8).
 
 This plan follows the `unst:app-restructure` skill, which was written from a web app. Gridfinity
 Studio is a desktop app, so four things differ:
@@ -101,9 +105,10 @@ How the premise's nouns map to the app today:
    examples can't be reached without restarting the app. The library is a collapsed section with
    one dropdown, with no room for more items or for anything a person saves.
 5. **One flat list, two words.** The left sidebar lists Bins and then Shapes, with every pocket in
-   the project in one list. In Socket tray that is "Shapes (14)" with seven rows that all read
-   "Small 12 mm Ellipse". A group's row reads "Group 1" and "2 pockets" under the heading
-   "Shapes (14)", and its properties show "Items: 2 pockets" above "2 shapes selected".
+   the project in one list (until #895, whose third part lists each bin's pockets under its row). In
+   Socket tray that is "Shapes (14)" with seven rows that all read "Small 12 mm Ellipse". A group's
+   row reads "Group 1" and "2 pockets" under the heading "Shapes (14)", and its properties show
+   "Items: 2 pockets" above "2 shapes selected".
 6. **Commands are hard to find.** Nine commands exist only in the right-click menu: Add bin here,
    Paste here, Add bin beside, Move to bin, Take out of bin, Put in a bin, Export this bin…,
    Duplicate and Reset view. No tool has a key of its own: `setActiveTool` has 10 call sites, and
@@ -157,7 +162,7 @@ around.
 | Story                                          | Today                                                                                                                                                               | In the new structure                                                                                           |
 | ---------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
 | Organize a drawer                              | New project, find the Baseplate tool, the sidebar swaps, Add drawer, type its size, Fill drawer, Esc, then lay out bins with the drawer's outline gone (until #895) | New project asks for the drawer. Its outline, the baseplates and the bins are on one canvas and in one outline |
-| Make a tray for a set of tools                 | New project, Add bin or the Bin tool, draw pockets with three tools, set sizes in the properties                                                                    | Same steps. The drawer is optional                                                                             |
+| Make a tray for a set of tools                 | New project, Add at Bins or the Bin tool, draw pockets with three tools, set sizes in the properties                                                                | Same steps. The drawer is optional                                                                             |
 | Fill a bin with batteries                      | Select the bin, open the collapsed Pocket library section, pick from the Item dropdown, choose One, Grid or Fill bin, Add pocket                                    | Library tab: the items are a list                                                                              |
 | Print it all, with one bin too big for the bed | Preferences > Printer, Preview, Plates, read "Split in Design", back to Design, the bin's properties, Split, Preview again, Plates, Export                          | Print: printer, plates, split and export are in one place                                                      |
 | Look at an example again                       | Quit and restart the app                                                                                                                                            | File > New from example                                                                                        |
@@ -421,8 +426,10 @@ The nested row leaves room for #721 (a fit hint at the right of a bin's row) and
 swatch at its left).
 
 The tree row with keyboard support is in the app (#895), after the tree view pattern
-(https://www.w3.org/WAI/ARIA/apg/patterns/treeview/). Today's lists use it as they are. Nesting
-the pockets under their bin, with rows that open and close, is the next step of #895.
+(https://www.w3.org/WAI/ARIA/apg/patterns/treeview/). The pockets are nested under their bin with
+it, and a row with rows under it opens and closes (`keyToggles` and `rowForKey` in
+`lib/tree-rows.ts`). The baseplates' and the drawer's lists use it as they are until the last part
+of #895.
 
 ## What goes upstream
 
@@ -578,7 +585,7 @@ words, and how it ships.
 
 6. **The grid of squares for picking a size goes.** "I also don't love the grid view picker for
    the bin sizing, we've grown beyond needing rhat". The picker (`components/ui/grid-picker.tsx`)
-   is in four places: Add bin, Add baseplate, a bin's properties and a baseplate's properties.
+   is in four places: Add at Bins, Add baseplate, a bin's properties and a baseplate's properties.
    Phase 1's drawing removes it from all four: Add asks for a width and a depth in number fields,
    and the properties keep their W and D fields. Taking it out of the two baseplate places as
    well was my reading of his words, and he confirmed it for the properties too (decision 9).

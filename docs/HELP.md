@@ -10,7 +10,7 @@ Work is saved as a `.gfstudio` file. **File > Save** saves it, and the **Unsaved
 
 ## Add bins
 
-Open **Add bin** in the sidebar and pick a size, or choose the **Bin** tool and drag on the canvas. Bins snap to the grid and can't overlap. A bin you draw, or add from the right-click menu, takes in the loose shapes whose center is inside it, as a drop does.
+Choose **Add** beside **Bins** in the sidebar and pick a size, or choose the **Bin** tool and drag on the canvas. **Add** shows and hides the sizes, which are open already in a project with no bins. Bins snap to the grid and can't overlap. A bin you draw, or add from the right-click menu, takes in the loose shapes whose center is inside it, as a drop does.
 
 Select a bin and its properties open at the right of the canvas, to change its width, depth and height, or to turn the stacking lip off. A bin grows to the right and upward. If another bin is in the way, it grows the other way or moves to the nearest place its new size fits, and says so. With no room nearby it stays as it is, and the notice names the bin in the way.
 
@@ -46,7 +46,7 @@ Select a pocket to set its depth, top edge, size and position in its properties.
 
 ## Pocket library
 
-**Pocket library**, in the sidebar, has pockets for common items: AAA, AA, C, D, 18650 and CR2032 batteries, 1/4 in hex bits, SD and microSD cards and USB-A plugs. Select a bin, or a pocket in it, then choose an item. Right-click a bin and choose **Add pocket from library…** to go straight there.
+**Pocket library**, last in the sidebar, has pockets for common items: AAA, AA, C, D, 18650 and CR2032 batteries, 1/4 in hex bits, SD and microSD cards and USB-A plugs. Select a bin, or a pocket in it, then choose an item. Right-click a bin and choose **Add pocket from library…** to go straight there.
 
 - **One** adds one pocket: in the middle of the bin, or in the first free place if the middle is taken.
 - **Grid** adds the columns and rows you set. **Spacing** is the wall left between the cut pockets, 0.95 mm at least.
@@ -106,8 +106,10 @@ Preview and the exported file have the dividers joined to the floor and the wall
 - Click to select, and drag to move. Where shapes overlap, a click selects the smallest one under the pointer.
 - Press **Esc** before letting go to put back the bins, shapes, patterns or baseplates you are moving or resizing. What is selected stays selected. Any other command, such as Copy or Join, puts them back too, and then works from there.
 - **Shift+click** adds to the selection.
-- The lists in the sidebar select too. Click a row to select it alone. **Ctrl+click** (Command+click on a Mac) adds a row to the selection or takes it out, and **Shift+click** selects every row from the last one you selected to that one. A long name is cut short with "…": point at it to read all of it.
-- From the keyboard, **Tab** stops once at each list: at its selected row, or its first. The **Up** and **Down** arrow keys move between the list's rows, and **Home** and **End** go to its first and last. **Left** goes to the group or pattern a row is under, and **Right** to the first row under one. **Enter** selects the row alone. **Space** adds it to the selection or takes it out, and **Shift+Space** selects every row from the last one you selected. On the drawer's row, **Enter** and **Space** both select the drawer alone. **Delete** then deletes what is selected, and the row in its place takes the keyboard. **Tab** leaves the list. **Enter** or **Esc** ends a rename and leaves the keyboard on the row.
+- The sidebar lists the project. Under **Bins**, each bin has a row, and under it a row for each pocket, divider, pattern and group in it. **Not in a bin** lists the pockets in no bin, which aren't cut. A group with a pocket in no bin is listed there too, whole, and the number in the title counts only the pockets in no bin.
+- A row with rows under it starts with a triangle. Click the triangle to hide those rows, and again to show them. That selects nothing, and a click on the rest of the row selects without opening or closing it. A row stays closed until you open it, whatever you select, through **Undo** and **Redo**, and when you save. It opens when you rename something under it, and when a command moves the keyboard to a row under it. A project you open or start has every row open. A closed row is tinted while something under it is selected.
+- The rows select too. Click a row to select it alone. **Ctrl+click** (Command+click on a Mac) adds a row to the selection or takes it out, and **Shift+click** selects every row shown from the last one you selected to that one, from **Bins** on into **Not in a bin**, except a row that either of the two is under: two pockets in two bins select the pockets between them and not the second pocket's bin. A bin in between is selected, as a click on it would. If the last row you selected is under a closed row, the closed row is selected in its place. A long name is cut short with "…": point at it to read all of it.
+- From the keyboard, **Tab** stops once at each list: at its selected row, or its first. The **Up** and **Down** arrow keys move between the rows that are shown, and **Home** and **End** go to the first and last. **Right** opens a closed row, and on an open one goes to the first row under it. **Left** closes an open row, and on a closed row, or one with nothing under it, goes to the row it is under. **Enter** selects the row alone. **Space** adds it to the selection or takes it out, and **Shift+Space** selects every row from the last one you selected. On the drawer's row, **Enter** and **Space** both select the drawer alone. **Delete** then deletes what is selected, and the row in its place takes the keyboard. **Tab** leaves the list. **Enter** or **Esc** ends a rename and leaves the keyboard on the row.
 - Drag any selected item to move everything selected. Pockets in a selected bin keep their place in it. If a bin would land on another, or a pocket where it can't go, everything goes back. An item that isn't selected moves on its own, or with its [group](#group-pockets-or-bins).
 - **Edit > Select all** and a selection box select the pockets in the bins too: drag any of them to move everything. A click on a bin doesn't select its pockets, so a pocket you then drag moves without the bin.
 - The properties of what is selected open at the right of the canvas, and close when nothing is selected. They float over the canvas, which stays where it is.
@@ -127,7 +129,7 @@ Preview and the exported file have the dividers joined to the floor and the wall
   - Two or more bins: join them into one.
   - Pockets: align and distribute them, set how deep they are cut, move them to another bin that isn't hollow, or take them out of their bin.
   - Dividers: move them to another hollow bin.
-  - Shapes in no bin: put them in bins. Shapes share a bin when the boxes around them are less than a grid unit apart, measured across or down, whichever is further. Each bin is the fewest grid units that keeps its shapes clear of the wall, and shapes whose bins would overlap share one bin. A bin that has room where its shapes are stays there and also takes in other loose shapes inside it. A bin that would land on another bin moves, with its shapes, to the nearest place clear of other bins and loose shapes. Shapes that would need a bin over the size limit are left as they are, and a notice says how many.
+  - Shapes in no bin, which the sidebar lists under **Not in a bin**: put them in bins. Shapes share a bin when the boxes around them are less than a grid unit apart, measured across or down, whichever is further. Each bin is the fewest grid units that keeps its shapes clear of the wall, and shapes whose bins would overlap share one bin. A bin that has room where its shapes are stays there and also takes in other loose shapes inside it. A bin that would land on another bin moves, with its shapes, to the nearest place clear of other bins and loose shapes. Shapes that would need a bin over the size limit are left as they are, and a notice says how many.
   - Empty canvas: add a bin there, paste what was copied there, or reset the view.
 - Scroll to zoom, and drag with the middle button to pan.
 
@@ -143,6 +145,7 @@ Select a pocket and choose **Edit > Pattern…**, or **Pattern…** in the right
 - Switching to **List**, or switching what the values measure, keeps the copies where they are. The exception is a list switched to **Gap**: a gap can't be below 0, so a copy that overlaps the one before it, or comes before it, moves to that copy's edge, and the copies after it can move too.
 - **Create** adds the pattern, and one **Undo** takes it away. **Cancel** leaves everything as it was.
 - Click any copy to select the whole pattern. Its name, counts and spacing are under **Pattern properties**, and each change there is one step to undo.
+- In the sidebar a pattern has a row under its bin, with its counts, and the pocket it repeats has a row under that. A pattern of a pattern is one row further out. Click a pattern's row to select it, or the pocket's row to select the pocket.
 - Double-click to step in: to the pattern it repeats, if it repeats one, and then to the pocket. Change that pocket's size, depth, top edge or name and every copy follows. Where some copies have less room for the edge, only those are cut smaller. Copies that overlap may all be cut smaller alike. **Esc** steps back out one level.
 - Pattern a pocket that is already in a pattern, or a pattern itself, and the whole pattern is repeated: a row of 4 patterned 3 times up makes 12 pockets.
 - **Arrange** treats a pocket and all its copies as one: centering, spacing and rows go by the box around them. Copies that don't fit inside the bin's walls can't be centered.
@@ -164,7 +167,7 @@ Select two or more pockets of one bin, two or more loose ones, or two or more bi
 
 - **Click** any item in a group to select all of it. Drag it to move it as one.
 - **Double-click** an item to enter the group: from then on a click selects and a drag moves one item at a time. **Esc** goes back to the whole group. Selecting anything outside the group leaves it too.
-- The sidebar lists a group with its items under it. Click the group to select it, or one of its items to change that one on its own. Double-click the group to rename it.
+- The sidebar lists a group with its items under it: a group of pockets under their bin, a group of bins above its bins, and a group with a pocket in no bin under **Not in a bin**. Click the group to select it, or one of its items to change that one on its own. Double-click the group to rename it.
 - Pockets turn together, about the middle of the group. A group with a pattern in it can't be turned, and neither can a group of bins.
 - **X** and **Y** in the properties of a group of pockets are for the box around it. With **Relative to** set to **Bin**, they keep at least one of its pockets in the bin.
 - **Arrange** treats a group as one item. Rows keep it as it is, also with **Allow rotation**, and **Arrange > Auto-arrange bins…** packs a group of bins as one block. To line up the pockets in a group, double-click one and select the others with **Shift+click**.

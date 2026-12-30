@@ -19,6 +19,7 @@ import { createRoot } from 'react-dom/client'
 import type { Root } from 'react-dom/client'
 import { toast } from 'sonner'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { useOutlineOpen } from '@/hooks/useOutlineOpen'
 import { createLayoutEngine } from '@/layout-engine/create-engine'
 import { LayoutEngineCtx } from '@/layout-engine/engine-context'
 import type { LayoutEngine } from '@/layout-engine'
@@ -135,6 +136,7 @@ describe('item groups in the panels', () => {
     engine.dispose()
     document.body.replaceChildren()
     useRenaming.setState({ id: null })
+    useOutlineOpen.getState().reset()
     vi.restoreAllMocks()
   })
 
@@ -150,11 +152,11 @@ describe('item groups in the panels', () => {
     return id!
   }
   const rows = (): HTMLElement[] => [...list.querySelectorAll<HTMLElement>('[data-row]')]
-  /** A row's name, which is the first thing in it. */
-  const nameOf = (row: Element): string => row.firstElementChild!.textContent
-  /** The rows of the lists, those under another marked by their level in the tree. */
+  /** A row's name. */
+  const nameOf = (row: Element): string => row.querySelector('[data-row-name]')!.textContent
+  /** The rows of the lists, those under another marked once for each row they are under. */
   const shown = (): string[] =>
-    rows().map((row) => `${row.getAttribute('aria-level') === '1' ? '' : '> '}${nameOf(row)}`)
+    rows().map((row) => `${'> '.repeat(Number(row.getAttribute('aria-level')) - 1)}${nameOf(row)}`)
   const rowOf = (name: string): HTMLElement => rows().find((row) => nameOf(row) === name)!
   const click = async (name: string, init: MouseEventInit = {}): Promise<void> =>
     act(async () => {
@@ -287,22 +289,23 @@ describe('item groups in the panels', () => {
 
   describe('in the list', () => {
     it('are above their members, where the first of them was', async () => {
-      expect(shown()).toEqual(['Bin one', 'Bin two', 'a', 'b', 'c', 'd'])
+      expect(shown()).toEqual(['Bin one', '> a', '> b', '> c', 'Bin two', '> d'])
       const id = await makeGroup('b', 'c')
-      expect(shown()).toEqual(['Bin one', 'Bin two', 'a', 'Group 1', '> b', '> c', 'd'])
+      expect(shown()).toEqual(['Bin one', '> a', '> Group 1', '> > b', '> > c', 'Bin two', '> d'])
       // A row under another is drawn further in, by its depth.
-      expect(rows().map((row) => row.style.paddingLeft)).toEqual(['', '', '', '', '1.25rem', '1.25rem', '']) // prettier-ignore
+      expect(rows().map((row) => row.style.paddingLeft)).toEqual(['0.5rem', '1.375rem', '1.375rem', '2.25rem', '2.25rem', '0.5rem', '1.375rem']) // prettier-ignore
       expect(rowOf('Group 1').textContent).toContain('2 pockets')
       await act(async () => engine.renameItemGroup(id, 'Sockets'))
       await makeGroup('one', 'two')
-      expect(shown().slice(0, 5)).toEqual(['Group 1', '> Bin one', '> Bin two', 'a', 'Sockets'])
+      expect(shown().slice(0, 5)).toEqual(['Group 1', '> Bin one', '> > a', '> > Sockets', '> > > b']) // prettier-ignore
+      expect(shown().slice(5)).toEqual(['> > > c', '> Bin two', '> > d'])
     })
 
     it('leave the rows there and the keyboard on one of them', async () => {
       const nextFrame = async (): Promise<void> =>
         act(async () => new Promise((resolve) => requestAnimationFrame(() => resolve())))
       const focused = (): string | null | undefined =>
-        document.activeElement?.firstElementChild?.textContent
+        document.activeElement?.querySelector('[data-row-name]')?.textContent
       const [a, b, c, d] = ['a', 'b', 'c', 'd'].map(rowOf)
       await select('a', 'b')
       a.focus()

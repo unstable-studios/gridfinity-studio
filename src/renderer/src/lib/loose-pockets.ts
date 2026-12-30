@@ -1,7 +1,7 @@
 /**
  * What the app says about pockets in no bin, which aren't cut. The canvas marks them
- * (`LOOSE_POCKET_STYLE`), and the Shapes list, the properties and Preview say it. A warning,
- * never a block.
+ * (`LOOSE_POCKET_STYLE`), and the left panel's rows, the properties and Preview say it. A
+ * warning, never a block.
  */
 import { isDivider, type LayoutShape } from '@/layout-engine/types'
 

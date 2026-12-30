@@ -7,8 +7,6 @@ export interface OutlineTreeState {
   tabStop: string | null
   /** Each row's place among the rows under the same row. */
   places: ReadonlyMap<string, TreePlace>
-  /** The rows with rows under them. */
-  parents: ReadonlySet<string>
   /** A row says that it is going away with the keyboard on it. */
   onLeaveWithKeyboard: (id: string) => void
 }
@@ -16,6 +14,5 @@ export interface OutlineTreeState {
 export const OutlineTreeContext = createContext<OutlineTreeState>({
   tabStop: null,
   places: new Map(),
-  parents: new Set(),
   onLeaveWithKeyboard: () => undefined
 })

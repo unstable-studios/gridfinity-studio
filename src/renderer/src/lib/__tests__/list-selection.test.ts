@@ -109,6 +109,40 @@ describe('selectionAfterClick', () => {
     expect(result).toEqual({ selected: ['b', 'c', 'd'], anchor: 'b' })
   })
 
+  it('takes the Shift range a list gives, where its rows are under one another', () => {
+    const asked: string[][] = []
+    const rangeOf = (anchor: string, clicked: string): string[] | null => {
+      asked.push([anchor, clicked])
+      return clicked === 'e' ? null : ['a', 'c', clicked]
+    }
+    const shift = { ...plain, shift: true, selected: ['a'], anchor: 'a', rangeOf }
+    // The list's rows, not every row of `order` between the two: b is left out.
+    expect(selectionAfterClick({ ...shift, clicked: 'd' })).toEqual({
+      selected: ['a', 'c', 'd'],
+      anchor: 'a'
+    })
+    // With Cmd or Ctrl as well, it is added to what was selected.
+    expect(
+      selectionAfterClick({ ...shift, toggle: true, selected: ['a', 'b'], clicked: 'd' })
+    ).toEqual({ selected: ['b', 'a', 'c', 'd'], anchor: 'a' })
+    // With nothing for the list to reach between, a plain click.
+    expect(selectionAfterClick({ ...shift, clicked: 'e' })).toEqual({
+      selected: ['e'],
+      anchor: 'e'
+    })
+    expect(asked).toEqual([
+      ['a', 'd'],
+      ['a', 'd'],
+      ['a', 'e']
+    ])
+    // It is not asked with no row to reach back to.
+    expect(selectionAfterClick({ ...shift, anchor: null, selected: [], clicked: 'd' })).toEqual({
+      selected: ['d'],
+      anchor: 'd'
+    })
+    expect(asked).toHaveLength(3)
+  })
+
   it('never repeats a row', () => {
     for (const shift of [false, true]) {
       for (const toggle of [false, true]) {
