@@ -9,7 +9,7 @@
  * (matching how the engine positions children within groups).
  */
 
-import { binHoleCenters } from '../../../shared/bin-cells'
+import { HOLES_PER_CELL, binHoleCenters } from '../../../shared/bin-cells'
 import { binCells } from '../../../shared/bin-limits'
 import { cutsHole } from '../../../shared/hole-parts'
 import type { GridfinityConfig } from '../../../shared/types/project'
@@ -37,23 +37,28 @@ export interface BinArtwork {
 
 // ─── Which bins show their holes ────────────────────────────────────────────
 
-/** How many grid cells on the canvas can show holes, all bins together: 8.8 by 4 m of them. */
-export const HOLE_CELL_LIMIT = 20_000
+/**
+ * How many holes the canvas can show, all bins together. With magnet holes alone that is 20,000
+ * grid cells, 8.4 by 4.2 m of them, and half as many with screw holes too.
+ */
+export const HOLE_LIMIT = 80_000
 
 /**
- * The bins that show their holes. A hole is a circle of its own on the canvas, and a million
+ * The bins that show their holes, as `config` has them cut. A hole is a circle of its own on the canvas, and a million
  * of them would freeze the app, so a bin that would take the layout past the limit shows none.
  * Bins are taken in layout order: a new bin never takes the holes from one that was there.
  */
 export function binsWithHoles(
-  bins: ReadonlyArray<{ id: string; metadata: BinMetadata }>
+  bins: ReadonlyArray<{ id: string; metadata: BinMetadata }>,
+  config: Pick<GridfinityConfig, 'magnetHoles' | 'screwHoles'>
 ): Set<string> {
   const shown = new Set<string>()
-  let left = HOLE_CELL_LIMIT
+  const kinds = [config.magnetHoles, config.screwHoles].filter(cutsHole).length
+  let left = HOLE_LIMIT
   for (const { id, metadata } of bins) {
-    const cells = binCells(metadata)
-    if (cells > left) continue
-    left -= cells
+    const holes = binCells(metadata) * HOLES_PER_CELL * kinds
+    if (holes > left) continue
+    left -= holes
     shown.add(id)
   }
   return shown
