@@ -46,7 +46,7 @@ async function binsInFile(path: string): Promise<Box[]> {
  */
 async function startWithBins(
   sizes: string[],
-  stored: Record<string, Record<string, number>> = {}
+  stored: Record<string, Record<string, number | string>> = {}
 ): Promise<void> {
   app = await StudioApp.launch()
   const { page } = app
@@ -93,6 +93,20 @@ const BARS = ['5×2', '4×1', '4×1', '1×4', '1×4', '1×4', '1×4', '1×4']
 /** The bars on each plate: four to that bed when they all lie the same way. */
 const BARS_ON_PLATES = [4, 3]
 
+/** Seven bars of 4 units, four to a plate, and the bin that no plate takes. */
+async function expectBarsOnPlates(): Promise<void> {
+  const { page } = app
+  const plates = plateList()
+  await expect(page.getByText('Plates (2)', { exact: true })).toBeVisible()
+  await expect(plates.getByText(/^Plate \d$/)).toHaveCount(2)
+  for (const [i, count] of BARS_ON_PLATES.entries()) {
+    await expect(plates.locator('> li').nth(i).getByRole('listitem')).toHaveCount(count)
+  }
+  await expect(plates.getByText(/turned 90°$/).first()).toBeVisible()
+  // Bin 1 is 209 mm long. It is named, with the way to split it.
+  await expect(leftOutList().getByText('Bin 1 is larger than the print bed.')).toBeVisible()
+}
+
 test('the list of print beds has the focus again once a bed is chosen', async () => {
   await startWithBins([])
   const { page } = app
@@ -115,10 +129,10 @@ test('the list of print beds has the focus again once a bed is chosen', async ()
 })
 
 test('there are no plates, and none to export, until a printer is chosen', async () => {
-  await startWithBins(['1×2', '1×1'])
+  await startWithBins(BARS)
   const { page } = app
   await show('Preview')
-  await expect(page.getByText(/\bReady$/)).toHaveCount(2, { timeout: 30_000 })
+  await expect(page.getByText(/\bReady$/)).toHaveCount(BARS.length, { timeout: 30_000 })
   await show('Plates')
   await expect(page.getByText(/^Choose a printer in Edit > Preferences…/)).toBeVisible()
   await app.openExport()
@@ -128,29 +142,20 @@ test('there are no plates, and none to export, until a printer is chosen', async
   await choosePrinter('Bambu Lab A1 mini')
   await page.keyboard.press('Escape')
   await expect(page.getByRole('dialog')).toHaveCount(0)
-  await expect(page.getByText('Plates (1)', { exact: true })).toBeVisible()
-  await expect(binsOnPlates()).toHaveCount(2)
+  await expectBarsOnPlates()
 
   expect(app.errors, 'no renderer errors').toEqual([])
 })
 
-test('bins are laid out on plates, and one that no plate takes is named', async () => {
+test('the 3D view shows the plates, not the layout', async () => {
   await startWithBins(BARS, BED)
   const { page } = app
-  const [plates, leftOut] = [plateList(), leftOutList()]
+  // Every bin is drawn in the layout before the plates are shown.
   await show('Preview')
-  await show('Plates')
   await expect(page.getByText(/\bReady$/)).toHaveCount(BARS.length, { timeout: 30_000 })
-
-  await expect(page.getByText('Plates (2)', { exact: true })).toBeVisible()
-  await expect(plates.getByText(/^Plate \d$/)).toHaveCount(2)
-  for (const [i, count] of BARS_ON_PLATES.entries()) {
-    await expect(plates.locator('> li').nth(i).getByRole('listitem')).toHaveCount(count)
-  }
-  await expect(plates.getByText(/turned 90°$/).first()).toBeVisible()
-  // Bin 1 is 209 mm long, which no plate takes. It is named, with the way to split it.
-  await expect(leftOut.getByText('Bin 1 is larger than the print bed.')).toBeVisible()
-  // The 3D view shows the plates, not the layout. Only its middle, clear of the panels.
+  await show('Plates')
+  await expectBarsOnPlates()
+  // Only its middle, clear of the panels.
   const { width, height } =
     page.viewportSize() ?? (await page.evaluate(() => ({ width: innerWidth, height: innerHeight })))
   const middle = { x: width * 0.4, y: height * 0.25, width: width * 0.5, height: height * 0.5 }
@@ -171,9 +176,7 @@ test('the plates shown are the plates exported', async () => {
   await show('Preview')
   await show('Plates')
   await expect(page.getByText(/\bReady$/)).toHaveCount(BARS.length, { timeout: 30_000 })
-  for (const [i, count] of BARS_ON_PLATES.entries()) {
-    await expect(plateList().locator('> li').nth(i).getByRole('listitem')).toHaveCount(count)
-  }
+  await expectBarsOnPlates()
 
   // Export saves what shows, a file for each plate, with nothing else to choose.
   const folder = join(app.dir, 'plates')
@@ -262,16 +265,16 @@ test('the plates follow the gap and what is checked, and the project stays as it
 })
 
 test('a bin too large for a plate is one click from being split', async () => {
-  await startWithBins(['5×2', '4×1'], BED)
+  await startWithBins(BARS, BED)
   const { page } = app
   await show('Preview')
   await show('Plates')
   await page.getByRole('button', { name: 'Split Bin 1 in Design' }).click()
   await page.getByRole('button', { name: 'Split into 2 pieces that fit' }).click()
-  await app.expectBinCount(3)
+  await app.expectBinCount(BARS.length + 1)
   await show('Preview')
   await expect(page.getByRole('radio', { name: 'Plates', exact: true })).toBeChecked()
-  await expect(binsOnPlates()).toHaveCount(3)
+  await expect(binsOnPlates()).toHaveCount(BARS.length + 1)
   await expect(leftOutList()).toHaveCount(0)
 
   expect(app.errors, 'no renderer errors').toEqual([])
@@ -330,24 +333,53 @@ test('the plates change no other export, and one bin has a plate too', async () 
 })
 
 const CLOSE = { plateSpacing: { margin: 1, gap: 2 } }
+/** Four bins to a plate of 256 mm, and one that fills most of it. */
+const CUPS = ['3×3', '3×3', '3×3', '3×3', '6×6']
+/** The Bambu Lab P1, X1, which keeps 18 × 28 mm free at the front left. */
+const P1 = { printBed: { width: 256, depth: 256, printer: 'bambu-a1-p1-x1' } }
 
-test('a printer that keeps a corner of its bed free gets no bin in it', async () => {
-  await startWithBins(['3×3', '3×3', '3×3', '3×3'], CLOSE)
+test('a bin too large to clear the corner a printer keeps free is named, and fits once split', async () => {
+  await startWithBins(CUPS, CLOSE)
   const { page } = app
-  await app.save(join(app.dir, 'kit.gfstudio'))
+  const leftOut = leftOutList()
   await show('Preview')
   await show('Plates')
-  await expect(page.getByText(/\bReady$/)).toHaveCount(4, { timeout: 30_000 })
-  // The A1 keeps nothing free: one plate for all four.
+  // The A1 keeps nothing free: one plate for the four bins, and one for the large bin.
   await choosePrinter('Bambu Lab A1')
   await page.keyboard.press('Escape')
-  await expect(page.getByText('Plates (1)', { exact: true })).toBeVisible()
+  await expect(page.getByText('Plates (2)', { exact: true })).toBeVisible()
+  await expect(leftOut).toHaveCount(0)
 
   await choosePrinter('Bambu Lab P1, X1')
   await expect(page.getByText('The printer keeps 18 × 28 mm free at the front left.')).toBeVisible()
   await page.keyboard.press('Escape')
+  await expect(
+    leftOut.getByText('Bin 5 is too large to clear the corner the printer keeps free.')
+  ).toBeVisible()
   await expect(page.getByText('Plates (2)', { exact: true })).toBeVisible()
-  await expect(leftOutList()).toHaveCount(0)
+
+  await leftOut.getByRole('button', { name: 'Split Bin 5 in Design' }).click()
+  await page.getByRole('button', { name: 'Split into 2 pieces that fit' }).click()
+  await app.expectBinCount(CUPS.length + 1)
+  await show('Preview')
+  await expect(binsOnPlates()).toHaveCount(CUPS.length + 1)
+  await expect(leftOut).toHaveCount(0)
+
+  expect(app.errors, 'no renderer errors').toEqual([])
+})
+
+test('a printer that keeps a corner of its bed free gets no bin in it', async () => {
+  await startWithBins(CUPS, { ...CLOSE, ...P1 })
+  const { page } = app
+  await app.save(join(app.dir, 'kit.gfstudio'))
+  await show('Preview')
+  await show('Plates')
+  await expect(page.getByText(/\bReady$/)).toHaveCount(CUPS.length, { timeout: 30_000 })
+  // The large bin is left out, and the others are laid out and exported without it.
+  await expect(
+    leftOutList().getByText('Bin 5 is too large to clear the corner the printer keeps free.')
+  ).toBeVisible()
+  await expect(page.getByText('Plates (2)', { exact: true })).toBeVisible()
 
   const folder = join(app.dir, 'plates')
   await mkdir(folder)
@@ -366,33 +398,6 @@ test('a printer that keeps a corner of its bed free gets no bin in it', async ()
     }
   }
   expect(exported).toBe(4)
-
-  expect(app.errors, 'no renderer errors').toEqual([])
-})
-
-test('a bin too large to clear the corner a printer keeps free is named, and fits once split', async () => {
-  await startWithBins(['6×6'], CLOSE)
-  const { page } = app
-  const leftOut = leftOutList()
-  await show('Preview')
-  await show('Plates')
-  // It fits the A1, which keeps nothing free.
-  await choosePrinter('Bambu Lab A1')
-  await page.keyboard.press('Escape')
-  await expect(page.getByText('Plates (1)', { exact: true })).toBeVisible()
-  await expect(leftOut).toHaveCount(0)
-
-  await choosePrinter('Bambu Lab P1, X1')
-  await page.keyboard.press('Escape')
-  await expect(
-    leftOut.getByText('Bin 1 is too large to clear the corner the printer keeps free.')
-  ).toBeVisible()
-  await leftOut.getByRole('button', { name: 'Split Bin 1 in Design' }).click()
-  await page.getByRole('button', { name: 'Split into 2 pieces that fit' }).click()
-  await app.expectBinCount(2)
-  await show('Preview')
-  await expect(binsOnPlates()).toHaveCount(2)
-  await expect(leftOut).toHaveCount(0)
 
   expect(app.errors, 'no renderer errors').toEqual([])
 })

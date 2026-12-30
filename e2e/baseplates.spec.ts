@@ -762,13 +762,17 @@ test('files from before baseplates open as they are, and a damaged baseplate is 
   await app.expectBinCount(1)
 })
 
-/** Open one of the projects `saveWithAndWithoutBaseplates` saved. */
-async function openFourBins(file: string): Promise<void> {
-  await app.stubOpenDialog(file)
+/** Open one of the projects `saveWithAndWithoutBaseplates` saved, by the name of its file. */
+async function openFourBins(
+  files: { plain: string; both: string },
+  name: 'plain' | 'both'
+): Promise<void> {
+  await app.stubOpenDialog(files[name])
   await app.menu('File', 'Open project…')
+  // The project open before can have as many bins and shapes, so the title tells them apart.
+  await expect(app.page).toHaveTitle(new RegExp(`^${name} - `))
   await expect(app.page.getByText('Unsaved', { exact: true })).toHaveCount(0)
   await app.expectBinCount(4)
-  // The project open before has one shape fewer.
   await app.expectShapeCount(3)
 }
 
@@ -853,7 +857,7 @@ async function saveWithAndWithoutBaseplates(): Promise<{
 test('a project with baseplates under its bins opens as it is, and saves and undoes to the same', async () => {
   const { files, withBaseplates } = await saveWithAndWithoutBaseplates()
   const { page } = app
-  await openFourBins(files.both)
+  await openFourBins(files, 'both')
   await page.getByRole('button', { name: /^Bin 3/ }).click()
   await page.keyboard.press('Delete')
   await app.expectBinCount(3)
@@ -879,10 +883,13 @@ async function previewItsBins(
 ): Promise<void> {
   const { page } = app
   await page.getByRole('radio', { name: 'Design', exact: true }).click()
-  await openFourBins(files[name])
+  await openFourBins(files, name)
   await page.getByRole('radio', { name: 'Preview', exact: true }).click()
   const items = name === 'both' ? 8 : 4
   await expect(page.getByText(/\bReady$/)).toHaveCount(items, { timeout: 60_000 })
+  await expect(page.getByText('Baseplates (4)', { exact: true })).toHaveCount(
+    name === 'both' ? 1 : 0
+  )
   if (name === 'both') await page.getByRole('checkbox', { name: 'All baseplates' }).click()
 }
 
