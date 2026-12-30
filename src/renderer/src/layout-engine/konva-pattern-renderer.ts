@@ -214,7 +214,11 @@ export class KonvaPatternRenderer {
     this.applyShown()
   }
 
-  private applyShown(): void {
+  /**
+   * Draw each root source as itself or as a copy again, after its node was put back as it was at
+   * the start of a drag: what is selected can have changed since.
+   */
+  applyShown(): void {
     for (const drawn of this.drawn.values()) {
       const shown = this.shown.has(drawn.rootId)
       const source = this.host.shapeNode(drawn.rootId)

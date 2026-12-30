@@ -1,7 +1,7 @@
 /**
  * Baseplate mode on the canvas (spec 014): a drag from empty canvas draws a baseplate, and
- * Esc calls off what is being drawn, moved or resized, or else goes back to the bins.
- * Selecting, moving and resizing are the engine's own.
+ * Esc calls off what is being drawn, or else goes back to the bins. Selecting, moving and
+ * resizing are the engine's own, and `callOffDragOnCommand` calls those off.
  *
  * Mounted on top of the engine canvas while the Baseplate tool is chosen. What is being drawn
  * is only shown here, never added to the engine, until the drag ends.
@@ -44,8 +44,9 @@ export default function BaseplateToolLayer(): React.JSX.Element | null {
     const onKey = (e: KeyboardEvent): void => {
       if (e.key !== 'Escape' || e.defaultPrevented || !reachesCanvas(e)) return
       e.preventDefault()
-      if (engine?.isInteracting()) engine.callOffDrag()
-      else if (gestureRef.current?.isDrawing()) gestureRef.current.cancel()
+      // A baseplate that is held but hasn't moved yet: leaving now would let it be dragged on.
+      if (engine?.isInteracting()) return
+      if (gestureRef.current?.isDrawing()) gestureRef.current.cancel()
       else setActiveTool('select')
     }
     window.addEventListener('keydown', onKey)

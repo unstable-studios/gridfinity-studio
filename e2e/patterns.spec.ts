@@ -115,6 +115,20 @@ test('pattern a pocket, select it by any copy, edit its source, undo it', async 
   await page.waitForTimeout(500)
   await page.mouse.dblclick(third.x, third.y)
   await expect(selectedRows).toHaveText(/^Rectangle 1/)
+
+  // Esc in the middle of a drag only calls the drag off. The next one steps back out.
+  await page.mouse.move(third.x, third.y)
+  await page.mouse.down()
+  await page.mouse.move(third.x + 40, third.y + 40, { steps: 4 })
+  await page.keyboard.press('Escape')
+  await page.mouse.up()
+  await expect(selectedRows).toHaveText(/^Rectangle 1/)
+  expect((await savePatterns(file)).shapes[0]).toMatchObject({ x: shape.x, y: shape.y })
+  await page.keyboard.press('Escape')
+  await expect(selectedRows).toHaveText(/^Pattern/)
+  await page.waitForTimeout(500)
+  await page.mouse.dblclick(third.x, third.y)
+  await expect(selectedRows).toHaveText(/^Rectangle 1/)
   const width = Math.round(shape.width!) + 2
   await setField(page.getByRole('region', { name: 'Properties' }), 'Width', width)
   saved = await savePatterns(file)

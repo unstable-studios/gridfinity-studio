@@ -327,14 +327,15 @@ export interface LayoutEngine {
   /**
    * End what is being dragged or resized on the canvas, if anything, with every bin, shape,
    * pattern and baseplate back where it was. It is not a change: nothing is emitted, and letting
-   * go does nothing more. What is selected stays selected. What is dropped already stays.
+   * go does nothing more. What is selected stays selected. What is dropped already stays. Returns
+   * whether there was anything to end.
    *
    * Until a drag ends the layout reads as it is drawn, half way. So a command that reads the
    * layout and then changes it calls this first. `callOffDragOnCommand` does it for every key.
    * Every method here that changes an item does it too. A dragged baseplate and the bins that go
    * along are the exception: they read as where they were until they are dropped.
    */
-  callOffDrag(): void
+  callOffDrag(): boolean
 
   // ─── Input Action Handler Methods ───────────────────────────────────────────
 

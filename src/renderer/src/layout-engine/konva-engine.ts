@@ -247,14 +247,16 @@ function layoutShapeToKonva(shape: LayoutShape): Konva.Shape {
   return node
 }
 
-/** Every item on the canvas as it was when a gesture started, whole. */
+/**
+ * Every item on the canvas as it was when a gesture started, whole. The data of the bins
+ * (`groupMap`) is not in it: a gesture changes only their nodes until it is committed.
+ */
 interface GestureStart {
   /** The node of each shape, bin, pattern at every level and baseplate, with all its attributes. */
   nodes: Map<string, { node: Konva.Node; attrs: Konva.NodeConfig }>
   shapes: Map<string, LayoutShape>
-  groups: Map<string, LayoutGroup>
-  /** How far the frame around the selection was turned. */
-  frame: number
+  /** What the frame around the selection was on, and how far it was turned. */
+  frame: { nodes: Konva.Node[]; rotation: number }
   /** The bin each shape and pattern the gesture is on, and the middle of its group, was over. */
   bins: Map<string, string | null>
   /** The item whose drag this is: the one the pointer has hold of. */
@@ -269,8 +271,7 @@ function noGesture(): GestureStart {
   return {
     nodes: new Map(),
     shapes: new Map(),
-    groups: new Map(),
-    frame: 0,
+    frame: { nodes: [], rotation: 0 },
     bins: new Map(),
     lead: null,
     moving: null,
@@ -1399,13 +1400,12 @@ export class KonvaEngine implements LayoutEngine {
 
     const renderer = this.rendererMap.get(id)
     if (renderer) {
-      // Ungroup: move children back to main layer at world-space positions
-      const children = [...renderer.konvaGroup.getChildren()]
-      for (const child of children) {
+      // Its shapes stay where they are: from the middle of the bin to the layer.
+      const middle = renderer.konvaGroup.position()
+      for (const child of [...renderer.konvaGroup.getChildren()]) {
         if (child.name() !== 'shape') continue
-        const absPos = child.getAbsolutePosition()
+        child.position({ x: middle.x + child.x(), y: middle.y + child.y() })
         child.moveTo(this.mainLayer)
-        child.position(absPos)
       }
       renderer.destroy()
     }
@@ -2363,8 +2363,7 @@ export class KonvaEngine implements LayoutEngine {
     this.gesture = {
       nodes: new Map(items.map((node) => [node.id(), { node, attrs: { ...node.attrs } }])),
       shapes: structuredClone(this.shapeMap),
-      groups: structuredClone(this.groupMap),
-      frame: this.transformer?.rotation() ?? 0,
+      frame: { nodes, rotation: this.transformer?.rotation() ?? 0 },
       bins: new Map(),
       lead: grabbed,
       moving,
@@ -2390,7 +2389,7 @@ export class KonvaEngine implements LayoutEngine {
 
   /** Put these items back exactly as they were when the gesture started. */
   private putBack(ids: Iterable<string>): void {
-    const { nodes, shapes, groups, frame } = this.gesture
+    const { nodes, shapes, frame } = this.gesture
     for (const id of ids) {
       const start = nodes.get(id)
       if (!start?.node.getLayer()) continue
@@ -2398,27 +2397,31 @@ export class KonvaEngine implements LayoutEngine {
       for (const key of Object.keys({ ...node.attrs, ...attrs })) {
         if (node.attrs[key] !== attrs[key]) node.setAttr(key, attrs[key])
       }
-      const [shape, group] = [shapes.get(id), groups.get(id)]
+      const shape = shapes.get(id)
       if (shape) {
         this.shapeMap.set(id, shape)
         // Copies dragged along with a source go back with it.
         this.patternRenderer.follow(id)
       }
-      if (group) this.groupMap.set(id, group)
     }
-    // The frame around several shapes keeps its turn until something else is selected.
-    this.transformer?.rotation(frame)
+    this.patternRenderer.applyShown()
+    // The frame around several shapes keeps its turn until something else is selected, as a
+    // right-click can in the middle of a drag.
+    const selected = this.transformer?.nodes() ?? []
+    if (selected.length === frame.nodes.length && selected.every((n) => frame.nodes.includes(n))) {
+      this.transformer?.rotation(frame.rotation)
+    }
     this.transformer?.forceUpdate()
     this.mainLayer?.batchDraw()
     this.baseplates.updateFrame()
   }
 
-  callOffDrag(): void {
+  callOffDrag(): boolean {
     this.clearDropHighlight()
     const transforming = this.transformer?.isTransforming() ?? false
     const dragged = this.draggedNodes()
     const onBaseplates = this.baseplates.isBusy()
-    if (!transforming && !onBaseplates && dragged.length === 0) return
+    if (!transforming && !onBaseplates && dragged.length === 0) return false
     this.callingOffDrag = true
     try {
       if (transforming) this.transformer?.stopTransform()
@@ -2430,6 +2433,7 @@ export class KonvaEngine implements LayoutEngine {
     // The selection is not part of it: no gesture changes what is selected.
     this.putBack(this.gesture.nodes.keys())
     this.endGesture()
+    return true
   }
 
   /**

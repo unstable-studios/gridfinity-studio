@@ -104,7 +104,7 @@ Preview and the exported file have the dividers joined to the floor and the wall
 ## Select and arrange
 
 - Click to select, and drag to move. Where shapes overlap, a click selects the smallest one under the pointer.
-- Press **Esc** before letting go to put back the bins, shapes, patterns or baseplates you are moving or resizing. Any other command, such as Copy or Join, puts them back too, and then works from there.
+- Press **Esc** before letting go to put back the bins, shapes, patterns or baseplates you are moving or resizing. What is selected stays selected. Any other command, such as Copy or Join, puts them back too, and then works from there.
 - **Shift+click** adds to the selection.
 - Drag any selected item to move everything selected. Pockets in a selected bin keep their place in it. If a bin would land on another, or a pocket where it can't go, everything goes back. An item that isn't selected moves on its own, or with its [group](#group-pockets-or-bins).
 - **Edit > Select all** and a selection box select the pockets in the bins too: drag any of them to move everything. A click on a bin doesn't select its pockets, so a pocket you then drag moves without the bin.

@@ -1,3 +1,4 @@
+import { reachesCanvas } from '@/lib/canvas-keys'
 import type { LayoutEngine } from './interface'
 
 /**
@@ -15,8 +16,11 @@ const NO_COMMAND =
  * command with neither, such as an import that ends once its file is read, calls `callOffDrag`
  * itself.
  *
- * Clicks are not commands here. The mouse can't click in the middle of its own drag, and a menu
- * that is fading out makes a click of its own when the drag is let go over it, ahead of the drop.
+ * An Esc that calls something off does only that: it is marked as handled, so it doesn't step out
+ * of a pattern or leave a tool as well, however long it is held. With a menu or a dialog open it
+ * closes that too.
+ *
+ * Clicks are not commands here: the mouse can't click in the middle of its own drag.
  *
  * What the app does by itself, such as a new theme, presses no key and leaves the drag alone.
  * Returns the undo.
@@ -25,8 +29,14 @@ export function callOffDragOnCommand(
   engine: Pick<LayoutEngine, 'callOffDrag'>,
   target: Window = window
 ): () => void {
+  // Whether the Esc being held called something off. It repeats while it is held.
+  let escDone = false
   const onKey = (e: KeyboardEvent): void => {
-    if (!NO_COMMAND.test(e.key)) engine.callOffDrag()
+    if (NO_COMMAND.test(e.key)) return
+    const calledOff = engine.callOffDrag()
+    if (e.key !== 'Escape') return
+    escDone = calledOff || (e.repeat && escDone)
+    if (escDone && reachesCanvas(e)) e.preventDefault()
   }
   const onWheel = (e: WheelEvent): void => {
     if (e.target instanceof Element && e.target.closest('[data-wheel-steps]')) engine.callOffDrag()
