@@ -51,6 +51,7 @@ interface BinHeight {
 /**
  * Whether a pocket stops below the top of its bin. A bin is never lower than its base, and a
  * pocket is cut from the height set for the bin: through a lip, and 1 mm past either with an edge.
+ * An edge that is left off for want of room counts too: only the worker knows which those are.
  */
 function closedOnTop({ heightUnits, unitHeight, hasLip }: BinHeight, edge = false): boolean {
   const above = hasLip ? LIP_HEIGHT + 1 : edge ? 1 : 0
@@ -116,10 +117,17 @@ interface FloorPocket {
   under?: HolesUnder
 }
 
+/** The pockets of a bin with the same issue, by name, each with the highest floor it needs. */
+interface FoundPockets {
+  names: Map<string, number>
+  copies: Map<string, { of: string; floorZ: number }>
+  floorZ: number
+}
+
 /**
  * One warning per kind of issue in a bin, naming the pockets. The bin is named if it has a name.
- * A copy in a pattern is named only when its source doesn't have the issue: the two share a depth.
- * The depth to use instead leaves the floor at `fixFloorZ` or higher.
+ * A copy in a pattern is named only when its source doesn't have the issue, or when a hole under
+ * the copy changes what to do about it. The depth to use instead leaves the floor at `fixFloorZ` or higher.
  */
 export function floorWarnings(
   bin: BinHeight & { name?: string },
@@ -128,16 +136,14 @@ export function floorWarnings(
 ): string[] {
   const where = bin.name ? `${bin.name}: ` : ''
   // The copies of a pattern share a name, and are kept apart from their sources.
-  const byIssue = new Map<
-    FloorIssue,
-    { names: Set<string>; copies: Map<string, string>; floorZ: number }
-  >()
+  const byIssue = new Map<FloorIssue, FoundPockets>()
   for (const { name = 'A shape', copyOf, depth, edge, under = NO_HOLES } of pockets) {
     const issue = floorIssue(bin, depth, under, Boolean(edge))
     if (!issue) continue
-    const found = byIssue.get(issue) ?? { names: new Set(), copies: new Map(), floorZ: fixFloorZ }
-    if (copyOf === undefined) found.names.add(name)
-    else found.copies.set(name, copyOf)
+    const found = byIssue.get(issue) ?? { names: new Map(), copies: new Map(), floorZ: fixFloorZ }
+    const highest = (before = fixFloorZ): number => Math.max(before, under.floorZ)
+    if (copyOf === undefined) found.names.set(name, highest(found.names.get(name)))
+    else found.copies.set(name, { of: copyOf, floorZ: highest(found.copies.get(name)?.floorZ) })
     // The depth given has to suit every pocket named.
     found.floorZ = Math.max(found.floorZ, under.floorZ)
     byIssue.set(issue, found)
@@ -145,8 +151,11 @@ export function floorWarnings(
   return FLOOR_ISSUES.flatMap((issue) => {
     const found = byIssue.get(issue)
     if (!found) return []
-    const copies = [...found.copies].filter(([, source]) => !found.names.has(source))
-    const names = [...new Set([...found.names, ...copies.map(([name]) => name)])]
+    const copies = [...found.copies].filter(([, { of, floorZ }]) => {
+      const source = found.names.get(of)
+      return source === undefined || floorFix(bin, floorZ) !== floorFix(bin, source)
+    })
+    const names = [...new Set([...found.names.keys(), ...copies.map(([name]) => name)])]
     const text = floorIssueText(issue, names.length)
     return [`${where}${listed(names)} ${text}. ${floorFix(bin, found.floorZ)}`]
   })

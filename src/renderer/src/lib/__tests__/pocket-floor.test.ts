@@ -150,6 +150,25 @@ describe('floorWarnings', () => {
       `AA and AA copy cut ${base}`
     ])
   })
+
+  it('names a copy as well when a hole under it leaves room for less', () => {
+    const source = { name: 'AA', depth: 17 }
+    const copy = { name: 'AA copy', copyOf: 'AA', depth: 17 }
+    const over = { ...copy, under: { floorZ: 7, opens: true } }
+    const both = 'AA and AA copy cut into the base. Max depth 14.0 mm.'
+    expect(floorWarnings(units(3), [source, copy])).toEqual([
+      'AA cuts into the base. Max depth 15.1 mm.'
+    ])
+    expect(floorWarnings(units(3), [source, copy, over])).toEqual([both])
+    expect(floorWarnings(units(3), [over, copy, source])).toEqual([both])
+    // The hole is under both, or no depth helps either.
+    expect(floorWarnings(units(3), [{ ...source, under: over.under }, over])).toEqual([
+      'AA cuts into the base. Max depth 14.0 mm.'
+    ])
+    expect(floorWarnings(units(1, 5), [source, over])).toEqual([
+      'AA cuts through the bottom. Make the bin taller.'
+    ])
+  })
 })
 
 describe('binFloorWarnings', () => {
