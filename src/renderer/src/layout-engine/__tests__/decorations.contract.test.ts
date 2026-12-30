@@ -21,12 +21,15 @@ globalThis.ResizeObserver = class ResizeObserver {
   disconnect(): void {}
 }
 
-import { describe, it, expect, beforeEach, afterEach } from 'vitest'
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import type { LayoutEngine } from '../interface'
 import type { LayoutGroup, GroupDecoration } from '../types'
 import { HOLE_LIMIT, binsWithHoles, computeBinArtwork } from '../bin-artwork'
+import { binHoleCenters } from '../../../../shared/bin-cells'
 import type { GridfinityConfig } from '../../../../shared/types/project'
 import { createLayoutEngine } from '../create-engine'
+
+vi.mock('../../../../shared/bin-cells', { spy: true })
 
 // ─── Fixtures ──────────────────────────────────────────────────────────────────
 
@@ -376,18 +379,39 @@ describe('binsWithHoles', () => {
     expect(shown([-5, 1_000_000], [2.5, 2])).toEqual(['0', '1'])
   })
 
-  it('counts holes, not cells: both kinds take twice the room of one, and none takes none', () => {
+  it('counts holes, not cells: both kinds take twice the room of one', () => {
     const large: Array<[number, number]> = Array.from({ length: 5 }, () => [100, 100])
     setHoles(false, true)
     expect(shown(...large)).toEqual(['0', '1'])
     setHoles(true, true)
     expect(shown(...large)).toEqual(['0'])
     setHoles(false, false)
-    expect(shown(...large)).toHaveLength(5)
+    expect(shown(...large)).toEqual([])
     // A size of 0 cuts none, though the holes are on.
     setHoles(true, true)
     holes.screwHoles.diameter = 0
     expect(shown(...large)).toEqual(['0', '1'])
+  })
+
+  it('goes through no cells of a bin of any size when no holes are cut', () => {
+    const meta = { widthUnits: 1_000_000, depthUnits: 1_000_000, heightUnits: 3, hasLip: true }
+    // Not the real one: going through a million million cells would never end.
+    const centers = vi.mocked(binHoleCenters).mockReturnValue([])
+    const drawn = (): void => {
+      const ids = binsWithHoles([{ id: 'a', metadata: meta }], holes)
+      expect(computeBinArtwork(meta, holes, ids.has('a')).circles).toEqual([])
+      expect(computeBinArtwork(meta, holes, true).circles).toEqual([])
+    }
+    setHoles(false, false)
+    drawn()
+    // On, with a size of 0.
+    setHoles(true, true)
+    holes.magnetHoles.depth = 0
+    holes.screwHoles.diameter = 0
+    drawn()
+    const calls = centers.mock.calls.length
+    centers.mockRestore()
+    expect(calls).toBe(0)
   })
 
   it('never draws more circles than its limit, whichever holes are cut', () => {

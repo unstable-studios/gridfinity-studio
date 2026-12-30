@@ -44,9 +44,11 @@ export interface BinArtwork {
 export const HOLE_LIMIT = 80_000
 
 /**
- * The bins that show their holes, as `config` has them cut. A hole is a circle of its own on the canvas, and a million
- * of them would freeze the app, so a bin that would take the layout past the limit shows none.
- * Bins are taken in layout order: a new bin never takes the holes from one that was there.
+ * The bins that show their holes, as `config` has them cut. A hole is a circle of its own on the
+ * canvas, and a million of them would freeze the app, so a bin that would take the layout past
+ * the limit shows none. Bins are taken in layout order: a new bin never takes the holes from one
+ * that was there. None shows any when no holes are cut: then nothing is worked out for a bin of
+ * any size.
  */
 export function binsWithHoles(
   bins: ReadonlyArray<{ id: string; metadata: BinMetadata }>,
@@ -54,6 +56,7 @@ export function binsWithHoles(
 ): Set<string> {
   const shown = new Set<string>()
   const kinds = [config.magnetHoles, config.screwHoles].filter(cutsHole).length
+  if (kinds === 0) return shown
   let left = HOLE_LIMIT
   for (const { id, metadata } of bins) {
     const holes = binCells(metadata) * HOLES_PER_CELL * kinds
@@ -82,7 +85,8 @@ export function computeBinArtwork(
   const { baseUnit, magnetHoles, screwHoles } = config
   const circles: ArtworkCircle[] = []
 
-  for (const [cx, back] of showHoles ? binHoleCenters(meta, baseUnit) : []) {
+  const cut = cutsHole(magnetHoles) || cutsHole(screwHoles)
+  for (const [cx, back] of showHoles && cut ? binHoleCenters(meta, baseUnit) : []) {
     // On the canvas y goes down, to the front of the bin.
     const cy = -back
     if (cutsHole(magnetHoles)) {
