@@ -227,7 +227,7 @@ describe('fitting edges in a pile', () => {
       outlinesOfAll: (all) => ask(all.map(outline)),
       stopsOf: () => ask(new Map())
     }
-    const work = { pairs: 0, compared: 0 }
+    const work = { pairs: 0, compared: 0, walls: 0 }
     const { limits } = fitEdges(binParams({ pockets }), cuts, work)
     const issueOf = new Map(limits.map(({ pocket, issue }) => [pocket, issue]))
     return { issues: pockets.map((_, i) => issueOf.get(i) ?? null), asked, work }
@@ -289,6 +289,71 @@ describe('fitting edges in a pile', () => {
     expect(new Set(issues)).toEqual(new Set(['pocket']))
     expect(work.pairs).toBeLessThan(FIT_LIMITS.pairs / 5)
     expect(work.compared).toBeLessThan(FIT_LIMITS.compared / 5)
+  })
+
+  /** `count` pockets of 64 sides, spaced unevenly: hardly any two are the same way apart. */
+  const round = (count: number, size: number): PocketSpec[] => {
+    const corners = Array.from({ length: 64 }, (_, i) => {
+      const angle = (i / 64) * Math.PI * 2
+      return [5 * Math.cos(angle), 5 * Math.sin(angle)]
+    })
+    const vertices = new Float32Array(corners.flat())
+    return Array.from({ length: count }, (_, i) => {
+      const [column, line] = [i % 20, Math.floor(i / 20)]
+      const posX = column * 12 + column ** 2 * 0.01 + column * line * 0.003
+      const posY = line * 12 + line ** 2 * 0.013
+      return square(posX, { vertices, posY, depth: 2000, edge: { style: 'chamfer', size } })
+    })
+  }
+
+  /** Two pockets 10 mm apart with thousands of walls each, as a drawing can have. */
+  const jagged = (size: number): PocketSpec[] => {
+    const top = Array.from({ length: 6400 }, (_, i) => [5 - i * 0.0015, 5 + (i % 2) * 0.01])
+    const vertices = new Float32Array([[-5, -5], [5, -5], ...top].flat())
+    return [0, 20].map((posX) =>
+      square(posX, { vertices, depth: 2000, edge: { style: 'chamfer', size } })
+    )
+  }
+
+  // These go through millions of walls, which takes seconds on a busy machine.
+  const LONG = 60_000
+
+  it(
+    'gives up by the walls it goes through for edges no field of the app can set',
+    () => {
+      // As in a file written by hand: few pairs of pockets, and 4096 pairs of walls in each.
+      const { issues, work } = fit(round(400, 1000))
+      expect(new Set(issues)).toEqual(new Set(['crowded']))
+      expect(work.pairs).toBeLessThan(FIT_LIMITS.pairs / 20)
+      expect(work.walls).toBe(FIT_LIMITS.walls + 1)
+    },
+    LONG
+  )
+
+  it(
+    'gives up in the middle of one pair with very many walls',
+    () => {
+      const { issues, work } = fit(jagged(1000))
+      expect(issues).toEqual(['crowded', 'crowded'])
+      expect(work.walls).toBe(FIT_LIMITS.walls + 1)
+    },
+    LONG
+  )
+
+  it(
+    'fits edges as large as the fields go to, however many walls that takes',
+    () => {
+      const { issues, work } = fit(jagged(10))
+      expect(issues).toEqual(['pocket', 'pocket'])
+      expect(work.walls).toBeGreaterThan(FIT_LIMITS.walls)
+    },
+    LONG
+  )
+
+  it('fits larger edges too when there is little to go through', () => {
+    const { issues, work } = fit(round(20, 1000))
+    expect(new Set(issues)).toEqual(new Set(['pocket']))
+    expect(work.walls).toBeLessThan(FIT_LIMITS.walls)
   })
 
   it('leaves them off past the limit, but not on a pocket that stands clear', () => {

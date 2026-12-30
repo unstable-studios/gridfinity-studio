@@ -40,7 +40,8 @@ import { bedSizeText, binFootprint, binTooBig, tooBigText } from '@/lib/print-be
 import { removeItems } from '@/lib/remove-items'
 import { updateBin } from '@/lib/bin-update'
 import { depthAdjuster, shapeAutoDepth, shapeRoom, storedPocketDepth } from '@/lib/pocket-depth'
-import { EDGE_SIZE, edgeAdjuster, storedPocketEdge, type EdgeStyle } from '@/lib/pocket-edge'
+import { EDGE_SIZE } from '@/lib/fit-edges'
+import { edgeAdjuster, storedPocketEdge, type EdgeStyle } from '@/lib/pocket-edge'
 import { autoPocketDepth } from '@/lib/pocket-holes'
 import { positionAdjuster, shownPositions } from '@/lib/position-adjuster'
 import {

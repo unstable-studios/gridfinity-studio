@@ -14,6 +14,9 @@ export const MIN_LAND = 0.4
 /** The wall left under an edge, in mm, so it never cuts into the pocket's floor. */
 export const MIN_WALL_BELOW = 0.1
 
+/** The sizes the app gives an edge, and the one it starts with, in mm. A file can hold others. */
+export const EDGE_SIZE = { min: 0.2, max: 10, initial: 1 }
+
 /** An edge smaller than this is left off, in mm. */
 export const MIN_EDGE_SIZE = 0.1
 
@@ -24,19 +27,28 @@ export const MIN_EDGE_SIZE = 0.1
  */
 export const EDGE_PAIR_LIMIT = 50_000
 
-/** The steps taken to find the pockets near each other, in every round of one `fitEdges`. */
+/** The steps taken to find how near pockets are to each other, in every round of one `fitEdges`. */
 export interface FitWork {
   /** Pairs whose edges could meet. */
   pairs: number
   /** Pockets compared, near each other or only in one line. */
   compared: number
+  /** Walls gone through to measure what is between two pockets. */
+  walls: number
 }
 
 /**
  * The most work before the edges are given up on: a second or two. A dense grid of 50,000
  * pockets, the most a layout can hold, takes a fifth of it.
+ *
+ * `walls` holds only for a bin with an edge larger than the app's fields go to, which reaches
+ * across the whole bin. A bin made in the app is fitted however many walls its pockets have.
  */
-export const FIT_LIMITS: Readonly<FitWork> = { pairs: 2_000_000, compared: 100_000_000 }
+export const FIT_LIMITS: Readonly<FitWork> = {
+  pairs: 2_000_000,
+  compared: 100_000_000,
+  walls: 20_000_000
+}
 
 /** How many pockets have to lie on each other for those with the same edge to be cut as one. */
 export const MIN_PILED_EDGES = 8
@@ -48,12 +60,12 @@ export const MIN_PILED_EDGES = 8
  */
 const ONE_BY_ONE_LIMIT = 2000
 
-/** Thrown by `closePockets` past `FIT_LIMITS`. */
-class TooManyPairs extends Error {}
+/** Thrown past `FIT_LIMITS`. */
+class TooMuchWork extends Error {}
 
 /**
  * - `crowded`: too many pockets in the bin lie on each other (`EDGE_PAIR_LIMIT`) or are near
- *   each other (`FIT_LIMITS`).
+ *   each other, or they have too many walls (`FIT_LIMITS`).
  * - `shallow`: the pocket is not deep enough.
  * - `pocket`: another pocket is too close.
  * - `thin`: material beside the pocket, or between it and pockets it touches, is too thin.
@@ -125,13 +137,13 @@ interface FittedEdges {
 export function fitEdges(
   { pockets }: CSGBinParams,
   cuts: PocketCuts,
-  work: FitWork = { pairs: 0, compared: 0 }
+  work: FitWork = { pairs: 0, compared: 0, walls: 0 }
 ): FittedEdges {
   if (!pockets.some((pocket) => pocket.edge)) return { pockets, limits: [], piles: [] }
   try {
     return fitEach(pockets, cuts, work)
   } catch (error) {
-    if (!(error instanceof TooManyPairs)) throw error
+    if (!(error instanceof TooMuchWork)) throw error
     const limits = pockets.flatMap(({ edge }, pocket): EdgeLimit[] =>
       edge ? [{ pocket, issue: 'crowded', wanted: edge, size: 0 }] : []
     )
@@ -158,6 +170,11 @@ function fitEach(pockets: PocketSpec[], cuts: PocketCuts, work: FitWork): Fitted
     const walls = wallsOf(outlines)
     return { walls, outlines, box: boxOf(walls), own, style, depth: pocket.depth }
   })
+  const oversized = shapes.some((shape) => shape && shape.own.size > EDGE_SIZE.max)
+  const wallLimit = oversized ? FIT_LIMITS.walls : Infinity
+  const countWall = (): void => {
+    if (++work.walls > wallLimit) throw new TooMuchWork()
+  }
   const shapeAt = (index: number): (typeof shapes)[number] => shapes[kindOf[index] ?? -1] ?? null
   /** The most each pocket can use, whatever its neighbors leave it. */
   const most = pockets.map((_, index): Room => ({ size: 0, issue: null, ...shapeAt(index)?.own }))
@@ -197,7 +214,7 @@ function fitEach(pockets: PocketSpec[], cuts: PocketCuts, work: FitWork): Fitted
     const by = offset(a, b)
     const key = [kindOf[a], placeKey(b, by)].join()
     const reach = shapeA.own.size + shapeB.own.size + MIN_LAND
-    const found = between.get(key) ?? betweenPockets(shapeA, shapeB, by, reach)
+    const found = between.get(key) ?? betweenPockets(shapeA, shapeB, by, reach, countWall)
     between.set(key, found)
     pairs.push({ a, b, ...found })
     if (!found.together) continue
@@ -501,18 +518,23 @@ function boxOf(walls: Wall[]): Box {
   return box
 }
 
-/** Pairs of walls no more than `reach` apart across and down, `b` moved by `by`. */
+/**
+ * Pairs of walls no more than `reach` apart across and down, `b` moved by `by`. `count` is called
+ * for every wall gone through.
+ */
 function* closeWalls(
   a: readonly Wall[],
   b: readonly Wall[],
   by: Point,
-  reach: number
+  reach: number,
+  count: () => void
 ): Generator<[Wall, Wall]> {
   const left = (wall: Wall): number => Math.min(wall.a[0], wall.b[0])
   const sorted = [...b].sort((p, q) => left(p) - left(q))
   const lefts = sorted.map((wall) => left(wall) + by[0])
   const widest = b.reduce((most, wall) => Math.max(most, Math.abs(wall.a[0] - wall.b[0])), 0)
   for (const wall of a) {
+    count()
     const [minX, maxX] = [left(wall) - reach, Math.max(wall.a[0], wall.b[0]) + reach]
     const minY = Math.min(wall.a[1], wall.b[1]) - reach
     const maxY = Math.max(wall.a[1], wall.b[1]) + reach
@@ -524,6 +546,7 @@ function* closeWalls(
       else end = middle
     }
     for (let i = first; i < sorted.length && lefts[i] <= maxX; i++) {
+      count()
       const { a: from, b: to } = sorted[i]
       if (Math.max(from[0], to[0]) + by[0] < minX) continue
       if (Math.max(from[1], to[1]) + by[1] < minY) continue
@@ -575,9 +598,15 @@ interface Between {
 }
 
 /** What is between two pockets no more than `reach` apart, `b` moved by `by`. */
-function betweenPockets(a: Placed, b: Placed, by: Point, reach: number): Between {
+function betweenPockets(
+  a: Placed,
+  b: Placed,
+  by: Point,
+  reach: number,
+  count: () => void
+): Between {
   let gap = Infinity
-  for (const [wallA, wallB] of closeWalls(a.walls, b.walls, by, reach)) {
+  for (const [wallA, wallB] of closeWalls(a.walls, b.walls, by, reach, count)) {
     const apart = wallDistance(wallA, wallB, by)
     if (apart <= reach) gap = Math.min(gap, apart)
   }
@@ -713,11 +742,11 @@ function* closePockets(
     for (const box of open) if (box.maxX >= next.minX) open[kept++] = box
     open.length = kept
     work.compared += open.length
-    if (work.compared > FIT_LIMITS.compared) throw new TooManyPairs()
+    if (work.compared > FIT_LIMITS.compared) throw new TooMuchWork()
     for (const box of open) {
       if (box.maxY < next.minY || next.maxY < box.minY) continue
       if (apart(box.index, next.index) > box.grow + next.grow) continue
-      if (++work.pairs > FIT_LIMITS.pairs) throw new TooManyPairs()
+      if (++work.pairs > FIT_LIMITS.pairs) throw new TooMuchWork()
       yield [box.index, next.index]
     }
     open.push(next)
