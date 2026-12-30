@@ -53,13 +53,19 @@ interface EditContextMenuProps {
   disabled?: boolean
   /**
    * Where on the canvas the right-click was, in world units. Given by the canvas only: the
-   * sidebar lists have no place to add a bin at.
+   * left panel's lists have no place to add a bin at.
    */
   canvasPoint?: Point | null
+  /**
+   * Called once the menu has closed, before the keyboard goes back to where the menu was opened
+   * from. That does nothing when what it was opened from is gone, as a row is after Delete:
+   * `preventDefault` on the event, and put the keyboard somewhere else.
+   */
+  onCloseAutoFocus?: (e: Event) => void
 }
 
 /**
- * The right-click menu for bins and shapes, on the canvas and in the sidebar lists. It acts
+ * The right-click menu for bins and shapes, on the canvas and in the left panel's lists. It acts
  * on the selection, so whatever it wraps selects the item under the pointer before it opens,
  * and what it offers depends on that: a bin, shapes, or empty canvas. In baseplate mode it is
  * for baseplates instead.
@@ -67,7 +73,8 @@ interface EditContextMenuProps {
 export default function EditContextMenu({
   children,
   disabled = false,
-  canvasPoint
+  canvasPoint,
+  onCloseAutoFocus
 }: EditContextMenuProps): React.JSX.Element {
   // Rename puts the keyboard in a text field. The closing menu would take it straight back,
   // so the rename starts once the menu has closed.
@@ -84,6 +91,7 @@ export default function EditContextMenu({
         // quick second click ran an item twice.
         className="min-w-44 data-[state=closed]:animate-none"
         onCloseAutoFocus={(e) => {
+          onCloseAutoFocus?.(e)
           const run = afterClose.current
           afterClose.current = null
           if (!run) return

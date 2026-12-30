@@ -216,7 +216,7 @@ test('undo and Delete leave the canvas alone while a dialog is open', async () =
   await rectangle.click()
   await pressInDialog(['Delete', 'Backspace'])
   await app.expectShapeCount(1)
-  await expect(rectangle).toHaveAttribute('aria-pressed', 'true')
+  await app.expectRowSelected(rectangle)
 
   // The name field keeps its own Backspace.
   await app.menu('newProject')
@@ -332,11 +332,9 @@ test('canvas keys leave the layout alone while a menu is open', async () => {
   await expect(menu).toHaveCount(0)
   // The sidebar is hidden from the accessibility tree while the menu is open, so the
   // selection is checked once it closes: select all didn't add the second rectangle.
-  await expect(rectangle).toHaveAttribute('aria-pressed', 'true')
-  await expect(row('Rectangle 2'), 'select all left the shapes alone').toHaveAttribute(
-    'aria-pressed',
-    'false'
-  )
+  await app.expectRowSelected(rectangle)
+  // Select all left the shapes alone.
+  await app.expectRowSelected(row('Rectangle 2'), false)
   await expect(unsaved).toHaveCount(0)
   await app.expectShapeCount(2)
   // Saved as a new file, so the comparison reads what the app holds now.

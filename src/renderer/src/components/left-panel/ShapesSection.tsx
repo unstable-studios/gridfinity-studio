@@ -1,20 +1,20 @@
-import { useMemo } from 'react'
-import { useRenaming } from '@/hooks/useEditCommands'
+import { useId, useMemo } from 'react'
 import { useProject } from '@/hooks/useProject'
 import type { LayoutShape } from '@/layout-engine/types'
 import { storedName } from '@/lib/item-name'
-import { RENAME_ROW_CLASS, listRowClass } from '@/lib/list-row'
 import { LOOSE_POCKET_TEXT, OUTSIDE_GROUPS_BIN_TEXT, isLoosePocket } from '@/lib/loose-pockets'
 import { enginePatternWarnings } from '@/lib/pattern-edits'
 import { patternCounts, patternLabel } from '@/lib/pattern-tree'
 import { patternWarningText } from '@/lib/pattern-warnings'
+import { sentence } from '@/lib/sentence'
 import { shapeTypeLabel } from '@/lib/shape-labels'
 import { shapeWallIssue, wallIssueText, type WallIssue } from '@/lib/wall-clearance'
 import { DEFAULT_GRIDFINITY_CONFIG } from '../../../../shared/types/project'
-import EditContextMenu from '../EditContextMenu'
-import NameField from '../NameField'
 import { SidebarSection } from '../SidebarSection'
-import { listRows, sentence, treeIndent } from './item-rows'
+import OutlineRow from './OutlineRow'
+import OutlineTree from './OutlineTree'
+import { listRows, renamingProps } from './item-rows'
+import type { RowElement } from './item-rows'
 import type { ItemLists } from './useItemLists'
 import { SECTION_NAMES } from '../../../../shared/names'
 
@@ -26,6 +26,7 @@ export default function ShapesSection({ lists }: { lists: ItemLists }): React.JS
   const { engine, selectedIds, renamingId, groups, binGroups, shapes, patterns } = lists
   const { patternLevels, shapeSections, outside, handleRowClick, selectForMenu } = lists
   const gridfinity = useProject((s) => s.project?.gridfinity) ?? DEFAULT_GRIDFINITY_CONFIG
+  const titleId = useId()
 
   // Patterns whose copies reach outside their bin or overlap. A warning, never a block.
   const patternIssues = useMemo(
@@ -51,8 +52,7 @@ export default function ShapesSection({ lists }: { lists: ItemLists }): React.JS
   }
 
   /** The rows of a shape and of the patterns on it, `depth` steps into the tree. */
-  const shapeRows = (shape: LayoutShape, depth: number): React.JSX.Element[] => {
-    const isSelected = selectedIds.includes(shape.id)
+  const shapeRows = (shape: LayoutShape, depth: number): RowElement[] => {
     const levels = patternLevels.get(shape.id) ?? []
     const wallIssue = wallIssues.get(shape.id)
     const warning = isLoosePocket(shape)
@@ -60,87 +60,45 @@ export default function ShapesSection({ lists }: { lists: ItemLists }): React.JS
         ? OUTSIDE_GROUPS_BIN_TEXT
         : LOOSE_POCKET_TEXT
       : wallIssue && sentence(wallIssueText(wallIssue))
-    if (renamingId === shape.id) {
-      return [
-        <NameField
-          key={shape.id}
-          autoFocus
-          aria-label="Shape name"
-          className={RENAME_ROW_CLASS}
-          value={storedName(shape.metadata) ?? shapeTypeLabel(shape.type)}
-          onRename={(name) => renameShape(shape.id, name)}
-          onDone={() => useRenaming.setState({ id: null })}
-        />
-      ]
-    }
-    const row = (
-      <button
-        key={shape.id}
-        type="button"
-        data-row={shape.id}
-        aria-pressed={isSelected}
-        className={listRowClass(isSelected)}
-        style={treeIndent(depth + levels.length)}
-        onClick={(e) => handleRowClick(shape.id, e)}
-        onDoubleClick={() => useRenaming.setState({ id: shape.id })}
-        onContextMenu={() => selectForMenu(shape.id)}
-      >
-        <span className="font-medium">
-          {storedName(shape.metadata) ?? shapeTypeLabel(shape.type)}
-        </span>{' '}
-        <span className="ml-1 opacity-60">{shapeTypeLabel(shape.type)}</span>
-        {warning && (
-          <span
-            className={`float-right pl-2 ${isSelected ? 'text-white' : 'text-amber-700 dark:text-amber-400'}`}
-            title={warning}
-          >
-            <span aria-hidden="true">⚠</span>
-            <span className="sr-only">, {warning}</span>
-          </span>
-        )}
-      </button>
-    )
+    const name = storedName(shape.metadata) ?? shapeTypeLabel(shape.type)
     // A pattern's levels, outermost first, then its source.
     return [
-      ...levels.map((pattern, level) => {
-        const patternSelected = selectedIds.includes(pattern.id)
-        const issues = patternIssues.get(pattern.id)
-        const issueText = issues?.map(patternWarningText).join(' ')
-        return (
-          <button
-            key={pattern.id}
-            type="button"
-            data-row={pattern.id}
-            aria-pressed={patternSelected}
-            className={listRowClass(patternSelected)}
-            style={treeIndent(depth + level)}
-            onClick={(e) => handleRowClick(pattern.id, e)}
-            onContextMenu={() => selectForMenu(pattern.id)}
-          >
-            <span className="font-medium">{patternLabel(pattern)}</span>{' '}
-            <span className="ml-1 opacity-60">{patternCounts(pattern)}</span>
-            {issueText && (
-              <span
-                className={`float-right pl-2 ${patternSelected ? 'text-white' : 'text-amber-700 dark:text-amber-400'}`}
-                title={issueText}
-              >
-                <span aria-hidden="true">⚠</span>
-                <span className="sr-only">, {issueText}</span>
-              </span>
-            )}
-          </button>
-        )
-      }),
-      row
+      ...levels.map((pattern, level) => (
+        <OutlineRow
+          key={pattern.id}
+          id={pattern.id}
+          depth={depth + level}
+          name={patternLabel(pattern)}
+          kind={patternCounts(pattern)}
+          selected={selectedIds.includes(pattern.id)}
+          warning={patternIssues.get(pattern.id)?.map(patternWarningText).join(' ') || undefined}
+          onClick={(e) => handleRowClick(pattern.id, e)}
+          onContextMenu={() => selectForMenu(pattern.id)}
+        />
+      )),
+      <OutlineRow
+        key={shape.id}
+        id={shape.id}
+        depth={depth + levels.length}
+        name={name}
+        kind={shapeTypeLabel(shape.type)}
+        selected={selectedIds.includes(shape.id)}
+        warning={warning || undefined}
+        {...renamingProps(renamingId, shape.id, 'Shape name', name, (next) =>
+          renameShape(shape.id, next)
+        )}
+        onClick={(e) => handleRowClick(shape.id, e)}
+        onContextMenu={() => selectForMenu(shape.id)}
+      />
     ]
   }
 
   if (shapes.length === 0) return null
   return (
-    <SidebarSection title={`${SECTION_NAMES.shapes} (${shapes.length})`}>
-      <EditContextMenu>
-        <div className="space-y-0.5">{listRows(lists, shapeSections, shapeRows)}</div>
-      </EditContextMenu>
+    <SidebarSection title={`${SECTION_NAMES.shapes} (${shapes.length})`} titleId={titleId}>
+      <OutlineTree labelledBy={titleId} multiselectable>
+        {listRows(lists, shapeSections, shapeRows)}
+      </OutlineTree>
     </SidebarSection>
   )
 }

@@ -239,7 +239,7 @@ test('the pocket of a pattern goes with the bins it was selected with', async ()
   const selectPocket = {
     'on the canvas': async () => {
       await page.mouse.dblclick(copyAt.x, copyAt.y)
-      await expect(row(/^Rectangle/)).toHaveAttribute('aria-pressed', 'true')
+      await app.expectRowSelected(row(/^Rectangle/))
     },
     'in the sidebar': () => row(/^Rectangle/).click()
   }

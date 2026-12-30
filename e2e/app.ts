@@ -126,10 +126,10 @@ type Section = (typeof SECTIONS)[number]
 /** A list of the left panel. Its title is followed by its count, and never reads alone there. */
 type ListId = Extract<Section, { counted: true }>['id']
 
-/** A part of one panel, whose title there is its name alone. */
 /** Where in the drawer, across it or front to back. */
 type DrawerPlace = 'Left' | 'Center' | 'Right' | 'Front' | 'Middle' | 'Back'
 
+/** A part of one panel, whose title there is its name alone. */
 type TitledSectionId = Exclude<
   Extract<Section, { panels: readonly [unknown] }>,
   { counted: true }
@@ -477,7 +477,10 @@ export class StudioApp {
   sectionTitle(id: TitledSectionId): Locator {
     const { name, panels } = SECTIONS.find((section) => section.id === id)!
     const panel = panels[0] === 'left' ? this.leftPanel : this.properties
-    return panel.getByText(name, { exact: true })
+    // Not a row that reads the same: under Drawer, the drawer's row is named "Drawer" too.
+    return panel
+      .getByText(name, { exact: true })
+      .and(this.page.locator(':not([role="treeitem"] *)'))
   }
 
   /** The title of a part of the left panel that opens and closes by it, such as Add bin. */
@@ -492,15 +495,16 @@ export class StudioApp {
 
   /**
    * Every row of the left panel's lists: bins, shapes, patterns, groups and baseplates, and the
-   * drawer's.
+   * drawer's. Each list is a tree and each row a row of it, so Tab stops at one row of a list and
+   * the arrow keys move between its rows.
    */
   get rows(): Locator {
-    return this.leftPanel.locator('button[aria-pressed]')
+    return this.leftPanel.getByRole('treeitem')
   }
 
   /** The rows that are selected, shown filled in. */
   get selectedRows(): Locator {
-    return this.leftPanel.locator('button[aria-pressed="true"]')
+    return this.leftPanel.locator('[role="treeitem"][aria-selected="true"]')
   }
 
   /** The rows of the bins. */
@@ -511,7 +515,20 @@ export class StudioApp {
   /** A row by the name it starts with ("Bin 1"), or by a pattern for all it reads. */
   row(name: string | RegExp): Locator {
     const starts = typeof name === 'string' ? new RegExp(`^${escapeRegExp(name)}`) : name
-    return this.leftPanel.getByRole('button', { name: starts })
+    return this.leftPanel.getByRole('treeitem', { name: starts })
+  }
+
+  /**
+   * That a row is selected, or with `false` that it is not. A spec asks this of a row and never
+   * reads how the row says it.
+   */
+  async expectRowSelected(row: Locator, selected = true): Promise<void> {
+    await expect(row).toHaveAttribute('aria-selected', String(selected))
+  }
+
+  /** Whether a row is selected now, for a spec that goes on by it. To check it, `expectRowSelected`. */
+  async isRowSelected(row: Locator): Promise<boolean> {
+    return (await row.getAttribute('aria-selected')) === 'true'
   }
 
   /**

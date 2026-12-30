@@ -115,7 +115,7 @@ test('Backspace and Delete on a list or number field leave the selection', async
   const pressBoth = async (): Promise<void> => {
     for (const key of ['Backspace', 'Delete']) {
       await page.keyboard.press(key)
-      await expect(row).toHaveAttribute('aria-pressed', 'true')
+      await app.expectRowSelected(row)
     }
   }
 
@@ -172,12 +172,12 @@ test('Delete removes a shape clicked while a number is being typed', async () =>
   // On the canvas, then in the sidebar.
   await typeWidth()
   await page.mouse.click(870, 205)
-  await expect(row('Rectangle 3')).toHaveAttribute('aria-pressed', 'true')
+  await app.expectRowSelected(row('Rectangle 3'))
   await page.keyboard.press('Delete')
   await app.expectShapeCount(2)
   await typeWidth()
   await row('Rectangle 2').click()
-  await expect(row('Rectangle 2')).toHaveAttribute('aria-pressed', 'true')
+  await app.expectRowSelected(row('Rectangle 2'))
   await page.keyboard.press('Delete')
   await app.expectShapeCount(1)
   await expect(row('Rectangle 1')).toBeVisible()

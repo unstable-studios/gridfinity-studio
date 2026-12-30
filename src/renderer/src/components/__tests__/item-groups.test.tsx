@@ -149,14 +149,13 @@ describe('item groups in the panels', () => {
     await act(async () => void (id = engine.groupItems(ids)))
     return id!
   }
-  const rows = (): HTMLButtonElement[] => [
-    ...list.querySelectorAll<HTMLButtonElement>('button[aria-pressed]')
-  ]
-  /** The rows of the lists, those under another marked by their indent. */
+  const rows = (): HTMLElement[] => [...list.querySelectorAll<HTMLElement>('[data-row]')]
+  /** A row's name, which is the first thing in it. */
+  const nameOf = (row: Element): string => row.firstElementChild!.textContent
+  /** The rows of the lists, those under another marked by their level in the tree. */
   const shown = (): string[] =>
-    rows().map((row) => `${row.style.paddingLeft ? '> ' : ''}${row.firstElementChild!.textContent}`)
-  const rowOf = (name: string): HTMLButtonElement =>
-    rows().find((row) => row.firstElementChild!.textContent === name)!
+    rows().map((row) => `${row.getAttribute('aria-level') === '1' ? '' : '> '}${nameOf(row)}`)
+  const rowOf = (name: string): HTMLElement => rows().find((row) => nameOf(row) === name)!
   const click = async (name: string, init: MouseEventInit = {}): Promise<void> =>
     act(async () => {
       rowOf(name).dispatchEvent(new MouseEvent('click', { bubbles: true, ...init }))
@@ -291,6 +290,8 @@ describe('item groups in the panels', () => {
       expect(shown()).toEqual(['Bin one', 'Bin two', 'a', 'b', 'c', 'd'])
       const id = await makeGroup('b', 'c')
       expect(shown()).toEqual(['Bin one', 'Bin two', 'a', 'Group 1', '> b', '> c', 'd'])
+      // A row under another is drawn further in, by its depth.
+      expect(rows().map((row) => row.style.paddingLeft)).toEqual(['', '', '', '', '1.25rem', '1.25rem', '']) // prettier-ignore
       expect(rowOf('Group 1').textContent).toContain('2 pockets')
       await act(async () => engine.renameItemGroup(id, 'Sockets'))
       await makeGroup('one', 'two')
@@ -334,10 +335,10 @@ describe('item groups in the panels', () => {
       await makeGroup('b', 'c')
       await click('Group 1')
       expect(selected()).toEqual(['b', 'c'])
-      expect(rowOf('Group 1').getAttribute('aria-pressed')).toBe('true')
+      expect(rowOf('Group 1').getAttribute('aria-selected')).toBe('true')
       await click('b')
       expect(selected()).toEqual(['b'])
-      expect(rowOf('Group 1').getAttribute('aria-pressed')).toBe('false')
+      expect(rowOf('Group 1').getAttribute('aria-selected')).toBe('false')
       await click('a', { ctrlKey: true })
       await click('Group 1', { ctrlKey: true })
       expect(selected()).toEqual(['a', 'b', 'c'])
@@ -690,7 +691,7 @@ describe('item groups in the panels', () => {
       await prepare()
       await select(...ids)
       await act(async () => {
-        const row = rows().find((one) => one.getAttribute('aria-pressed') === 'true')!
+        const row = rows().find((one) => one.getAttribute('aria-selected') === 'true')!
         row.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }))
       })
       if (under) {

@@ -1,7 +1,7 @@
 import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { expect, test } from '@playwright/test'
-import { StudioApp, mappingFromDrawnRect } from './app'
+import { StudioApp, escapeRegExp, mappingFromDrawnRect } from './app'
 import type { SavedProject, SavedShape } from './app'
 import type { CommandId, MenuId } from '../src/shared/names'
 
@@ -715,12 +715,297 @@ test('rows in the sidebar select with Shift and Cmd or Ctrl', async () => {
   // Cmd or Ctrl takes one row out of the selection.
   await row('Rectangle 2').click({ modifiers: ['ControlOrMeta'] })
   await expect(selectedRows).toHaveCount(2)
-  await expect(row('Rectangle 2')).toHaveAttribute('aria-pressed', 'false')
+  await app.expectRowSelected(row('Rectangle 2'), false)
 
   // The canvas has the same selection: Delete removes the two selected shapes.
   await page.keyboard.press('Delete')
   await app.expectShapeCount(1)
   await expect(row('Rectangle 2')).toBeVisible()
+
+  // The three shapes again, for the checks of the rows themselves.
+  await app.menu('undo')
+  await app.expectShapeCount(3)
+
+  // ── A long name is cut on one line, and the row is no taller for it ────────
+  const long = 'A name of sixty characters for a pocket, to cut on one line.'
+  expect(long).toHaveLength(60)
+  await row('Rectangle 2').dblclick()
+  await page.keyboard.type(long)
+  await page.keyboard.press('Enter')
+  const longRow = row(long)
+  await expect(longRow).toBeVisible()
+  // Enter leaves the keyboard on the row that was named.
+  await expect(longRow).toBeFocused()
+  const cut = (await longRow.boundingBox())!
+  const short = (await row('Rectangle 1').boundingBox())!
+  expect(cut.height, 'one line').toBe(short.height)
+  expect(cut.width).toBe(short.width)
+  const name = longRow.getByText(long, { exact: true })
+  expect(await name.evaluate((el) => el.scrollWidth > el.clientWidth), 'the name is cut').toBe(true)
+  // Its type and its warning are still there to read, inside the row.
+  for (const part of [longRow.getByText('Rectangle', { exact: true }), longRow.getByText('⚠')]) {
+    await expect(part).toBeVisible()
+    const box = (await part.boundingBox())!
+    expect(box.width).toBeGreaterThan(0)
+    expect(box.x).toBeGreaterThanOrEqual(cut.x)
+    expect(box.x + box.width).toBeLessThanOrEqual(cut.x + cut.width)
+    expect(box.y).toBeGreaterThanOrEqual(cut.y)
+    expect(box.y + box.height).toBeLessThanOrEqual(cut.y + cut.height)
+  }
+  // All of the name is there for a screen reader, and in a tooltip. A name that fits has none.
+  await expect(longRow).toHaveAccessibleName(new RegExp(`^${escapeRegExp(long)} Rectangle`))
+  // The name that fits is pointed at first, so it has had its turn by the time the cut one has
+  // its tooltip.
+  const fits = row('Rectangle 1').getByText('Rectangle 1', { exact: true })
+  await fits.hover()
+  await name.hover()
+  await expect(name).toHaveAttribute('title', long)
+  await expect(fits).not.toHaveAttribute('title')
+  // Esc in the field keeps the old name, and leaves the keyboard on the row too.
+  await longRow.dblclick()
+  await page.keyboard.type('Oops')
+  await page.keyboard.press('Escape')
+  await expect(longRow).toBeFocused()
+  await app.menu('undo')
+  await expect(row('Rectangle 2')).toBeVisible()
+
+  // ── No space between two rows: a right-click there is on one of them ───────
+  const upper = (await row('Rectangle 1').boundingBox())!
+  const lower = (await row('Rectangle 2').boundingBox())!
+  expect(upper.y + upper.height, 'the rows touch').toBeCloseTo(lower.y, 1)
+  // The last line of the upper row. With the menu open the page behind it is hidden from
+  // lookups by role, so the selected row is found by its attribute.
+  await page.mouse.click(upper.x + upper.width / 2, lower.y - 0.5, { button: 'right' })
+  await expect(app.menus).toBeVisible()
+  await expect(selectedRows).toHaveCount(1)
+  await expect(selectedRows).toHaveText(/^Rectangle 1/)
+  await page.keyboard.press('Escape')
+  await expect(app.menus).toHaveCount(0)
+  // The first line of the lower one. The menu acts on that row: Delete removes it, and the
+  // keyboard is on the row in its place, as after the Delete key.
+  await page.mouse.click(lower.x + lower.width / 2, lower.y + 0.5, { button: 'right' })
+  await expect(selectedRows).toHaveCount(1)
+  await expect(selectedRows).toHaveText(/^Rectangle 2/)
+  await app.menuItem('delete', { exact: true }).click()
+  await app.expectShapeCount(2)
+  await expect(row('Rectangle 2')).toHaveCount(0)
+  await expect(row('Rectangle 3')).toBeFocused()
+  await app.menu('undo')
+  await app.expectShapeCount(3)
+  // A right-click on another row while a row's menu is open moves the menu to that row, and
+  // Delete then acts on it and leaves the keyboard on the row in its place.
+  await row('Rectangle 1').click({ button: 'right' })
+  await expect(app.menus).toBeVisible()
+  const middleOfLower = { x: lower.x + lower.width / 2, y: lower.y + lower.height / 2 }
+  // A right-click in the first moment after a menu opens did nothing when this was written, so
+  // it is repeated until it takes.
+  await expect(async () => {
+    await page.mouse.click(middleOfLower.x, middleOfLower.y, { button: 'right' })
+    await expect(selectedRows).toHaveText(/^Rectangle 2/, { timeout: 1000 })
+  }).toPass()
+  await expect(selectedRows).toHaveCount(1)
+  await expect(app.menus).toBeVisible()
+  await app.menuItem('delete', { exact: true }).click()
+  await app.expectShapeCount(2)
+  await expect(row('Rectangle 3')).toBeFocused()
+  await app.menu('undo')
+  await app.expectShapeCount(3)
+
+  // ── From the keyboard: the list is one Tab stop, and the arrow keys move between its rows ──
+  await row('Rectangle 1').click()
+  await expect(row('Rectangle 1')).toBeFocused()
+  await page.keyboard.press('ArrowDown')
+  await expect(row('Rectangle 2')).toBeFocused()
+  await page.keyboard.press('End')
+  await expect(row('Rectangle 3')).toBeFocused()
+  await page.keyboard.press('Home')
+  await expect(row('Rectangle 1')).toBeFocused()
+  // Moving selects nothing.
+  await expect(selectedRows).toHaveCount(1)
+  await app.expectRowSelected(row('Rectangle 1'))
+  // Tab from the first row leaves the list, not for its second row, and Shift+Tab is back in it.
+  await page.keyboard.press('Tab')
+  await expect(app.rows.and(page.locator(':focus'))).toHaveCount(0)
+  await page.keyboard.press('Shift+Tab')
+  await expect(row('Rectangle 1')).toBeFocused()
+
+  // Space adds the row the keyboard is on to the selection, and Enter picks it alone.
+  await page.keyboard.press('ArrowDown')
+  await page.keyboard.press('Space')
+  await expect(selectedRows).toHaveCount(2)
+  await page.keyboard.press('ArrowDown')
+  await page.keyboard.press('Enter')
+  await expect(selectedRows).toHaveCount(1)
+  await app.expectRowSelected(row('Rectangle 3'))
+  // It is the canvas's selection: Properties is that shape's, and Delete removes it. The
+  // keyboard is on another row by then, and stays there.
+  await expect(app.properties.getByRole('textbox', { name: 'Shape name' })).toHaveValue(
+    'Rectangle 3'
+  )
+  await page.keyboard.press('ArrowUp')
+  await page.keyboard.press('Delete')
+  await app.expectShapeCount(2)
+  await expect(row('Rectangle 3')).toHaveCount(0)
+  await expect(row('Rectangle 2')).toBeFocused()
+  // A row deleted with the keyboard on it hands the keyboard to the row in its place.
+  await page.keyboard.press('Enter')
+  await app.expectRowSelected(row('Rectangle 2'))
+  await page.keyboard.press('Delete')
+  await app.expectShapeCount(1)
+  await expect(row('Rectangle 1')).toBeFocused()
+
+  expect(app.errors, 'no renderer errors').toEqual([])
+})
+
+test('work on the canvas leaves the keyboard out of the lists', async () => {
+  app = await StudioApp.launch()
+  const { page } = app
+  const row = (name: string): ReturnType<typeof page.getByRole> => app.row(name)
+  const file = join(app.dir, 'keyboard.gfstudio')
+  /** Two frames on: a row that takes the keyboard does so a frame after its list changes. */
+  const settle = (): Promise<void> =>
+    page.evaluate(
+      () =>
+        new Promise<void>((done) =>
+          requestAnimationFrame(() => requestAnimationFrame(() => done()))
+        )
+    )
+  /** The keyboard is on no row, so Space, pressed next, selects nothing. */
+  const expectNoRowHasKeyboard = async (when: string): Promise<void> => {
+    await settle()
+    await expect(app.rows.and(page.locator(':focus')), when).toHaveCount(0)
+    const selected = await app.selectedRows.count()
+    await page.keyboard.press('Space')
+    await settle()
+    await expect(app.selectedRows, when).toHaveCount(selected)
+  }
+  /** Waits long enough since the last click for the next one not to be a double-click. */
+  const apart = (): Promise<void> => page.waitForTimeout(500)
+  /** The middle of the rectangle drawn at this height. */
+  const rectangleAt = (y: number): { x: number; y: number } => ({ x: 730, y: y + 20 })
+  const draw = async (y: number): Promise<void> => {
+    await app.selectTool('rectangle')
+    await app.drag({ x: 700, y }, { x: 760, y: y + 40 })
+  }
+
+  await page.getByRole('button', { name: 'New project' }).click()
+  for (const y of [200, 300, 400]) await draw(y)
+  await app.expectShapeCount(3)
+
+  // ── A row that had the keyboard is moved in its list by undo ────────────────
+  await row('Rectangle 1').click()
+  await row('Rectangle 3').click({ modifiers: ['ControlOrMeta'] })
+  await page.keyboard.press('ControlOrMeta+g')
+  await expect(row('Group 1')).toBeVisible()
+  await row('Rectangle 3').click()
+  await expect(row('Rectangle 3')).toBeFocused()
+  await page.keyboard.press('ControlOrMeta+z')
+  await expect(row('Group 1')).toHaveCount(0)
+  // Then the canvas is worked on: the shape is selected there, and deleted.
+  await page.mouse.click(rectangleAt(400).x, rectangleAt(400).y)
+  await app.expectRowSelected(row('Rectangle 3'))
+  await page.keyboard.press('Delete')
+  await app.expectShapeCount(2)
+  await expectNoRowHasKeyboard('a row moved by undo, then deleted on the canvas')
+
+  // ── A group made with the keyboard on a row, then deleted on the canvas ─────
+  await row('Rectangle 1').click()
+  await row('Rectangle 2').click({ modifiers: ['Shift'] })
+  await page.keyboard.press('ControlOrMeta+g')
+  await expect(row('Group 1')).toBeVisible()
+  // The command leaves the keyboard on a row, a frame later.
+  await settle()
+  await expect(app.rows.and(page.locator(':focus'))).toHaveCount(1)
+  await page.mouse.click(900, 250)
+  await expect(app.selectedRows).toHaveCount(0)
+  await apart()
+  await page.mouse.click(rectangleAt(200).x, rectangleAt(200).y)
+  await expect(app.selectedRows).not.toHaveCount(0)
+  await page.keyboard.press('Delete')
+  await app.expectShapeCount(0)
+  await expectNoRowHasKeyboard('a group deleted on the canvas')
+  // Undo brings the rows back, and none of them takes the keyboard.
+  await page.keyboard.press('ControlOrMeta+z')
+  await app.expectShapeCount(2)
+  await expectNoRowHasKeyboard('rows brought back by undo')
+
+  // ── The row with the keyboard is taken away by undo ─────────────────────────
+  await draw(500)
+  await app.expectShapeCount(3)
+  // The new shape is the one selected.
+  await app.selectedRows.click()
+  await expect(app.selectedRows).toBeFocused()
+  await page.keyboard.press('ControlOrMeta+z')
+  await app.expectShapeCount(2)
+  await page.mouse.click(900, 250)
+  await apart()
+  await page.mouse.click(rectangleAt(200).x, rectangleAt(200).y)
+  await expect(app.selectedRows).not.toHaveCount(0)
+  await page.keyboard.press('Delete')
+  await app.expectShapeCount(0)
+  await expectNoRowHasKeyboard('a row taken away by undo, then the rest deleted on the canvas')
+  await page.keyboard.press('ControlOrMeta+z')
+  await app.expectShapeCount(2)
+  await expectNoRowHasKeyboard('rows brought back by undo, after one was taken away by it')
+
+  // ── The lists are replaced: the same project opened again, then a new one ───
+  await app.save(file)
+  await row('Rectangle 2').click()
+  await expect(row('Rectangle 2')).toBeFocused()
+  await app.stubOpenDialog(file)
+  await app.menu('openProject')
+  await app.expectShapeCount(2)
+  await page.mouse.click(900, 250)
+  await apart()
+  await page.mouse.click(rectangleAt(300).x, rectangleAt(300).y)
+  await expect(app.selectedRows).not.toHaveCount(0)
+  await page.keyboard.press('Delete')
+  await app.expectShapeCount(0)
+  await expectNoRowHasKeyboard('a project opened again, then its shapes deleted on the canvas')
+  await page.keyboard.press('ControlOrMeta+z')
+  await app.expectShapeCount(2)
+  await app.save(file)
+  await row('Rectangle 1').click()
+  await app.menu('newProject')
+  await page.getByRole('button', { name: 'Create' }).click()
+  await app.expectShapeCount(0)
+
+  // ── A pocket whose row had the keyboard is moved to another bin on the canvas ─
+  await app.addBin(2, 2)
+  await app.addBin(2, 2)
+  await app.expectBinCount(2)
+  // A loose rectangle, to find places on screen from the saved file.
+  const [looseFrom, looseTo] = [
+    { x: 860, y: 140 },
+    { x: 900, y: 170 }
+  ]
+  await app.selectTool('rectangle')
+  await app.drag(looseFrom, looseTo)
+  await app.expectShapeCount(1)
+  let saved = await app.save(file)
+  expect(saved.layoutSnapshot.shapes[0].groupId, 'the rectangle is in no bin').toBeNull()
+  const toScreen = mappingFromDrawnRect(saved.layoutSnapshot.shapes[0], looseFrom, looseTo)
+  const [first, second] = saved.layoutSnapshot.groups.map((bin) =>
+    toScreen({ x: bin.x + bin.width / 2, y: bin.y - bin.height / 2 })
+  )
+  await app.selectTool('rectangle')
+  await app.drag({ x: first.x - 15, y: first.y - 15 }, { x: first.x + 15, y: first.y + 15 })
+  await app.expectShapeCount(2)
+  saved = await app.save(file)
+  const pocketIn = (project: SavedProject): string | null | undefined =>
+    project.layoutSnapshot.shapes.find(({ metadata }) => metadata?.name === 'Rectangle 2')?.groupId
+  expect(pocketIn(saved), 'the pocket is in the first bin').toBe(saved.layoutSnapshot.groups[0].id)
+  await row('Rectangle 2').click()
+  await expect(row('Rectangle 2')).toBeFocused()
+  await app.drag(first, second)
+  saved = await app.save(file)
+  expect(pocketIn(saved), 'and then in the second').toBe(saved.layoutSnapshot.groups[1].id)
+  await apart()
+  await page.mouse.click(second.x, second.y)
+  await app.expectRowSelected(row('Rectangle 2'))
+  await page.keyboard.press('Delete')
+  await app.expectShapeCount(1)
+  await expectNoRowHasKeyboard('a pocket moved to another bin, then deleted on the canvas')
 
   expect(app.errors, 'no renderer errors').toEqual([])
 })
@@ -751,12 +1036,15 @@ test('bins and shapes can be renamed', async () => {
   await page.keyboard.type('Nails')
   await page.keyboard.press('Enter')
   await expect(row('Nails')).toBeVisible()
+  // Enter leaves the keyboard on the row, for the arrow keys to go on from.
+  await expect(row('Nails')).toBeFocused()
 
   // Esc keeps the old name, and so does an empty one.
   await row('Nails').dblclick()
   await page.keyboard.type('Oops')
   await page.keyboard.press('Escape')
   await expect(row('Nails')).toBeVisible()
+  await expect(row('Nails')).toBeFocused()
   await binName.fill('')
   await binName.press('Enter')
   await expect(binName).toHaveValue('Nails')
@@ -863,7 +1151,7 @@ test('cut, copy and paste bins and shapes', async () => {
   // Select all picks the bin with its pockets, and only the bin is shown as selected.
   await page.keyboard.press(`${mod}+a`)
   await expect(app.selectedRows).toHaveCount(1)
-  await expect(app.row('Bin 1')).toHaveAttribute('aria-pressed', 'true')
+  await app.expectRowSelected(app.row('Bin 1'))
 
   // Delete takes the bin with everything in it, as one undo step.
   await page.keyboard.press('Delete')
@@ -922,6 +1210,8 @@ test('right-click a bin or shape for its menu', async () => {
   await menuItem('delete').click()
   await app.expectBinCount(1)
   await app.expectShapeCount(1)
+  // The keyboard is on the row in its place, as after the Delete key.
+  await expect(row('Bin 1')).toBeFocused()
 
   // On the canvas: a right-click on the pocket selects it. Rename types in the sidebar row.
   await page.mouse.click(420, 620, { button: 'right' })
@@ -932,6 +1222,7 @@ test('right-click a bin or shape for its menu', async () => {
   await page.keyboard.type('Slot')
   await page.keyboard.press('Enter')
   await expect(row('Slot')).toBeVisible()
+  await expect(row('Slot')).toBeFocused()
 
   // On empty canvas nothing is selected, so only what needs no selection is offered.
   await page.mouse.click(emptyCanvas.x, emptyCanvas.y, { button: 'right' })
@@ -940,7 +1231,7 @@ test('right-click a bin or shape for its menu', async () => {
   await expect(menuItem('rename')).toHaveCount(0)
   await expect(menuItem('delete')).toHaveCount(0)
   await menuItem('selectAll').click()
-  await expect(row('Bin 1')).toHaveAttribute('aria-pressed', 'true')
+  await app.expectRowSelected(row('Bin 1'))
 
   // A drawing tool keeps its clicks: no menu.
   await app.selectTool('rectangle')

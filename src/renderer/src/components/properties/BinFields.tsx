@@ -26,7 +26,7 @@ import {
 import { cutsHole } from '../../../../shared/hole-parts'
 import { DEFAULT_GRIDFINITY_CONFIG } from '../../../../shared/types/project'
 import type { Bin } from './selection'
-import { sentence } from './sentence'
+import { sentence } from '@/lib/sentence'
 
 /** That one bin, or some, have no room inside, without the end of the sentence. */
 function noRoomText(holes: string | null, one: boolean): string {

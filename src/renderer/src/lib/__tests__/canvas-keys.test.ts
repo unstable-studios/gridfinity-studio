@@ -120,11 +120,20 @@ describe('onValueField', () => {
     return element
   }
 
+  /** A row of the left panel's lists, which takes the keyboard as a button does. */
+  const row = (attributes: Record<string, string>): HTMLElement => {
+    const element = document.createElement('div')
+    element.setAttribute('role', 'treeitem')
+    element.tabIndex = 0
+    for (const [name, value] of Object.entries(attributes)) element.setAttribute(name, value)
+    return element
+  }
+
   it('tells a closed select list and a number field from other buttons', () => {
     expect(onValueField(button({ role: 'combobox', 'data-state': 'closed' }))).toBe(true)
     expect(onValueField(button({ 'data-numeric-field': '' }))).toBe(true)
     expect(onValueField(button())).toBe(false)
-    expect(onValueField(button({ 'aria-pressed': 'true', 'data-bin-row': '' }))).toBe(false)
+    expect(onValueField(row({ 'aria-selected': 'true', 'data-bin-row': '' }))).toBe(false)
     expect(onValueField(button({ role: 'radio' }))).toBe(false)
   })
 

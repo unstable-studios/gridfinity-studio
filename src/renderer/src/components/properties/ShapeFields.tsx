@@ -16,7 +16,7 @@ import { DEFAULT_GRIDFINITY_CONFIG } from '../../../../shared/types/project'
 import { DepthFields } from './DepthFields'
 import { EdgeFields } from './EdgeFields'
 import { PositionFields } from './PositionFields'
-import { sentence } from './sentence'
+import { sentence } from '@/lib/sentence'
 
 /**
  * What the selected shapes have: their type and place, a size, depth and top edge for pockets,

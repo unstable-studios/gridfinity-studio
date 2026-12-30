@@ -33,8 +33,8 @@ export function reachesCanvas(e: KeyboardEvent): boolean {
 /**
  * Whether the focus is on a closed select list or a number field that isn't being edited. Both are
  * buttons to the page, and keep the focus after a value is picked or entered. Delete and Backspace
- * there are meant for the value, not for what is selected on the canvas. Other buttons, such as a
- * sidebar row or a tool, leave those keys to the canvas.
+ * there are meant for the value, not for what is selected on the canvas. Other controls, such as a
+ * row of the left panel's lists or a tool, leave those keys to the canvas.
  */
 export function onValueField(target: EventTarget | null): boolean {
   return target instanceof Element && target.matches('[role="combobox"], [data-numeric-field]')
