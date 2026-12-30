@@ -132,19 +132,16 @@ describe('floorWarnings', () => {
   })
 
   it('names a copy only when its source doesn’t have the same issue', () => {
-    const source = { name: 'AA', depth: 12 }
-    const copy = { name: 'AA copy', copyOf: 'AA', depth: 12 }
+    const source = { id: 'a', name: 'AA', depth: 12 }
+    const copy = { name: 'AA copy', copyOf: 'a', depth: 12 }
     const base = 'into the base. Max depth 8.1 mm.'
     expect(floorWarnings(units(2), [source, copy, copy])).toEqual([`AA cuts ${base}`])
     expect(floorWarnings(units(2), [copy, source])).toEqual([`AA cuts ${base}`])
     expect(floorWarnings(units(2), [{ ...source, depth: 5 }, copy])).toEqual([
       `AA copy cuts ${base}`
     ])
-    // The source has another issue.
-    expect(floorWarnings(units(2), [{ ...source, depth: 15 }, copy])).toEqual([
-      'AA cuts through the bottom. Max depth 8.1 mm.',
-      `AA copy cuts ${base}`
-    ])
+    // Only the copy is left, as when its source is outside the bin.
+    expect(floorWarnings(units(2), [copy])).toEqual([`AA copy cuts ${base}`])
     // A pasted shape can be named "AA copy" and is no copy in a pattern.
     expect(floorWarnings(units(2), [source, { name: 'AA copy', depth: 12 }])).toEqual([
       `AA and AA copy cut ${base}`
@@ -152,8 +149,8 @@ describe('floorWarnings', () => {
   })
 
   it('names a copy as well when a hole under it leaves room for less', () => {
-    const source = { name: 'AA', depth: 17 }
-    const copy = { name: 'AA copy', copyOf: 'AA', depth: 17 }
+    const source = { id: 'a', name: 'AA', depth: 17 }
+    const copy = { name: 'AA copy', copyOf: 'a', depth: 17 }
     const over = { ...copy, under: { floorZ: 7, opens: true } }
     const both = 'AA and AA copy cut into the base. Max depth 14.0 mm.'
     expect(floorWarnings(units(3), [source, copy])).toEqual([
@@ -167,6 +164,73 @@ describe('floorWarnings', () => {
     ])
     expect(floorWarnings(units(1, 5), [source, over])).toEqual([
       'AA cuts through the bottom. Make the bin taller.'
+    ])
+  })
+
+  it('doesn’t name a copy when only its source is over a hole', () => {
+    const under = { floorZ: 7, opens: true }
+    const pair = (depth: number): Parameters<typeof floorWarnings>[1] => [
+      { id: 'a', name: 'AA', depth, under },
+      { name: 'AA copy', copyOf: 'a', depth }
+    ]
+    expect(floorWarnings(units(3), pair(17))).toEqual(['AA cuts into the base. Max depth 14.0 mm.'])
+    expect(floorWarnings(units(1), pair(3))).toEqual([
+      'AA cuts into the base. Make the bin taller.'
+    ])
+    // The copy has another issue, and the depth given for its source is enough for it too.
+    expect(floorWarnings(units(3), pair(15.5))).toEqual([
+      'AA opens into a hole under it. Max depth 14.0 mm.'
+    ])
+    // The other way around, the depth for the source isn't.
+    const [source, copy] = pair(15.5)
+    expect(
+      floorWarnings(units(3), [
+        { ...source, under: undefined },
+        { ...copy, under }
+      ])
+    ).toEqual([
+      'AA copy opens into a hole under it. Max depth 14.0 mm.',
+      'AA leaves a floor thinner than 1 mm. Max depth 15.1 mm.'
+    ])
+  })
+
+  it('tells the sources of copies apart when they have the same name', () => {
+    const under = { floorZ: 7, opens: true }
+    const pockets = [
+      { id: '1', name: 'Slot', depth: 15.1 },
+      { id: '2', name: 'Slot', depth: 15.1, under },
+      { name: 'Slot copy', copyOf: '1', depth: 15.1, under }
+    ]
+    const both = 'Slot and Slot copy open into holes under them. Max depth 14.0 mm.'
+    expect(floorWarnings(units(3), pockets)).toEqual([both])
+    expect(floorWarnings(units(3), [...pockets].reverse())).toEqual([both])
+  })
+
+  // Without a lip, an edge opens a pocket at the top from 6 mm up, if it has room for one.
+  it.each([
+    [6, true, 'Make the bin taller.'],
+    [6.2, true, 'Max depth 0.3 mm.'],
+    [6.5, true, 'Max depth 0.5 mm.'],
+    [7, true, 'Max depth 1.0 mm.'],
+    [6, false, 'Make the bin taller.'],
+    [6.2, false, 'Make the bin taller.'],
+    [6.5, false, 'Make the bin taller.'],
+    [7, false, 'Max depth 1.0 mm.']
+  ])('in a bin %s mm high without a lip, edge %s: %s', (height, edged, fix) => {
+    const slot = { name: 'Slot', depth: 3, ...(edged && { edge: { style: 'chamfer', size: 1 } }) }
+    expect(floorWarnings(units(1, height, false), [slot])).toEqual([
+      `Slot cuts into the base. ${fix}`
+    ])
+  })
+
+  it('gives a depth only when it suits every pocket named', () => {
+    const edge = { style: 'chamfer', size: 1 }
+    const pockets = [
+      { name: 'Slot', depth: 3, edge },
+      { name: 'Cup', depth: 3 }
+    ]
+    expect(floorWarnings(units(1, 6.5, false), pockets)).toEqual([
+      'Slot and Cup cut into the base. Make the bin taller.'
     ])
   })
 })
@@ -251,6 +315,36 @@ describe('binFloorWarnings', () => {
     const design = binFloorWarnings(bin(2), [source], config, true)
     expect(design).toEqual(['Bin 1: Slot cuts into the base. Max depth 8.1 mm.'])
     expect(binPocketWarnings(params, params.pockets)).toEqual(design)
+  })
+
+  it('names only the source over a hole, the same as Preview, at every height', () => {
+    const { screwHoles } = DEFAULT_GRIDFINITY_CONFIG
+    const config = { ...DEFAULT_GRIDFINITY_CONFIG, screwHoles: { ...screwHoles, enabled: true } }
+    const pocketAt = (id: string, name: string, x: number, depth: number): LayoutShape =>
+      ({ ...shape(name, depth), id, x, y: 8, width: 6, height: 6 }) as LayoutShape
+    const cut = (heightUnits: number, shapes: LayoutShape[]): string[] => {
+      const params = buildBinParams(bin(heightUnits), shapes, config)
+      return binPocketWarnings(params, params.pockets)
+    }
+    // A hole is 8 mm from the bin's middle each way, and none is near 21 mm.
+    for (const [heightUnits, depth, fix] of [
+      [3, 17, 'Max depth 14.0 mm.'],
+      [1, 3, 'Make the bin taller.']
+    ] as const) {
+      const source = pocketAt('a', 'AA', 8, depth)
+      const design = binFloorWarnings(bin(heightUnits), [source], config, true)
+      expect(design).toEqual([`Bin 1: AA cuts into the base. ${fix}`])
+      expect(cut(heightUnits, [source, pocketAt('a@1', 'AA copy', 21, depth)])).toEqual(design)
+    }
+    // Two pockets of one name: the copy of the clear one is over a hole.
+    const slots = [
+      pocketAt('1', 'Slot', 21, 15.1),
+      pocketAt('2', 'Slot', 8, 15.1),
+      pocketAt('1@1', 'Slot copy', -8, 15.1)
+    ]
+    expect(cut(3, slots)).toEqual([
+      'Bin 1: Slot and Slot copy open into holes under them. Max depth 14.0 mm.'
+    ])
   })
 
   it('says the same as Preview in a bin lower than its base without a lip', () => {

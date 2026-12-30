@@ -14,6 +14,7 @@ import {
 import type { GridfinityConfig } from '../../../shared/types/project'
 import type { CSGBinParams, PocketSpec } from '../../../shared/types/worker'
 import type { BinMetadata, LayoutGroup, LayoutShape } from '@/layout-engine/types'
+import { MIN_EDGE_SIZE, MIN_WALL_BELOW } from './fit-edges'
 import { hollowFloorZ } from './hollow-room'
 import { storedName } from './item-name'
 import { MIN_POCKET_DEPTH, shapeRoom, storedPocketDepth } from './pocket-depth'
@@ -98,37 +99,40 @@ export const TALLER = 'Make the bin taller.'
 
 /**
  * What to do about it. Even the least depth is too much for a bin hardly taller than its base,
- * and no depth opens a pocket with no edge that stops below the top.
+ * and no depth opens a pocket that stops below the top. An edge opens it only at a depth that
+ * leaves the edge some room: without that the edge is left off.
  */
-export function floorFix(bin: BinHeight, floorZ = STANDARD_FLOOR_Z): string {
+export function floorFix(bin: BinHeight, floorZ = STANDARD_FLOOR_Z, edge = false): string {
   const max = autoPocketDepth(bin, floorZ)
-  return closedOnTop(bin) || floorIssue(bin, max, { floorZ, opens: false })
+  const edged = edge && max >= MIN_EDGE_SIZE + MIN_WALL_BELOW - 1e-6
+  return closedOnTop(bin, edged) || floorIssue(bin, max, { floorZ, opens: false })
     ? TALLER
     : `Max depth ${max.toFixed(1)} mm.`
 }
 
 /** A pocket to warn about. */
 interface FloorPocket {
+  id?: string
   name?: string
-  /** The name of the shape it is a copy of, in a pattern. */
+  /** The id of the shape it is a copy of, in a pattern. */
   copyOf?: string
   depth: number
   edge?: unknown
   under?: HolesUnder
 }
 
-/** The pockets of a bin with the same issue, by name, each with the highest floor it needs. */
-interface FoundPockets {
-  names: Map<string, number>
-  copies: Map<string, { of: string; floorZ: number }>
+/** A pocket with an issue, and the lowest its floor can be. */
+interface FoundPocket {
+  name: string
+  issue: FloorIssue
   floorZ: number
+  edge: boolean
 }
 
 /**
  * One warning per kind of issue in a bin, naming the pockets. The bin is named if it has a name.
- * A copy in a pattern is named only when its source doesn't have the issue, or when a hole under
- * the copy changes what to do about it. The depth to use instead leaves the floor at `fixFloorZ`
- * or higher.
+ * A copy in a pattern is named only when `needsMore` than its source. The depth to use instead
+ * leaves the floor at `fixFloorZ` or higher.
  */
 export function floorWarnings(
   bin: BinHeight & { name?: string },
@@ -136,30 +140,44 @@ export function floorWarnings(
   fixFloorZ = STANDARD_FLOOR_Z
 ): string[] {
   const where = bin.name ? `${bin.name}: ` : ''
-  // The copies of a pattern share a name, and are kept apart from their sources.
-  const byIssue = new Map<FloorIssue, FoundPockets>()
-  for (const { name = 'A shape', copyOf, depth, edge, under = NO_HOLES } of pockets) {
+  const sources: FoundPocket[] = []
+  const sourceById = new Map<string, FoundPocket>()
+  const copies: (FoundPocket & { of: string })[] = []
+  for (const { id, name = 'A shape', copyOf, depth, edge, under = NO_HOLES } of pockets) {
     const issue = floorIssue(bin, depth, under, Boolean(edge))
     if (!issue) continue
-    const found = byIssue.get(issue) ?? { names: new Map(), copies: new Map(), floorZ: fixFloorZ }
-    const highest = (before = fixFloorZ): number => Math.max(before, under.floorZ)
-    if (copyOf === undefined) found.names.set(name, highest(found.names.get(name)))
-    else found.copies.set(name, { of: copyOf, floorZ: highest(found.copies.get(name)?.floorZ) })
-    // The depth given has to suit every pocket named.
-    found.floorZ = Math.max(found.floorZ, under.floorZ)
-    byIssue.set(issue, found)
+    const floorZ = Math.max(fixFloorZ, under.floorZ)
+    const found = { name, issue, floorZ, edge: Boolean(edge) }
+    if (copyOf !== undefined) {
+      copies.push({ ...found, of: copyOf })
+      continue
+    }
+    sources.push(found)
+    if (id !== undefined) sourceById.set(id, found)
   }
+  const named = [
+    ...sources,
+    ...copies.filter((copy) => needsMore(bin, copy, sourceById.get(copy.of)))
+  ]
   return FLOOR_ISSUES.flatMap((issue) => {
-    const found = byIssue.get(issue)
-    if (!found) return []
-    const copies = [...found.copies].filter(([, { of, floorZ }]) => {
-      const source = found.names.get(of)
-      return source === undefined || floorFix(bin, floorZ) !== floorFix(bin, source)
-    })
-    const names = [...new Set([...found.names.keys(), ...copies.map(([name]) => name)])]
-    const text = floorIssueText(issue, names.length)
-    return [`${where}${listed(names)} ${text}. ${floorFix(bin, found.floorZ)}`]
+    const found = named.filter((pocket) => pocket.issue === issue)
+    if (found.length === 0) return []
+    const names = [...new Set(found.map(({ name }) => name))]
+    // What to do has to suit every pocket named.
+    const floorZ = found.reduce((most, pocket) => Math.max(most, pocket.floorZ), fixFloorZ)
+    const fix = floorFix(bin, floorZ, found.every(({ edge }) => edge)) // prettier-ignore
+    return [`${where}${listed(names)} ${floorIssueText(issue, names.length)}. ${fix}`]
   })
+}
+
+/**
+ * Whether what is said about a copy's source isn't enough for the copy: nothing is said about
+ * the source, or a hole under the copy makes its issue worse or leaves it room for less.
+ */
+function needsMore(bin: BinHeight, copy: FoundPocket, source: FoundPocket | undefined): boolean {
+  if (!source || FLOOR_ISSUES.indexOf(copy.issue) < FLOOR_ISSUES.indexOf(source.issue)) return true
+  if (copy.floorZ <= source.floorZ) return false
+  return floorFix(bin, copy.floorZ, copy.edge) !== floorFix(bin, source.floorZ, source.edge)
 }
 
 /** The warnings for a bin as it is laid out: those Preview gives for it, its name left out if not `named`. */

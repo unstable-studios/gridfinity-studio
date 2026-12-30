@@ -3,7 +3,7 @@ import { beforeAll, describe, expect, it } from 'vitest'
 import Module from 'manifold-3d'
 import { buildBinCSG } from '../bin-csg-builder'
 import type { CSGBinParams, CSGMesh, PocketSpec } from '../bin-csg-builder'
-import { floorIssue } from '../pocket-floor'
+import { floorFix, floorIssue } from '../pocket-floor'
 import { farthestOutOfPlace } from './pocket-places'
 import { MIN_STAMPED_COPIES, planStamps, stampCells, stampFrom } from '../stamped-pockets'
 
@@ -179,7 +179,9 @@ describe('cutting many copies of a pocket', () => {
 
   it('takes a pocket and its copies in a pattern for one kind, whatever they are called', () => {
     const pockets = grid(6, 6).map((pocket, i) =>
-      i === 0 ? { ...pocket, name: 'Slot' } : { ...pocket, name: 'Slot copy', copyOf: 'Slot' }
+      i === 0
+        ? { ...pocket, id: 's', name: 'Slot' }
+        : { ...pocket, id: `s@${i}`, name: 'Slot copy', copyOf: 's' }
     )
     expect(planStamps(binParams({ pockets })).map((plan) => plan.copies.length)).toEqual([36])
   })
@@ -188,6 +190,8 @@ describe('cutting many copies of a pocket', () => {
   it.each<[number, Partial<PocketSpec>, boolean]>([
     [6.5, {}, true],
     [6.5, { edge: { style: 'chamfer', size: 0.5 } }, false],
+    // The cut ends on the bin's top.
+    [6, { edge: { style: 'chamfer', size: 0.5 } }, false],
     [5.5, { edge: { style: 'chamfer', size: 0.5 } }, true],
     [7, {}, false]
   ])('%s mm high with no lip, %o: closed on top is %s', (unitHeight, more, closed) => {
@@ -206,6 +210,33 @@ describe('cutting many copies of a pocket', () => {
     const issue = floorIssue(bin, 9, undefined, 'edge' in more)
     expect(issue).toBe(closed ? 'closed-top' : 'no-floor')
   })
+
+  it.each([
+    [6, 0.1, false],
+    [6.2, 0.3, true],
+    [6.5, 0.5, true]
+  ])(
+    '%s mm high with no lip, an edge at the depth %s mm: opens is %s',
+    (unitHeight, depth, opens) => {
+      const none = { enabled: false, diameter: 0, depth: 0 }
+      const bin = { heightUnits: 1, unitHeight, hasLip: false, magnetHoles: none }
+      const pocket = pocketAt(0, 0, {
+        depth,
+        zTop: unitHeight,
+        edge: { style: 'chamfer', size: 1 }
+      })
+      const { positions } = buildBinCSG(binParams({ ...bin, pockets: [pocket] }), manifold)
+      const inside = new Set<number>()
+      for (let i = 0; i < positions.length; i += 3) {
+        if (Math.hypot(positions[i], positions[i + 1]) < 5) inside.add(+positions[i + 2].toFixed(2))
+      }
+      expect(inside.has(7)).toBe(opens)
+      expect(inside.has(+(unitHeight - depth).toFixed(2))).toBe(true)
+      expect(floorFix(bin, undefined, true)).toBe(
+        opens ? `Max depth ${depth.toFixed(1)} mm.` : 'Make the bin taller.'
+      )
+    }
+  )
 
   it('leaves out a pocket that cuts nothing, and says which', () => {
     const pockets = grid(6, 6)

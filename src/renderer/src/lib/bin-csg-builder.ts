@@ -85,9 +85,11 @@ export interface DividerSpec {
 }
 
 export interface PocketSpec {
+  /** The shape's id, for its copies to be matched to. */
+  id?: string
   /** The shape's name, to say which one could not be cut. */
   name?: string
-  /** The name of the shape this is a copy of, in a pattern. Absent on the shape itself. */
+  /** The id of the shape this is a copy of, in a pattern. Absent on the shape itself. */
   copyOf?: string
   /** Every outline's points, one outline after another. */
   vertices: Float32Array
