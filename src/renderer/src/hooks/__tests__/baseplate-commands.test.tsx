@@ -35,7 +35,7 @@ import * as notices from '@/lib/project-notices'
 import { createEmptyProject } from '../../../../shared/types/project'
 import { validateProject } from '../../../../shared/validation/project-validator'
 import { AppModeCtx, type ActiveTool } from '../useAppMode'
-import { useEditShortcuts, type EditCommands } from '../useEditCommands'
+import { useEditCommands, useEditShortcuts, type EditCommands } from '../useEditCommands'
 import { useProject } from '../useProject'
 import { useUndoRedo } from '../useUndoRedo'
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
@@ -104,7 +104,8 @@ describe('edit commands in baseplate mode', () => {
   let commands: EditCommands
 
   function Editor(): null {
-    commands = useEditShortcuts()
+    useEditShortcuts()
+    commands = useEditCommands()
     useEngineUndoRedo(engine)
     return null
   }

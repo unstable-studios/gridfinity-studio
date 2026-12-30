@@ -476,15 +476,14 @@ export function editCommandForKey(e: KeyPress): EditCommand | undefined {
 }
 
 /**
- * The edit commands, plus their keyboard shortcuts. Mount this once: two would run every
- * shortcut twice.
+ * The keyboard shortcuts for the edit commands, and the clipboard's reset when the project
+ * changes. Mount this once: two would run every shortcut twice.
  */
-export function useEditShortcuts(): EditCommands {
-  const commands = useEditCommands()
+export function useEditShortcuts(): void {
   const engine = useLayoutEngine()
   const { mode } = useAppMode()
   const designing = mode === 'layout' && engine !== null
-  const { copy, cut, paste, canPaste, selectAll } = commands
+  const { copy, cut, paste, canPaste, selectAll } = useEditCommands()
 
   // What was copied belongs to the project it came from. Another project can have a
   // different grid, where a pasted bin would not fit. This lives here, in the one hook that
@@ -528,6 +527,4 @@ export function useEditShortcuts(): EditCommands {
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   }, [designing, engine, copy, cut, paste, canPaste, selectAll])
-
-  return commands
 }

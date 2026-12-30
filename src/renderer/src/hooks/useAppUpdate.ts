@@ -1,34 +1,57 @@
 /**
- * Subscribes to the main process's autoUpdater state and exposes it to the
- * renderer along with the `installNow` and `check` actions.
+ * The main process's autoUpdater state in the renderer, and what can be done about it.
  *
  * The state machine lives in main (`src/main/index.ts` + `src/shared/types/
- * updates.ts`); this hook is just a thin React wrapper.
+ * updates.ts`). `useAppUpdateWatch` follows it from the one place that is mounted once;
+ * `useAppUpdate` reads what it last heard, from anywhere.
  *
  * In dev or browser-fallback (no `window.api.updates`), state stays `idle`
- * and `installNow` is a no-op so callers don't need to guard.
+ * and the actions are no-ops so callers don't need to guard.
  */
-import { useEffect, useState, useCallback } from 'react'
+import { useEffect } from 'react'
+import { create } from 'zustand'
+import { GITHUB_REPO } from '@/lib/app-links'
+import type { UpdateAction } from '@/lib/update-menu'
 import { IDLE_STATE, type UpdateState } from '../../../shared/types/updates'
 
-export interface UseAppUpdate {
-  state: UpdateState
-  installNow: () => void
-  /** Look for an update now. */
-  check: () => void
+/** What the main process last reported, while `useAppUpdateWatch` is mounted. */
+const useUpdateStore = create<{ state: UpdateState }>(() => ({ state: IDLE_STATE }))
+
+/** Where the update stands. */
+export function useAppUpdate(): UpdateState {
+  return useUpdateStore((s) => s.state)
 }
 
-export function useAppUpdate(): UseAppUpdate {
-  const [state, setState] = useState<UpdateState>(IDLE_STATE)
+/** What each update line in the Help menu and in About does when chosen. */
+export const updateActions: Record<UpdateAction, () => void> = {
+  // Look for an update now.
+  check: () => {
+    window.api?.updates?.check()?.catch((err) => {
+      console.warn('[useAppUpdate] check failed:', err)
+    })
+  },
+  // Restart into the one that was downloaded.
+  install: () => {
+    window.api?.updates?.installNow()?.catch((err) => {
+      console.warn('[useAppUpdate] installNow failed:', err)
+    })
+  },
+  download: () => window.open(`${GITHUB_REPO}/releases/latest`, '_blank')
+}
 
+/**
+ * Subscribes to the main process's update state, for `useAppUpdate` to read. Mount this once:
+ * the state starts over at `idle` when it unmounts.
+ */
+export function useAppUpdateWatch(): void {
   useEffect(() => {
     const updates = window.api?.updates
     if (!updates) return
 
     let cancelled = false
     updates.getState().then(
-      (s) => {
-        if (!cancelled) setState(s)
+      (state) => {
+        if (!cancelled) useUpdateStore.setState({ state })
       },
       (err) => {
         // Initial sync failed (e.g. main not ready, IPC channel missing) —
@@ -37,24 +60,11 @@ export function useAppUpdate(): UseAppUpdate {
       }
     )
 
-    const off = updates.onStateChange(setState)
+    const off = updates.onStateChange((state) => useUpdateStore.setState({ state }))
     return () => {
       cancelled = true
       off()
+      useUpdateStore.setState({ state: IDLE_STATE })
     }
   }, [])
-
-  const installNow = useCallback(() => {
-    window.api?.updates?.installNow()?.catch((err) => {
-      console.warn('[useAppUpdate] installNow failed:', err)
-    })
-  }, [])
-
-  const check = useCallback(() => {
-    window.api?.updates?.check()?.catch((err) => {
-      console.warn('[useAppUpdate] check failed:', err)
-    })
-  }, [])
-
-  return { state, installNow, check }
 }

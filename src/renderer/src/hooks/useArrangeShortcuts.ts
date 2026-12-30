@@ -10,9 +10,9 @@ import { reachesCanvas } from '@/lib/canvas-keys'
 
 /**
  * The align and distribute commands for the current selection, as the Arrange menu lists
- * them, plus their keyboard shortcuts. Mount this once: two would run every shortcut twice.
+ * them. Use `useArrangeShortcuts` in the one place that should also listen for the keys.
  */
-export function useArrangeShortcuts(): {
+export function useArrangeCommands(): {
   commands: ArrangeCommand[]
   run: (id: string) => void
 } {
@@ -37,6 +37,20 @@ export function useArrangeShortcuts(): {
     [engine, tolerance]
   )
 
+  return { commands, run }
+}
+
+/**
+ * The keyboard shortcuts for the align and distribute commands. Mount this once: two would run
+ * every shortcut twice.
+ */
+export function useArrangeShortcuts(): void {
+  const engine = useLayoutEngine()
+  const { mode } = useAppMode()
+  const designing = mode === 'layout' && engine !== null
+  const tolerance =
+    useProject((s) => s.project?.gridfinity.tolerance) ?? DEFAULT_GRIDFINITY_CONFIG.tolerance
+
   useEffect(() => {
     if (!designing) return
     const onKey = (e: KeyboardEvent): void => {
@@ -50,6 +64,4 @@ export function useArrangeShortcuts(): {
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   }, [designing, engine, tolerance])
-
-  return { commands, run }
 }

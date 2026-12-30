@@ -19,7 +19,7 @@ import { createRoot } from 'react-dom/client'
 import type { Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { openPocketLibrary, usePocketLibrary } from '@/hooks/usePocketLibrary'
-import { useEditShortcuts, type EditCommands } from '@/hooks/useEditCommands'
+import { useEditCommands, useEditShortcuts, type EditCommands } from '@/hooks/useEditCommands'
 import { useUndoRedo } from '@/hooks/useUndoRedo'
 import { createLayoutEngine } from '@/layout-engine/create-engine'
 import { LayoutEngineCtx } from '@/layout-engine/engine-context'
@@ -38,7 +38,8 @@ describe('PocketLibraryFields', () => {
   let commands: EditCommands
 
   function Panel(): React.JSX.Element {
-    commands = useEditShortcuts()
+    useEditShortcuts()
+    commands = useEditCommands()
     useEngineUndoRedo(engine)
     return <PocketLibraryFields />
   }
