@@ -27,14 +27,28 @@ export interface PackRect {
 /** Sizes closer than this are equal: positions are sums of sizes and gaps. */
 const NEAR = 1e-6
 
+/** Where the first of `sorted` that is `least` or more is, by halving. */
+function firstAt(sorted: readonly number[], least: number): number {
+  let low = 0
+  let high = sorted.length
+  while (low < high) {
+    const middle = (low + high) >> 1
+    if (sorted[middle] >= least) high = middle
+    else low = middle + 1
+  }
+  return low
+}
+
 /**
  * Cells of a whole-number frame that are taken, for obstacles by the thousand: however many
- * rectangles are added, a place is checked against its own rows only. Cells left of or below
- * the frame are left out, as nothing is packed there.
+ * rectangles are added, a place is checked against its own rows only, and only those with taken
+ * cells. Cells left of or below the frame are left out, as nothing is packed there.
  */
 export class TakenCells {
   /** By row, the runs of taken cells as [from, to), in order and apart. */
   private rows = new Map<number, Array<[number, number]>>()
+  /** The rows with any, from the bottom up. */
+  private rowsTaken: number[]
   /** Where the taken cells end: the right of each run, and the top of each row's rectangles. */
   readonly rights: number[]
   readonly tops: number[]
@@ -64,15 +78,17 @@ export class TakenCells {
       this.rows.set(y, merged)
       for (const [, to] of merged) rights.add(to)
     }
+    this.rowsTaken = [...this.rows.keys()].sort((a, b) => a - b)
     this.rights = [...rights]
     this.tops = [...tops]
   }
 
   /** How far right `rect` must start to clear a run it is on, or null when it is on none. */
   blockedUntil(rect: PackRect): number | null {
-    for (let y = Math.floor(rect.y + NEAR); y < rect.y + rect.height - NEAR; y++) {
-      const runs = this.rows.get(y)
-      if (!runs) continue
+    const [bottom, top] = [Math.floor(rect.y + NEAR), rect.y + rect.height - NEAR]
+    const { rowsTaken } = this
+    for (let i = firstAt(rowsTaken, bottom); i < rowsTaken.length && rowsTaken[i] < top; i++) {
+      const runs = this.rows.get(rowsTaken[i])!
       // The first run ending past the left of `rect`.
       let low = 0
       let high = runs.length
