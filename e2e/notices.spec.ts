@@ -23,7 +23,7 @@ test('failed and cancelled file operations tell the person what happened', async
   const missingFolder = join(app.dir, 'no-such-folder')
 
   await page.getByRole('button', { name: 'New project' }).click()
-  await page.getByRole('button', { name: '2×2', exact: true }).first().click()
+  await app.addBin(2, 2)
   await app.expectBinCount(1)
 
   // ── Cancelling a dialog is not an error ─────────────────────────────────
@@ -132,7 +132,7 @@ test('failed and cancelled file operations tell the person what happened', async
   await dismissAll()
 
   // ── Export: failure, then success ───────────────────────────────────────
-  await page.getByRole('radio', { name: 'Preview', exact: true }).click()
+  await app.switchTo('preview')
   await expect(page.getByText(/\bReady$/)).toBeVisible({ timeout: 30_000 })
 
   await app.stubSaveDialog(join(missingFolder, 'bin.stl'))

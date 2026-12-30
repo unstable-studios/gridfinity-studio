@@ -82,9 +82,9 @@ test('an outline from an SVG file becomes a pocket, hole and all', async ({}, te
   })
 
   await page.getByRole('button', { name: 'New project' }).click()
-  await page.getByRole('button', { name: '2×2', exact: true }).first().click()
+  await app.addBin(2, 2)
   await app.expectBinCount(1)
-  await page.getByRole('button', { name: /^Bin 1/ }).click()
+  await app.row('Bin 1').click()
 
   // ── Import into the selected bin ────────────────────────────────────────
   await importFile('washer.svg', WASHER)
@@ -113,7 +113,7 @@ test('an outline from an SVG file becomes a pocket, hole and all', async ({}, te
   expect(washer.y).toBeCloseTo(0, 3)
 
   // ── Cut in Preview and in the export ────────────────────────────────────
-  await page.getByRole('radio', { name: 'Preview', exact: true }).click()
+  await app.switchTo('preview')
   await expect(page.getByText(/\bReady$/)).toBeVisible({ timeout: 30_000 })
   await page.screenshot({ path: testInfo.outputPath('preview.png') })
   const stlPath = join(app.dir, 'washer.stl')
@@ -167,16 +167,16 @@ test('a file that can’t be imported says why and changes nothing', async () =>
   await expect(page.getByText(/It has no closed outlines\. Left out: text\./)).toBeVisible()
 
   await app.expectShapeCount(0)
-  await page.getByRole('menuitem', { name: 'Edit', exact: true }).click()
-  await expect(page.getByRole('menuitem', { name: /^Undo/ })).toBeDisabled()
+  await app.openMenu('Edit')
+  await expect(app.menuItem(/^Undo/)).toBeDisabled()
   expect(app.errors).toEqual([])
 })
 
 test('lines drawn one by one become one pocket with its hole', async () => {
   const { page } = app
   await page.getByRole('button', { name: 'New project' }).click()
-  await page.getByRole('button', { name: '2×2', exact: true }).first().click()
-  await page.getByRole('button', { name: /^Bin 1/ }).click()
+  await app.addBin(2, 2)
+  await app.row('Bin 1').click()
 
   await importFile('plate.svg', LIBRECAD)
   await app.expectShapeCount(1)
@@ -196,7 +196,7 @@ test('lines drawn one by one become one pocket with its hole', async () => {
   const saved = await app.save(join(app.dir, 'plate.gfstudio'))
   expect(saved.layoutSnapshot.shapes[0]).toMatchObject({ scaleX: 0.75, scaleY: 1 })
 
-  await page.getByRole('radio', { name: 'Preview', exact: true }).click()
+  await app.switchTo('preview')
   await expect(page.getByText(/\bReady$/)).toBeVisible({ timeout: 30_000 })
   expect(app.errors).toEqual([])
 })
@@ -204,8 +204,8 @@ test('lines drawn one by one become one pocket with its hole', async () => {
 test('holes that overlap and white over the edge are cut out of the pocket', async () => {
   const { page } = app
   await page.getByRole('button', { name: 'New project' }).click()
-  await page.getByRole('button', { name: '2×2', exact: true }).first().click()
-  await page.getByRole('button', { name: /^Bin 1/ }).click()
+  await app.addBin(2, 2)
+  await app.row('Bin 1').click()
 
   // A black plate, 60 × 40 mm. Two white circles share 4 mm at its middle, and a white
   // square is drawn over its right edge.
@@ -224,7 +224,7 @@ test('holes that overlap and white over the edge are cut out of the pocket', asy
     page.getByText('1 outline, 60 × 40 mm. 2 inner outlines became holes. 1 white shape became a notch.') // prettier-ignore
   ).toBeVisible()
 
-  await page.getByRole('radio', { name: 'Preview', exact: true }).click()
+  await app.switchTo('preview')
   await expect(page.getByText(/\bReady$/)).toBeVisible({ timeout: 30_000 })
   const stlPath = join(app.dir, 'plate.stl')
   await app.stubSaveDialog(stlPath)
@@ -252,8 +252,8 @@ test('an import that takes long can be canceled, and the window works meanwhile'
   await importFile('slow.svg', slow)
   const notice = page.getByText('Importing slow.svg…')
   await expect(notice).toBeVisible()
-  await page.getByRole('radio', { name: 'Preview', exact: true }).click()
-  await page.getByRole('radio', { name: 'Design', exact: true }).click()
+  await app.switchTo('preview')
+  await app.switchTo('design')
   await expect(notice).toBeVisible()
   await page.getByRole('button', { name: 'Cancel', exact: true }).click()
   await expect(notice).toBeHidden()

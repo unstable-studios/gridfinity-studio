@@ -21,7 +21,7 @@ test('align pockets to each other and center one in its bin', async () => {
   const top = (s: SavedShape): number => s.y - s.height! / 2
 
   await page.getByRole('button', { name: 'New project' }).click()
-  await page.getByRole('button', { name: '2×2', exact: true }).first().click()
+  await app.addBin(2, 2)
   await app.expectBinCount(1)
 
   // A bin is selected: nothing to align.
@@ -207,7 +207,7 @@ async function binOnCanvas(file: string): Promise<{
 }> {
   const { page } = app
   await page.getByRole('button', { name: 'New project' }).click()
-  await page.getByRole('button', { name: '2×2', exact: true }).first().click()
+  await app.addBin(2, 2)
   await app.expectBinCount(1)
   const looseFrom = { x: 820, y: 180 }
   const looseTo = { x: 880, y: 230 }
@@ -231,8 +231,8 @@ test('center a pocket in its bin from the Arrange menu and the keyboard', async 
   const { looseId, inBin } = await binOnCanvas(file)
 
   // Nothing to arrange: the menu lists the commands, none of them can be chosen.
-  await page.getByRole('menuitem', { name: 'Arrange', exact: true }).click()
-  await expect(page.getByRole('menuitem', { name: 'Align left' })).toBeDisabled()
+  await app.openMenu('Arrange')
+  await expect(app.menuItem('Align left')).toBeDisabled()
   await page.keyboard.press('Escape')
 
   await app.selectTool('Rectangle')
@@ -257,8 +257,8 @@ test('center a pocket in its bin from the Arrange menu and the keyboard', async 
   expect(now.groupId).toBe(saved.layoutSnapshot.groups[0].id)
 
   // An edge align is not offered for one pocket, from the menu or the keyboard.
-  await page.getByRole('menuitem', { name: 'Arrange', exact: true }).click()
-  await expect(page.getByRole('menuitem', { name: 'Align left' })).toBeDisabled()
+  await app.openMenu('Arrange')
+  await expect(app.menuItem('Align left')).toBeDisabled()
   await page.keyboard.press('Escape')
   await page.keyboard.press('ControlOrMeta+Shift+ArrowLeft')
   saved = await app.save(file)
@@ -300,7 +300,7 @@ test('distribute and center the pockets of a selected bin', async () => {
 
   // Select the bin from its row in the sidebar.
   await app.selectTool('Select')
-  const binRow = page.getByRole('button', { name: /^Bin 1/ })
+  const binRow = app.row('Bin 1')
   await binRow.click()
   await expect(button('Center pockets horizontally')).toBeVisible()
   await expect(button('Align left')).toHaveCount(0)
@@ -400,7 +400,7 @@ test('arrange a bin’s pockets in rows, putting one with no room beside the bin
   const before = pocketsOf(saved)
 
   await app.selectTool('Select')
-  const binRow = page.getByRole('button', { name: /^Bin 1/ })
+  const binRow = app.row('Bin 1')
   await binRow.click()
   const rotation = page.getByRole('checkbox', { name: 'Allow rotation' })
   await expect(rotation, 'rotation is off until asked for').not.toBeChecked()
@@ -448,10 +448,8 @@ test('arrange a bin’s pockets in rows, putting one with no room beside the bin
   await expect(
     page.getByText('Undo, then make the bin larger or the pockets smaller, and arrange again.')
   ).toBeVisible()
-  await page.getByRole('button', { name: 'History', exact: true }).click()
-  await expect(
-    page.getByRole('region', { name: 'History' }).locator('ol button').first()
-  ).toHaveText('Arrange 4 pockets')
+  await app.historyButton.click()
+  await expect(app.historySteps.first()).toHaveText('Arrange 4 pockets')
   await page.getByRole('button', { name: 'Close history' }).click()
   saved = await app.save(file)
   // It is taken out of the bin and put loose beside it, clear of the bin.

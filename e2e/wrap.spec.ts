@@ -18,7 +18,7 @@ test('loose shapes go in a bin per cluster, as one undo step', async () => {
   const { page } = app
   const file = join(app.dir, 'wrap.gfstudio')
   const menuItem = (name: string | RegExp): ReturnType<typeof page.getByRole> =>
-    page.getByRole('menuitem', { name, exact: true })
+    app.menuItem(name, { exact: true })
 
   // Three shapes on empty canvas: two side by side, and one far to the right.
   await page.getByRole('button', { name: 'New project' }).click()
@@ -82,7 +82,7 @@ test('loose shapes go in a bin per cluster, as one undo step', async () => {
   await app.drag({ x: edge.x + 3, y: edge.y - 10 }, { x: edge.x + 23, y: edge.y + 10 })
   await app.expectShapeCount(4)
   // Its row in the sidebar: loose shapes are listed there.
-  const row = page.getByRole('button', { name: /^Rectangle 4/ })
+  const row = app.row('Rectangle 4')
   await row.click()
   await row.click({ button: 'right' })
   await menuItem('Put in a bin').click()

@@ -64,29 +64,27 @@ async function drawsOver(page: Page, frames: number): Promise<number> {
 test('the 3D view draws only while Preview shows, and frees the meshes it replaces', async () => {
   app = await StudioApp.launch()
   const { page } = app
-  const mode = (name: 'Design' | 'Preview'): Promise<void> =>
-    page.getByRole('radio', { name, exact: true }).click()
   const lip = page.getByRole('switch', { name: 'Stacking lip' })
 
   await page.getByRole('button', { name: 'New project' }).click()
-  await page.getByRole('button', { name: '1×1', exact: true }).first().click()
+  await app.addBin(1, 1)
   await app.expectBinCount(1)
   await countGl(page)
 
   const held: number[] = []
   for (let visit = 0; visit < 3; visit++) {
-    await mode('Preview')
+    await app.switchTo('preview')
     await expect(page.getByText(/\bReady$/)).toHaveCount(1, { timeout: 30_000 })
     expect(await drawsOver(page, 5), 'draws in Preview').toBeGreaterThan(0)
     held.push((await glCounts(page)).buffers)
 
-    await mode('Design')
+    await app.switchTo('design')
     // The frame already asked for when the mode changed may still come.
     await drawsOver(page, 2)
     expect(await drawsOver(page, 30), 'draws in Design').toBe(0)
 
     // Each change makes a new mesh for the next visit.
-    await page.getByRole('button', { name: /^Bin 1/ }).click()
+    await app.row('Bin 1').click()
     await lip.click()
     expect(await drawsOver(page, 30), 'draws in Design after a change').toBe(0)
   }
@@ -106,14 +104,14 @@ test('the 3D view frees the meshes of a wireframe and of a bin left out of the e
 
   await page.getByRole('button', { name: 'New project' }).click()
   for (const bins of [1, 2]) {
-    await page.getByRole('button', { name: '1×1', exact: true }).first().click()
+    await app.addBin(1, 1)
     await app.expectBinCount(bins)
   }
   await countGl(page)
 
   const held: number[] = []
   for (let visit = 0; visit < 3; visit++) {
-    await page.getByRole('radio', { name: 'Preview', exact: true }).click()
+    await app.switchTo('preview')
     await expect(page.getByText(/\bReady$/)).toHaveCount(2, { timeout: 30_000 })
     // Leaving Preview checks every bin again.
     const second = page.getByRole('checkbox', { name: 'Export Bin 2' })
@@ -123,7 +121,7 @@ test('the 3D view frees the meshes of a wireframe and of a bin left out of the e
     held.push((await glCounts(page)).buffers)
 
     // Each change makes new meshes of both bins for the next visit.
-    await page.getByRole('radio', { name: 'Design', exact: true }).click()
+    await app.switchTo('design')
     await app.menu('Edit', /^Select all/)
     await page.getByRole('switch', { name: 'Stacking lip' }).click()
   }
@@ -142,9 +140,9 @@ test('the 3D view holds still during an export, so the files do not wait for its
   )
   await page.reload()
   await page.getByRole('button', { name: 'New project' }).click()
-  await page.getByRole('button', { name: '1×1', exact: true }).first().click()
+  await app.addBin(1, 1)
   await app.expectBinCount(1)
-  await page.getByRole('radio', { name: 'Preview', exact: true }).click()
+  await app.switchTo('preview')
   await expect(page.getByText(/\bReady$/)).toHaveCount(1, { timeout: 30_000 })
   await countGl(page)
   expect(await drawsOver(page, 5), 'draws before the export').toBeGreaterThan(0)

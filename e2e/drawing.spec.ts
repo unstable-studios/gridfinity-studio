@@ -13,9 +13,8 @@ test.afterEach(async () => {
 test('drawing a shape is one undo step and leaves no preview behind', async () => {
   app = await StudioApp.launch()
   const { page } = app
-  const undo = page.getByRole('menuitem', { name: /^Undo/ })
-  const openEditMenu = (): Promise<void> =>
-    page.getByRole('menuitem', { name: 'Edit', exact: true }).click()
+  const undo = app.menuItem(/^Undo/)
+  const openEditMenu = (): Promise<void> => app.openMenu('Edit')
 
   await page.getByRole('button', { name: 'New project' }).click()
 
@@ -42,7 +41,7 @@ test('drawing a shape is one undo step and leaves no preview behind', async () =
 
   // A pocket drawn inside a bin is also one step, even though it is both
   // created and assigned to the bin.
-  await page.getByRole('button', { name: '2×2', exact: true }).first().click()
+  await app.addBin(2, 2)
   await app.expectBinCount(1)
   await app.selectTool('Rectangle')
   await app.drag({ x: 400, y: 600 }, { x: 440, y: 640 })
@@ -189,7 +188,7 @@ test('drag on the canvas to draw a bin on the grid', async () => {
   await mouse.up()
   await app.expectBinCount(1)
   await expect(app.tool('Select')).toBeChecked()
-  await expect(page.getByRole('button', { name: /^Bin 1/ })).toHaveAttribute('aria-pressed', 'true')
+  await expect(app.row('Bin 1')).toHaveAttribute('aria-pressed', 'true')
 
   const [first] = (await app.save(file)).layoutSnapshot.groups
   expect(first.x, 'left edge is on the grid').toBe(column(origin) * UNIT)
@@ -238,7 +237,7 @@ test('drag on the canvas to draw a bin on the grid', async () => {
   await app.selectTool('Bin')
   await mouse.click(origin.x + 16, below + 6)
   await app.expectBinCount(3)
-  await expect(page.getByRole('button', { name: /^Bin 3/ })).toBeVisible()
+  await expect(app.row('Bin 3')).toBeVisible()
   const withPocket = await app.save(file)
   const third = withPocket.layoutSnapshot.groups.find((g) => g.childIds.length > 0)
   expect(third, 'the new bin holds the shape').toBeDefined()
@@ -272,7 +271,7 @@ test('a pocket with no area leaves its bin whole, and Preview says which shape',
   )
 
   // The bin is built, and the shape that could not be cut is named as the reason.
-  await page.getByRole('radio', { name: 'Preview', exact: true }).click()
+  await app.switchTo('preview')
   await expect(page.getByText(/\bReady$/)).toBeVisible({ timeout: 30_000 })
   await expect(
     page.getByText('Bin 1: Polygon 1 could not be cut. Redraw or delete it in Design.')
@@ -331,15 +330,11 @@ test('a pocket too close to the wall is marked in Design and named in Preview', 
   await app.expectShapeCount(3)
 
   // Design marks the shape by the wall, and not the one in the middle.
-  await expect(
-    page.getByRole('button', { name: /^Rectangle 2/ }).getByTitle(thinWall)
-  ).toBeVisible()
-  await expect(page.getByRole('button', { name: /^Rectangle 3/ }).getByTitle(thinWall)).toHaveCount(
-    0
-  )
+  await expect(app.row('Rectangle 2').getByTitle(thinWall)).toBeVisible()
+  await expect(app.row('Rectangle 3').getByTitle(thinWall)).toHaveCount(0)
 
   // Preview still builds the bin, and names the shape.
-  await page.getByRole('radio', { name: 'Preview', exact: true }).click()
+  await app.switchTo('preview')
   await expect(page.getByText(/\bReady$/)).toBeVisible({ timeout: 30_000 })
   await expect(
     page.getByText(/^Bin 1: (Rectangle 2|2 shapes) leaves? a wall thinner than 0\.95 mm\.$/)
@@ -351,12 +346,12 @@ test('a pocket too close to the wall is marked in Design and named in Preview', 
 test('a pocket in no bin is marked in Design and counted in Preview', async () => {
   app = await StudioApp.launch()
   const { page } = app
-  const preview = page.getByRole('radio', { name: 'Preview', exact: true })
-  const design = page.getByRole('radio', { name: 'Design', exact: true })
-  const row = page.getByRole('button', { name: /^Rectangle/, pressed: true })
+  const preview = app.modeOption('preview')
+  const design = app.modeOption('design')
+  const row = app.leftPanel.getByRole('button', { name: /^Rectangle/, pressed: true })
 
   await page.getByRole('button', { name: 'New project' }).click()
-  await page.getByRole('button', { name: '2×2', exact: true }).first().click()
+  await app.addBin(2, 2)
   await app.expectBinCount(1)
   await app.selectTool('Rectangle')
   await app.drag({ x: 400, y: 600 }, { x: 440, y: 640 })
@@ -408,7 +403,7 @@ test('the Add bin section gets out of the way, and remembers being opened or clo
   await expect(section).toHaveAttribute('aria-expanded', 'true')
 
   // Adding a bin from it keeps it there for the next one.
-  await size.first().click()
+  await app.addBin(1, 1)
   await app.expectBinCount(1)
   await expect(section).toHaveAttribute('aria-expanded', 'true')
 
@@ -417,7 +412,7 @@ test('the Add bin section gets out of the way, and remembers being opened or clo
   await page.reload()
   await app.expectBinCount(1)
   await expect(section).toHaveAttribute('aria-expanded', 'false')
-  await page.getByRole('button', { name: /^Bin 1/ }).click()
+  await app.row('Bin 1').click()
   await expect(size).toHaveCount(1)
 
   // A bin drawn on the canvas leaves it closed.

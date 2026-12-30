@@ -23,20 +23,19 @@ test('baseplates are drawn, moved, resized, copied and deleted in their own mode
   app = await StudioApp.launch()
   const { page } = app
   const file = join(app.dir, 'baseplates.gfstudio')
-  const row = (name: string): ReturnType<typeof page.getByRole> =>
-    page.locator('aside').getByRole('button', { name: new RegExp(`^${name}`) })
-  const properties = page.getByRole('region', { name: 'Properties' })
-  const history = page.getByRole('region', { name: 'History' }).locator('ol button')
+  const row = (name: string): ReturnType<typeof page.getByRole> => app.row(name)
+  const properties = app.properties
+  const history = app.historySteps
   const topStep = async (): Promise<string | null> => {
-    await page.getByRole('button', { name: 'History', exact: true }).click()
+    await app.historyButton.click()
     const text = await history.first().textContent()
-    await page.getByRole('button', { name: 'History', exact: true }).click()
+    await app.historyButton.click()
     return text
   }
   const undo = (): Promise<void> => app.menu('Edit', /^Undo/)
 
   await page.getByRole('button', { name: 'New project' }).click()
-  await page.getByRole('button', { name: '1×1', exact: true }).first().click()
+  await app.addBin(1, 1)
   await app.expectBinCount(1)
   // A loose rectangle, to find places on screen from the saved file.
   const looseFrom = { x: 860, y: 140 }
@@ -60,8 +59,8 @@ test('baseplates are drawn, moved, resized, copied and deleted in their own mode
   await expect(properties).toHaveCount(0)
 
   // Nor moved from the menu.
-  const autoArrange = page.getByRole('menuitem', { name: 'Auto-arrange bins…' })
-  await page.getByRole('menuitem', { name: 'Arrange', exact: true }).click()
+  const autoArrange = app.menuItem('Auto-arrange bins…')
+  await app.openMenu('Arrange')
   await expect(autoArrange).toBeDisabled()
   await page.keyboard.press('Escape')
   await expect(autoArrange).toHaveCount(0)
@@ -69,7 +68,7 @@ test('baseplates are drawn, moved, resized, copied and deleted in their own mode
 
   // ── Drawn over the bin, three cells by two ─────────────────────────────────
   await app.drag(cell(0, 0), cell(2, 1))
-  await expect(page.getByText('Baseplates (1)', { exact: true })).toBeVisible()
+  await expect(app.listTitle('Baseplates', 1)).toBeVisible()
   await expect(row('Baseplate 1')).toHaveAttribute('aria-pressed', 'true')
   await expect(row('Baseplate 1')).toHaveAccessibleName('Baseplate 1 3×2')
   await expect(properties.getByText('Baseplate properties')).toBeVisible()
@@ -125,8 +124,8 @@ test('baseplates are drawn, moved, resized, copied and deleted in their own mode
   await page.keyboard.type('1000000000000')
   await page.keyboard.press('Enter')
   await expect(row('Baseplate 1')).toHaveAccessibleName('Baseplate 1 100×2')
-  await page.locator('aside').getByRole('button', { name: '1×1', exact: true }).first().click()
-  await expect(page.getByText('Baseplates (2)', { exact: true })).toBeVisible()
+  await app.addBaseplate(1, 1)
+  await expect(app.listTitle('Baseplates', 2)).toBeVisible()
   await undo()
   await undo()
   await row('Baseplate 1').click()
@@ -134,19 +133,19 @@ test('baseplates are drawn, moved, resized, copied and deleted in their own mode
   // ── Copied with the keyboard, and both selected with Shift+drag ────────────
   await page.keyboard.press('ControlOrMeta+c')
   await page.keyboard.press('ControlOrMeta+v')
-  await expect(page.getByText('Baseplates (2)', { exact: true })).toBeVisible()
+  await expect(app.listTitle('Baseplates', 2)).toBeVisible()
   expect(await topStep()).toBe('Add Baseplate 1 copy')
   await undo()
   await page.keyboard.down('Shift')
   await app.drag(cell(-1, 3), cell(1, 1))
   await page.keyboard.up('Shift')
   await expect(row('Baseplate 1')).toHaveAttribute('aria-pressed', 'true')
-  await expect(page.getByText('Baseplates (1)', { exact: true })).toBeVisible()
+  await expect(app.listTitle('Baseplates', 1)).toBeVisible()
 
   // ── The right-click menu is for baseplates ─────────────────────────────────
   await page.mouse.click(cell(1, 1).x, cell(1, 1).y, { button: 'right' })
-  await expect(page.getByRole('menuitem', { name: 'Stacking lip' })).toHaveCount(0)
-  await page.getByRole('menuitem', { name: 'Rename' }).click()
+  await expect(app.menuItem('Stacking lip')).toHaveCount(0)
+  await app.menuItem('Rename').click()
   await page.getByRole('textbox', { name: 'Baseplate name' }).first().fill('Top drawer')
   await page.keyboard.press('Enter')
   expect(await topStep()).toBe('Rename Top drawer')
@@ -159,7 +158,7 @@ test('baseplates are drawn, moved, resized, copied and deleted in their own mode
   await page.keyboard.press('Escape')
   await page.mouse.up()
   await expect(app.tool('Baseplate')).toBeChecked()
-  await expect(page.getByText('Baseplates (1)', { exact: true })).toBeVisible()
+  await expect(app.listTitle('Baseplates', 1)).toBeVisible()
   await page.keyboard.press('Escape')
   await expect(app.tool('Select')).toBeChecked()
   await app.expectBinCount(1)
@@ -200,12 +199,12 @@ test('the bins on a baseplate move, copy and cut with it, unless the project say
   const file = join(app.dir, 'contents.gfstudio')
   const layoutNow = async (): Promise<SavedProject['layoutSnapshot']> =>
     (await app.save(file)).layoutSnapshot
-  const row = page.locator('aside').getByRole('button', { name: /^Baseplate 1/ })
+  const row = app.row('Baseplate 1')
   const checkbox = page.getByRole('checkbox', { name: 'Move contents with baseplate' })
   const topStep = async (): Promise<string | null> => {
-    const history = page.getByRole('button', { name: 'History', exact: true })
+    const history = app.historyButton
     await history.click()
-    const steps = page.getByRole('region', { name: 'History' }).locator('ol button')
+    const steps = app.historySteps
     const text = await steps.first().textContent()
     await history.click()
     return text
@@ -215,7 +214,7 @@ test('the bins on a baseplate move, copy and cut with it, unless the project say
   // ── Three bins in a row, a cell apart, and a loose rectangle ───────────────
   await page.getByRole('button', { name: 'New project' }).click()
   for (const count of [1, 2, 3]) {
-    await page.getByRole('button', { name: '1×1', exact: true }).first().click()
+    await app.addBin(1, 1)
     await app.expectBinCount(count)
   }
   const looseFrom = { x: 860, y: 140 }
@@ -306,7 +305,7 @@ test('the bins on a baseplate move, copy and cut with it, unless the project say
   await row.click()
   await page.keyboard.press('ControlOrMeta+c')
   await page.keyboard.press('ControlOrMeta+v')
-  await expect(page.getByText('Baseplates (2)', { exact: true })).toBeVisible()
+  await expect(app.listTitle('Baseplates', 2)).toBeVisible()
   expect(await topStep()).toBe('Add Baseplate 1 copy and 2 bins')
   const copied = await layoutNow()
   expect(copied.groups.map((bin) => bin.metadata?.name)).toEqual([
@@ -326,7 +325,7 @@ test('the bins on a baseplate move, copy and cut with it, unless the project say
   expect(await topStep()).toBe('Delete Baseplate 1 and 2 bins')
   expect((await layoutNow()).groups).toEqual([start.groups[2]])
   await page.mouse.click(cell(1, 3).x, cell(1, 3).y, { button: 'right' })
-  await page.getByRole('menuitem', { name: 'Paste here' }).click()
+  await app.menuItem('Paste here').click()
   await expect(row).toHaveCount(1)
   const pasted = await layoutNow()
   expect(pasted.shapes).toHaveLength(2)
@@ -410,7 +409,7 @@ async function previewBinOnBaseplate(): Promise<void> {
   )
   await page.reload()
   await page.getByRole('button', { name: 'New project' }).click()
-  await page.getByRole('button', { name: '1×1', exact: true }).first().click()
+  await app.addBin(1, 1)
   await app.expectBinCount(1)
   const looseFrom = { x: 860, y: 140 }
   const looseTo = { x: 900, y: 170 }
@@ -426,7 +425,7 @@ async function previewBinOnBaseplate(): Promise<void> {
   // ── Three cells by two under the bin, with magnets and screws ──────────────
   await app.selectTool('Baseplate')
   await app.drag(cell(0, 0), cell(2, 1))
-  const properties = page.getByRole('region', { name: 'Properties' })
+  const properties = app.properties
   await properties.getByRole('checkbox', { name: 'Magnet holes' }).click()
   await properties.getByRole('checkbox', { name: 'Bin screw holes' }).click()
   await properties.getByRole('checkbox', { name: 'Drawer screw holes' }).click()
@@ -442,7 +441,7 @@ async function previewBinOnBaseplate(): Promise<void> {
     ]
   })
 
-  await page.getByRole('radio', { name: 'Preview', exact: true }).click()
+  await app.switchTo('preview')
   await expect(page.getByText(/\bReady$/)).toHaveCount(2, { timeout: 30_000 })
 }
 
@@ -464,7 +463,7 @@ const inExport = (name: string): Locator =>
 test('a baseplate with holes is previewed with its bin on it, and exported so in one file', async () => {
   await previewBinOnBaseplate()
   const { page } = app
-  await expect(page.getByText('Baseplates (1)', { exact: true })).toBeVisible()
+  await expect(app.listTitle('Baseplates', 1)).toBeVisible()
   await expect(inExport('Bin 1')).toBeChecked()
   await expect(inExport('Baseplate 1')).toBeChecked()
   // For a person to look at.
@@ -539,12 +538,10 @@ test('a baseplate and the bin on it get a file each, and lie side by side on a p
 test('a project of only a baseplate previews, reopens with its features, and says when it is too large', async () => {
   app = await StudioApp.launch()
   const { page } = app
-  const mode = (name: 'Design' | 'Preview'): Promise<void> =>
-    page.getByRole('radio', { name, exact: true }).click()
   await page.getByRole('button', { name: 'New project' }).click()
   await app.selectTool('Baseplate')
-  await page.getByRole('button', { name: '3×2', exact: true }).first().click()
-  const properties = page.getByRole('region', { name: 'Properties' })
+  await app.addBaseplate(3, 2)
+  const properties = app.properties
   await properties.getByRole('checkbox', { name: 'Magnet holes' }).click()
   await properties.getByRole('checkbox', { name: 'Drawer screw holes' }).click()
   const file = join(app.dir, 'kit.gfstudio')
@@ -558,25 +555,22 @@ test('a project of only a baseplate previews, reopens with its features, and say
   await app.stubOpenDialog(file)
   await app.menu('File', 'Open project…')
   await expect(page.getByText('Unsaved', { exact: true })).toHaveCount(0)
-  await mode('Preview')
+  await app.switchTo('preview')
   await expect(page.getByText(/\bReady$/)).toHaveCount(1, { timeout: 30_000 })
   // With one item there is nothing to choose.
   await expect(page.getByRole('checkbox')).toHaveCount(0)
   expect((await app.save(file)).layoutSnapshot).toEqual(saved.layoutSnapshot)
 
   // ── Too large to build: said, with what to do, and nothing hangs ───────────
-  await mode('Design')
+  await app.switchTo('design')
   await app.selectTool('Baseplate')
-  await page
-    .locator('aside')
-    .getByRole('button', { name: /^Baseplate 1/ })
-    .click()
+  await app.row('Baseplate 1').click()
   for (const side of [/^Width/, /^Depth/]) {
     await properties.getByRole('button', { name: side }).click()
     await page.keyboard.type('100')
     await page.keyboard.press('Enter')
   }
-  await mode('Preview')
+  await app.switchTo('preview')
   await expect(page.getByText('⚠ Too large')).toBeVisible({ timeout: 30_000 })
   await expect(
     page.getByText('Baseplate 1 is too large to build. Make it smaller in Design.')
@@ -590,7 +584,7 @@ test('a drawer is filled with a baseplate that is padded to its sides, with a bi
   app = await StudioApp.launch()
   const { page } = app
   const file = join(app.dir, 'drawer.gfstudio')
-  const sidebar = page.locator('aside')
+  const sidebar = app.leftPanel
   const action = (name: string): ReturnType<typeof page.getByRole> =>
     page.getByRole('button', { name, exact: true })
   const setSide = async (name: RegExp, mm: string): Promise<void> => {
@@ -630,7 +624,7 @@ test('a drawer is filled with a baseplate that is padded to its sides, with a bi
 
   // ── A bin that was cut goes on the grid as it is when pasted ───────────────
   await app.selectTool('Select')
-  await page.getByRole('button', { name: '1×1', exact: true }).first().click()
+  await app.addBin(1, 1)
   await app.menu('Edit', 'Cut')
   await app.expectBinCount(0)
   await app.selectTool('Baseplate')
@@ -649,14 +643,14 @@ test('a drawer is filled with a baseplate that is padded to its sides, with a bi
   // ── Padded out to the drawer ───────────────────────────────────────────────
   await sidebar.getByRole('button', { name: /^Baseplate 1/ }).click()
   await action('Pad to drawer').click()
-  const properties = page.getByRole('region', { name: 'Properties' })
+  const properties = app.properties
   await expect(properties.getByText('15.5')).toHaveCount(2)
   // For a person to look at.
   await page.screenshot({ path: testInfo.outputPath('drawer.png') })
 
   // ── A bin goes on the cells, off the canvas origin ─────────────────────────
   await app.selectTool('Select')
-  await page.getByRole('button', { name: '1×1', exact: true }).first().click()
+  await app.addBin(1, 1)
   await app.expectBinCount(1)
   ;({ layoutSnapshot } = await app.save(file))
   expect(layoutSnapshot.baseplates).toMatchObject([
@@ -671,7 +665,7 @@ test('a drawer is filled with a baseplate that is padded to its sides, with a bi
   await app.menu('File', 'Open project…')
   await app.expectBinCount(1)
   expect((await app.save(file)).layoutSnapshot).toEqual(layoutSnapshot)
-  await page.getByRole('radio', { name: 'Preview', exact: true }).click()
+  await app.switchTo('preview')
   await expect(page.getByText(/\bReady$/)).toHaveCount(2, { timeout: 30_000 })
   const path = join(app.dir, 'drawer.3mf')
   await app.stubSaveDialog(path)
@@ -701,10 +695,9 @@ test('a baseplate left off the grid by lining up another goes back on it when it
   const toScreen = mappingFromDrawnRect(layoutSnapshot.shapes[0], looseFrom, looseTo)
 
   await app.selectTool('Baseplate')
-  const small = page.locator('aside').getByRole('button', { name: '1×1', exact: true }).first()
-  await small.click()
-  await small.click()
-  await expect(page.getByText('Baseplates (2)', { exact: true })).toBeVisible()
+  await app.addBaseplate(1, 1)
+  await app.addBaseplate(1, 1)
+  await expect(app.listTitle('Baseplates', 2)).toBeVisible()
   await page.getByRole('button', { name: 'Add drawer', exact: true }).click()
   // The second one is selected, and takes the grid along.
   await page.getByRole('radio', { name: 'Center', exact: true }).click()
@@ -735,7 +728,7 @@ test('files from before baseplates open as they are, and a damaged baseplate is 
   const { page } = app
   const file = join(app.dir, 'old.gfstudio')
   await page.getByRole('button', { name: 'New project' }).click()
-  await page.getByRole('button', { name: '1×1', exact: true }).first().click()
+  await app.addBin(1, 1)
   const saved = await app.save(file)
 
   const layout: Record<string, unknown> = {
@@ -801,18 +794,18 @@ async function saveWithAndWithoutBaseplates(): Promise<{
   const { page } = app
   // ── Bins with pockets from the library, from an SVG file and with a top edge ──
   await page.getByRole('button', { name: 'New project' }).click()
-  await page.getByRole('button', { name: '1×1', exact: true }).first().click()
+  await app.addBin(1, 1)
   await app.expectBinCount(1)
-  const sidebar = page.locator('aside').first()
-  await page.locator('aside [data-bin-row]').click({ button: 'right' })
-  await page.getByRole('menuitem', { name: 'Add pocket from library…' }).click()
+  const sidebar = app.leftPanel.first()
+  await app.binRows.click({ button: 'right' })
+  await app.menuItem('Add pocket from library…').click()
   await sidebar.getByRole('radio', { name: 'Fill bin' }).click()
   await sidebar.getByRole('button', { name: /^Add \d+ pockets$/ }).click()
   await app.expectShapeCount(1)
 
-  await page.getByRole('button', { name: '2×2', exact: true }).first().click()
+  await app.addBin(2, 2)
   await app.expectBinCount(2)
-  await page.getByRole('button', { name: /^Bin 2/ }).click()
+  await app.row('Bin 2').click()
   const drawing = join(app.dir, 'ring.svg')
   await writeFile(
     drawing,
@@ -822,10 +815,10 @@ async function saveWithAndWithoutBaseplates(): Promise<{
   await app.stubOpenDialog(drawing)
   await app.menu('File', 'Import SVG…')
   await app.expectShapeCount(2)
-  await page.getByRole('button', { name: '2×2', exact: true }).first().click()
+  await app.addBin(2, 2)
   await app.expectBinCount(3)
   // Too long to share a plate with all the others.
-  await page.getByRole('button', { name: '4×3', exact: true }).first().click()
+  await app.addBin(4, 3)
   await app.expectBinCount(4)
   const saved = await app.save(join(app.dir, 'start.gfstudio'))
 
@@ -871,16 +864,13 @@ test('a project with baseplates under its bins opens as it is, and saves and und
   const { files, withBaseplates } = await saveWithAndWithoutBaseplates()
   const { page } = app
   await openFourBins(files, 'both')
-  await page.getByRole('button', { name: /^Bin 3/ }).click()
+  await app.row('Bin 3').click()
   await page.keyboard.press('Delete')
   await app.expectBinCount(3)
   await app.selectTool('Baseplate')
-  await page
-    .locator('aside')
-    .getByRole('button', { name: /^Baseplate 2/ })
-    .click()
+  await app.row('Baseplate 2').click()
   await page.keyboard.press('Delete')
-  await expect(page.getByText('Baseplates (3)', { exact: true })).toBeVisible()
+  await expect(app.listTitle('Baseplates', 3)).toBeVisible()
   const changed = (await app.save(files.both)).layoutSnapshot
   expect([changed.groups.length, changed.baseplates.length]).toEqual([3, 3])
   await app.menu('Edit', /^Undo/)
@@ -895,14 +885,12 @@ async function previewItsBins(
   name: 'plain' | 'both'
 ): Promise<void> {
   const { page } = app
-  await page.getByRole('radio', { name: 'Design', exact: true }).click()
+  await app.switchTo('design')
   await openFourBins(files, name)
-  await page.getByRole('radio', { name: 'Preview', exact: true }).click()
+  await app.switchTo('preview')
   const items = name === 'both' ? 8 : 4
   await expect(page.getByText(/\bReady$/)).toHaveCount(items, { timeout: 60_000 })
-  await expect(page.getByText('Baseplates (4)', { exact: true })).toHaveCount(
-    name === 'both' ? 1 : 0
-  )
+  await expect(app.listTitle('Baseplates', 4)).toHaveCount(name === 'both' ? 1 : 0)
   if (name === 'both') await page.getByRole('checkbox', { name: 'All baseplates' }).click()
 }
 

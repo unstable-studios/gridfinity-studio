@@ -69,19 +69,19 @@ test('dividers drawn in a hollow bin are saved and exported as walls', async () 
   app = await StudioApp.launch()
   const { page } = app
   const file = join(app.dir, 'dividers.gfstudio')
-  const binRow = page.getByRole('button', { name: /^Bin 1/ })
+  const binRow = app.row('Bin 1')
   const hollow = page.getByRole('switch', { name: 'Hollow' })
-  const history = page.getByRole('region', { name: 'History' }).locator('ol button')
-  const properties = page.getByRole('region', { name: 'Properties' })
+  const history = app.historySteps
+  const properties = app.properties
   const topStep = async (): Promise<string | null> => {
-    await page.getByRole('button', { name: 'History', exact: true }).click()
+    await app.historyButton.click()
     const text = await history.first().textContent()
-    await page.getByRole('button', { name: 'History', exact: true }).click()
+    await app.historyButton.click()
     return text
   }
 
   await page.getByRole('button', { name: 'New project' }).click()
-  await page.getByRole('button', { name: '2×1', exact: true }).first().click()
+  await app.addBin(2, 1)
   await app.expectBinCount(1)
 
   // A loose rectangle off the bin, to find the bin on screen from the saved file.
@@ -111,13 +111,13 @@ test('dividers drawn in a hollow bin are saved and exported as walls', async () 
   await expect(tool).not.toHaveAttribute('aria-disabled')
 
   // The bin with no dividers, to compare the export with.
-  await page.getByRole('radio', { name: 'Preview', exact: true }).click()
+  await app.switchTo('preview')
   await expect(page.getByText(/\bReady$/)).toHaveCount(1, { timeout: 30_000 })
   const emptyPath = join(app.dir, 'empty.stl')
   await app.stubSaveDialog(emptyPath)
   await app.exportAs('STL')
   const empty = volume(await stlTriangles(emptyPath))
-  await page.getByRole('radio', { name: 'Design', exact: true }).click()
+  await app.switchTo('design')
 
   // ── Two dividers: one wall to wall, one from the back wall to the first ───
   // Each starts and ends over a wall, so each end is held at the inside of the wall.
@@ -172,7 +172,7 @@ test('dividers drawn in a hollow bin are saved and exported as walls', async () 
   expect(back.thickness).toBe(2)
 
   // ── Exported, each is a wall from the floor to the top ────────────────────
-  await page.getByRole('radio', { name: 'Preview', exact: true }).click()
+  await app.switchTo('preview')
   await expect(page.getByText(/\bReady$/)).toHaveCount(1, { timeout: 30_000 })
   const stlPath = join(app.dir, 'divided.stl')
   await app.stubSaveDialog(stlPath)
@@ -192,8 +192,8 @@ test('dividers drawn in a hollow bin are saved and exported as walls', async () 
   expect(threeMf / stl, '3MF volume').toBeCloseTo(1, 3)
 
   // ── Back in Design, a divider can still be edited ─────────────────────────
-  await page.getByRole('radio', { name: 'Design', exact: true }).click()
-  await page.getByRole('button', { name: /^Divider 1/ }).click()
+  await app.switchTo('design')
+  await app.row('Divider 1').click()
   await expect(thickness()).toHaveAccessibleName('Thickness, 0.95mm')
   await thickness().click()
   await properties.getByRole('textbox', { name: 'Thickness' }).fill('3')

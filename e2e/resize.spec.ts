@@ -13,17 +13,17 @@ test('resizing a bin with its handle takes in and lets go of pockets', async () 
   app = await StudioApp.launch()
   const { page } = app
   const file = join(app.dir, 'resize-handle.gfstudio')
-  const panel = page.getByRole('region', { name: 'History' })
+  const panel = app.history
   const steps = panel.locator('ol button')
   const binOf = (p: SavedProject): SavedGroup => p.layoutSnapshot.groups[0]
   const pocketOf = (p: SavedProject, id: string): SavedShape =>
     p.layoutSnapshot.shapes.find((s) => s.id === id)!
   const selectBin = async (): Promise<void> => {
-    await page.getByRole('button', { name: /^Bin 1/ }).click()
+    await app.row('Bin 1').click()
   }
 
   await page.getByRole('button', { name: 'New project' }).click()
-  await page.getByRole('button', { name: '2×2', exact: true }).first().click()
+  await app.addBin(2, 2)
   await app.expectBinCount(1)
 
   // Calibrate world→screen from a rectangle drawn on empty canvas, far from the bin.
@@ -55,7 +55,7 @@ test('resizing a bin with its handle takes in and lets go of pockets', async () 
   const pocketId = saved.layoutSnapshot.shapes.find((s) => s.id !== calibration.id)!.id
   expect(pocketOf(saved, pocketId).groupId, 'drawn outside the bin').toBeNull()
 
-  await page.getByRole('button', { name: 'History', exact: true }).click()
+  await app.historyButton.click()
   await app.selectTool('Select')
 
   // Grow the bin one unit to the right with its handle: it takes the pocket in.

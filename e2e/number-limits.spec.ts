@@ -18,7 +18,7 @@ test('a file with a number past its limit is refused, and piled-up copies build'
   const file = join(app.dir, 'numbers.gfstudio')
 
   await page.getByRole('button', { name: 'New project' }).click()
-  await page.getByRole('button', { name: '2×2', exact: true }).first().click()
+  await app.addBin(2, 2)
   await app.expectBinCount(1)
   const saved = await app.save(file)
   const open = async (project: unknown): Promise<void> => {
@@ -62,8 +62,8 @@ test('a file with a number past its limit is refused, and piled-up copies build'
       patterns: [{ id: 'pile', sourceId: 'cup', groupId: bin.id, axes }]
     }
   })
-  await expect(page.locator('aside').getByRole('button', { name: /^Pattern 2000/ })).toBeVisible()
-  await page.getByRole('radio', { name: 'Preview', exact: true }).click()
+  await expect(app.row('Pattern 2000')).toBeVisible()
+  await app.switchTo('preview')
   await expect(page.getByText(/\bReady$/)).toHaveCount(1, { timeout: 30_000 })
   await app.openExport()
   await expect(page.getByRole('button', { name: 'Export STL…' })).toBeEnabled()
@@ -76,7 +76,7 @@ test('a hole with a size of 0 in a file is no hole, and the bin builds', async (
   const file = join(app.dir, 'holes.gfstudio')
 
   await page.getByRole('button', { name: 'New project' }).click()
-  await page.getByRole('button', { name: '2×2', exact: true }).first().click()
+  await app.addBin(2, 2)
   await app.expectBinCount(1)
   const saved = await app.save(file)
   const [bin] = saved.layoutSnapshot.groups
@@ -99,7 +99,7 @@ test('a hole with a size of 0 in a file is no hole, and the bin builds', async (
   await app.stubOpenDialog(file)
   await app.menu('File', /^Open project/)
   // Named, so this is the bin in the file and not the one that was open.
-  await page.locator('aside').getByRole('button', { name: /^Low/ }).click()
+  await app.row('Low').click()
   await expect(page.getByText(/too low for a floor over its magnet holes\./)).toBeVisible()
   // To a file of its own: this one holds these values already.
   const copy = join(app.dir, 'copy.gfstudio')
@@ -126,7 +126,7 @@ test('a hole with a size of 0 in a file is no hole, and the bin builds', async (
   await page.keyboard.press('Escape')
   await expect(page.getByRole('dialog')).toHaveCount(0)
 
-  await page.getByRole('radio', { name: 'Preview', exact: true }).click()
+  await app.switchTo('preview')
   await expect(page.getByText(/\bReady$/)).toHaveCount(1, { timeout: 30_000 })
   await app.openExport()
   await expect(page.getByRole('button', { name: 'Export STL…' })).toBeEnabled()
@@ -156,7 +156,7 @@ test('settings past a limit stop at it, and a project with them saves and opens'
   await page.keyboard.press('Escape')
   await expect(page.getByRole('dialog')).toHaveCount(0)
 
-  await page.getByRole('button', { name: '2×2', exact: true }).first().click()
+  await app.addBin(2, 2)
   await app.expectBinCount(1)
   await app.save(file)
   await app.stubOpenDialog(file)
@@ -170,7 +170,7 @@ test('defaults saved past the limits are changed, and said, after an update', as
   app = await StudioApp.launch()
   // As an earlier version left them: a project open, and defaults that took any number.
   await app.page.getByRole('button', { name: 'New project' }).click()
-  await app.page.getByRole('button', { name: '2×2', exact: true }).first().click()
+  await app.addBin(2, 2)
   await app.expectBinCount(1)
   await app.page.evaluate(() => {
     const hole = { enabled: false, diameter: 6.5, depth: 2.4 }
@@ -200,7 +200,7 @@ test('defaults saved past the limits are changed, and said, after an update', as
     'Base unit 0.5 mm is now 1 mm. To change it, choose Edit > Preferences.'
   )
   await expect(said).toBeVisible()
-  await page.getByRole('button', { name: '2×2', exact: true }).first().click()
+  await app.addBin(2, 2)
   await app.expectBinCount(1)
   const saved = await app.save(join(app.dir, 'updated.gfstudio'))
   expect(saved.gridfinity).toMatchObject({ baseUnit: 1, gridSpacing: 1 })

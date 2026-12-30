@@ -15,7 +15,7 @@ test.afterEach(async () => {
 async function launchWithUnsavedBin(): Promise<StudioApp> {
   const launched = await StudioApp.launch()
   await launched.page.getByRole('button', { name: 'New project' }).click()
-  await launched.page.getByRole('button', { name: '2×2', exact: true }).first().click()
+  await launched.addBin(2, 2)
   await launched.expectBinCount(1)
   return launched
 }
@@ -26,7 +26,7 @@ async function launchWithUnsavedBaseplate(): Promise<StudioApp> {
   await launched.page.getByRole('button', { name: 'New project' }).click()
   await launched.selectTool('Baseplate')
   await launched.drag({ x: 700, y: 300 }, { x: 860, y: 400 })
-  await expect(launched.page.getByText('Baseplates (1)', { exact: true })).toBeVisible()
+  await expect(launched.listTitle('Baseplates', 1)).toBeVisible()
   return launched
 }
 
@@ -54,13 +54,13 @@ test('closing a new project that holds only a baseplate asks first', async () =>
 
   await expect.poll(() => app.promptCount(), 'the question was asked').toBe(1)
   expect(await app.hasWindow(), 'the window stays open').toBe(true)
-  await expect(app.page.getByText('Baseplates (1)', { exact: true })).toBeVisible()
+  await expect(app.listTitle('Baseplates', 1)).toBeVisible()
 })
 
 test('New project asks about a project that holds only a baseplate', async () => {
   app = await launchWithUnsavedBaseplate()
   const { page } = app
-  const baseplates = page.getByText('Baseplates (1)', { exact: true })
+  const baseplates = app.listTitle('Baseplates', 1)
   const dialog = page.getByRole('dialog', { name: 'New project' })
 
   await app.answerUnsavedPrompt('cancel')
@@ -86,7 +86,7 @@ test('Open project asks about a project that holds only a baseplate, and Save ke
   const { page } = app
   const file = join(app.dir, 'baseplate.gfstudio')
   const other = join(app.dir, 'other.gfstudio')
-  const baseplates = page.getByText('Baseplates (1)', { exact: true })
+  const baseplates = app.listTitle('Baseplates', 1)
   await writeFile(other, JSON.stringify(createEmptyProject('Other')))
   await app.stubOpenDialog(other)
 
@@ -169,7 +169,7 @@ test('quitting asks about a value still being typed', async () => {
 
   await expect.poll(() => app.promptCount(), 'the question was asked').toBe(1)
   expect(await app.hasWindow(), 'the window stays open').toBe(true)
-  await expect(app.page.getByRole('button', { name: /^Bits/ })).toBeVisible()
+  await expect(app.row('Bits')).toBeVisible()
 })
 
 test('Open project pressed twice shows one file picker', async () => {

@@ -11,10 +11,10 @@ test.afterEach(async () => {
 test('a pocket on Auto stops above a screw hole, and what that changes is said', async () => {
   app = await StudioApp.launch()
   const { page } = app
-  const properties = page.getByRole('region', { name: 'Properties' })
+  const properties = app.properties
 
   await page.getByRole('button', { name: 'New project' }).click()
-  await page.getByRole('button', { name: '2×2', exact: true }).first().click()
+  await app.addBin(2, 2)
   await app.expectBinCount(1)
   await page.keyboard.press('Escape')
 
@@ -84,17 +84,17 @@ test('a pocket on Auto stops above a screw hole, and what that changes is said',
   )
   await page.keyboard.press('Escape')
   await expect(page.getByRole('dialog')).toHaveCount(0)
-  await page.getByRole('radio', { name: 'Preview', exact: true }).click()
+  await app.switchTo('preview')
   await expect(page.getByText(/opens into a hole under it\. Max depth 14\.0 mm\.$/)).toBeVisible({
     timeout: 30_000
   })
 
   // In a bin 1 unit high there is no room above the holes: the pocket's properties say so.
-  await page.getByRole('radio', { name: 'Design', exact: true }).click()
+  await app.switchTo('design')
   await page.mouse.click(middle.x, middle.y)
   await properties.getByRole('switch', { name: 'Auto' }).click()
   const setHeight = async (units: string): Promise<void> => {
-    await page.getByRole('button', { name: /^Bin 1/ }).click()
+    await app.row('Bin 1').click()
     await properties.getByRole('button', { name: /^Height, \d+u$/ }).click()
     const height = properties.getByRole('textbox', { name: 'Height', exact: true })
     await height.fill(units)
@@ -113,7 +113,7 @@ test('a pocket on Auto stops above a screw hole, and what that changes is said',
     toPage({ x: center.x + 4, y: center.y + 4 })
   )
   await app.expectShapeCount(2)
-  await page.getByRole('radio', { name: 'Preview', exact: true }).click()
+  await app.switchTo('preview')
   const uneven = 'Bin 1: Some pockets are shallower than others, to clear the holes under them.'
   await expect(page.getByText(uneven)).toBeVisible({ timeout: 30_000 })
   expect(app.errors).toEqual([])
@@ -122,11 +122,11 @@ test('a pocket on Auto stops above a screw hole, and what that changes is said',
 test('a split that takes a pocket off Auto says so, and undo puts it back', async () => {
   app = await StudioApp.launch()
   const { page } = app
-  const properties = page.getByRole('region', { name: 'Properties' })
+  const properties = app.properties
   const file = join(app.dir, 'split.gfstudio')
 
   await page.getByRole('button', { name: 'New project' }).click()
-  await page.getByRole('button', { name: '2×2', exact: true }).first().click()
+  await app.addBin(2, 2)
   await app.expectBinCount(1)
   await page.keyboard.press('Escape')
   await app.menu('Edit', /^Preferences/)
@@ -159,7 +159,7 @@ test('a split that takes a pocket off Auto says so, and undo puts it back', asyn
   expect(await depths()).toEqual([undefined])
 
   const split = async (): Promise<void> => {
-    await page.getByRole('button', { name: /^Bin 1/ }).click()
+    await app.row('Bin 1').click()
     await page.getByRole('button', { name: 'Place cuts', exact: true }).click()
     await page.getByRole('button', { name: 'Split into 2 pieces', exact: true }).click()
     await app.expectBinCount(2)
@@ -176,7 +176,7 @@ test('a split that takes a pocket off Auto says so, and undo puts it back', asyn
 
   // Set back as the notice says.
   await split()
-  const parts = page.locator('aside').getByRole('button', { name: /^Rectangle \d/ })
+  const parts = app.row(/^Rectangle \d/)
   await expect(parts).toHaveCount(2)
   await parts.first().click()
   await parts.last().click({ modifiers: ['Shift'] })

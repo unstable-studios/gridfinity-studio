@@ -83,10 +83,10 @@ test('a hollow bin has no pockets and exports as walls and a floor', async ({}, 
   const { page } = app
   const file = join(app.dir, 'hollow.gfstudio')
   const hollow = page.getByRole('switch', { name: 'Hollow' })
-  const binRow = page.getByRole('button', { name: /^Bin 1/ })
+  const binRow = app.row('Bin 1')
   const refusal = page.getByText('Not added: Bin 1 is hollow')
   const moveRefusal = page.getByText('Not moved: Bin 1 is hollow')
-  const history = page.getByRole('region', { name: 'History' }).locator('ol button')
+  const history = app.historySteps
   const dismissNotices = async (): Promise<void> => {
     for (const close of await page.getByRole('button', { name: 'Close toast' }).all()) {
       await close.click()
@@ -96,7 +96,7 @@ test('a hollow bin has no pockets and exports as walls and a floor', async ({}, 
   }
 
   await page.getByRole('button', { name: 'New project' }).click()
-  await page.getByRole('button', { name: '2×1', exact: true }).first().click()
+  await app.addBin(2, 1)
   await app.expectBinCount(1)
 
   // A loose rectangle off the bin, to find the bin on screen from the saved file.
@@ -127,7 +127,7 @@ test('a hollow bin has no pockets and exports as walls and a floor', async ({}, 
   await expect(hollow).not.toBeChecked()
 
   // ── With the pocket cut, Hollow turns on: one step, undone in one ─────────
-  await page.getByRole('button', { name: /^Rectangle 2/ }).click()
+  await app.row('Rectangle 2').click()
   await app.menu('Edit', /^Cut/)
   await app.expectShapeCount(1)
   await binRow.click()
@@ -136,9 +136,9 @@ test('a hollow bin has no pockets and exports as walls and a floor', async ({}, 
   await hollow.click()
   await expect(hollow).toBeChecked()
   await expect(binRow).toContainText('hollow')
-  await page.getByRole('button', { name: 'History', exact: true }).click()
+  await app.historyButton.click()
   await expect(history.first()).toHaveText('Change Bin 1')
-  await page.getByRole('button', { name: 'History', exact: true }).click()
+  await app.historyButton.click()
   await app.menu('Edit', /^Undo/)
   await binRow.click()
   await expect(hollow).not.toBeChecked()
@@ -174,14 +174,14 @@ test('a hollow bin has no pockets and exports as walls and a floor', async ({}, 
   // ── It is not offered as a bin to move shapes to ──────────────────────────
   const looseCenter = toScreen({ x: loose.x, y: loose.y })
   await page.mouse.click(looseCenter.x, looseCenter.y, { button: 'right' })
-  await expect(page.getByRole('menuitem', { name: 'Put in a bin' })).toBeVisible()
-  await expect(page.getByRole('menuitem', { name: 'Move to bin' })).toHaveCount(0)
+  await expect(app.menuItem('Put in a bin')).toBeVisible()
+  await expect(app.menuItem('Move to bin')).toHaveCount(0)
   await page.keyboard.press('Escape')
 
   // ── Preview and export: walls and a floor inside, beside the same bin solid ─
-  await page.getByRole('button', { name: '2×1', exact: true }).first().click()
+  await app.addBin(2, 1)
   await app.expectBinCount(2)
-  await page.getByRole('radio', { name: 'Preview', exact: true }).click()
+  await app.switchTo('preview')
   await expect(page.getByText(/\bReady$/)).toHaveCount(2, { timeout: 30_000 })
   await page.screenshot({ path: testInfo.outputPath('hollow-preview.png') })
   const exportOne = async (
@@ -223,11 +223,11 @@ test('a hollow bin resized over a loose shape leaves it out, and copies with it'
   app = await StudioApp.launch()
   const { page } = app
   const file = join(app.dir, 'hollow-resize.gfstudio')
-  const binRow = page.getByRole('button', { name: /^Bin 1/ })
+  const binRow = app.row('Bin 1')
   const notAdded = page.getByText('Not added: Bin 1 is hollow')
 
   await page.getByRole('button', { name: 'New project' }).click()
-  await page.getByRole('button', { name: '2×1', exact: true }).first().click()
+  await app.addBin(2, 1)
   await app.expectBinCount(1)
 
   // A rectangle far from the bin, to find the bin on screen from the saved file.

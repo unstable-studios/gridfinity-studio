@@ -51,7 +51,7 @@ async function startWithPockets(): Promise<void> {
   file = join(app.dir, 'groups.gfstudio')
   const { page } = app
   await page.getByRole('button', { name: 'New project' }).click()
-  await page.getByRole('button', { name: '3×3', exact: true }).first().click()
+  await app.addBin(3, 3)
   await app.expectBinCount(1)
   // A rectangle drawn first, and undone, says where the canvas is.
   const [from, to] = [
@@ -84,7 +84,7 @@ async function startWithPockets(): Promise<void> {
 async function stl(name: string): Promise<Buffer> {
   const { page } = app
   const path = join(app.dir, name)
-  await page.getByRole('radio', { name: 'Preview', exact: true }).click()
+  await app.switchTo('preview')
   await expect(page.getByText(/\bReady$/)).toHaveCount(1, { timeout: 30_000 })
   await app.stubSaveDialog(path)
   await app.exportAs('STL')
@@ -94,7 +94,7 @@ async function stl(name: string): Promise<Buffer> {
     }
     return bytes
   })
-  await page.getByRole('radio', { name: 'Design', exact: true }).click()
+  await app.switchTo('design')
   return readFile(path)
 }
 
@@ -102,8 +102,8 @@ test('group pockets, move and enter the group, open it again and ungroup it', as
   await startWithPockets()
   const { page } = app
   const { keyboard, mouse } = page
-  const rows = page.locator('aside button[aria-pressed="true"]')
-  const properties = page.getByRole('region', { name: 'Properties' })
+  const rows = app.selectedRows
+  const properties = app.properties
   const before = places(await layout())
   const [one, two] = Object.keys(before)
   const ungrouped = await stl('ungrouped.stl')
@@ -134,10 +134,7 @@ test('group pockets, move and enter the group, open it again and ungroup it', as
   expect(places(await layout()), 'one step to undo').toEqual(before)
 
   // A member selected in the sidebar isn't pulled out of the group by a drag.
-  await page
-    .locator('aside')
-    .getByRole('button', { name: new RegExp(`^${one}`) })
-    .click()
+  await app.row(one).click()
   await dragBy(await at(one), 20, 20)
   expect(places(await layout())).toEqual(moved)
 
@@ -166,10 +163,7 @@ test('group pockets, move and enter the group, open it again and ungroup it', as
   expect(saved.itemGroups).toMatchObject([{ id, name: 'Group 1' }])
   expect(places(saved)).toEqual(apart)
 
-  await app.page
-    .locator('aside')
-    .getByRole('button', { name: /^Group 1/ })
-    .click()
+  await app.row('Group 1').click()
   await app.page.keyboard.press('ControlOrMeta+Shift+g')
   saved = await layout()
   expect(saved.itemGroups).toEqual([])
@@ -183,14 +177,14 @@ test('Group, Pattern and Unlock pattern say why they can’t be used', async () 
   const before = await layout()
   // Selects the bin.
   await app.menu('Edit', /^Select all/)
-  await page.getByRole('menuitem', { name: 'Edit', exact: true }).click()
+  await app.openMenu('Edit')
   // Each can be reached with the arrow keys, is read with its reason, and does nothing when chosen.
   for (const [name, reason] of [
     ['Pattern…', 'Select a pocket. Bins can’t be patterned yet.'],
     ['Unlock pattern', 'Select one pattern.'],
     ['Group', 'Select two or more pockets, or two or more bins.']
   ] as const) {
-    const item = page.getByRole('menuitem', { name: new RegExp(`^${name}`) })
+    const item = app.menuItem(new RegExp(`^${name}`))
     await expect(item).toBeDisabled()
     await expect(item).toHaveAccessibleName(name === 'Group' ? /^Group\s*\S+G$/ : name)
     await expect(item).toHaveAccessibleDescription(reason)
@@ -208,7 +202,7 @@ test('Group, Pattern and Unlock pattern say why they can’t be used', async () 
     await expect(item).toBeFocused()
   }
   await page.keyboard.press('Escape')
-  await expect(page.getByRole('menu')).toHaveCount(0)
+  await expect(app.menus).toHaveCount(0)
   expect((await layout()).shapes).toEqual(before.shapes)
   await click(toScreen(Object.values(places(before))[0]))
   await page.keyboard.press('ControlOrMeta+g')
