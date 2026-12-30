@@ -1,6 +1,7 @@
 /**
  * Adjustments that have been applied but not yet recorded, such as a burst of
- * scroll-wheel steps on a number field that ends once the wheel goes quiet.
+ * scroll-wheel steps on a number field that ends once the wheel goes quiet. Text typed in the
+ * field after a step is part of the same adjustment: it is applied when that is finished.
  * Anything that depends on the recorded history being current (undo, redo)
  * finishes them first. So does saving, and anything that asks whether there is unsaved work. The
  * baseplate and drawer commands and `removeItems` do too, or the adjustment would be part of their
@@ -50,9 +51,15 @@ export function flushPendingCommits(): void {
 
 /**
  * Settle every field that is still changing. One being typed in keeps its value to itself until
- * it loses the keyboard, and one being scrolled or scrubbed has not recorded its steps.
+ * it loses the keyboard, or until a step before it is recorded. One being scrolled or scrubbed
+ * has not recorded its steps.
+ *
+ * What happens by itself, such as the end of an import, leaves a field in a dialog to be typed in.
  */
-export function finishFields(): void {
-  if (document.activeElement instanceof HTMLInputElement) document.activeElement.blur()
+export function finishFields({ inDialogs = true } = {}): void {
+  const focused = document.activeElement
+  if (focused instanceof HTMLInputElement && (inDialogs || !focused.closest('[role="dialog"]'))) {
+    focused.blur()
+  }
   flushPendingCommits()
 }

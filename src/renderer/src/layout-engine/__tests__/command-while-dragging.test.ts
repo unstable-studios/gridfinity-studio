@@ -360,6 +360,154 @@ describe('a command in the middle of a drag', () => {
     expect(frame()).toEqual(before)
   })
 
+  describe('with something else selected in the middle of it, as a right-click does', () => {
+    beforeEach(() => {
+      expect(engine.addPattern(ROW)).toBe(true)
+      start = engine.toSnapshot()
+    })
+
+    it.each<[string, string[], string[]]>([
+      ['nothing', [], []],
+      ['a pocket', ['beside'], []],
+      ['the pattern', ['row'], []],
+      ['its pocket still', ['between'], ['between']]
+    ])('draws the pocket of a pattern as itself only while it is selected: %s', (_, now, shown) => {
+      engine.select(['between'])
+      expect(node('between').visible()).toBe(true)
+      drag('beside', 30)
+      engine.select(now)
+      press('Escape')
+      release()
+      expect(engine.toSnapshot()).toEqual(start)
+      expect(engine.getSelectedIds()).toEqual(now)
+      expect(node('between').visible()).toBe(shown.length > 0)
+    })
+
+    it('keeps showing the pocket of a pattern when it is what is selected', () => {
+      drag('beside', 30)
+      engine.select(['between'])
+      press('Escape')
+      release()
+      expect(node('between').visible()).toBe(true)
+    })
+
+    it('leaves the frame of what is selected now as it is', () => {
+      engine.addShape(makeRect('one', 340))
+      engine.addShape(makeRect('two', 380))
+      engine.select(['one', 'two'])
+      start = engine.toSnapshot()
+      pull('rotater', 90, 60)
+      mouse('mouseup')
+      start = engine.toSnapshot()
+      expect(transformer().rotation()).not.toBe(0)
+      drag('beside', 30)
+      engine.select(['between', 'one'])
+      expect(transformer().rotation()).toBe(0)
+      press('Escape')
+      release()
+      expect(transformer().rotation()).toBe(0)
+      expect(engine.toSnapshot()).toEqual(start)
+    })
+  })
+
+  describe('Esc', () => {
+    /** Whether an Esc is marked as handled, so nothing else takes it. */
+    const taken = (repeat = false): boolean => {
+      const escape = new KeyboardEvent('keydown', {
+        key: 'Escape',
+        repeat,
+        bubbles: true,
+        cancelable: true
+      })
+      document.body.dispatchEvent(escape)
+      return escape.defaultPrevented
+    }
+
+    it('does only one thing: it calls off a drag or a resize', () => {
+      engine.select(['beside'])
+      expect(taken()).toBe(false)
+      drag('beside', 30)
+      expect(taken()).toBe(true)
+      expect(taken()).toBe(false)
+      release()
+      resize(20)
+      expect(taken()).toBe(true)
+      release()
+      expect(engine.toSnapshot()).toEqual(start)
+    })
+
+    it('does only that however long it is held', () => {
+      expect(taken(true)).toBe(false)
+      drag('beside', 30)
+      expect([taken(), taken(true), taken(true)]).toEqual([true, true, true])
+      // Pressed again, it is another Esc.
+      expect([taken(), taken(true)]).toEqual([false, false])
+      release()
+      expect(engine.toSnapshot()).toEqual(start)
+    })
+
+    it('is left for a menu that is open to close on, too', () => {
+      const menu = document.body.appendChild(document.createElement('div'))
+      menu.setAttribute('role', 'menu')
+      menu.dataset.state = 'open'
+      drag('beside', 30)
+      expect(taken()).toBe(false)
+      expect(engine.toSnapshot()).toEqual(start)
+      menu.remove()
+    })
+  })
+
+  it('forgets the length a divider was pulled to, for the next drag of it', () => {
+    engine.createGroup({
+      ...makeBin('hollow', 420),
+      metadata: { ...makeBin('hollow', 420).metadata, hollow: true }
+    })
+    engine.addShape({ ...makeRect('wall', 460), type: 'divider', length: 30, thickness: 1.2 } as never) // prettier-ignore
+    engine.addToGroup('wall', 'hollow')
+    start = engine.toSnapshot()
+    engine.select(['wall'])
+    // Near enough to the bin's side that a longer divider would be moved back from it.
+    const moved = (): LayoutShape => {
+      drag('wall', 20)
+      mouse('mouseup')
+      return engine.getShape('wall')!
+    }
+    const from = engine.getShape('wall')!.x
+    const undisturbed = moved()
+    expect(undisturbed.x - from).toBeCloseTo(20, 6)
+    engine.loadSnapshot(start)
+    engine.select(['wall'])
+    pull('middle-right', 20, 0)
+    press('Escape')
+    release()
+    expect(engine.toSnapshot()).toEqual(start)
+    expect(moved()).toEqual(undisturbed)
+  })
+
+  // This passes on main too, on purpose. It holds that an Esc after the first of two items is
+  // dropped doesn't take the drop back while its undo step stays (#782). What is left is that the
+  // second item stays drawn where it was dragged (#874), which this doesn't look at.
+  it('leaves a finished drop as it is when a second finger still holds another item', () => {
+    const finger = (identifier: number, x: number, y: number): void => {
+      const touches = [{ identifier, clientX: x, clientY: y }]
+      stage().setPointersPositions({ touches, changedTouches: touches })
+    }
+    finger(1, 300, 40)
+    node('beside').startDrag()
+    node('beside').x(330)
+    finger(2, 105, 40)
+    node('between').startDrag()
+    finger(1, 330, 40)
+    node('beside').stopDrag()
+    const dropped = engine.toSnapshot()
+    expect(engine.getShape('beside')!.x).toBeCloseTo(330, 6)
+    expect(node('between').isDragging()).toBe(true)
+    press('Escape')
+    expect(engine.toSnapshot()).toEqual(dropped)
+    expect(changes).toBe(1)
+    node('between').stopDrag()
+  })
+
   it('puts back a pocket grabbed with its bin and another bin selected', async () => {
     engine.addShape(makeRect('pocket', 20))
     engine.addToGroup('pocket', 'left')

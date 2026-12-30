@@ -1,4 +1,5 @@
-import { useState, useRef, useCallback, useEffect } from 'react'
+import { useState, useRef, useCallback, useEffect, useLayoutEffect } from 'react'
+import { flushSync } from 'react-dom'
 import type { DisplayUnit } from '../../../../shared/types/units'
 import { formatDimension, parseDimension, unitLabel } from '../../../../shared/types/units'
 import { addPendingCommit, flushPendingCommits } from '@/lib/pending-commits'
@@ -11,7 +12,8 @@ export interface NumericInputProps {
   onChange: (value: number, how: NumericChange) => void
   /**
    * Called when an adjustment is finished: a typed value is entered, a scrub
-   * is released, or the wheel and arrow keys have been still for a moment.
+   * is released, or the wheel and arrow keys have been still for a moment. With
+   * text typed after a step, it waits until that is entered or given up.
    * `onChange` fires for every step along the way.
    */
   onCommit?: () => void
@@ -97,9 +99,9 @@ export function NumericInput({
   const buttonRef = useRef<HTMLButtonElement>(null)
   // Enter or Escape ends the edit from the keyboard: the field keeps the keyboard.
   const keepFocus = useRef(false)
-  // Set once the text is typed in or stepped. The text is rounded, so entering it unedited
-  // would change a value with more digits.
-  const edited = useRef(false)
+  // Set while there is typed text that has not been applied yet. A step applies it. Other text
+  // is never applied: it is rounded, and the value can have changed since.
+  const typed = useRef(false)
   const dragRef = useRef<{
     startX: number
     startValue: number
@@ -131,9 +133,12 @@ export function NumericInput({
     withdrawPendingRef.current = null
   }, [])
   // Undo, redo and saving finish a waiting adjustment first, so it is in the history they act
-  // on and in the file.
+  // on and in the file. Text typed since the last step is part of it, and is applied with it.
+  const commitEditRef = useRef(commitNow)
   const commitLater = useCallback(() => {
-    withdrawPendingRef.current ??= addPendingCommit(commitNow)
+    withdrawPendingRef.current ??= addPendingCommit(() =>
+      typed.current ? commitEditRef.current() : commitNow()
+    )
   }, [commitNow])
   // A burst in another field that is still open is finished before this field's first step,
   // so the two are two undo steps, each named for what it did.
@@ -148,7 +153,7 @@ export function NumericInput({
   useEffect(
     () => () => {
       // Finish an adjustment that is still open if the field goes away first.
-      if (commitTimerRef.current || dragRef.current) {
+      if (withdrawPendingRef.current || dragRef.current) {
         dragRef.current = null
         commitNow()
       }
@@ -227,7 +232,7 @@ export function NumericInput({
   const startEditing = useCallback(() => {
     // Several different values: start empty, for one value that all of them take.
     setEditText(mixed ? '' : displayValue)
-    edited.current = false
+    typed.current = false
     setEditing(true)
   }, [displayValue, mixed])
 
@@ -242,54 +247,81 @@ export function NumericInput({
   }, [editing])
 
   const commitEdit = useCallback(() => {
+    const entered = typed.current
+    typed.current = false
     setEditing(false)
     const parsed = displayUnit ? parseDimension(editText, displayUnit) : parseFloat(editText)
-    if (edited.current && Number.isFinite(parsed)) {
+    if (entered && Number.isFinite(parsed)) {
       finishOthers()
       apply(parsed, 'typed')
     }
     commitNow()
   }, [editText, apply, displayUnit, commitNow, finishOthers])
+  useLayoutEffect(() => {
+    commitEditRef.current = commitEdit
+  })
+
+  // ── Steps while the field is open ────────────────────────────
+
+  /**
+   * Step the open field, which then shows the new value: from the text while something is typed,
+   * or else from the value, which can have changed since. False with no number to step from.
+   */
+  const stepText = useCallback(
+    (direction: number, s: number): boolean => {
+      const from = typed.current || mixed ? parseFloat(editText) : value
+      if (!Number.isFinite(from)) return false
+      const next = clamp(roundTo(from + direction * s, precision), min, max)
+      setEditText(next.toFixed(precision))
+      typed.current = false
+      // A step from typed text is a value typed: every item takes it.
+      finishOthers()
+      apply(next, 'typed')
+      commitSoon()
+      return true
+    },
+    [editText, value, mixed, min, max, precision, apply, commitSoon, finishOthers]
+  )
 
   // ── Wheel ────────────────────────────────────────────────────
 
-  const onWheel = useCallback(
+  const stepByWheel = useCallback(
     (e: WheelEvent) => {
-      // Left to the panel or list behind, which scrolls.
-      if (disabled || !wheelSteps) return
-      e.preventDefault()
       const s = getStep(e, step, fineStep, coarseStep)
       const direction = e.deltaY < 0 ? 1 : -1
-      finishOthers()
+      // Values that differ leave the text empty: each is stepped, open or not.
+      if (editing && stepText(direction, s)) return
       const from = mixed ? (mixedStepRef.current ?? value) : value
       // Not mixed any more: the next step starts from the shared value again.
       mixedStepRef.current = mixed ? from + direction * s : null
       apply(from + direction * s)
       commitSoon()
     },
-    [
-      step,
-      fineStep,
-      coarseStep,
-      value,
-      mixed,
-      apply,
-      commitSoon,
-      finishOthers,
-      disabled,
-      wheelSteps
-    ]
+    [step, fineStep, coarseStep, value, mixed, editing, stepText, apply, commitSoon]
   )
+  const stepByWheelRef = useRef(stepByWheel)
+  useLayoutEffect(() => {
+    stepByWheelRef.current = stepByWheel
+  })
 
   // React attaches wheel listeners as passive, which cannot preventDefault,
   // so the panel behind would scroll with every step. Listen natively.
   const rootRef = useRef<HTMLDivElement>(null)
   useEffect(() => {
     const root = rootRef.current
-    if (!root) return
+    // Left to the panel or list behind, which scrolls.
+    if (!root || disabled || !wheelSteps) return
+    const onWheel = (e: WheelEvent): void => {
+      e.preventDefault()
+      // Finishing another field can apply a value typed there. It is drawn first, so the step
+      // starts from it: some fields write back every value they were drawn with. So is the step,
+      // for the next one, which can come before React would draw it.
+      flushSync(finishOthers)
+      flushSync(() => stepByWheelRef.current(e))
+    }
     root.addEventListener('wheel', onWheel, { passive: false })
     return () => root.removeEventListener('wheel', onWheel)
-  }, [onWheel])
+  }, [disabled, wheelSteps, finishOthers])
 
   // ── Arrow keys ───────────────────────────────────────────────
 
@@ -306,38 +338,19 @@ export function NumericInput({
       if (e.key === 'Escape') {
         e.preventDefault()
         keepFocus.current = true
+        typed.current = false
         setEditing(false)
+        // A step from before the text was typed stays.
+        if (withdrawPendingRef.current) commitNow()
         return
       }
       if (!editing) return
       if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
         e.preventDefault()
-        const s = getStep(e, step, fineStep, coarseStep)
-        const dir = e.key === 'ArrowUp' ? 1 : -1
-        const parsed = parseFloat(editText)
-        if (Number.isFinite(parsed)) {
-          const next = roundTo(parsed + dir * s, precision)
-          setEditText(next.toFixed(precision))
-          edited.current = true
-          // A step from typed text is a value typed: every item takes it.
-          finishOthers()
-          apply(next, 'typed')
-          commitSoon()
-        }
+        stepText(e.key === 'ArrowUp' ? 1 : -1, getStep(e, step, fineStep, coarseStep))
       }
     },
-    [
-      editing,
-      editText,
-      step,
-      fineStep,
-      coarseStep,
-      precision,
-      apply,
-      commitEdit,
-      commitSoon,
-      finishOthers
-    ]
+    [editing, step, fineStep, coarseStep, stepText, commitEdit, commitNow]
   )
 
   return (
@@ -377,7 +390,10 @@ export function NumericInput({
             className="w-20 max-w-full bg-zinc-100 text-zinc-800 dark:bg-zinc-800 dark:text-zinc-200 font-mono text-xs text-right rounded px-1.5 py-0.5 outline-none ring-1 ring-blue-500"
             value={editText}
             onChange={(e) => {
-              edited.current = true
+              typed.current = true
+              // A step just before is recorded with the text, however long the typing takes.
+              if (commitTimerRef.current) clearTimeout(commitTimerRef.current)
+              commitTimerRef.current = null
               setEditText(e.target.value)
             }}
             onBlur={commitEdit}

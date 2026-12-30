@@ -250,6 +250,42 @@ describe('removing an item while it is dragged', () => {
     expect(reports).toEqual([])
   })
 
+  it('leaves the pockets of a bin where they are when the bin is removed, zoomed or not', () => {
+    engine.addShape(makeRect('a', 20))
+    engine.addToGroup('a', 'bin')
+    const before = engine.getShapeBounds('a')!
+    engine.panTo(35, -20)
+    engine.applyZoom(-300, 120, 80)
+    expect(Konva.stages.at(-1)!.scaleX()).not.toBe(1)
+    engine.removeGroup('bin')
+    expect(engine.getShape('a')!.groupId).toBeNull()
+    const after = engine.getShapeBounds('a')!
+    for (const side of ['minX', 'minY', 'maxX', 'maxY'] as const) {
+      expect(after[side]).toBeCloseTo(before[side], 6)
+    }
+  })
+
+  it('leaves a pattern where it is, copies included, when its bin is removed while zoomed', () => {
+    engine.addShape(makeRect('a', 20))
+    engine.addToGroup('a', 'bin')
+    expect(engine.addPattern(makePattern('a'))).toBe(true)
+    // The box around both copies as drawn. Their lines are as wide on screen at any zoom.
+    const drawn = (): ReturnType<Konva.Node['getClientRect']> => {
+      const pattern = node('pattern')
+      return pattern.getClientRect({ relativeTo: pattern.getLayer()!, skipStroke: true })
+    }
+    const before = drawn()
+    expect(before.width).toBeGreaterThan(20)
+    engine.panTo(35, -20)
+    engine.applyZoom(-300, 120, 80)
+    engine.removeGroup('bin')
+    expect(engine.getShape('a')!.groupId).toBeNull()
+    const after = drawn()
+    for (const side of ['x', 'y', 'width', 'height'] as const) {
+      expect(after[side]).toBeCloseTo(before[side], 6)
+    }
+  })
+
   it('deletes a bin while a pocket of it is dragged over another', () => {
     engine.createGroup(makeBin('other', 168))
     engine.addShape(makeRect('a', 200))

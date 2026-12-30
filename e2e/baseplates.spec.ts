@@ -273,8 +273,19 @@ test('the bins on a baseplate move, copy and cut with it, unless the project say
   await page.mouse.move(cell(1, 0).x, cell(1, 0).y)
   await page.mouse.down()
   await page.mouse.move(cell(1, 3).x, cell(1, 3).y, { steps: 6 })
-  await page.keyboard.press('Escape')
+  // Held long enough to repeat, it still only calls the drag off.
+  await page.keyboard.down('Escape')
+  await page.keyboard.down('Escape')
+  await page.keyboard.up('Escape')
   await page.mouse.move(cell(1, 4).x, cell(1, 4).y, { steps: 3 })
+  await page.mouse.up()
+  await expect(app.tool('Baseplate')).toBeChecked()
+  expect(await layoutNow()).toEqual(start)
+
+  // With a baseplate held that hasn't moved yet, Esc doesn't leave the mode.
+  await page.mouse.move(cell(1, 0).x, cell(1, 0).y)
+  await page.mouse.down()
+  await page.keyboard.press('Escape')
   await page.mouse.up()
   await expect(app.tool('Baseplate')).toBeChecked()
   expect(await layoutNow()).toEqual(start)
