@@ -11,6 +11,7 @@ import {
 import { addBin, placeForNewBin } from '@/lib/new-bin'
 import { DEFAULT_GRIDFINITY_CONFIG, newBinDefaults } from '../../../../shared/types/project'
 import { SidebarSection } from '../SidebarSection'
+import { SECTION_NAMES } from '../../../../shared/names'
 
 /** Add bin: the size grid that adds a bin where there is room for it. */
 export default function AddBinSection(): React.JSX.Element {
@@ -40,7 +41,7 @@ export default function AddBinSection(): React.JSX.Element {
 
   return (
     <SidebarSection
-      title="Add bin"
+      title={SECTION_NAMES.addBin}
       open={addBinSectionOpen(addBinState, binGroups.length)}
       onOpenChange={(open) => setAddBinSection(chooseAddBinOpen(open))}
     >

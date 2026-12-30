@@ -1,0 +1,249 @@
+import { describe, expect, it } from 'vitest'
+import { COMMANDS, MENUS, MODES, PANELS, PREVIEW_VIEWS, SECTIONS, TOOLS } from '../names'
+import type { Command } from '../names'
+
+const commands: readonly Command[] = COMMANDS
+const sections: ReadonlyArray<{
+  id: string
+  name: string
+  panels: readonly ('left' | 'properties')[]
+  counted?: true
+}> = SECTIONS
+const menuIds: readonly string[] = MENUS.map(({ id }) => id)
+
+/** The values that are in `values` more than once. */
+const repeated = (values: readonly string[]): string[] =>
+  values.filter((value, at) => values.indexOf(value) !== at)
+
+/** Every name `command` can show: its own, and the ones it has where it works on a bin. */
+const namesOf = (command: Command): string[] => [
+  command.name,
+  ...Object.values(command.targetNames ?? {})
+]
+
+const lists: Record<string, ReadonlyArray<{ id: string; name: string }>> = {
+  TOOLS,
+  MODES,
+  PREVIEW_VIEWS,
+  PANELS,
+  SECTIONS,
+  MENUS,
+  COMMANDS
+}
+
+/**
+ * Every id and name of the module, written out a second time. The components, the other tests
+ * and the end-to-end specs all read the module, so none of them notices a slip of the keyboard
+ * in it: this table does. Renaming something is therefore a change to two files, the module and
+ * this table, and to nothing else.
+ */
+const WRITTEN_OUT: Record<string, Array<[id: string, name: string]>> = {
+  TOOLS: [
+    ['select', 'Select'],
+    ['bin', 'Bin'],
+    ['rectangle', 'Rectangle'],
+    ['circle', 'Ellipse'],
+    ['polygon', 'Polygon'],
+    ['divider', 'Divider'],
+    ['baseplate', 'Baseplate']
+  ],
+  MODES: [
+    ['layout', 'Design'],
+    ['review', 'Preview']
+  ],
+  PREVIEW_VIEWS: [
+    ['layout', 'Layout'],
+    ['plates', 'Plates']
+  ],
+  PANELS: [
+    ['tools', 'Tools'],
+    ['properties', 'Properties'],
+    ['history', 'History']
+  ],
+  SECTIONS: [
+    ['addBin', 'Add bin'],
+    ['pocketLibrary', 'Pocket library'],
+    ['bins', 'Bins'],
+    ['shapes', 'Shapes'],
+    ['addBaseplate', 'Add baseplate'],
+    ['drawer', 'Drawer'],
+    ['baseplates', 'Baseplates'],
+    ['plates', 'Plates'],
+    ['binProperties', 'Bin properties'],
+    ['shapeProperties', 'Shape properties'],
+    ['dividerProperties', 'Divider properties'],
+    ['patternProperties', 'Pattern properties'],
+    ['groupProperties', 'Group properties'],
+    ['baseplateProperties', 'Baseplate properties'],
+    ['padding', 'Padding'],
+    ['features', 'Features'],
+    ['join', 'Join']
+  ],
+  MENUS: [
+    ['file', 'File'],
+    ['edit', 'Edit'],
+    ['arrange', 'Arrange'],
+    ['help', 'Help']
+  ],
+  COMMANDS: [
+    ['newProject', 'New project'],
+    ['openProject', 'Open project…'],
+    ['openRecent', 'Open recent'],
+    ['noRecentProjects', 'No recent projects'],
+    ['save', 'Save'],
+    ['saveAs', 'Save as…'],
+    ['importSvg', 'Import SVG…'],
+    ['export', 'Export'],
+    ['exportStl', 'STL…'],
+    ['export3mf', '3MF…'],
+    ['undo', 'Undo'],
+    ['redo', 'Redo'],
+    ['showHistory', 'Show history'],
+    ['hideHistory', 'Hide history'],
+    ['cut', 'Cut'],
+    ['copy', 'Copy'],
+    ['paste', 'Paste'],
+    ['selectAll', 'Select all'],
+    ['pattern', 'Pattern…'],
+    ['unlockPattern', 'Unlock pattern'],
+    ['group', 'Group'],
+    ['ungroup', 'Ungroup'],
+    ['preferences', 'Preferences…'],
+    ['align-left', 'Align left'],
+    ['align-centerX', 'Align horizontal centers'],
+    ['align-right', 'Align right'],
+    ['align-top', 'Align top'],
+    ['align-centerY', 'Align vertical centers'],
+    ['align-bottom', 'Align bottom'],
+    ['distribute-horizontal', 'Distribute horizontally'],
+    ['distribute-vertical', 'Distribute vertically'],
+    ['arrangePocketRows', 'Arrange pockets in rows'],
+    ['joinBins', 'Join bins'],
+    ['autoArrange', 'Auto-arrange bins…'],
+    ['userGuide', 'User guide'],
+    ['sourceCode', 'Source code'],
+    ['reportBug', 'Report a bug'],
+    ['about', 'About Gridfinity Studio'],
+    ['addBinHere', 'Add bin here'],
+    ['pasteHere', 'Paste here'],
+    ['rename', 'Rename'],
+    ['stackingLip', 'Stacking lip'],
+    ['addBinBeside', 'Add bin beside'],
+    ['addPocketFromLibrary', 'Add pocket from library…'],
+    ['size', 'Size'],
+    ['addColumn', 'Add a column'],
+    ['removeColumn', 'Remove a column'],
+    ['addRow', 'Add a row'],
+    ['removeRow', 'Remove a row'],
+    ['taller', 'Taller'],
+    ['shorter', 'Shorter'],
+    ['exportThisBin', 'Export this bin…'],
+    ['depth', 'Depth'],
+    ['fullDepth', 'Full depth'],
+    ['threeQuarterDepth', 'Three quarters'],
+    ['halfDepth', 'Half'],
+    ['quarterDepth', 'One quarter'],
+    ['moveToBin', 'Move to bin'],
+    ['takeOutOfBin', 'Take out of bin'],
+    ['putInBin', 'Put in a bin'],
+    ['duplicate', 'Duplicate'],
+    ['resetView', 'Reset view'],
+    ['delete', 'Delete'],
+    ['arrangeInRows', 'Arrange in rows'],
+    ['deleteSelected', 'Delete selected'],
+    ['exportAs3mf', 'Export 3MF…'],
+    ['exportAsStl', 'Export STL…']
+  ]
+}
+
+/** The names the commands have where they work on a bin, written out a second time as well. */
+const TARGET_NAMES_WRITTEN_OUT: Record<string, Record<string, string>> = {
+  'align-centerX': {
+    shapeInBin: 'Center horizontally in bin',
+    binPockets: 'Center pockets horizontally'
+  },
+  'align-centerY': {
+    shapeInBin: 'Center vertically in bin',
+    binPockets: 'Center pockets vertically'
+  },
+  'distribute-horizontal': { binPockets: 'Distribute pockets horizontally' },
+  'distribute-vertical': { binPockets: 'Distribute pockets vertically' }
+}
+
+/** The commands that are a button and in no menu. Any other command with no menu is a slip. */
+const BUTTONS_ONLY = ['arrangeInRows', 'deleteSelected', 'exportAs3mf', 'exportAsStl']
+
+describe('names', () => {
+  it.each(Object.entries(lists))('has the ids and names of %s as written out here', (key, list) => {
+    expect(list.map(({ id, name }) => [id, name])).toEqual(WRITTEN_OUT[key])
+  })
+
+  it('has the names commands take on a bin as written out here', () => {
+    const targetNames = commands.flatMap(({ id, targetNames }) =>
+      targetNames ? [[id, targetNames]] : []
+    )
+    expect(Object.fromEntries(targetNames)).toEqual(TARGET_NAMES_WRITTEN_OUT)
+  })
+
+  it.each(Object.entries(lists))('gives each of %s an id of its own', (_, list) => {
+    expect(repeated(list.map(({ id }) => id))).toEqual([])
+  })
+
+  it('keeps the ids of menus and commands apart, since a menu item is found by either', () => {
+    expect(repeated([...menuIds, ...commands.map(({ id }) => id)])).toEqual([])
+  })
+
+  it('writes every name out, with no space before or after it', () => {
+    const names = [
+      ...Object.values(lists).flatMap((list) => list.map(({ name }) => name)),
+      ...commands.flatMap(namesOf)
+    ]
+    expect(names.filter((name) => name === '' || name !== name.trim())).toEqual([])
+  })
+
+  it('gives each tool, mode, view and panel a name no other has', () => {
+    for (const list of [lists.TOOLS, lists.MODES, lists.PREVIEW_VIEWS, lists.PANELS]) {
+      expect(repeated(list.map(({ name }) => name))).toEqual([])
+    }
+  })
+
+  it('gives each part of a panel a name no other part of that panel has', () => {
+    for (const panel of ['left', 'properties'] as const) {
+      const parts = sections.filter(({ panels }) => panels.includes(panel))
+      expect(parts.length, panel).toBeGreaterThan(0)
+      expect(repeated(parts.map(({ name }) => name)), panel).toEqual([])
+    }
+  })
+
+  it('puts each part in a panel, and a title with a count in the left one', () => {
+    for (const { id, panels, counted } of sections) {
+      expect(panels.length, id).toBeGreaterThan(0)
+      expect(repeated(panels), id).toEqual([])
+      if (counted) expect(panels, id).toContain('left')
+    }
+  })
+
+  it('offers each command in a menu, but for the ones that are only a button', () => {
+    const inNoMenu = commands.filter(({ menus }) => menus.length === 0).map(({ id }) => id)
+    expect(inNoMenu).toEqual(BUTTONS_ONLY)
+  })
+
+  it('offers each command in menus that exist, and in at most one of the menu bar', () => {
+    for (const { id, menus } of commands) {
+      expect(repeated(menus), id).toEqual([])
+      expect(
+        menus.filter((place) => place !== 'context' && !menuIds.includes(place)),
+        id
+      ).toEqual([])
+      expect(menus.filter((place) => place !== 'context').length, id).toBeLessThanOrEqual(1)
+    }
+  })
+
+  it('gives each item of a menu a name no other item of that menu has', () => {
+    for (const place of [...menuIds, 'context']) {
+      const items = commands.filter(({ menus }) => menus.some((menu) => menu === place))
+      expect(items.length, place).toBeGreaterThan(0)
+      expect(repeated(items.flatMap(namesOf)), place).toEqual([])
+    }
+  })
+})

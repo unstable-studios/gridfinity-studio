@@ -14,6 +14,7 @@ import type { DrawerData } from '../../../../shared/baseplates'
 import { FieldNote } from '../FieldNote'
 import { SidebarSection } from '../SidebarSection'
 import { useBaseplates } from './useBaseplates'
+import { SECTION_NAMES } from '../../../../shared/names'
 
 const ACROSS = [
   { value: 'left', label: 'Left' },
@@ -36,7 +37,7 @@ export default function DrawerSection(): React.JSX.Element | null {
   const { size } = engine.getGridConfig()
 
   return (
-    <SidebarSection title="Drawer">
+    <SidebarSection title={SECTION_NAMES.drawer}>
       <div className="space-y-2">
         {drawer ? (
           <DrawerSize engine={engine} drawer={drawer} />

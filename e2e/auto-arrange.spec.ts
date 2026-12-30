@@ -71,7 +71,7 @@ test('auto-arrange packs bins with no gaps, into the smallest area or a drawer',
   await row('Bin 1').click()
   await row('Bin 2').click({ modifiers: ['ControlOrMeta'] })
   await row('Bin 3').click({ modifiers: ['ControlOrMeta'] })
-  await app.menu('Arrange', 'Auto-arrange bins…')
+  await app.menu('autoArrange')
   await expect(dialog).toBeVisible()
   await expect(dialog.getByText(/^The 3 selected bins go side by side/)).toBeVisible()
   await dialog.getByRole('button', { name: 'Arrange', exact: true }).click()
@@ -85,7 +85,7 @@ test('auto-arrange packs bins with no gaps, into the smallest area or a drawer',
   expect(named(saved, 'Bin 4'), 'the bin not selected stays').toEqual(named(start, 'Bin 4'))
 
   // One undo puts every bin back.
-  await app.menu('Edit', /^Undo/)
+  await app.menu('undo')
   saved = await app.save(file)
   expect(saved.layoutSnapshot.groups).toEqual(start.layoutSnapshot.groups)
 
@@ -97,7 +97,7 @@ test('auto-arrange packs bins with no gaps, into the smallest area or a drawer',
     }
     await expect(row(name)).toHaveAttribute('aria-pressed', 'false')
   }
-  await app.menu('Arrange', 'Auto-arrange bins…')
+  await app.menu('autoArrange')
   await expect(dialog.getByText(/^All 4 bins go side by side/)).toBeVisible()
   await dialog.getByText('Drawer', { exact: true }).click()
   for (const [side, mm] of [

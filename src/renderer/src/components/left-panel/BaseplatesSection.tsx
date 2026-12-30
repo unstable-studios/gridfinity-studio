@@ -9,6 +9,7 @@ import EditContextMenu from '../EditContextMenu'
 import NameField from '../NameField'
 import { SidebarSection } from '../SidebarSection'
 import { useBaseplates } from './useBaseplates'
+import { SECTION_NAMES } from '../../../../shared/names'
 
 /** Baseplates (spec 014): a row for each baseplate. Nothing with no baseplates. */
 export default function BaseplatesSection(): React.JSX.Element | null {
@@ -39,7 +40,7 @@ export default function BaseplatesSection(): React.JSX.Element | null {
 
   if (plates.length === 0) return null
   return (
-    <SidebarSection title={`Baseplates (${plates.length})`}>
+    <SidebarSection title={`${SECTION_NAMES.baseplates} (${plates.length})`}>
       <EditContextMenu>
         <div className="space-y-0.5">
           {plates.map((plate) => {

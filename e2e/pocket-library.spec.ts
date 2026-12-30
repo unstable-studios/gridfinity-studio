@@ -40,7 +40,7 @@ test('add a pocket from the library, fill a bin, undo each, and export what Desi
   // The bin's right-click menu opens the section, with the keyboard on the item.
   const row = app.binRows
   await row.click({ button: 'right' })
-  await app.menuItem('Add pocket from library…').click()
+  await app.menuItem('addPocketFromLibrary').click()
   const item = page.getByRole('combobox', { name: 'Item' })
   await expect(item).toBeFocused()
 
@@ -60,7 +60,7 @@ test('add a pocket from the library, fill a bin, undo each, and export what Desi
     type: 'polygon',
     metadata: { name: '1/4 in hex bit 1', pocket: { clearance: 0.25, depth: 12 } }
   })
-  await app.menu('Edit', /^Undo/)
+  await app.menu('undo')
   await app.expectShapeCount(0)
 
   // Fill: the button says how many, and they are one pocket and one pattern. Spaced wide, so
@@ -82,7 +82,7 @@ test('add a pocket from the library, fill a bin, undo each, and export what Desi
   expect(axes.reduce((copies, axis) => copies * axis.count, 1)).toBe(count)
 
   // Preview cuts them with nothing to warn about, and the file has a floor for each.
-  await app.switchTo('preview')
+  await app.switchTo('review')
   await expect(page.getByText(/\bReady$/)).toBeVisible({ timeout: 30_000 })
   const model = join(app.dir, 'library.3mf')
   await app.stubSaveDialog(model)
@@ -92,8 +92,8 @@ test('add a pocket from the library, fill a bin, undo each, and export what Desi
   expect(corners % count, 'every copy is cut alike').toBe(0)
 
   // One undo takes them all away.
-  await app.switchTo('design')
-  await app.menu('Edit', /^Undo/)
+  await app.switchTo('layout')
+  await app.menu('undo')
   await app.expectShapeCount(0)
   saved = (await app.save(file)) as LibraryProject
   expect(saved.layoutSnapshot.patterns).toEqual([])
@@ -103,10 +103,10 @@ test('Backspace and Delete on a list or number field leave the selection', async
   app = await StudioApp.launch()
   const { page } = app
   await page.getByRole('button', { name: 'New project' }).click()
-  await app.selectTool('Rectangle')
+  await app.selectTool('rectangle')
   await app.drag({ x: 820, y: 180 }, { x: 880, y: 230 })
   await app.expectShapeCount(1)
-  await app.selectTool('Select')
+  await app.selectTool('select')
   await app.addBin(1, 1)
   await app.expectBinCount(1)
   const row = app.binRows
@@ -121,7 +121,7 @@ test('Backspace and Delete on a list or number field leave the selection', async
 
   // The list keeps the focus once an item is picked.
   await row.click({ button: 'right' })
-  await app.menuItem('Add pocket from library…').click()
+  await app.menuItem('addPocketFromLibrary').click()
   await item.click()
   await page.getByRole('option', { name: 'AA', exact: true }).click()
   await expect(item).toBeFocused()
@@ -145,7 +145,7 @@ test('Backspace and Delete on a list or number field leave the selection', async
   await app.leftPanel.getByRole('radio', { name: 'One', exact: true }).click()
   await page.keyboard.press('Delete')
   await app.expectBinCount(0)
-  await app.menu('Edit', /^Undo/)
+  await app.menu('undo')
   await app.expectBinCount(1)
   await row.click()
   await page.keyboard.press('Backspace')
@@ -157,11 +157,11 @@ test('Delete removes a shape clicked while a number is being typed', async () =>
   const { page } = app
   await page.getByRole('button', { name: 'New project' }).click()
   for (const x of [640, 740, 840]) {
-    await app.selectTool('Rectangle')
+    await app.selectTool('rectangle')
     await app.drag({ x, y: 180 }, { x: x + 60, y: 230 })
   }
   await app.expectShapeCount(3)
-  await app.selectTool('Select')
+  await app.selectTool('select')
   const row = (name: string): Locator => app.row(name)
   const typeWidth = async (): Promise<void> => {
     await row('Rectangle 1').click()

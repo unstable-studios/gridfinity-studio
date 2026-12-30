@@ -28,13 +28,13 @@ test('deleting, cutting or undoing in the middle of a drag leaves nothing behind
   await app.addBin(2, 2)
   const from = { x: 820, y: 180 }
   const to = { x: 880, y: 230 }
-  await app.selectTool('Rectangle')
+  await app.selectTool('rectangle')
   await app.drag(from, to)
   await app.expectShapeCount(1)
   const pocketAt = { x: 850, y: 205 }
   const selectPocket = async (): Promise<void> => {
     await page.mouse.click(pocketAt.x, pocketAt.y)
-    await expect(page.getByText('Shape properties')).toBeVisible()
+    await expect(app.sectionTitle('shapeProperties')).toBeVisible()
   }
   const start = await layout()
   const [bin] = start.groups
@@ -51,11 +51,11 @@ test('deleting, cutting or undoing in the middle of a drag leaves nothing behind
   await app.expectShapeCount(0)
   expect(await layout()).toEqual({ ...start, shapes: [] })
   expect(await steps()).toBe(stepsAtStart + 1)
-  await app.menu('Edit', /^Undo/)
+  await app.menu('undo')
   expect(await layout()).toEqual(start)
 
   // ── Undo: the pocket drawn last goes, and the one dragged stays where it was ─
-  await app.selectTool('Rectangle')
+  await app.selectTool('rectangle')
   await app.drag({ x: 820, y: 280 }, { x: 880, y: 330 })
   await app.expectShapeCount(2)
   await selectPocket()
@@ -96,10 +96,10 @@ test.describe('a command in the middle of a drag works from where things were', 
 
   const layout = async (): Promise<Layout> =>
     (await app.save(join(app.dir, 'command-while-dragging.gfstudio'))).layoutSnapshot
-  const undo = (): Promise<void> => app.menu('Edit', /^Undo/)
+  const undo = (): Promise<void> => app.menu('undo')
   const selectPocket = async (): Promise<void> => {
     await app.page.mouse.click(pocketAt.x, pocketAt.y)
-    await expect(app.page.getByText('Shape properties')).toBeVisible()
+    await expect(app.sectionTitle('shapeProperties')).toBeVisible()
   }
 
   // Two bins of the same name, a square apart, and a pocket between them.
@@ -117,7 +117,7 @@ test.describe('a command in the middle of a drag works from where things were', 
     // A rectangle drawn first, and undone, says where the canvas is.
     const from = { x: 820, y: 180 }
     const to = { x: 880, y: 230 }
-    await app.selectTool('Rectangle')
+    await app.selectTool('rectangle')
     await app.drag(from, to)
     await app.expectShapeCount(1)
     const drawn = await layout()
@@ -127,7 +127,7 @@ test.describe('a command in the middle of a drag works from where things were', 
     await app.expectShapeCount(0)
     const y = left.y - left.height / 2
     const x = (left.x + right.x + right.width) / 2
-    await app.selectTool('Rectangle')
+    await app.selectTool('rectangle')
     await app.drag(toScreen({ x: x - 6, y: y - 6 }), toScreen({ x: x + 6, y: y + 6 }))
     await app.expectShapeCount(1)
     start = await layout()
@@ -238,7 +238,7 @@ test.describe('a command in the middle of a drag works from where things were', 
       content: '[role="menu"][data-state="closed"] { animation-duration: 5s !important }'
     })
     await page.mouse.click(pocketAt.x + 60, pocketAt.y + 60, { button: 'right' })
-    const item = app.menuItem('Select all', { exact: true })
+    const item = app.menuItem('selectAll', { exact: true })
     const box = (await item.boundingBox())!
     await page.keyboard.press('Escape')
     await app.drag(pocketAt, { x: box.x + box.width / 2, y: box.y + box.height / 2 })

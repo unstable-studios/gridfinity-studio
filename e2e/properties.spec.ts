@@ -36,7 +36,7 @@ test('the properties of the selection open beside the canvas, for one item or se
   await app.addBin(2, 2)
   await app.expectBinCount(1)
   await expect(properties).toBeVisible()
-  await expect(properties.getByText('Bin properties')).toBeVisible()
+  await expect(app.sectionTitle('binProperties')).toBeVisible()
   expect(await page.locator('canvas').first().boundingBox(), 'the canvas stays put').toEqual(
     canvasBefore
   )
@@ -96,7 +96,7 @@ test('the properties of the selection open beside the canvas, for one item or se
   saved = await app.save(file)
   expect(binNamed(saved, 'Bin 2').metadata?.heightUnits, 'Bin 2 stays at 1').toBe(1)
   // A step at a time for bins: two steps and the typed height.
-  for (let i = 0; i < 3; i++) await app.menu('Edit', /^Undo/)
+  for (let i = 0; i < 3; i++) await app.menu('undo')
   saved = await app.save(file)
   expect(binNamed(saved, 'Bin 1').metadata?.heightUnits, 'undone, Bin 1').toBe(height + 2)
   expect(binNamed(saved, 'Bin 2').metadata?.heightUnits, 'undone, Bin 2').toBe(height)
@@ -104,13 +104,13 @@ test('the properties of the selection open beside the canvas, for one item or se
   // ── A loose rectangle to find the canvas by, and a pocket in Bin 1. ──
   const looseFrom = { x: 820, y: 180 }
   const looseTo = { x: 880, y: 230 }
-  await app.selectTool('Rectangle')
+  await app.selectTool('rectangle')
   await app.drag(looseFrom, looseTo)
   await app.expectShapeCount(1)
   saved = await app.save(file)
   const toScreen = mappingFromDrawnRect(saved.layoutSnapshot.shapes[0], looseFrom, looseTo)
   const bin1 = binNamed(saved, 'Bin 1')
-  await app.selectTool('Rectangle')
+  await app.selectTool('rectangle')
   await app.drag(
     toScreen({ x: bin1.x + bin1.width * 0.3, y: bin1.y - bin1.height * 0.7 }),
     toScreen({ x: bin1.x + bin1.width * 0.6, y: bin1.y - bin1.height * 0.4 })
@@ -119,12 +119,12 @@ test('the properties of the selection open beside the canvas, for one item or se
   saved = await app.save(file)
   const pocket = saved.layoutSnapshot.shapes.find((shape) => shape.groupId === bin1.id)!
   expect(pocket, 'the pocket is in Bin 1').toBeDefined()
-  await app.selectTool('Select')
+  await app.selectTool('select')
 
   // ── Selecting from the keyboard keeps the keyboard on the row. ──
   await row('Bin 2').focus()
   await page.keyboard.press('Enter')
-  await expect(properties.getByText('Bin properties')).toBeVisible()
+  await expect(app.sectionTitle('binProperties')).toBeVisible()
   await expect(row('Bin 2'), 'focus stays on the row').toBeFocused()
 
   // ── A bin and a pocket: the name is shared, the rest is disabled with a note. ──
@@ -134,8 +134,8 @@ test('the properties of the selection open beside the canvas, for one item or se
   await expect(name).toHaveValue('')
   await expect(name).toHaveAttribute('placeholder', 'Mixed')
   await expect(name).toBeEnabled()
-  const binFields = properties.getByRole('group', { name: 'Bins' })
-  const shapeFields = properties.getByRole('group', { name: 'Shapes' })
+  const binFields = app.propertyGroup('bins')
+  const shapeFields = app.propertyGroup('shapes')
   await expect(binFields).toHaveAccessibleDescription(BINS_ONLY)
   await expect(shapeFields).toHaveAccessibleDescription(SHAPES_ONLY)
   await expect(properties.getByText(BINS_ONLY)).toBeVisible()
@@ -214,7 +214,7 @@ test('the properties of the selection open beside the canvas, for one item or se
   await expect(width()).toHaveAccessibleName('Width, 11.0mm')
   saved = await app.save(file)
   expect(saved.layoutSnapshot.shapes.map((shape) => shape.width)).toEqual([11, 11])
-  await app.menu('Edit', /^Undo/)
+  await app.menu('undo')
   saved = await app.save(file)
   expect(saved.layoutSnapshot.shapes).toEqual(beforeWidth.layoutSnapshot.shapes)
 
@@ -224,7 +224,7 @@ test('the properties of the selection open beside the canvas, for one item or se
   await expect(properties).toHaveCount(0)
 
   // One undo takes back the rename of both, and nothing before it.
-  await app.menu('Edit', /^Undo/)
+  await app.menu('undo')
   saved = await app.save(file)
   expect(nameOf(saved, bin2Id), 'undo gives the bin its name back').toBe('Bin 2')
   expect(nameOf(saved, pocket.id), 'and the pocket').toBe('Rectangle 2')
@@ -233,7 +233,7 @@ test('the properties of the selection open beside the canvas, for one item or se
 
   // ── Deleting from the properties by keyboard leaves the keyboard in the sidebar. ──
   await row('Bin 2').click()
-  await properties.getByRole('button', { name: 'Delete selected' }).focus()
+  await properties.getByRole('button', { name: app.commandName('deleteSelected') }).focus()
   await page.keyboard.press('Enter')
   await app.expectBinCount(1)
   await expect(properties).toHaveCount(0)

@@ -27,6 +27,7 @@ import { createLayoutEngine } from '@/layout-engine/create-engine'
 import { LayoutEngineCtx } from '@/layout-engine/engine-context'
 import { useEngineUndoRedo } from '@/layout-engine/useEngineUndoRedo'
 import { NO_PADDING } from '../../../../shared/baseplates'
+import { COMMAND_NAMES, PANEL_NAMES, SECTION_NAMES } from '../../../../shared/names'
 import { createEmptyProject } from '../../../../shared/types/project'
 import PropertiesSidebar from '../PropertiesSidebar'
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
@@ -75,7 +76,8 @@ afterEach(async () => {
   document.body.replaceChildren()
 })
 
-const panel = (): HTMLElement | null => host.querySelector('section[aria-label="Properties"]')
+const panel = (): HTMLElement | null =>
+  host.querySelector(`section[aria-label="${PANEL_NAMES.properties}"]`)
 /** The buttons in the panel with this accessible name. */
 const buttons = (name: string): HTMLElement[] =>
   [...(panel()?.querySelectorAll<HTMLElement>('button, [role="button"]') ?? [])].filter(
@@ -90,9 +92,9 @@ it('is closed, with no button, while nothing is selected', () => {
 })
 
 it.each([
-  ['a baseplate, in baseplate mode', 'plate', 'Baseplate properties'],
-  ['a bin', 'bin', 'Bin properties'],
-  ['a pocket', 'pocket', 'Shape properties']
+  ['a baseplate, in baseplate mode', 'plate', SECTION_NAMES.baseplateProperties],
+  ['a bin', 'bin', SECTION_NAMES.binProperties],
+  ['a pocket', 'pocket', SECTION_NAMES.shapeProperties]
 ])('removes %s, and one undo brings it back', async (_, id, title) => {
   await act(async () => {
     engine.setBaseplateMode(id === 'plate')
@@ -100,7 +102,7 @@ it.each([
   })
   // The properties of that kind of selection, with one Delete selected button under them.
   expect(panel()!.textContent).toContain(title)
-  const [button, ...others] = buttons('Delete selected')
+  const [button, ...others] = buttons(COMMAND_NAMES.deleteSelected)
   expect(button).toBeDefined()
   expect(others).toEqual([])
   expect([...panel()!.querySelectorAll('button')].at(-1), 'it is the last control').toBe(button)

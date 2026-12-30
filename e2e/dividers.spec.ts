@@ -87,7 +87,7 @@ test('dividers drawn in a hollow bin are saved and exported as walls', async () 
   // A loose rectangle off the bin, to find the bin on screen from the saved file.
   const looseFrom = { x: 820, y: 180 }
   const looseTo = { x: 880, y: 230 }
-  await app.selectTool('Rectangle')
+  await app.selectTool('rectangle')
   await app.drag(looseFrom, looseTo)
   await app.expectShapeCount(1)
   let saved = await app.save(file)
@@ -98,7 +98,7 @@ test('dividers drawn in a hollow bin are saved and exported as walls', async () 
   const middle = bin.y - bin.height / 2
 
   // ── With no hollow bin, the tool is offered but can't be chosen ────────────
-  const tool = app.tool('Divider')
+  const tool = app.tool('divider')
   await expect(tool).toHaveAttribute('aria-disabled', 'true')
   await expect(tool).toHaveAttribute('title', 'Divider. Make a bin hollow to add dividers to it.')
   // Clicked anyway, past Playwright's wait for it to be enabled.
@@ -111,22 +111,22 @@ test('dividers drawn in a hollow bin are saved and exported as walls', async () 
   await expect(tool).not.toHaveAttribute('aria-disabled')
 
   // The bin with no dividers, to compare the export with.
-  await app.switchTo('preview')
+  await app.switchTo('review')
   await expect(page.getByText(/\bReady$/)).toHaveCount(1, { timeout: 30_000 })
   const emptyPath = join(app.dir, 'empty.stl')
   await app.stubSaveDialog(emptyPath)
   await app.exportAs('STL')
   const empty = volume(await stlTriangles(emptyPath))
-  await app.switchTo('design')
+  await app.switchTo('layout')
 
   // ── Two dividers: one wall to wall, one from the back wall to the first ───
   // Each starts and ends over a wall, so each end is held at the inside of the wall.
-  await app.selectTool('Divider')
+  await app.selectTool('divider')
   await app.drag(toScreen({ x: bin.x + 0.5, y: middle }), toScreen({ x: bin.x + 83.5, y: middle }))
   await app.expectShapeCount(2)
   expect(await topStep()).toBe('Add Divider 1')
   // Ending on the first divider's line snaps to it.
-  await app.selectTool('Divider')
+  await app.selectTool('divider')
   await app.drag(
     toScreen({ x: bin.x + bin.width * 0.3, y: top + 0.5 }),
     toScreen({ x: bin.x + bin.width * 0.3, y: middle })
@@ -135,7 +135,7 @@ test('dividers drawn in a hollow bin are saved and exported as walls', async () 
   expect(await topStep()).toBe('Add Divider 2')
 
   // ── A typed thickness is one named step ───────────────────────────────────
-  await expect(properties.getByText('Divider properties')).toBeVisible()
+  await expect(app.sectionTitle('dividerProperties')).toBeVisible()
   const thickness = (): ReturnType<typeof page.getByRole> =>
     properties.getByRole('button', { name: /^Thickness, / })
   await expect(thickness()).toHaveAccessibleName('Thickness, 0.95mm')
@@ -172,7 +172,7 @@ test('dividers drawn in a hollow bin are saved and exported as walls', async () 
   expect(back.thickness).toBe(2)
 
   // ── Exported, each is a wall from the floor to the top ────────────────────
-  await app.switchTo('preview')
+  await app.switchTo('review')
   await expect(page.getByText(/\bReady$/)).toHaveCount(1, { timeout: 30_000 })
   const stlPath = join(app.dir, 'divided.stl')
   await app.stubSaveDialog(stlPath)
@@ -192,7 +192,7 @@ test('dividers drawn in a hollow bin are saved and exported as walls', async () 
   expect(threeMf / stl, '3MF volume').toBeCloseTo(1, 3)
 
   // ── Back in Design, a divider can still be edited ─────────────────────────
-  await app.switchTo('design')
+  await app.switchTo('layout')
   await app.row('Divider 1').click()
   await expect(thickness()).toHaveAccessibleName('Thickness, 0.95mm')
   await thickness().click()

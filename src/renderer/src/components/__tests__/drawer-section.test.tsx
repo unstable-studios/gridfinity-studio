@@ -32,6 +32,7 @@ import { addBaseplate, renameBaseplates, resizeBaseplate, setFeatureField } from
 import { finishFields } from '@/lib/pending-commits'
 import { removeItems } from '@/lib/remove-items'
 import { NO_PADDING } from '../../../../shared/baseplates'
+import { COMMAND_NAMES } from '../../../../shared/names'
 import BaseplateProperties from '../properties/BaseplateProperties'
 import { DeleteSelected } from '../properties/DeleteSelected'
 import DrawerSection from '../left-panel/DrawerSection'
@@ -413,7 +414,7 @@ describe('a size that is still being scrolled', () => {
   /** What is done next, before the scroll has gone quiet. */
   const NEXT: Array<[string, () => void]> = [
     ['deleting', () => removeItems(engine, ['a'])],
-    ['deleting with the button', () => button('Delete selected').click()],
+    ['deleting with the button', () => button(COMMAND_NAMES.deleteSelected).click()],
     ['a new name', () => renameBaseplates(engine, ['a'], 'New')],
     ['duplicating', () => commands.duplicate()],
     ['adding a drawer', () => button('Add drawer').click()],

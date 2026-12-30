@@ -38,20 +38,20 @@ for (const width of [1280, 1256, 1220, 1100, 1000, 800]) {
         expect(box.x + box.width, 'inside the window').toBeLessThanOrEqual(width)
       }
     }
-    await fits(app.tool('Baseplate'))
+    await fits(app.tool('baseplate'))
     // The tools' names show wherever there is room for them.
-    const name = (await app.tool('Rectangle').getByText('Rectangle').boundingBox())!
+    const name = (await app.toolName('rectangle').boundingBox())!
     if (width >= 1256) expect(name.width, 'the name shows').toBeGreaterThan(20)
     else expect(name.width, 'only the icon shows').toBeLessThanOrEqual(1)
 
     // Each tool can still be chosen by its name.
-    await app.selectTool('Rectangle')
-    await expect(app.tool('Rectangle')).toBeChecked()
+    await app.selectTool('rectangle')
+    await expect(app.tool('rectangle')).toBeChecked()
 
-    await app.switchTo('preview')
-    await fits(page.getByRole('button', { name: 'Export', exact: true }))
-    await app.switchTo('design')
-    await expect(app.tool('Select')).toBeChecked()
+    await app.switchTo('review')
+    await fits(app.exportButton)
+    await app.switchTo('layout')
+    await expect(app.tool('select')).toBeChecked()
   })
 }
 
@@ -69,7 +69,7 @@ test('the top bar fits with a wider font, and shows names again once there is ro
     await expect.poll(() => page.evaluate(() => innerWidth)).toBe(width)
   }
   const nameWidth = async (): Promise<number> =>
-    (await app.tool('Rectangle').getByText('Rectangle').boundingBox())!.width
+    (await app.toolName('rectangle').boundingBox())!.width
 
   // Every text in the bar at least 10% wider, as in another system font.
   await resize(1600)

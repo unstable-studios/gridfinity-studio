@@ -7,6 +7,7 @@ import { NameRow } from './NameRow'
 import { ShapeFields } from './ShapeFields'
 import type { Selection } from './selection'
 import { usePlaced } from './usePlaced'
+import { SECTION_NAMES } from '../../../../shared/names'
 
 /**
  * The properties of bins selected with shapes or patterns. Only the name is for all of them: the
@@ -25,11 +26,11 @@ export default function MixedProperties({
     <SidebarSection title={`${selectionTitle(bins.length, shapes.length + patterns)} selected`}>
       <div className="space-y-3 text-xs">
         {patterns === 0 && <NameRow engine={engine} bins={bins} shapes={shapes} />}
-        <FieldGroup title="Bins" note={BINS_ONLY_NOTE}>
+        <FieldGroup title={SECTION_NAMES.bins} note={BINS_ONLY_NOTE}>
           <BinFields engine={engine} bins={bins} disabled />
         </FieldGroup>
         {shapes.length > 0 && (
-          <FieldGroup title="Shapes" note={SHAPES_ONLY_NOTE}>
+          <FieldGroup title={SECTION_NAMES.shapes} note={SHAPES_ONLY_NOTE}>
             <ShapeFields engine={engine} shapes={shapes} placed={placed} disabled />
           </FieldGroup>
         )}

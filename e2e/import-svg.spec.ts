@@ -42,7 +42,7 @@ async function importFile(name: string, text: string): Promise<void> {
   const path = join(app.dir, name)
   await writeFile(path, text)
   await app.stubOpenDialog(path)
-  await app.menu('File', 'Import SVG…')
+  await app.menu('importSvg')
 }
 
 /** The highest surface over a point of a binary STL, measured from the middle of the solid. */
@@ -94,10 +94,10 @@ test('an outline from an SVG file becomes a pocket, hole and all', async ({}, te
   await page.screenshot({ path: testInfo.outputPath('imported.png') })
 
   // ── One step to undo ────────────────────────────────────────────────────
-  await app.menu('Edit', /^Undo/)
+  await app.menu('undo')
   await app.expectShapeCount(0)
   await app.expectBinCount(1)
-  await app.menu('Edit', /^Redo/)
+  await app.menu('redo')
   await app.expectShapeCount(1)
 
   // Not in app.dir: closing the app removes that, and the project is reopened afterwards.
@@ -113,7 +113,7 @@ test('an outline from an SVG file becomes a pocket, hole and all', async ({}, te
   expect(washer.y).toBeCloseTo(0, 3)
 
   // ── Cut in Preview and in the export ────────────────────────────────────
-  await app.switchTo('preview')
+  await app.switchTo('review')
   await expect(page.getByText(/\bReady$/)).toBeVisible({ timeout: 30_000 })
   await page.screenshot({ path: testInfo.outputPath('preview.png') })
   const stlPath = join(app.dir, 'washer.stl')
@@ -142,7 +142,7 @@ test('an outline from an SVG file becomes a pocket, hole and all', async ({}, te
   await app.expectShapeCount(1)
   const reopenedPath = join(app.dir, 'reopened.gfstudio')
   await app.stubSaveDialog(reopenedPath)
-  await app.menu('File', /^Save as/)
+  await app.menu('saveAs')
   await expect.poll(() => readFile(reopenedPath, 'utf8').catch(() => '')).not.toBe('')
   const reopened = JSON.parse(await readFile(reopenedPath, 'utf8')) as SavedProject
   expect(reopened.layoutSnapshot).toEqual(saved.layoutSnapshot)
@@ -167,8 +167,8 @@ test('a file that can’t be imported says why and changes nothing', async () =>
   await expect(page.getByText(/It has no closed outlines\. Left out: text\./)).toBeVisible()
 
   await app.expectShapeCount(0)
-  await app.openMenu('Edit')
-  await expect(app.menuItem(/^Undo/)).toBeDisabled()
+  await app.openMenu('edit')
+  await expect(app.menuItem('undo')).toBeDisabled()
   expect(app.errors).toEqual([])
 })
 
@@ -196,7 +196,7 @@ test('lines drawn one by one become one pocket with its hole', async () => {
   const saved = await app.save(join(app.dir, 'plate.gfstudio'))
   expect(saved.layoutSnapshot.shapes[0]).toMatchObject({ scaleX: 0.75, scaleY: 1 })
 
-  await app.switchTo('preview')
+  await app.switchTo('review')
   await expect(page.getByText(/\bReady$/)).toBeVisible({ timeout: 30_000 })
   expect(app.errors).toEqual([])
 })
@@ -224,7 +224,7 @@ test('holes that overlap and white over the edge are cut out of the pocket', asy
     page.getByText('1 outline, 60 × 40 mm. 2 inner outlines became holes. 1 white shape became a notch.') // prettier-ignore
   ).toBeVisible()
 
-  await app.switchTo('preview')
+  await app.switchTo('review')
   await expect(page.getByText(/\bReady$/)).toBeVisible({ timeout: 30_000 })
   const stlPath = join(app.dir, 'plate.stl')
   await app.stubSaveDialog(stlPath)
@@ -252,8 +252,8 @@ test('an import that takes long can be canceled, and the window works meanwhile'
   await importFile('slow.svg', slow)
   const notice = page.getByText('Importing slow.svg…')
   await expect(notice).toBeVisible()
-  await app.switchTo('preview')
-  await app.switchTo('design')
+  await app.switchTo('review')
+  await app.switchTo('layout')
   await expect(notice).toBeVisible()
   await page.getByRole('button', { name: 'Cancel', exact: true }).click()
   await expect(notice).toBeHidden()
@@ -261,7 +261,7 @@ test('an import that takes long can be canceled, and the window works meanwhile'
   // A new project in place of this one ends it too.
   await importFile('slow.svg', slow)
   await expect(notice).toBeVisible()
-  await app.menu('File', /^New project/)
+  await app.menu('newProject')
   await page.getByRole('button', { name: 'Create', exact: true }).click()
   await expect(notice).toBeHidden()
 

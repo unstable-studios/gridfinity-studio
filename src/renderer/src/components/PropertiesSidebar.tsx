@@ -20,6 +20,7 @@ import { useProject } from '@/hooks/useProject'
 import { useLayoutEngine, useLayoutEngineContext, useEngineState } from '@/layout-engine'
 import type { LayoutEngine } from '@/layout-engine'
 import { DEFAULT_GRIDFINITY_CONFIG } from '../../../shared/types/project'
+import { COMMAND_NAMES, MENU_NAMES, PANEL_NAMES, SECTION_NAMES } from '../../../shared/names'
 
 /** The controls in `root` that Tab reaches, in order. */
 function focusables(root: HTMLElement): HTMLElement[] {
@@ -142,7 +143,7 @@ export default function PropertiesSidebar(): React.JSX.Element | null {
   return (
     <section
       ref={panelRef}
-      aria-label="Properties"
+      aria-label={PANEL_NAMES.properties}
       // Clear of the History button and the undo hint in the canvas's lower right corner.
       // The right padding is 8px less than the left: `panel-scroll` keeps 8px for the scrollbar.
       className="absolute top-3 right-3 z-30 max-h-[calc(100%-5.5rem)] w-64 rounded-xl border border-zinc-300/60 bg-white/90 py-4 pl-4 pr-2 shadow-lg backdrop-blur-xl dark:border-zinc-700/60 dark:bg-zinc-900/90 panel-scroll"
@@ -205,22 +206,22 @@ function SharedParts({
   return (
     <>
       {isItems && joinCommand.canJoin && (
-        <SidebarSection title="Join">
+        <SidebarSection title={SECTION_NAMES.join}>
           <Button
             size="sm"
             variant="outline"
             className="w-full text-xs"
-            title={`Join bins (${MOD_KEY}+${JOIN_KEY.label})`}
+            title={`${COMMAND_NAMES.joinBins} (${MOD_KEY}+${JOIN_KEY.label})`}
             // The button goes with the selection, so the joined bin's row takes the keyboard.
             onClick={() => joinCommand.join(focusRow)}
           >
-            Join bins
+            {COMMAND_NAMES.joinBins}
           </Button>
         </SidebarSection>
       )}
 
       {arrange && (
-        <SidebarSection title="Arrange">
+        <SidebarSection title={MENU_NAMES.arrange}>
           <ArrangeControls
             engine={engine}
             selectedIds={ids}

@@ -73,12 +73,12 @@ test('the 3D view draws only while Preview shows, and frees the meshes it replac
 
   const held: number[] = []
   for (let visit = 0; visit < 3; visit++) {
-    await app.switchTo('preview')
+    await app.switchTo('review')
     await expect(page.getByText(/\bReady$/)).toHaveCount(1, { timeout: 30_000 })
     expect(await drawsOver(page, 5), 'draws in Preview').toBeGreaterThan(0)
     held.push((await glCounts(page)).buffers)
 
-    await app.switchTo('design')
+    await app.switchTo('layout')
     // The frame already asked for when the mode changed may still come.
     await drawsOver(page, 2)
     expect(await drawsOver(page, 30), 'draws in Design').toBe(0)
@@ -111,7 +111,7 @@ test('the 3D view frees the meshes of a wireframe and of a bin left out of the e
 
   const held: number[] = []
   for (let visit = 0; visit < 3; visit++) {
-    await app.switchTo('preview')
+    await app.switchTo('review')
     await expect(page.getByText(/\bReady$/)).toHaveCount(2, { timeout: 30_000 })
     // Leaving Preview checks every bin again.
     const second = page.getByRole('checkbox', { name: 'Export Bin 2' })
@@ -121,8 +121,8 @@ test('the 3D view frees the meshes of a wireframe and of a bin left out of the e
     held.push((await glCounts(page)).buffers)
 
     // Each change makes new meshes of both bins for the next visit.
-    await app.switchTo('design')
-    await app.menu('Edit', /^Select all/)
+    await app.switchTo('layout')
+    await app.menu('selectAll')
     await page.getByRole('switch', { name: 'Stacking lip' }).click()
   }
   expect((await glCounts(page)).lines, 'the wireframe is drawn').toBeGreaterThan(0)
@@ -142,7 +142,7 @@ test('the 3D view holds still during an export, so the files do not wait for its
   await page.getByRole('button', { name: 'New project' }).click()
   await app.addBin(1, 1)
   await app.expectBinCount(1)
-  await app.switchTo('preview')
+  await app.switchTo('review')
   await expect(page.getByText(/\bReady$/)).toHaveCount(1, { timeout: 30_000 })
   await countGl(page)
   expect(await drawsOver(page, 5), 'draws before the export').toBeGreaterThan(0)
@@ -158,7 +158,7 @@ test('the 3D view holds still during an export, so the files do not wait for its
   })
   // Two clicks before the button can be disabled are one export.
   await app.openExport()
-  await page.getByRole('button', { name: 'Export 3MF…' }).evaluate((button: HTMLElement) => {
+  await app.commandButton('exportAs3mf').evaluate((button: HTMLElement) => {
     button.click()
     button.click()
   })
@@ -168,7 +168,7 @@ test('the 3D view holds still during an export, so the files do not wait for its
   expect(await drawsOver(page, 30), 'draws during the export').toBe(0)
   // One export at a time.
   await app.openExport()
-  await expect(page.getByRole('button', { name: 'Export 3MF…' })).toBeDisabled()
+  await expect(app.commandButton('exportAs3mf')).toBeDisabled()
   await expect(page.getByText('Exporting…', { exact: true })).toBeVisible()
   await app.closeExport()
 
@@ -182,10 +182,10 @@ test('the 3D view holds still during an export, so the files do not wait for its
       clip: { x: width * 0.4, y: height * 0.25, width: width * 0.5, height: height * 0.5 }
     })
   }
-  await expect(page.getByRole('dialog', { name: 'Export' })).toHaveCount(0)
+  await expect(app.exportPopover).toHaveCount(0)
   const layout = await middle()
-  await page.getByRole('radio', { name: 'Plates', exact: true }).click()
-  await expect(page.getByText('Plates (1)', { exact: true })).toBeVisible()
+  await app.previewView('plates').click()
+  await expect(app.listTitle('plates', 1)).toBeVisible()
   await expect.poll(async () => (await middle()).equals(layout), 'the layout shows').toBe(false)
   expect(await drawsOver(page, 30), 'draws after the switch').toBe(0)
 

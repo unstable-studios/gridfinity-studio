@@ -28,6 +28,7 @@ import { FieldNote } from '@/components/FieldNote'
 import NameField from '@/components/NameField'
 import { SidebarSection } from '@/components/SidebarSection'
 import { WarningNote } from '@/components/WarningNote'
+import { SECTION_NAMES } from '../../../../shared/names'
 
 type UnitsKey = 'widthUnits' | 'depthUnits'
 
@@ -143,7 +144,9 @@ export default function BaseplateProperties({
   return (
     <>
       <SidebarSection
-        title={single ? 'Baseplate properties' : `${baseplates.length} baseplates selected`}
+        title={
+          single ? SECTION_NAMES.baseplateProperties : `${baseplates.length} baseplates selected`
+        }
       >
         <div className="space-y-3 text-xs">
           <label className="flex items-center gap-2">
@@ -178,7 +181,7 @@ export default function BaseplateProperties({
         </div>
       </SidebarSection>
 
-      <SidebarSection title="Padding">
+      <SidebarSection title={SECTION_NAMES.padding}>
         <div className="grid grid-cols-2 gap-1">
           {paddingField('Left', 'left')}
           {paddingField('Right', 'right')}
@@ -187,7 +190,7 @@ export default function BaseplateProperties({
         </div>
       </SidebarSection>
 
-      <SidebarSection title="Features">
+      <SidebarSection title={SECTION_NAMES.features}>
         <div className="space-y-2">
           {BASEPLATE_FEATURES.map((module) => (
             <FeatureSettings

@@ -44,6 +44,7 @@ import { isBinGroup, isDivider } from '@/layout-engine/types'
 import { canHold, canHoldPockets } from '@/layout-engine/bin-contents'
 import { wholeBlocks } from '@/layout-engine/item-blocks'
 import { DEFAULT_GRIDFINITY_CONFIG, newBinDefaults } from '../../../shared/types/project'
+import { COMMAND_NAMES, MENU_NAMES } from '../../../shared/names'
 
 interface EditContextMenuProps {
   /** One element. A right-click anywhere on it opens the menu. */
@@ -125,7 +126,7 @@ function BaseplateMenuItems({ canvasPoint, afterClose }: MenuItemsProps): React.
             disabled={!edit.canPaste || !edit.canPasteAt(canvasPoint)}
             onSelect={() => edit.pasteAt(canvasPoint)}
           >
-            Paste here
+            {COMMAND_NAMES.pasteHere}
           </ContextMenuItem>
           <ContextMenuSeparator />
         </>
@@ -133,29 +134,33 @@ function BaseplateMenuItems({ canvasPoint, afterClose }: MenuItemsProps): React.
       {edit.canCopy && (
         <>
           <ContextMenuItem disabled={!edit.canRename} onSelect={() => afterClose(edit.rename)}>
-            Rename
+            {COMMAND_NAMES.rename}
           </ContextMenuItem>
           <ContextMenuSeparator />
-          <ContextMenuItem onSelect={edit.cut}>Cut</ContextMenuItem>
-          <ContextMenuItem onSelect={edit.copy}>Copy</ContextMenuItem>
+          <ContextMenuItem onSelect={edit.cut}>{COMMAND_NAMES.cut}</ContextMenuItem>
+          <ContextMenuItem onSelect={edit.copy}>{COMMAND_NAMES.copy}</ContextMenuItem>
         </>
       )}
       <ContextMenuItem disabled={!edit.canPaste} onSelect={edit.paste}>
-        Paste
+        {COMMAND_NAMES.paste}
       </ContextMenuItem>
-      {edit.canCopy && <ContextMenuItem onSelect={edit.duplicate}>Duplicate</ContextMenuItem>}
+      {edit.canCopy && (
+        <ContextMenuItem onSelect={edit.duplicate}>{COMMAND_NAMES.duplicate}</ContextMenuItem>
+      )}
       <ContextMenuSeparator />
       <ContextMenuItem disabled={!edit.canSelectAll} onSelect={edit.selectAll}>
-        Select all
+        {COMMAND_NAMES.selectAll}
       </ContextMenuItem>
       {canvasPoint && !edit.canCopy && (
-        <ContextMenuItem onSelect={() => engine?.resetView()}>Reset view</ContextMenuItem>
+        <ContextMenuItem onSelect={() => engine?.resetView()}>
+          {COMMAND_NAMES.resetView}
+        </ContextMenuItem>
       )}
       {edit.canCopy && (
         <>
           <ContextMenuSeparator />
           <ContextMenuItem variant="destructive" onSelect={edit.remove}>
-            Delete
+            {COMMAND_NAMES.delete}
           </ContextMenuItem>
         </>
       )}
@@ -268,7 +273,7 @@ function MenuItems({ canvasPoint, afterClose }: MenuItemsProps): React.JSX.Eleme
               }
             }}
           >
-            Add bin here
+            {COMMAND_NAMES.addBinHere}
           </ContextMenuItem>
           <ContextMenuItem
             disabled={!canvasPoint || !edit.canPaste || !edit.canPasteAt(canvasPoint)}
@@ -276,7 +281,7 @@ function MenuItems({ canvasPoint, afterClose }: MenuItemsProps): React.JSX.Eleme
               if (canvasPoint) edit.pasteAt(canvasPoint)
             }}
           >
-            Paste here
+            {COMMAND_NAMES.pasteHere}
           </ContextMenuItem>
           <ContextMenuSeparator />
         </>
@@ -284,13 +289,13 @@ function MenuItems({ canvasPoint, afterClose }: MenuItemsProps): React.JSX.Eleme
 
       {hasSelection && (
         <ContextMenuItem disabled={!edit.canRename} onSelect={() => afterClose(edit.rename)}>
-          Rename
+          {COMMAND_NAMES.rename}
         </ContextMenuItem>
       )}
       {edit.offersPattern && (
         <ReasonedMenuItem
           as={ContextMenuItem}
-          label="Pattern…"
+          label={COMMAND_NAMES.pattern}
           disabled={!edit.canPattern}
           reason={edit.patternReason}
           // The dialog takes the keyboard, so it opens once the menu has closed.
@@ -300,7 +305,7 @@ function MenuItems({ canvasPoint, afterClose }: MenuItemsProps): React.JSX.Eleme
       {edit.offersUnlock && (
         <ReasonedMenuItem
           as={ContextMenuItem}
-          label="Unlock pattern"
+          label={COMMAND_NAMES.unlockPattern}
           disabled={edit.unlockReason !== null}
           reason={edit.unlockReason}
           onSelect={edit.unlock}
@@ -310,14 +315,14 @@ function MenuItems({ canvasPoint, afterClose }: MenuItemsProps): React.JSX.Eleme
       {grouping.offersGroup && (
         <ReasonedMenuItem
           as={ContextMenuItem}
-          label="Group"
+          label={COMMAND_NAMES.group}
           disabled={!grouping.canGroup}
           reason={grouping.groupReason}
           onSelect={grouping.group}
         />
       )}
       {grouping.canUngroup && (
-        <ContextMenuItem onSelect={grouping.ungroup}>Ungroup</ContextMenuItem>
+        <ContextMenuItem onSelect={grouping.ungroup}>{COMMAND_NAMES.ungroup}</ContextMenuItem>
       )}
 
       {target.kind === 'bin' && (
@@ -330,11 +335,11 @@ function MenuItems({ canvasPoint, afterClose }: MenuItemsProps): React.JSX.Eleme
               })
             }}
           >
-            Stacking lip
+            {COMMAND_NAMES.stackingLip}
           </ContextMenuCheckboxItem>
           <ReasonedMenuItem
             as={ContextMenuItem}
-            label="Add bin beside"
+            label={COMMAND_NAMES.addBinBeside}
             disabled={!engine || !beside}
             reason={overLimit ? 'This bin is over the size limit' : null}
             onSelect={() => {
@@ -345,11 +350,11 @@ function MenuItems({ canvasPoint, afterClose }: MenuItemsProps): React.JSX.Eleme
           />
           {canHoldPockets(target.bin) && (
             <ContextMenuItem onSelect={() => afterClose(openPocketLibrary)}>
-              Add pocket from library…
+              {COMMAND_NAMES.addPocketFromLibrary}
             </ContextMenuItem>
           )}
           <ContextMenuSub>
-            <ContextMenuSubTrigger>Size</ContextMenuSubTrigger>
+            <ContextMenuSubTrigger>{COMMAND_NAMES.size}</ContextMenuSubTrigger>
             <ContextMenuSubContent>
               {sizeSteps(target.bin.metadata).map(({ label, patch, enabled }) => (
                 <ContextMenuItem
@@ -376,14 +381,14 @@ function MenuItems({ canvasPoint, afterClose }: MenuItemsProps): React.JSX.Eleme
               })
             }}
           >
-            Export this bin…
+            {COMMAND_NAMES.exportThisBin}
           </ContextMenuItem>
         </>
       )}
 
       {pockets.length > 0 && (
         <ContextMenuSub>
-          <ContextMenuSubTrigger>Depth</ContextMenuSubTrigger>
+          <ContextMenuSubTrigger>{COMMAND_NAMES.depth}</ContextMenuSubTrigger>
           <ContextMenuSubContent>
             {depths.map(({ label }, choice) => (
               <ContextMenuItem key={label} onSelect={() => setDepth(choice)}>
@@ -396,7 +401,7 @@ function MenuItems({ canvasPoint, afterClose }: MenuItemsProps): React.JSX.Eleme
 
       {engine && otherBins.length > 0 && (
         <ContextMenuSub>
-          <ContextMenuSubTrigger>Move to bin</ContextMenuSubTrigger>
+          <ContextMenuSubTrigger>{COMMAND_NAMES.moveToBin}</ContextMenuSubTrigger>
           <ContextMenuSubContent>
             {otherBins.map((bin) => (
               <ReasonedMenuItem
@@ -414,7 +419,7 @@ function MenuItems({ canvasPoint, afterClose }: MenuItemsProps): React.JSX.Eleme
 
       {engine && leaving.length > 0 && (
         <ContextMenuItem onSelect={() => takeOutOfBins(engine, leaving, bins)}>
-          Take out of bin
+          {COMMAND_NAMES.takeOutOfBin}
         </ContextMenuItem>
       )}
 
@@ -433,19 +438,19 @@ function MenuItems({ canvasPoint, afterClose }: MenuItemsProps): React.JSX.Eleme
             if (left > 0) notifyBinTooLarge(left)
           }}
         >
-          {wrapCount <= 1 ? 'Put in a bin' : `Put in ${wrapCount} bins`}
+          {wrapCount <= 1 ? COMMAND_NAMES.putInBin : `Put in ${wrapCount} bins`}
         </ContextMenuItem>
       )}
 
       {joinCommand.canJoin && (
         <ContextMenuItem onSelect={() => afterClose(() => joinCommand.join())}>
-          Join bins
+          {COMMAND_NAMES.joinBins}
         </ContextMenuItem>
       )}
 
       {engine && arrange && (
         <ContextMenuSub>
-          <ContextMenuSubTrigger>Arrange</ContextMenuSubTrigger>
+          <ContextMenuSubTrigger>{MENU_NAMES.arrange}</ContextMenuSubTrigger>
           <ContextMenuSubContent className="min-w-52">
             {arrangeOffered.map((command, place) => (
               <Fragment key={command.id}>
@@ -470,26 +475,30 @@ function MenuItems({ canvasPoint, afterClose }: MenuItemsProps): React.JSX.Eleme
       {hasSelection && (
         <>
           <ContextMenuSeparator />
-          <ContextMenuItem onSelect={edit.cut}>Cut</ContextMenuItem>
-          <ContextMenuItem onSelect={edit.copy}>Copy</ContextMenuItem>
+          <ContextMenuItem onSelect={edit.cut}>{COMMAND_NAMES.cut}</ContextMenuItem>
+          <ContextMenuItem onSelect={edit.copy}>{COMMAND_NAMES.copy}</ContextMenuItem>
         </>
       )}
       <ContextMenuItem disabled={!edit.canPaste} onSelect={edit.paste}>
-        Paste
+        {COMMAND_NAMES.paste}
       </ContextMenuItem>
-      {hasSelection && <ContextMenuItem onSelect={edit.duplicate}>Duplicate</ContextMenuItem>}
+      {hasSelection && (
+        <ContextMenuItem onSelect={edit.duplicate}>{COMMAND_NAMES.duplicate}</ContextMenuItem>
+      )}
       <ContextMenuSeparator />
       <ContextMenuItem disabled={!edit.canSelectAll} onSelect={edit.selectAll}>
-        Select all
+        {COMMAND_NAMES.selectAll}
       </ContextMenuItem>
       {canvasPoint && !hasSelection && (
-        <ContextMenuItem onSelect={() => engine?.resetView()}>Reset view</ContextMenuItem>
+        <ContextMenuItem onSelect={() => engine?.resetView()}>
+          {COMMAND_NAMES.resetView}
+        </ContextMenuItem>
       )}
       {hasSelection && (
         <>
           <ContextMenuSeparator />
           <ContextMenuItem variant="destructive" onSelect={edit.remove}>
-            Delete
+            {COMMAND_NAMES.delete}
           </ContextMenuItem>
         </>
       )}

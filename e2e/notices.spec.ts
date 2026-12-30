@@ -30,14 +30,14 @@ test('failed and cancelled file operations tell the person what happened', async
   // Each time a project is opened below, the unsaved bin is asked about.
   await app.answerUnsavedPrompt('discard')
   await app.stubDialogsCancelled()
-  await app.menu('File', /^Save(?! as)/)
-  await app.menu('File', /^Open project/)
+  await app.menu('save')
+  await app.menu('openProject')
   await expect(page.getByText('Unsaved', { exact: true })).toBeVisible()
   await expect(toasts).toHaveCount(0)
 
   // ── Save into a folder that does not exist ──────────────────────────────
   await app.stubSaveDialog(join(missingFolder, 'project.gfstudio'))
-  await app.menu('File', /^Save(?! as)/)
+  await app.menu('save')
   await expect(page.getByText('Couldn’t save the project')).toBeVisible()
   await expect(page.getByText('That file or folder no longer exists.')).toBeVisible()
   await expect(page.getByText('Unsaved', { exact: true }), 'still marked unsaved').toBeVisible()
@@ -50,7 +50,7 @@ test('failed and cancelled file operations tell the person what happened', async
   const notAProject = join(app.dir, 'notes.gfstudio')
   await writeFile(notAProject, 'this is not json')
   await app.stubOpenDialog(notAProject)
-  await app.menu('File', /^Open project/)
+  await app.menu('openProject')
   await expect(page.getByText('Couldn’t open that file')).toBeVisible()
   await expect(
     page.getByText('It isn’t a Gridfinity Studio project, or it is damaged.')
@@ -62,7 +62,7 @@ test('failed and cancelled file operations tell the person what happened', async
   const fromAnotherVersion = join(app.dir, 'version.gfstudio')
   await writeFile(fromAnotherVersion, JSON.stringify({ schemaVersion: '99.0.0' }))
   await app.stubOpenDialog(fromAnotherVersion)
-  await app.menu('File', /^Open project/)
+  await app.menu('openProject')
   await expect(
     page.getByText(
       'It was made with a newer version of Gridfinity Studio. Update the app, then open it again.'
@@ -72,7 +72,7 @@ test('failed and cancelled file operations tell the person what happened', async
   await dismissAll()
 
   await writeFile(fromAnotherVersion, JSON.stringify({ schemaVersion: '0.4.0', entities: [] }))
-  await app.menu('File', /^Open project/)
+  await app.menu('openProject')
   await expect(
     page.getByText('It was made with an early version of Gridfinity Studio and can’t be opened.')
   ).toBeVisible()
@@ -122,7 +122,7 @@ test('failed and cancelled file operations tell the person what happened', async
     })
   )
   await app.stubOpenDialog(damaged)
-  await app.menu('File', /^Open project/)
+  await app.menu('openProject')
   await expect(
     page.getByText(
       'It isn’t a Gridfinity Studio project, or it is damaged. Details: layoutSnapshot.shapes[0].width: width must be a number'
@@ -132,7 +132,7 @@ test('failed and cancelled file operations tell the person what happened', async
   await dismissAll()
 
   // ── Export: failure, then success ───────────────────────────────────────
-  await app.switchTo('preview')
+  await app.switchTo('review')
   await expect(page.getByText(/\bReady$/)).toBeVisible({ timeout: 30_000 })
 
   await app.stubSaveDialog(join(missingFolder, 'bin.stl'))

@@ -59,7 +59,7 @@ test('a bin stops at the size limit, and a file with a larger one opens or is re
     Object.assign(large.metadata!, { name: 'Tray', widthUnits: units, depthUnits: units })
     await writeFile(file, JSON.stringify(project))
     await app.stubOpenDialog(file)
-    await app.menu('File', /^Open project/)
+    await app.menu('openProject')
   }
   // The width typed below is unsaved when the next file opens.
   await app.answerUnsavedPrompt('discard')
@@ -89,20 +89,20 @@ test('a bin stops at the size limit, and a file with a larger one opens or is re
   many.layoutSnapshot.groups.push({ ...structuredClone(small), x: -420, y: 0 })
   await writeFile(file, JSON.stringify(many))
   await app.stubOpenDialog(file)
-  await app.menu('File', /^Open project/)
+  await app.menu('openProject')
   await app.expectBinCount(101)
 
   // Preview leaves out those too large to build, says so, and still builds the rest.
-  await app.switchTo('preview')
+  await app.switchTo('review')
   await expect(page.getByText(/\bReady$/)).toHaveCount(1, { timeout: 30_000 })
   await expect(page.getByText(/\bToo large$/)).toHaveCount(100)
   const tooLarge = 'Drawer 0, Drawer 1, Drawer 2 and 97 more are too large to build.'
   await expect(page.getByText(tooLarge)).toBeVisible()
   await app.openExport()
   await expect(page.getByText(tooLarge)).toHaveCount(2)
-  await expect(page.getByRole('button', { name: 'Export STL…' })).toBeDisabled()
+  await expect(app.commandButton('exportAsStl')).toBeDisabled()
   await app.closeExport()
-  await app.switchTo('design')
+  await app.switchTo('layout')
 
   await openWith(1_000_000_000_000)
   await expect(toasts.getByText('Couldn’t open that file')).toBeVisible()

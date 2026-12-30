@@ -24,7 +24,7 @@ test('a file with a number past its limit is refused, and piled-up copies build'
   const open = async (project: unknown): Promise<void> => {
     await writeFile(file, JSON.stringify(project))
     await app.stubOpenDialog(file)
-    await app.menu('File', /^Open project/)
+    await app.menu('openProject')
   }
 
   // A grid with a hundred billion lines to a square meter.
@@ -63,10 +63,10 @@ test('a file with a number past its limit is refused, and piled-up copies build'
     }
   })
   await expect(app.row('Pattern 2000')).toBeVisible()
-  await app.switchTo('preview')
+  await app.switchTo('review')
   await expect(page.getByText(/\bReady$/)).toHaveCount(1, { timeout: 30_000 })
   await app.openExport()
-  await expect(page.getByRole('button', { name: 'Export STL…' })).toBeEnabled()
+  await expect(app.commandButton('exportAsStl')).toBeEnabled()
   expect(app.errors).toEqual([])
 })
 
@@ -97,14 +97,14 @@ test('a hole with a size of 0 in a file is no hole, and the bin builds', async (
     })
   )
   await app.stubOpenDialog(file)
-  await app.menu('File', /^Open project/)
+  await app.menu('openProject')
   // Named, so this is the bin in the file and not the one that was open.
   await app.row('Low').click()
   await expect(page.getByText(/too low for a floor over its magnet holes\./)).toBeVisible()
   // To a file of its own: this one holds these values already.
   const copy = join(app.dir, 'copy.gfstudio')
   await app.stubSaveDialog(copy)
-  await app.menu('File', /^Save as/)
+  await app.menu('saveAs')
   const kept = await readWhenComplete(
     copy,
     async (bytes) => JSON.parse(bytes.toString('utf8')) as SavedProject
@@ -112,7 +112,7 @@ test('a hole with a size of 0 in a file is no hole, and the bin builds', async (
   expect(kept.gridfinity).toMatchObject(holes)
 
   // Preferences says so, and a screen reader hears it with the switch.
-  await app.menu('Edit', /^Preferences/)
+  await app.menu('preferences')
   await page.getByRole('tab', { name: 'Gridfinity' }).click()
   const toggle = (name: string): Locator =>
     page.getByRole('tabpanel').getByRole('switch', { name, exact: true })
@@ -126,10 +126,10 @@ test('a hole with a size of 0 in a file is no hole, and the bin builds', async (
   await page.keyboard.press('Escape')
   await expect(page.getByRole('dialog')).toHaveCount(0)
 
-  await app.switchTo('preview')
+  await app.switchTo('review')
   await expect(page.getByText(/\bReady$/)).toHaveCount(1, { timeout: 30_000 })
   await app.openExport()
-  await expect(page.getByRole('button', { name: 'Export STL…' })).toBeEnabled()
+  await expect(app.commandButton('exportAsStl')).toBeEnabled()
   expect(app.errors).toEqual([])
 })
 
@@ -141,7 +141,7 @@ test('settings past a limit stop at it, and a project with them saves and opens'
   const field = (name: string): Locator => panel.getByRole('spinbutton', { name, exact: true })
 
   await page.getByRole('button', { name: 'New project' }).click()
-  await app.menu('Edit', /^Preferences/)
+  await app.menu('preferences')
   await page.getByRole('tab', { name: 'Gridfinity' }).click()
   await field('Base unit').fill('0.5')
   await expect(panel.getByText('Base unit can be from 1 to 100,000 mm.')).toBeVisible()
@@ -160,7 +160,7 @@ test('settings past a limit stop at it, and a project with them saves and opens'
   await app.expectBinCount(1)
   await app.save(file)
   await app.stubOpenDialog(file)
-  await app.menu('File', /^Open project/)
+  await app.menu('openProject')
   await app.expectBinCount(1)
   await expect(page.locator('[data-sonner-toast]').getByText(/^Couldn’t/)).toHaveCount(0)
   expect(app.errors).toEqual([])

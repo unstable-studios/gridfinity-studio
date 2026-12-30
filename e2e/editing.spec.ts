@@ -3,6 +3,7 @@ import { join } from 'node:path'
 import { expect, test } from '@playwright/test'
 import { StudioApp, mappingFromDrawnRect } from './app'
 import type { SavedProject, SavedShape } from './app'
+import type { CommandId, MenuId } from '../src/shared/names'
 
 let app: StudioApp
 
@@ -45,7 +46,7 @@ test('edit bins and pockets', async () => {
   // Calibrate world→screen from a rectangle drawn on empty canvas.
   const looseFrom = { x: 820, y: 180 }
   const looseTo = { x: 880, y: 230 }
-  await app.selectTool('Rectangle')
+  await app.selectTool('rectangle')
   await app.drag(looseFrom, looseTo)
   let saved = await app.save(file)
   const loose = saved.layoutSnapshot.shapes[0]
@@ -57,7 +58,7 @@ test('edit bins and pockets', async () => {
   const pocketFrom = toScreen({ x: bin.x + bin.width * 0.3, y: bin.y - bin.height * 0.7 })
   const pocketTo = toScreen({ x: bin.x + bin.width * 0.6, y: bin.y - bin.height * 0.4 })
   const pocketAt = { x: (pocketFrom.x + pocketTo.x) / 2, y: (pocketFrom.y + pocketTo.y) / 2 }
-  await app.selectTool('Rectangle')
+  await app.selectTool('rectangle')
   await app.drag(pocketFrom, pocketTo)
   saved = await app.save(file)
   const pocketId = saved.layoutSnapshot.shapes.find((s) => s.id !== loose.id)!.id
@@ -72,7 +73,7 @@ test('edit bins and pockets', async () => {
 
   // Click selects it.
   await page.mouse.click(pocketAt.x, pocketAt.y)
-  await expect.soft(page.getByText('Shape properties'), 'click selects pocket').toBeVisible()
+  await expect.soft(app.sectionTitle('shapeProperties'), 'click selects pocket').toBeVisible()
 
   // Turning Auto off gives the pocket an explicit depth.
   expect.soft(pocket.metadata?.pocket?.depth ?? null, 'depth starts on Auto').toBeNull()
@@ -97,7 +98,7 @@ test('edit bins and pockets', async () => {
     .toBeVisible()
   saved = await app.save(file)
   expect.soft(shapeById(saved, pocketId).metadata?.pocket?.depth, 'typed depth is saved').toBe(5)
-  await app.menu('Edit', /^Undo/)
+  await app.menu('undo')
   saved = await app.save(file)
   expect
     .soft(shapeById(saved, pocketId).metadata?.pocket?.depth, 'undo restores the depth before')
@@ -111,15 +112,15 @@ test('edit bins and pockets', async () => {
     .toBeVisible()
   saved = await app.save(file)
   expect.soft(shapeById(saved, pocketId).metadata?.pocket?.depth ?? null, 'back on Auto').toBeNull()
-  await app.menu('Edit', /^Undo/)
+  await app.menu('undo')
   saved = await app.save(file)
   expect
     .soft(typeof shapeById(saved, pocketId).metadata?.pocket?.depth, 'undo restores the depth')
     .toBe('number')
-  await app.menu('Edit', /^Redo/)
+  await app.menu('redo')
   saved = await app.save(file)
   expect.soft(shapeById(saved, pocketId).metadata?.pocket?.depth ?? null, 'redo: Auto').toBeNull()
-  await app.menu('Edit', /^Undo/)
+  await app.menu('undo')
 
   // Drag the pocket out of the bin, then back in.
   const outside = toScreen({ x: bin.x + bin.width + 60, y: bin.y - bin.height - 60 })
@@ -133,7 +134,7 @@ test('edit bins and pockets', async () => {
 
   // The drag is one undo step: undo puts the pocket back in the bin where it
   // was, and redo takes it out again.
-  await app.menu('Edit', /^Undo/)
+  await app.menu('undo')
   saved = await app.save(file)
   pocket = shapeById(saved, pocketId)
   expect.soft(pocket.groupId, 'undo drag out: back in the bin').toBe(bin.id)
@@ -142,7 +143,7 @@ test('edit bins and pockets', async () => {
   expect
     .soft(saved.layoutSnapshot.groups[0].childIds, 'undo drag out: bin lists the pocket')
     .toEqual([pocketId])
-  await app.menu('Edit', /^Redo/)
+  await app.menu('redo')
   saved = await app.save(file)
   expect.soft(shapeById(saved, pocketId).groupId, 'redo drag out: unassigned').toBeNull()
 
@@ -183,9 +184,9 @@ test('edit bins and pockets', async () => {
   expect.soft(shapeById(saved, pocketId).groupId, 'pocket survives resize').toBe(bin.id)
 
   // Circle and polygon tools, clear of the properties of what is selected, at the right.
-  await app.selectTool('Ellipse')
+  await app.selectTool('circle')
   await app.drag({ x: 950, y: 180 }, { x: 990, y: 220 })
-  await app.selectTool('Polygon')
+  await app.selectTool('polygon')
   for (const p of [
     { x: 880, y: 300 },
     { x: 940, y: 300 },
@@ -200,7 +201,7 @@ test('edit bins and pockets', async () => {
     .toEqual(['circle', 'polygon', 'rect', 'rect'])
 
   // Delete the loose rectangle with the keyboard.
-  await app.selectTool('Select')
+  await app.selectTool('select')
   await app.row('Rectangle 1').click()
   await page.keyboard.press('Delete')
   saved = await app.save(file)
@@ -242,7 +243,7 @@ test('changing a position in the sidebar is one undo step', async () => {
   const xField = app.propertyField('X')
 
   await page.getByRole('button', { name: 'New project' }).click()
-  await app.selectTool('Rectangle')
+  await app.selectTool('rectangle')
   await app.drag({ x: 700, y: 300 }, { x: 780, y: 360 })
   await app.expectShapeCount(1)
   const drawn = (await app.save(file)).layoutSnapshot.shapes[0]
@@ -257,12 +258,12 @@ test('changing a position in the sidebar is one undo step', async () => {
   expect(saved.layoutSnapshot.shapes[0].x, 'moved to the typed X').toBeCloseTo(target, 3)
   expect(saved.layoutSnapshot.shapes[0].y, 'Y untouched').toBeCloseTo(drawn.y, 3)
 
-  await app.menu('Edit', /^Undo/)
+  await app.menu('undo')
   await app.expectShapeCount(1)
   saved = await app.save(file)
   expect(saved.layoutSnapshot.shapes[0].x, 'undo restores X').toBeCloseTo(drawn.x, 3)
 
-  await app.menu('Edit', /^Redo/)
+  await app.menu('redo')
   saved = await app.save(file)
   expect(saved.layoutSnapshot.shapes[0].x, 'redo applies the typed X').toBeCloseTo(target, 3)
 
@@ -279,7 +280,7 @@ test('changing a position in the sidebar is one undo step', async () => {
   await page.waitForTimeout(800)
   saved = await app.save(file)
   expect(saved.layoutSnapshot.shapes[0].x, 'wheel moved the shape').toBeCloseTo(target + 3, 3)
-  await app.menu('Edit', /^Undo/)
+  await app.menu('undo')
   saved = await app.save(file)
   expect(saved.layoutSnapshot.shapes[0].x, 'one undo takes back the whole burst').toBeCloseTo(
     target,
@@ -302,7 +303,7 @@ test('a pocket is sized and rounded in the sidebar, one undo step each', async (
   const history = app.historySteps
 
   await page.getByRole('button', { name: 'New project' }).click()
-  await app.selectTool('Rectangle')
+  await app.selectTool('rectangle')
   await app.drag({ x: 700, y: 300 }, { x: 780, y: 360 })
   await app.expectShapeCount(1)
   const drawn = (await app.save(file)).layoutSnapshot.shapes[0]
@@ -349,12 +350,12 @@ test('a pocket is sized and rounded in the sidebar, one undo step each', async (
     'Add Rectangle 1',
     'Start'
   ])
-  await app.menu('Edit', /^Undo/)
+  await app.menu('undo')
   saved = await app.save(file)
   shape = saved.layoutSnapshot.shapes[0]
   expect(shape.cornerRadius ?? 0, 'undo takes back the radius').toBe(0)
   expect(shape.width, 'and only the radius').toBeCloseTo(width, 3)
-  await app.menu('Edit', /^Undo/)
+  await app.menu('undo')
   saved = await app.save(file)
   expect(saved.layoutSnapshot.shapes[0].width, 'undo takes back the width').toBeCloseTo(
     drawn.width!,
@@ -362,7 +363,7 @@ test('a pocket is sized and rounded in the sidebar, one undo step each', async (
   )
 
   // An ellipse with equal sides is a circle, sized by its diameter.
-  await app.selectTool('Ellipse')
+  await app.selectTool('circle')
   await app.drag({ x: 900, y: 300 }, { x: 960, y: 360 })
   await app.expectShapeCount(2)
   await expect(field('Ø')).toHaveCount(1)
@@ -373,7 +374,7 @@ test('a pocket is sized and rounded in the sidebar, one undo step each', async (
   expect(circle.radiusY).toBeCloseTo(15, 3)
 
   // An ellipse typed to equal sides stays an ellipse in the sidebar while it is selected.
-  await app.selectTool('Ellipse')
+  await app.selectTool('circle')
   await app.drag({ x: 900, y: 440 }, { x: 980, y: 480 })
   await app.expectShapeCount(3)
   await expect(field('W')).toHaveCount(1)
@@ -408,7 +409,7 @@ test('a pocket position reads on the canvas or in its bin', async () => {
   // outside every bin is on the canvas already, so there is nothing to pick.
   const looseFrom = { x: 820, y: 180 }
   const looseTo = { x: 880, y: 230 }
-  await app.selectTool('Rectangle')
+  await app.selectTool('rectangle')
   await app.drag(looseFrom, looseTo)
   await app.expectShapeCount(1)
   await expect(frame('Bin')).toHaveCount(0)
@@ -424,7 +425,7 @@ test('a pocket position reads on the canvas or in its bin', async () => {
   const fixed = (n: number): string => n.toFixed(1).replace(/^-(0\.0)$/, '$1')
 
   // A pocket in the bin, left of center. Drawing leaves it selected.
-  await app.selectTool('Rectangle')
+  await app.selectTool('rectangle')
   await app.drag(
     toScreen({ x: bin.x + bin.width * 0.2, y: bin.y - bin.height * 0.7 }),
     toScreen({ x: bin.x + bin.width * 0.4, y: bin.y - bin.height * 0.5 })
@@ -464,7 +465,7 @@ test('a pocket position reads on the canvas or in its bin', async () => {
   saved = await app.save(file)
   expect(pocket(saved).y, 'moved up').toBeCloseTo(bin.height / 2 - higher, 3)
   expect(pocket(saved).y).toBeLessThan(storedY)
-  await app.menu('Edit', /^Undo/)
+  await app.menu('undo')
   await app.row('Rectangle 2').click()
 
   // Relative to the bin, a value past the edge stops at the edge, so the
@@ -476,7 +477,7 @@ test('a pocket position reads on the canvas or in its bin', async () => {
   saved = await app.save(file)
   expect(pocket(saved).groupId, 'still in the bin').toBe(bin.id)
   expect(pocket(saved).x, 'at the right edge').toBeCloseTo(bin.width / 2, 3)
-  await app.menu('Edit', /^Undo/)
+  await app.menu('undo')
   saved = await app.save(file)
   expect(pocket(saved).x, 'undo puts it back').toBeCloseTo(storedX, 3)
   expect(pocket(saved).y).toBeCloseTo(storedY, 3)
@@ -536,7 +537,7 @@ test('a pocket position reads at the point chosen for it', async () => {
   // A loose rectangle, which also calibrates world→screen. It is on the canvas, Y up.
   const looseFrom = { x: 820, y: 180 }
   const looseTo = { x: 880, y: 230 }
-  await app.selectTool('Rectangle')
+  await app.selectTool('rectangle')
   await app.drag(looseFrom, looseTo)
   await app.expectShapeCount(1)
   let saved = await app.save(file)
@@ -584,7 +585,7 @@ test('a pocket position reads at the point chosen for it', async () => {
 
   // A pocket in the bin, measured from the bin's corner, at its bottom-right corner.
   const bin = saved.layoutSnapshot.groups[0]
-  await app.selectTool('Rectangle')
+  await app.selectTool('rectangle')
   await app.drag(
     toScreen({ x: bin.x + bin.width * 0.2, y: bin.y - bin.height * 0.7 }),
     toScreen({ x: bin.x + bin.width * 0.4, y: bin.y - bin.height * 0.5 })
@@ -682,7 +683,7 @@ test('bins added from the size grid fill rows and never overlap', async () => {
 
   // Deleting one leaves a gap, and the next bin goes there.
   await app.row('Bin 3').click()
-  await page.getByRole('button', { name: 'Delete selected' }).click()
+  await app.commandButton('deleteSelected').click()
   await app.expectBinCount(6)
   await app.addBin(1, 1)
   await app.expectBinCount(7)
@@ -700,7 +701,7 @@ test('rows in the sidebar select with Shift and Cmd or Ctrl', async () => {
 
   await page.getByRole('button', { name: 'New project' }).click()
   for (const y of [200, 300, 400]) {
-    await app.selectTool('Rectangle')
+    await app.selectTool('rectangle')
     await app.drag({ x: 700, y }, { x: 760, y: y + 40 })
   }
   await app.expectShapeCount(3)
@@ -741,7 +742,7 @@ test('bins and shapes can be renamed', async () => {
   await expect(row('Screws')).toBeVisible()
 
   // A rename is one undo step. Undo also clears the selection, so the panel closes.
-  await app.menu('Edit', /^Undo/)
+  await app.menu('undo')
   await expect(row('Bin 1')).toBeVisible()
   await app.expectBinCount(1)
 
@@ -761,7 +762,7 @@ test('bins and shapes can be renamed', async () => {
   await expect(binName).toHaveValue('Nails')
 
   // Shapes rename the same way, and typing in the field does not delete the shape.
-  await app.selectTool('Rectangle')
+  await app.selectTool('rectangle')
   await app.drag({ x: 700, y: 300 }, { x: 780, y: 360 })
   await app.expectShapeCount(1)
   const shapeName = page.getByRole('textbox', { name: 'Shape name' })
@@ -790,21 +791,21 @@ test('cut, copy and paste bins and shapes', async () => {
   const { page } = app
   const file = join(app.dir, 'clipboard.gfstudio')
   const mod = process.platform === 'darwin' ? 'Meta' : 'Control'
-  const editItem = async (name: string): Promise<ReturnType<typeof page.getByRole>> => {
-    await app.openMenu('Edit')
-    return app.menuItem(new RegExp(`^${name}`))
+  const editItem = async (id: CommandId): Promise<ReturnType<typeof page.getByRole>> => {
+    await app.openMenu('edit')
+    return app.menuItem(id)
   }
 
   await page.getByRole('button', { name: 'New project' }).click()
 
   // Nothing to paste or copy yet.
-  await expect(await editItem('Paste')).toBeDisabled()
-  await expect(app.menuItem(/^Copy/)).toBeDisabled()
+  await expect(await editItem('paste')).toBeDisabled()
+  await expect(app.menuItem('copy')).toBeDisabled()
   await page.keyboard.press('Escape')
 
   // A bin with a pocket in it. Find the pocket's bin from the saved file.
   await app.addBin(2, 2)
-  await app.selectTool('Rectangle')
+  await app.selectTool('rectangle')
   await app.drag({ x: 400, y: 600 }, { x: 440, y: 640 })
   await app.expectShapeCount(1)
   let saved = await app.save(file)
@@ -825,23 +826,23 @@ test('cut, copy and paste bins and shapes', async () => {
   await expect(app.row('Bin 1 copy')).toBeVisible()
 
   // The paste is one undo step, and redo brings it back.
-  await app.menu('Edit', /^Undo/)
+  await app.menu('undo')
   await app.expectBinCount(1)
   await app.expectShapeCount(1)
-  await app.menu('Edit', /^Redo/)
+  await app.menu('redo')
   await app.expectBinCount(2)
   await app.expectShapeCount(2)
 
   // Cut the copy from the menu: it goes, pocket and all.
   await app.row('Bin 1 copy').click()
-  await (await editItem('Cut')).click()
+  await (await editItem('cut')).click()
   await app.expectBinCount(1)
   await app.expectShapeCount(1)
 
   // Copy the pocket on its own and paste it: the copy lands beside it, in the same bin.
   await app.row('Rectangle 1').click()
-  await (await editItem('Copy')).click()
-  await (await editItem('Paste')).click()
+  await (await editItem('copy')).click()
+  await (await editItem('paste')).click()
   await app.expectShapeCount(2)
   saved = await app.save(file)
   const [bin] = saved.layoutSnapshot.groups
@@ -868,7 +869,7 @@ test('cut, copy and paste bins and shapes', async () => {
   await page.keyboard.press('Delete')
   await app.expectShapeCount(0)
   await app.expectBinCount(0)
-  await app.menu('Edit', /^Undo/)
+  await app.menu('undo')
   await app.expectBinCount(1)
   await app.expectShapeCount(2)
 
@@ -894,15 +895,15 @@ test('right-click a bin or shape for its menu', async () => {
   app = await StudioApp.launch()
   const { page } = app
   const row = (name: string): ReturnType<typeof page.getByRole> => app.row(name)
-  const menuItem = (name: string): ReturnType<typeof page.getByRole> =>
-    app.menuItem(name, { exact: true })
+  const menuItem = (id: CommandId | MenuId): ReturnType<typeof page.getByRole> =>
+    app.menuItem(id, { exact: true })
   const selectedRows = app.selectedRows
   const emptyCanvas = { x: 900, y: 250 }
 
   // A bin with a pocket in it.
   await page.getByRole('button', { name: 'New project' }).click()
   await app.addBin(2, 2)
-  await app.selectTool('Rectangle')
+  await app.selectTool('rectangle')
   await app.drag({ x: 400, y: 600 }, { x: 440, y: 640 })
   await app.expectShapeCount(1)
 
@@ -913,19 +914,19 @@ test('right-click a bin or shape for its menu', async () => {
   // selected row is counted by its attribute instead.
   await row('Bin 1').click({ button: 'right' })
   await expect(selectedRows).toHaveCount(1)
-  await menuItem('Duplicate').click()
+  await menuItem('duplicate').click()
   await app.expectBinCount(2)
   await app.expectShapeCount(2)
 
   await row('Bin 1 copy').click({ button: 'right' })
-  await menuItem('Delete').click()
+  await menuItem('delete').click()
   await app.expectBinCount(1)
   await app.expectShapeCount(1)
 
   // On the canvas: a right-click on the pocket selects it. Rename types in the sidebar row.
   await page.mouse.click(420, 620, { button: 'right' })
   await expect(selectedRows).toHaveText(/^Rectangle 1/)
-  await menuItem('Rename').click()
+  await menuItem('rename').click()
   // The rename starts once the menu has closed. The row's field is the first of the two.
   await expect(page.getByRole('textbox', { name: 'Shape name' }).first()).toBeFocused()
   await page.keyboard.type('Slot')
@@ -935,30 +936,30 @@ test('right-click a bin or shape for its menu', async () => {
   // On empty canvas nothing is selected, so only what needs no selection is offered.
   await page.mouse.click(emptyCanvas.x, emptyCanvas.y, { button: 'right' })
   await expect(selectedRows).toHaveCount(0)
-  await expect(menuItem('Paste')).toBeVisible()
-  await expect(menuItem('Rename')).toHaveCount(0)
-  await expect(menuItem('Delete')).toHaveCount(0)
-  await menuItem('Select all').click()
+  await expect(menuItem('paste')).toBeVisible()
+  await expect(menuItem('rename')).toHaveCount(0)
+  await expect(menuItem('delete')).toHaveCount(0)
+  await menuItem('selectAll').click()
   await expect(row('Bin 1')).toHaveAttribute('aria-pressed', 'true')
 
   // A drawing tool keeps its clicks: no menu.
-  await app.selectTool('Rectangle')
+  await app.selectTool('rectangle')
   await page.mouse.click(emptyCanvas.x, emptyCanvas.y, { button: 'right' })
   await expect(app.menus).toHaveCount(0)
-  await app.selectTool('Select')
+  await app.selectTool('select')
 
   // With the bin selected, a right-click on its pocket keeps the bin selected: Delete takes
   // the bin and the pocket, not the pocket alone.
   await row('Bin 1').click()
   await page.mouse.click(420, 620, { button: 'right' })
   await expect(selectedRows).toHaveText(/^Bin 1/)
-  await menuItem('Copy').click()
+  await menuItem('copy').click()
 
   // What was copied is still there after the lists have gone away and come back.
-  await app.switchTo('preview')
-  await app.switchTo('design')
+  await app.switchTo('review')
+  await app.switchTo('layout')
   await page.mouse.click(emptyCanvas.x, emptyCanvas.y, { button: 'right' })
-  await menuItem('Paste').click()
+  await menuItem('paste').click()
   await app.expectBinCount(2)
   await app.expectShapeCount(2)
 
@@ -979,9 +980,9 @@ test('the right-click menu changes with what is under it', async () => {
   app = await StudioApp.launch()
   const { page } = app
   const row = (name: string): ReturnType<typeof page.getByRole> => app.row(name)
-  const menuItem = (name: string): ReturnType<typeof page.getByRole> =>
-    app.menuItem(name, { exact: true })
-  const lip = app.menuCheckbox('Stacking lip')
+  const menuItem = (id: CommandId | MenuId): ReturnType<typeof page.getByRole> =>
+    app.menuItem(id, { exact: true })
+  const lip = app.menuCheckbox('stackingLip')
   const emptyCanvas = { x: 900, y: 250 }
   const file = join(app.dir, 'menu-target.gfstudio')
   /** The bins as saved, with what the menu changes about them. */
@@ -1016,11 +1017,11 @@ test('the right-click menu changes with what is under it', async () => {
   // ── Empty canvas: a bin where the pointer is, and the view. Nothing that needs a selection.
   await page.mouse.click(emptyCanvas.x, emptyCanvas.y)
   await page.mouse.click(emptyCanvas.x, emptyCanvas.y, { button: 'right' })
-  await expect(menuItem('Reset view')).toBeVisible()
-  await expect(menuItem('Rename')).toHaveCount(0)
-  await expect(menuItem('Cut')).toHaveCount(0)
+  await expect(menuItem('resetView')).toBeVisible()
+  await expect(menuItem('rename')).toHaveCount(0)
+  await expect(menuItem('cut')).toHaveCount(0)
   await expect(lip).toHaveCount(0)
-  await menuItem('Add bin here').click()
+  await menuItem('addBinHere').click()
   await app.expectBinCount(2)
   const here = (await bins())[1]
   expect({ width: here.width, height: here.height }, 'one grid square').toEqual({
@@ -1038,15 +1039,15 @@ test('the right-click menu changes with what is under it', async () => {
 
   // ── A bin, from its row: its stacking lip, and an empty bin beside it. No "here".
   await row('Bin 1').click({ button: 'right' })
-  await expect(menuItem('Add bin here')).toHaveCount(0)
-  await expect(menuItem('Reset view')).toHaveCount(0)
+  await expect(menuItem('addBinHere')).toHaveCount(0)
+  await expect(menuItem('resetView')).toHaveCount(0)
   await expect(lip).toBeChecked()
   await lip.click()
   expect((await bins())[0].hasLip, 'lip turned off').toBe(false)
 
   await row('Bin 1').click({ button: 'right' })
   await expect(lip).not.toBeChecked()
-  await menuItem('Add bin beside').click()
+  await menuItem('addBinBeside').click()
   await app.expectBinCount(3)
   expect((await bins())[2], 'same size, against the right edge, like the bin it is beside').toEqual(
     {
@@ -1065,7 +1066,7 @@ test('the right-click menu changes with what is under it', async () => {
     { x: 780, y: 580 }
   ]
   for (const start of starts) {
-    await app.selectTool('Rectangle')
+    await app.selectTool('rectangle')
     await app.drag(start, { x: start.x + 60, y: start.y + 40 })
   }
   await app.expectShapeCount(3)
@@ -1079,9 +1080,9 @@ test('the right-click menu changes with what is under it', async () => {
   // A right-click on one of the selected shapes keeps all three selected.
   await page.mouse.click(starts[0].x + 30, starts[0].y + 20, { button: 'right' })
   await expect(lip).toHaveCount(0)
-  await menuItem('Arrange').hover()
-  await expect(menuItem('Distribute vertically')).toBeVisible()
-  await menuItem('Align left').click()
+  await menuItem('arrange').hover()
+  await expect(menuItem('distribute-vertical')).toBeVisible()
+  await menuItem('align-left').click()
   const after = await shapeXs()
   expect(new Set(after.map((x) => Math.round(x * 100))).size, 'left edges line up').toBe(1)
   expect(after[0], 'to the leftmost one').toBeCloseTo(Math.min(...before), 5)
@@ -1102,12 +1103,12 @@ test('a click takes the smallest shape under the pointer', async () => {
 
   // A small ellipse, then a large one drawn around it. Drawn last, the large one used to
   // sit on top and take every click.
-  await app.selectTool('Ellipse')
+  await app.selectTool('circle')
   await app.drag({ x: 700, y: 300 }, { x: 720, y: 320 })
-  await app.selectTool('Ellipse')
+  await app.selectTool('circle')
   await app.drag({ x: 660, y: 260 }, { x: 760, y: 360 })
   await app.expectShapeCount(2)
-  await app.selectTool('Select')
+  await app.selectTool('select')
 
   // In the middle, both are under the pointer: the small one is taken.
   await page.mouse.click(center.x, center.y)
@@ -1138,7 +1139,7 @@ test('the history lists each step by what it did, and goes to the one clicked', 
 
   await page.getByRole('button', { name: 'New project' }).click()
   await app.addBin(2, 2)
-  await app.selectTool('Rectangle')
+  await app.selectTool('rectangle')
   await app.drag({ x: 400, y: 600 }, { x: 440, y: 640 })
   await app.expectShapeCount(1)
   await app.addBin(1, 1)
@@ -1175,9 +1176,9 @@ test('the history lists each step by what it did, and goes to the one clicked', 
   await expect(steps).toHaveText(['Add Bin 1', 'Start'])
 
   // The Edit menu hides it and shows it again.
-  await app.menu('Edit', 'Hide history')
+  await app.menu('hideHistory')
   await expect(panel).toHaveCount(0)
-  await app.menu('Edit', 'Show history')
+  await app.menu('showHistory')
   await expect(panel).toBeVisible()
   await panel.getByRole('button', { name: 'Close history' }).click()
   await expect(panel).toHaveCount(0)
@@ -1189,13 +1190,13 @@ test('the right-click menu resizes a bin, sets a depth and moves a pocket', asyn
   app = await StudioApp.launch()
   const { page } = app
   const row = (name: string): ReturnType<typeof page.getByRole> => app.row(name)
-  const menuItem = (name: string | RegExp): ReturnType<typeof page.getByRole> =>
-    app.menuItem(name, { exact: true })
+  const menuItem = (id: CommandId | MenuId): ReturnType<typeof page.getByRole> =>
+    app.menuItem(id, { exact: true })
   /**
    * Open a row's menu, and a submenu of it if one is named. The row is selected first: a
    * right-click on a pocket whose bin is selected keeps the bin, and gives the bin's menu.
    */
-  const openMenu = async (name: string, submenu?: string): Promise<void> => {
+  const openMenu = async (name: string, submenu?: CommandId): Promise<void> => {
     await row(name).click()
     await row(name).click({ button: 'right' })
     if (submenu) await menuItem(submenu).hover()
@@ -1216,60 +1217,60 @@ test('the right-click menu resizes a bin, sets a depth and moves a pocket', asyn
   // A bin with a pocket in it.
   await page.getByRole('button', { name: 'New project' }).click()
   await app.addBin(2, 2)
-  await app.selectTool('Rectangle')
+  await app.selectTool('rectangle')
   await app.drag({ x: 400, y: 600 }, { x: 440, y: 640 })
   await app.expectShapeCount(1)
   expect((await saved()).shapes[0].groupId, 'the rectangle is a pocket').not.toBeNull()
 
   // ── Bin: one column wider, one unit taller.
-  await openMenu('Bin 1', 'Size')
-  await menuItem('Add a column').click()
-  await openMenu('Bin 1', 'Size')
-  await menuItem('Taller').click()
+  await openMenu('Bin 1', 'size')
+  await menuItem('addColumn').click()
+  await openMenu('Bin 1', 'size')
+  await menuItem('taller').click()
   const [bin1] = (await saved()).groups
   expect(bin1.width, 'three units wide').toBe(126)
   expect(bin1.metadata.heightUnits).toBe(4)
 
   // ── Pocket: half as deep as the bin allows. The item says how deep that is.
-  await openMenu('Rectangle 1', 'Depth')
-  const half = app.menuItem(/^Half \(/)
+  await openMenu('Rectangle 1', 'depth')
+  const half = app.menuItem('halfDepth')
   const halfDepth = Number((await half.textContent())!.match(/\(([\d.]+) mm\)/)![1])
   expect(halfDepth).toBeGreaterThan(5)
   await half.click()
   expect((await saved()).shapes[0].metadata.pocket?.depth).toBe(halfDepth)
 
   // Full depth keeps no depth of its own, so the pocket follows the bin.
-  await openMenu('Rectangle 1', 'Depth')
-  await app.menuItem(/^Full depth/).click()
+  await openMenu('Rectangle 1', 'depth')
+  await app.menuItem('fullDepth').click()
   expect((await saved()).shapes[0].metadata.pocket?.depth).toBeUndefined()
 
   // ── Pocket: to another bin, then out of every bin.
   await row('Bin 1').click({ button: 'right' })
-  await menuItem('Add bin beside').click()
+  await menuItem('addBinBeside').click()
   await app.expectBinCount(2)
-  await openMenu('Rectangle 1', 'Move to bin')
+  await openMenu('Rectangle 1', 'moveToBin')
   // Its own bin is not somewhere to move it to.
-  await expect(menuItem('Bin 2')).toBeVisible()
-  await expect(menuItem('Bin 1')).toHaveCount(0)
-  await menuItem('Bin 2').click()
+  await expect(app.menuItemNamed('Bin 2', { exact: true })).toBeVisible()
+  await expect(app.menuItemNamed('Bin 1', { exact: true })).toHaveCount(0)
+  await app.menuItemNamed('Bin 2', { exact: true }).click()
   let layout = await saved()
   const bin2 = layout.groups.find((group) => group.metadata.name === 'Bin 2')!
   expect(layout.shapes[0].groupId, 'now in Bin 2').toBe(bin2.id)
 
   await row('Rectangle 1').click({ button: 'right' })
-  await menuItem('Take out of bin').click()
+  await menuItem('takeOutOfBin').click()
   layout = await saved()
   expect(layout.shapes[0].groupId, 'in no bin').toBeNull()
   // Out of a bin it has no depth to set and no bin to leave.
   await row('Rectangle 1').click({ button: 'right' })
-  await expect(menuItem('Depth')).toHaveCount(0)
-  await expect(menuItem('Take out of bin')).toHaveCount(0)
+  await expect(menuItem('depth')).toHaveCount(0)
+  await expect(menuItem('takeOutOfBin')).toHaveCount(0)
 
   // ── Empty canvas: what was copied goes where the pointer is.
-  await menuItem('Copy').click()
+  await menuItem('copy').click()
   await page.mouse.click(900, 250)
   await page.mouse.click(900, 250, { button: 'right' })
-  await menuItem('Paste here').click()
+  await menuItem('pasteHere').click()
   await app.expectShapeCount(2)
   expect((await saved()).shapes.map((shape) => shape.metadata.name)).toEqual([
     'Rectangle 1',
@@ -1278,10 +1279,10 @@ test('the right-click menu resizes a bin, sets a depth and moves a pocket', asyn
 
   // ── Bin: Preview opens with only that bin checked and Export showing.
   await row('Bin 2').click({ button: 'right' })
-  await menuItem('Export this bin…').click()
+  await menuItem('exportThisBin').click()
   await expect(page.getByRole('checkbox', { name: 'Export Bin 2' })).toBeChecked()
   await expect(page.getByRole('checkbox', { name: 'Export Bin 1' })).not.toBeChecked()
-  await expect(page.getByRole('button', { name: 'Export STL…' })).toBeVisible()
+  await expect(app.commandButton('exportAsStl')).toBeVisible()
   await expect(page.getByText('1 of 2 bins')).toBeVisible()
 
   expect(app.errors, 'no renderer errors').toEqual([])

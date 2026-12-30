@@ -6,6 +6,7 @@ import { addBaseplate, placeForNewBaseplate } from '@/lib/baseplates'
 import { DEFAULT_BASEPLATE_SETTINGS } from '../../../../shared/baseplates'
 import { SidebarSection } from '../SidebarSection'
 import { useBaseplates } from './useBaseplates'
+import { SECTION_NAMES } from '../../../../shared/names'
 
 /**
  * Add baseplate (spec 014): the size grid that adds a baseplate where there is room for it, and
@@ -19,7 +20,7 @@ export default function AddBaseplateSection(): React.JSX.Element {
 
   return (
     <>
-      <SidebarSection title="Add baseplate">
+      <SidebarSection title={SECTION_NAMES.addBaseplate}>
         <GridPicker
           onChange={(widthUnits, depthUnits) => {
             if (!engine) return

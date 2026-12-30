@@ -62,13 +62,13 @@ test('join bins that differ, choosing what to keep', async () => {
   await binName.press('Enter')
   await app.properties.getByRole('switch', { name: 'Stacking lip' }).click()
   await row('Screws').click({ button: 'right' })
-  await app.menuItem('Size').hover()
-  await app.menuItem('Taller').click()
+  await app.menuItem('size').hover()
+  await app.menuItem('taller').click()
 
   // A pocket in Screws. A rectangle drawn first, and deleted, says where the canvas is.
   const from = { x: 820, y: 180 }
   const to = { x: 880, y: 230 }
-  await app.selectTool('Rectangle')
+  await app.selectTool('rectangle')
   await app.drag(from, to)
   await app.expectShapeCount(1)
   let saved = await bins()
@@ -81,7 +81,7 @@ test('join bins that differ, choosing what to keep', async () => {
   await page.keyboard.press('Delete')
   await app.expectShapeCount(0)
   const middle = center(second)
-  await app.selectTool('Rectangle')
+  await app.selectTool('rectangle')
   await app.drag(
     toScreen({ x: middle.x - 8, y: middle.y - 6 }),
     toScreen({ x: middle.x + 8, y: middle.y + 6 })
@@ -103,7 +103,7 @@ test('join bins that differ, choosing what to keep', async () => {
   // selected bin's to start with.
   await row('Bin 1').click()
   await row('Screws').click({ modifiers: ['ControlOrMeta'] })
-  await app.menu('Arrange', /^Join bins/)
+  await app.menu('joinBins')
   await expect(dialog).toBeVisible()
   const lip = dialog.getByRole('group', { name: 'Stacking lip' })
   const name = dialog.getByRole('group', { name: 'Name' })
@@ -119,7 +119,7 @@ test('join bins that differ, choosing what to keep', async () => {
 
   // From the right-click menu this time: keep Screws's name and Bin 1's lip.
   await row('Screws').click({ button: 'right' })
-  await app.menuItem('Join bins').click()
+  await app.menuItem('joinBins').click()
   await expect(dialog).toBeVisible()
   await name.getByRole('radio', { name: 'Screws', exact: true }).check()
   await lip.getByRole('radio', { name: /^Off/ }).check()
@@ -150,7 +150,7 @@ test('join bins that differ, choosing what to keep', async () => {
   // One step, named for the bins, and Undo puts both back as they were.
   await app.historyButton.click()
   await expect(app.historySteps.first()).toHaveText('Join Bin 1 and Screws')
-  await app.menu('Edit', /^Undo/)
+  await app.menu('undo')
   await app.expectBinCount(3)
   saved = await bins()
   expect(saved.map((bin) => bin.id).sort()).toEqual([first.id, second.id, third.id].sort())
@@ -173,7 +173,7 @@ test('join bins that differ, choosing what to keep', async () => {
   // From the properties: the last two, keeping what Screws has.
   await row('Screws').click()
   await row('Bin 3').click({ modifiers: ['ControlOrMeta'] })
-  await app.properties.getByRole('button', { name: 'Join bins' }).click()
+  await app.properties.getByRole('button', { name: app.commandName('joinBins') }).click()
   await expect(dialog).toBeVisible()
   await expect(dialog.getByRole('group', { name: 'Hollow' })).toHaveCount(0)
   await expect(dialog.getByRole('group')).toHaveCount(2)
@@ -217,7 +217,7 @@ test('hollow bins join into a hollow bin, and a loose shape between them stays l
   // A loose shape in the gap. A rectangle drawn first, and deleted, says where the canvas is.
   const from = { x: 820, y: 180 }
   const to = { x: 880, y: 230 }
-  await app.selectTool('Rectangle')
+  await app.selectTool('rectangle')
   await app.drag(from, to)
   await app.expectShapeCount(1)
   let saved = await bins()
@@ -233,7 +233,7 @@ test('hollow bins join into a hollow bin, and a loose shape between them stays l
   await page.keyboard.press('Delete')
   await app.expectShapeCount(0)
   const gap = { x: (first.x + first.width + second.x) / 2, y: center(first).y }
-  await app.selectTool('Rectangle')
+  await app.selectTool('rectangle')
   await app.drag(toScreen({ x: gap.x - 8, y: gap.y - 6 }), toScreen({ x: gap.x + 8, y: gap.y + 6 }))
   await app.expectShapeCount(1)
   await bins()
@@ -263,8 +263,8 @@ test('hollow bins join into a hollow bin, and a loose shape between them stays l
   await dialog.getByRole('button', { name: 'Join', exact: true }).click()
   await app.expectBinCount(1)
   await expect(page.getByText('Not added: Bin 1 is hollow')).toBeVisible()
-  await app.openMenu('Edit')
-  await expect(app.menuItem(/^Paste/), 'nothing was copied').toBeDisabled()
+  await app.openMenu('edit')
+  await expect(app.menuItem('paste'), 'nothing was copied').toBeDisabled()
   await page.keyboard.press('Escape')
 
   saved = await bins()
