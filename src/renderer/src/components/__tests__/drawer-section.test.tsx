@@ -32,7 +32,8 @@ import { addBaseplate, renameBaseplates, resizeBaseplate, setFeatureField } from
 import { finishFields } from '@/lib/pending-commits'
 import { removeItems } from '@/lib/remove-items'
 import { NO_PADDING } from '../../../../shared/baseplates'
-import BaseplateProperties from '../BaseplateProperties'
+import BaseplateProperties from '../properties/BaseplateProperties'
+import { DeleteSelected } from '../properties/DeleteSelected'
 import DrawerSection from '../left-panel/DrawerSection'
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
@@ -62,6 +63,8 @@ function Controls(): React.JSX.Element | null {
     <>
       <DrawerSection />
       {selected.length > 0 && <BaseplateProperties engine={engine} baseplates={selected} />}
+      {/* The panel puts its Delete selected button under them. */}
+      {selected.length > 0 && <DeleteSelected engine={engine} ids={selectedIds} />}
     </>
   )
 }

@@ -27,7 +27,7 @@ import { useEngineUndoRedo } from '@/layout-engine/useEngineUndoRedo'
 import { NO_PADDING, type BaseplateFeature } from '../../../../shared/baseplates'
 import { createEmptyProject } from '../../../../shared/types/project'
 import { validateProject } from '../../../../shared/validation/project-validator'
-import BaseplateProperties from '../BaseplateProperties'
+import BaseplateProperties from '../properties/BaseplateProperties'
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
 let engine: LayoutEngine

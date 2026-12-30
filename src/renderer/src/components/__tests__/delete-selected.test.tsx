@@ -1,0 +1,120 @@
+/**
+ * @vitest-environment jsdom
+ *
+ * Delete selected in the properties panel, pressed in the real panel on a real engine: the panel
+ * shows it under the properties of each kind of selection, and it removes what is selected as one
+ * undo step.
+ */
+import 'vitest-canvas-mock'
+
+globalThis.ResizeObserver = class ResizeObserver {
+  // eslint-disable-next-line @typescript-eslint/no-empty-function
+  observe(): void {}
+  // eslint-disable-next-line @typescript-eslint/no-empty-function
+  unobserve(): void {}
+  // eslint-disable-next-line @typescript-eslint/no-empty-function
+  disconnect(): void {}
+}
+
+import { act } from 'react'
+import { createRoot } from 'react-dom/client'
+import type { Root } from 'react-dom/client'
+import { afterEach, beforeEach, expect, it } from 'vitest'
+import { useProject } from '@/hooks/useProject'
+import { useUndoRedo } from '@/hooks/useUndoRedo'
+import type { LayoutEngine } from '@/layout-engine'
+import { createLayoutEngine } from '@/layout-engine/create-engine'
+import { LayoutEngineCtx } from '@/layout-engine/engine-context'
+import { useEngineUndoRedo } from '@/layout-engine/useEngineUndoRedo'
+import { NO_PADDING } from '../../../../shared/baseplates'
+import { createEmptyProject } from '../../../../shared/types/project'
+import PropertiesSidebar from '../PropertiesSidebar'
+;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
+
+let engine: LayoutEngine
+let root: Root
+let host: HTMLElement
+
+/** The panel as the app mounts it, with the history recording. */
+function Panel(): React.JSX.Element {
+  useEngineUndoRedo(engine)
+  return <PropertiesSidebar />
+}
+
+beforeEach(async () => {
+  useProject.setState({ project: createEmptyProject('Delete') })
+  engine = createLayoutEngine()
+  engine.mount(document.body.appendChild(document.createElement('div')))
+  const style = { rotation: 0, fill: '#eeeeee', stroke: '#000000', strokeWidth: 1 }
+  const bin = { type: 'bin', name: 'Bin', widthUnits: 2, depthUnits: 2, heightUnits: 3, hasLip: true } // prettier-ignore
+  engine.createGroup({ id: 'bin', x: 0, y: 84, width: 84, height: 84, rotation: 0, childIds: [], style, metadata: bin }) // prettier-ignore
+  engine.addShape({ ...style, id: 'pocket', type: 'rect', x: 20, y: 42, width: 10, height: 10, groupId: null, metadata: { name: 'Pocket' } }) // prettier-ignore
+  engine.addToGroup('pocket', 'bin')
+  engine.addBaseplate({ id: 'plate', x: 0, y: 420, widthUnits: 2, depthUnits: 2, padding: NO_PADDING, features: [] }) // prettier-ignore
+
+  host = document.body.appendChild(document.createElement('div'))
+  root = createRoot(host)
+  const refs = {
+    containerRef: { current: null },
+    sidebarRef: { current: null },
+    gestureRef: { current: null }
+  }
+  await act(async () =>
+    root.render(
+      <LayoutEngineCtx.Provider value={{ engine, ...refs }}>
+        <Panel />
+      </LayoutEngineCtx.Provider>
+    )
+  )
+})
+
+afterEach(async () => {
+  await act(async () => root.unmount())
+  engine.dispose()
+  useProject.setState({ project: null })
+  document.body.replaceChildren()
+})
+
+const panel = (): HTMLElement | null => host.querySelector('section[aria-label="Properties"]')
+/** The buttons in the panel with this accessible name. */
+const buttons = (name: string): HTMLElement[] =>
+  [...(panel()?.querySelectorAll<HTMLElement>('button, [role="button"]') ?? [])].filter(
+    (one) => (one.getAttribute('aria-label') ?? one.textContent.trim()) === name
+  )
+/** Whether the layout has this bin, shape or baseplate. */
+const has = (id: string): boolean =>
+  Boolean(engine.getGroup(id) ?? engine.getShape(id) ?? engine.getBaseplate(id))
+
+it('is closed, with no button, while nothing is selected', () => {
+  expect(panel()).toBeNull()
+})
+
+it.each([
+  ['a baseplate, in baseplate mode', 'plate', 'Baseplate properties'],
+  ['a bin', 'bin', 'Bin properties'],
+  ['a pocket', 'pocket', 'Shape properties']
+])('removes %s, and one undo brings it back', async (_, id, title) => {
+  await act(async () => {
+    engine.setBaseplateMode(id === 'plate')
+    engine.select([id])
+  })
+  // The properties of that kind of selection, with one Delete selected button under them.
+  expect(panel()!.textContent).toContain(title)
+  const [button, ...others] = buttons('Delete selected')
+  expect(button).toBeDefined()
+  expect(others).toEqual([])
+  expect([...panel()!.querySelectorAll('button')].at(-1), 'it is the last control').toBe(button)
+
+  const before = engine.toSnapshot()
+  await act(async () => button.click())
+  expect(has(id)).toBe(false)
+  // What else is in the layout stays.
+  expect(['bin', 'pocket', 'plate'].filter(has)).toEqual(
+    id === 'plate' ? ['bin', 'pocket'] : id === 'bin' ? ['plate'] : ['bin', 'plate']
+  )
+  expect(panel(), 'nothing is selected, so the panel closes').toBeNull()
+
+  await act(async () => useUndoRedo.getState().undo())
+  expect(has(id)).toBe(true)
+  expect(engine.toSnapshot()).toEqual(before)
+})

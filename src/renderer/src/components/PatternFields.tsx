@@ -201,7 +201,7 @@ function withIdleAxes(stored: PatternSettings, idle: PatternSettings | null): Pa
  * the pattern changes. Key it by the pattern's id, so nothing set for one pattern shows on the
  * next.
  */
-export function PatternProperties({
+export function PatternFields({
   pattern,
   engine,
   warnings
