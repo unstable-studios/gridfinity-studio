@@ -114,6 +114,15 @@ html {
 }
 
 /*
+ * A tooltip that takes no press (`components/ui/reasoned-button.tsx`) sits in a wrapper Radix
+ * adds around it, the same size, which would take the press instead: a button the tooltip
+ * covers could not be pressed while it shows.
+ */
+[data-radix-popper-content-wrapper]:has(> [data-slot='tooltip-content'].pointer-events-none) {
+  pointer-events: none;
+}
+
+/*
  * A slim scrollbar for floating panels. It is 8px wide on every platform, whether the system
  * shows scrollbars always or only while scrolling, so a panel can leave exactly that much
  * room for it and keep the same margins with and without a scrollbar.

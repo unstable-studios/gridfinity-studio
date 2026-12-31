@@ -1,3 +1,4 @@
+import { ReasonedButton } from '@/components/ui/reasoned-button'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { REFERENCE_POINTS } from '@/layout-engine/position-frame'
 import type { ReferencePoint } from '@/layout-engine/position-frame'
@@ -13,6 +14,15 @@ const POINT_NAMES: Record<ReferencePoint, string> = {
   bottom: 'Bottom',
   'bottom-right': 'Bottom right'
 }
+
+/**
+ * A point's place in the picker, in pixels, as the classes below draw it: from one point to the
+ * next (`size-5` and `gap-0.5`), the picker's edge (`p-0.5` inside the group's 1px border), and
+ * from the picker to a name.
+ */
+const PITCH = 22
+const EDGE = 3
+const NAME_GAP = 4
 
 /** How far each arrow key moves through the points, laid out three to a row. */
 const ARROW_STEPS: Record<string, number> = {
@@ -61,19 +71,27 @@ export function ReferencePointPicker({
         if (next) onChange(next as ReferencePoint)
       }}
     >
-      {REFERENCE_POINTS.map((point) => (
+      {REFERENCE_POINTS.map((point, index) => (
         <ToggleGroupItem
           key={point}
           value={point}
           data-point={point}
-          aria-label={POINT_NAMES[point]}
-          title={POINT_NAMES[point]}
           className="group size-5 justify-center rounded-sm p-0"
+          asChild
         >
-          <span
-            aria-hidden="true"
-            className="size-1.5 rounded-full bg-zinc-400 group-data-[state=on]:bg-blue-600 dark:bg-zinc-500 dark:group-data-[state=on]:bg-blue-400"
-          />
+          {/* The name shows left of the whole picker, level with its point: over no point. */}
+          <ReasonedButton
+            plain
+            iconOnly
+            name={POINT_NAMES[point]}
+            side="left"
+            sideOffset={(index % 3) * PITCH + EDGE + NAME_GAP}
+          >
+            <span
+              aria-hidden="true"
+              className="size-1.5 rounded-full bg-zinc-400 group-data-[state=on]:bg-blue-600 dark:bg-zinc-500 dark:group-data-[state=on]:bg-blue-400"
+            />
+          </ReasonedButton>
         </ToggleGroupItem>
       ))}
     </ToggleGroup>

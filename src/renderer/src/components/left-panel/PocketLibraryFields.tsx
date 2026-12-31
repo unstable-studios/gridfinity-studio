@@ -1,7 +1,7 @@
 import { useEffect, useId, useMemo, useRef } from 'react'
-import { Button } from '@unstable-studios/ui'
 import { Label } from '@/components/ui/label'
 import { NumericInput } from '@/components/ui/numeric-input'
+import { ReasonedButton } from '@/components/ui/reasoned-button'
 import {
   Select,
   SelectContent,
@@ -169,18 +169,18 @@ export default function PocketLibraryFields(): React.JSX.Element {
 
       <div role="status">{note && <FieldNote id={`${ids}-note`}>{note}</FieldNote>}</div>
 
-      <Button
+      <ReasonedButton
         size="sm"
-        // Stays in the tab order while it can't run, so the note can be found.
-        className="w-full aria-disabled:opacity-50 aria-disabled:cursor-not-allowed"
-        aria-disabled={result.ok ? undefined : true}
-        aria-describedby={note ? `${ids}-note` : undefined}
+        className="w-full"
+        // Dimmed, it is the note above that says what is in the way.
+        reasonId={result.ok ? null : `${ids}-note`}
+        aria-describedby={result.ok && note ? `${ids}-note` : undefined}
         onClick={() => {
           if (engine && result.ok) addLibraryPockets(engine, result.plan)
         }}
       >
         {count === 1 ? 'Add pocket' : `Add ${count.toLocaleString('en-US')} pockets`}
-      </Button>
+      </ReasonedButton>
     </div>
   )
 }

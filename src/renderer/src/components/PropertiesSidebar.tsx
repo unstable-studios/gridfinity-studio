@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef } from 'react'
-import { Button } from '@unstable-studios/ui'
+import { ReasonedButton } from '@/components/ui/reasoned-button'
 import ArrangeControls from './ArrangeControls'
 import { SidebarSection } from './SidebarSection'
 import BaseplateProperties from './properties/BaseplateProperties'
@@ -22,6 +22,34 @@ import { useLayoutEngine, useLayoutEngineContext, useEngineState } from '@/layou
 import type { LayoutEngine } from '@/layout-engine'
 import { DEFAULT_GRIDFINITY_CONFIG } from '../../../shared/types/project'
 import { COMMAND_NAMES, MENU_NAMES, PANEL_NAMES, SECTION_NAMES } from '../../../shared/names'
+
+/** Where the keyboard is in the panel, and where it was before it came in. */
+interface KeptFocus {
+  inside: boolean
+  index: number
+  before: HTMLElement | null
+  /** Focus has left one control for another and has not arrived yet. */
+  moving: boolean
+}
+
+/** The keyboard was in the panel, is on nothing now, and is not on its way to a control. */
+function lostFocus(kept: KeptFocus): boolean {
+  return (
+    kept.inside &&
+    !kept.moving &&
+    (document.activeElement === null || document.activeElement === document.body)
+  )
+}
+
+/**
+ * A control that had the keyboard went away, as when a typed value is entered or the selection
+ * changes: the control now in its place takes the keyboard.
+ */
+function takePlace(panel: HTMLElement | null, kept: KeptFocus): void {
+  if (!panel || !lostFocus(kept)) return
+  const list = focusables(panel)
+  list[Math.min(kept.index, list.length - 1)]?.focus()
+}
 
 /** The controls in `root` that Tab reaches, in order. */
 function focusables(root: HTMLElement): HTMLElement[] {
@@ -60,14 +88,11 @@ export default function PropertiesSidebar(): React.JSX.Element | null {
   const open = mode === 'layout' && selection !== null
 
   const panelRef = useRef<HTMLElement>(null)
-  const focusRef = useRef<{ inside: boolean; index: number; before: HTMLElement | null }>({
-    inside: false,
-    index: 0,
-    before: null
-  })
+  const focusRef = useRef<KeptFocus>({ inside: false, index: 0, before: null, moving: false })
 
   useEffect(() => {
     const onFocusIn = (e: FocusEvent): void => {
+      focusRef.current.moving = false
       const panel = panelRef.current
       const target = e.target
       if (!(target instanceof HTMLElement)) return
@@ -92,6 +117,19 @@ export default function PropertiesSidebar(): React.JSX.Element | null {
         }
       })
     }
+    // Focus on its way to another control is nowhere until it arrives, and was not lost. What
+    // the control it leaves changes as it goes, such as hiding its tooltip, comes in between.
+    // Heard before any handler of that control. Dropped a moment later, for focus that never
+    // arrives: the control it was going to went on the way, as when the field it left changed
+    // what the panel shows. Nothing changes after that to ask again, so it is asked here.
+    const onFocusMoving = (e: FocusEvent): void => {
+      if (e.relatedTarget === null) return
+      focusRef.current.moving = true
+      setTimeout(() => {
+        focusRef.current.moving = false
+        takePlace(panelRef.current, focusRef.current)
+      })
+    }
     // A press outside the panel gives it up too, even when that ends an edit: the text field is
     // replaced then, and would otherwise count as taken away.
     const onPointerDown = (e: PointerEvent): void => {
@@ -101,35 +139,27 @@ export default function PropertiesSidebar(): React.JSX.Element | null {
     }
     document.addEventListener('focusin', onFocusIn)
     document.addEventListener('focusout', onFocusOut)
+    document.addEventListener('focusout', onFocusMoving, true)
     document.addEventListener('pointerdown', onPointerDown, true)
     return () => {
       document.removeEventListener('pointerdown', onPointerDown, true)
       document.removeEventListener('focusin', onFocusIn)
       document.removeEventListener('focusout', onFocusOut)
+      document.removeEventListener('focusout', onFocusMoving, true)
     }
   }, [])
 
-  const lostFocus = (): boolean =>
-    focusRef.current.inside &&
-    (document.activeElement === null || document.activeElement === document.body)
-
-  // A control that had the keyboard went away, as when a typed value is entered or the
-  // selection changes: the control now in its place takes the keyboard.
   useEffect(() => {
     const panel = panelRef.current
     if (!open || !panel) return
-    const observer = new MutationObserver(() => {
-      if (!lostFocus()) return
-      const list = focusables(panel)
-      list[Math.min(focusRef.current.index, list.length - 1)]?.focus()
-    })
+    const observer = new MutationObserver(() => takePlace(panel, focusRef.current))
     observer.observe(panel, { childList: true, subtree: true, attributes: true })
     return () => observer.disconnect()
   }, [open])
 
   // The panel closed with the keyboard in it: back to where focus was before, or the sidebar.
   useLayoutEffect(() => {
-    if (open || !lostFocus()) return
+    if (open || !lostFocus(focusRef.current)) return
     focusRef.current.inside = false
     const before = focusRef.current.before
     if (before?.isConnected && !before.matches(':disabled')) {
@@ -209,16 +239,17 @@ function SharedParts({
     <>
       {isItems && joinCommand.canJoin && (
         <SidebarSection title={SECTION_NAMES.join}>
-          <Button
+          <ReasonedButton
             size="sm"
             variant="outline"
             className="w-full text-xs"
-            title={`${COMMAND_NAMES.joinBins} (${MOD_KEY}+${JOIN_KEY.label})`}
+            name={COMMAND_NAMES.joinBins}
+            shortcut={`${MOD_KEY}+${JOIN_KEY.label}`}
             // The button goes with the selection, so the joined bin's row takes the keyboard.
             onClick={() => joinCommand.join(focusRow)}
           >
             {COMMAND_NAMES.joinBins}
-          </Button>
+          </ReasonedButton>
         </SidebarSection>
       )}
 

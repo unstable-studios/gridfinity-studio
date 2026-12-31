@@ -1,20 +1,35 @@
+import { cn } from '@/lib/utils'
 import { FieldNote } from './FieldNote'
 
 /** How many pocket depth warnings are listed. Preview lists every one. */
 const MAX_DEPTH_WARNINGS = 3
 
-/** A warning under the field or in the section it is about. */
+/**
+ * A warning under the field or in the section it is about.
+ *
+ * `answers` is for the warning that stops a form's button, which is never dimmed: a press of the
+ * button that the warning stops moves the keyboard to it through this ref. The warning is then
+ * outlined, and a screen reader reads it again.
+ */
 export function WarningNote({
   id,
+  answers,
   children
 }: {
   id?: string
+  answers?: React.Ref<HTMLDivElement>
   children: React.ReactNode
 }): React.JSX.Element {
+  const takesFocus = answers !== undefined
   return (
     <div
       id={id}
-      className="flex items-start gap-1 text-[10px] leading-tight text-amber-700 dark:text-amber-400"
+      ref={answers}
+      tabIndex={takesFocus ? -1 : undefined}
+      className={cn(
+        'flex items-start gap-1 text-[10px] leading-tight text-amber-700 dark:text-amber-400',
+        takesFocus && 'rounded-sm outline-offset-2 outline-amber-500 focus:outline-2'
+      )}
     >
       <span aria-hidden="true">⚠</span>
       <span>{children}</span>

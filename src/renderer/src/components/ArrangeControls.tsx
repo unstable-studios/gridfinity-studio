@@ -1,15 +1,19 @@
-import { useId } from 'react'
 import { Button } from '@unstable-studios/ui'
 import type { LayoutEngine } from '@/layout-engine'
 import type { ArrangeTarget } from '@/layout-engine/arrange-target'
-import { arrangeCommands, canRun, runArrangeCommand } from '@/lib/arrange-commands'
+import { arrangeCommands, runArrangeCommand } from '@/lib/arrange-commands'
 import type { ArrangeCommand } from '@/lib/arrange-commands'
 import { MOD_KEY } from '@/lib/platform'
 import { usePocketRows } from '@/hooks/usePocketRows'
 import { Checkbox } from '@/components/ui/checkbox'
+import { ReasonedButton } from '@/components/ui/reasoned-button'
 import { COMMAND_NAMES } from '../../../shared/names'
 
-/** Align and distribute buttons for the current selection. `target` decides which show. */
+/**
+ * Align and distribute buttons for the current selection. `target` decides which show. One that
+ * can't run is dimmed and says what turns it back on, on itself (`ReasonedButton`), never in a
+ * line under the buttons.
+ */
 export default function ArrangeControls({
   engine,
   selectedIds,
@@ -25,32 +29,23 @@ export default function ArrangeControls({
   const offered = arrangeCommands(target).filter((c) => c.offered)
   const align = offered.filter((c) => c.action.type === 'align')
   const distribute = offered.filter((c) => c.action.type === 'distribute')
-  const reasons = [...new Set(offered.flatMap((c) => c.disabledReason ?? []))]
-  const reasonId = useId()
   const rows = usePocketRows()
 
-  const button = (command: ArrangeCommand): React.JSX.Element => {
-    const enabled = canRun(command)
-    const shortcut = `${MOD_KEY}+Shift+${command.keyLabel}`
-    return (
-      <Button
-        key={command.id}
-        variant="outline"
-        size="icon-sm"
-        // Disabled buttons stay in the tab order, so the reason can be found.
-        className="w-full aria-disabled:opacity-50 aria-disabled:cursor-not-allowed"
-        aria-label={command.label}
-        aria-disabled={enabled ? undefined : true}
-        aria-describedby={command.disabledReason ? reasonId : undefined}
-        title={command.disabledReason ?? `${command.label} (${shortcut})`}
-        onClick={() => {
-          if (enabled) runArrangeCommand(engine, selectedIds, command.id, tolerance)
-        }}
-      >
-        <command.icon aria-hidden />
-      </Button>
-    )
-  }
+  const button = (command: ArrangeCommand): React.JSX.Element => (
+    <ReasonedButton
+      key={command.id}
+      variant="outline"
+      size="icon-sm"
+      className="w-full"
+      name={command.label}
+      iconOnly
+      shortcut={`${MOD_KEY}+Shift+${command.keyLabel}`}
+      reason={command.disabledReason ?? null}
+      onClick={() => runArrangeCommand(engine, selectedIds, command.id, tolerance)}
+    >
+      <command.icon aria-hidden />
+    </ReasonedButton>
+  )
 
   return (
     <div className="space-y-1.5">
@@ -61,11 +56,6 @@ export default function ArrangeControls({
         <div role="group" aria-label="Distribute" className="grid grid-cols-6 gap-1">
           {distribute.map(button)}
         </div>
-      )}
-      {reasons.length > 0 && (
-        <p id={reasonId} className="text-[11px] text-zinc-500">
-          {reasons.join(' ')}
-        </p>
       )}
       {target.kind === 'shapes' && !target.canDistribute && (
         <p className="text-[11px] text-zinc-500">

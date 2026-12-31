@@ -22,6 +22,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createLayoutEngine } from '@/layout-engine/create-engine'
 import { LayoutEngineCtx } from '@/layout-engine/engine-context'
 import type { LayoutEngine } from '@/layout-engine/interface'
+import { NO_BED_TEXT } from '@/lib/print-plates'
 import { AutoArrangeDialog } from '../AutoArrangeDialog'
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
@@ -119,6 +120,31 @@ describe('with a group of bins', () => {
     expect(text()).toContain('The 2 selected bins and the rest of their groups go')
     await act(async () => button('Arrange').click())
     expect(xOf('b') - xOf('a')).toBe(84)
+    expect(xOf('c')).toBeLessThan(210)
+  })
+
+  it('says where to choose a printer when Print bed is chosen with none, and then arranges nothing', async () => {
+    // Not dimmed: nothing in the dialog would turn it back on.
+    const bed = button('Print bed') as HTMLButtonElement
+    expect(bed.disabled).toBe(false)
+    expect(bed.getAttribute('aria-disabled')).toBeNull()
+    expect(text()).not.toContain(NO_BED_TEXT)
+    await act(async () => bed.click())
+    const arrange = button('Arrange')
+    const note = document.getElementById(arrange.getAttribute('aria-describedby') ?? '')
+    expect(note?.textContent).toContain(NO_BED_TEXT)
+    expect(note?.closest('[role="status"]')).not.toBeNull()
+    await act(async () => arrange.focus())
+    await act(async () => arrange.click())
+    expect([xOf('a'), xOf('b'), xOf('c')]).toEqual([0, 84, 210])
+    // The press is answered: the keyboard is on the warning, which shows it and reads it out.
+    expect(document.activeElement).toBe(note)
+
+    // Another area, and it packs.
+    await act(async () => button('Smallest area').click())
+    expect(text()).not.toContain(NO_BED_TEXT)
+    expect(button('Arrange').getAttribute('aria-describedby')).toBeNull()
+    await act(async () => button('Arrange').click())
     expect(xOf('c')).toBeLessThan(210)
   })
 

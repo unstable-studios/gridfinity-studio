@@ -29,7 +29,8 @@ import { holdFileKeys } from '@/lib/file-keys'
  * The Pattern dialog (spec 015): counts and spacing along X and Y for the item Pattern was
  * chosen for. The canvas shows the pattern while it is open, without recording it. Create
  * adds it as one undo step and selects it; Cancel leaves the layout and the history as they
- * were. Mount once.
+ * were. Create is never dimmed: a pattern that can't be made says why under the fields as soon
+ * as it is set, and a press then makes nothing and leaves the dialog open. Mount once.
  */
 export default function PatternDialog(): React.JSX.Element {
   const sourceId = usePatternDialog((s) => s.sourceId)
@@ -69,6 +70,7 @@ function PatternDialogBody({
   const createdRef = useRef(false)
   const [settings, setSettings] = useState(() => defaultPatternSettings(opened.extent))
   const hintId = useId()
+  const warning = useRef<HTMLDivElement>(null)
 
   const pattern: LayoutPattern = {
     id: opened.id,
@@ -101,7 +103,11 @@ function PatternDialogBody({
   useEffect(() => holdFileKeys(), [])
 
   const create = (): void => {
-    if (problem) return
+    // Never dimmed, as a form's own button. Pressed with a problem, it is answered with it.
+    if (problem) {
+      warning.current?.focus()
+      return
+    }
     createdRef.current = createPattern(engine, pattern)
     onClose()
   }
@@ -123,20 +129,20 @@ function PatternDialogBody({
 
       <div className="space-y-3 py-2 text-xs">
         <PatternSettingsFields settings={settings} extent={opened.extent} onChange={setSettings} />
-        <div role="status">{problem && <WarningNote id={hintId}>{problem}</WarningNote>}</div>
+        <div role="status">
+          {problem && (
+            <WarningNote id={hintId} answers={warning}>
+              {problem}
+            </WarningNote>
+          )}
+        </div>
       </div>
 
       <DialogFooter>
         <Button variant="outline" onClick={onClose}>
           Cancel
         </Button>
-        <Button
-          // Stays in the tab order while it can't run, so the hint can be found.
-          className="aria-disabled:opacity-50 aria-disabled:cursor-not-allowed"
-          aria-disabled={problem ? true : undefined}
-          aria-describedby={problem ? hintId : undefined}
-          onClick={create}
-        >
+        <Button aria-describedby={problem ? hintId : undefined} onClick={create}>
           Create
         </Button>
       </DialogFooter>

@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest'
-import { arrangeCommands, canRun, commandForKey } from '../arrange-commands'
+import {
+  COPIES_DONT_FIT_TEXT,
+  POCKETS_DONT_FIT_TEXT,
+  TOGETHER_DONT_FIT_TEXT,
+  arrangeCommands,
+  canRun,
+  commandForKey
+} from '../arrange-commands'
 import type { ArrangeTarget } from '@/layout-engine/arrange-target'
 import { COMMANDS, COMMAND_NAMES } from '../../../../shared/names'
 import type { BinTarget, Command, CommandId } from '../../../../shared/names'
@@ -89,8 +96,89 @@ describe('arrangeCommands', () => {
     expect(commands['distribute-vertical'].offered).toBe(true)
     expect(canRun(commands['distribute-vertical'])).toBe(false)
     expect(commands['distribute-vertical'].disabledReason).toBe(
-      'The pockets don’t fit one above another inside the bin’s walls. Make the bin bigger or the pockets smaller.'
+      'One above another, the pockets don’t fit in the bin. Make the bin deeper, or its pockets, patterns or groups smaller along Y.'
     )
+  })
+})
+
+describe('why a command is dimmed, by what was measured', () => {
+  const inBin: Pick<ArrangeTarget, 'frame' | 'modes' | 'canDistribute'> = {
+    frame,
+    modes: ['centerX', 'centerY'],
+    canDistribute: false
+  }
+  const why = (target: ArrangeTarget, id: string): string | undefined =>
+    byId(target)[id].disabledReason
+  /** A box as `box` makes it, `h` high from `minY`. */
+  const tall = (id: string, minY: number, h: number): ArrangeTarget['boxes'][number] => ({
+    ...box(id, 0, 10),
+    minY,
+    maxY: minY + h
+  })
+
+  it.each(['shapeInBin', 'binPockets'] as const)(
+    'names the copies for one patterned pocket: %s',
+    (kind) => {
+      const wide: ArrangeTarget = { ...inBin, kind, patterned: true, boxes: [box('a', 0, 110)] }
+      expect(why(wide, 'align-centerX')).toBe(COPIES_DONT_FIT_TEXT.centerX)
+      expect(why(wide, 'align-centerY')).toBeUndefined()
+      const deep: ArrangeTarget = { ...wide, boxes: [tall('a', 0, 20)] }
+      expect(why(deep, 'align-centerX')).toBeUndefined()
+      expect(why(deep, 'align-centerY')).toBe(COPIES_DONT_FIT_TEXT.centerY)
+      // With no copies it can always be centered, however big.
+      expect(why({ ...wide, patterned: false }, 'align-centerX')).toBeUndefined()
+    }
+  )
+
+  it('names the pockets together for a bin’s pockets, where the box around them all was measured', () => {
+    // Each is 40 wide and fits the 100 on its own. From 0 to 110 they don't.
+    const apart: ArrangeTarget = {
+      ...inBin,
+      kind: 'binPockets',
+      patterned: true,
+      boxes: [box('a', 0, 40), box('b', 70, 40)]
+    }
+    expect(why(apart, 'align-centerX')).toBe(TOGETHER_DONT_FIT_TEXT.centerX)
+    expect(why(apart, 'align-centerY')).toBeUndefined()
+    const above: ArrangeTarget = { ...apart, boxes: [tall('a', 0, 10), tall('b', 10, 10)] }
+    expect(why(above, 'align-centerX')).toBeUndefined()
+    expect(why(above, 'align-centerY')).toBe(TOGETHER_DONT_FIT_TEXT.centerY)
+    // One of them too wide on its own, which only a patterned one can be held to: the same
+    // text, which names the patterns as well as the room between the pockets.
+    const one: ArrangeTarget = { ...apart, boxes: [box('a', 0, 110), box('b', 0, 10)] }
+    expect(why(one, 'align-centerX')).toBe(TOGETHER_DONT_FIT_TEXT.centerX)
+    expect(TOGETHER_DONT_FIT_TEXT.centerX).toContain(
+      'pockets and patterns smaller or closer together'
+    )
+    // Closer together they fit, with the pattern as it was.
+    const closer: ArrangeTarget = { ...apart, boxes: [box('a', 0, 40), box('b', 50, 40)] }
+    expect(why(closer, 'align-centerX')).toBeUndefined()
+    expect(why({ ...apart, patterned: false }, 'align-centerX')).toBeUndefined()
+  })
+
+  it('gives one reason for what doesn’t fit side by side, be it pockets, a pattern or a group', () => {
+    const boxes = [box('a', 0, 60), box('b', 60, 60)]
+    const pockets: ArrangeTarget = {
+      ...inBin,
+      kind: 'binPockets',
+      patterned: false,
+      boxes,
+      canDistribute: true
+    }
+    const withPattern: ArrangeTarget = { ...pockets, patterned: true }
+    const withGroup: ArrangeTarget = {
+      ...pockets,
+      boxes: [{ ...boxes[0], isGroup: true, shapeIds: ['a', 'c'] }, boxes[1]]
+    }
+    for (const target of [pockets, withPattern, withGroup]) {
+      expect(why(target, 'distribute-horizontal')).toBe(POCKETS_DONT_FIT_TEXT.horizontal)
+      expect(why(target, 'distribute-vertical')).toBe(POCKETS_DONT_FIT_TEXT.vertical)
+    }
+    // It says nothing of a pocket's width or height, which a pattern and a group don't have.
+    for (const text of Object.values(POCKETS_DONT_FIT_TEXT)) {
+      expect(text).not.toMatch(/pockets’ (width|height)/)
+      expect(text).toMatch(/pockets, patterns or groups smaller along [XY]\.$/)
+    }
   })
 })
 

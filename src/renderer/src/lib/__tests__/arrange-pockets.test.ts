@@ -22,6 +22,8 @@ import { UndoRedoStack } from '@/layout-engine/undo-redo-stack'
 import { arrangeBinPockets, movesBeside, planPocketRows, pocketGap } from '../arrange-pockets'
 import {
   COPIES_DONT_FIT_TEXT,
+  POCKETS_DONT_FIT_TEXT,
+  TOGETHER_DONT_FIT_TEXT,
   arrangeCommands,
   canRun,
   runArrangeCommand
@@ -482,7 +484,7 @@ describe('arrangeBinPockets', () => {
     for (const selected of ['b', 'a']) {
       const target = arrangeTarget(engine, [selected], 0.25)
       const command = arrangeCommands(target).find((c) => c.id === 'align-centerX')!
-      expect(command.disabledReason, selected).toBe(COPIES_DONT_FIT_TEXT)
+      expect(command.disabledReason, selected).toBe(COPIES_DONT_FIT_TEXT.centerX)
       // Up and down they fit.
       expect(canRun(arrangeCommands(target).find((c) => c.id === 'align-centerY')!)).toBe(true)
       runArrangeCommand(engine, [selected], 'align-centerX', 0.25)
@@ -492,6 +494,45 @@ describe('arrangeBinPockets', () => {
     engine.updateGroup('b', { width: 126 })
     engine.translateShapes([{ id: 'a', dx: 1, dy: 0 }])
     expect(engine.getShape('a')!.groupId).toBe('b')
+  })
+
+  it('names the pockets together, not the copies, when the box around them all is too wide', () => {
+    engine.createGroup(bin('b', 2, 1))
+    add(rect('a', 6, 180, 10, 10), 'b')
+    engine.addPattern(row('p', 'a', 3, 10))
+    add(rect('c', 78, 180, 10, 10), 'b')
+    const frame = arrangeTarget(engine, ['b'], 0.25)!.frame!
+    const room = frame.maxX - frame.minX
+    const why = (selected: string, id: string): string | undefined =>
+      arrangeCommands(arrangeTarget(engine, [selected], 0.25)).find((c) => c.id === id)!
+        .disabledReason
+    // The copies take 1 to 31, and fit. With the pocket at 73 to 83, all of them don't.
+    expect(whole('a')[2] - whole('a')[0]).toBeLessThan(room)
+    expect(box('c')[2] - whole('a')[0]).toBeGreaterThan(room)
+    expect(why('b', 'align-centerX')).toBe(TOGETHER_DONT_FIT_TEXT.centerX)
+    expect(why('b', 'align-centerY')).toBeUndefined()
+    // The patterned pocket on its own can be centered: its copies were measured, and fit.
+    expect(why('a', 'align-centerX')).toBeUndefined()
+
+    // A smaller pattern doesn't turn it back on. Pockets closer together do.
+    const [axis] = engine.getPattern('p')!.axes
+    engine.updatePattern('p', { axes: [{ ...axis, count: 2 }] })
+    expect(why('b', 'align-centerX')).toBe(TOGETHER_DONT_FIT_TEXT.centerX)
+    engine.translateShapes([{ id: 'c', dx: -10, dy: 0 }])
+    expect(why('b', 'align-centerX')).toBeUndefined()
+  })
+
+  it('says why a pattern and a pocket can’t be spaced side by side, in words that hold for both', () => {
+    engine.createGroup(bin('b', 2, 1))
+    add(rect('a', 10, 180, 10, 10), 'b')
+    // Five copies take 70, and the pocket 20: 90 in a bin with less than 84 of room.
+    engine.addPattern(row('p', 'a', 5, 15))
+    add(rect('c', 60, 165, 20, 10), 'b')
+    const commands = arrangeCommands(arrangeTarget(engine, ['b'], 0.25))
+    const why = (id: string): string | undefined =>
+      commands.find((c) => c.id === id)!.disabledReason
+    expect(why('distribute-horizontal')).toBe(POCKETS_DONT_FIT_TEXT.horizontal)
+    expect(why('distribute-vertical')).toBeUndefined()
   })
 
   it('still centers one pocket too big for its bin', () => {

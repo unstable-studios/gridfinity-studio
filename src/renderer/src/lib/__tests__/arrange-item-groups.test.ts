@@ -28,6 +28,7 @@ import {
   arrangeCommands,
   COPIES_DONT_FIT_TEXT,
   LEAVES_BIN_TEXT,
+  POCKETS_DONT_FIT_TEXT,
   runArrangeCommand
 } from '../arrange-commands'
 import { arrangeBinPockets, planPocketRows } from '../arrange-pockets'
@@ -264,13 +265,25 @@ describe('a group of pockets as one', () => {
       expect(why('align-centerX', 'left')).toBeUndefined()
     })
 
+    it('can’t be spaced side by side when the group is too wide, whatever its pockets’ width', () => {
+      // The bin's two pockets are 10 wide each. The group is 110, from 15 to 125.
+      add(pocket('a', 20), pocket('out', 120), pocket('c', 70, 60))
+      group('a', 'out')
+      expect(binOf('a', 'out', 'c')).toEqual(['left', null, 'left'])
+      expect(why('distribute-horizontal', 'left')).toBe(POCKETS_DONT_FIT_TEXT.horizontal)
+      expect(why('distribute-vertical', 'left')).toBeUndefined()
+      // A smaller group turns it back on, with every pocket as wide as it was.
+      engine.translateShapes([{ id: 'out', dx: -60, dy: 0 }])
+      expect(why('distribute-horizontal', 'left')).toBeUndefined()
+    })
+
     it('can’t be centered with a pattern wider than the bin', () => {
       add(pocket('a', 40), pocket('p1', 10, 60))
       const pattern = row('p', 'p1')
       const [axis] = pattern.axes
       engine.addPattern({ ...pattern, axes: [{ ...axis, count: 7 }] })
       group('a', 'p')
-      expect(why('align-centerX', 'left')).toBe(COPIES_DONT_FIT_TEXT)
+      expect(why('align-centerX', 'left')).toBe(COPIES_DONT_FIT_TEXT.centerX)
     })
   })
 

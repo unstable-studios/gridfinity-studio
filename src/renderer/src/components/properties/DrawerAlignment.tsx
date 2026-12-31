@@ -1,4 +1,4 @@
-import { Button } from '@unstable-studios/ui'
+import { ReasonedButton } from '@/components/ui/reasoned-button'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { useDrawerAlign } from '@/hooks/useDrawerAlign'
 import type { LayoutEngine } from '@/layout-engine'
@@ -103,21 +103,18 @@ export function DrawerCommand({
   onRun: () => void
 }): React.JSX.Element {
   return (
-    <Button
+    <ReasonedButton
       variant="outline"
       size="sm"
-      // Disabled buttons stay in the tab order, so the reason can be found.
-      className="w-full text-xs aria-disabled:cursor-not-allowed aria-disabled:opacity-50"
-      aria-disabled={noteId ? true : undefined}
-      aria-describedby={noteId ?? undefined}
+      className="w-full text-xs"
+      reasonId={noteId}
       onClick={() => {
-        if (noteId) return
         // A field that is still being stepped ends here, as an undo step of its own.
         flushPendingCommits()
         onRun()
       }}
     >
       {label}
-    </Button>
+    </ReasonedButton>
   )
 }

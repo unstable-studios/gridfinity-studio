@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react'
 import { HistoryIcon, XIcon } from 'lucide-react'
+import { ReasonedButton } from '@/components/ui/reasoned-button'
 import { useUndoRedo } from '@/hooks/useUndoRedo'
 import { cn } from '@/lib/utils'
 import { PANEL_NAMES } from '../../../shared/names'
@@ -43,15 +44,15 @@ export default function HistoryPanel(): React.JSX.Element {
             <h2 className="font-semibold text-zinc-900 dark:text-zinc-100">
               {PANEL_NAMES.history}
             </h2>
-            <button
-              type="button"
-              aria-label="Close history"
-              title="Close history"
+            <ReasonedButton
+              plain
+              iconOnly
+              name="Close history"
               onClick={() => setOpen(false)}
               className="rounded p-0.5 text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-100"
             >
               <XIcon className="size-3.5" aria-hidden />
-            </button>
+            </ReasonedButton>
           </header>
           {/* Newest first. Steps above the current one are the ones redo would bring back. */}
           <ol reversed className="overflow-y-auto p-1">
@@ -64,7 +65,6 @@ export default function HistoryPanel(): React.JSX.Element {
                     type="button"
                     ref={index === current ? currentRef : undefined}
                     aria-current={index === current ? 'step' : undefined}
-                    title={label}
                     onClick={() => goTo(index)}
                     className={cn(
                       'flex w-full items-center gap-2 rounded px-2 py-1 text-left hover:bg-zinc-100 dark:hover:bg-zinc-800',
@@ -75,7 +75,10 @@ export default function HistoryPanel(): React.JSX.Element {
                           : 'text-zinc-700 dark:text-zinc-300'
                     )}
                   >
-                    <span className="min-w-0 flex-1 truncate">{label}</span>
+                    {/* The whole of a name that is cut short, which is not the button's name. */}
+                    <span className="min-w-0 flex-1 truncate" title={label}>
+                      {label}
+                    </span>
                     {index > current && <span className="shrink-0 text-[10px]">Undone</span>}
                   </button>
                 </li>

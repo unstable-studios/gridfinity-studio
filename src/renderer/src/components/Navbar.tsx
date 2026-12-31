@@ -1,4 +1,4 @@
-import { Fragment, useLayoutEffect, useRef } from 'react'
+import { Fragment, useLayoutEffect, useRef, useState } from 'react'
 import Logo from './Logo'
 import {
   Navbar as NavbarRoot,
@@ -18,6 +18,7 @@ import {
   MenubarSubContent,
   MenubarShortcut
 } from '@/components/ui/menubar'
+import { ReasonedButton } from '@/components/ui/reasoned-button'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { useProject } from '@/hooks/useProject'
 import { useEditCommands } from '@/hooks/useEditCommands'
@@ -49,12 +50,14 @@ const HIDES = ['data-hide-app-name', 'data-hide-mode-names']
 
 /**
  * Keeps the top bar inside the window whatever the font's width: hides names one kind at a time
- * (`HIDES`) until it fits, and shows them again once there is room.
+ * (`HIDES`) until it fits, and shows them again once there is room. Returns whether Design's and
+ * Preview's names are hidden, for the buttons to say them another way.
  */
 function useBarFit(
   bar: React.RefObject<HTMLElement | null>,
   menus: React.RefObject<HTMLElement | null>
-): void {
+): boolean {
+  const [modeNamesHidden, setModeNamesHidden] = useState(false)
   useLayoutEffect(() => {
     const header = bar.current
     if (!header || !menus.current) return
@@ -62,9 +65,11 @@ function useBarFit(
     const fit = (): void => {
       for (const name of HIDES) header.removeAttribute(name)
       for (const name of HIDES) {
-        if (header.scrollWidth <= header.clientWidth) return
+        if (header.scrollWidth <= header.clientWidth) break
         header.setAttribute(name, '')
       }
+      // The same value again draws nothing, and a new one changes no width.
+      setModeNamesHidden(header.hasAttribute('data-hide-mode-names'))
     }
     // Observing starts with a call for the sizes as they are. The menus' width changes with the
     // font and with "Unsaved", and is never changed by `fit`, so this can't loop.
@@ -73,6 +78,7 @@ function useBarFit(
     sizes.observe(menus.current)
     return () => sizes.disconnect()
   }, [bar, menus])
+  return modeNamesHidden
 }
 
 /**
@@ -80,7 +86,8 @@ function useBarFit(
  * they are the rail beside the left panel (`ToolRail.tsx`). It fits every window from the 800px
  * minimum up, so the page never scrolls, and at that width Design and Preview keep their names.
  * With a wider font the app's name goes first, then Design's and Preview's, each when the bar no
- * longer fits with it (`useBarFit`). Their icons stay, with the name as a tooltip.
+ * longer fits with it (`useBarFit`). Their icons stay, and each shows its name when it is pointed
+ * at or has the keyboard.
  *
  * It draws the bar and nothing else. The keyboard shortcuts, the close guard, the update state,
  * the window title and every dialog are `AppHost`'s: the menus here read commands from hooks that
@@ -92,7 +99,7 @@ export default function Navbar(): React.JSX.Element {
 
   const bar = useRef<HTMLElement>(null)
   const menus = useRef<HTMLElement>(null)
-  useBarFit(bar, menus)
+  const modeNamesHidden = useBarFit(bar, menus)
 
   return (
     <NavbarRoot
@@ -106,18 +113,21 @@ export default function Navbar(): React.JSX.Element {
       <NavbarContent ref={menus} className="shrink-0 gap-1">
         <AppMenubar />
         {isModified && (
-          <button
-            type="button"
+          <ReasonedButton
+            plain
+            // It reads what is so, and says what a press does when it is pointed at.
+            name={COMMAND_NAMES.save}
+            shortcut={`${MOD_KEY}+S`}
+            side="bottom"
             onClick={() => void saveProject()}
             className="ml-2 px-2 py-0.5 text-[10px] font-medium rounded-full bg-amber-100 text-amber-700 dark:bg-amber-900/40 dark:text-amber-400 hover:bg-amber-200 dark:hover:bg-amber-800/50 transition"
-            title={`${COMMAND_NAMES.save} (${MOD_KEY}+S)`}
           >
             Unsaved
-          </button>
+          </ReasonedButton>
         )}
       </NavbarContent>
       <NavbarActions className="ml-auto gap-2">
-        <ViewModeToggle />
+        <ViewModeToggle namesHidden={modeNamesHidden} />
         <PreviewActions />
         <ThemeToggle />
       </NavbarActions>
@@ -341,7 +351,12 @@ function AppMenubar() {
   )
 }
 
-function ViewModeToggle() {
+const MODES = [
+  { value: 'layout', Icon: SquareDashedIcon },
+  { value: 'review', Icon: BoxIcon }
+] as const
+
+function ViewModeToggle({ namesHidden }: { namesHidden: boolean }) {
   const { mode, setMode, setActiveTool } = useAppMode()
 
   return (
@@ -359,14 +374,15 @@ function ViewModeToggle() {
         }
       }}
     >
-      <ToggleGroupItem value="layout" title={MODE_NAMES.layout} className="gap-1.5">
-        <SquareDashedIcon className="size-3.5" />
-        <span className="group-data-hide-mode-names/bar:sr-only">{MODE_NAMES.layout}</span>
-      </ToggleGroupItem>
-      <ToggleGroupItem value="review" title={MODE_NAMES.review} className="gap-1.5">
-        <BoxIcon className="size-3.5" />
-        <span className="group-data-hide-mode-names/bar:sr-only">{MODE_NAMES.review}</span>
-      </ToggleGroupItem>
+      {MODES.map(({ value, Icon }) => (
+        <ToggleGroupItem key={value} value={value} className="gap-1.5" asChild>
+          {/* With its name hidden it is an icon, and shows the name as an icon button does. */}
+          <ReasonedButton plain name={MODE_NAMES[value]} iconOnly={namesHidden} side="bottom">
+            <Icon className="size-3.5" />
+            <span className="group-data-hide-mode-names/bar:sr-only">{MODE_NAMES[value]}</span>
+          </ReasonedButton>
+        </ToggleGroupItem>
+      ))}
     </ToggleGroup>
   )
 }

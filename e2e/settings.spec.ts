@@ -438,6 +438,17 @@ test('a bin larger than the print bed can be split along cuts placed by hand', a
   await expect(removeButtons.first()).toBeVisible()
   while ((await removeButtons.count()) > 0) await removeButtons.first().click()
   await expect(page.getByRole('button', { name: 'Add a cut to split', exact: true })).toBeDisabled()
+  // Its own words say what turns it back on, so it has no line and no tooltip, and it stays
+  // where the keyboard reaches it. A press of it splits nothing.
+  const noCut = page.getByRole('button', { name: 'Add a cut to split', exact: true })
+  await expect(noCut).toHaveAttribute('aria-disabled', 'true')
+  await expect(noCut).not.toHaveAttribute('disabled')
+  await noCut.focus()
+  await expect(noCut).toBeFocused()
+  await expect(app.tooltipLines).toHaveCount(0)
+  await noCut.click({ force: true })
+  await expect(cutsPanel).toBeVisible()
+  await expect(noCut).toBeVisible()
 
   // A vertical cut, added in the middle at 2 and dragged one unit right to 3.
   await page.getByRole('button', { name: 'Add vertical cut', exact: true }).click()
@@ -595,6 +606,14 @@ test('a bin can be split along cuts placed by hand with no print bed set', async
   await cutsPanel.getByRole('button', { name: /^Remove / }).click()
   await expect(cutsPanel.getByRole('button', { name: /^Remove / })).toHaveCount(0)
   await expect(page.getByRole('button', { name: 'Add vertical cut', exact: true })).toBeDisabled()
+  // On a row of its own, so what turns it back on is the line under it, and no tooltip.
+  const addVertical = page.getByRole('button', { name: 'Add vertical cut', exact: true })
+  await app.expectDimmed(addVertical, 'Make the bin wider to add a vertical cut.')
+  await expect(cutsPanel.getByText('Make the bin wider to add a vertical cut.')).toBeVisible()
+  await expect(cutsPanel.getByText(/to add a horizontal cut/)).toHaveCount(0)
+  await addVertical.hover()
+  await expect(addVertical).toHaveAttribute('aria-disabled', 'true')
+  await expect(app.tooltipLines).toHaveCount(0)
   await expect(page.getByRole('button', { name: 'Add horizontal cut', exact: true })).toBeFocused()
 
   expect(app.errors, 'no renderer errors').toEqual([])
