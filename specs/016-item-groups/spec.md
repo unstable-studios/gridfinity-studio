@@ -64,8 +64,8 @@ Where a change moves members, in any way, their bins are settled once, at the en
    the bin. **Center** is off when a pocket, or a copy of a pattern, whose center is in the bin would
    leave it. X and Y relative to the bin stop where the last pocket whose center is in the bin, or
    the last of a pattern's copies that reach it now, would leave, wherever the group's middle is. So
-   a field can always go back to the value it had before its last move, if the group had such a center
-   or copy there. A pocket that only reaches over the edge doesn't count: it leaves the bin when it
+   right after a move, a field can always go back to the value from before it, if the group had such a
+   center or copy then. A pocket that only reaches over the edge doesn't count: it leaves the bin when it
    moves, unless its center is then in it. With no center and no copy in the bin, no pocket says where
    to stop, and the middle does, on each axis by itself: where it is outside the bin it can only move
    toward it, and where it is in the bin it stays there. Such a group can leave the bin when it moves:
