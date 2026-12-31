@@ -19,7 +19,7 @@
 ## Phase 2: Bin Groups
 
 - [x] T012: Define `BinMetadata` interface — `{ widthUnits, depthUnits, heightUnits, hasLip }`. Global gridfinity config provides magnet/screw hole settings.
-- [x] T013: Implement bin creation via `engine.createGroup()` — wire the existing grid picker / "Add Bin" UI to create a `LayoutGroup` with `BinMetadata` and correct dimensions (`widthUnits * baseUnit`).
+- [x] T013: Implement bin creation via `engine.createGroup()` — wire the existing "Add Bin" UI to create a `LayoutGroup` with `BinMetadata` and correct dimensions (`widthUnits * baseUnit`).
 - [x] T014: Bin visual rendering — groups render as rounded rectangles with background fill/stroke via engine adapters.
 - [x] T016: Bin selection — clicking a group selects the bin. Sidebar shows bin properties when a group is selected, shape properties when a shape is selected.
 - [x] T015: Bin detail artwork — render magnet/screw hole circles and lip-inset boundary as non-interactive decorations within bin groups.
@@ -32,7 +32,7 @@
 - [x] T017: Bin drag with grid snap — groups snap to grid via lower-left corner. Single-select snaps live in both engines. Fabric multi-select snaps live via ActiveSelection; Konva multi-select snaps on dragend (Transformer limitation).
 - [X] T018: Bin resize — drag bin edges to change `widthUnits`/`depthUnits`. Grid-unit-quantized resize. (Sidebar resize works; drag-to-resize not yet implemented.)
 - [X] T019: Bin collision detection — prevent bin overlaps during drag/resize.
-- [ ] T020: Smoke test — create bins via grid picker, bins render with correct Gridfinity styling, drag/resize bins, collision rejection works, bins persist across save/load.
+- [ ] T020: Smoke test — create bins from the sidebar, bins render with correct Gridfinity styling, drag/resize bins, collision rejection works, bins persist across save/load.
 
 ## Phase 3: Drawing Tools
 

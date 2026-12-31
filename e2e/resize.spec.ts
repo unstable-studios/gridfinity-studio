@@ -106,9 +106,9 @@ test('resizing a bin with its handle takes in and lets go of pockets', async () 
   expect(pocketOf(saved, pocketId).groupId, 'a click takes nothing in').toBeNull()
   await expect(steps, 'and adds no step').toHaveCount(countBeforeClick)
 
-  // Nor is a click on the size the bin already has, in the size grid of its properties.
+  // Nor is entering the size the bin already has, in W and D of its properties.
   await selectBin()
-  await app.pickSize(2, 2)
+  await app.setSize(2, 2)
   saved = await app.save(file)
   expect(binOf(saved).width, 'same size from the sidebar').toBeCloseTo(unit * 2, 3)
   expect(pocketOf(saved, pocketId).groupId, 'the sidebar takes nothing in').toBeNull()

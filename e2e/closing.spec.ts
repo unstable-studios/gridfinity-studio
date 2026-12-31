@@ -223,9 +223,10 @@ test('closing right after scrolling a field asks, and saves the new value', asyn
   const [before] = (await app.save(file)).layoutSnapshot.shapes
 
   await app.answerUnsavedPrompt('save')
-  await page.getByRole('button', { name: /^Width/ }).hover()
+  // The pocket's width in Properties: the row to add a bin from has a Width of its own.
+  await app.properties.getByRole('button', { name: /^Width/ }).hover()
   await page.mouse.wheel(0, -100)
-  await expect(page.getByRole('button', { name: /^Width/ })).not.toHaveAccessibleName(
+  await expect(app.properties.getByRole('button', { name: /^Width/ })).not.toHaveAccessibleName(
     `Width, ${before.width!.toFixed(1)}mm`
   )
   await app.requestWindowClose()

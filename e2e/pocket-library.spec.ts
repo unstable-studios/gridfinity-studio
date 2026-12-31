@@ -165,7 +165,7 @@ test('Delete removes a shape clicked while a number is being typed', async () =>
   const row = (name: string): Locator => app.row(name)
   const typeWidth = async (): Promise<void> => {
     await row('Rectangle 1').click()
-    await page.getByRole('button', { name: /^Width, / }).click()
+    await app.properties.getByRole('button', { name: /^Width, / }).click()
     await page.keyboard.type('20')
   }
 

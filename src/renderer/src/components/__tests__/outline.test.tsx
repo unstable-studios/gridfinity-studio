@@ -29,6 +29,7 @@ import { useEngineUndoRedo } from '@/layout-engine'
 import type { LayoutEngine } from '@/layout-engine'
 import { AppModeCtx } from '@/hooks/useAppMode'
 import type { ActiveTool, AppModeContext } from '@/hooks/useAppMode'
+import { useAddRows } from '@/hooks/useAddRows'
 import { useEditCommands, useEditShortcuts, useRenaming } from '@/hooks/useEditCommands'
 import type { EditCommands } from '@/hooks/useEditCommands'
 import { useOutlineOpen } from '@/hooks/useOutlineOpen'
@@ -137,6 +138,8 @@ afterEach(async () => {
   useRenaming.setState({ id: null })
   useOutlineOpen.getState().reset()
   localStorage.clear()
+  // The Add rows as they are when the app starts, with nothing in storage.
+  useAddRows.setState(useAddRows.getInitialState(), true)
   vi.restoreAllMocks()
   tool = 'select'
   picked.mockClear()
@@ -200,20 +203,30 @@ const press = async (key: string, init: KeyboardEventInit = {}): Promise<boolean
 }
 const nextFrame = async (): Promise<void> =>
   act(async () => new Promise((resolve) => requestAnimationFrame(() => resolve())))
-const addButton = (): HTMLButtonElement =>
-  panel.querySelector<HTMLButtonElement>('button[aria-label="Add bin"]')!
+/** Add at a section's title, by the title without its count. It reads "Add". */
+const addLink = (title: string): HTMLButtonElement =>
+  section(title).querySelector<HTMLButtonElement>('button[aria-expanded]')!
 /** A section of the panel, whole, by its title without the count: "Space" or "Baseplates". */
 const section = (title: string): HTMLElement =>
   [...panel.querySelectorAll<HTMLElement>('[role="group"][aria-labelledby]')].find((one) =>
     titleOf(one).startsWith(title)
   )!
-/** The sizes a section's Add shows, as "2×1", while it shows them. */
-const sizesIn = (title: string): HTMLElement[] => [
-  ...section(title).querySelectorAll<HTMLElement>('button[aria-label*="×"]')
+/** The buttons of the panel that read as `name`: "Add bin" is the one in the row Add opens. */
+const buttonsNamed = (name: string, within: HTMLElement = panel): HTMLElement[] =>
+  [...within.querySelectorAll<HTMLElement>('button')].filter((one) => one.textContent === name)
+/** The W and D fields of the row a section's Add shows, while it shows it. */
+const sizeFields = (title: string): HTMLElement[] => [
+  ...section(title).querySelectorAll<HTMLElement>('[data-numeric-field], [data-numeric-edit]')
 ]
-const sizeButtons = (): HTMLElement[] => [
-  ...panel.querySelectorAll<HTMLElement>('button[aria-label="1×1"]')
-]
+/** Type a number in the Width or Depth field of a section's Add row, and leave the field open. */
+const typeSize = async (title: string, name: 'Width' | 'Depth', text: string): Promise<void> => {
+  await click(section(title).querySelector<HTMLElement>(`button[aria-label^="${name}, "]`)!)
+  const input = section(title).querySelector<HTMLInputElement>(`input[aria-label="${name}"]`)!
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, text)
+    input.dispatchEvent(new Event('input', { bubbles: true }))
+  })
+}
 const marked = (name: string): boolean => row(name).textContent.includes(HOLDS_SELECTION_TEXT)
 /** Whether a row is shown as selected. */
 const isSelected = (name: string): boolean => row(name).getAttribute('aria-selected') === 'true'
@@ -278,46 +291,51 @@ describe('the sections of the left panel in Design', () => {
     expect(row('out').textContent).toContain('Not in its group’s bin, so it isn’t cut.')
   })
 
-  // The one test here that opens, closes or uses Add: what it leaves is kept for as long as the
-  // app runs (`lib/add-bin-section.ts`), and no other test reads it.
-  it('keep the Bins title with no bins, and show and hide the sizes to add one from with Add', async () => {
+  // What a test leaves of Add (`hooks/useAddRows.ts`) is kept for as long as the app runs, so
+  // it is put back after each test.
+  it('keep the Bins title with no bins, and show and hide the row to add one from with Add', async () => {
     await show()
     expect(sections()).toEqual(['Space', 'Baseplates (0)', 'Bins (0)'])
     expect(trees()).toEqual([])
-    // It reads "Add", and is named for what it adds. With no bins the sizes are open already.
-    const add = addButton()
+    // It reads "Add", and its title says what it adds to: the button in the row is the one named
+    // "Add bin". With no bins the row is open already.
+    const add = addLink('Bins')
     expect(add.textContent).toBe('Add')
-    expect(add.getAttribute('aria-label')).toBe('Add bin')
+    expect(add.hasAttribute('aria-label')).toBe(false)
+    expect(document.getElementById(add.getAttribute('aria-describedby')!)!.textContent).toBe('Bins (0)') // prettier-ignore
     expect(add.getAttribute('aria-expanded')).toBe('true')
-    expect(sizeButtons()).toHaveLength(1)
-    expect(add.getAttribute('aria-controls')).toBe(sizeButtons()[0].closest('[id]')!.id)
+    expect(buttonsNamed('Add bin')).toHaveLength(1)
+    expect(add.getAttribute('aria-controls')).toBe(buttonsNamed('Add bin')[0].closest('[id]')!.id)
+    // The row is a width, a depth and the button, in that order, starting at 2 × 2.
+    expect(document.getElementById(add.getAttribute('aria-controls')!)!.textContent).toBe('W2uD2uAdd bin') // prettier-ignore
+    expect(sizeFields('Bins').map((one) => one.getAttribute('aria-label'))).toEqual(['Width, 2u', 'Depth, 2u']) // prettier-ignore
     // Add is in the title's line, inside the section it adds to.
     expect(add.parentElement!.textContent).toBe('Bins (0)Add')
     expect(add.closest('[role="group"]')!.getAttribute('aria-labelledby')).toBe(add.previousElementSibling!.id) // prettier-ignore
 
-    // A bin drawn on the canvas: the sizes get out of the way.
+    // A bin drawn on the canvas: the row gets out of the way.
     await act(async () => addBin('one', 0))
     expect(sections()).toEqual(['Space', 'Baseplates (0)', 'Bins (1)'])
     expect(add.getAttribute('aria-expanded')).toBe('false')
     expect(add.hasAttribute('aria-controls')).toBe(false)
-    expect(sizeButtons()).toHaveLength(0)
+    expect(buttonsNamed('Add bin')).toHaveLength(0)
 
-    // Add shows them and hides them.
+    // Add shows it and hides it.
     await click(add)
     expect(add.getAttribute('aria-expanded')).toBe('true')
-    expect(sizeButtons()).toHaveLength(1)
+    expect(buttonsNamed('Add bin')).toHaveLength(1)
     await click(add)
     expect(add.getAttribute('aria-expanded')).toBe('false')
-    expect(sizeButtons()).toHaveLength(0)
+    expect(buttonsNamed('Add bin')).toHaveLength(0)
     expect(selected(), 'Add selects nothing').toEqual([])
 
-    // A size adds a bin, and the sizes stay for the next one, between the title and the rows.
+    // Add bin adds a bin, and the row stays for the next one, between the title and the rows.
     await click(add)
-    await click(sizeButtons()[0])
+    await click(buttonsNamed('Add bin')[0])
     expect(engine.getAllGroups()).toHaveLength(2)
     expect(sections()).toEqual(['Space', 'Baseplates (0)', 'Bins (2)'])
     expect(add.getAttribute('aria-expanded')).toBe('true')
-    const size = sizeButtons()[0]
+    const size = buttonsNamed('Add bin')[0]
     const follows = (a: Node, b: Node): boolean =>
       (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0
     expect(follows(add, size)).toBe(true)
@@ -968,13 +986,16 @@ describe('the drawer and the baseplates, listed with the bins', () => {
     expect(trees()).toEqual([])
     expect(section('Space').textContent).toBe('SpaceNo drawerAdd drawer')
     expect(panel.textContent).not.toContain('Not in a bin')
-    // Add at Baseplates reads "Add", is named for what it adds, and is closed until clicked.
+    // Add at Baseplates reads "Add", its title says what it adds to, and it is closed until
+    // clicked: the button named for what it adds is in the row.
     const add = section('Baseplates').querySelector<HTMLButtonElement>('button')!
     expect(add.textContent).toBe('Add')
-    expect(add.getAttribute('aria-label')).toBe(COMMAND_NAMES.addBaseplate)
+    expect(add.hasAttribute('aria-label')).toBe(false)
+    expect(document.getElementById(add.getAttribute('aria-describedby')!)!.textContent).toBe('Baseplates (0)') // prettier-ignore
     expect(add.getAttribute('aria-expanded')).toBe('false')
     expect(add.parentElement!.textContent).toBe('Baseplates (0)Add')
-    expect(sizesIn('Baseplates')).toEqual([])
+    expect(sizeFields('Baseplates')).toEqual([])
+    expect(buttonsNamed(COMMAND_NAMES.addBaseplate)).toEqual([])
     expect(section('Baseplates').textContent).toBe('Baseplates (0)Add')
   })
 
@@ -995,20 +1016,25 @@ describe('the drawer and the baseplates, listed with the bins', () => {
     expect(sections()).toEqual(['Space', 'Baseplates (0)', 'Bins (2)', 'Not in a bin (1)'])
   })
 
-  it('add a baseplate from the sizes Add at Baseplates shows, selected, with Select to move it', async () => {
+  it('add a baseplate from the row Add at Baseplates shows, selected, with Select to move it', async () => {
     await showTray()
     await select('one')
     const add = section('Baseplates').querySelector<HTMLButtonElement>('button')!
     await click(add)
     expect(add.getAttribute('aria-expanded')).toBe('true')
-    expect(sizesIn('Baseplates').length).toBeGreaterThan(0)
-    expect(add.getAttribute('aria-controls')).toBe(sizesIn('Baseplates')[0].closest('[id]')!.id)
-    // Opening the sizes selects nothing and starts nothing.
+    expect(sizeFields('Baseplates').length).toBeGreaterThan(0)
+    const addBaseplate = (): HTMLElement =>
+      buttonsNamed(COMMAND_NAMES.addBaseplate, section('Baseplates'))[0]
+    expect(add.getAttribute('aria-controls')).toBe(addBaseplate().closest('[id]')!.id)
+    expect(document.getElementById(add.getAttribute('aria-controls')!)!.textContent).toBe('W2uD2uAdd baseplate') // prettier-ignore
+    // Opening the row selects nothing and starts nothing.
     expect(selected()).toEqual(['one'])
     expect(onBaseplates()).toBe(false)
     expect(picked).not.toHaveBeenCalled()
 
-    await click(section('Baseplates').querySelector<HTMLElement>('button[aria-label="2×1"]')!)
+    // Two wide by one deep: Enter in the field adds it, as the button does.
+    await typeSize('Baseplates', 'Depth', '1')
+    await press('Enter')
     const [plate] = engine.getAllBaseplates()
     expect(plate).toMatchObject({ widthUnits: 2, depthUnits: 1 })
     expect(selected()).toEqual([plate.id])
@@ -1017,17 +1043,17 @@ describe('the drawer and the baseplates, listed with the bins', () => {
     expect(sections()).toEqual(['Space', 'Baseplates (1)', 'Bins (2)', 'Not in a bin (1)'])
     expect(rowsOf(tree('Baseplates')).map((one) => one.textContent)).toEqual(['Baseplate 1 2×1'])
     expect(isSelected('Baseplate 1')).toBe(true)
-    // The sizes stay for the next one, between the title and the rows, until Add hides them.
+    // The row stays for the next one, between the title and the rows, until Add hides it.
     expect(add.getAttribute('aria-expanded')).toBe('true')
     const follows = (a: Node, b: Node): boolean =>
       (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0
-    expect(follows(add, sizesIn('Baseplates')[0])).toBe(true)
-    expect(follows(sizesIn('Baseplates')[0], tree('Baseplates'))).toBe(true)
-    await click(sizesIn('Baseplates')[0])
+    expect(follows(add, addBaseplate())).toBe(true)
+    expect(follows(addBaseplate(), tree('Baseplates'))).toBe(true)
+    await click(addBaseplate())
     expect(engine.getAllBaseplates()).toHaveLength(2)
     await click(add)
     expect(add.getAttribute('aria-expanded')).toBe('false')
-    expect(sizesIn('Baseplates')).toEqual([])
+    expect(sizeFields('Baseplates')).toEqual([])
     expect(engine.getAllBaseplates()).toHaveLength(2)
   })
 

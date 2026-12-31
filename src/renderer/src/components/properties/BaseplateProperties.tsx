@@ -1,6 +1,5 @@
 import { useId, useRef } from 'react'
 import { Checkbox } from '@/components/ui/checkbox'
-import { GridPicker } from '@/components/ui/grid-picker'
 import { NumericInput } from '@/components/ui/numeric-input'
 import type { NumericChange } from '@/components/ui/numeric-input'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
@@ -169,15 +168,6 @@ export default function BaseplateProperties({
               }}
             />
           </label>
-          {single && (
-            <GridPicker
-              width={single.widthUnits}
-              depth={single.depthUnits}
-              onChange={(widthUnits, depthUnits) =>
-                resizeBaseplate(engine, single.id, { widthUnits, depthUnits })
-              }
-            />
-          )}
           <div className="grid grid-cols-2 gap-1">
             {unitsField('W', 'Width', 'widthUnits')}
             {unitsField('D', 'Depth', 'depthUnits')}

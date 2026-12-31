@@ -102,4 +102,4 @@
 - #206 Bin canvas resize handles
 - #207 Auto-wrap selected items
 - #208 Realistic bin footprint rendering
-- #209 MxN grid picker for bin sizing
+- #209 MxN grid of squares for bin sizing (replaced by width and depth fields in #896)

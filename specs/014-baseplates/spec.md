@@ -69,8 +69,9 @@ this spec and in the code), which is a state of its own and not the active tool 
   is by then, which aligning can have moved since the baseplate was copied.
 - The left panel is the outline of the whole project (#895), the same whatever tool is active
   and whichever side is worked on: Space, with the drawer's row (or "No drawer" with Add
-  drawer); Baseplates, with its count, Add, which shows and hides a size picker that adds a
-  baseplate, and a row for each baseplate; then Bins, Not in a bin and the pocket library. At
+  drawer); Baseplates, with its count, Add, which shows and hides a width, a depth and a button
+  that adds a baseplate, and a row for each baseplate; then Bins, Not in a bin and the pocket
+  library. At
   first it listed only the first two, and only in baseplate mode. No row is dimmed. A click on a
   baseplate's row or the drawer's selects it and so starts the work, and a click on the row of
   a bin, a pocket, a pattern or a group ends it. A baseplate and a bin are never selected

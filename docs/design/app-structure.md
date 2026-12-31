@@ -27,15 +27,17 @@ close (`buildOutline` in `lib/outline.ts`, `useOutline`, and `useOutlineOpen` fo
 closed). A baseplate's row or the drawer's starts work on baseplates and a bin's or a pocket's ends
 it, and the first selected row is scrolled into view when the selection changes outside the panel
 (`useShowSelectedRow`). The Shapes list, the Add bin section and the baseplates' own set of sections
-are gone. Four steps remain. The window still says "drawer" for what this plan now calls the space,
-until
-#913 (decision 10). Add still opens the grid of squares, until #896 replaces it with a
-width and a depth (decision 9, screen 4); the tools are still in the top bar, until #897 makes them
-the rail beside the outline; and hiding the outline, the heading that stays in place and the small
-window are #898. Phases 2 to 5 are not drawn yet. Of the parts listed under [What is in good
+are gone. Adding by size is #896, which is built: Add at Bins and at Baseplates opens one row
+under the title with a width, a depth and a button (`AddBySize` in `components/left-panel/`,
+`useAddRows` for whether each row is open and the size it starts at; decision 9, screen 4), and the
+grid of squares is gone from there and from a bin's and a baseplate's properties. Three steps
+remain. The window still says "drawer" for what this plan now calls the space, until #913
+(decision 10); the tools are still in the top bar, until #897 makes them the rail beside the
+outline; and hiding the outline, the heading that stays in place and the small window are #898.
+Phases 2 to 5 are not drawn yet. Of the parts listed under [What is in good
 shape](#what-is-in-good-shape), Mike has named two so far: the grid of squares for picking a size
-goes (decision 6), and the tools become a rail beside the outline that follows the selection
-(decisions 7 and 8).
+went with #896 (decision 6), and the tools become a rail beside the outline that follows the
+selection (decisions 7 and 8).
 
 This plan follows the `unst:app-restructure` skill, which was written from a web app. Gridfinity
 Studio is a desktop app, so four things differ:
@@ -182,7 +184,8 @@ around.
 
 The review found these sound. That is a statement about how they work, not a decision to keep
 them as they are. Mike has named two that bother him so far, the grid of squares for picking a
-size (decision 6) and the tools (decisions 7 and 8), and is still to say about the rest.
+size (decision 6; gone with #896) and the tools (decisions 7 and 8), and is still to say
+about the rest.
 
 - Drawing, moving, resizing and selecting on the canvas, and stepping into a group or pattern.
 - The properties' fields, including editing several items at once.
@@ -600,8 +603,8 @@ words, and how it ships.
 ### Mike, 2026-12-29, while phase 1 was being drawn
 
 6. **The grid of squares for picking a size goes.** "I also don't love the grid view picker for
-   the bin sizing, we've grown beyond needing rhat". The picker (`components/ui/grid-picker.tsx`)
-   is in four places: Add at Bins, Add baseplate, a bin's properties and a baseplate's properties.
+   the bin sizing, we've grown beyond needing rhat". The grid of squares was in four places
+   (until #896): Add at Bins, Add baseplate, a bin's properties and a baseplate's properties.
    Phase 1's drawing removes it from all four: Add asks for a width and a depth in number fields,
    and the properties keep their W and D fields. Taking it out of the two baseplate places as
    well was my reading of his words, and he confirmed it for the properties too (decision 9).
@@ -623,8 +626,8 @@ words, and how it ships.
    what he wants, whether the rail swaps its tools with the selection or always holds all seven,
    whether Add asks for a size first or adds at once at the last size, and whether a baseplate's
    and a bin's properties keep the grid of squares. So: the screens as drawn, the rail swaps, Add
-   asks for a width and a depth first, and the picker goes from all four places, which leaves
-   `components/ui/grid-picker.tsx` with no user, so it is deleted.
+   asks for a width and a depth first, and the grid of squares goes from all four places, which
+   left its component with no user, so #896 deleted it.
 
 ### Mike, 2026-12-30, on the built outline
 

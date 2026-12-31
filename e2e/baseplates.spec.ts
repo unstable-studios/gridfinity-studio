@@ -270,21 +270,24 @@ test('Add at Baseplates and Add drawer work with a bin selected and Select activ
   await app.expectRowSelected(app.row('Bin 1'))
   await app.expectWorkingOnBaseplates(false)
 
-  // ── Add at Baseplates: its sizes are closed until it is clicked ────────────
-  const add = app.commandButton('addBaseplate')
+  // ── Add at Baseplates: its row is closed until it is clicked ───────────────
+  const add = app.addLink('baseplates')
   await expect(app.listTitle('baseplates', 0)).toBeVisible()
   await expect(add).toHaveText('Add')
   await expect(add).toHaveAttribute('aria-expanded', 'false')
-  const sizes = app.section('baseplates').getByRole('button', { name: /^\d+×\d+$/ })
+  const sizes = app.section('baseplates').getByRole('button', { name: /^(Width|Depth), \d+u$/ })
   await expect(sizes).toHaveCount(0)
+  await expect(app.commandButton('addBaseplate')).toHaveCount(0)
   await add.click()
   await expect(add).toHaveAttribute('aria-expanded', 'true')
   await expect(sizes).not.toHaveCount(0)
-  // Opening them selects nothing and starts nothing.
+  await expect(app.commandButton('addBaseplate')).toHaveText('Add baseplate')
+  // Opening it selects nothing and starts nothing.
   await app.expectRowSelected(app.row('Bin 1'))
   await app.expectWorkingOnBaseplates(false)
 
-  // A size adds a baseplate, selected, and that starts work on baseplates with Select.
+  // Add baseplate adds one of the size in the row, selected, and that starts work on baseplates
+  // with Select.
   await app.addBaseplate(2, 1)
   await expect(app.listTitle('baseplates', 1)).toBeVisible()
   await expect(app.row('Baseplate 1')).toHaveAccessibleName('Baseplate 1 2×1')
@@ -292,7 +295,7 @@ test('Add at Baseplates and Add drawer work with a bin selected and Select activ
   await app.expectWorkingOnBaseplates(true)
   await expect(app.tool('select')).toBeChecked()
   await expect(app.sectionTitle('baseplateProperties')).toBeVisible()
-  // The bin is still listed, and its sizes stay open for the next baseplate.
+  // The bin is still listed, and the row stays open for the next baseplate.
   await app.expectBinCount(1)
   await expect(add).toHaveAttribute('aria-expanded', 'true')
   await app.expectLatestSteps('Add Baseplate 1')
