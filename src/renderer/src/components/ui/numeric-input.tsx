@@ -1,20 +1,29 @@
 import { useState, useRef, useCallback, useEffect, useLayoutEffect } from 'react'
-import { flushSync } from 'react-dom'
 import type { DisplayUnit } from '../../../../shared/types/units'
 import { formatDimension, parseDimension, unitLabel } from '../../../../shared/types/units'
+import { canBeCommand } from '@/lib/canvas-keys'
 import { addPendingCommit, flushPendingCommits } from '@/lib/pending-commits'
 
-/** How a value came in: typed and entered, or stepped by a scrub, the wheel or an arrow key. */
+/**
+ * How a value came in. `typed`: entered, or stepped with an arrow key in the open field, which
+ * goes on from what it holds. `stepped`: dragged to, on the value or its label.
+ */
 export type NumericChange = 'typed' | 'stepped'
 
 export interface NumericInputProps {
   value: number
   onChange: (value: number, how: NumericChange) => void
   /**
-   * Called when an adjustment is finished: a typed value is entered, a scrub
-   * is released, or the wheel and arrow keys have been still for a moment. With
-   * text typed after a step, it waits until that is entered or given up.
-   * `onChange` fires for every step along the way.
+   * Called when an adjustment is finished: a typed value is entered, a drag is let go, or the
+   * arrow keys have been still for a moment. With text typed after a step, it waits until that
+   * is entered or given up. `onChange` fires for every step along the way.
+   *
+   * A drag given up with Esc is finished too: `onChange` gets the value the drag began at
+   * first, as a step, so the adjustment ends where it began. Record what differs from the start
+   * and that is nothing.
+   *
+   * A drag ends before the pointer is let go when a key gives a command, the window loses the
+   * keyboard or is hidden, or the pointer turns out to be up already: as if let go there.
    */
   onCommit?: () => void
   min?: number
@@ -36,10 +45,8 @@ export interface NumericInputProps {
    * `value`, and a typed value is sent even when it equals `value`.
    */
   mixed?: boolean
-  /** Shown, but it can't be typed in, scrubbed or stepped. */
+  /** Shown, but it can't be typed in, dragged or stepped. */
   disabled?: boolean
-  /** Whether the wheel steps the value. False in a list that scrolls. */
-  wheelSteps?: boolean
   /**
    * The value takes the room the label leaves, for a field on a row of its own. Without it the
    * value is as wide as in a row of two.
@@ -61,8 +68,14 @@ export interface NumericInputProps {
   onEnter?: () => void
 }
 
-/** How long the wheel or arrow keys stay quiet before a burst counts as finished. */
+/** How long the arrow keys stay quiet before a burst counts as finished. */
 const STEP_COMMIT_DELAY_MS = 400
+
+/** How far sideways a press on the value goes, in pixels, before it is a drag and not a click. */
+const DRAG_START_PX = 3
+
+/** How far a drag goes, in pixels, for each step. */
+const DRAG_STEP_PX = 4
 
 function clamp(v: number, min: number | undefined, max: number | undefined): number {
   if (min !== undefined && v < min) return min
@@ -103,7 +116,6 @@ export function NumericInput({
   displayUnit,
   mixed = false,
   disabled = false,
-  wheelSteps = true,
   fill = false,
   onTyped,
   onEnter
@@ -126,27 +138,38 @@ export function NumericInput({
   // Set while there is typed text that has not been applied yet. A step applies it. Other text
   // is never applied: it is rounded, and the value can have changed since.
   const typed = useRef(false)
+  // A press on the label or on the value, from pointer down until it is let go.
   const dragRef = useRef<{
+    /** The pointer that pressed. Another one, such as a second finger, is not part of it. */
+    pointerId: number
     startX: number
-    startValue: number
-    shiftKey: boolean
-    ctrlKey: boolean
-    metaKey: boolean
+    startY: number
+    /** How far sideways it goes before it is a drag. */
+    slack: number
+    /** The value when it became a drag, or null while it is only a press. */
+    startValue: number | null
+    /**
+     * The value the drag last asked for, or null before it has asked for any. It is not always
+     * the value shown: what the field is for can hold a value short of the one asked for.
+     */
+    asked: number | null
+    /** Given up with Esc: nothing more changes until it is let go. */
+    givenUp: boolean
+    /** Lets go of the pointer, and stops listening to the keys and the window. */
+    letGo: () => void
   } | null>(null)
+  // Whether the last press moved: as a drag, or `slack` pixels any other way. The click that
+  // ends one opens nothing.
+  const movedRef = useRef(false)
 
-  // Wheel and arrow steps come in bursts; the burst is finished once it has
-  // been quiet for a moment.
+  // Arrow steps come in bursts; the burst is finished once it has been quiet for a moment.
   const onCommitRef = useRef(onCommit)
   useEffect(() => {
     onCommitRef.current = onCommit
   })
   const commitTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const withdrawPendingRef = useRef<(() => void) | null>(null)
-  // Where a burst of wheel steps on mixed values has got to. The value shown is the first
-  // item's, which may be held at a limit while the others still move.
-  const mixedStepRef = useRef<number | null>(null)
   const commitNow = useCallback(() => {
-    mixedStepRef.current = null
     if (commitTimerRef.current) {
       clearTimeout(commitTimerRef.current)
       commitTimerRef.current = null
@@ -174,19 +197,28 @@ export function NumericInput({
     commitTimerRef.current = setTimeout(commitNow, STEP_COMMIT_DELAY_MS)
     commitLater()
   }, [commitNow, commitLater])
+  /** End the press under way, if there is one, and return it. */
+  const endPress = useCallback(() => {
+    const press = dragRef.current
+    dragRef.current = null
+    press?.letGo()
+    return press
+  }, [])
   useEffect(
     () => () => {
-      // Finish an adjustment that is still open if the field goes away first.
-      if (withdrawPendingRef.current || dragRef.current) {
-        dragRef.current = null
-        commitNow()
-      }
+      // Finish an adjustment that is still open if the field goes away first. A drag is one.
+      endPress()
+      if (withdrawPendingRef.current) commitNow()
     },
-    [commitNow]
+    [commitNow, endPress]
   )
 
+  /**
+   * Ask for `next`, rounded and within the limits, unless it is what was `asked` for last: the
+   * value shown, or in a drag the one its last step asked for. Returns what it came to.
+   */
   const apply = useCallback(
-    (next: number, how: NumericChange = 'stepped') => {
+    (next: number, how: NumericChange = 'stepped', asked: number = value): number => {
       // A step for several items that differ moves each from its own value, so each is kept
       // within the limits by the caller: one at the minimum doesn't stop the others.
       const clamped =
@@ -194,54 +226,157 @@ export function NumericInput({
           ? roundTo(next, precision)
           : clamp(roundTo(next, precision), min, max)
       // A typed value for several items sets each of them, even when it is the value shown.
-      if (clamped !== value || (mixed && how === 'typed')) onChange(clamped, how)
+      if (clamped !== asked || (mixed && how === 'typed')) onChange(clamped, how)
+      return clamped
     },
     [onChange, min, max, precision, value, mixed]
   )
 
-  // ── Drag-to-scrub on the label area ──────────────────────────
+  /**
+   * Give the field the value a drag began with: the value itself, not rounded or brought within
+   * the limits as a step is. Of several values the first can be back already, held at a limit,
+   * while the others are not. `asked` is as for `apply`.
+   */
+  const putBack = useCallback(
+    (start: number, asked: number = value): number => {
+      if (mixed || asked !== start) onChange(start, 'stepped')
+      return start
+    },
+    [onChange, value, mixed]
+  )
 
-  const onPointerDown = useCallback(
+  // ── Drag on the label or the value ───────────────────────────
+
+  // Set below, once the field knows its value: what a key does during a drag.
+  const onDragKeyRef = useRef<(e: KeyboardEvent) => void>(() => {})
+
+  /**
+   * End the press under way as the pointer does when it is let go: what a drag has come to is
+   * the value, and the adjustment is finished. Also where a press ends that never will be let
+   * go here, so that it does not go on listening.
+   */
+  const release = useCallback(() => {
+    const press = endPress()
+    // Given up, it has ended already. Never a drag, it is a click, which changes nothing.
+    if (press && press.startValue !== null && !press.givenUp) commitNow()
+  }, [commitNow, endPress])
+
+  const onPointerUp = useCallback(
     (e: React.PointerEvent) => {
-      if (editing || disabled) return
-      e.preventDefault()
+      // Another pointer, such as a second finger, is not part of the press.
+      if (dragRef.current?.pointerId === e.pointerId) release()
+    },
+    [release]
+  )
+
+  /**
+   * A press with the main button, which is a drag once it has gone `slack` pixels sideways. False
+   * when the field takes none: it is open or turned off, or another pointer is pressing it.
+   */
+  const startPress = useCallback(
+    (e: React.PointerEvent<HTMLElement>, slack: number): boolean => {
+      if (editing || disabled || e.button !== 0) return false
+      // A second finger leaves the drag to the first. The same pointer pressing again was never
+      // let go here, as when it went away, and that press ends first.
+      if (dragRef.current && dragRef.current.pointerId !== e.pointerId) return false
+      release()
       // As for a burst of steps: another field's open adjustment ends here.
       flushPendingCommits()
-      ;(e.target as HTMLElement).setPointerCapture(e.pointerId)
-      dragRef.current = {
-        startX: e.clientX,
-        startValue: value,
-        shiftKey: e.shiftKey,
-        ctrlKey: e.ctrlKey,
-        metaKey: e.metaKey
+      const target = e.currentTarget
+      const { pointerId } = e
+      target.setPointerCapture(pointerId)
+      // Heard before anything else hears the key: Esc gives up the drag and does nothing more,
+      // and a key that gives a command finds the drag ended.
+      const onKey = (key: KeyboardEvent): void => onDragKeyRef.current(key)
+      // The pointer can come up where the window does not hear it. Then the press is over.
+      const onHidden = (): void => {
+        if (document.visibilityState === 'hidden') release()
       }
+      window.addEventListener('keydown', onKey, true)
+      window.addEventListener('blur', release)
+      document.addEventListener('visibilitychange', onHidden)
+      movedRef.current = false
+      dragRef.current = {
+        pointerId,
+        startX: e.clientX,
+        startY: e.clientY,
+        slack,
+        startValue: null,
+        asked: null,
+        givenUp: false,
+        letGo: () => {
+          window.removeEventListener('keydown', onKey, true)
+          window.removeEventListener('blur', release)
+          document.removeEventListener('visibilitychange', onHidden)
+          if (target.hasPointerCapture(pointerId)) target.releasePointerCapture(pointerId)
+        }
+      }
+      return true
     },
-    [value, editing, disabled]
+    [editing, disabled, release]
   )
 
   const onPointerMove = useCallback(
     (e: React.PointerEvent) => {
-      const d = dragRef.current
-      if (!d) return
-      const dx = e.clientX - d.startX
-      const s = getStep(
-        { shiftKey: e.shiftKey, ctrlKey: e.ctrlKey, metaKey: e.metaKey },
-        step,
-        fineStep,
-        coarseStep
-      )
-      const delta = Math.round(dx / 4) * s
-      apply(d.startValue + delta)
+      const press = dragRef.current
+      if (!press || press.pointerId !== e.pointerId) return
+      // No button is down: the pointer came up where nothing heard it, so the press ends here.
+      if (e.buttons === 0) {
+        release()
+        return
+      }
+      // Turned off under the pointer: nothing more changes.
+      if (press.givenUp || disabled) return
+      const dx = e.clientX - press.startX
+      if (press.startValue === null) {
+        // Up or down is no drag, and no click either once it has gone as far as a drag would.
+        if (Math.abs(e.clientY - press.startY) >= DRAG_START_PX) movedRef.current = true
+        if (Math.abs(dx) < press.slack) return
+        // Read now and not at the press, which can have ended a typed edit in another field
+        // that changes this one.
+        press.startValue = value
+        movedRef.current = true
+      }
+      const steps = Math.round(dx / DRAG_STEP_PX)
+      // Against what the drag asked for last, not the value shown: a value that was not taken,
+      // as a size with no room for it, is not asked for again on every move, and the value shown
+      // is asked for when the drag comes back to it.
+      const asked = press.asked ?? value
+      // Back where it began, it holds what it began with, so there is nothing to record.
+      press.asked =
+        steps === 0
+          ? putBack(press.startValue, asked)
+          : apply(
+              press.startValue + steps * getStep(e, step, fineStep, coarseStep),
+              'stepped',
+              asked
+            )
       commitLater()
     },
-    [step, fineStep, coarseStep, apply, commitLater]
+    [value, step, fineStep, coarseStep, disabled, apply, putBack, commitLater, release]
   )
 
-  const onPointerUp = useCallback(() => {
-    if (!dragRef.current) return
-    dragRef.current = null
-    commitNow()
-  }, [commitNow])
+  // Esc during a drag: the value goes back to where the drag began, and the adjustment ends
+  // there, so nothing is recorded. The key does nothing else, such as close the dialog the field
+  // is in, however long it is held with the pointer down. Any other key that can give a command
+  // ends the drag as if it were let go, so the command starts from a finished adjustment and
+  // the rest of the press changes nothing. Shift, Ctrl and Cmd only change the step.
+  useLayoutEffect(() => {
+    onDragKeyRef.current = (e) => {
+      const press = dragRef.current
+      if (!press || press.startValue === null) return
+      if (e.key !== 'Escape') {
+        if (canBeCommand(e.key) && !press.givenUp) release()
+        return
+      }
+      e.preventDefault()
+      e.stopPropagation()
+      if (press.givenUp) return
+      press.givenUp = true
+      putBack(press.startValue, press.asked ?? value)
+      commitNow()
+    }
+  })
 
   // ── Click to edit ────────────────────────────────────────────
 
@@ -259,6 +394,18 @@ export function NumericInput({
     typed.current = false
     setEditing(true)
   }, [displayValue, mixed])
+
+  const onValueClick = useCallback(
+    (e: React.MouseEvent) => {
+      // Enter or Space with the pointer down: the field stays closed under the press.
+      if (dragRef.current) return
+      // A click the pointer makes ends a press, and one that moved opens nothing. Enter and
+      // Space make a click with no press, and `detail` 0.
+      if (e.detail > 0 && movedRef.current) return
+      startEditing()
+    },
+    [startEditing]
+  )
 
   useEffect(() => {
     if (editing) {
@@ -315,46 +462,6 @@ export function NumericInput({
     [editText, value, mixed, min, max, precision, apply, commitSoon, finishOthers]
   )
 
-  // ── Wheel ────────────────────────────────────────────────────
-
-  const stepByWheel = useCallback(
-    (e: WheelEvent) => {
-      const s = getStep(e, step, fineStep, coarseStep)
-      const direction = e.deltaY < 0 ? 1 : -1
-      // Values that differ leave the text empty: each is stepped, open or not.
-      if (editing && stepText(direction, s)) return
-      const from = mixed ? (mixedStepRef.current ?? value) : value
-      // Not mixed any more: the next step starts from the shared value again.
-      mixedStepRef.current = mixed ? from + direction * s : null
-      apply(from + direction * s)
-      commitSoon()
-    },
-    [step, fineStep, coarseStep, value, mixed, editing, stepText, apply, commitSoon]
-  )
-  const stepByWheelRef = useRef(stepByWheel)
-  useLayoutEffect(() => {
-    stepByWheelRef.current = stepByWheel
-  })
-
-  // React attaches wheel listeners as passive, which cannot preventDefault,
-  // so the panel behind would scroll with every step. Listen natively.
-  const rootRef = useRef<HTMLDivElement>(null)
-  useEffect(() => {
-    const root = rootRef.current
-    // Left to the panel or list behind, which scrolls.
-    if (!root || disabled || !wheelSteps) return
-    const onWheel = (e: WheelEvent): void => {
-      e.preventDefault()
-      // Finishing another field can apply a value typed there. It is drawn first, so the step
-      // starts from it: some fields write back every value they were drawn with. So is the step,
-      // for the next one, which can come before React would draw it.
-      flushSync(finishOthers)
-      flushSync(() => stepByWheelRef.current(e))
-    }
-    root.addEventListener('wheel', onWheel, { passive: false })
-    return () => root.removeEventListener('wheel', onWheel)
-  }, [disabled, wheelSteps, finishOthers])
-
   // ── Arrow keys ───────────────────────────────────────────────
 
   const onKeyDown = useCallback(
@@ -391,7 +498,8 @@ export function NumericInput({
 
   const onClosedKeyDown = useCallback(
     (e: React.KeyboardEvent<HTMLButtonElement>) => {
-      if (e.nativeEvent.isComposing) return
+      // With the pointer down on it, the field stays closed.
+      if (e.nativeEvent.isComposing || dragRef.current) return
       if (e.key === 'Enter') {
         // Not the click that Enter is on a button, which would open the field.
         e.preventDefault()
@@ -413,16 +521,19 @@ export function NumericInput({
   const width = fill ? 'w-full' : 'w-20 max-w-full'
   return (
     <div
-      ref={rootRef}
-      // Calls off a drag on the canvas before a step: see `callOffDragOnCommand`.
-      data-wheel-steps={wheelSteps && !disabled ? '' : undefined}
+      // A press here calls off a drag on the canvas first: see `callOffDragOnCommand`.
+      data-numeric-drag={disabled ? undefined : ''}
       className="flex min-w-0 items-center gap-1 text-xs"
     >
-      {/* Label / drag area */}
+      {/* Label: drag it to change the value */}
       {label && (
         <span
-          className={`text-zinc-500 select-none shrink-0 ${disabled ? '' : 'cursor-ew-resize'}`}
-          onPointerDown={onPointerDown}
+          className={`text-zinc-500 select-none shrink-0 ${disabled ? '' : 'cursor-ew-resize touch-none'}`}
+          // A drag at once: there is nothing here to click. Nothing is selected by it, and the
+          // keyboard stays where it is.
+          onPointerDown={(e) => {
+            if (startPress(e, 0)) e.preventDefault()
+          }}
           onPointerMove={onPointerMove}
           onPointerUp={onPointerUp}
           onPointerCancel={onPointerUp}
@@ -432,9 +543,9 @@ export function NumericInput({
         </span>
       )}
 
-      {/* Value area — drag the label to scrub, scroll the input to step,
-          click to edit, arrow keys + Shift/Cmd for fine/coarse step. No
-          discrete spinner buttons by design. */}
+      {/* Value: drag it or the label to change it, click it to type, and in the open field the
+          arrow keys step it. Shift makes a step fine and Cmd or Ctrl coarse. The wheel is left
+          to whatever scrolls behind. No discrete spinner buttons by design. */}
       <div className={`relative flex min-w-0 items-center ${fill ? 'flex-1' : ''}`}>
         {editing ? (
           <input
@@ -467,8 +578,14 @@ export function NumericInput({
             aria-label={ariaLabel && `${ariaLabel}, ${displayValue}${mixed ? '' : (suffix ?? '')}`}
             aria-describedby={describedBy}
             disabled={disabled}
-            className={`${width} bg-zinc-200/60 text-zinc-700 dark:bg-zinc-800/50 dark:text-zinc-300 font-mono text-xs text-right rounded px-1.5 py-0.5 hover:bg-zinc-300/60 dark:hover:bg-zinc-700/60 transition cursor-text disabled:cursor-default disabled:hover:bg-zinc-200/60 dark:disabled:hover:bg-zinc-800/50`}
-            onClick={startEditing}
+            className={`${width} bg-zinc-200/60 text-zinc-700 dark:bg-zinc-800/50 dark:text-zinc-300 font-mono text-xs text-right rounded px-1.5 py-0.5 hover:bg-zinc-300/60 dark:hover:bg-zinc-700/60 transition cursor-ew-resize touch-none disabled:cursor-default disabled:touch-auto disabled:hover:bg-zinc-200/60 dark:disabled:hover:bg-zinc-800/50`}
+            // A drag once it has gone a little way, and until then a click, which opens the field.
+            onPointerDown={(e) => void startPress(e, DRAG_START_PX)}
+            onPointerMove={onPointerMove}
+            onPointerUp={onPointerUp}
+            onPointerCancel={onPointerUp}
+            onLostPointerCapture={onPointerUp}
+            onClick={onValueClick}
             onKeyDown={onEnter ? onClosedKeyDown : undefined}
           >
             {displayValue}

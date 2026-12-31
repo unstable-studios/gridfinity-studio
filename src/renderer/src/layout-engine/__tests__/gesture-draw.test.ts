@@ -272,7 +272,7 @@ describe('a press that is taken whole takes the keyboard too', () => {
   })
 
   it.each(PRESSES)('one %s records a field’s steps that were still waiting', (_, init) => {
-    // A number field that was scrolled has not recorded its steps yet.
+    // A number field stepped with the arrow keys has not recorded its steps yet.
     const recorded = vi.fn()
     addPendingCommit(recorded)
     fire('pointerdown', 10, 10, init)

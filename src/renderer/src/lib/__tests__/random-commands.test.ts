@@ -221,7 +221,7 @@ describe('random commands', () => {
     )
   }
 
-  /** One step of the wheel in X or Y, as the field makes it. */
+  /** One step of a drag on X or Y, as the field makes it. */
   const step = (before: State): void => {
     const { oneIn, pick } = random
     const [block] = wholeBlocks(engine, engine.getSelectedIds())

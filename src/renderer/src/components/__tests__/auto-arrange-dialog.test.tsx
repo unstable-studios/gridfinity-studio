@@ -63,8 +63,20 @@ it('starts at the project’s drawer, and at 400 × 300 without one', async () =
 
 it('keeps a size that was entered until the project’s drawer changes', async () => {
   await setDrawer(320, 200)
-  const wheel = new WheelEvent('wheel', { deltaY: -1, bubbles: true, cancelable: true })
-  await act(async () => field('Drawer width').dispatchEvent(wheel))
+  // One step of a drag on the value.
+  const width = field('Drawer width')
+  width.setPointerCapture = () => undefined
+  width.hasPointerCapture = () => false
+  for (const [type, clientX] of [
+    ['pointerdown', 0],
+    ['pointermove', 4],
+    ['pointerup', 4]
+  ] as const) {
+    // prettier-ignore
+    await act(async () => {
+      width.dispatchEvent(new MouseEvent(type, { clientX, buttons: 1, bubbles: true, cancelable: true }))
+    })
+  }
   expect(sizes()).toEqual([321, 200])
   expect(engine.getDrawer()).toMatchObject({ width: 320 })
   await setDrawer(500, 200)

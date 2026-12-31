@@ -214,27 +214,38 @@ test('choosing Save on the way out saves, then closes', async () => {
   expect(saved.layoutSnapshot.groups, 'the bin was saved').toHaveLength(1)
 })
 
-test('closing right after scrolling a field asks, and saves the new value', async () => {
-  app = await launchWithUnsavedBin()
-  const { page } = app
-  const file = join(app.dir, 'scrolled.gfstudio')
-  await app.selectTool('rectangle')
-  await app.drag({ x: 820, y: 180 }, { x: 880, y: 230 })
-  const [before] = (await app.save(file)).layoutSnapshot.shapes
+// A field that is still changing when the window closes: the arrow keys have not gone quiet yet,
+// or a drag on the value is still held.
+for (const how of ['right after stepping a field', 'in the middle of dragging a field'] as const) {
+  test(`closing ${how} asks, and saves the new value`, async () => {
+    app = await launchWithUnsavedBin()
+    const { page } = app
+    const file = join(app.dir, 'stepped.gfstudio')
+    await app.selectTool('rectangle')
+    await app.drag({ x: 820, y: 180 }, { x: 880, y: 230 })
+    const [before] = (await app.save(file)).layoutSnapshot.shapes
 
-  await app.answerUnsavedPrompt('save')
-  // The pocket's width in Properties: the row to add a bin from has a Width of its own.
-  await app.properties.getByRole('button', { name: /^Width/ }).hover()
-  await page.mouse.wheel(0, -100)
-  await expect(app.properties.getByRole('button', { name: /^Width/ })).not.toHaveAccessibleName(
-    `Width, ${before.width!.toFixed(1)}mm`
-  )
-  await app.requestWindowClose()
+    await app.answerUnsavedPrompt('save')
+    // The pocket's width in Properties: the row to add a bin from has a Width of its own.
+    const width = app.properties.getByRole('button', { name: /^Width/ })
+    if (how === 'right after stepping a field') {
+      await width.click()
+      const typing = app.properties.getByRole('textbox', { name: 'Width', exact: true })
+      const shown = await typing.inputValue()
+      await typing.press('ArrowUp')
+      await expect(typing).not.toHaveValue(shown)
+    } else {
+      const at = await app.pressField(width)
+      await page.mouse.move(at.x + 12, at.y, { steps: 3 })
+      await expect(width).not.toHaveAccessibleName(`Width, ${before.width!.toFixed(1)}mm`)
+    }
+    await app.requestWindowClose()
 
-  await expect.poll(() => app.hasWindow(), 'the window closes').toBe(false)
-  const saved = JSON.parse(await readFile(file, 'utf8')) as SavedProject
-  expect(saved.layoutSnapshot.shapes[0].width).toBeGreaterThan(before.width!)
-})
+    await expect.poll(() => app.hasWindow(), 'the window closes').toBe(false)
+    const saved = JSON.parse(await readFile(file, 'utf8')) as SavedProject
+    expect(saved.layoutSnapshot.shapes[0].width).toBeGreaterThan(before.width!)
+  })
+}
 
 test('choosing Save keeps the app open when the save is dismissed', async () => {
   app = await launchWithUnsavedBin()

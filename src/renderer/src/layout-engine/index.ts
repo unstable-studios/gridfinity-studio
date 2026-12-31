@@ -11,7 +11,7 @@ export type {
   GroupPlacement,
   ViewportInsets
 } from './types'
-export { isBinGroup } from './types'
+export { isBinGroup, LAYOUT_CHANGE_EVENTS } from './types'
 export { checkGroupCollision } from './collision'
 export { GestureRecognizer } from './gesture-recognizer'
 export type { InputActionHandler, HitResult } from './input-action-handler'

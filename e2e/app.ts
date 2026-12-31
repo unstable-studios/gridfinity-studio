@@ -727,6 +727,29 @@ export class StudioApp {
     )
   }
 
+  /**
+   * Press the mouse on the middle of a number field's value, or of its label, and keep it down.
+   * Returns where it is. A move of 4 pixels to the right or the left from there is one step of the
+   * field, and the drag ends when the mouse comes up.
+   */
+  async pressField(area: Locator): Promise<Point> {
+    const box = (await area.boundingBox())!
+    const at = { x: box.x + box.width / 2, y: box.y + box.height / 2 }
+    await this.page.mouse.move(at.x, at.y)
+    await this.page.mouse.down()
+    return at
+  }
+
+  /**
+   * Drag a number field's value, or its label, `by` pixels to the right (to the left when
+   * negative), a step of the field at a time, and let go.
+   */
+  async dragField(area: Locator, by: number): Promise<void> {
+    const at = await this.pressField(area)
+    await this.page.mouse.move(at.x + by, at.y, { steps: Math.max(1, Math.abs(by) / 4) })
+    await this.page.mouse.up()
+  }
+
   /** The History button at the canvas's lower right. A click shows or hides the History panel. */
   get historyButton(): Locator {
     return this.page.getByRole('button', { name: PANEL_NAMES.history, exact: true })

@@ -37,8 +37,6 @@ export default function PlatesPanel(): React.JSX.Element | null {
       coarseStep={5}
       min={PLATE_SPACING_LIMITS.min}
       max={PLATE_SPACING_LIMITS.max}
-      // The wheel scrolls the sidebar here.
-      wheelSteps={false}
       onChange={(value) => setPlateSpacing({ [field]: value })}
     />
   )

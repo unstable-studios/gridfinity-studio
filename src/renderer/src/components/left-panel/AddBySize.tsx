@@ -60,13 +60,14 @@ const WHOLE = /^\s*[+-]?\d+(\.0*)?\s*$/
 /**
  * The row Add opens under the title of Bins and of Baseplates: a width and a depth in grid
  * units, and a button that adds a bin or a baseplate of that size. The fields are the ones
- * Properties has for a size, with its limits. The wheel is left to the panel, which scrolls.
+ * Properties has for a size, with its limits.
  *
  * Enter in a field adds, as the button does, and the keyboard stays on that field. What is
  * added is what the fields show, and a press adds only when they hold what was typed. When a
  * field changed it in any way (to its limit, to a whole number, or back to what it held, for text
  * that is no number), that press adds nothing: the field shows what it holds, a note under the
- * row says why, and Enter or the button then adds that.
+ * row says why, and Enter or the button then adds that. A size dragged to was not typed, so
+ * nothing of it is refused: it stays within the limits as it goes, and the next press adds it.
  *
  * Esc closes the row (`onClose`) from a field that is not typed in and from the button. In a
  * field that is typed in it only gives up what was typed, as in every number field. A key held
@@ -152,8 +153,6 @@ export default function AddBySize({
         max={most[side]}
         precision={0}
         fill
-        // The wheel scrolls the panel here.
-        wheelSteps={false}
         describedBy={note ? noteId : undefined}
         onChange={(units) => change(side, units)}
         onTyped={(text) => typedIn(side, text)}

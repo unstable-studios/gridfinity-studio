@@ -41,8 +41,8 @@ interface Start {
 
 /**
  * An adjuster for `engine`. One adjustment is open at a time. A step in another field, as
- * when the wheel moves from R to W before R's adjustment has ended, records the open one
- * first, so each starts from the shapes as the one before left them.
+ * when W is stepped before R's adjustment has ended, records the open one first, so each
+ * starts from the shapes as the one before left them.
  */
 export function sizeAdjuster(
   engine: Pick<LayoutEngine, 'getShape' | 'updateShape' | 'batch'>

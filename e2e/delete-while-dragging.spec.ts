@@ -211,7 +211,7 @@ test.describe('a command in the middle of a drag works from where things were', 
     })
   }
 
-  test('scrolling a field with a pocket held over it steps from where the pocket was', async () => {
+  test('the wheel over a field with a pocket held over it changes nothing, and the drag goes on', async () => {
     const { mouse } = app.page
     await selectPocket()
     const field = app.properties.locator('[data-numeric-field]')
@@ -221,12 +221,13 @@ test.describe('a command in the middle of a drag works from where things were', 
     await mouse.move(box.x + box.width / 2, box.y + box.height / 2, { steps: 5 })
     await mouse.wheel(0, -100)
     await mouse.up()
-    const [scrolled] = (await layout()).shapes
-    const [{ x, y, ...rest }] = start.shapes
-    expect(scrolled).toMatchObject(rest)
-    expect(Math.abs(scrolled.x - x)).toBeLessThan(3)
-    expect(Math.abs(scrolled.y - y)).toBeLessThan(3)
-    expect(scrolled).not.toEqual(start.shapes[0])
+    // The pocket is dropped where it was let go, with nothing else about it changed: the wheel
+    // is no command, so it neither steps the field nor calls the drag off.
+    const [dropped] = (await layout()).shapes
+    const [was] = start.shapes
+    expect({ ...dropped, x: was.x, y: was.y }).toEqual(was)
+    expect(dropped.x - was.x).toBeGreaterThan(3)
+    // One step, the move.
     await undo()
     expect(await layout()).toEqual(start)
   })
@@ -264,25 +265,24 @@ test.describe('a command in the middle of a drag works from where things were', 
     expect(await layout()).toEqual(start)
   })
 
-  test('scrolling a field just before the drag is a step of its own', async () => {
-    const { mouse } = app.page
+  test('stepping a field just before the drag is a step of its own', async () => {
+    const { mouse, keyboard } = app.page
     await selectPocket()
-    const field = app.properties.locator('[data-numeric-field]')
-    const box = (await field.first().boundingBox())!
-    await mouse.move(box.x + box.width / 2, box.y + box.height / 2)
-    await mouse.wheel(0, -100)
+    // An arrow key in the first field, which opens for it.
+    await app.properties.locator('[data-numeric-field]').first().click()
+    await keyboard.press('ArrowUp')
     await mouse.move(pocketAt.x, pocketAt.y)
     await mouse.down()
     await mouse.move(leftAt.x, leftAt.y, { steps: 3 })
-    // Longer than a field waits for the wheel to go still.
+    // Longer than a field waits for the arrow keys to go still.
     await app.page.waitForTimeout(700)
     await mouse.up()
     await undo()
-    const scrolled = (await layout()).shapes[0]
-    expect(scrolled.groupId).toBeNull()
-    expect(Math.abs(scrolled.x - start.shapes[0].x)).toBeLessThan(3)
-    expect(Math.abs(scrolled.y - start.shapes[0].y)).toBeLessThan(3)
-    expect(scrolled).not.toEqual(start.shapes[0])
+    const stepped = (await layout()).shapes[0]
+    expect(stepped.groupId).toBeNull()
+    expect(Math.abs(stepped.x - start.shapes[0].x)).toBeLessThan(3)
+    expect(Math.abs(stepped.y - start.shapes[0].y)).toBeLessThan(3)
+    expect(stepped).not.toEqual(start.shapes[0])
     await undo()
     expect(await layout()).toEqual(start)
   })

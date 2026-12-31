@@ -31,6 +31,19 @@ export function reachesCanvas(e: KeyboardEvent): boolean {
 }
 
 /**
+ * Keys that are never a command: modifiers, which change how a drag snaps and how far a step of
+ * a number goes, and those for the computer itself, such as its volume. Named as in
+ * https://www.w3.org/TR/uievents-key/.
+ */
+const NO_COMMAND =
+  /^(Shift|Control|Alt|AltGraph|Meta|Super|Hyper|Fn|Symbol|\w+Lock|PrintScreen|Power|PowerOff|Eject|Standby|Hibernate|WakeUp|(Audio|Media|Microphone|Brightness)\w+)$/
+
+/** Whether a key can give a command: any key but a modifier or one for the computer itself. */
+export function canBeCommand(key: string): boolean {
+  return !NO_COMMAND.test(key)
+}
+
+/**
  * Whether the focus is on a closed select list or a number field that isn't being edited. Both are
  * buttons to the page, and keep the focus after a value is picked or entered. Delete and Backspace
  * there are meant for the value, not for what is selected on the canvas. Other controls, such as a
