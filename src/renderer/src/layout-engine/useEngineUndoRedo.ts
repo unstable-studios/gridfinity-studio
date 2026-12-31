@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useUndoRedo } from '@/hooks/useUndoRedo'
 import { flushPendingCommits } from '@/lib/pending-commits'
+import { isHistoryHeld, onHistoryLetGo } from '@/lib/history-hold'
 import { describeChange } from '@/lib/describe-change'
 import { stepName } from '@/lib/step-name'
 import { commandKey, reachesCanvas } from '@/lib/canvas-keys'
@@ -8,6 +9,7 @@ import type { KeyPress } from '@/lib/canvas-keys'
 import { UndoRedoStack } from './undo-redo-stack'
 import type { UndoHistory } from './undo-redo-stack'
 import type { LayoutEngine } from './interface'
+import { LAYOUT_CHANGE_EVENTS } from './types'
 import type { LayoutSnapshot } from './types'
 
 /**
@@ -52,7 +54,8 @@ export function useEngineUndoRedo(engine: LayoutEngine | null): {
   const rotatedRef = useRef<ReadonlySet<string>>(new Set())
 
   const pushSnapshot = useCallback(() => {
-    if (!engine || isUndoingRef.current) return
+    // Held back for an adjustment made of real changes, which is recorded when it ends.
+    if (!engine || isUndoingRef.current || isHistoryHeld()) return
     const snapshot = engine.toSnapshot()
     const json = JSON.stringify(snapshot)
     const before = stackRef.current.currentJson
@@ -134,22 +137,7 @@ export function useEngineUndoRedo(engine: LayoutEngine | null): {
       pushSnapshot()
     }
 
-    const events = [
-      'shapeMoved',
-      'shapeResized',
-      'groupMoved',
-      'groupResized',
-      'shapeCreated',
-      'shapeDeleted',
-      'shapeUpdated',
-      'groupChanged',
-      'patternsChanged',
-      'itemGroupsChanged',
-      'baseplatesChanged',
-      'drawerChanged',
-      'gridMoved'
-    ] as const
-    const unsubs = events.map((event) => engine.on(event, onChange))
+    const unsubs = LAYOUT_CHANGE_EVENTS.map((event) => engine.on(event, onChange))
     // Raised first in its change, once the engine is in its final state: the step is
     // recorded here, knowing which bins rotated, and the events after it add nothing.
     unsubs.push(
@@ -167,6 +155,9 @@ export function useEngineUndoRedo(engine: LayoutEngine | null): {
       unsubs.forEach((u) => u())
     }
   }, [engine, pushSnapshot])
+
+  // What was done while the history was held is one step, or none if nothing differs.
+  useEffect(() => onHistoryLetGo(pushSnapshot), [pushSnapshot])
 
   // Keyboard shortcuts: Ctrl+Z undo, Ctrl+Shift+Z / Ctrl+Y redo
   useEffect(() => {

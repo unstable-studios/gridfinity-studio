@@ -48,7 +48,7 @@ export function DrawerAlignment({
   const names = GROUP_NAMES[ids.length > 0 ? 'align' : 'fill']
 
   const choose = (to: Partial<DrawerAlign>): void => {
-    // A field that is still being scrolled ends here, as an undo step of its own.
+    // A field that is still being stepped ends here, as an undo step of its own.
     flushPendingCommits()
     useDrawerAlign.setState(to)
     alignInDrawer(engine, ids, to)
@@ -112,7 +112,7 @@ export function DrawerCommand({
       aria-describedby={noteId ?? undefined}
       onClick={() => {
         if (noteId) return
-        // A field that is still being scrolled ends here, as an undo step of its own.
+        // A field that is still being stepped ends here, as an undo step of its own.
         flushPendingCommits()
         onRun()
       }}

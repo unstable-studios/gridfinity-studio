@@ -1,4 +1,4 @@
-import { useId, useRef } from 'react'
+import { useEffect, useId, useState } from 'react'
 import { FieldNote } from '@/components/FieldNote'
 import { SplitControls } from '@/components/SplitControls'
 import { DepthWarnings, WarningNote } from '@/components/WarningNote'
@@ -7,19 +7,18 @@ import type { NumericChange } from '@/components/ui/numeric-input'
 import { Switch } from '@/components/ui/switch'
 import { usePrintBed } from '@/hooks/usePrintBed'
 import { useProject } from '@/hooks/useProject'
-import { isBinGroup } from '@/layout-engine'
 import type { LayoutEngine } from '@/layout-engine'
+import { binSizeAdjuster } from '@/lib/bin-size-adjuster'
 import { updateBin } from '@/lib/bin-update'
 import { hasRoomInside } from '@/lib/hollow-room'
 import { binFloorWarnings } from '@/lib/pocket-floor'
 import { bedSizeText, binFootprint, binTooBig, tooBigText } from '@/lib/print-bed'
-import { editedValue, shared } from '@/lib/selection-fields'
+import { shared } from '@/lib/selection-fields'
 import { canPlaceCuts } from '@/lib/split-cuts'
 import {
   BIN_AREA_LIMIT_TEXT,
   BIN_HEIGHT_LIMIT_TEXT,
   BIN_LIMITS,
-  limitBinUnits,
   type BinSizeKey
 } from '../../../../shared/bin-limits'
 import { cutsHole } from '../../../../shared/hole-parts'
@@ -90,29 +89,19 @@ export function BinFields({
   const printBed = usePrintBed()
   const single = bins.length === 1 && !disabled ? bins[0] : null
 
-  // A typed number of units goes to every bin; a step adds to or takes from each the same,
-  // counted from where each was when the scrub or burst began, so a bin that can't grow
-  // doesn't make the others grow again on every step. Each step is its own change, as a bin
-  // has no step-by-step resize.
-  const unitsStart = useRef<{ key: BinSizeKey; units: Map<string, number> } | null>(null)
-  const editUnits = (key: BinSizeKey, value: number, how: NumericChange): void => {
-    if (unitsStart.current?.key !== key) {
-      unitsStart.current = { key, units: new Map(bins.map((bin) => [bin.id, bin.metadata[key]])) }
-    }
-    const starts = unitsStart.current.units
-    const first = starts.get(bins[0].id) ?? bins[0].metadata[key]
-    engine.batch(() => {
-      for (const bin of bins) {
-        const current = engine.getGroup(bin.id)
-        if (!current || !isBinGroup(current)) continue
-        const own = starts.get(bin.id) ?? current.metadata[key]
-        const wanted = Math.max(1, Math.round(editedValue(how, value, own, first)))
-        const units = limitBinUnits(key, wanted, current.metadata[key])
-        if (units !== current.metadata[key]) updateBin(engine, bin.id, { [key]: units }, baseUnit)
-      }
-    })
-    if (how === 'typed') unitsStart.current = null
-  }
+  // An entry, a drag or a burst of steps on a size is one undo step, and none when it ends
+  // where it began or is given up: see `binSizeAdjuster`.
+  const [sizes] = useState(() => binSizeAdjuster(engine))
+  // The field ends its adjustment when it goes away. This is for one that could not.
+  useEffect(() => sizes.end, [sizes])
+  const editUnits = (key: BinSizeKey, value: number, how: NumericChange): void =>
+    sizes.adjust(
+      bins.map((bin) => bin.id),
+      key,
+      value,
+      how,
+      baseUnit
+    )
   // Said once a bin is as large as it gets, as after a larger number was typed.
   const atLimit = (key: BinSizeKey): boolean =>
     bins.some((bin) => bin.metadata[key] >= BIN_LIMITS[key])
@@ -140,9 +129,7 @@ export function BinFields({
           [describedBy, atLimit(key) && limitNoteId].filter(Boolean).join(' ') || undefined
         }
         onChange={(v, how) => editUnits(key, v, how)}
-        onCommit={() => {
-          unitsStart.current = null
-        }}
+        onCommit={sizes.end}
       />
     )
   }

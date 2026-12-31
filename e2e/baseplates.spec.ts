@@ -144,7 +144,7 @@ test('baseplates are drawn, moved, resized, copied and deleted while they are wo
 
   // ── A scrub of the width is one step, however far it goes ───────────────────
   const label = properties
-    .locator('[data-wheel-steps]')
+    .locator('[data-numeric-drag]')
     .filter({ has: page.getByRole('button', { name: /^Width/ }) })
     .locator('span')
     .first()

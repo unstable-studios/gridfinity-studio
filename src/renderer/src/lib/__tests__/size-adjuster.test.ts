@@ -206,7 +206,7 @@ describe('sizeAdjuster', () => {
       batch: (fn) => engine.batch(fn)
     })
 
-    // The wheel on R, then on W before R's adjustment has ended.
+    // A step of R, then one of W before R's adjustment has ended.
     adjuster.adjust(['r'], 'cornerRadius', 2)
     adjuster.adjust(['r'], 'width', 30)
     expect(recorded, 'R is recorded when W starts').toEqual([

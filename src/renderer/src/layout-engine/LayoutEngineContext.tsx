@@ -92,8 +92,8 @@ export function LayoutEngineProvider({
 
   useEffect(() => (engine ? callOffDragOnCommand(engine) : undefined), [engine])
 
-  // Scrolling a field is recorded once the wheel has been still for a moment. A press on the
-  // canvas ends that first, or it would be recorded in the middle of the drag it can start.
+  // Arrow-key steps in a field are recorded once the keys have been still for a moment. A press
+  // on the canvas ends that first, or it would be recorded in the middle of the drag it can start.
   useEffect(() => {
     const container = containerRef.current
     container?.addEventListener('pointerdown', flushPendingCommits, true)

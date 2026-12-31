@@ -455,15 +455,16 @@ describe('item groups in the panels', () => {
           input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
         })
       }
-      const wheel = async (deltaY: number): Promise<void> =>
+      /** A pointer event on the field's label, or on its value. */
+      const point = async (type: string, clientX: number, onValue = false): Promise<void> =>
         act(async () => {
-          field().dispatchEvent(new WheelEvent('wheel', { deltaY, bubbles: true }))
-        })
-      const point = async (type: string, clientX: number): Promise<void> =>
-        act(async () => {
-          const area = field().parentElement!.parentElement!.querySelector('span')!
+          const label = field().parentElement!.parentElement!.querySelector('span')!
+          const area = onValue ? field() : label
           area.setPointerCapture = () => undefined
-          area.dispatchEvent(new MouseEvent(type, { clientX, bubbles: true, cancelable: true }))
+          area.hasPointerCapture = () => false
+          area.dispatchEvent(
+            new MouseEvent(type, { clientX, buttons: 1, bubbles: true, cancelable: true })
+          )
         })
       await act(async () => usePositionFrame.setState({ frame: 'bin', point: 'center' }))
       await act(async () => {
@@ -479,10 +480,13 @@ describe('item groups in the panels', () => {
       expect(shown()).toBe(start + closer)
       await type(start)
       expect(shown()).toBe(start)
+      // A drag on the value, a step at a time: closer, back, past where it was, and back.
+      await point('pointerdown', 0, true)
       for (const by of [Math.sign(closer), 0, -Math.sign(closer), 0]) {
-        await wheel(shown() < start + by ? -1 : 1)
+        await point('pointermove', 4 * by, true)
         expect(shown()).toBe(start + by)
       }
+      await point('pointerup', 0, true)
       // One scrub that goes closer to the bin, back past where it was, and there.
       await point('pointerdown', 0)
       await point('pointermove', 40 * Math.sign(closer))

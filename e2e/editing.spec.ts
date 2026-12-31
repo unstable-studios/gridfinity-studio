@@ -268,21 +268,21 @@ test('changing a position in the sidebar is one undo step', async () => {
   expect(saved.layoutSnapshot.shapes[0].x, 'redo applies the typed X').toBeCloseTo(target, 3)
 
   // Undo and redo clear the selection. Select the shape again, then nudge X
-  // with the scroll wheel: several steps, one undo step.
+  // with a drag on its value: several steps, one undo step.
   await app.row('Rectangle 1').click()
   await expect(xField.getByRole('button')).toHaveText(target.toFixed(1))
-  await xField.getByRole('button').hover()
+  const pressed = await app.pressField(xField.getByRole('button'))
   for (let i = 0; i < 3; i++) {
-    await page.mouse.wheel(0, -100)
+    await page.mouse.move(pressed.x + 4 * (i + 1), pressed.y)
     await expect(xField.getByRole('button')).not.toHaveText((target + i).toFixed(1))
   }
-  // The burst counts as finished once the wheel has been still for a moment.
-  await page.waitForTimeout(800)
+  // The drag is finished when the mouse comes up.
+  await page.mouse.up()
   saved = await app.save(file)
-  expect(saved.layoutSnapshot.shapes[0].x, 'wheel moved the shape').toBeCloseTo(target + 3, 3)
+  expect(saved.layoutSnapshot.shapes[0].x, 'the drag moved the shape').toBeCloseTo(target + 3, 3)
   await app.menu('undo')
   saved = await app.save(file)
-  expect(saved.layoutSnapshot.shapes[0].x, 'one undo takes back the whole burst').toBeCloseTo(
+  expect(saved.layoutSnapshot.shapes[0].x, 'one undo takes back the whole drag').toBeCloseTo(
     target,
     3
   )

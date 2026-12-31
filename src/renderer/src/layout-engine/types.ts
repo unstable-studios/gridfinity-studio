@@ -327,3 +327,23 @@ export type EngineEventMap = {
    */
   baseplateModeChanged: { on: boolean }
 }
+
+/**
+ * The events that say the layout changed in a way the history records: one of these is raised
+ * by every such change. `groupsRotated` comes with others of them, ahead of them.
+ */
+export const LAYOUT_CHANGE_EVENTS = [
+  'shapeMoved',
+  'shapeResized',
+  'groupMoved',
+  'groupResized',
+  'shapeCreated',
+  'shapeDeleted',
+  'shapeUpdated',
+  'groupChanged',
+  'patternsChanged',
+  'itemGroupsChanged',
+  'baseplatesChanged',
+  'drawerChanged',
+  'gridMoved'
+] as const satisfies readonly (keyof EngineEventMap)[]

@@ -41,7 +41,7 @@ export default function SpaceSection({
             size="sm"
             className="ml-auto text-xs"
             onClick={() => {
-              // A field that is still being scrolled ends here, as an undo step of its own.
+              // A field that is still being stepped ends here, as an undo step of its own.
               flushPendingCommits()
               const plates = [...outline.baseplates.values()]
               engine.setDrawer(newDrawer(plates, engine.getGridConfig().size))

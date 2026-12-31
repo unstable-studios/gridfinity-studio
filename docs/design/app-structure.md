@@ -12,28 +12,30 @@ your own reusable things is planned for and not built here (decision 4).
 
 The plan was merged on 2026-12-29 and the groundwork (phase 0, #881 to #885) was merged on
 2026-12-30. Phase 1's screens are drawn ([phase-1-outline.html](phase-1-outline.html), rendered as
-`images/phase-1-outline-1.png` to `-8.png`) and agreed (decision 9). Phase 1 is being built in seven
-steps (#893 to #898, and #913): the first is merged, and the second (#894) lands in two halves. Its
-second half is the first to change what the window shows: the drawer has a row that selects it, and
-the drawer's and a baseplate's controls moved from the left panel into the properties. The outline
-itself is #895, which is built, in four parts. The drawer's outline is on the canvas all the time,
-behind the bins while they are worked on. Every list of the Design left panel is a tree view built
-from one row (`OutlineTree` and `OutlineRow` in `components/left-panel/`), with one Tab stop a list
-and the arrow keys between its rows. The panel is the outline of the whole project and no longer
-swaps with the Baseplate tool: Space, with the drawer's row or Add drawer; Baseplates, with Add at
-its title and a row for each; Bins, with Add at its title and each bin's pockets, dividers, patterns
-and groups under the bin's row; then Not in a bin, then Pocket library, with rows that open and
-close (`buildOutline` in `lib/outline.ts`, `useOutline`, and `useOutlineOpen` for which rows are
-closed). A baseplate's row or the drawer's starts work on baseplates and a bin's or a pocket's ends
-it, and the first selected row is scrolled into view when the selection changes outside the panel
-(`useShowSelectedRow`). The Shapes list, the Add bin section and the baseplates' own set of sections
-are gone. Adding by size is #896, which is built: Add at Bins and at Baseplates opens one row
-under the title with a width, a depth and a button (`AddBySize` in `components/left-panel/`,
-`useAddRows` for whether each row is open and the size it starts at; decision 9, screen 4), and the
-grid of squares is gone from there and from a bin's and a baseplate's properties. Three steps
-remain. The window still says "drawer" for what this plan now calls the space, until #913
-(decision 10); the tools are still in the top bar, until #897 makes them the rail beside the
-outline; and hiding the outline, the heading that stays in place and the small window are #898.
+`images/phase-1-outline-1.png` to `-8.png`) and agreed (decision 9). Phase 1 is being built in
+eight steps (#893 to #898, #913 and #915): the first is merged, and the second (#894) lands in two
+halves. Its second half is the first to change what the window shows: the drawer has a row that
+selects it, and the drawer's and a baseplate's controls moved from the left panel into the
+properties. The outline itself is #895, which is built, in four parts. The drawer's outline is on
+the canvas all the time, behind the bins while they are worked on. Every list of the Design left
+panel is a tree view built from one row (`OutlineTree` and `OutlineRow` in
+`components/left-panel/`), with one Tab stop a list and the arrow keys between its rows. The panel
+is the outline of the whole project and no longer swaps with the Baseplate tool: Space, with the
+drawer's row or Add drawer; Baseplates, with Add at its title and a row for each; Bins, with Add at
+its title and each bin's pockets, dividers, patterns and groups under the bin's row; then Not in a
+bin, then Pocket library, with rows that open and close (`buildOutline` in `lib/outline.ts`,
+`useOutline`, and `useOutlineOpen` for which rows are closed). A baseplate's row or the drawer's
+starts work on baseplates and a bin's or a pocket's ends it, and the first selected row is scrolled
+into view when the selection changes outside the panel (`useShowSelectedRow`). The Shapes list, the
+Add bin section and the baseplates' own set of sections are gone. Adding by size is #896, which is
+built: Add at Bins and at Baseplates opens one row under the title with a width, a depth and a
+button (`AddBySize` in `components/left-panel/`, `useAddRows` for whether each row is open and the
+size it starts at; decision 9, screen 4), and the grid of squares is gone from there and from a
+bin's and a baseplate's properties. Since #915, which is built, a number field changes by a drag on
+its value or its label and never by the mouse wheel (decision 11). Three steps remain. The window
+still says "drawer" for what this plan now calls the space, until #913 (decision 10); the tools are
+still in the top bar, until #897 makes them the rail beside the outline; and hiding the outline,
+the heading that stays in place and the small window are #898.
 Phases 2 to 5 are not drawn yet. Of the parts listed under [What is in good
 shape](#what-is-in-good-shape), Mike has named two so far: the grid of squares for picking a size
 went with #896 (decision 6), and the tools become a rail beside the outline that follows the
@@ -641,6 +643,28 @@ words, and how it ships.
     description keeps "drawer", which it means. It is its own step in phase 1 (#913), after #896,
     and does not wait for the last phase's pass over the words. Until it is built the window still
     says "drawer", and so does this plan where it describes what is built.
+11. **Number fields change by dragging, never by the wheel.** "the mousewheel thing - i kinda think
+    that behavior is dumb in an app like this, but i do like how figma and similar will let you
+    click and drag on the field to slide quickly left/right to change the value". So the wheel over
+    a number field changes nothing and scrolls the panel if it scrolls, and a press on a field's
+    value that moves left or right changes it, a step for each 4 px, as a drag on its label did
+    already. A click on the value still opens it for typing, and the arrow keys still step it. The
+    calls made with it: the label still drags; a drag starts after 3 px sideways, and less is a
+    click; the pointer over a field that is not being typed in is the left-right arrow; Esc
+    during a drag puts the value back and records nothing; and with several items of different
+    values selected, each moves by the same amount. He read them and answered "perfect. agreed".
+    It is its own step in phase 1 (#915), after #896. A drag is one undo step when it is let go,
+    for a bin's size too, which until then recorded a step for every unit. A resize of a bin can
+    move it, cut its dividers and let go of its pockets, so each step of a drag on its size starts
+    again from the layout the drag began with: Esc, or a drag back to the number it began with,
+    leaves that layout exactly and records nothing. A size the bin has no room for is not taken:
+    the bin takes the nearest size that fits, looking from the size asked for back toward the one
+    it began with, so a bin dragged wider stops at the widest it has room for, and the notice
+    that names the bin in the way goes once the size asked for fits. A drag also ends, as if let
+    go, when a key gives a command, the window loses the keyboard or the pointer comes up
+    unheard, so the command is a step of its own. The four numbers in Preferences under
+    Gridfinity are the browser's own number inputs and don't drag until #917; the wheel leaves
+    them alone too.
 
 ### Waiting on Mike
 

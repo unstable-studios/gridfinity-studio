@@ -271,9 +271,19 @@ export function notifyResizeBlocked(blocker: string): void {
   })
 }
 
+/** The size that had no room is no longer asked for: the notice goes. */
+export function dismissResizeBlocked(): void {
+  toast.dismiss('resize-blocked')
+}
+
 /** A bin was moved so its new size would fit. `bin` is its name, or "The bin". */
 export function notifyBinMoved(bin: string): void {
   toast.info(`${bin} moved to make room`, { id: 'bin-moved' })
+}
+
+/** The bin that moved is back where it was: the notice goes. */
+export function dismissBinMoved(): void {
+  toast.dismiss('bin-moved')
 }
 
 /** Shapes put in new bins were moved: where they were, their bin would have been on another. */

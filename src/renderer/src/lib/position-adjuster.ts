@@ -206,7 +206,7 @@ export function positionAdjuster(engine: LayoutEngine, view: () => PositionView)
         }
       }
     },
-    // A late end for X, as from the wheel's quiet timer after Y has started, leaves Y open.
+    // A late end for X, as from the arrow keys' quiet timer after Y has started, leaves Y open.
     commit(axis) {
       if (open?.axis === axis) finish()
     }

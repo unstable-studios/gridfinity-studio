@@ -86,7 +86,8 @@ function Controls(): React.JSX.Element | null {
 }
 
 beforeEach(async () => {
-  // A scroll is over once it has been quiet for a while. A slow test run must not end it.
+  // A burst of arrow keys is over once it has been quiet for a while. A slow test run must not
+  // end it.
   vi.useFakeTimers()
   useDrawerAlign.setState({ across: 'center', deep: 'middle' })
   useProject.setState({ project: createEmptyProject('Drawer') })
@@ -143,11 +144,19 @@ const reason = (label: string): string | null | undefined => {
   const noteId = control.getAttribute('aria-disabled') && control.getAttribute('aria-describedby')
   return noteId ? document.getElementById(noteId)?.textContent : null
 }
-const scroll = (label: string): Promise<void> =>
-  act(async () => {
-    const field = host.querySelector(`[aria-label^="${label}"]`)!
-    field.dispatchEvent(new WheelEvent('wheel', { deltaY: -1, bubbles: true, cancelable: true }))
+/**
+ * One step up with the arrow key in a field, which opens for it. The field is still being
+ * stepped after it, until the keys have been quiet for a while.
+ */
+const step = async (label: string): Promise<void> => {
+  const closed = host.querySelector<HTMLElement>(`button[aria-label^="${label}"]`)
+  if (closed) await act(async () => closed.click())
+  await act(async () => {
+    host
+      .querySelector(`input[aria-label="${label}"]`)!
+      .dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowUp', bubbles: true }))
   })
+}
 const steps = (): string[] => useUndoRedo.getState().history.labels
 const type = async (label: string, value: string): Promise<void> => {
   const show = host.querySelector<HTMLElement>(`[aria-label^="${label}"]`)!
@@ -282,45 +291,45 @@ it('says why a drawer can’t be filled or padded to', async () => {
 
 /**
  * Each command with what is selected for it, the size in that selection's properties that is
- * still being scrolled, and the step the scroll becomes.
+ * still being stepped, and the step the steps become.
  */
-const AFTER_A_SCROLL: Array<[string, string, string, string, string]> = [
+const AFTER_A_STEP: Array<[string, string, string, string, string]> = [
   ['Fill drawer', 'the drawer', DRAWER_ID, 'Drawer width', 'Change drawer'],
   [COMMAND_NAMES.deleteSelected, 'the drawer', DRAWER_ID, 'Drawer width', 'Change drawer'],
   ['Pad to drawer', 'a baseplate', 'a', 'Width', 'Resize Base'],
   ['Right', 'a baseplate', 'a', 'Width', 'Resize Base']
 ]
 
-it.each(AFTER_A_SCROLL)(
-  'ends a size that is still being scrolled as its own step: %s, with %s selected',
-  async (command, _, id, field, scrolled) => {
+it.each(AFTER_A_STEP)(
+  'ends a size that is still being stepped as its own step: %s, with %s selected',
+  async (command, _, id, field, stepped) => {
     await act(async () => {
       engine.setDrawer(DRAWER)
       engine.addBaseplate({ ...PLATE, id: 'a', name: 'Base' })
       engine.select([id])
     })
     const before = steps().length
-    await scroll(field)
-    await scroll(field)
+    await step(field)
+    await step(field)
     await press(command)
     expect(steps()).toHaveLength(before + 2)
-    expect(steps()[before]).toBe(scrolled)
+    expect(steps()[before]).toBe(stepped)
     await undo()
-    // The command is undone, and the size is as it was scrolled to.
+    // The command is undone, and the size is as it was stepped to.
     expect(engine.getDrawer()).toMatchObject({ width: id === DRAWER_ID ? 302 : 300 })
     expect(engine.getBaseplate('a')).toMatchObject({ ...PLATE, widthUnits: id === 'a' ? 4 : 2 })
     expect(engine.getAllBaseplates()).toHaveLength(1)
   }
 )
 
-it('ends a size that is still being scrolled when an alignment is only chosen', async () => {
+it('ends a size that is still being stepped when an alignment is only chosen', async () => {
   await act(async () => {
     engine.setDrawer(DRAWER)
     engine.select([DRAWER_ID])
   })
   const before = steps().length
-  await scroll('Drawer width')
-  await scroll('Drawer width')
+  await step('Drawer width')
+  await step('Drawer width')
   // With the drawer selected there is no baseplate to line up: it is chosen for Fill drawer.
   await press('Right')
   expect(steps().slice(before)).toEqual(['Change drawer'])
@@ -328,7 +337,7 @@ it('ends a size that is still being scrolled when an alignment is only chosen', 
   expect(useDrawerAlign.getState()).toEqual({ across: 'right', deep: 'middle' })
 })
 
-it('records a scroll of the padding as one step, for the baseplates it was made on', async () => {
+it('records steps of the padding as one step, for the baseplates they were made on', async () => {
   await act(async () => {
     for (const id of ['a', 'b']) {
       engine.addBaseplate({ id, x: 0, y: 0, widthUnits: 1, depthUnits: 1, padding: NO_PADDING, features: [] }) // prettier-ignore
@@ -336,12 +345,12 @@ it('records a scroll of the padding as one step, for the baseplates it was made 
     engine.select(['a'])
   })
   const before = steps().length
-  for (let i = 0; i < 6; i++) await scroll('Padding: left')
+  for (let i = 0; i < 6; i++) await step('Padding: left')
   expect(engine.getBaseplate('a')!.padding.left).toBe(3)
   expect(steps()).toHaveLength(before)
-  // The other one next, before the first scroll has gone quiet.
+  // The other one next, before the keys have gone quiet.
   await act(async () => engine.select(['b']))
-  await scroll('Padding: left')
+  await step('Padding: left')
   expect(steps()).toHaveLength(before + 1)
   await undo()
   expect(engine.getAllBaseplates().map(({ padding }) => padding.left)).toEqual([3, 0])
@@ -397,16 +406,22 @@ describe.each(FIELDS)('one visit to the field %s', (label, first, typed, value) 
       Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(named(), value) // prettier-ignore
       named().dispatchEvent(new Event('input', { bubbles: true }))
     })
-  const point = (type: string, clientX: number): Promise<void> =>
+  /** What a drag starts on: the field's label, or its value. */
+  type Area = 'label' | 'value'
+  const point = (type: string, clientX: number, on: Area = 'label'): Promise<void> =>
     act(async () => {
-      const area = named().parentElement!.parentElement!.querySelector('span')!
+      const label = named().parentElement!.parentElement!.querySelector('span')!
+      const area = on === 'label' ? label : named()
       area.setPointerCapture = () => undefined
-      area.dispatchEvent(new MouseEvent(type, { clientX, bubbles: true, cancelable: true }))
+      area.hasPointerCapture = () => false
+      area.dispatchEvent(
+        new MouseEvent(type, { clientX, buttons: 1, bubbles: true, cancelable: true })
+      )
     })
-  const scrub = async (...to: number[]): Promise<void> => {
-    await point('pointerdown', 0)
-    for (const x of to) await point('pointermove', x)
-    await point('pointerup', to.at(-1)!)
+  const scrub = async (on: Area, ...to: number[]): Promise<void> => {
+    await point('pointerdown', 0, on)
+    for (const x of to) await point('pointermove', x, on)
+    await point('pointerup', to.at(-1)!, on)
   }
   beforeEach(async () => {
     await act(async () => {
@@ -422,8 +437,8 @@ describe.each(FIELDS)('one visit to the field %s', (label, first, typed, value) 
     ['an arrow key held down', async () => { await act(async () => named().click()); for (let i = 0; i < 60; i++) await key('ArrowUp') }], // prettier-ignore
     ['a typed value', async () => { await act(async () => named().click()); await write(typed); await key('Enter') }], // prettier-ignore
     ['a typed value and then arrow keys', async () => { await act(async () => named().click()); await write(typed); for (let i = 0; i < 5; i++) await key('ArrowUp'); await key('Enter') }], // prettier-ignore
-    ['a scrub', () => scrub(8, 16, 40)],
-    ['a scroll', async () => { for (let i = 0; i < 5; i++) await scroll(label) }] // prettier-ignore
+    ['a scrub', () => scrub('label', 8, 16, 40)],
+    ['a drag on the value', () => scrub('value', 8, 16, 40)]
   ])('is one step to undo: %s', async (_, change) => {
     const before = steps()
     await change()
@@ -435,11 +450,47 @@ describe.each(FIELDS)('one visit to the field %s', (label, first, typed, value) 
     expect(value()).toBe(first)
   })
 
-  it('is no step when it ends where it began', async () => {
+  it.each<Area>(['label', 'value'])(
+    'is no step when it ends where it began, on the %s',
+    async (on) => {
+      const before = steps()
+      const layout = engine.toSnapshot()
+      await scrub(on, 8, 40, 0)
+      expect(steps()).toEqual(before)
+      expect(value()).toBe(first)
+      expect(engine.toSnapshot()).toEqual(layout)
+    }
+  )
+
+  it.each<Area>(['label', 'value'])('is no step when Esc gives it up, on the %s', async (on) => {
     const before = steps()
-    await scrub(8, 40, 0)
-    expect(steps()).toEqual(before)
+    const layout = engine.toSnapshot()
+    await point('pointerdown', 0, on)
+    await point('pointermove', 40, on)
+    expect(value()).toBeGreaterThan(first)
+    await act(async () => {
+      document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+    })
     expect(value()).toBe(first)
+    expect(engine.toSnapshot()).toEqual(layout)
+    expect(steps()).toEqual(before)
+    // Let go after it, there is still nothing to record, and the next change is a step.
+    await point('pointermove', 80, on)
+    await point('pointerup', 80, on)
+    expect(engine.toSnapshot()).toEqual(layout)
+    expect(steps()).toEqual(before)
+    await scrub(on, 8)
+    expect(steps()).toHaveLength(before.length + 1)
+  })
+
+  it('is not stepped by the wheel, which is no step', async () => {
+    const before = steps()
+    const wheel = new WheelEvent('wheel', { deltaY: -100, bubbles: true, cancelable: true })
+    await act(async () => void named().dispatchEvent(wheel))
+    await act(async () => vi.advanceTimersByTimeAsync(1000))
+    expect(wheel.defaultPrevented).toBe(false)
+    expect(value()).toBe(first)
+    expect(steps()).toEqual(before)
   })
 
   describe('that is cut short with the pointer down', () => {
@@ -512,9 +563,12 @@ it('keeps the cuts of a baseplate that is only passed through a smaller size', a
   })
   const area = host.querySelector('[aria-label^="Width"]')!.parentElement!.parentElement!.querySelector('span')! // prettier-ignore
   area.setPointerCapture = () => undefined
+  area.hasPointerCapture = () => false
   const point = (type: string, clientX: number): Promise<void> =>
     act(async () => {
-      area.dispatchEvent(new MouseEvent(type, { clientX, bubbles: true, cancelable: true }))
+      area.dispatchEvent(
+        new MouseEvent(type, { clientX, buttons: 1, bubbles: true, cancelable: true })
+      )
     })
   await point('pointerdown', 0)
   await point('pointermove', -12)
@@ -524,8 +578,8 @@ it('keeps the cuts of a baseplate that is only passed through a smaller size', a
   expect(engine.getBaseplate('a')).toMatchObject({ widthUnits: 7, cuts })
 })
 
-describe('a size that is still being scrolled', () => {
-  /** What is done next, before the scroll has gone quiet. */
+describe('a size that is still being stepped', () => {
+  /** What is done next, before the keys have gone quiet. */
   const NEXT: Array<[string, () => void]> = [
     ['deleting', () => removeItems(engine, ['a'])],
     ['deleting with the button', () => button(COMMAND_NAMES.deleteSelected).click()],
@@ -542,18 +596,18 @@ describe('a size that is still being scrolled', () => {
       engine.addBaseplate({ id: 'a', name: 'Old', x: 0, y: 0, widthUnits: 4, depthUnits: 1, padding: NO_PADDING, features: [{ type: 'magnetHoles', diameter: 5, depth: 2 }] }) // prettier-ignore
       engine.select(['a'])
     })
-    await scroll('Width')
-    await scroll('Width')
+    await step('Width')
+    await step('Width')
   })
 
   it.each(NEXT)('is a step of its own before %s', async (_, next) => {
     const before = steps().length
-    const scrolled = engine.toSnapshot()
+    const stepped = engine.toSnapshot()
     expect(engine.getBaseplate('a')!.widthUnits).toBe(6)
     await act(async () => next())
     expect(steps()).toHaveLength(before + 2)
     await undo()
-    expect(engine.toSnapshot()).toEqual(scrolled)
+    expect(engine.toSnapshot()).toEqual(stepped)
     await undo()
     expect(engine.getBaseplate('a')!.widthUnits).toBe(4)
   })
@@ -572,7 +626,7 @@ describe('a size that is still being scrolled', () => {
     })
     expect(engine.getBaseplate('a')).toMatchObject({ name: 'New', widthUnits: 6 })
     expect(steps().slice(-2)).toEqual(['Resize Old', 'Rename New'])
-    await scroll('Width')
+    await step('Width')
     expect(engine.getBaseplate('a')).toMatchObject({ name: 'New', widthUnits: 7 })
   })
 })
@@ -599,7 +653,7 @@ it('goes on from a typed value with the steps after it, for every selected basep
   await act(async () => {
     input.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowUp', bubbles: true }))
   })
-  await scroll('Padding: left')
+  await step('Padding: left')
   expect(engine.getAllBaseplates().map(({ padding }) => padding.left)).toEqual([7, 7])
 })
 

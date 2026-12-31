@@ -15,9 +15,10 @@ globalThis.ResizeObserver = class ResizeObserver {
   disconnect(): void {}
 }
 
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import Konva from 'konva'
 import { joinBins, planJoin } from '@/lib/join-bins'
+import { addPendingCommit } from '@/lib/pending-commits'
 import { splitBin } from '@/lib/split-bin'
 import { DEFAULT_GRIDFINITY_CONFIG } from '../../../../shared/types/project'
 import { callOffDragOnCommand } from '../call-off-drag'
@@ -529,20 +530,79 @@ describe('a command in the middle of a drag', () => {
     expect(changes).toBe(0)
   })
 
-  it('is given the layout as it was before the drag when it is the wheel over a field', () => {
+  it('is given the layout as it was before the drag when it is a press on a number field', () => {
     const field = document.body.appendChild(document.createElement('div'))
-    field.innerHTML = '<div data-wheel-steps><button></button></div><p></p>'
-    const wheel = (over: string): void => {
-      field.querySelector(over)!.dispatchEvent(new WheelEvent('wheel', { bubbles: true }))
+    field.innerHTML = '<div data-numeric-drag><span></span><button></button></div><p></p>'
+    const on = (type: string, over: string): void => {
+      const init = { bubbles: true, cancelable: true }
+      const event = type === 'wheel' ? new WheelEvent(type, init) : new PointerEvent(type, init)
+      field.querySelector(over)!.dispatchEvent(event)
     }
     engine.select(['beside'])
     drag('beside', -10)
-    wheel('p')
+    const dragged = engine.toSnapshot()
+    expect(dragged).not.toEqual(start)
+    // A press elsewhere is no command, and the wheel over a field is none any more.
+    on('pointerdown', 'p')
+    on('wheel', 'button')
+    on('wheel', 'span')
     expect(node('beside').isDragging()).toBe(true)
-    wheel('button')
+    expect(engine.toSnapshot()).toEqual(dragged)
+    // A second pointer on the field's value, where a drag changes the layout step by step.
+    on('pointerdown', 'button')
     expect(engine.toSnapshot()).toEqual(start)
     release()
     expect(engine.toSnapshot()).toEqual(start)
+  })
+
+  it('is given the layout as it was when the press is on a number field’s label', () => {
+    const field = document.body.appendChild(document.createElement('div'))
+    field.innerHTML = '<div data-numeric-drag><span></span><button></button></div>'
+    engine.select(['beside'])
+    drag('beside', -10)
+    field.querySelector('span')!.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }))
+    expect(engine.toSnapshot()).toEqual(start)
+    release()
+    expect(engine.toSnapshot()).toEqual(start)
+  })
+
+  it('finds a number that was still changing finished, unless the key is for typing it', () => {
+    const finished = vi.fn()
+    const withdraw = addPendingCommit(finished)
+    const field = document.body.appendChild(document.createElement('input'))
+    const key = (on: Element, name: string, init: KeyboardEventInit = {}): void => {
+      on.dispatchEvent(new KeyboardEvent('keydown', { key: name, bubbles: true, ...init }))
+    }
+    // The field's own keys, a key that only changes a step, and Esc, which gives a drag up.
+    key(field, '4')
+    key(field, 'v', { ctrlKey: true })
+    key(document.body, 'Shift')
+    key(document.body, 'Escape')
+    expect(finished).not.toHaveBeenCalled()
+    // Heard on the way down: the command, which hears the key later, reads a finished layout.
+    const order: string[] = []
+    finished.mockImplementation(() => void order.push('finished'))
+    const command = (): void => void order.push('command')
+    window.addEventListener('keydown', command)
+    key(document.body, 'v', { ctrlKey: true })
+    window.removeEventListener('keydown', command)
+    expect(order).toEqual(['finished', 'command'])
+    withdraw()
+    field.remove()
+  })
+
+  it('calls the drag off before a number that was still changing is finished', () => {
+    let finishedWith: LayoutSnapshot | null = null
+    const withdraw = addPendingCommit(() => {
+      finishedWith = engine.toSnapshot()
+    })
+    engine.select(['beside'])
+    drag('beside', -10)
+    document.body.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'v', ctrlKey: true, bubbles: true })
+    )
+    expect(finishedWith, 'what is recorded is the layout from before the drag').toEqual(start)
+    withdraw()
   })
 
   describe('with no key in it', () => {

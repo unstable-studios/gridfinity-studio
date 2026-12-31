@@ -181,6 +181,27 @@ const pointAndClick = async (target: HTMLElement): Promise<void> => {
   await click(target)
 }
 
+/** The label of a size field, which drags it as its value does. */
+const labelOf = (field: HTMLElement): HTMLElement =>
+  field.closest('[data-numeric-drag]')!.querySelector('span')!
+/** A pointer event of a drag on a field's value or its label. */
+const point = (area: HTMLElement, type: string, clientX: number, init = {}): Promise<void> =>
+  act(async () => {
+    // jsdom has no pointer capture.
+    area.setPointerCapture = () => undefined
+    area.hasPointerCapture = () => false
+    area.dispatchEvent(
+      new MouseEvent(type, { clientX, buttons: 1, bubbles: true, cancelable: true, ...init })
+    )
+  })
+/** Drag a field's value or its label `by` pixels and let go, with the click a mouse then makes. */
+const drag = async (area: HTMLElement, by: number): Promise<void> => {
+  await point(area, 'pointerdown', 0)
+  await point(area, 'pointermove', by)
+  await point(area, 'pointerup', by)
+  await point(area, 'click', by, { detail: 1 })
+}
+
 /** The bins' sizes, in the order they were added. */
 const binSizes = (): unknown[][] =>
   engine.getAllGroups().map(({ metadata }) => [metadata?.widthUnits, metadata?.depthUnits])
@@ -395,7 +416,6 @@ describe('the fields of the row Add opens', () => {
     })
     expect(passedOn, 'the wheel is not taken').toBe(true)
     expect(fieldsOf('Bins')).toEqual(['Width, 2u', 'Depth, 2u'])
-    expect(addRow('Bins')!.querySelector('[data-wheel-steps]')).toBeNull()
     // The same over a field that is open.
     await click(field)
     const input = inputIn(addRow('Bins')!, 'Width')
@@ -406,6 +426,69 @@ describe('the fields of the row Add opens', () => {
     })
     expect(passedOn).toBe(true)
     expect(input.value).toBe('2')
+  })
+})
+
+describe('a size dragged to in the row Add opens', () => {
+  it('is added by the next press, from the value or the label, with the field left closed', async () => {
+    await drag(fieldIn(addRow('Bins')!, 'Width'), 12)
+    expect(fieldsOf('Bins')).toEqual(['Width, 5u', 'Depth, 2u'])
+    expect(inputIn(addRow('Bins')!, 'Width'), 'a drag opens nothing').toBeNull()
+    expect(binSizes(), 'and adds nothing').toEqual([])
+    await drag(labelOf(fieldIn(addRow('Bins')!, 'Depth')), 8)
+    expect(fieldsOf('Bins')).toEqual(['Width, 5u', 'Depth, 4u'])
+    expect(addRow('Bins')!.textContent, 'no note: nothing was refused').toBe('W5uD4uAdd bin')
+    await pointAndClick(addButton('Bins'))
+    expect(binSizes()).toEqual([[5, 4]])
+    // Enter on the field that was dragged adds too.
+    await drag(fieldIn(addRow('Bins')!, 'Width'), -8)
+    await act(async () => fieldIn(addRow('Bins')!, 'Width').focus())
+    await press('Enter')
+    expect(binSizes()).toEqual([
+      [5, 4],
+      [3, 4]
+    ])
+  })
+
+  it('stops at the most and the least with nothing refused, and that size is added', async () => {
+    await drag(fieldIn(addRow('Bins')!, 'Width'), 4000)
+    expect(fieldsOf('Bins')).toEqual(['Width, 100u', 'Depth, 2u'])
+    await drag(fieldIn(addRow('Bins')!, 'Depth'), -4000)
+    expect(fieldsOf('Bins')).toEqual(['Width, 100u', 'Depth, 1u'])
+    await pointAndClick(addButton('Bins'))
+    expect(binSizes()).toEqual([[100, 1]])
+  })
+
+  it('is added though a number typed in the other field was not taken as typed', async () => {
+    await typeIn(addRow('Bins')!, 'Width', '5000')
+    // The press on Depth takes the keyboard from Width, which takes what it can of its number.
+    const depth = fieldIn(addRow('Bins')!, 'Depth')
+    await point(depth, 'pointerdown', 0)
+    await act(async () => depth.focus())
+    expect(fieldsOf('Bins')).toEqual(['Width, 100u', 'Depth, 2u'])
+    await point(depth, 'pointermove', 8)
+    await point(depth, 'pointerup', 8)
+    await point(depth, 'click', 8, { detail: 1 })
+    expect(fieldsOf('Bins')).toEqual(['Width, 100u', 'Depth, 4u'])
+    expect(binSizes(), 'the drag adds nothing').toEqual([])
+    // The fields show what they hold, and the next press adds that.
+    await pointAndClick(addButton('Bins'))
+    expect(binSizes()).toEqual([[100, 4]])
+  })
+
+  it('is given up with Esc, which leaves the row open', async () => {
+    const width = fieldIn(addRow('Bins')!, 'Width')
+    await point(width, 'pointerdown', 0)
+    await point(width, 'pointermove', 12)
+    expect(fieldsOf('Bins')).toEqual(['Width, 5u', 'Depth, 2u'])
+    await act(async () => width.focus())
+    expect(await press('Escape'), 'Esc is taken').toBe(false)
+    expect(fieldsOf('Bins')).toEqual(['Width, 2u', 'Depth, 2u'])
+    expect(addRow('Bins'), 'the row stays').not.toBeNull()
+    await point(width, 'pointerup', 12)
+    // Let go, Esc closes the row as before.
+    await press('Escape')
+    expect(addRow('Bins')).toBeNull()
   })
 })
 

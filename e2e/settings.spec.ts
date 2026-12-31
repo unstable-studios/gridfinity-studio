@@ -50,6 +50,36 @@ test('base unit is locked while the project has bins', async () => {
   expect(app.errors).toEqual([])
 })
 
+test('the wheel over a number in Preferences leaves it as it is', async () => {
+  app = await StudioApp.launch()
+  const { page } = app
+  await page.getByRole('button', { name: 'New project' }).click()
+  await app.menu('preferences')
+  await page.getByRole('tab', { name: 'Gridfinity' }).click()
+  const unitHeight = page.getByRole('tabpanel').getByRole('spinbutton', { name: 'Unit height' })
+  await expect(unitHeight).toHaveValue('7')
+
+  // With the keyboard in it, which is when a browser steps a number by the wheel.
+  await unitHeight.click()
+  await expect(unitHeight).toBeFocused()
+  await page.mouse.wheel(0, -100)
+  await page.mouse.wheel(0, -100)
+  await page.mouse.wheel(0, 100)
+  // And without.
+  await page.keyboard.press('Tab')
+  await expect(unitHeight).not.toBeFocused()
+  await unitHeight.hover()
+  await page.mouse.wheel(0, -100)
+  // The wheel is heard a moment after it turns.
+  await page.waitForTimeout(300)
+  await expect(unitHeight).toHaveValue('7')
+  // The arrow keys still step it, from the value it kept.
+  await unitHeight.press('ArrowUp')
+  await expect(unitHeight).toHaveValue('8')
+
+  expect(app.errors, 'no renderer errors').toEqual([])
+})
+
 test('new bins start with the project defaults, and new projects with the saved ones', async () => {
   app = await StudioApp.launch()
   const { page } = app

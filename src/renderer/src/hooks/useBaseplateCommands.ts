@@ -75,7 +75,7 @@ function addPlan(engine: LayoutEngine, { plates, contents }: BaseplatePastePlan)
       .map(({ id }) => ({ id, groupId: contents.shapeGroup.get(id) ?? null }))
     if (refusesNewPockets(engine, pockets, contents.groups, contents.patterns)) return false
   }
-  // A size still being scrolled is a step of its own.
+  // A size still being stepped is a step of its own.
   flushPendingCommits()
   engine.batch(() => {
     for (const plate of plates) engine.addBaseplate(plate)

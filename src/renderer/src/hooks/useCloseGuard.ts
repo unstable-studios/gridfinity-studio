@@ -25,7 +25,7 @@ export function useCloseGuard(): void {
     window.api?.closeGuard?.setUnsaved(unsaved)
   }, [unsaved])
 
-  // What is typed, scrolled or scrubbed only counts once its field stores it. Until then the
+  // What is typed, stepped or dragged to only counts once its field stores it. Until then the
   // main process knows a field is changing, and has it stored before it decides whether to ask.
   useEffect(() => {
     const guard = window.api?.closeGuard
@@ -67,7 +67,7 @@ export function useCloseGuard(): void {
     () =>
       window.api?.closeGuard?.onSaveRequested(
         // Work added while the project was being saved is not in the file, nor is what a field
-        // was scrolled or scrubbed to meanwhile.
+        // was stepped or dragged to meanwhile.
         async () =>
           (await saveProject()) && !hasPendingCommits() && !hasUnsavedWork(useProject.getState())
       ),

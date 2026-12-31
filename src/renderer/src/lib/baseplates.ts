@@ -1,6 +1,6 @@
 /**
  * Adding, changing, copying and pasting baseplates (spec 014). A change that is an undo step of
- * its own first records one that is still in progress, such as a scroll over a size, which would
+ * its own first records one that is still in progress, such as arrow-key steps of a size, which would
  * otherwise be part of it.
  */
 import type { LayoutEngine } from '@/layout-engine/interface'

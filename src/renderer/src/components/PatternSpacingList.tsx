@@ -136,8 +136,6 @@ export default function PatternSpacingList({
                   max={typedReach(value)}
                   // The source: it is where it is.
                   disabled={at === 0}
-                  // The wheel scrolls the list.
-                  wheelSteps={false}
                   onChange={(next) => onChange(setListValue(axis, at, next))}
                   onCommit={onCommit}
                 />
