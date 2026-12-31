@@ -14,28 +14,31 @@ The plan was merged on 2026-12-29 and the groundwork (phase 0, #881 to #885) was
 2026-12-30. Phase 1's screens are drawn ([phase-1-outline.html](phase-1-outline.html), rendered as
 `images/phase-1-outline-1.png` to `-8.png`) and agreed (decision 9). Phase 1 is being built in
 eight steps (#893 to #898, #913 and #915): the first is merged, and the second (#894) lands in two
-halves. Its second half is the first to change what the window shows: the drawer has a row that
-selects it, and the drawer's and a baseplate's controls moved from the left panel into the
-properties. The outline itself is #895, which is built, in four parts. The drawer's outline is on
-the canvas all the time, behind the bins while they are worked on. Every list of the Design left
-panel is a tree view built from one row (`OutlineTree` and `OutlineRow` in
-`components/left-panel/`), with one Tab stop a list and the arrow keys between its rows. The panel
-is the outline of the whole project and no longer swaps with the Baseplate tool: Space, with the
-drawer's row or Add drawer; Baseplates, with Add at its title and a row for each; Bins, with Add at
-its title and each bin's pockets, dividers, patterns and groups under the bin's row; then Not in a
-bin, then Pocket library, with rows that open and close (`buildOutline` in `lib/outline.ts`,
-`useOutline`, and `useOutlineOpen` for which rows are closed). A baseplate's row or the drawer's
-starts work on baseplates and a bin's or a pocket's ends it, and the first selected row is scrolled
+halves. Its second half is the first to change what the window shows: the space the project has
+to fit in, which the code and the project file call the drawer, has a row that selects it, and its
+controls and a baseplate's moved from the left panel into the properties. The outline itself is
+#895, which is built, in four parts. The space's outline is on the canvas all the time, behind the
+bins while they are worked on. Every list of the Design left panel is a tree view built from one
+row (`OutlineTree` and `OutlineRow` in `components/left-panel/`), with one Tab stop a list and the
+arrow keys between its rows. The panel is the outline of the whole project and no longer swaps
+with the Baseplate tool: Space, with the row "Size" and the size, or "No size set" and Set size;
+Baseplates, with Add at its title and a row for each; Bins, with Add at its title and each bin's
+pockets, dividers, patterns and groups under the bin's row; then Not in a bin, then Pocket
+library, with rows that open and close (`buildOutline` in `lib/outline.ts`, `useOutline`, and
+`useOutlineOpen` for which rows are closed). A baseplate's row or the Size row starts work on
+baseplates and a bin's or a pocket's ends it, and the first selected row is scrolled
 into view when the selection changes outside the panel (`useShowSelectedRow`). The Shapes list, the
 Add bin section and the baseplates' own set of sections are gone. Adding by size is #896, which is
 built: Add at Bins and at Baseplates opens one row under the title with a width, a depth and a
 button (`AddBySize` in `components/left-panel/`, `useAddRows` for whether each row is open and the
 size it starts at; decision 9, screen 4), and the grid of squares is gone from there and from a
 bin's and a baseplate's properties. Since #915, which is built, a number field changes by a drag on
-its value or its label and never by the mouse wheel (decision 11). Three steps remain. The window
-still says "drawer" for what this plan now calls the space, until #913 (decision 10); the tools are
-still in the top bar, until #897 makes them the rail beside the outline; and hiding the outline,
-the heading that stays in place and the small window are #898.
+its value or its label and never by the mouse wheel (decision 11). Since #913, which is built, the
+window says "space" wherever a person reads it or a screen reader speaks it (decision 10): the
+Size row's properties are Space properties, with Fill space; a baseplate's have In the space, with
+Pad to space; and a baseplate's screw holes for fixing it down are Mounting screw holes. Two steps
+remain: the tools are still in the top bar, until #897 makes them the rail beside the outline; and
+hiding the outline, the heading that stays in place and the small window are #898.
 Phases 2 to 5 are not drawn yet. Of the parts listed under [What is in good
 shape](#what-is-in-good-shape), Mike has named two so far: the grid of squares for picking a size
 went with #896 (decision 6), and the tools become a rail beside the outline that follows the
@@ -321,11 +324,11 @@ bins under a baseplate would show something the data doesn't hold.
 size, padding and features were there already (`properties/BaseplateProperties.tsx`). What moved
 in from the Baseplate tool's sidebar with the second half of #894:
 
-- To a baseplate's properties, under "In the drawer": "Move contents with baseplate", and Pad to
-  drawer with the alignment buttons, which act on the selected baseplates
+- To a baseplate's properties, under "In the space": "Move contents with baseplate", and Pad to
+  space with the alignment buttons, which act on the selected baseplates
   (`InTheDrawer` in `properties/BaseplateProperties.tsx`).
-- To the drawer's properties, a kind of its own (`properties/DrawerProperties.tsx`): its width,
-  depth and clearance, the alignment that Fill drawer uses, and Fill drawer.
+- To Space properties, a kind of its own (`properties/DrawerProperties.tsx`): the space's width,
+  depth and clearance, the alignment that Fill space uses, and Fill space.
 
 The alignment is one component (`properties/DrawerAlignment.tsx`) and one choice
 (`useDrawerAlign`), in both.
@@ -514,7 +517,7 @@ phase, and it was checked by keyboard and in both themes at a large and a small 
   that way, by selecting its outlines (`lib/import-svg.ts`). A project put in place of the open
   one ends it (`layout-engine/useProjectEngineSync.ts`), and the Design and Preview switch
   resets the tool (`Navbar.tsx`).
-- Every way of adding a baseplate (drawing, a size, Fill drawer, paste, duplicate) ends with it
+- Every way of adding a baseplate (drawing, a size, Fill space, paste, duplicate) ends with it
   selected and the Select tool active (`useSelectToolForNewBaseplates`). Since #895 a size is
   picked under Add at Baseplates, from either side of the project.
 - With the Baseplate tool a press on the canvas only draws; Select selects, moves and resizes
@@ -523,9 +526,9 @@ phase, and it was checked by keyboard and in both themes at a large and a small 
 - The drawer has no id in the file. In the selection it is `DRAWER_ID`
   (`src/shared/baseplates.ts`), a fixed id that the validator refuses in a project file (M9). The
   engine selects it alone, and Delete removes it. Its row in the left panel selects it
-  (`left-panel/SpaceSection.tsx`), and so does Add drawer; its outline on the canvas still takes
+  (`left-panel/SpaceSection.tsx`), and so does Set size; its outline on the canvas still takes
   no clicks, so its right-click menu is on the row.
-- Fill drawer adds one baseplate and moves the grid's origin (`lib/drawer.ts:213-222`). New
+- Fill space adds one baseplate and moves the grid's origin (`lib/drawer.ts:213-222`). New
   project's checkbox does the same, from plain data, with no change to the file format.
 - Two rules say what stands on a baseplate: the export lets a bin stand on several or none
   (`lib/export-items.ts:55-57`), and "Move contents" puts a bin on at most one
@@ -639,10 +642,9 @@ words, and how it ships.
     its row is "Size" with the size, or "No size set" and Set size. The properties are Space
     properties. Fill drawer, Pad to drawer and In the drawer become Fill space, Pad to space and In
     the space, and a baseplate's Drawer screw holes become Mounting screw holes. The project file
-    and the code keep `drawer`, so no saved file is converted. The Socket tray example's
-    description keeps "drawer", which it means. It is its own step in phase 1 (#913), after #896,
-    and does not wait for the last phase's pass over the words. Until it is built the window still
-    says "drawer", and so does this plan where it describes what is built.
+    and the code keep `drawer`, so no saved file is converted. It is its own step in phase 1
+    (#913), after #896, and does not wait for the last phase's pass over the words. It is built:
+    the window says "space", and so does this plan where it names a label of the built window.
 11. **Number fields change by dragging, never by the wheel.** "the mousewheel thing - i kinda think
     that behavior is dumb in an app like this, but i do like how figma and similar will let you
     click and drag on the field to slide quickly left/right to change the value". So the wheel over

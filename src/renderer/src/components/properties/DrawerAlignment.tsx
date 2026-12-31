@@ -19,17 +19,17 @@ const DEEP = [
 
 /**
  * What the two groups are named for assistive tech. With baseplates they line those up. With
- * none, in the drawer's properties, nothing moves: they say where Fill drawer puts the baseplate.
+ * none, in the drawer's properties, nothing moves: they say where Fill space puts the baseplate.
  */
 const GROUP_NAMES = {
-  align: { across: 'Align across the drawer', deep: 'Align front to back' },
-  fill: { across: 'Fill position across the drawer', deep: 'Fill position front to back' }
+  align: { across: 'Align across the space', deep: 'Align front to back' },
+  fill: { across: 'Fill position across the space', deep: 'Fill position front to back' }
 } as const
 
 /**
  * Where baseplates go in the drawer (spec 014): left, center or right, and front, middle or
  * back. It is one choice for the whole window (`useDrawerAlign`), shown in a baseplate's
- * properties and in the drawer's, and Fill drawer and Pad to drawer go by it.
+ * properties and in the drawer's, and Fill space and Pad to space go by it.
  *
  * Choosing one lines the baseplates `ids` up with it, as one undo step. With none, as in the
  * drawer's properties, it is only chosen, and the groups are named for that. `noteId` is the
@@ -90,7 +90,7 @@ export function DrawerAlignment({
 }
 
 /**
- * Fill drawer or Pad to drawer: a button as wide as the panel, under the alignment it goes by.
+ * Fill space or Pad to space: a button as wide as the panel, under the alignment it goes by.
  * `noteId` is the note that says why it can't be used now, or null when it can.
  */
 export function DrawerCommand({

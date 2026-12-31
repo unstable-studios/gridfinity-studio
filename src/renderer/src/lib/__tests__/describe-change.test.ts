@@ -352,11 +352,11 @@ describe('describeChange for baseplates', () => {
     const { gridConfig } = layout()
     const moved = { gridConfig: { ...gridConfig, origin: { x: 3, y: 0 } } }
     const before = { ...on(), drawer }
-    expect(describeChange(on(), before)).toBe('Add drawer')
+    expect(describeChange(on(), before)).toBe('Set space size')
     expect(describeChange(before, { ...on(), drawer: { ...drawer, width: 301 } })).toBe(
-      'Change drawer'
+      'Change space'
     )
-    expect(describeChange(before, on())).toBe('Delete drawer')
+    expect(describeChange(before, on())).toBe('Delete space')
     expect(describeChange(on(), { ...on(), ...moved })).toBe('Move grid')
     expect(describeChange(before, { ...on(plate('1')), ...moved, drawer })).toBe('Add Baseplate 1')
   })

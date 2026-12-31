@@ -41,10 +41,10 @@ function rowText(
   const { engine, renamingId } = state
   switch (kind) {
     case 'drawer': {
-      // It is there while it has a row. "Drawer" is what the item is called, as "Bin 1" is: it
-      // has no name of its own to type.
+      // It is there while it has a row. The row reads "Size" and the size, as drawn: the space
+      // has no name of its own to type, and its section's title says what it is.
       const { width, depth } = state.drawer!
-      return { name: 'Drawer', kind: `${numberText(width)} × ${numberText(depth)} mm` }
+      return { name: 'Size', kind: `${numberText(width)} × ${numberText(depth)} mm` }
     }
     case 'baseplate': {
       const plate = state.baseplates.get(id)!
@@ -111,8 +111,8 @@ function rowText(
  * row in an element of its own with the rows under it would be drawn anew, and lose the keyboard,
  * when the items around it are grouped or deleted. `rows` is the rows that show.
  *
- * A row's element has the item's id (`data-row`), which is what `focusRow` finds it by: Add drawer
- * and Fill drawer put the keyboard on the row of what they added.
+ * A row's element has the item's id (`data-row`), which is what `focusRow` finds it by: Set size
+ * and Fill space put the keyboard on the row of what they added.
  */
 export function outlineRows(state: OutlineState, rows: readonly OutlineRowData[]): RowElement[] {
   return rows.map((row) => (

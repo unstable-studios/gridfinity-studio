@@ -18,7 +18,7 @@ const NO_BASEPLATES: readonly string[] = []
 /**
  * The properties of the drawer the baseplates go in (spec 014), shown while it is what is
  * selected: its inside width and depth, the clearance that stays free on every side, and Fill
- * drawer with the alignment it goes by.
+ * space with the alignment it goes by.
  */
 export default function DrawerProperties({
   engine,
@@ -64,10 +64,10 @@ export default function DrawerProperties({
       <SidebarSection title={SECTION_NAMES.drawerProperties}>
         <div className="space-y-1">
           <div className="grid grid-cols-2 gap-1">
-            {field('width', 'W', 'Drawer width')}
-            {field('depth', 'D', 'Drawer depth')}
+            {field('width', 'W', 'Space width')}
+            {field('depth', 'D', 'Space depth')}
           </div>
-          {field('clearance', 'Clearance', 'Drawer clearance on each side')}
+          {field('clearance', 'Clearance', 'Space clearance on each side')}
         </div>
       </SidebarSection>
 
@@ -75,7 +75,7 @@ export default function DrawerProperties({
         <div className="space-y-1.5">
           <DrawerAlignment engine={engine} ids={NO_BASEPLATES} />
           <DrawerCommand
-            label="Fill drawer"
+            label="Fill space"
             noteId={whyNoFill ? fillNoteId : null}
             onRun={() => {
               const id = fillDrawer(engine, align)

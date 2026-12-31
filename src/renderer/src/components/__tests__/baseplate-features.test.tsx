@@ -75,7 +75,7 @@ const savedErrors = (): unknown[] =>
 
 it('adds a feature to every selected baseplate as the project has it, in one step', async () => {
   // Settled in the order the features are listed, whichever came first.
-  await toggle('Drawer screw holes')
+  await toggle('Mounting screw holes')
   await toggle('Magnet holes')
   const drawer = { type: 'drawerScrewHoles', diameter: 3.4, headDiameter: 8, cells: 'all' }
   // A depth of 0 in the project's settings is no hole, and a file with one would not open.
@@ -105,7 +105,7 @@ it('shows the settings only when every selected baseplate has the feature', asyn
 })
 
 it('sets a choice, and a size within what the field takes', async () => {
-  await toggle('Drawer screw holes')
+  await toggle('Mounting screw holes')
   const other = [...host.querySelectorAll('button')].find((b) => b.textContent === 'Every other')!
   await act(async () => other.click())
   expect(features('a')[0]).toMatchObject({ cells: 'alternate' })
@@ -113,10 +113,10 @@ it('sets a choice, and a size within what the field takes', async () => {
 
   const type = async (value: string): Promise<void> => {
     const show = host.querySelector<HTMLElement>(
-      '[aria-label^="Drawer screw holes: head diameter"]'
+      '[aria-label^="Mounting screw holes: head diameter"]'
     )!
     await act(async () => show.click())
-    const input = host.querySelector('input[aria-label="Drawer screw holes: head diameter"]')!
+    const input = host.querySelector('input[aria-label="Mounting screw holes: head diameter"]')!
     const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!
     await act(async () => {
       set.call(input, value)

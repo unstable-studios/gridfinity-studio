@@ -90,10 +90,11 @@ interface Section extends Named {
 
 /**
  * The titled parts of a panel, the left panel's first: the ones it lists in Design, in its order
- * (the space the project goes in, which is the drawer, the baseplates, the bins with what is in
- * them, what is in no bin, and the pocket library), then Preview's. Bins and Shapes are also, in
- * Properties with bins and shapes selected together, the titles over the fields only the one
- * kind has. Properties also has a part named for the Arrange menu, which holds the same commands.
+ * (the space the project goes in, `drawer` in code and in the file, the baseplates, the bins with
+ * what is in them, what is in no bin, and the pocket library), then Preview's. Bins and Shapes
+ * are also, in Properties with bins and shapes selected together, the titles over the fields only
+ * the one kind has. Properties also has a part named for the Arrange menu, which holds the same
+ * commands.
  */
 export const SECTIONS = [
   { id: 'space', name: 'Space', panels: ['left'] },
@@ -111,8 +112,8 @@ export const SECTIONS = [
   { id: 'baseplateProperties', name: 'Baseplate properties', panels: ['properties'] },
   { id: 'padding', name: 'Padding', panels: ['properties'] },
   { id: 'features', name: 'Features', panels: ['properties'] },
-  { id: 'inTheDrawer', name: 'In the drawer', panels: ['properties'] },
-  { id: 'drawerProperties', name: 'Drawer properties', panels: ['properties'] },
+  { id: 'inTheDrawer', name: 'In the space', panels: ['properties'] },
+  { id: 'drawerProperties', name: 'Space properties', panels: ['properties'] },
   { id: 'fill', name: 'Fill', panels: ['properties'] },
   { id: 'join', name: 'Join', panels: ['properties'] }
 ] as const satisfies readonly Section[]
@@ -152,7 +153,7 @@ export interface Command extends Named {
 
 /**
  * Every command a menu offers, in menu order: the menu bar's from File to Help, then what only
- * the right-click menu has, then the ones that are only a button: Add drawer under Space; Add
+ * the right-click menu has, then the ones that are only a button: Set size under Space; Add
  * beside Baseplates and beside Bins in the left panel, which shows and hides the row one is added
  * from; Add baseplate and Add bin, the buttons in those rows; two in Properties; and the two
  * formats that Export in the top bar opens. An item that only opens a submenu is here too,
@@ -256,7 +257,7 @@ export const COMMANDS = [
   { id: 'duplicate', name: 'Duplicate', menus: ['context'] },
   { id: 'resetView', name: 'Reset view', menus: ['context'] },
   { id: 'delete', name: 'Delete', menus: ['context'] },
-  { id: 'addDrawer', name: 'Add drawer', menus: [] },
+  { id: 'addDrawer', name: 'Set size', menus: [] },
   { id: 'add', name: 'Add', menus: [] },
   { id: 'addBaseplate', name: 'Add baseplate', menus: [] },
   { id: 'addBin', name: 'Add bin', menus: [] },

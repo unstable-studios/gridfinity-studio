@@ -131,7 +131,7 @@ export function planFill(
   const depthUnits = cells(room.maxY - room.minY)
   if (widthUnits < 1 || depthUnits < 1) {
     return {
-      problem: `No ${numberText(unit)} mm cell fits in the drawer. Make the drawer larger or its clearance smaller.`
+      problem: `No ${numberText(unit)} mm cell fits in the space. Make the space larger or its clearance smaller.`
     }
   }
   const { position } = BASEPLATE_LIMITS
@@ -185,8 +185,8 @@ export function planPad(
     return {
       problem:
         plates.length === 1
-          ? 'The baseplate doesn’t fit in the drawer. Remove cells or make the drawer larger.'
-          : 'The baseplates don’t fit in the drawer. Remove cells or make the drawer larger.'
+          ? 'The baseplate doesn’t fit in the space. Remove cells or make the space larger.'
+          : 'The baseplates don’t fit in the space. Remove cells or make the space larger.'
     }
   }
   if (sides.some((side) => side > BASEPLATE_LIMITS.padding)) {

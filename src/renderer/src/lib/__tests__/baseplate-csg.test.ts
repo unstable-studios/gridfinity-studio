@@ -335,7 +335,7 @@ describe('the holes', () => {
       ['into the walls', 42, [magnets({ diameter: 10.4 })], 'Magnet holes. Left out: too large for a cell.'], // prettier-ignore
       ['a recess into the walls', 42, [binScrews({ diameter: 5.8 })], 'Bin screw holes. Left out: too large for a cell.'], // prettier-ignore
       ['into each other', 26, [magnets({ diameter: 9.7 })], 'Magnet holes. Left out: too large for a cell.'], // prettier-ignore
-      ['a countersink into magnets', 25.4, defaults, 'Drawer screw holes. Left out: too close to the magnet holes.'], // prettier-ignore
+      ['a countersink into magnets', 25.4, defaults, 'Mounting screw holes. Left out: too close to the magnet holes.'], // prettier-ignore
       ['a screw hole a magnet falls through', 42, [magnets({ diameter: 3 }), BIN_SCREWS], 'Bin screw holes. Left out: too close to the magnet holes.'] // prettier-ignore
     ])('are left out: %s', (_what, baseUnit, features, warning) => {
       const params = plate({ baseUnit, features })

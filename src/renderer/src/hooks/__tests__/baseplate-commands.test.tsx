@@ -316,7 +316,7 @@ describe('edit commands in baseplate mode', () => {
       expect(engine.getDrawer()).toBeNull()
       expect(names()).toEqual(['Baseplate 1', 'Baseplate 2'])
       expect(engine.getAllGroups()).toEqual([bin])
-      expect(steps()).toEqual(['Delete drawer'])
+      expect(steps()).toEqual(['Delete space'])
       expect(engine.getSelectedIds()).toEqual([])
       expect(commands.canRemove).toBe(false)
       const after = layout()

@@ -136,6 +136,6 @@ it('names the step for the drawer, and offers nothing else under its properties'
   expect(panel()!.querySelector('[role="group"][aria-label="Align"]')).toBeNull()
   expect(buttons(COMMAND_NAMES['align-left'])).toEqual([])
   await act(async () => buttons(COMMAND_NAMES.deleteSelected)[0].click())
-  expect(useUndoRedo.getState().history.labels.at(-1)).toBe('Delete drawer')
+  expect(useUndoRedo.getState().history.labels.at(-1)).toBe('Delete space')
   expect(engine.getBaseplateMode(), 'baseplates are still worked on').toBe(true)
 })

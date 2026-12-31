@@ -39,7 +39,7 @@ beforeEach(async () => {
       </LayoutEngineCtx.Provider>
     )
   )
-  const drawer = [...document.querySelectorAll('button')].find((b) => b.textContent === 'Drawer')!
+  const drawer = [...document.querySelectorAll('button')].find((b) => b.textContent === 'Space')!
   await act(async () => drawer.click())
 })
 afterEach(async () => {
@@ -51,7 +51,7 @@ afterEach(async () => {
 const field = (label: string): HTMLElement =>
   document.querySelector<HTMLElement>(`[aria-label^="${label}"]`)!
 const sizes = (): number[] =>
-  ['Drawer width', 'Drawer depth'].map((label) => parseFloat(field(label).textContent!))
+  ['Space width', 'Space depth'].map((label) => parseFloat(field(label).textContent!))
 const setDrawer = (width: number, depth: number): Promise<void> =>
   act(async () => engine.setDrawer({ x: 0, y: 0, width, depth, clearance: 0.5 }))
 
@@ -64,7 +64,7 @@ it('starts at the project’s drawer, and at 400 × 300 without one', async () =
 it('keeps a size that was entered until the project’s drawer changes', async () => {
   await setDrawer(320, 200)
   // One step of a drag on the value.
-  const width = field('Drawer width')
+  const width = field('Space width')
   width.setPointerCapture = () => undefined
   width.hasPointerCapture = () => false
   for (const [type, clientX] of [
@@ -126,16 +126,16 @@ describe('with a group of bins', () => {
     const info = vi.spyOn(toast, 'info').mockReturnValue('')
     await setDrawer(100, 100)
     await act(async () => button('Arrange').click())
-    expect(info).toHaveBeenCalledWith('a and b don’t fit in the drawer', {
-      description: 'They’re left where they were. Make the drawer larger, or ungroup Group 1.',
+    expect(info).toHaveBeenCalledWith('a and b don’t fit in the space', {
+      description: 'They’re left where they were. Make the space larger, or ungroup Group 1.',
       id: 'bins-left-out'
     })
     expect([xOf('a'), xOf('b')]).toEqual([0, 84])
     // One that is in no group, and has no room either, is not what to ungroup.
     await act(async () => engine.updateGroup('c', { width: 126 }))
     await act(async () => button('Arrange').click())
-    expect(info).toHaveBeenLastCalledWith('a, b, and c don’t fit in the drawer', {
-      description: 'They’re left where they were. Make the drawer larger, or ungroup Group 1.',
+    expect(info).toHaveBeenLastCalledWith('a, b, and c don’t fit in the space', {
+      description: 'They’re left where they were. Make the space larger, or ungroup Group 1.',
       id: 'bins-left-out'
     })
   })

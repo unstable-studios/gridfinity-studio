@@ -12,9 +12,9 @@ import type { OutlineState } from './useOutline'
 import { COMMAND_NAMES, SECTION_NAMES } from '../../../../shared/names'
 
 /**
- * Space: the drawer the baseplates go in (spec 014). A row with its size that selects it, as a
- * baseplate's row does, so that its properties show. With no drawer, a line that says so and a
- * button that adds one. The row is the only thing in the window that selects the drawer: its
+ * Space: what the baseplates go in, `drawer` in code (spec 014). A row with its size that selects
+ * it, as a baseplate's row does, so that its properties show. With none, "No size set" and Set
+ * size, which adds one. The row is the only thing in the window that selects the drawer: its
  * outline on the canvas takes no clicks.
  */
 export default function SpaceSection({
@@ -35,7 +35,7 @@ export default function SpaceSection({
         <div className="flex items-center pl-2 text-xs text-zinc-600 dark:text-zinc-400">
           {/* The room a row keeps for its triangle, so that this starts where the rows' names do. */}
           <span className={ROW_TOGGLE_CLASS} aria-hidden="true" />
-          <span className="font-medium">No drawer</span>
+          <span className="font-medium">No size set</span>
           <Button
             variant="outline"
             size="sm"
