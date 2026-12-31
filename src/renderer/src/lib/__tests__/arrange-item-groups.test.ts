@@ -662,7 +662,8 @@ describe('a group of pockets as one', () => {
       // The bin's lower left corner is at 0, 84.
       expect(show(['a', 'b'], 'bin').shown).toEqual(near(30, 49))
       expect(show(['a', 'b'], 'canvas').limits).toBeNull()
-      expect(show(['a', 'b'], 'bin').limits).toEqual({ min: near(0, 0), max: near(84, 84) })
+      // Until b, or a the other way, is the last to leave: past both edges of the bin.
+      expect(show(['a', 'b'], 'bin').limits).toEqual({ min: near(-10, -15), max: near(94, 99) })
     })
 
     it('move all of it together', () => {
@@ -813,7 +814,7 @@ describe('a group of pockets as one', () => {
         }
       })
 
-      it.each(['x', 'y'] as const)('stop at 0 in %s with the middle on the edge', (axis) => {
+      it.each(['x', 'y'] as const)('go on past 0 in %s with the middle on the edge', (axis) => {
         // The middle of these on the edge is at 0 or a rounding error from it.
         for (let i = 1; i < 60; i++) {
           const [near, far] = [i * 0.7 + 0.1, 0.3 * i + 7.7]
@@ -822,8 +823,14 @@ describe('a group of pockets as one', () => {
           engine.addShape(axis === 'x' ? pocket('n', -far, 42) : pocket('n', 42, 84 + far))
           engine.groupItems(['m', 'n'])
           type(['m'], axis, 0, 'bin')
-          type(['m'], axis, -1, 'bin')
-          expect(show(['m'], 'bin').shown[axis], `${near} and ${-far}`).toBeCloseTo(0, 6)
+          // The last is where the center of m is on the edge.
+          const end = (near + far) / -2
+          for (const to of [-1, 0, -1000]) {
+            type(['m'], axis, to, 'bin')
+            const { shown } = show(['m'], 'bin')
+            expect(shown[axis], `${near} and ${-far}`).toBeCloseTo(Math.max(to, end), 6)
+            expect(binOf('m', 'n')).toEqual(['left', null])
+          }
           engine.removeShape('m')
           engine.removeShape('n')
         }
@@ -858,8 +865,8 @@ describe('a group of pockets as one', () => {
       })
 
       it.each([
-        ['down and left', -60, 200, { min: near(0, -90), max: near(64, 34) }],
-        ['up and right', 130, -200, { min: near(15, 90), max: near(84, 214) }]
+        ['down and left', -60, 200, { min: near(-60, -90), max: near(64, 34) }],
+        ['up and right', 130, -200, { min: near(15, 90), max: near(139, 214) }]
       ] as const)('go as far as the last of those that are cut, with one %s', (_, x, y, range) => {
         engine.translateShapes([{ id: 'out', dx: x - 20, dy: y - 200 }])
         add(pocket('d', 60, 60))
@@ -895,13 +902,100 @@ describe('a group of pockets as one', () => {
       }
     })
 
-    it('keep its middle in its bin when they are of the bin', () => {
+    it('keep the last pocket that is cut in its bin when they are of the bin', () => {
       type(['a', 'b'], 'x', 500, 'bin')
-      expect([at('a')[0], at('b')[0]]).toEqual([74, 94])
+      expect([at('a')[0], at('b')[0]]).toEqual([84, 104])
       expect(binOf('a', 'b')).toEqual(['left', null])
       // On the canvas it can go anywhere, here to the other bin.
       type(['a', 'b'], 'x', 210, 'canvas')
       expect(binOf('a', 'b')).toEqual(['right', 'right'])
+    })
+
+    it('can go back to a value they just had, with the middle outside the bin', () => {
+      // The bin covers 0 to 84. The middle of the two, at 90, is 6 below it.
+      add(pocket('c', 60, 70), pocket('out', 60, 110))
+      group('c', 'out')
+      expect(show(['c'], 'bin').shown.y).toBeCloseTo(-6, 6)
+      type(['c'], 'y', 10, 'bin')
+      expect(show(['c'], 'bin').shown.y).toBeCloseTo(10, 6)
+      type(['c'], 'y', -6, 'bin')
+      expect(show(['c'], 'bin').shown.y).toBeCloseTo(-6, 6)
+      expect([at('c'), at('out')]).toEqual([
+        [60, 70],
+        [60, 110]
+      ])
+      expect(binOf('c', 'out')).toEqual(['left', null])
+    })
+
+    it('go into the bin and back in one scrub, with no change', () => {
+      add(pocket('c', 60, 70), pocket('out', 60, 110))
+      group('c', 'out')
+      const recorded = vi.spyOn(engine, 'translateShapes')
+      const adjuster = positionAdjuster(engine, () => ({ frame: 'bin', point: 'center' }))
+      for (const to of [-3, 0, 4, 1, -2, -6]) {
+        // The field stops at the limits as they are at each step.
+        const { min, max } = show(['c'], 'bin').limits!
+        expect(min.y, `before ${to}`).toBeLessThan(-6)
+        const value = Math.min(max.y, Math.max(min.y, to))
+        adjuster.adjust(wholeBlocks(engine, ['c']), 'y', value, 'stepped')
+        expect(show(['c'], 'bin').shown.y).toBeCloseTo(to, 6)
+      }
+      adjuster.commit('y')
+      expect([at('c')[1], at('out')[1]]).toEqual([70, 110])
+      expect(recorded).not.toHaveBeenCalled()
+    })
+
+    it('take the middle of a group out of its bin, as far as the last pocket that is cut', () => {
+      type(['a', 'b'], 'y', 90, 'bin')
+      expect(show(['a', 'b'], 'bin').shown.y).toBeCloseTo(90, 6)
+      expect(binOf('a', 'b')).toEqual([null, 'left'])
+      // b is the lower one, and stops with its center on the upper edge.
+      type(['a', 'b'], 'y', 1000, 'bin')
+      expect([at('a')[1], at('b')[1]]).toEqual([-30, 0])
+      expect(binOf('a', 'b')).toEqual([null, 'left'])
+      // With both cut again, the other way it is a, on the lower edge.
+      type(['a', 'b'], 'y', 49, 'bin')
+      expect(binOf('a', 'b')).toEqual(['left', 'left'])
+      type(['a', 'b'], 'y', -1000, 'bin')
+      expect([at('a')[1], at('b')[1]]).toEqual([84, 114])
+      expect(binOf('a', 'b')).toEqual(['left', null])
+    })
+
+    // Each goes to both ends of its range, and between them.
+    it.each([
+      ['x', 'inside the bin', 'a', [-10, 0, 50, 84, 94]],
+      ['y', 'inside the bin', 'a', [-15, 0, 50, 84, 99]],
+      ['x', 'partly outside', 'c', [20, 50, 84, 104]],
+      ['y', 'partly outside', 'c', [-20, 0, 10, 64]]
+    ] as const)('can go back in %s after any move, from %s', (axis, _, id, values) => {
+      add(pocket('c', 20, 70), pocket('out', 60, 110))
+      group('c', 'out')
+      const start = show([id], 'bin').shown[axis]
+      const places = ['a', 'b', 'c', 'out'].map(at)
+      for (const to of values) {
+        type([id], axis, to, 'bin')
+        const { shown, limits } = show([id], 'bin')
+        expect(shown[axis]).toBeCloseTo(to, 6)
+        expect(limits!.min[axis], `from ${to}`).toBeLessThanOrEqual(start)
+        expect(limits!.max[axis], `from ${to}`).toBeGreaterThanOrEqual(start)
+        type([id], axis, start, 'bin')
+        expect(['a', 'b', 'c', 'out'].map(at), `back from ${to}`).toEqual(places)
+      }
+    })
+
+    it.each([
+      ['outside, where it only goes closer', 200, 142.5, 142.5],
+      ['in it, where it stays', -20, 47.5, 84]
+    ])('go by the middle with no center in the bin: %s', (_, x, middle, max) => {
+      // Over the right wall of the bin, which ends at 84, with its center outside.
+      engine.addShape(pocket('wide', 100, 20, 40))
+      engine.addToGroup('wide', 'left')
+      engine.addShape(pocket('far', x, 20))
+      engine.groupItems(['wide', 'far'])
+      expect(binOf('wide', 'far')).toEqual(['left', null])
+      const { shown, limits } = show(['wide'], 'bin')
+      expect(shown.x).toBeCloseTo(middle, 6)
+      expect([limits!.min.x, limits!.max.x]).toEqual([0, max])
     })
   })
 })

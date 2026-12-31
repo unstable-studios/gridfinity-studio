@@ -10,7 +10,6 @@ import type { LayoutEngine, LayoutGroup, LayoutShape } from '@/layout-engine'
 import type { NumericChange } from '@/components/ui/numeric-input'
 import { boundsOf } from '@/layout-engine/arrange'
 import { boxCenter, isCenterIn, isOverGroup } from '@/layout-engine/containment'
-import type { ShapeAABB } from '@/layout-engine/containment'
 import { blockBoxes } from '@/layout-engine/item-blocks'
 import type { ItemBlock } from '@/layout-engine/item-blocks'
 import {
@@ -57,27 +56,22 @@ const ROUNDING = 1e-6
 const REACH = 1e-3
 
 /**
- * The range a group can be put in relative to its bin, which always holds where it is. One of the
- * pockets whose center is in the bin, or of the copies that reach it, stays. The group's middle
- * stays in the bin too, on an axis where it is in it. Where it is outside, only the pockets limit
- * it: held to the bin, a small step would be a large one, and held to where it is, a step towards
- * the bin could not be taken back.
+ * The range a group can be put in relative to its bin, which always holds where it is. It ends
+ * where the last of the pockets whose center is in the bin, or of the copies that reach it, would
+ * leave. The group's middle can be in the bin or outside: held to the bin once it is in it, a
+ * group could not go back to where it just was.
+ *
+ * `middleRange` keeps the middle in the bin. It is only for a group with no such pocket or copy,
+ * as with one drawn over the wall, where nothing else says how far it can go.
  */
 function groupLimits(
   engine: LayoutEngine,
   shapeIds: readonly string[],
   bin: LayoutGroup,
-  bounds: ShapeAABB,
   shown: Point,
-  limits: Limits
+  middleRange: Limits
 ): Limits {
   const [left, right, top, bottom] = [bin.x, bin.x + bin.width, bin.y - bin.height, bin.y]
-  const min = { x: Math.min(limits.min.x, shown.x), y: Math.min(limits.min.y, shown.y) }
-  const max = { x: Math.max(limits.max.x, shown.x), y: Math.max(limits.max.y, shown.y) }
-  // With all of it in the bin, some of it is while its middle is.
-  const isInside =
-    bounds.minX >= left && bounds.maxX <= right && bounds.minY >= top && bounds.maxY <= bottom
-  if (isInside) return { min, max }
   const cut = shapeIds.filter((id) => engine.getShape(id)?.groupId === bin.id)
   // As the engine keeps them in the bin (`isInBin`): a pocket by its center, and a pattern by any
   // copy that reaches it.
@@ -96,19 +90,17 @@ function groupLimits(
           .map(boxCenter)
           .map(({ x, y }) => ({ minX: x, maxX: x, minY: y, maxY: y }))
   )
-  if (held.length === 0) return { min, max }
-  const from = boundsOf(held)
-  // Shown, Y is up.
-  const cutMin = { x: shown.x + left - from.maxX, y: shown.y + from.minY - bottom }
-  const cutMax = { x: shown.x + right - from.minX, y: shown.y + from.maxY - top }
-  // Its middle can be on the edge and a rounding error outside.
-  const isOut = (axis: Axis): boolean =>
-    shown[axis] < limits.min[axis] - ROUNDING || shown[axis] > limits.max[axis] + ROUNDING
-  const low = (axis: Axis): number =>
-    Math.min(shown[axis], isOut(axis) ? cutMin[axis] : Math.max(min[axis], cutMin[axis]))
-  const high = (axis: Axis): number =>
-    Math.max(shown[axis], isOut(axis) ? cutMax[axis] : Math.min(max[axis], cutMax[axis]))
-  return { min: { x: low('x'), y: low('y') }, max: { x: high('x'), y: high('y') } }
+  let { min, max } = middleRange
+  if (held.length > 0) {
+    const from = boundsOf(held)
+    // Shown, Y is up.
+    min = { x: shown.x + left - from.maxX, y: shown.y + from.minY - bottom }
+    max = { x: shown.x + right - from.minX, y: shown.y + from.maxY - top }
+  }
+  return {
+    min: { x: Math.min(shown.x, min.x), y: Math.min(shown.y, min.y) },
+    max: { x: Math.max(shown.x, max.x), y: Math.max(shown.y, max.y) }
+  }
 }
 
 /** Where blocks are: a group by the box around all of it, copies included. */
@@ -136,9 +128,7 @@ function placedIn(
     const shown = toShownPosition(position, bin, view.frame, offset)
     const range = shownPositionLimits(position, bin, view.frame, offset)
     const limits =
-      range && block.isGroup
-        ? groupLimits(engine, block.shapeIds, bin!, bounds!, shown, range)
-        : range
+      range && block.isGroup ? groupLimits(engine, block.shapeIds, bin!, shown, range) : range
     const starts = shapes.map(({ id, x, y }) => ({ id, x, y }))
     return [{ position, bin, offset, shown, limits, shapes: starts }]
   })
