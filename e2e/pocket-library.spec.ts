@@ -75,7 +75,10 @@ test('add a pocket from the library, fill a bin, undo each, and export what Desi
   const count = 9
   await sidebar.getByRole('button', { name: `Add ${count} pockets`, exact: true }).click()
   await app.expectShapeCount(1)
-  await expect(sidebar.getByRole('status')).toHaveText('This bin has pockets. Use One or Grid.')
+  // The row Add shows under Bins keeps a note's place too, empty here: this is the library's.
+  await expect(sidebar.getByRole('status').filter({ hasText: /\S/ })).toHaveText(
+    'This bin has pockets. Use One or Grid.'
+  )
   saved = (await app.save(file)) as LibraryProject
   expect(saved.layoutSnapshot.patterns).toHaveLength(1)
   const { axes } = saved.layoutSnapshot.patterns[0]
