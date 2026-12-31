@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useId, useState } from 'react'
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
@@ -19,6 +19,7 @@ import { isBinGroup, useEngineState, useLayoutEngine } from '@/layout-engine'
 import { useTheme } from '@unstable-studios/ui'
 import { Button } from '@unstable-studios/ui'
 import ColorPicker from '@/components/ui/color-picker'
+import { ReasonedButton } from '@/components/ui/reasoned-button'
 import GridfinitySettings from './GridfinitySettings'
 import {
   canBeNewProjectDefault,
@@ -298,22 +299,25 @@ function NewProjectDefaults({ config }: { config: GridfinityConfig }): React.JSX
   const [, setSaves] = useState(0)
   const isDefault = isNewProjectDefault(config)
   const usable = canBeNewProjectDefault(config)
+  const noteId = useId()
 
   return (
     <div className="space-y-1.5 border-t border-zinc-200 pt-4 dark:border-zinc-800">
-      <Button
+      <ReasonedButton
         variant="outline"
         size="sm"
         className="w-full"
-        disabled={isDefault || !usable}
+        // Dimmed, it is the line under it that says why: these are the settings new projects
+        // start with already, or a project can't start with them.
+        reasonId={isDefault || !usable ? noteId : null}
         onClick={() => {
           saveNewProjectDefaults(config)
           setSaves((count) => count + 1)
         }}
       >
         Use for new projects
-      </Button>
-      <p className="text-xs text-zinc-500 dark:text-zinc-400">
+      </ReasonedButton>
+      <p id={noteId} className="text-xs text-zinc-500 dark:text-zinc-400">
         {isDefault
           ? 'New projects start with these settings.'
           : usable

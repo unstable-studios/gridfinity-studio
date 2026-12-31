@@ -40,7 +40,7 @@ Element.prototype.scrollIntoView = (): void => {}
 
 const nothing = (): void => undefined
 const review = { mode: 'review', setMode: nothing, activeTool: null, setActiveTool: nothing } as const // prettier-ignore
-// Export can only be opened with something to export.
+// Export lists its formats only with something to export.
 const engine = createLayoutEngine()
 engine.mount(document.createElement('div'))
 engine.createGroup({

@@ -129,7 +129,9 @@ test('dividers drawn in a hollow bin are saved and exported as walls', async () 
   ])
   const reason = 'Make this bin hollow to add dividers to it.'
   await app.expectToolDimmed('divider', reason)
-  await expect(app.tool('divider')).toHaveAttribute('title', reason)
+  // Pointed at, it says so beside itself.
+  await app.tool('divider').hover()
+  await expect(app.tooltipLines).toHaveText(['Divider', reason])
   await app.selectTool('divider', { force: true })
   await app.expectToolPressed('divider', false)
   await hollow.click()

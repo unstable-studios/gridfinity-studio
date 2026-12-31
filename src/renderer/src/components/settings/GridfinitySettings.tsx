@@ -69,6 +69,7 @@ export default function GridfinitySettings({
   const depthWarningsId = useId()
   const depthWarningsShown = depthWarnings.length > 0 ? depthWarningsId : undefined
   const heightNoteId = useId()
+  const baseUnitNoteId = useId()
   const heightAtLimit = newBin.heightUnits >= BIN_LIMITS.heightUnits
 
   function handleReset(): void {
@@ -92,6 +93,7 @@ export default function GridfinitySettings({
             value={config.baseUnit}
             range={FILE_LIMITS.baseUnit}
             disabled={baseUnitLocked}
+            describedBy={baseUnitLocked ? baseUnitNoteId : undefined}
             // Keep gridSpacing in sync with baseUnit
             onChange={(baseUnit) => onChange({ ...config, baseUnit, gridSpacing: baseUnit })}
           />
@@ -108,7 +110,7 @@ export default function GridfinitySettings({
         </div>
       </div>
       {baseUnitLocked && (
-        <p className="text-xs text-zinc-500">
+        <p id={baseUnitNoteId} className="text-xs text-zinc-500">
           Remove all bins and baseplates to change the base unit.
         </p>
       )}

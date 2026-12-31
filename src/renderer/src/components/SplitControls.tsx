@@ -1,6 +1,7 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useId, useRef } from 'react'
 import { Button } from '@unstable-studios/ui'
 import { NumericInput } from '@/components/ui/numeric-input'
+import { ReasonedButton } from '@/components/ui/reasoned-button'
 import type { LayoutEngine } from '@/layout-engine'
 import type { BinMetadata, LayoutGroup } from '@/layout-engine/types'
 import { useSplitMode } from '@/hooks/useSplitMode'
@@ -18,9 +19,19 @@ import {
 } from '@/lib/split-cuts'
 import type { CutAxis } from '@/lib/split-cuts'
 import type { GridfinityConfig } from '../../../shared/types/project'
+import { FieldNote } from './FieldNote'
 import { WarningNote } from './WarningNote'
 
 const AXIS_NAME: Record<CutAxis, string> = { x: 'Vertical', y: 'Horizontal' }
+
+/**
+ * What turns an Add button back on, once no grid line is left for its cuts: the bin is one unit
+ * that way, or each of its lines has a cut.
+ */
+const NO_LINE_TEXT: Record<CutAxis, string> = {
+  x: 'Make the bin wider to add a vertical cut.',
+  y: 'Make the bin deeper to add a horizontal cut.'
+}
 
 /** The name of cut `index` on `axis`, counted from 1: "Vertical cut 1". */
 const cutName = (axis: CutAxis, index: number): string => `${AXIS_NAME[axis]} cut ${index + 1}`
@@ -51,6 +62,7 @@ export function SplitControls({
   const setCuts = useSplitMode((s) => s.setCuts)
   const stop = useSplitMode((s) => s.stop)
   const rootRef = useRef<HTMLDivElement>(null)
+  const noteIds = useId()
   // Where focus goes once the change just made has rendered, as a selector inside the
   // controls: the control that was clicked may be gone or disabled by then.
   const focusNext = useRef<string | null>(null)
@@ -119,11 +131,13 @@ export function SplitControls({
   ]
 
   const remove = (axis: CutAxis, index: number, row: number): void => {
-    // The next cut's Remove takes focus, or the one before it, or the first Add that is
-    // enabled when none are left.
+    // The next cut's Remove takes focus, or the one before it, or the first Add that is not
+    // dimmed when none are left.
     const left = rows.length - 1
     focusNext.current =
-      left > 0 ? `[data-remove="${Math.min(row, left - 1)}"]` : '[data-focus^="add-"]:enabled'
+      left > 0
+        ? `[data-remove="${Math.min(row, left - 1)}"]`
+        : '[data-focus^="add-"]:not([aria-disabled="true"])'
     setCuts(removeCut(cuts, axis, index))
   }
   const add = (axis: CutAxis, next: { x: number[]; y: number[] }): void => {
@@ -171,38 +185,42 @@ export function SplitControls({
           </Button>
         </div>
       ))}
+      {/* Each on a row of its own, so one that can't run has its line under it. */}
       <div className="grid grid-cols-1 gap-1">
-        <Button
+        <ReasonedButton
           size="sm"
           variant="outline"
           className="w-full text-xs"
           data-focus="add-x"
-          disabled={!withVertical}
+          reasonId={withVertical ? null : `${noteIds}-x`}
           onClick={() => withVertical && add('x', withVertical)}
         >
           Add vertical cut
-        </Button>
-        <Button
+        </ReasonedButton>
+        {!withVertical && <FieldNote id={`${noteIds}-x`}>{NO_LINE_TEXT.x}</FieldNote>}
+        <ReasonedButton
           size="sm"
           variant="outline"
           className="w-full text-xs"
           data-focus="add-y"
-          disabled={!withHorizontal}
+          reasonId={withHorizontal ? null : `${noteIds}-y`}
           onClick={() => withHorizontal && add('y', withHorizontal)}
         >
           Add horizontal cut
-        </Button>
+        </ReasonedButton>
+        {!withHorizontal && <FieldNote id={`${noteIds}-y`}>{NO_LINE_TEXT.y}</FieldNote>}
       </div>
       {tooBig && <WarningNote>{tooBig}</WarningNote>}
       <div className="grid grid-cols-1 gap-1">
-        <Button
+        <ReasonedButton
           size="sm"
           className="w-full text-xs"
-          disabled={rows.length === 0}
+          // With no cut it can't run, and its own words say what turns it back on.
+          reasonIsLabel={rows.length === 0}
           onClick={() => split(cuts)}
         >
           {rows.length === 0 ? 'Add a cut to split' : `Split into ${pieces.length} pieces`}
-        </Button>
+        </ReasonedButton>
         <Button
           size="sm"
           variant="outline"

@@ -937,7 +937,12 @@ export class StudioApp {
     if (inMore) await this.closeMore()
   }
 
-  /** That a button of the rail or an item of More is dimmed and says why, or with `null` is not. */
+  /**
+   * That a control is dimmed and says what turns it back on, or with `null` that it is not
+   * dimmed: a button of the rail, an item of More, an Arrange button, any button that can be
+   * dimmed. The reason is the control's description, which is there whether or not anything
+   * shows it. A dimmed button says nothing in a `title`, which never shows for the keyboard.
+   */
   async expectDimmed(control: Locator, reason: string | null): Promise<void> {
     if (reason === null) {
       await expect(control).not.toHaveAttribute('aria-disabled')
@@ -945,6 +950,15 @@ export class StudioApp {
     }
     await expect(control).toHaveAttribute('aria-disabled', 'true')
     await expect(control).toHaveAccessibleDescription(reason)
+    await expect(control).not.toHaveAttribute('title')
+  }
+
+  /**
+   * The lines of the tooltip that shows: a button's name, and under it what turns the button
+   * back on while it is dimmed. None while no tooltip shows.
+   */
+  get tooltipLines(): Locator {
+    return this.page.locator('[data-slot="tooltip-content"] > p')
   }
 
   /** That the rail holds exactly these buttons, from the top. */

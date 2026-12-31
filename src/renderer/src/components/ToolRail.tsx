@@ -22,6 +22,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger
 } from '@/components/ui/dropdown-menu'
+import { ReasonedButton } from '@/components/ui/reasoned-button'
 import { useAppMode } from '@/hooks/useAppMode'
 import { isTool, useToolRail } from '@/hooks/useToolRail'
 import { pickedToolText } from '@/lib/tool-rail'
@@ -212,22 +213,25 @@ function Rail(): React.JSX.Element {
     const Icon = ICONS[id]
     const pressed = isTool(id) ? id === activeTool : undefined
     return (
-      <button
+      // Dimmed, the keyboard still reaches it, and it says what turns it back on: beside the
+      // rail, over the canvas, when it is pointed at, has the keyboard or is pressed.
+      <ReasonedButton
         key={id}
-        type="button"
+        plain
+        name={nameOf(id)}
+        // Every dimmed button has a reason (`toolRail`). One without would still be dimmed.
+        reason={dimmed ? (reason ?? '') : null}
+        side="right"
         data-rail-button={id}
         tabIndex={tabIndex(id)}
         aria-pressed={pressed}
-        // Dimmed and not disabled, so the keyboard still reaches it and its reason is read.
-        aria-disabled={dimmed ? true : undefined}
-        title={reason ?? undefined}
         onFocus={() => setLastFocused(id)}
         onClick={() => press(item)}
         className={cn(BUTTON, DIMMED, pressed && PRESSED)}
       >
         <Icon className={ICON} strokeWidth={ICON_STROKE} aria-hidden />
         <span>{nameOf(id)}</span>
-      </button>
+      </ReasonedButton>
     )
   }
 

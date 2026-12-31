@@ -166,10 +166,20 @@ test('the 3D view holds still during an export, so the files do not wait for its
     .poll(() => app.electronApp.evaluate(() => 'closeDialog' in globalThis), { timeout: 30_000 })
     .toBe(true)
   expect(await drawsOver(page, 30), 'draws during the export').toBe(0)
+  // The export closed the popover as it started, so its start was said in the status region
+  // that is always on the page.
+  await expect(app.exportPopover).toHaveCount(0)
+  await expect(page.getByRole('status').filter({ hasText: 'Exporting…' })).toHaveCount(1)
   // One export at a time.
   await app.openExport()
   await expect(app.commandButton('exportAs3mf')).toBeDisabled()
   await expect(page.getByText('Exporting…', { exact: true })).toBeVisible()
+  // Busy, not dimmed: the line is the export's progress, and gives no reason for the buttons.
+  for (const format of ['exportAs3mf', 'exportAsStl'] as const) {
+    await expect(app.commandButton(format)).not.toHaveAttribute('aria-disabled')
+    await expect(app.commandButton(format)).toHaveAccessibleDescription('')
+  }
+  await expect(app.exportPopover.getByRole('status')).toHaveText('Exporting…')
   await app.closeExport()
 
   // The view still follows the sidebar.

@@ -52,7 +52,11 @@ export interface ArrangeCommand {
   keyLabel: string
   /** The selection allows this kind of command, so it is shown beside the selection. */
   offered: boolean
-  /** Why an offered command can't run. */
+  /**
+   * What turns an offered command back on when it can't run, about this command alone. Its button
+   * in the properties shows it under the command's name. The menus dim the command and don't
+   * give it yet (#853, #854).
+   */
   disabledReason?: string
 }
 
@@ -130,11 +134,48 @@ function commandLabel(id: CommandId, target: ArrangeTarget | null): string {
   return (target && target.kind !== 'shapes' && names.targetNames?.[target.kind]) || names.name
 }
 
-export const COPIES_DONT_FIT_TEXT =
-  'The copies don’t fit inside the bin’s walls. Make the bin bigger or the pattern smaller.'
+/**
+ * Why a pattern can't be centered across the bin, and along it: its own copies were measured. A
+ * pattern that only runs the other way has nothing to make smaller this way, and then it is the
+ * pocket that is too big, so the text names both.
+ */
+export const COPIES_DONT_FIT_TEXT = {
+  centerX:
+    'The copies don’t fit in the bin from left to right. Make the bin wider, or the pocket or its pattern smaller along X.',
+  centerY:
+    'The copies don’t fit in the bin from front to back. Make the bin deeper, or the pocket or its pattern smaller along Y.'
+} as const
 
+/**
+ * Why a bin's pockets can't be centered in it together, across it and along it, when one of them
+ * is patterned: the box around them all was measured, copies included. What is too big may be
+ * one pattern on its own or the room between the pockets, and the boxes don't say which, so the
+ * text names each.
+ */
+export const TOGETHER_DONT_FIT_TEXT = {
+  centerX:
+    'Together, the pockets and their copies don’t fit in the bin from left to right. Make the bin wider, or the pockets and patterns smaller or closer together along X.',
+  centerY:
+    'Together, the pockets and their copies don’t fit in the bin from front to back. Make the bin deeper, or the pockets and patterns smaller or closer together along Y.'
+} as const
+
+/**
+ * Why a group can't be centered in the bin: what is cut there would leave it. That may be one of
+ * the group's own pockets or copies, or another pocket that moves with the group.
+ */
 export const LEAVES_BIN_TEXT =
-  'Centering would take a pocket out of the bin, and it would no longer be cut. Move the group’s pockets closer together, or ungroup them.'
+  'Centered, a pocket or a copy would be outside the bin. Move the group’s pockets closer together or ungroup them.'
+
+/**
+ * Why a bin's pockets can't be spaced evenly across it, and along it. What is spaced is a pocket,
+ * a pattern with its copies or a whole group, so the text holds for each.
+ */
+export const POCKETS_DONT_FIT_TEXT = {
+  horizontal:
+    'Side by side, the pockets don’t fit in the bin. Make the bin wider, or its pockets, patterns or groups smaller along X.',
+  vertical:
+    'One above another, the pockets don’t fit in the bin. Make the bin deeper, or its pockets, patterns or groups smaller along Y.'
+} as const
 
 /**
  * Why these can't be centered in their bin, if they can't.
@@ -145,16 +186,25 @@ export const LEAVES_BIN_TEXT =
  *
  * With a group among them, its members outside the bin don't have to fit. What is cut in the bin
  * has to stay in it: every pocket, and every copy of a pattern whose center is there.
+ *
+ * The reason names what was measured. One box is the patterned pocket's own, so its copies were.
+ * Several are all of a bin's pockets, which move as one: then it was the box around them all,
+ * and making the pattern smaller need not be what lets them fit.
  */
 function whyNotCenter(target: ArrangeTarget, mode: AlignMode): string | undefined {
   const { boxes, cut, frame } = target
   if (!frame) return undefined
   const axis = mode === 'centerX' ? 'horizontal' : 'vertical'
+  const way = mode === 'centerX' ? 'centerX' : 'centerY'
+  const dontFit = COPIES_DONT_FIT_TEXT[way]
   const fits = (all: readonly ShapeAABB[]): boolean =>
     fitsAcross([{ id: '', ...boundsOf(all) }], axis, frame)
-  if (!cut) return target.patterned && !fits(boxes) ? COPIES_DONT_FIT_TEXT : undefined
+  if (!cut) {
+    if (!target.patterned || fits(boxes)) return undefined
+    return boxes.length === 1 ? dontFit : TOGETHER_DONT_FIT_TEXT[way]
+  }
 
-  if (cut.items.some((item) => item.isPattern && !fits(item.boxes))) return COPIES_DONT_FIT_TEXT
+  if (cut.items.some((item) => item.isPattern && !fits(item.boxes))) return dontFit
   const moves = new Map(movesFor(target, { type: 'align', mode }).map((move) => [move.id, move]))
   const stays = cut.items.every(({ blockId, isPattern, boxes: copies }) => {
     const { dx, dy } = moves.get(blockId) ?? { dx: 0, dy: 0 }
@@ -184,11 +234,7 @@ export function arrangeCommands(target: ArrangeTarget | null): ArrangeCommand[] 
       return {
         ...command,
         offered: true,
-        disabledReason: fits
-          ? undefined
-          : spec.action.axis === 'horizontal'
-            ? 'The pockets don’t fit side by side inside the bin’s walls. Make the bin bigger or the pockets smaller.'
-            : 'The pockets don’t fit one above another inside the bin’s walls. Make the bin bigger or the pockets smaller.'
+        disabledReason: fits ? undefined : POCKETS_DONT_FIT_TEXT[spec.action.axis]
       }
     }
     return { ...command, offered: true }

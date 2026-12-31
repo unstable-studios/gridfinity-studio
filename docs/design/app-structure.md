@@ -158,12 +158,12 @@ One list, workable at any time. Filed already:
 - #873 a fading menu takes keys
 - #870 number fields
 - #843 a group's X and Y (waits on Mike's answer)
+- #920 a bin's properties show two "the pockets don't fit" reasons under Arrange before anything
+  was tried
 
 From the walk, not filed yet:
 
 - Preferences > Gridfinity: the "mm" label is cut off behind the scrollbar, at both window sizes.
-- A bin's properties show two "the pockets don't fit" reasons under Arrange before anything was
-  tried.
 - An opened example is not fitted to the view: at 1600 × 1000 it sits small in the lower left.
 - The user guide is 13,016 px of text in a 650 px pane (390 px at 800 × 600) with no contents list.
   About is 6,424 px in 222 px.

@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useId, useRef, useState } from 'react'
 import { Button } from '@unstable-studios/ui'
 import {
   Dialog,
@@ -19,9 +19,11 @@ import type { ArrangeInto } from '@/lib/auto-arrange'
 import { itemGroupLabel } from '@/lib/item-group-commands'
 import { storedName } from '@/lib/item-name'
 import { looseBoxes } from '@/lib/pattern-bounds'
+import { NO_BED_TEXT } from '@/lib/print-plates'
 import { notifyArrangeBlocked, notifyBinsLeftOut } from '@/lib/project-notices'
 import { useProject } from '@/hooks/useProject'
 import { DEFAULT_GRIDFINITY_CONFIG } from '../../../shared/types/project'
+import { WarningNote } from './WarningNote'
 
 type Into = 'smallest' | 'bed' | 'drawer'
 
@@ -31,6 +33,10 @@ const DRAWER_LIMITS = { min: 42, max: 5000 }
 /**
  * Auto-arrange bins (#576): pack the selected bins, or all of them, with no gaps on the grid,
  * into the smallest rectangle, the print bed or a drawer. One undo step.
+ *
+ * Nothing in it is dimmed, since nothing in the dialog would turn it back on. Print bed with no
+ * printer chosen says where to choose one, and Arrange then arranges nothing. So does Arrange
+ * with no bins, which the dialog says at its top.
  */
 export function AutoArrangeDialog({
   open,
@@ -73,15 +79,23 @@ export function AutoArrangeDialog({
         : selected
           ? `The ${bins.length} selected bins go`
           : `All ${bins.length} bins go`
-  // No bed chosen: there's none to pack into.
-  const choice: Into = into === 'bed' && !bed ? 'smallest' : into
+  // No printer chosen: there's no bed to pack into.
+  const noBed = into === 'bed' && !bed
+  const noBedId = useId()
+  const noBedNote = useRef<HTMLDivElement>(null)
 
   const arrange = (): void => {
     if (!engine || bins.length === 0) return
+    // Never dimmed, as a form's own button. Pressed with no bed to pack into, it is answered
+    // with where to choose one.
+    if (noBed) {
+      noBedNote.current?.focus()
+      return
+    }
     const target: ArrangeInto =
-      choice === 'smallest'
+      into === 'smallest'
         ? { kind: 'smallest' }
-        : choice === 'bed' && bed
+        : into === 'bed' && bed
           ? { kind: 'size', width: bed.width, depth: bed.depth }
           : { kind: 'size', width: drawer.width, depth: drawer.depth }
     const { size, origin } = engine.getGridConfig()
@@ -103,7 +117,7 @@ export function AutoArrangeDialog({
     if (plan.left.length > 0) {
       notifyBinsLeftOut(
         plan.left.map((bin) => storedName(bin.metadata)),
-        choice === 'bed' ? 'bed' : 'drawer',
+        into === 'bed' ? 'bed' : 'drawer',
         allowRotation,
         engine
           .getItemGroups()
@@ -142,7 +156,7 @@ export function AutoArrangeDialog({
               type="single"
               aria-labelledby="arrange-into"
               className="flex w-full"
-              value={choice}
+              value={into}
               onValueChange={(value) => {
                 if (value === 'smallest' || value === 'bed' || value === 'drawer') setInto(value)
               }}
@@ -150,25 +164,28 @@ export function AutoArrangeDialog({
               <ToggleGroupItem value="smallest" className="flex-1 justify-center">
                 Smallest area
               </ToggleGroupItem>
-              <ToggleGroupItem value="bed" disabled={!bed} className="flex-1 justify-center">
+              <ToggleGroupItem value="bed" className="flex-1 justify-center">
                 Print bed
               </ToggleGroupItem>
               <ToggleGroupItem value="drawer" className="flex-1 justify-center">
                 Space
               </ToggleGroupItem>
             </ToggleGroup>
-            {choice === 'bed' && bed && (
+            {into === 'bed' && bed && (
               <p className="text-[10px] leading-tight text-zinc-500 dark:text-zinc-400">
                 {bed.width} × {bed.depth} mm, from Preferences.
               </p>
             )}
-            {!bed && (
-              <p className="text-[10px] leading-tight text-zinc-500 dark:text-zinc-400">
-                Choose a printer in Preferences to pack into its bed.
-              </p>
-            )}
+            {/* Always here, so that the warning is announced when it comes. */}
+            <div role="status">
+              {noBed && (
+                <WarningNote id={noBedId} answers={noBedNote}>
+                  {NO_BED_TEXT}
+                </WarningNote>
+              )}
+            </div>
           </div>
-          {choice === 'drawer' && (
+          {into === 'drawer' && (
             <div className="grid grid-cols-2 gap-2">
               <NumericInput
                 label="W"
@@ -206,7 +223,7 @@ export function AutoArrangeDialog({
           <Button variant="outline" size="sm" onClick={() => onOpenChange(false)}>
             Cancel
           </Button>
-          <Button size="sm" disabled={bins.length === 0} onClick={arrange}>
+          <Button size="sm" aria-describedby={noBed ? noBedId : undefined} onClick={arrange}>
             Arrange
           </Button>
         </DialogFooter>
