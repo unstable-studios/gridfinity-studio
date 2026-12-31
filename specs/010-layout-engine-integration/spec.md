@@ -159,7 +159,7 @@ This is a thin adapter. The CSG builder itself (`bin-csg-builder.ts`) and worker
 - Implement bin creation as `LayoutGroup` with Gridfinity metadata
 - Extend engine interface if needed for group rendering (rounded rect, lip line)
 - Bin-specific rendering: keep-out zones as non-interactive overlay shapes within the group
-- Bin creation UI (grid picker, sidebar controls) wired to `engine.createGroup()`
+- Bin creation UI (the sidebar's Add controls) wired to `engine.createGroup()`
 
 ### Phase 3: Drawing Tools
 - Circle, rectangle, polygon drawing tools as DOM event handlers over engine canvas

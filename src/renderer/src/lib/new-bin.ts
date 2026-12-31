@@ -1,5 +1,5 @@
 /**
- * Adding a bin to the layout, from the sidebar's size grid or by drawing it on the canvas.
+ * Adding a bin to the layout, by its size from the left panel or by drawing it on the canvas.
  */
 import { boxCenter, groupContainsPoint } from '@/layout-engine/containment'
 import { onGrid } from '@/layout-engine/input-math'
@@ -45,7 +45,7 @@ interface Placed {
 }
 
 /**
- * Where a bin added from the size grid goes: the first free place reading left to right, then
+ * Where a bin added by its size goes: the first free place reading left to right, then
  * down a row, that leaves one grid unit clear around the new bin. Rows start at the left
  * edge of the layout and are as wide as it, or `ROW_UNITS` if that is wider, so bins wrap
  * instead of running off in one line. `origin` is a corner of the grid, where the first bin

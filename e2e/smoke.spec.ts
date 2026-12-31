@@ -28,20 +28,20 @@ test('design a bin with a pocket, export it, and reopen the project', async ({},
 
   // ── New project, one bin ────────────────────────────────────────────────
   await page.getByRole('button', { name: 'New project' }).click()
-  await page.getByRole('button', { name: '2×2', exact: true }).first().click()
+  await app.addBin(2, 2)
   await app.expectBinCount(1)
 
   // ── Draw a rectangle on empty canvas ────────────────────────────────────
   const looseFrom = { x: 820, y: 180 }
   const looseTo = { x: 880, y: 230 }
-  await app.selectTool('Rectangle')
+  await app.selectTool('rectangle')
   await app.drag(looseFrom, looseTo)
   await app.expectShapeCount(1)
 
   // ── Undo and redo ───────────────────────────────────────────────────────
-  await app.menu('Edit', /^Undo/)
+  await app.menu('undo')
   await app.expectShapeCount(0)
-  await app.menu('Edit', /^Redo/)
+  await app.menu('redo')
   await app.expectShapeCount(1)
 
   // ── Save, then use the saved geometry to find the bin on screen ─────────
@@ -58,7 +58,7 @@ test('design a bin with a pocket, export it, and reopen the project', async ({},
   const pocketTo = toScreen({ x: bin.x + bin.width * 0.7, y: bin.y - bin.height * 0.3 })
 
   // ── Draw a pocket inside the bin ────────────────────────────────────────
-  await app.selectTool('Rectangle')
+  await app.selectTool('rectangle')
   await app.drag(pocketFrom, pocketTo)
   await app.expectShapeCount(2)
 
@@ -73,7 +73,7 @@ test('design a bin with a pocket, export it, and reopen the project', async ({},
   ).toHaveLength(0)
 
   // ── 3D preview ──────────────────────────────────────────────────────────
-  await page.getByRole('radio', { name: 'Preview', exact: true }).click()
+  await app.switchTo('review')
   await expect(page.getByText(/\bReady$/)).toBeVisible({ timeout: 30_000 })
   // Kept in e2e/.results for a human (or agent) to look at; not asserted.
   await page.screenshot({ path: testInfo.outputPath('preview.png') })
@@ -114,12 +114,12 @@ test('design a bin with a pocket, export it, and reopen the project', async ({},
   await app.expectBinCount(1)
   await app.expectShapeCount(2)
   // Loading is not an undoable edit.
-  await app.page.getByRole('menuitem', { name: 'Edit', exact: true }).click()
-  await expect(app.page.getByRole('menuitem', { name: /^Undo/ })).toBeDisabled()
+  await app.openMenu('edit')
+  await expect(app.menuItem('undo')).toBeDisabled()
   await app.page.keyboard.press('Escape')
   const reopenedPath = join(app.dir, 'reopened.gfstudio')
   await app.stubSaveDialog(reopenedPath)
-  await app.menu('File', /^Save as/)
+  await app.menu('saveAs')
   await expect.poll(() => readFile(reopenedPath, 'utf8').catch(() => '')).not.toBe('')
   const reopened = JSON.parse(await readFile(reopenedPath, 'utf8')) as SavedProject
   expect(reopened.layoutSnapshot).toEqual(saved.layoutSnapshot)

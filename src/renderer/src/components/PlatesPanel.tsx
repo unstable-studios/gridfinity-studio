@@ -9,13 +9,17 @@ import { itemLabel, itemNoun } from '@/lib/export-items'
 import { PRINTERS, bedSizeText, noPlateText } from '@/lib/print-bed'
 import { NO_BED_TEXT, PLATE_SPACING_LIMITS, platesCount } from '@/lib/print-plates'
 import type { PlatePlan, PlateSpacing } from '@/lib/print-plates'
-import { SidebarSection } from './Sidebar'
+import { SidebarSection } from './SidebarSection'
+import { PREVIEW_VIEW_NAMES, SECTION_NAMES } from '../../../shared/names'
 
 const LINK_STYLE =
   'rounded underline outline-none hover:no-underline focus-visible:ring-2 focus-visible:ring-blue-500'
 
-/** In Preview's sidebar: the switch between the layout and the plates, and what is on each. */
-export default function PlatesPanel(): React.JSX.Element {
+/**
+ * In Preview's sidebar: the switch between the layout and the plates, and what is on each. Nothing
+ * while the project has nothing to export.
+ */
+export default function PlatesPanel(): React.JSX.Element | null {
   const { items, chosen, view, setView, plates } = useExport()
   const bed = useBedChoice()
   const spacing = usePlateSpacing()
@@ -39,6 +43,7 @@ export default function PlatesPanel(): React.JSX.Element {
     />
   )
 
+  if (items.length === 0) return null
   return (
     <>
       <ToggleGroup
@@ -51,10 +56,10 @@ export default function PlatesPanel(): React.JSX.Element {
         }}
       >
         <ToggleGroupItem value="layout" className="flex-1 justify-center">
-          Layout
+          {PREVIEW_VIEW_NAMES.layout}
         </ToggleGroupItem>
         <ToggleGroupItem value="plates" className="flex-1 justify-center">
-          Plates
+          {PREVIEW_VIEW_NAMES.plates}
         </ToggleGroupItem>
       </ToggleGroup>
 
@@ -63,7 +68,7 @@ export default function PlatesPanel(): React.JSX.Element {
       )}
 
       {view === 'plates' && plates && bed && (
-        <SidebarSection title={`Plates (${plates.plates.length})`}>
+        <SidebarSection title={`${SECTION_NAMES.plates} (${plates.plates.length})`}>
           <div className="space-y-2 text-xs text-zinc-600 dark:text-zinc-400">
             <p>{(printer ? `${printer}, ` : '') + bedSizeText(bed.bed)}</p>
             <div className="space-y-1">
@@ -76,7 +81,7 @@ export default function PlatesPanel(): React.JSX.Element {
             </p>
             {chosen.length === 0 && <p>No {itemNoun(items, 2)} checked.</p>}
             <NotOnPlates plan={plates} />
-            <ol aria-label="Plates" className="space-y-1">
+            <ol aria-label={SECTION_NAMES.plates} className="space-y-1">
               {plates.plates.map((plate, i) => (
                 <li key={i} className="rounded-md bg-zinc-100/60 px-2 py-1.5 dark:bg-zinc-800/60">
                   <p className="font-medium text-zinc-800 dark:text-zinc-200">Plate {i + 1}</p>

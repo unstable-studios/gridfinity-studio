@@ -21,6 +21,20 @@ const DRAG_SHORTCUTS: Shortcut[] = [
   SNAP_SHORTCUT
 ]
 
+const BACK_TO_BINS: Shortcut = { keys: 'Esc', does: 'back to bins' }
+
+/** While baseplates are worked on with Select, which selects, moves and resizes them. */
+const SELECT_BASEPLATES_HINT: HintEntry = {
+  text: 'Click to select. Drag to move.',
+  shortcuts: [{ keys: 'Shift+click', does: 'add to selection' }, BACK_TO_BINS]
+}
+
+/** With the Baseplate tool, which only draws. */
+const DRAW_BASEPLATE_HINT: HintEntry = {
+  text: 'Drag to draw a baseplate.',
+  shortcuts: [BACK_TO_BINS]
+}
+
 const DESIGN_HINTS: Record<NonNullable<ActiveTool>, HintEntry> = {
   select: {
     text: 'Click to select. Drag to move.',
@@ -54,13 +68,7 @@ const DESIGN_HINTS: Record<NonNullable<ActiveTool>, HintEntry> = {
       { keys: 'Esc', does: 'cancel' }
     ]
   },
-  baseplate: {
-    text: 'Drag to draw a baseplate. Drag a baseplate to move it.',
-    shortcuts: [
-      { keys: 'Shift+drag', does: 'select' },
-      { keys: 'Esc', does: 'back to bins' }
-    ]
-  }
+  baseplate: DRAW_BASEPLATE_HINT
 }
 
 const PREVIEW_HINT: HintEntry = {
@@ -71,7 +79,14 @@ const PREVIEW_HINT: HintEntry = {
   ]
 }
 
-export function getHint(mode: AppMode, activeTool: ActiveTool): HintEntry {
+/**
+ * The hint for where the person is. `baseplates` is whether baseplates are being worked on
+ * (`useWorkingOnBaseplates`): then it is the Baseplate tool's hint with that tool, and with any
+ * other the one for selecting and moving baseplates, since Select is what is left. No tool in
+ * Design reads as Select (`ActiveTool`).
+ */
+export function getHint(mode: AppMode, activeTool: ActiveTool, baseplates: boolean): HintEntry {
   if (mode === 'review') return PREVIEW_HINT
+  if (baseplates && activeTool !== 'baseplate') return SELECT_BASEPLATES_HINT
   return DESIGN_HINTS[activeTool ?? 'select']
 }

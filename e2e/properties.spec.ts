@@ -18,11 +18,9 @@ test('the properties of the selection open beside the canvas, for one item or se
   app = await StudioApp.launch()
   const { page } = app
   const file = join(app.dir, 'properties.gfstudio')
-  const properties = page.getByRole('region', { name: 'Properties' })
-  const row = (name: string): ReturnType<typeof page.getByRole> =>
-    page.getByRole('complementary').getByRole('button', { name: new RegExp(`^${name}`) })
-  const field = (label: string): ReturnType<typeof page.locator> =>
-    properties.locator(`xpath=.//span[normalize-space(.)="${label}"]/following-sibling::div[1]`)
+  const properties = app.properties
+  const row = (name: string): ReturnType<typeof page.getByRole> => app.row(name)
+  const field = (label: string): ReturnType<typeof page.locator> => app.propertyField(label)
   const toggle = process.platform === 'darwin' ? 'Meta' : 'Control'
   const binNamed = (
     saved: SavedProject,
@@ -35,10 +33,10 @@ test('the properties of the selection open beside the canvas, for one item or se
 
   // ── One bin: adding it selects it, and its properties open with nothing moved. ──
   const canvasBefore = await page.locator('canvas').first().boundingBox()
-  await page.getByRole('button', { name: '2×2', exact: true }).first().click()
+  await app.addBin(2, 2)
   await app.expectBinCount(1)
   await expect(properties).toBeVisible()
-  await expect(properties.getByText('Bin properties')).toBeVisible()
+  await expect(app.sectionTitle('binProperties')).toBeVisible()
   expect(await page.locator('canvas').first().boundingBox(), 'the canvas stays put').toEqual(
     canvasBefore
   )
@@ -58,7 +56,7 @@ test('the properties of the selection open beside the canvas, for one item or se
   expect(saved.layoutSnapshot.groups[0].metadata?.heightUnits, 'typed height').toBe(height + 2)
 
   // ── Two bins of different heights: a step moves each by one, as one undo step. ──
-  await page.getByRole('button', { name: '1×1', exact: true }).first().click()
+  await app.addBin(1, 1)
   await app.expectBinCount(2)
   await row('Bin 1').click()
   await row('Bin 2').click({ modifiers: [toggle] })
@@ -98,7 +96,7 @@ test('the properties of the selection open beside the canvas, for one item or se
   saved = await app.save(file)
   expect(binNamed(saved, 'Bin 2').metadata?.heightUnits, 'Bin 2 stays at 1').toBe(1)
   // A step at a time for bins: two steps and the typed height.
-  for (let i = 0; i < 3; i++) await app.menu('Edit', /^Undo/)
+  for (let i = 0; i < 3; i++) await app.menu('undo')
   saved = await app.save(file)
   expect(binNamed(saved, 'Bin 1').metadata?.heightUnits, 'undone, Bin 1').toBe(height + 2)
   expect(binNamed(saved, 'Bin 2').metadata?.heightUnits, 'undone, Bin 2').toBe(height)
@@ -106,13 +104,13 @@ test('the properties of the selection open beside the canvas, for one item or se
   // ── A loose rectangle to find the canvas by, and a pocket in Bin 1. ──
   const looseFrom = { x: 820, y: 180 }
   const looseTo = { x: 880, y: 230 }
-  await app.selectTool('Rectangle')
+  await app.selectTool('rectangle')
   await app.drag(looseFrom, looseTo)
   await app.expectShapeCount(1)
   saved = await app.save(file)
   const toScreen = mappingFromDrawnRect(saved.layoutSnapshot.shapes[0], looseFrom, looseTo)
   const bin1 = binNamed(saved, 'Bin 1')
-  await app.selectTool('Rectangle')
+  await app.selectTool('rectangle')
   await app.drag(
     toScreen({ x: bin1.x + bin1.width * 0.3, y: bin1.y - bin1.height * 0.7 }),
     toScreen({ x: bin1.x + bin1.width * 0.6, y: bin1.y - bin1.height * 0.4 })
@@ -121,12 +119,12 @@ test('the properties of the selection open beside the canvas, for one item or se
   saved = await app.save(file)
   const pocket = saved.layoutSnapshot.shapes.find((shape) => shape.groupId === bin1.id)!
   expect(pocket, 'the pocket is in Bin 1').toBeDefined()
-  await app.selectTool('Select')
+  await app.selectTool('select')
 
   // ── Selecting from the keyboard keeps the keyboard on the row. ──
   await row('Bin 2').focus()
   await page.keyboard.press('Enter')
-  await expect(properties.getByText('Bin properties')).toBeVisible()
+  await expect(app.sectionTitle('binProperties')).toBeVisible()
   await expect(row('Bin 2'), 'focus stays on the row').toBeFocused()
 
   // ── A bin and a pocket: the name is shared, the rest is disabled with a note. ──
@@ -136,8 +134,8 @@ test('the properties of the selection open beside the canvas, for one item or se
   await expect(name).toHaveValue('')
   await expect(name).toHaveAttribute('placeholder', 'Mixed')
   await expect(name).toBeEnabled()
-  const binFields = properties.getByRole('group', { name: 'Bins' })
-  const shapeFields = properties.getByRole('group', { name: 'Shapes' })
+  const binFields = app.propertyGroup('bins')
+  const shapeFields = app.propertyGroup('shapes')
   await expect(binFields).toHaveAccessibleDescription(BINS_ONLY)
   await expect(shapeFields).toHaveAccessibleDescription(SHAPES_ONLY)
   await expect(properties.getByText(BINS_ONLY)).toBeVisible()
@@ -164,11 +162,11 @@ test('the properties of the selection open beside the canvas, for one item or se
   expect(nameOf(saved, bin1.id), 'Bin 1 was not selected').toBe('Bin 1')
   // The History list opens over the properties, which are tall with a bin selected: its
   // newest step and Close can be clicked.
-  await page.getByRole('button', { name: 'History', exact: true }).click()
-  const history = page.getByRole('region', { name: 'History' })
-  expect(await history.locator('ol button').count(), 'more steps than fit').toBeGreaterThan(8)
-  const listBox = (await history.locator('ol').boundingBox())!
-  const propsBox = (await page.getByRole('region', { name: 'Properties' }).boundingBox())!
+  await app.historyButton.click()
+  const history = app.history
+  expect(await app.historySteps.count(), 'more steps than fit').toBeGreaterThan(8)
+  const listBox = (await app.historyList.boundingBox())!
+  const propsBox = (await app.properties.boundingBox())!
   expect(
     listBox.x < propsBox.x + propsBox.width &&
       propsBox.x < listBox.x + listBox.width &&
@@ -176,7 +174,7 @@ test('the properties of the selection open beside the canvas, for one item or se
       propsBox.y < listBox.y + listBox.height,
     'the list reaches over the properties'
   ).toBe(true)
-  const newest = history.locator('ol button').first()
+  const newest = app.historySteps.first()
   await expect(newest).toHaveText('Rename 2 items')
   await newest.click()
   await history.getByRole('button', { name: 'Close history' }).click()
@@ -184,8 +182,9 @@ test('the properties of the selection open beside the canvas, for one item or se
 
   // ── Two shapes, one in no bin: they share X and Y, and only the pocket has a depth. ──
   await row('Rectangle 1').click()
+  // The pocket named Tools is under Bin 1, so its row comes before that of the bin named Tools.
   await row('Tools')
-    .last()
+    .first()
     .click({ modifiers: [toggle] })
   await expect(properties.getByText('2 shapes selected')).toBeVisible()
   await expect(field('X').getByRole('button')).toBeEnabled()
@@ -216,19 +215,17 @@ test('the properties of the selection open beside the canvas, for one item or se
   await expect(width()).toHaveAccessibleName('Width, 11.0mm')
   saved = await app.save(file)
   expect(saved.layoutSnapshot.shapes.map((shape) => shape.width)).toEqual([11, 11])
-  await app.menu('Edit', /^Undo/)
+  await app.menu('undo')
   saved = await app.save(file)
   expect(saved.layoutSnapshot.shapes).toEqual(beforeWidth.layoutSnapshot.shapes)
 
   // ── Nothing selected: the properties close. ──
   await page.mouse.click(900, 300)
-  await expect(page.getByRole('complementary').locator('button[aria-pressed="true"]')).toHaveCount(
-    0
-  )
+  await expect(app.selectedRows).toHaveCount(0)
   await expect(properties).toHaveCount(0)
 
   // One undo takes back the rename of both, and nothing before it.
-  await app.menu('Edit', /^Undo/)
+  await app.menu('undo')
   saved = await app.save(file)
   expect(nameOf(saved, bin2Id), 'undo gives the bin its name back').toBe('Bin 2')
   expect(nameOf(saved, pocket.id), 'and the pocket').toBe('Rectangle 2')
@@ -237,12 +234,12 @@ test('the properties of the selection open beside the canvas, for one item or se
 
   // ── Deleting from the properties by keyboard leaves the keyboard in the sidebar. ──
   await row('Bin 2').click()
-  await properties.getByRole('button', { name: 'Delete selected' }).focus()
+  await properties.getByRole('button', { name: app.commandName('deleteSelected') }).focus()
   await page.keyboard.press('Enter')
   await app.expectBinCount(1)
   await expect(properties).toHaveCount(0)
-  const focusInSidebar = await page.evaluate(
-    () => document.querySelector('aside')?.contains(document.activeElement) ?? false
+  const focusInSidebar = await app.leftPanel.evaluate((panel) =>
+    panel.contains(document.activeElement)
   )
   expect(focusInSidebar, 'focus goes to the sidebar, not lost').toBe(true)
 

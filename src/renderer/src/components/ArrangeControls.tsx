@@ -7,6 +7,7 @@ import type { ArrangeCommand } from '@/lib/arrange-commands'
 import { MOD_KEY } from '@/lib/platform'
 import { usePocketRows } from '@/hooks/usePocketRows'
 import { Checkbox } from '@/components/ui/checkbox'
+import { COMMAND_NAMES } from '../../../shared/names'
 
 /** Align and distribute buttons for the current selection. `target` decides which show. */
 export default function ArrangeControls({
@@ -82,7 +83,7 @@ export default function ArrangeControls({
       {target.kind === 'binPockets' && (
         <div role="group" aria-label="Rows" className="flex items-center gap-2">
           <Button variant="outline" size="sm" className="flex-1 text-xs" onClick={rows.arrange}>
-            Arrange in rows
+            {COMMAND_NAMES.arrangeInRows}
           </Button>
           <label className="flex select-none items-center gap-1.5 text-[11px] text-zinc-600 dark:text-zinc-300">
             <Checkbox

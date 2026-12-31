@@ -1,5 +1,6 @@
 import Konva from 'konva'
 import {
+  DRAWER_ID,
   outerRect,
   overlappingBaseplates,
   resizedBaseplate,
@@ -67,6 +68,11 @@ interface Drag {
  *
  * They can be picked, moved and resized only while `setActive(true)` holds (baseplate mode).
  * At any other time the layer takes no pointer events and has nothing selected.
+ *
+ * The drawer's outline is on this layer too, at all times: under the bins while those are worked
+ * on, as the baseplates are, and looking the same then. It never takes a click. It can be what
+ * is selected, by `DRAWER_ID`: alone, never with baseplates. It is then drawn in the baseplates'
+ * color, with no handles.
  */
 export class KonvaBaseplates {
   readonly layer = new Konva.Layer({ listening: false })
@@ -87,9 +93,10 @@ export class KonvaBaseplates {
   })
   private drag: Drag | null = null
   private resizePreview: Konva.Rect | null = null
-  private active = false
   private refused: { marks: Konva.Rect[]; timer: ReturnType<typeof setTimeout> } | null = null
   private drawer: Konva.Rect | null = null
+  /** Whether the drawer is what is selected. Then no baseplate is. */
+  private drawerSelected = false
   private dragEnabled = true
   private deps: KonvaBaseplatesDeps
 
@@ -114,6 +121,7 @@ export class KonvaBaseplates {
   setAll(plates: LayoutBaseplateData[]): void {
     this.clearRefused()
     this.transformer.nodes([])
+    this.selectDrawer(false)
     this.plates = structuredClone(plates)
     this.redraw()
   }
@@ -157,24 +165,41 @@ export class KonvaBaseplates {
   setActive(active: boolean): void {
     this.clearRefused()
     this.layer.listening(active)
-    this.active = active
-    this.drawer?.visible(active)
     this.transformer.nodes([])
+    this.selectDrawer(false)
     // The handles have to be reachable, so in baseplate mode the plates are on top. Their
     // fill is nearly clear, so what stands on them shows through.
     if (active) this.layer.moveToTop()
     this.layer.batchDraw()
   }
 
+  /**
+   * Select these baseplates, or the drawer when `DRAWER_ID` is among the ids and no baseplate
+   * is: named together, the baseplates are what is selected. Ids of anything else are passed
+   * over, and so is the drawer's when there is none.
+   */
   select(ids: string[]): void {
     const nodes = ids.flatMap((id) => this.nodes.get(id) ?? [])
     this.transformer.nodes(nodes)
     this.transformer.resizeEnabled(nodes.length === 1)
+    this.selectDrawer(nodes.length === 0 && ids.includes(DRAWER_ID))
     this.layer.batchDraw()
   }
 
   selectedIds(): string[] {
+    if (this.drawerSelected) return [DRAWER_ID]
     return this.transformer.nodes().map((node) => node.id())
+  }
+
+  /** Whether this is the id of a baseplate. */
+  has(id: string): boolean {
+    return this.plates.some((plate) => plate.id === id)
+  }
+
+  /** Mark the drawer as selected or not, and draw its outline to match. */
+  private selectDrawer(selected: boolean): void {
+    this.drawerSelected = selected && this.drawer !== null
+    this.drawer?.stroke(this.drawerSelected ? STROKE : DRAWER_STROKE)
   }
 
   /** The plate a node is part of, for the handles the plate they resize. */
@@ -232,15 +257,22 @@ export class KonvaBaseplates {
     }
     // Set again, not only updated: a frame around new children is measured afresh.
     this.transformer.nodes([])
-    this.select(selected.filter((id) => present.has(id)))
+    // The drawer is not one of the plates, and stays selected when they are drawn again.
+    this.select(selected.filter((id) => id === DRAWER_ID || present.has(id)))
     this.transformer.moveToTop()
     this.layer.batchDraw()
   }
 
-  /** Outline the drawer under the baseplates, in baseplate mode only. */
+  /**
+   * Outline the drawer under the baseplates, in baseplate mode and out of it. The outline
+   * takes no pointer events itself, whatever its layer does, so nothing under or over it is
+   * kept from a click. A drawer that is selected stays selected when it changes, and is not
+   * once it is gone.
+   */
   drawDrawer(drawer: DrawerData | null): void {
     this.drawer?.destroy()
     this.drawer = null
+    if (!drawer) this.drawerSelected = false
     if (drawer) {
       this.drawer = new Konva.Rect({
         name: DRAWER_NAME,
@@ -248,11 +280,10 @@ export class KonvaBaseplates {
         y: drawer.y - drawer.depth,
         width: drawer.width,
         height: drawer.depth,
-        stroke: DRAWER_STROKE,
+        stroke: this.drawerSelected ? STROKE : DRAWER_STROKE,
         strokeWidth: 2,
         strokeScaleEnabled: false,
-        listening: false,
-        visible: this.active
+        listening: false
       })
       this.layer.add(this.drawer)
       this.drawer.moveToBottom()

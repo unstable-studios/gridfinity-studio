@@ -17,6 +17,7 @@ import { cn } from '@/lib/utils'
 import { NotOnPlates } from './PlatesPanel'
 import { DEFAULT_GRIDFINITY_CONFIG } from '../../../shared/types/project'
 import type { ExportFormat } from '../../../shared/types/export'
+import { COMMAND_NAMES } from '../../../shared/names'
 
 /** Export in the top bar, in Preview: what to export, and the two formats. */
 export default function ExportMenu({ className }: { className?: string }): React.JSX.Element {
@@ -46,13 +47,13 @@ export default function ExportMenu({ className }: { className?: string }): React
           )}
         >
           <DownloadIcon className="size-3.5" />
-          Export
+          {COMMAND_NAMES.export}
           <ChevronDownIcon className="size-3.5" />
         </button>
       </PopoverTrigger>
       <PopoverContent
         align="start"
-        aria-label="Export"
+        aria-label={COMMAND_NAMES.export}
         className="w-84 space-y-2 p-3"
         // As the popover does for the presses outside it that it hears itself.
         onCloseAutoFocus={(e) => {
@@ -96,7 +97,7 @@ export default function ExportMenu({ className }: { className?: string }): React
           disabled={!canExport}
           onClick={() => run('3mf')}
         >
-          Export 3MF…
+          {COMMAND_NAMES.exportAs3mf}
         </Button>
         <Button
           variant="outline"
@@ -104,7 +105,7 @@ export default function ExportMenu({ className }: { className?: string }): React
           disabled={!canExport}
           onClick={() => run('stl')}
         >
-          Export STL…
+          {COMMAND_NAMES.exportAsStl}
         </Button>
         {!canExport && items.length > 0 && (
           <p className="text-[10px] text-zinc-500">

@@ -13,7 +13,7 @@ test('base unit is locked while the project has bins', async () => {
   app = await StudioApp.launch()
   const { page } = app
   const openGridfinitySettings = async (): Promise<void> => {
-    await app.menu('Edit', /^Preferences/)
+    await app.menu('preferences')
     await page.getByRole('tab', { name: 'Gridfinity' }).click()
   }
   // The first number field in the tab is the base unit.
@@ -28,7 +28,7 @@ test('base unit is locked while the project has bins', async () => {
   ).toHaveCount(0)
   await page.keyboard.press('Escape')
 
-  await page.getByRole('button', { name: '2×2', exact: true }).first().click()
+  await app.addBin(2, 2)
   await app.expectBinCount(1)
 
   await openGridfinitySettings()
@@ -42,8 +42,8 @@ test('base unit is locked while the project has bins', async () => {
   await page.keyboard.press('Escape')
 
   // Deleting the bin unlocks it again.
-  await page.getByRole('button', { name: /^Bin 1/ }).click()
-  await page.getByRole('button', { name: 'Delete selected' }).click()
+  await app.row('Bin 1').click()
+  await app.commandButton('deleteSelected').click()
   await openGridfinitySettings()
   await expect(baseUnit).toBeEnabled()
 
@@ -54,7 +54,7 @@ test('new bins start with the project defaults, and new projects with the saved 
   app = await StudioApp.launch()
   const { page } = app
   const openGridfinitySettings = async (): Promise<void> => {
-    await app.menu('Edit', /^Preferences/)
+    await app.menu('preferences')
     await page.getByRole('tab', { name: 'Gridfinity' }).click()
   }
   const panel = page.getByRole('tabpanel')
@@ -62,7 +62,7 @@ test('new bins start with the project defaults, and new projects with the saved 
   const newBinLip = panel.getByRole('switch', { name: 'Stacking lip' })
   const useForNew = panel.getByRole('button', { name: 'Use for new projects' })
   const addBin = async (): Promise<void> => {
-    await page.getByRole('button', { name: '1×1', exact: true }).first().click()
+    await app.addBin(1, 1)
   }
   /** Each bin's height and lip, and the project's defaults for new bins, as saved. */
   const saved = async (
@@ -115,7 +115,7 @@ test('new bins start with the project defaults, and new projects with the saved 
   await expect(panel.getByText('New projects start with these settings.')).toBeVisible()
   await page.keyboard.press('Escape')
 
-  await app.menu('File', 'New project')
+  await app.menu('newProject')
   await page.getByRole('button', { name: 'Create' }).click()
   await app.expectBinCount(0)
   await addBin()
@@ -134,7 +134,7 @@ test('the user guide and the About dialog open from the Help menu', async () => 
   await page.getByRole('button', { name: 'New project' }).click()
 
   // The guide is docs/HELP.md, with its first line as the title.
-  await app.menu('Help', 'User guide')
+  await app.menu('userGuide')
   const guide = page.getByRole('dialog', { name: 'Using Gridfinity Studio' })
   await expect(guide.getByRole('heading', { name: 'Draw pockets' })).toBeVisible()
   await expect(
@@ -143,7 +143,7 @@ test('the user guide and the About dialog open from the Help menu', async () => 
   await page.keyboard.press('Escape')
   await expect(guide).toBeHidden()
 
-  await app.menu('Help', 'About Gridfinity Studio')
+  await app.menu('about')
   const about = page.getByRole('dialog', { name: 'Gridfinity Studio', exact: true })
   await expect(about.getByText(/^Version v\d+\.\d+\.\d+/)).toBeVisible()
   await expect(about.getByText('This build doesn’t update itself')).toBeVisible()
@@ -173,14 +173,14 @@ test('the Help menu says where updates stand', async () => {
   app = await StudioApp.launch()
   const { page } = app
   await page.getByRole('button', { name: 'New project' }).click()
-  await page.getByRole('menuitem', { name: 'Help', exact: true }).click()
+  await app.openMenu('help')
 
   // The app under test was not installed, so it has no update feed to read. It says so,
   // and offers no check that could not work.
-  const status = page.getByRole('menuitem', { name: 'This build doesn’t update itself' })
+  const status = app.menuItemNamed('This build doesn’t update itself')
   await expect(status).toBeVisible()
   await expect(status).toBeDisabled()
-  await expect(page.getByRole('menuitem', { name: /Check/ })).toHaveCount(0)
+  await expect(app.menuItemNamed(/Check/)).toHaveCount(0)
 
   expect(app.errors, 'no renderer errors').toEqual([])
 })
@@ -190,7 +190,7 @@ test('a bin larger than the print bed is marked, and can still be made', async (
   const { page } = app
   const tooBig = 'Larger than the print bed.'
   const choosePrinter = async (name: string): Promise<void> => {
-    await app.menu('Edit', /^Preferences/)
+    await app.menu('preferences')
     await page.getByRole('tab', { name: 'Printer' }).click()
     await page.getByRole('combobox', { name: 'Print bed' }).click()
     await page.getByRole('option', { name, exact: true }).click()
@@ -199,22 +199,21 @@ test('a bin larger than the print bed is marked, and can still be made', async (
     // Gone, not fading out: it would be in a picture of the canvas.
     await expect(page.getByRole('dialog')).toHaveCount(0)
   }
-  const row = (bin: string): ReturnType<typeof page.getByRole> =>
-    page.getByRole('button', { name: new RegExp(`^${bin}`) })
+  const row = (bin: string): ReturnType<typeof page.getByRole> => app.row(bin)
 
   // Five units is 209.5 mm, two is 83.5 mm. Five by two fits a 180 mm bed at no angle.
   await page.getByRole('button', { name: 'New project' }).click()
-  await page.getByRole('button', { name: '5×2', exact: true }).first().click()
-  await page.getByRole('button', { name: '2×2', exact: true }).first().click()
+  await app.addBin(5, 2)
+  await app.addBin(2, 2)
   await app.expectBinCount(2)
 
   // What is drawn on the canvas, between the sidebar and the properties and under the top
   // bar. Nothing reads the canvas, so a mark drawn on a bin is told by the picture changing.
   const canvasPicture = async (): Promise<Buffer> => {
-    const sidebar = await page.getByRole('complementary').boundingBox()
-    const topBar = await page.getByRole('menubar').boundingBox()
+    const sidebar = await app.leftPanel.boundingBox()
+    const topBar = await app.menuBar.boundingBox()
     if (!sidebar || !topBar) throw new Error('Design is not showing')
-    const properties = page.getByRole('region', { name: 'Properties' })
+    const properties = app.properties
     const window = await page.evaluate(() => ({ width: innerWidth, height: innerHeight }))
     const right =
       (await properties.count()) > 0
@@ -243,10 +242,10 @@ test('a bin larger than the print bed is marked, and can still be made', async (
   await expect(page.getByText(`${tooBig} The bed is 180 × 180 mm.`)).toBeVisible()
 
   // Preview names the bin and still builds it.
-  await page.getByRole('radio', { name: 'Preview', exact: true }).click()
+  await app.switchTo('review')
   await expect(page.getByText('Bin 1 is larger than the print bed.')).toBeVisible()
   await expect(page.getByText(/\bReady$/)).toHaveCount(2, { timeout: 30_000 })
-  await page.getByRole('radio', { name: 'Design', exact: true }).click()
+  await app.switchTo('layout')
 
   // A 256 mm bed takes it. The canvas has changed since the first picture, so the mark going
   // is told from a new one.
@@ -266,13 +265,13 @@ test('a bin larger than the print bed splits into pieces that fit, in one undo s
   const tooBig = 'Larger than the print bed.'
 
   await page.getByRole('button', { name: 'New project' }).click()
-  await page.getByRole('button', { name: '2×2', exact: true }).first().click()
+  await app.addBin(2, 2)
   await app.expectBinCount(1)
 
   // Calibrate world→screen from a rectangle drawn on empty canvas.
   const looseFrom = { x: 820, y: 180 }
   const looseTo = { x: 880, y: 230 }
-  await app.selectTool('Rectangle')
+  await app.selectTool('rectangle')
   await app.drag(looseFrom, looseTo)
   await app.expectShapeCount(1)
   let saved = await app.save(file)
@@ -284,7 +283,7 @@ test('a bin larger than the print bed splits into pieces that fit, in one undo s
     toScreen({ x: bin.x + bin.width * fx, y: bin.y - bin.height * (1 - fy) })
 
   // A pocket across the middle of the bin, where the cut will go.
-  await app.selectTool('Rectangle')
+  await app.selectTool('rectangle')
   await app.drag(inBin(0.4, 0.3), inBin(0.6, 0.7))
   await app.expectShapeCount(2)
   saved = await app.save(file)
@@ -292,7 +291,7 @@ test('a bin larger than the print bed splits into pieces that fit, in one undo s
   expect(pocket.groupId, 'the pocket is in the bin').toBe(bin.id)
 
   // A 100 × 50 mm bed takes two units across and one deep, so the 2×2 bin is cut in two.
-  await app.menu('Edit', /^Preferences/)
+  await app.menu('preferences')
   await page.getByRole('tab', { name: 'Printer' }).click()
   await page.getByRole('combobox', { name: 'Print bed' }).click()
   await page.getByRole('option', { name: 'Custom', exact: true }).click()
@@ -311,9 +310,9 @@ test('a bin larger than the print bed splits into pieces that fit, in one undo s
   await page.keyboard.press('Escape')
   await expect(page.getByRole('dialog')).toHaveCount(0)
 
-  const binRow = page.getByRole('button', { name: /^Bin 1/ })
+  const binRow = app.row('Bin 1')
   await expect(binRow.getByTitle(tooBig)).toBeVisible()
-  await app.selectTool('Select')
+  await app.selectTool('select')
   await binRow.click()
   await page.getByRole('button', { name: 'Split into 2 pieces that fit' }).click()
 
@@ -334,7 +333,7 @@ test('a bin larger than the print bed splits into pieces that fit, in one undo s
   ).toBeNull()
 
   // One undo puts the bin and its pocket back.
-  await app.menu('Edit', /^Undo/)
+  await app.menu('undo')
   await app.expectBinCount(1)
   saved = await app.save(file)
   expect(saved.layoutSnapshot.groups.map((g) => g.id)).toEqual([bin.id])
@@ -362,28 +361,28 @@ test('a bin larger than the print bed can be split along cuts placed by hand', a
     )
 
   await page.getByRole('button', { name: 'New project' }).click()
-  await page.getByRole('button', { name: '2×2', exact: true }).first().click()
+  await app.addBin(2, 2)
   await app.expectBinCount(1)
 
   // Calibrate world→screen from a rectangle drawn on empty canvas.
   const looseFrom = { x: 820, y: 180 }
   const looseTo = { x: 880, y: 230 }
-  await app.selectTool('Rectangle')
+  await app.selectTool('rectangle')
   await app.drag(looseFrom, looseTo)
   await app.expectShapeCount(1)
   let saved = await app.save(file)
   const toScreen = mappingFromDrawnRect(saved.layoutSnapshot.shapes[0], looseFrom, looseTo)
-  await app.selectTool('Select')
+  await app.selectTool('select')
 
   // Four units by three, on a 100 × 50 mm bed.
-  await page.getByRole('button', { name: /^Bin 1/ }).click()
-  await page.getByRole('button', { name: '4×3', exact: true }).last().click()
+  await app.row('Bin 1').click()
+  await app.setSize(4, 3)
   saved = await app.save(file)
   const bin = saved.layoutSnapshot.groups[0]
   expect(bin.width).toBeGreaterThan(160)
   // The default grid unit, in mm.
   const unit = 42
-  await app.menu('Edit', /^Preferences/)
+  await app.menu('preferences')
   await page.getByRole('tab', { name: 'Printer' }).click()
   await page.getByRole('combobox', { name: 'Print bed' }).click()
   await page.getByRole('option', { name: 'Custom', exact: true }).click()
@@ -403,7 +402,7 @@ test('a bin larger than the print bed can be split along cuts placed by hand', a
   await expect(page.getByRole('dialog')).toHaveCount(0)
 
   // Placing starts from the cuts that fit. Take them all away to start from none.
-  await page.getByRole('button', { name: /^Bin 1/ }).click()
+  await app.row('Bin 1').click()
   await page.getByRole('button', { name: 'Place cuts', exact: true }).click()
   await expect(cutsPanel).toBeVisible()
   await expect(removeButtons.first()).toBeVisible()
@@ -456,19 +455,17 @@ test('a bin larger than the print bed can be split along cuts placed by hand', a
     { x: 0, y: 2, w: 3, d: 1 },
     { x: 3, y: 2, w: 1, d: 1 }
   ])
-  await page.getByRole('button', { name: 'History', exact: true }).click()
-  await expect(
-    page.getByRole('region', { name: 'History' }).locator('ol button').first()
-  ).toHaveText('Split Bin 1')
+  await app.historyButton.click()
+  await expect(app.historySteps.first()).toHaveText('Split Bin 1')
   // The list opens over the properties: close it to get at them again.
   await page.getByRole('button', { name: 'Close history' }).click()
-  await app.menu('Edit', /^Undo/)
+  await app.menu('undo')
   await app.expectBinCount(1)
   saved = await app.save(file)
   expect(saved.layoutSnapshot.groups.map((g) => g.id)).toEqual([bin.id])
 
   // Cancel and Esc leave the bin as it is.
-  await page.getByRole('button', { name: /^Bin 1/ }).click()
+  await app.row('Bin 1').click()
   await page.getByRole('button', { name: 'Place cuts', exact: true }).click()
   await expect(cutsPanel).toBeVisible()
   await cutsPanel.getByRole('button', { name: 'Cancel', exact: true }).click()
@@ -490,10 +487,10 @@ test('a bin can be split along cuts placed by hand with no print bed set', async
   const cutsPanel = page.getByRole('group', { name: 'Cuts' })
 
   await page.getByRole('button', { name: 'New project' }).click()
-  await page.getByRole('button', { name: '2×2', exact: true }).first().click()
+  await app.addBin(2, 2)
   await app.expectBinCount(1)
-  await page.getByRole('button', { name: /^Bin 1/ }).click()
-  await page.getByRole('button', { name: '3×2', exact: true }).last().click()
+  await app.row('Bin 1').click()
+  await app.setSize(3, 2)
   let saved = await app.save(file)
   const bin = saved.layoutSnapshot.groups[0]
   // The default grid unit, in mm.
@@ -526,13 +523,13 @@ test('a bin can be split along cuts placed by hand with no print bed set', async
   ])
 
   // One undo puts the bin back.
-  await app.menu('Edit', /^Undo/)
+  await app.menu('undo')
   await app.expectBinCount(1)
   saved = await app.save(file)
   expect(saved.layoutSnapshot.groups.map((g) => g.id)).toEqual([bin.id])
 
   // The wheel over a cut zooms the canvas, and a pinch there is kept from zooming the window.
-  await page.getByRole('button', { name: /^Bin 1/ }).click()
+  await app.row('Bin 1').click()
   await page.getByRole('button', { name: 'Place cuts', exact: true }).click()
   const grip = page.locator('line[data-cut="x1"]')
   // The cut runs from the bin's top to its bottom, so its end moves as the canvas zooms.
@@ -560,8 +557,8 @@ test('a bin can be split along cuts placed by hand with no print bed set', async
   await expect(cutsPanel).toHaveCount(0)
 
   // In a bin one unit wide, taking away its only cut leaves the Add that still works focused.
-  await page.getByRole('button', { name: /^Bin 1/ }).click()
-  await page.getByRole('button', { name: '1×3', exact: true }).last().click()
+  await app.row('Bin 1').click()
+  await app.setSize(1, 3)
   saved = await app.save(file)
   expect(saved.layoutSnapshot.groups[0].metadata).toMatchObject({ widthUnits: 1, depthUnits: 3 })
   await page.getByRole('button', { name: 'Place cuts', exact: true }).click()

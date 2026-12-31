@@ -14,6 +14,7 @@ import type { BinMetadata, LayoutGroup } from '@/layout-engine/types'
 import { PASTE_OFFSET } from './clipboard'
 import { shapeCopies } from './pattern-bounds'
 import { BIN_LIMITS, type BinSizeKey } from '../../../shared/bin-limits'
+import { COMMAND_NAMES } from '../../../shared/names'
 
 export interface SizeStep {
   label: string
@@ -34,12 +35,12 @@ export function sizeSteps(bin: BinMetadata): SizeStep[] {
     enabled: by > 0 ? bin[key] + by <= BIN_LIMITS[key] : bin[key] + by >= 1
   })
   return [
-    step('Add a column', 'widthUnits', 1),
-    step('Remove a column', 'widthUnits', -1),
-    step('Add a row', 'depthUnits', 1),
-    step('Remove a row', 'depthUnits', -1),
-    step('Taller', 'heightUnits', 1),
-    step('Shorter', 'heightUnits', -1)
+    step(COMMAND_NAMES.addColumn, 'widthUnits', 1),
+    step(COMMAND_NAMES.removeColumn, 'widthUnits', -1),
+    step(COMMAND_NAMES.addRow, 'depthUnits', 1),
+    step(COMMAND_NAMES.removeRow, 'depthUnits', -1),
+    step(COMMAND_NAMES.taller, 'heightUnits', 1),
+    step(COMMAND_NAMES.shorter, 'heightUnits', -1)
   ]
 }
 
@@ -54,10 +55,10 @@ export function depthChoices(maxDepth: number): DepthChoice[] {
   const part = (share: number): number => Math.max(0.1, Math.round(maxDepth * share * 10) / 10)
   const mm = (depth: number): string => `${depth.toFixed(1)} mm`
   return [
-    { label: `Full depth (${mm(maxDepth)})`, depth: null },
-    { label: `Three quarters (${mm(part(0.75))})`, depth: part(0.75) },
-    { label: `Half (${mm(part(0.5))})`, depth: part(0.5) },
-    { label: `One quarter (${mm(part(0.25))})`, depth: part(0.25) }
+    { label: `${COMMAND_NAMES.fullDepth} (${mm(maxDepth)})`, depth: null },
+    { label: `${COMMAND_NAMES.threeQuarterDepth} (${mm(part(0.75))})`, depth: part(0.75) },
+    { label: `${COMMAND_NAMES.halfDepth} (${mm(part(0.5))})`, depth: part(0.5) },
+    { label: `${COMMAND_NAMES.quarterDepth} (${mm(part(0.25))})`, depth: part(0.25) }
   ]
 }
 

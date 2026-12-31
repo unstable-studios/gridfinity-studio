@@ -21,7 +21,7 @@ for (const width of [1280, 1256, 1220, 1100, 1000, 800]) {
 
     // As wide as the bar gets: the app has a change to save.
     await page.getByRole('button', { name: 'New project' }).click()
-    await page.getByRole('button', { name: '1×1', exact: true }).first().click()
+    await app.addBin(1, 1)
     await expect(page.getByText('Unsaved', { exact: true })).toBeVisible()
 
     const fits = async (last: Locator): Promise<void> => {
@@ -38,20 +38,20 @@ for (const width of [1280, 1256, 1220, 1100, 1000, 800]) {
         expect(box.x + box.width, 'inside the window').toBeLessThanOrEqual(width)
       }
     }
-    await fits(app.tool('Baseplate'))
+    await fits(app.tool('baseplate'))
     // The tools' names show wherever there is room for them.
-    const name = (await app.tool('Rectangle').getByText('Rectangle').boundingBox())!
+    const name = (await app.toolName('rectangle').boundingBox())!
     if (width >= 1256) expect(name.width, 'the name shows').toBeGreaterThan(20)
     else expect(name.width, 'only the icon shows').toBeLessThanOrEqual(1)
 
     // Each tool can still be chosen by its name.
-    await app.selectTool('Rectangle')
-    await expect(app.tool('Rectangle')).toBeChecked()
+    await app.selectTool('rectangle')
+    await expect(app.tool('rectangle')).toBeChecked()
 
-    await page.getByRole('radio', { name: 'Preview', exact: true }).click()
-    await fits(page.getByRole('button', { name: 'Export', exact: true }))
-    await page.getByRole('radio', { name: 'Design', exact: true }).click()
-    await expect(app.tool('Select')).toBeChecked()
+    await app.switchTo('review')
+    await fits(app.exportButton)
+    await app.switchTo('layout')
+    await expect(app.tool('select')).toBeChecked()
   })
 }
 
@@ -59,7 +59,7 @@ test('the top bar fits with a wider font, and shows names again once there is ro
   app = await StudioApp.launch()
   const { page } = app
   await page.getByRole('button', { name: 'New project' }).click()
-  await page.getByRole('button', { name: '1×1', exact: true }).first().click()
+  await app.addBin(1, 1)
   await expect(page.getByText('Unsaved', { exact: true })).toBeVisible()
 
   const resize = async (width: number): Promise<void> => {
@@ -69,7 +69,7 @@ test('the top bar fits with a wider font, and shows names again once there is ro
     await expect.poll(() => page.evaluate(() => innerWidth)).toBe(width)
   }
   const nameWidth = async (): Promise<number> =>
-    (await app.tool('Rectangle').getByText('Rectangle').boundingBox())!.width
+    (await app.toolName('rectangle').boundingBox())!.width
 
   // Every text in the bar at least 10% wider, as in another system font.
   await resize(1600)

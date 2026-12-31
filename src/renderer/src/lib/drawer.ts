@@ -156,7 +156,8 @@ export interface PadPlan {
 /**
  * How to make baseplates fill the drawer less its clearance: their cells, taken together, go
  * where `align` puts them, and the ones along the outside get the space left on that side as
- * padding. A side between two of them gets none. Or why it can't be done.
+ * padding. A side between two of them gets none. Or why it can't be done. `plates` has at least
+ * one: there is no box around none.
  */
 export function planPad(
   plates: readonly LayoutBaseplate[],
@@ -164,7 +165,6 @@ export function planPad(
   align: DrawerAlign,
   unit: number
 ): PadPlan | { problem: string } {
-  if (plates.length === 0) return { problem: 'Select a baseplate to pad.' }
   const cellsOf = (plate: LayoutBaseplate): BaseplateRect =>
     boxAround([{ ...plate, padding: NO_PADDING }], unit)
   const cells = boxAround(
@@ -239,14 +239,22 @@ export function alignInDrawer(
   })
 }
 
-/** Add the largest baseplate that fits in the drawer, and select it. One undo step. */
-export function fillDrawer(engine: LayoutEngine, align: DrawerAlign): void {
+/**
+ * Add the largest baseplate that fits in the drawer, and select it. One undo step. Returns its
+ * id, or null when none fits or there is no drawer.
+ */
+export function fillDrawer(engine: LayoutEngine, align: DrawerAlign): string | null {
   const drawer = engine.getDrawer()
   const plan = drawer && planFill(drawer, align, engine.getGridConfig().size)
-  if (!plan || 'problem' in plan) return
+  if (!plan || 'problem' in plan) return null
   // Here, not only in `addBaseplate`: in the batch it would be part of this step.
   flushPendingCommits()
-  engine.batch(() => followWithGrid(engine, addBaseplate(engine, plan)))
+  let id: string | null = null
+  engine.batch(() => {
+    id = addBaseplate(engine, plan)
+    followWithGrid(engine, id)
+  })
+  return id
 }
 
 /** Pad these baseplates out to the drawer, with the bins that go along. One undo step. */
@@ -257,8 +265,9 @@ export function padToDrawer(
 ): void {
   const drawer = engine.getDrawer()
   const plates = platesOf(engine, ids)
-  const plan = drawer && planPad(plates, drawer, align, engine.getGridConfig().size)
-  if (!plan || 'problem' in plan) return
+  if (!drawer || plates.length === 0) return
+  const plan = planPad(plates, drawer, align, engine.getGridConfig().size)
+  if ('problem' in plan) return
   withStepName(`Pad ${baseplatesPhrase(plates)}`, () =>
     engine.batch(() => {
       if (!engine.moveBaseplates(ids, plan.dx, plan.dy)) return

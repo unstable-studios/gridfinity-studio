@@ -1,10 +1,9 @@
-import { useRef } from 'react'
-import { Button } from '@unstable-studios/ui'
+import { useId, useRef } from 'react'
 import { Checkbox } from '@/components/ui/checkbox'
-import { GridPicker } from '@/components/ui/grid-picker'
 import { NumericInput } from '@/components/ui/numeric-input'
 import type { NumericChange } from '@/components/ui/numeric-input'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
+import { useDrawerAlign } from '@/hooks/useDrawerAlign'
 import { useProject } from '@/hooks/useProject'
 import type { LayoutEngine } from '@/layout-engine'
 import type { LayoutBaseplate } from '@/layout-engine/types'
@@ -19,17 +18,23 @@ import {
   toggleFeature
 } from '@/lib/baseplates'
 import { leftOutText } from '@/lib/baseplate-params'
-import { removeItems } from '@/lib/remove-items'
+import { padToDrawer, planPad } from '@/lib/drawer'
 import { editedValue, shared } from '@/lib/selection-fields'
-import { BASEPLATE_FEATURES, baseplateCuts } from '../../../shared/baseplate-features'
-import type { BaseplateFeatureModule, FeatureField } from '../../../shared/baseplate-features'
-import { BASEPLATE_LIMITS, overlappingBaseplates } from '../../../shared/baseplates'
-import type { BaseplatePadding } from '../../../shared/baseplates'
-import { DEFAULT_GRIDFINITY_CONFIG } from '../../../shared/types/project'
-import { FieldNote } from './FieldNote'
-import NameField from './NameField'
-import { SidebarSection } from './Sidebar'
-import { WarningNote } from './WarningNote'
+import { BASEPLATE_FEATURES, baseplateCuts } from '../../../../shared/baseplate-features'
+import type { BaseplateFeatureModule, FeatureField } from '../../../../shared/baseplate-features'
+import {
+  BASEPLATE_LIMITS,
+  DEFAULT_BASEPLATE_SETTINGS,
+  overlappingBaseplates
+} from '../../../../shared/baseplates'
+import type { BaseplatePadding } from '../../../../shared/baseplates'
+import { DEFAULT_GRIDFINITY_CONFIG } from '../../../../shared/types/project'
+import { FieldNote } from '@/components/FieldNote'
+import NameField from '@/components/NameField'
+import { SidebarSection } from '@/components/SidebarSection'
+import { WarningNote } from '@/components/WarningNote'
+import { SECTION_NAMES } from '../../../../shared/names'
+import { DrawerAlignment, DrawerCommand } from './DrawerAlignment'
 
 type UnitsKey = 'widthUnits' | 'depthUnits'
 
@@ -143,9 +148,11 @@ export default function BaseplateProperties({
   }
 
   return (
-    <div className="space-y-4">
+    <>
       <SidebarSection
-        title={single ? 'Baseplate properties' : `${baseplates.length} baseplates selected`}
+        title={
+          single ? SECTION_NAMES.baseplateProperties : `${baseplates.length} baseplates selected`
+        }
       >
         <div className="space-y-3 text-xs">
           <label className="flex items-center gap-2">
@@ -161,15 +168,6 @@ export default function BaseplateProperties({
               }}
             />
           </label>
-          {single && (
-            <GridPicker
-              width={single.widthUnits}
-              depth={single.depthUnits}
-              onChange={(widthUnits, depthUnits) =>
-                resizeBaseplate(engine, single.id, { widthUnits, depthUnits })
-              }
-            />
-          )}
           <div className="grid grid-cols-2 gap-1">
             {unitsField('W', 'Width', 'widthUnits')}
             {unitsField('D', 'Depth', 'depthUnits')}
@@ -180,7 +178,7 @@ export default function BaseplateProperties({
         </div>
       </SidebarSection>
 
-      <SidebarSection title="Padding">
+      <SidebarSection title={SECTION_NAMES.padding}>
         <div className="grid grid-cols-2 gap-1">
           {paddingField('Left', 'left')}
           {paddingField('Right', 'right')}
@@ -189,7 +187,7 @@ export default function BaseplateProperties({
         </div>
       </SidebarSection>
 
-      <SidebarSection title="Features">
+      <SidebarSection title={SECTION_NAMES.features}>
         <div className="space-y-2">
           {BASEPLATE_FEATURES.map((module) => (
             <FeatureSettings
@@ -202,18 +200,52 @@ export default function BaseplateProperties({
         </div>
       </SidebarSection>
 
-      <Button
-        variant="outline"
-        className="w-full text-red-500 border-red-500/30 hover:bg-red-500/10"
-        onClick={() =>
-          removeItems(
-            engine,
-            baseplates.map((plate) => plate.id)
-          )
-        }
-      >
-        Delete selected
-      </Button>
+      <SidebarSection title={SECTION_NAMES.inTheDrawer}>
+        <InTheDrawer engine={engine} baseplates={baseplates} />
+      </SidebarSection>
+    </>
+  )
+}
+
+/**
+ * Where the selected baseplates go in the drawer: lining them up in it, padding them out to its
+ * sides, and whether the bins on a baseplate go along when it moves. That last one is a setting
+ * of the whole project (`project.baseplates.moveContents`), not of these baseplates, and not an
+ * undo step.
+ */
+function InTheDrawer({
+  engine,
+  baseplates
+}: {
+  engine: LayoutEngine
+  baseplates: LayoutBaseplate[]
+}): React.JSX.Element {
+  const align = useDrawerAlign()
+  const { moveContents } = useProject((s) => s.project?.baseplates ?? DEFAULT_BASEPLATE_SETTINGS)
+  const updateBaseplates = useProject((s) => s.updateBaseplates)
+  const [noDrawerId, padId] = [useId(), useId()]
+  const drawer = engine.getDrawer()
+  const ids = baseplates.map((plate) => plate.id)
+  const pad = drawer && planPad(baseplates, drawer, align, engine.getGridConfig().size)
+  const whyNoPad = pad && 'problem' in pad ? pad.problem : null
+
+  return (
+    <div className="space-y-1.5">
+      <DrawerAlignment engine={engine} ids={ids} noteId={drawer ? undefined : noDrawerId} />
+      <DrawerCommand
+        label="Pad to drawer"
+        noteId={drawer ? whyNoPad && padId : noDrawerId}
+        onRun={() => padToDrawer(engine, ids, align)}
+      />
+      {!drawer && <FieldNote id={noDrawerId}>Add a drawer to align and pad to it.</FieldNote>}
+      {whyNoPad && <FieldNote id={padId}>{whyNoPad}</FieldNote>}
+      <label className="flex select-none items-center gap-2 pt-1 text-xs">
+        <Checkbox
+          checked={moveContents}
+          onCheckedChange={(on) => updateBaseplates({ moveContents: on === true })}
+        />
+        Move contents with baseplate
+      </label>
     </div>
   )
 }
@@ -277,6 +309,7 @@ function FeatureSettings({
         value={value}
         mixed={mixed}
         suffix="mm"
+        fill
         step={0.1}
         coarseStep={1}
         fineStep={0.05}

@@ -50,18 +50,15 @@ test('a menu opened just after Export has closed stays open', async () => {
   app = await StudioApp.launch()
   const { page } = app
   await page.getByRole('button', { name: 'New project' }).click()
-  await page.getByRole('button', { name: '1×1', exact: true }).first().click()
+  await app.addBin(1, 1)
   await app.expectBinCount(1)
-  await page.getByRole('radio', { name: 'Preview', exact: true }).click()
+  await app.switchTo('review')
   await app.openExport()
 
   // Export gives the focus back a moment after it has left the page. Open the menu in between:
   // as soon as Export is gone.
-  await page.evaluate(() => {
-    const dialog = document.querySelector('[role="dialog"][aria-label="Export"]')!
-    const file = [...document.querySelectorAll('[role="menuitem"]')].find(
-      (item) => item.textContent === 'File'
-    )!
+  await app.menuBarItem('file').evaluate((file, exportName) => {
+    const dialog = document.querySelector(`[role="dialog"][aria-label="${exportName}"]`)!
     new MutationObserver((_, observer) => {
       if (dialog.isConnected) return
       observer.disconnect()
@@ -75,13 +72,13 @@ test('a menu opened just after Export has closed stays open', async () => {
       document.body.dataset.menuBefore = inMenu()
       setTimeout(() => (document.body.dataset.menuAfter = inMenu()))
     })
-  })
+  }, app.commandName('export'))
   await page.keyboard.press('Escape')
   await expect(page.locator('body')).toHaveAttribute('data-menu-before', 'true')
   await expect(page.locator('body')).toHaveAttribute('data-menu-after', 'true')
-  await expect(page.getByRole('menuitem', { name: /^Open project…/ })).toBeVisible()
+  await expect(app.menuItem('openProject')).toBeVisible()
   await page.keyboard.press('Escape')
-  await expect(page.getByRole('menu')).toHaveCount(0)
+  await expect(app.menus).toHaveCount(0)
 
   // With nothing opened, the focus goes back to Export.
   await app.openExport()
@@ -97,12 +94,12 @@ test('export every bin or only the checked ones', async () => {
 
   await page.getByRole('button', { name: 'New project' }).click()
   for (let i = 0; i < 3; i++) {
-    await page.getByRole('button', { name: '1×1', exact: true }).first().click()
+    await app.addBin(1, 1)
   }
   await app.expectBinCount(3)
   await app.save(join(app.dir, 'kit.gfstudio'))
 
-  await page.getByRole('radio', { name: 'Preview', exact: true }).click()
+  await app.switchTo('review')
   await expect(page.getByText(/\bReady$/)).toHaveCount(3, { timeout: 30_000 })
 
   // Every bin starts checked, whatever was selected in Design.
@@ -119,7 +116,7 @@ test('export every bin or only the checked ones', async () => {
   for (const name of ['Bin 1', 'Bin 2', 'Bin 3']) await expect(bin(name)).not.toBeChecked()
   await app.openExport()
   await expect(page.getByText('0 of 3 bins')).toBeVisible()
-  await expect(page.getByRole('button', { name: 'Export STL…' })).toBeDisabled()
+  await expect(app.commandButton('exportAsStl')).toBeDisabled()
   await expect(page.getByText('Check a bin to export it.')).toBeVisible()
   await app.closeExport()
 
@@ -145,10 +142,10 @@ test('export every bin or only the checked ones', async () => {
   await app.closeExport()
   const twoPath = join(app.dir, 'two.stl')
   await app.stubSaveDialog(twoPath)
-  await page.getByRole('menuitem', { name: 'File', exact: true }).click()
-  await page.getByRole('menuitem', { name: 'Export', exact: true }).hover()
+  await app.openMenu('file')
+  await app.menuItem('export', { exact: true }).hover()
   await page.keyboard.press('ArrowRight')
-  await expect(page.getByRole('menuitem', { name: 'STL…', exact: true })).toBeFocused()
+  await expect(app.menuItem('exportStl', { exact: true })).toBeFocused()
   await page.keyboard.press('Enter')
   expect(await stlTriangles(twoPath)).toBe((allTriangles / 3) * 2)
   expect(await app.lastSaveDialogDefault()).toBe('kit - 2 bins.stl')
@@ -161,8 +158,8 @@ test('export every bin or only the checked ones', async () => {
   // An unchecked bin does not outlive a visit to Preview: coming back, every bin is checked.
   await bin('Bin 1').click()
   await expect(bin('Bin 1')).not.toBeChecked()
-  await page.getByRole('radio', { name: 'Design', exact: true }).click()
-  await page.getByRole('radio', { name: 'Preview', exact: true }).click()
+  await app.switchTo('layout')
+  await app.switchTo('review')
   await expect(allBins).toBeChecked()
   await expect(bin('Bin 1')).toBeChecked()
 
@@ -175,11 +172,11 @@ test('export one file per bin into a folder', async () => {
 
   await page.getByRole('button', { name: 'New project' }).click()
   for (let i = 0; i < 3; i++) {
-    await page.getByRole('button', { name: '1×1', exact: true }).first().click()
+    await app.addBin(1, 1)
   }
   await app.expectBinCount(3)
   await app.save(join(app.dir, 'kit.gfstudio'))
-  await page.getByRole('radio', { name: 'Preview', exact: true }).click()
+  await app.switchTo('review')
   await expect(page.getByText(/\bReady$/)).toHaveCount(3, { timeout: 30_000 })
 
   // One file with every bin, to compare with. The third bin is four units right of the first.
@@ -242,17 +239,17 @@ test('click a bin in the 3D view to check or uncheck it', async () => {
 
   await page.getByRole('button', { name: 'New project' }).click()
   for (let i = 0; i < 3; i++) {
-    await page.getByRole('button', { name: '1×1', exact: true }).first().click()
+    await app.addBin(1, 1)
   }
   await app.expectBinCount(3)
-  await page.getByRole('radio', { name: 'Preview', exact: true }).click()
+  await app.switchTo('review')
   await expect(page.getByText(/\bReady$/)).toHaveCount(3, { timeout: 30_000 })
   await expect(checked).toHaveCount(3)
 
   // The bins are framed in the part of the 3D view the sidebar does not cover, so the middle
   // of that part is on a bin: the row of three is centered there.
   const view = await page.locator('canvas[data-engine^="three"]').boundingBox()
-  const sidebar = await page.getByRole('complementary').boundingBox()
+  const sidebar = await app.leftPanel.boundingBox()
   if (!view || !sidebar) throw new Error('Preview is not showing')
   const left = Math.max(view.x, sidebar.x + sidebar.width)
   const x = (left + view.x + view.width) / 2
@@ -292,7 +289,7 @@ test('click a bin in the 3D view to check or uncheck it', async () => {
   await expect(checked).toHaveCount(3)
 
   // A click on a bin that closes Export does only that.
-  const exportButton = page.getByRole('button', { name: 'Export', exact: true })
+  const exportButton = app.exportButton
   await app.openExport()
   await page.mouse.click(x, y)
   await expect(exportButton).toHaveAttribute('aria-expanded', 'false')
@@ -321,12 +318,12 @@ test('click a bin in the 3D view to check or uncheck it', async () => {
 test('closing Export with a press on the 3D view leaves the keyboard off its button', async () => {
   app = await StudioApp.launch()
   const { page } = app
-  const exportButton = page.getByRole('button', { name: 'Export', exact: true })
-  const popover = page.getByRole('dialog', { name: 'Export' })
+  const exportButton = app.exportButton
+  const popover = app.exportPopover
 
   await page.getByRole('button', { name: 'New project' }).click()
-  await page.getByRole('button', { name: '1×1', exact: true }).first().click()
-  await page.getByRole('radio', { name: 'Preview', exact: true }).click()
+  await app.addBin(1, 1)
+  await app.switchTo('review')
   await expect(page.getByText(/\bReady$/)).toHaveCount(1, { timeout: 30_000 })
   const view = (await page.locator('canvas[data-engine^="three"]').boundingBox())!
   const at = { x: view.x + view.width * 0.7, y: view.y + view.height / 2 }

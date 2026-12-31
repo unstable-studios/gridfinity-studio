@@ -13,23 +13,28 @@ globalThis.ResizeObserver = class ResizeObserver {
   // eslint-disable-next-line @typescript-eslint/no-empty-function
   disconnect(): void {}
 }
+// jsdom has no layout, and so no scrolling: a selected row is scrolled into view.
+Element.prototype.scrollIntoView = (): void => {}
 
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import type { Root } from 'react-dom/client'
 import { toast } from 'sonner'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { useOutlineOpen } from '@/hooks/useOutlineOpen'
 import { createLayoutEngine } from '@/layout-engine/create-engine'
 import { LayoutEngineCtx } from '@/layout-engine/engine-context'
 import type { LayoutEngine } from '@/layout-engine'
 import { AppModeCtx } from '@/hooks/useAppMode'
 import type { AppModeContext } from '@/hooks/useAppMode'
+import { useBaseplateWorkRules } from '@/hooks/useBaseplateWork'
 import { useEditCommands, useRenaming } from '@/hooks/useEditCommands'
 import type { EditCommands } from '@/hooks/useEditCommands'
-import { useGroupShortcuts } from '@/hooks/useGroupCommands'
+import { useGroupCommands, useGroupShortcuts } from '@/hooks/useGroupCommands'
 import type { GroupCommands } from '@/hooks/useGroupCommands'
 import { usePositionFrame } from '@/hooks/usePositionFrame'
 import { useProject } from '@/hooks/useProject'
+import { COMMAND_NAMES, SECTION_NAMES } from '../../../../shared/names'
 import { createEmptyProject } from '../../../../shared/types/project'
 import PropertiesSidebar from '../PropertiesSidebar'
 import Sidebar from '../Sidebar'
@@ -46,7 +51,10 @@ describe('item groups in the panels', () => {
   let edit: EditCommands
 
   function Commands(): null {
-    grouping = useGroupShortcuts()
+    // As the Viewport does: the Baseplate tool starts work on baseplates.
+    useBaseplateWorkRules()
+    useGroupShortcuts()
+    grouping = useGroupCommands()
     edit = useEditCommands()
     return null
   }
@@ -130,6 +138,7 @@ describe('item groups in the panels', () => {
     engine.dispose()
     document.body.replaceChildren()
     useRenaming.setState({ id: null })
+    useOutlineOpen.getState().reset()
     vi.restoreAllMocks()
   })
 
@@ -144,14 +153,13 @@ describe('item groups in the panels', () => {
     await act(async () => void (id = engine.groupItems(ids)))
     return id!
   }
-  const rows = (): HTMLButtonElement[] => [
-    ...list.querySelectorAll<HTMLButtonElement>('button[aria-pressed]')
-  ]
-  /** The rows of the lists, those under another marked by their indent. */
+  const rows = (): HTMLElement[] => [...list.querySelectorAll<HTMLElement>('[data-row]')]
+  /** A row's name. */
+  const nameOf = (row: Element): string => row.querySelector('[data-row-name]')!.textContent
+  /** The rows of the lists, those under another marked once for each row they are under. */
   const shown = (): string[] =>
-    rows().map((row) => `${row.style.paddingLeft ? '> ' : ''}${row.firstElementChild!.textContent}`)
-  const rowOf = (name: string): HTMLButtonElement =>
-    rows().find((row) => row.firstElementChild!.textContent === name)!
+    rows().map((row) => `${'> '.repeat(Number(row.getAttribute('aria-level')) - 1)}${nameOf(row)}`)
+  const rowOf = (name: string): HTMLElement => rows().find((row) => nameOf(row) === name)!
   const click = async (name: string, init: MouseEventInit = {}): Promise<void> =>
     act(async () => {
       rowOf(name).dispatchEvent(new MouseEvent('click', { bubbles: true, ...init }))
@@ -238,12 +246,44 @@ describe('item groups in the panels', () => {
     it.each([{ mode: 'review' }, { activeTool: 'baseplate' }] as const)(
       'can’t be used with %o',
       async (now) => {
+        const info = vi.spyOn(toast, 'info').mockReturnValue('')
+        /** Whether the key was taken, so that nothing else gets it. */
+        const taken = async (init: KeyboardEventInit): Promise<boolean> => {
+          const event = new KeyboardEvent('keydown', {
+            ctrlKey: true,
+            bubbles: true,
+            cancelable: true,
+            ...init
+          })
+          await act(async () => void window.dispatchEvent(event))
+          return event.defaultPrevented
+        }
+        const padding = { left: 0, right: 0, front: 0, back: 0 }
+        const plate = { y: 84, widthUnits: 3, depthUnits: 2, padding, features: [] }
+        await act(async () => {
+          engine.addBaseplate({ ...plate, id: 'p1', name: 'Baseplate 1', x: 0 })
+          engine.addBaseplate({ ...plate, id: 'p2', name: 'Baseplate 2', x: 420 })
+        })
         await makeGroup('a', 'b')
         await select('b', 'c')
         expect(grouping).toMatchObject({ canGroup: true, canUngroup: true, offersGroup: true })
+        expect(await taken({ key: 'G', shiftKey: true }), 'the key works in Design').toBe(true)
+        expect(engine.getItemGroups()).toEqual([])
+        await makeGroup('a', 'b')
+        await select('b', 'c')
+
         await show(now)
+        if (now.activeTool === 'baseplate') {
+          // Starting work on baseplates cleared the selection, and with nothing selected the
+          // commands are off anyway. Two baseplates leave that work as the only reason.
+          expect(selected()).toEqual([])
+          await select('p1', 'p2')
+          expect(selected()).toEqual(['p1', 'p2'])
+        }
         expect(grouping).toMatchObject({ canGroup: false, canUngroup: false, offersGroup: false })
-        await press({ key: 'G', shiftKey: true })
+        expect(await taken({ key: 'G', shiftKey: true })).toBe(false)
+        expect(await taken({ key: 'g' })).toBe(false)
+        expect(info).not.toHaveBeenCalled()
         expect(engine.getItemGroups()).toHaveLength(1)
       }
     )
@@ -251,20 +291,23 @@ describe('item groups in the panels', () => {
 
   describe('in the list', () => {
     it('are above their members, where the first of them was', async () => {
-      expect(shown()).toEqual(['Bin one', 'Bin two', 'a', 'b', 'c', 'd'])
+      expect(shown()).toEqual(['Bin one', '> a', '> b', '> c', 'Bin two', '> d'])
       const id = await makeGroup('b', 'c')
-      expect(shown()).toEqual(['Bin one', 'Bin two', 'a', 'Group 1', '> b', '> c', 'd'])
+      expect(shown()).toEqual(['Bin one', '> a', '> Group 1', '> > b', '> > c', 'Bin two', '> d'])
+      // A row under another is drawn further in, by its depth.
+      expect(rows().map((row) => row.style.paddingLeft)).toEqual(['0.5rem', '1.375rem', '1.375rem', '2.25rem', '2.25rem', '0.5rem', '1.375rem']) // prettier-ignore
       expect(rowOf('Group 1').textContent).toContain('2 pockets')
       await act(async () => engine.renameItemGroup(id, 'Sockets'))
       await makeGroup('one', 'two')
-      expect(shown().slice(0, 5)).toEqual(['Group 1', '> Bin one', '> Bin two', 'a', 'Sockets'])
+      expect(shown().slice(0, 5)).toEqual(['Group 1', '> Bin one', '> > a', '> > Sockets', '> > > b']) // prettier-ignore
+      expect(shown().slice(5)).toEqual(['> > > c', '> Bin two', '> > d'])
     })
 
     it('leave the rows there and the keyboard on one of them', async () => {
       const nextFrame = async (): Promise<void> =>
         act(async () => new Promise((resolve) => requestAnimationFrame(() => resolve())))
       const focused = (): string | null | undefined =>
-        document.activeElement?.firstElementChild?.textContent
+        document.activeElement?.querySelector('[data-row-name]')?.textContent
       const [a, b, c, d] = ['a', 'b', 'c', 'd'].map(rowOf)
       await select('a', 'b')
       a.focus()
@@ -297,10 +340,10 @@ describe('item groups in the panels', () => {
       await makeGroup('b', 'c')
       await click('Group 1')
       expect(selected()).toEqual(['b', 'c'])
-      expect(rowOf('Group 1').getAttribute('aria-pressed')).toBe('true')
+      expect(rowOf('Group 1').getAttribute('aria-selected')).toBe('true')
       await click('b')
       expect(selected()).toEqual(['b'])
-      expect(rowOf('Group 1').getAttribute('aria-pressed')).toBe('false')
+      expect(rowOf('Group 1').getAttribute('aria-selected')).toBe('false')
       await click('a', { ctrlKey: true })
       await click('Group 1', { ctrlKey: true })
       expect(selected()).toEqual(['a', 'b', 'c'])
@@ -493,14 +536,14 @@ describe('item groups in the panels', () => {
       const loose = 'Patterned pockets keep their position, size, depth and edge.'
       expect(properties.textContent).toContain('2 shapes selected')
       expect(properties.textContent).toContain(note)
-      expect(properties.textContent).not.toContain('Shape properties')
+      expect(properties.textContent).not.toContain(SECTION_NAMES.shapeProperties)
       await select('bs', 'c', 'a')
       expect(properties.textContent).toContain(note)
       // X and Y don't move one that is selected without its group.
       await select('bs', 'a')
       expect(properties.textContent).toContain(loose)
       await select('c')
-      expect(properties.textContent).toContain('Shape properties')
+      expect(properties.textContent).toContain(SECTION_NAMES.shapeProperties)
       expect(properties.textContent).not.toContain(note)
     })
 
@@ -653,7 +696,7 @@ describe('item groups in the panels', () => {
       await prepare()
       await select(...ids)
       await act(async () => {
-        const row = rows().find((one) => one.getAttribute('aria-pressed') === 'true')!
+        const row = rows().find((one) => one.getAttribute('aria-selected') === 'true')!
         row.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }))
       })
       if (under) {
@@ -695,7 +738,8 @@ describe('item groups in the panels', () => {
       engine.stepIn('b')
       engine.selectIds(['b', 'c'])
     })
-    const align = (): Element | null => properties.querySelector('[aria-label="Align left"]')
+    const align = (): Element | null =>
+      properties.querySelector(`[aria-label="${COMMAND_NAMES['align-left']}"]`)
     expect(align()).not.toBeNull()
     await act(async () => void engine.stepOut())
     expect(selected()).toEqual(['b', 'c'])

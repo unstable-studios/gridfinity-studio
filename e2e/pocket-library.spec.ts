@@ -34,13 +34,13 @@ test('add a pocket from the library, fill a bin, undo each, and export what Desi
   const { page } = app
   const file = join(app.dir, 'library.gfstudio')
   await page.getByRole('button', { name: 'New project' }).click()
-  await page.getByRole('button', { name: '1×1', exact: true }).first().click()
+  await app.addBin(1, 1)
   await app.expectBinCount(1)
 
   // The bin's right-click menu opens the section, with the keyboard on the item.
-  const row = page.locator('aside [data-bin-row]')
+  const row = app.binRows
   await row.click({ button: 'right' })
-  await page.getByRole('menuitem', { name: 'Add pocket from library…' }).click()
+  await app.menuItem('addPocketFromLibrary').click()
   const item = page.getByRole('combobox', { name: 'Item' })
   await expect(item).toBeFocused()
 
@@ -52,7 +52,7 @@ test('add a pocket from the library, fill a bin, undo each, and export what Desi
   await page.keyboard.press('Enter')
   await expect(item).toHaveText('1/4 in hex bit')
 
-  const sidebar: Locator = page.locator('aside').first()
+  const sidebar: Locator = app.leftPanel.first()
   await sidebar.getByRole('button', { name: 'Add pocket', exact: true }).click()
   await app.expectShapeCount(1)
   let saved = (await app.save(file)) as LibraryProject
@@ -60,7 +60,7 @@ test('add a pocket from the library, fill a bin, undo each, and export what Desi
     type: 'polygon',
     metadata: { name: '1/4 in hex bit 1', pocket: { clearance: 0.25, depth: 12 } }
   })
-  await app.menu('Edit', /^Undo/)
+  await app.menu('undo')
   await app.expectShapeCount(0)
 
   // Fill: the button says how many, and they are one pocket and one pattern. Spaced wide, so
@@ -75,14 +75,17 @@ test('add a pocket from the library, fill a bin, undo each, and export what Desi
   const count = 9
   await sidebar.getByRole('button', { name: `Add ${count} pockets`, exact: true }).click()
   await app.expectShapeCount(1)
-  await expect(sidebar.getByRole('status')).toHaveText('This bin has pockets. Use One or Grid.')
+  // The row Add shows under Bins keeps a note's place too, empty here: this is the library's.
+  await expect(sidebar.getByRole('status').filter({ hasText: /\S/ })).toHaveText(
+    'This bin has pockets. Use One or Grid.'
+  )
   saved = (await app.save(file)) as LibraryProject
   expect(saved.layoutSnapshot.patterns).toHaveLength(1)
   const { axes } = saved.layoutSnapshot.patterns[0]
   expect(axes.reduce((copies, axis) => copies * axis.count, 1)).toBe(count)
 
   // Preview cuts them with nothing to warn about, and the file has a floor for each.
-  await page.getByRole('radio', { name: 'Preview', exact: true }).click()
+  await app.switchTo('review')
   await expect(page.getByText(/\bReady$/)).toBeVisible({ timeout: 30_000 })
   const model = join(app.dir, 'library.3mf')
   await app.stubSaveDialog(model)
@@ -92,8 +95,8 @@ test('add a pocket from the library, fill a bin, undo each, and export what Desi
   expect(corners % count, 'every copy is cut alike').toBe(0)
 
   // One undo takes them all away.
-  await page.getByRole('radio', { name: 'Design', exact: true }).click()
-  await app.menu('Edit', /^Undo/)
+  await app.switchTo('layout')
+  await app.menu('undo')
   await app.expectShapeCount(0)
   saved = (await app.save(file)) as LibraryProject
   expect(saved.layoutSnapshot.patterns).toEqual([])
@@ -103,25 +106,25 @@ test('Backspace and Delete on a list or number field leave the selection', async
   app = await StudioApp.launch()
   const { page } = app
   await page.getByRole('button', { name: 'New project' }).click()
-  await app.selectTool('Rectangle')
+  await app.selectTool('rectangle')
   await app.drag({ x: 820, y: 180 }, { x: 880, y: 230 })
   await app.expectShapeCount(1)
-  await app.selectTool('Select')
-  await page.getByRole('button', { name: '1×1', exact: true }).first().click()
+  await app.selectTool('select')
+  await app.addBin(1, 1)
   await app.expectBinCount(1)
-  const row = page.locator('aside [data-bin-row]')
+  const row = app.binRows
   const item = page.getByRole('combobox', { name: 'Item' })
   /** Press both keys, and find the bin still there and selected. */
   const pressBoth = async (): Promise<void> => {
     for (const key of ['Backspace', 'Delete']) {
       await page.keyboard.press(key)
-      await expect(row).toHaveAttribute('aria-pressed', 'true')
+      await app.expectRowSelected(row)
     }
   }
 
   // The list keeps the focus once an item is picked.
   await row.click({ button: 'right' })
-  await page.getByRole('menuitem', { name: 'Add pocket from library…' }).click()
+  await app.menuItem('addPocketFromLibrary').click()
   await item.click()
   await page.getByRole('option', { name: 'AA', exact: true }).click()
   await expect(item).toBeFocused()
@@ -134,18 +137,18 @@ test('Backspace and Delete on a list or number field leave the selection', async
 
   // Enter leaves the focus on a number field.
   await row.click()
-  const spacing = page.locator('aside').getByRole('button', { name: /^Minimum spacing, / })
-  await page.locator('aside').getByRole('radio', { name: 'Fill bin' }).click()
+  const spacing = app.leftPanel.getByRole('button', { name: /^Minimum spacing, / })
+  await app.leftPanel.getByRole('radio', { name: 'Fill bin' }).click()
   await spacing.click()
   await page.keyboard.press('Enter')
   await expect(spacing).toBeFocused()
   await pressBoth()
 
   // A button leaves the keys to the canvas, so a click in the sidebar and Delete still work.
-  await page.locator('aside').getByRole('radio', { name: 'One', exact: true }).click()
+  await app.leftPanel.getByRole('radio', { name: 'One', exact: true }).click()
   await page.keyboard.press('Delete')
   await app.expectBinCount(0)
-  await app.menu('Edit', /^Undo/)
+  await app.menu('undo')
   await app.expectBinCount(1)
   await row.click()
   await page.keyboard.press('Backspace')
@@ -157,27 +160,27 @@ test('Delete removes a shape clicked while a number is being typed', async () =>
   const { page } = app
   await page.getByRole('button', { name: 'New project' }).click()
   for (const x of [640, 740, 840]) {
-    await app.selectTool('Rectangle')
+    await app.selectTool('rectangle')
     await app.drag({ x, y: 180 }, { x: x + 60, y: 230 })
   }
   await app.expectShapeCount(3)
-  await app.selectTool('Select')
-  const row = (name: string): Locator => page.getByRole('button', { name: new RegExp(`^${name}`) })
+  await app.selectTool('select')
+  const row = (name: string): Locator => app.row(name)
   const typeWidth = async (): Promise<void> => {
     await row('Rectangle 1').click()
-    await page.getByRole('button', { name: /^Width, / }).click()
+    await app.properties.getByRole('button', { name: /^Width, / }).click()
     await page.keyboard.type('20')
   }
 
   // On the canvas, then in the sidebar.
   await typeWidth()
   await page.mouse.click(870, 205)
-  await expect(row('Rectangle 3')).toHaveAttribute('aria-pressed', 'true')
+  await app.expectRowSelected(row('Rectangle 3'))
   await page.keyboard.press('Delete')
   await app.expectShapeCount(2)
   await typeWidth()
   await row('Rectangle 2').click()
-  await expect(row('Rectangle 2')).toHaveAttribute('aria-pressed', 'true')
+  await app.expectRowSelected(row('Rectangle 2'))
   await page.keyboard.press('Delete')
   await app.expectShapeCount(1)
   await expect(row('Rectangle 1')).toBeVisible()

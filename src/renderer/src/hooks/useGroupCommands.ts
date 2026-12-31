@@ -6,6 +6,7 @@ import { focusRow } from '@/lib/focus-row'
 import { GROUPING_HINTS, groupingProblem, isAnyGrouped } from '@/lib/item-group-commands'
 import { notifyNotGrouped } from '@/lib/project-notices'
 import { useAppMode } from './useAppMode'
+import { useWorkingOnBaseplates } from './useBaseplateWork'
 
 /** The key for Group with the platform's command key, and for Ungroup with Shift as well. */
 export const GROUP_KEY = { key: 'g', label: 'G' }
@@ -31,8 +32,9 @@ const hasFocus = (): boolean =>
 export function useGroupCommands(): GroupCommands {
   const engine = useLayoutEngine()
   const { selectedIds, tick } = useEngineState()
-  const { mode, activeTool } = useAppMode()
-  const designing = mode === 'layout' && activeTool !== 'baseplate' && engine !== null
+  const { mode } = useAppMode()
+  const baseplates = useWorkingOnBaseplates()
+  const designing = mode === 'layout' && !baseplates && engine !== null
 
   const group = useCallback(() => {
     if (!engine) return
@@ -71,12 +73,12 @@ export function groupCommandForKey(e: KeyPress): 'group' | 'ungroup' | null {
 }
 
 /** The keyboard shortcuts for Group and Ungroup. Mount this once. */
-export function useGroupShortcuts(): GroupCommands {
-  const commands = useGroupCommands()
+export function useGroupShortcuts(): void {
   const engine = useLayoutEngine()
-  const { mode, activeTool } = useAppMode()
-  const { group, ungroup } = commands
-  const designing = mode === 'layout' && activeTool !== 'baseplate' && engine !== null
+  const { mode } = useAppMode()
+  const baseplates = useWorkingOnBaseplates()
+  const { group, ungroup } = useGroupCommands()
+  const designing = mode === 'layout' && !baseplates && engine !== null
 
   useEffect(() => {
     if (!designing) return
@@ -98,6 +100,4 @@ export function useGroupShortcuts(): GroupCommands {
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   }, [designing, engine, group, ungroup])
-
-  return commands
 }

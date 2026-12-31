@@ -7,8 +7,11 @@ interface NameFieldProps {
   value: string
   /** Called with the new name when the person finishes typing a different, non-empty one. */
   onRename: (name: string) => void
-  /** Called when editing ends, whether or not the name changed. */
-  onDone?: () => void
+  /**
+   * Called when editing ends, whether or not the name changed. `byKey` says that Enter or Esc
+   * ended it, and not the keyboard or the pointer going somewhere else.
+   */
+  onDone?: (how: { byKey: boolean }) => void
   /** Focus the field and select its text as soon as it appears. */
   autoFocus?: boolean
   'aria-label': string
@@ -34,6 +37,8 @@ export default function NameField({
   const inputRef = useRef<HTMLInputElement>(null)
   // Esc blurs the field, and that blur must not store what was typed.
   const cancelledRef = useRef(false)
+  // Enter and Esc blur the field too, and that blur is not the keyboard leaving for elsewhere.
+  const byKeyRef = useRef(false)
 
   // Follow the name when it changes from outside: undo, or another item being selected.
   const [shown, setShown] = useState(value)
@@ -56,7 +61,9 @@ export default function NameField({
       if (name === null) setText(value)
       else onRename(name)
     }
-    onDone?.()
+    const byKey = byKeyRef.current
+    byKeyRef.current = false
+    onDone?.({ byKey })
   }
 
   // A field can go away while it still has the keyboard: the selection changes, or the panel
@@ -93,8 +100,10 @@ export default function NameField({
         // Enter that confirms a choice in an input method is not the end of the name.
         if (e.nativeEvent.isComposing) return
         if (e.key === 'Enter') {
+          byKeyRef.current = true
           e.currentTarget.blur()
         } else if (e.key === 'Escape') {
+          byKeyRef.current = true
           cancelledRef.current = true
           setText(value)
           e.currentTarget.blur()

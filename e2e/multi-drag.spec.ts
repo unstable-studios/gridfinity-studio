@@ -18,10 +18,9 @@ const layout = async (): Promise<Layout> =>
   (await app.save(join(app.dir, 'multi-drag.gfstudio'))).layoutSnapshot
 
 const steps = async (): Promise<number> => {
-  const { page } = app
-  const history = page.getByRole('button', { name: 'History', exact: true })
+  const history = app.historyButton
   await history.click()
-  const count = await page.getByRole('region', { name: 'History' }).locator('ol button').count()
+  const count = await app.historySteps.count()
   await history.click()
   return count
 }
@@ -51,9 +50,9 @@ const dragThrough = async ([first, ...rest]: Point[]): Promise<void> => {
 /** The drop was one step, and undo and redo go between exactly these two layouts. */
 const expectOneStep = async (dropped: Layout): Promise<void> => {
   expect(await steps()).toBe(stepsAtStart + 1)
-  await app.menu('Edit', /^Undo/)
+  await app.menu('undo')
   expect(await layout()).toEqual(start)
-  await app.menu('Edit', /^Redo/)
+  await app.menu('redo')
   expect(await layout()).toEqual(dropped)
 }
 
@@ -62,7 +61,7 @@ test.beforeEach(async () => {
   const { page } = app
   await page.getByRole('button', { name: 'New project' }).click()
   for (const count of [1, 2, 3]) {
-    await page.getByRole('button', { name: '1×1', exact: true }).first().click()
+    await app.addBin(1, 1)
     await app.expectBinCount(count)
   }
   // A rectangle drawn first, and undone, says where the canvas is.
@@ -70,17 +69,17 @@ test.beforeEach(async () => {
     { x: 820, y: 180 },
     { x: 880, y: 230 }
   ]
-  await app.selectTool('Rectangle')
+  await app.selectTool('rectangle')
   await app.drag(from, to)
   await app.expectShapeCount(1)
   const drawn = await layout()
   toScreen = mappingFromDrawnRect(drawn.shapes[0], from, to)
   bins = [...drawn.groups].sort((a, b) => a.x - b.x)
   expect(bins.map(({ x }) => x - bins[0].x)).toEqual([0, 84, 168])
-  await app.menu('Edit', /^Undo/)
+  await app.menu('undo')
   await app.expectShapeCount(0)
   const corner = { x: bins[0].x + 12, y: bins[0].y - 12 }
-  await app.selectTool('Rectangle')
+  await app.selectTool('rectangle')
   await app.drag(
     toScreen({ x: corner.x - 6, y: corner.y - 6 }),
     toScreen({ x: corner.x + 6, y: corner.y + 6 })
@@ -143,7 +142,7 @@ for (const by of ['pocket', 'bin'] as const) {
 
 test('after Select all, a drag by a pocket moves everything', async () => {
   const { page } = app
-  await app.menu('Edit', /^Select all/)
+  await app.menu('selectAll')
   const cell = toScreen({ x: 42, y: 0 }).x - toScreen({ x: 0, y: 0 }).x
   const down = [pocketAt, { x: pocketAt.x + cell, y: pocketAt.y + cell * 2 }]
   await dragThrough(down)
@@ -157,7 +156,7 @@ test('after Select all, a drag by a pocket moves everything', async () => {
   await expectOneStep(dropped)
 
   // The last bin, taken out of the selection, stays. The rest still goes as one.
-  const row = page.locator('aside button[aria-pressed]').filter({ hasText: /^Bin 3/ })
+  const row = app.rows.filter({ hasText: /^Bin 3/ })
   const takeOut = {
     'on the canvas': async () => {
       await page.keyboard.down('Shift')
@@ -168,7 +167,7 @@ test('after Select all, a drag by a pocket moves everything', async () => {
   }
   for (const [where, take] of Object.entries(takeOut)) {
     // Undo leaves nothing selected, and from the keyboard it works the same.
-    await app.menu('Edit', /^Undo/)
+    await app.menu('undo')
     await page.keyboard.press('ControlOrMeta+a')
     await take()
     await dragThrough(down)
@@ -181,7 +180,7 @@ test('after Select all, a drag by a pocket moves everything', async () => {
   }
 
   // Taken out and put back in the sidebar, it goes along again, and so does the pocket.
-  await app.menu('Edit', /^Undo/)
+  await app.menu('undo')
   await page.keyboard.press('ControlOrMeta+a')
   await row.click({ modifiers: ['ControlOrMeta'] })
   await row.click({ modifiers: ['ControlOrMeta'] })
@@ -208,9 +207,9 @@ test('the only bin goes with its pocket after Select all, and stays when it was 
   expect(alone.groups[0]).toMatchObject({ x: bin.x, y: bin.y })
   expect(alone.shapes[0].groupId, 'the pocket is out of the bin').toBeNull()
   await expectOneStep(alone)
-  await app.menu('Edit', /^Undo/)
+  await app.menu('undo')
 
-  await app.menu('Edit', /^Select all/)
+  await app.menu('selectAll')
   await dragThrough([pocketAt, far])
   const together = await layout()
   expect(together.groups[0]).toMatchObject({ x: bin.x + 84, y: bin.y + 84 })
@@ -221,7 +220,7 @@ test('the only bin goes with its pocket after Select all, and stays when it was 
 test('the pocket of a pattern goes with the bins it was selected with', async () => {
   const { page } = app
   await page.mouse.click(pocketAt.x, pocketAt.y)
-  await app.menu('Edit', /^Pattern…/)
+  await app.menu('pattern')
   const dialog = page.getByRole('dialog', { name: 'Pattern' })
   await dialog.getByRole('button', { name: /^Count X, / }).click()
   const count = dialog.getByRole('textbox', { name: 'Count X', exact: true })
@@ -235,13 +234,12 @@ test('the pocket of a pattern goes with the bins it was selected with', async ()
   const pitch = pattern.axes[0].spacing.value
   const mm = toScreen({ x: 1, y: 0 }).x - toScreen({ x: 0, y: 0 }).x
   const copyAt = { x: pocketAt.x + pitch * mm, y: pocketAt.y }
-  const row = (name: RegExp): Locator =>
-    page.locator('aside button[aria-pressed]').filter({ hasText: name })
+  const row = (name: RegExp): Locator => app.rows.filter({ hasText: name })
 
   const selectPocket = {
     'on the canvas': async () => {
       await page.mouse.dblclick(copyAt.x, copyAt.y)
-      await expect(row(/^Rectangle/)).toHaveAttribute('aria-pressed', 'true')
+      await app.expectRowSelected(row(/^Rectangle/))
     },
     'in the sidebar': () => row(/^Rectangle/).click()
   }
@@ -268,7 +266,7 @@ test('the pocket of a pattern goes with the bins it was selected with', async ()
         expect(down, what).toHaveLength(several)
         expect(dropped.shapes, what).toEqual(start.shapes)
         await expectOneStep(dropped)
-        await app.menu('Edit', /^Undo/)
+        await app.menu('undo')
       }
     }
   }

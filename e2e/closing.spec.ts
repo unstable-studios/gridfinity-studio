@@ -15,7 +15,7 @@ test.afterEach(async () => {
 async function launchWithUnsavedBin(): Promise<StudioApp> {
   const launched = await StudioApp.launch()
   await launched.page.getByRole('button', { name: 'New project' }).click()
-  await launched.page.getByRole('button', { name: '2×2', exact: true }).first().click()
+  await launched.addBin(2, 2)
   await launched.expectBinCount(1)
   return launched
 }
@@ -24,9 +24,9 @@ async function launchWithUnsavedBin(): Promise<StudioApp> {
 async function launchWithUnsavedBaseplate(): Promise<StudioApp> {
   const launched = await StudioApp.launch()
   await launched.page.getByRole('button', { name: 'New project' }).click()
-  await launched.selectTool('Baseplate')
+  await launched.selectTool('baseplate')
   await launched.drag({ x: 700, y: 300 }, { x: 860, y: 400 })
-  await expect(launched.page.getByText('Baseplates (1)', { exact: true })).toBeVisible()
+  await expect(launched.listTitle('baseplates', 1)).toBeVisible()
   return launched
 }
 
@@ -54,17 +54,17 @@ test('closing a new project that holds only a baseplate asks first', async () =>
 
   await expect.poll(() => app.promptCount(), 'the question was asked').toBe(1)
   expect(await app.hasWindow(), 'the window stays open').toBe(true)
-  await expect(app.page.getByText('Baseplates (1)', { exact: true })).toBeVisible()
+  await expect(app.listTitle('baseplates', 1)).toBeVisible()
 })
 
 test('New project asks about a project that holds only a baseplate', async () => {
   app = await launchWithUnsavedBaseplate()
   const { page } = app
-  const baseplates = page.getByText('Baseplates (1)', { exact: true })
+  const baseplates = app.listTitle('baseplates', 1)
   const dialog = page.getByRole('dialog', { name: 'New project' })
 
   await app.answerUnsavedPrompt('cancel')
-  await app.menu('File', /^New project/)
+  await app.menu('newProject')
   await expect.poll(() => app.promptCount(), 'the question was asked').toBe(1)
   await expect(dialog).toHaveCount(0)
   await expect(baseplates).toBeVisible()
@@ -76,7 +76,7 @@ test('New project asks about a project that holds only a baseplate', async () =>
   expect(await app.promptCount()).toBe(2)
 
   // The new project is empty, so replacing it does not ask.
-  await app.menu('File', /^New project/)
+  await app.menu('newProject')
   await expect(dialog).toBeVisible()
   expect(await app.promptCount()).toBe(2)
 })
@@ -86,18 +86,18 @@ test('Open project asks about a project that holds only a baseplate, and Save ke
   const { page } = app
   const file = join(app.dir, 'baseplate.gfstudio')
   const other = join(app.dir, 'other.gfstudio')
-  const baseplates = page.getByText('Baseplates (1)', { exact: true })
+  const baseplates = app.listTitle('baseplates', 1)
   await writeFile(other, JSON.stringify(createEmptyProject('Other')))
   await app.stubOpenDialog(other)
 
   await app.answerUnsavedPrompt('cancel')
-  await app.menu('File', /^Open project/)
+  await app.menu('openProject')
   await expect.poll(() => app.promptCount(), 'the question was asked').toBe(1)
   await expect(baseplates).toBeVisible()
 
   await app.stubSaveDialog(file)
   await app.answerUnsavedPrompt('save')
-  await app.menu('File', /^Open project/)
+  await app.menu('openProject')
   await expect(baseplates).toHaveCount(0)
   await expect(page).toHaveTitle(/^other - /)
   const saved = JSON.parse(await readFile(file, 'utf8')) as SavedProject
@@ -112,14 +112,14 @@ test('closing after undoing back to the saved project doesn’t ask', async () =
   await app.save(join(app.dir, 'saved.gfstudio'))
   await expect(mark).toHaveCount(0)
 
-  await app.selectTool('Rectangle')
+  await app.selectTool('rectangle')
   await app.drag({ x: 820, y: 180 }, { x: 880, y: 230 })
   await expect(mark).toBeVisible()
-  await app.menu('Edit', /^Undo/)
+  await app.menu('undo')
   await expect(mark).toHaveCount(0)
-  await app.menu('Edit', /^Redo/)
+  await app.menu('redo')
   await expect(mark).toBeVisible()
-  await app.menu('Edit', /^Undo/)
+  await app.menu('undo')
   await expect(mark).toHaveCount(0)
 
   await app.answerUnsavedPrompt('cancel')
@@ -169,7 +169,7 @@ test('quitting asks about a value still being typed', async () => {
 
   await expect.poll(() => app.promptCount(), 'the question was asked').toBe(1)
   expect(await app.hasWindow(), 'the window stays open').toBe(true)
-  await expect(app.page.getByRole('button', { name: /^Bits/ })).toBeVisible()
+  await expect(app.row('Bits')).toBeVisible()
 })
 
 test('Open project pressed twice shows one file picker', async () => {
@@ -218,14 +218,15 @@ test('closing right after scrolling a field asks, and saves the new value', asyn
   app = await launchWithUnsavedBin()
   const { page } = app
   const file = join(app.dir, 'scrolled.gfstudio')
-  await app.selectTool('Rectangle')
+  await app.selectTool('rectangle')
   await app.drag({ x: 820, y: 180 }, { x: 880, y: 230 })
   const [before] = (await app.save(file)).layoutSnapshot.shapes
 
   await app.answerUnsavedPrompt('save')
-  await page.getByRole('button', { name: /^Width/ }).hover()
+  // The pocket's width in Properties: the row to add a bin from has a Width of its own.
+  await app.properties.getByRole('button', { name: /^Width/ }).hover()
   await page.mouse.wheel(0, -100)
-  await expect(page.getByRole('button', { name: /^Width/ })).not.toHaveAccessibleName(
+  await expect(app.properties.getByRole('button', { name: /^Width/ })).not.toHaveAccessibleName(
     `Width, ${before.width!.toFixed(1)}mm`
   )
   await app.requestWindowClose()

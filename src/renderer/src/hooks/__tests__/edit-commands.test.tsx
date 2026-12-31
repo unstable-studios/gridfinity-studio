@@ -29,7 +29,7 @@ import { useEngineUndoRedo } from '@/layout-engine/useEngineUndoRedo'
 import { repairLayout } from '../../../../shared/validation/project-validator'
 import { expandPattern } from '../../../../shared/patterns'
 import { engineExpandOptions, enginePatternLayout, patternAdjuster } from '@/lib/pattern-edits'
-import { useEditShortcuts, type EditCommands } from '../useEditCommands'
+import { useEditCommands, useEditShortcuts, type EditCommands } from '../useEditCommands'
 import { useJoinCommand } from '../useJoinBins'
 import { useProject } from '../useProject'
 import { useUndoRedo } from '../useUndoRedo'
@@ -96,7 +96,8 @@ describe('edit commands with patterns', () => {
   let join: () => void
 
   function Editor(): null {
-    commands = useEditShortcuts()
+    useEditShortcuts()
+    commands = useEditCommands()
     join = useJoinCommand().join
     useEngineUndoRedo(engine)
     return null

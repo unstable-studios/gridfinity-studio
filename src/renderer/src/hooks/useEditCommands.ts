@@ -13,6 +13,7 @@ import { canHoldPockets, isHollowBin } from '@/layout-engine/bin-contents'
 import { binsForItemGroup, isInBin, refusingItemGroup } from '@/layout-engine/item-groups'
 import { isDivider } from '@/layout-engine/types'
 import type { LayoutGroup, LayoutShape } from '@/layout-engine/types'
+import { rowOf } from '@/lib/focus-row'
 import { storedName } from '@/lib/item-name'
 import {
   notifyCopyTooLarge,
@@ -41,7 +42,9 @@ import { outermostFinder } from '@/lib/pattern-tree'
 import { overBinLimits } from '../../../shared/bin-limits'
 import { expandPattern, indexPatterns } from '../../../shared/patterns'
 import { useAppMode } from './useAppMode'
+import { useWorkingOnBaseplates } from './useBaseplateWork'
 import { clearBaseplateClipboard, useBaseplateCommands } from './useBaseplateCommands'
+import { useOutlineOpen } from './useOutlineOpen'
 import { useProject } from './useProject'
 
 interface ClipboardState {
@@ -104,8 +107,10 @@ function pastedCopies(
 }
 
 export interface EditCommands {
-  /** Something is selected, so it can be cut, copied, duplicated or deleted. */
+  /** Something is selected that can be cut, copied or duplicated: anything but the drawer. */
   canCopy: boolean
+  /** Something is selected, so it can be deleted. */
+  canRemove: boolean
   canPaste: boolean
   canSelectAll: boolean
   /** Exactly one bin, shape or item group is selected. */
@@ -134,7 +139,7 @@ export interface EditCommands {
   /** Paste a copy of the selection without changing what is on the clipboard. */
   duplicate: () => void
   remove: () => void
-  /** Start typing a new name for the selected bin, shape or group, in the sidebar list. */
+  /** Start typing a new name for the selected bin, shape or group, in its row in the left panel. */
   rename: () => void
   selectAll: () => void
 }
@@ -142,8 +147,25 @@ export interface EditCommands {
 /** The item the Pattern dialog is open for, if it is open. */
 export const usePatternDialog = create<{ sourceId: string | null }>(() => ({ sourceId: null }))
 
-/** The row in the sidebar lists whose name is being typed, if any. */
+/**
+ * The row in the left panel's lists whose name is being typed, if any. Start one with
+ * `startRenaming`, never by setting this.
+ */
 export const useRenaming = create<{ id: string | null }>(() => ({ id: null }))
+
+/**
+ * Start typing a new name for an item, in its row in the left panel: every way a rename starts
+ * comes here. The row draws the field, so the rows it is under are opened first (`reveal`). An
+ * item with no row on the page a frame later, as a bin while the panel lists baseplates, is not
+ * being renamed: nothing stays waiting to show up when its row next does.
+ */
+export function startRenaming(id: string): void {
+  useOutlineOpen.getState().reveal(id)
+  useRenaming.setState({ id })
+  requestAnimationFrame(() => {
+    if (useRenaming.getState().id === id && rowOf(id) === null) useRenaming.setState({ id: null })
+  })
+}
 
 /**
  * The bin each shape of a pasted item group goes in (spec 016), or the one that refuses it. The
@@ -217,7 +239,8 @@ export function refusesLargeCopies(engine: LayoutEngine, largeBins: readonly str
 export function useEditCommands(): EditCommands {
   const engine = useLayoutEngine()
   const { selectedIds, tick } = useEngineState()
-  const { mode, activeTool } = useAppMode()
+  const { mode } = useAppMode()
+  const workingOnBaseplates = useWorkingOnBaseplates()
   const baseplates = useBaseplateCommands()
   const hasContent = useClipboard((s) => s.content !== null)
   const designing = mode === 'layout' && engine !== null
@@ -376,7 +399,7 @@ export function useEditCommands(): EditCommands {
     const ids = engine.getSelectedIds()
     const id =
       ids.length === 1 && !engine.getPattern(ids[0]) ? ids[0] : selectedItemGroup(engine, ids)?.id
-    if (id) useRenaming.setState({ id })
+    if (id) startRenaming(id)
   }, [engine])
 
   const pattern = useCallback(() => {
@@ -436,9 +459,10 @@ export function useEditCommands(): EditCommands {
   const unlockReason = unlockProblem(designing ? engine.getPatterns() : [], selectedIds)
   const offersUnlock = unlockReason === null || unlockReason === UNLOCK_OUTER_TEXT
 
-  if (activeTool === 'baseplate') return baseplates
+  if (workingOnBaseplates) return baseplates
   return {
     canCopy,
+    canRemove: canCopy,
     canPaste,
     canSelectAll,
     canRename,
@@ -476,15 +500,16 @@ export function editCommandForKey(e: KeyPress): EditCommand | undefined {
 }
 
 /**
- * The edit commands, plus their keyboard shortcuts. Mount this once: two would run every
- * shortcut twice.
+ * The keyboard shortcuts for the edit commands, and what is reset when the project changes: the
+ * clipboard and the name being typed in a row. Which rows of the outline are closed is reset
+ * each time a project is put in place (`loadId`), the open one's own file included, and not by
+ * Save as. Mount this once: two would run every shortcut twice.
  */
-export function useEditShortcuts(): EditCommands {
-  const commands = useEditCommands()
+export function useEditShortcuts(): void {
   const engine = useLayoutEngine()
   const { mode } = useAppMode()
   const designing = mode === 'layout' && engine !== null
-  const { copy, cut, paste, canPaste, selectAll } = commands
+  const { copy, cut, paste, canPaste, selectAll } = useEditCommands()
 
   // What was copied belongs to the project it came from. Another project can have a
   // different grid, where a pasted bin would not fit. This lives here, in the one hook that
@@ -495,6 +520,14 @@ export function useEditShortcuts(): EditCommands {
     useClipboard.setState({ content: null, nextOffset: 0, largeBins: [] })
     useRenaming.setState({ id: null })
   }, [projectKey])
+
+  // Which rows are closed is the person's view of one project as it is open now. Every project
+  // put in place starts all open: a new one, an opened one or an example, the same file opened
+  // again too, which `settings.createdAt` cannot tell apart. Save and Save as put none in place.
+  const loadId = useProject((s) => s.loadId)
+  useEffect(() => {
+    useOutlineOpen.getState().reset()
+  }, [loadId])
 
   // Cutting the last baseplate lets the base unit change, and one cut before would then be
   // pasted off the grid.
@@ -528,6 +561,4 @@ export function useEditShortcuts(): EditCommands {
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   }, [designing, engine, copy, cut, paste, canPaste, selectAll])
-
-  return commands
 }

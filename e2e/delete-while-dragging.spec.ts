@@ -13,11 +13,11 @@ test('deleting, cutting or undoing in the middle of a drag leaves nothing behind
   app = await StudioApp.launch()
   const { page } = app
   const file = join(app.dir, 'delete-while-dragging.gfstudio')
-  const history = page.getByRole('region', { name: 'History' }).locator('ol button')
+  const history = app.historySteps
   const steps = async (): Promise<number> => {
-    await page.getByRole('button', { name: 'History', exact: true }).click()
+    await app.historyButton.click()
     const count = await history.count()
-    await page.getByRole('button', { name: 'History', exact: true }).click()
+    await app.historyButton.click()
     return count
   }
   const layout = async (): Promise<SavedProject['layoutSnapshot']> =>
@@ -25,16 +25,16 @@ test('deleting, cutting or undoing in the middle of a drag leaves nothing behind
 
   // A bin, and a pocket beside it.
   await page.getByRole('button', { name: 'New project' }).click()
-  await page.getByRole('button', { name: '2×2', exact: true }).first().click()
+  await app.addBin(2, 2)
   const from = { x: 820, y: 180 }
   const to = { x: 880, y: 230 }
-  await app.selectTool('Rectangle')
+  await app.selectTool('rectangle')
   await app.drag(from, to)
   await app.expectShapeCount(1)
   const pocketAt = { x: 850, y: 205 }
   const selectPocket = async (): Promise<void> => {
     await page.mouse.click(pocketAt.x, pocketAt.y)
-    await expect(page.getByText('Shape properties')).toBeVisible()
+    await expect(app.sectionTitle('shapeProperties')).toBeVisible()
   }
   const start = await layout()
   const [bin] = start.groups
@@ -51,11 +51,11 @@ test('deleting, cutting or undoing in the middle of a drag leaves nothing behind
   await app.expectShapeCount(0)
   expect(await layout()).toEqual({ ...start, shapes: [] })
   expect(await steps()).toBe(stepsAtStart + 1)
-  await app.menu('Edit', /^Undo/)
+  await app.menu('undo')
   expect(await layout()).toEqual(start)
 
   // ── Undo: the pocket drawn last goes, and the one dragged stays where it was ─
-  await app.selectTool('Rectangle')
+  await app.selectTool('rectangle')
   await app.drag({ x: 820, y: 280 }, { x: 880, y: 330 })
   await app.expectShapeCount(2)
   await selectPocket()
@@ -96,10 +96,10 @@ test.describe('a command in the middle of a drag works from where things were', 
 
   const layout = async (): Promise<Layout> =>
     (await app.save(join(app.dir, 'command-while-dragging.gfstudio'))).layoutSnapshot
-  const undo = (): Promise<void> => app.menu('Edit', /^Undo/)
+  const undo = (): Promise<void> => app.menu('undo')
   const selectPocket = async (): Promise<void> => {
     await app.page.mouse.click(pocketAt.x, pocketAt.y)
-    await expect(app.page.getByText('Shape properties')).toBeVisible()
+    await expect(app.sectionTitle('shapeProperties')).toBeVisible()
   }
 
   // Two bins of the same name, a square apart, and a pocket between them.
@@ -108,7 +108,7 @@ test.describe('a command in the middle of a drag works from where things were', 
     const { page } = app
     await page.getByRole('button', { name: 'New project' }).click()
     for (const count of [1, 2]) {
-      await page.getByRole('button', { name: '1×1', exact: true }).first().click()
+      await app.addBin(1, 1)
       await app.expectBinCount(count)
     }
     const binName = page.getByRole('textbox', { name: 'Bin name' })
@@ -117,7 +117,7 @@ test.describe('a command in the middle of a drag works from where things were', 
     // A rectangle drawn first, and undone, says where the canvas is.
     const from = { x: 820, y: 180 }
     const to = { x: 880, y: 230 }
-    await app.selectTool('Rectangle')
+    await app.selectTool('rectangle')
     await app.drag(from, to)
     await app.expectShapeCount(1)
     const drawn = await layout()
@@ -127,7 +127,7 @@ test.describe('a command in the middle of a drag works from where things were', 
     await app.expectShapeCount(0)
     const y = left.y - left.height / 2
     const x = (left.x + right.x + right.width) / 2
-    await app.selectTool('Rectangle')
+    await app.selectTool('rectangle')
     await app.drag(toScreen({ x: x - 6, y: y - 6 }), toScreen({ x: x + 6, y: y + 6 }))
     await app.expectShapeCount(1)
     start = await layout()
@@ -214,9 +214,7 @@ test.describe('a command in the middle of a drag works from where things were', 
   test('scrolling a field with a pocket held over it steps from where the pocket was', async () => {
     const { mouse } = app.page
     await selectPocket()
-    const field = app.page
-      .getByRole('region', { name: 'Properties' })
-      .locator('[data-numeric-field]')
+    const field = app.properties.locator('[data-numeric-field]')
     const box = (await field.first().boundingBox())!
     await mouse.move(pocketAt.x, pocketAt.y)
     await mouse.down()
@@ -240,12 +238,12 @@ test.describe('a command in the middle of a drag works from where things were', 
       content: '[role="menu"][data-state="closed"] { animation-duration: 5s !important }'
     })
     await page.mouse.click(pocketAt.x + 60, pocketAt.y + 60, { button: 'right' })
-    const item = page.getByRole('menuitem', { name: 'Select all', exact: true })
+    const item = app.menuItem('selectAll', { exact: true })
     const box = (await item.boundingBox())!
     await page.keyboard.press('Escape')
     await app.drag(pocketAt, { x: box.x + box.width / 2, y: box.y + box.height / 2 })
     await expect(page.locator('[role="menu"][data-state="closed"]')).toHaveCount(1)
-    await expect(page.locator('aside button[aria-pressed="true"]')).toHaveCount(0)
+    await expect(app.selectedRows).toHaveCount(0)
     const [dropped] = (await layout()).shapes
     expect(dropped.x).toBeGreaterThan(start.shapes[0].x)
     await undo()
@@ -255,7 +253,7 @@ test.describe('a command in the middle of a drag works from where things were', 
   test('a value typed after an arrow key is one step when the canvas is pressed', async () => {
     const { page } = app
     await selectPocket()
-    const properties = page.getByRole('region', { name: 'Properties' })
+    const properties = app.properties
     await properties.getByRole('button', { name: /^Width,/ }).click()
     const field = properties.getByRole('textbox', { name: 'Width', exact: true })
     await field.press('ArrowUp')
@@ -269,9 +267,7 @@ test.describe('a command in the middle of a drag works from where things were', 
   test('scrolling a field just before the drag is a step of its own', async () => {
     const { mouse } = app.page
     await selectPocket()
-    const field = app.page
-      .getByRole('region', { name: 'Properties' })
-      .locator('[data-numeric-field]')
+    const field = app.properties.locator('[data-numeric-field]')
     const box = (await field.first().boundingBox())!
     await mouse.move(box.x + box.width / 2, box.y + box.height / 2)
     await mouse.wheel(0, -100)

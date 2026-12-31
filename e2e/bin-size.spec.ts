@@ -12,7 +12,7 @@ test.afterEach(async () => {
 test('a bin stops at the size limit, and a file with a larger one opens or is refused', async () => {
   app = await StudioApp.launch()
   const { page } = app
-  const properties = page.getByRole('region', { name: 'Properties' })
+  const properties = app.properties
   const toasts = page.locator('[data-sonner-toast]')
   const field = (name: string): ReturnType<typeof page.getByRole> =>
     properties.getByRole('button', { name: new RegExp(`^${name}, `) })
@@ -25,7 +25,7 @@ test('a bin stops at the size limit, and a file with a larger one opens or is re
   const note = 'A bin can be up to 100 × 100 units, 1,000 units high.'
 
   await page.getByRole('button', { name: 'New project' }).click()
-  await page.getByRole('button', { name: '2×2', exact: true }).first().click()
+  await app.addBin(2, 2)
   await app.expectBinCount(1)
   await expect(properties.getByText(note)).toHaveCount(0)
 
@@ -41,7 +41,7 @@ test('a bin stops at the size limit, and a file with a larger one opens or is re
   await expect(properties.getByText(note)).toBeVisible()
 
   // Another bin still finds its place, and the project saves.
-  await page.getByRole('button', { name: '1×1', exact: true }).first().click()
+  await app.addBin(1, 1)
   await app.expectBinCount(2)
   const file = join(app.dir, 'large.gfstudio')
   const saved = await app.save(file)
@@ -59,7 +59,7 @@ test('a bin stops at the size limit, and a file with a larger one opens or is re
     Object.assign(large.metadata!, { name: 'Tray', widthUnits: units, depthUnits: units })
     await writeFile(file, JSON.stringify(project))
     await app.stubOpenDialog(file)
-    await app.menu('File', /^Open project/)
+    await app.menu('openProject')
   }
   // The width typed below is unsaved when the next file opens.
   await app.answerUnsavedPrompt('discard')
@@ -67,7 +67,7 @@ test('a bin stops at the size limit, and a file with a larger one opens or is re
   await openWith(1000)
   await expect(toasts.getByText('Tray is over the size limit')).toBeVisible()
   await expect(page.getByText('Unsaved', { exact: true })).toHaveCount(0)
-  await page.getByRole('button', { name: /^Tray/ }).click()
+  await app.row('Tray').click()
   await expect(field('Width')).toHaveAccessibleName('Width, 1000u')
   await type('Width', '1001')
   await expect(field('Width')).toHaveAccessibleName('Width, 1000u')
@@ -89,20 +89,20 @@ test('a bin stops at the size limit, and a file with a larger one opens or is re
   many.layoutSnapshot.groups.push({ ...structuredClone(small), x: -420, y: 0 })
   await writeFile(file, JSON.stringify(many))
   await app.stubOpenDialog(file)
-  await app.menu('File', /^Open project/)
+  await app.menu('openProject')
   await app.expectBinCount(101)
 
   // Preview leaves out those too large to build, says so, and still builds the rest.
-  await page.getByRole('radio', { name: 'Preview', exact: true }).click()
+  await app.switchTo('review')
   await expect(page.getByText(/\bReady$/)).toHaveCount(1, { timeout: 30_000 })
   await expect(page.getByText(/\bToo large$/)).toHaveCount(100)
   const tooLarge = 'Drawer 0, Drawer 1, Drawer 2 and 97 more are too large to build.'
   await expect(page.getByText(tooLarge)).toBeVisible()
   await app.openExport()
   await expect(page.getByText(tooLarge)).toHaveCount(2)
-  await expect(page.getByRole('button', { name: 'Export STL…' })).toBeDisabled()
+  await expect(app.commandButton('exportAsStl')).toBeDisabled()
   await app.closeExport()
-  await page.getByRole('radio', { name: 'Design', exact: true }).click()
+  await app.switchTo('layout')
 
   await openWith(1_000_000_000_000)
   await expect(toasts.getByText('Couldn’t open that file')).toBeVisible()

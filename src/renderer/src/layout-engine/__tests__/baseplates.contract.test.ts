@@ -18,6 +18,7 @@ globalThis.ResizeObserver = class ResizeObserver {
 
 import Konva from 'konva'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { DRAWER_ID } from '../../../../shared/baseplates'
 import type { DrawerData } from '../../../../shared/baseplates'
 import { createEmptyProject } from '../../../../shared/types/project'
 import { validateProject } from '../../../../shared/validation/project-validator'
@@ -277,18 +278,98 @@ describe('baseplates in the engine', () => {
       expect(reported.at(-1)).toBe('drawerChanged')
     })
 
-    it('outlines the drawer in baseplate mode only, out of the way of clicks', () => {
+    describe('its outline', () => {
       const outline = (): Konva.Rect => Konva.stages.at(-1)!.findOne<Konva.Rect>('.drawer')!
-      engine.setDrawer(drawer)
-      expect(outline().visible()).toBe(false)
-      engine.setBaseplateMode(true)
-      expect(outline().visible()).toBe(true)
-      expect(outline().listening()).toBe(false)
-      expect(outline().getAttrs()).toMatchObject({ x: 10, y: -180, width: 300, height: 200 })
-      engine.setDrawer({ ...drawer, depth: 100 })
-      expect(outline().getAttrs()).toMatchObject({ y: -80, height: 100 })
-      engine.setDrawer(null)
-      expect(outline()).toBeUndefined()
+      /** How the outline is drawn, and whether it is. */
+      const look = (): unknown[] => [
+        outline().isVisible(),
+        outline().getAbsoluteOpacity(),
+        outline().stroke(),
+        outline().strokeWidth(),
+        outline().dash()
+      ]
+      /** Neither the outline nor the layer it is on takes a pointer event for it. */
+      const takesClicks = (): boolean => outline().listening() || outline().isListening()
+
+      it('is there all the time, out of the way of clicks', () => {
+        engine.createGroup(bin)
+        engine.setDrawer(drawer)
+        expect(engine.getBaseplateMode()).toBe(false)
+        expect(outline().isVisible(), 'while bins are worked on').toBe(true)
+        expect(takesClicks()).toBe(false)
+        expect(outline().getAttrs()).toMatchObject({ x: 10, y: -180, width: 300, height: 200 })
+        expect(hits(), 'a drag over everything takes the bin alone').toEqual(['bin'])
+
+        engine.setBaseplateMode(true)
+        expect(outline().isVisible(), 'while baseplates are worked on').toBe(true)
+        expect(takesClicks(), 'its layer takes clicks now, for the baseplates').toBe(false)
+        expect(outline().getLayer()!.isListening()).toBe(true)
+        expect(hits()).toEqual([])
+
+        engine.setBaseplateMode(false)
+        expect(outline().isVisible(), 'back at the bins').toBe(true)
+        expect(takesClicks()).toBe(false)
+
+        // Drawn anew when the drawer changes, in either mode.
+        engine.setDrawer({ ...drawer, depth: 100 })
+        expect(outline().getAttrs()).toMatchObject({ y: -80, height: 100 })
+        expect(outline().isVisible()).toBe(true)
+        expect(takesClicks()).toBe(false)
+        engine.setBaseplateMode(true)
+        engine.setDrawer({ ...drawer, depth: 150 })
+        expect(outline().getAttrs()).toMatchObject({ y: -130, height: 150 })
+        expect(outline().isVisible()).toBe(true)
+        expect(takesClicks()).toBe(false)
+      })
+
+      it('looks the same whichever side is worked on, and lies under the bins and baseplates', () => {
+        engine.createGroup(bin)
+        engine.addBaseplate(plate('a'))
+        engine.setDrawer(drawer)
+        const amongBins = look()
+        expect(amongBins.slice(0, 2), 'shown, and not dimmed').toEqual([true, 1])
+        const layer = outline().getLayer()!
+        expect(layer).toBe(node('a').getLayer())
+        expect(layer.zIndex()).toBeLessThan(node('bin').getLayer()!.zIndex())
+        expect(outline().zIndex()).toBeLessThan(node('a').zIndex())
+
+        engine.setBaseplateMode(true)
+        expect(look()).toEqual(amongBins)
+        expect(outline().zIndex()).toBeLessThan(node('a').zIndex())
+
+        // Selected, it is drawn in another color, and that ends with the work.
+        engine.select([DRAWER_ID])
+        expect(look()).not.toEqual(amongBins)
+        expect(takesClicks()).toBe(false)
+        engine.select(['bin'])
+        expect(engine.getBaseplateMode()).toBe(false)
+        expect(look()).toEqual(amongBins)
+        expect(layer.zIndex()).toBeLessThan(node('bin').getLayer()!.zIndex())
+      })
+
+      it('goes with the drawer in either mode, and comes with one that is loaded', () => {
+        engine.setDrawer(drawer)
+        engine.setDrawer(null)
+        expect(outline()).toBeUndefined()
+        engine.setBaseplateMode(true)
+        expect(outline()).toBeUndefined()
+
+        engine.setDrawer(drawer)
+        expect(outline().isVisible()).toBe(true)
+        engine.setDrawer(null)
+        expect(outline()).toBeUndefined()
+        engine.setBaseplateMode(false)
+        expect(outline()).toBeUndefined()
+
+        // As a project is opened: with the bins worked on.
+        const empty = engine.toSnapshot()
+        engine.loadSnapshot({ ...empty, drawer })
+        expect(engine.getBaseplateMode()).toBe(false)
+        expect(outline().isVisible()).toBe(true)
+        expect(takesClicks()).toBe(false)
+        engine.loadSnapshot(empty)
+        expect(outline()).toBeUndefined()
+      })
     })
 
     it('moves the grid, and nothing on it', () => {
@@ -331,12 +412,17 @@ describe('baseplates in the engine', () => {
       engine.addShape(loose)
     })
 
-    it('are not hit or selected', () => {
+    it('are not hit, nor selected with a bin', () => {
       expect(hits().sort()).toEqual(['bin', 'loose'])
-      engine.select(['a'])
-      expect(engine.getSelectedIds()).toEqual([])
       engine.select(['a', 'bin'])
       expect(engine.getSelectedIds()).toEqual(['bin'])
+      expect(engine.getBaseplateMode()).toBe(false)
+    })
+
+    it('are selected alone, which starts baseplate mode', () => {
+      engine.select(['a'])
+      expect(engine.getSelectedIds()).toEqual(['a'])
+      expect(engine.getBaseplateMode()).toBe(true)
     })
 
     it('take no pointer events and lie under the bins', () => {
@@ -349,6 +435,289 @@ describe('baseplates in the engine', () => {
       expect(layer.zIndex()).toBeLessThan(node('bin').getLayer()!.zIndex())
       expect(node('bin').getLayer()!.isListening()).toBe(true)
       expect(node('bin').getLayer()!.opacity()).toBe(1)
+    })
+  })
+
+  describe('what is selected decides what is worked on', () => {
+    const drawer: DrawerData = { x: 10, y: 20, width: 300, depth: 200, clearance: 0.5 }
+    const pattern: LayoutPattern = {
+      id: 'row',
+      sourceId: 'loose',
+      groupId: null,
+      axes: [
+        {
+          direction: { x: 1, y: 0 },
+          count: 2,
+          spacing: { mode: 'pitch', value: 20, measure: 'center' }
+        }
+      ]
+    }
+    let told: unknown[]
+
+    beforeEach(() => {
+      engine.addBaseplate(plate('a'))
+      engine.addBaseplate(plate('b', { x: 420 }))
+      engine.createGroup(bin)
+      engine.addShape(loose)
+      expect(engine.addPattern(pattern)).toBe(true)
+      engine.setDrawer(drawer)
+      changes = []
+      told = []
+      engine.on('selectionChanged', ({ ids }) => told.push(['selection', ids]))
+      engine.on('baseplateModeChanged', ({ on }) =>
+        told.push({ on, answer: engine.getBaseplateMode(), selected: engine.getSelectedIds() })
+      )
+    })
+
+    it.each([
+      ['a baseplate', ['a']],
+      ['baseplates', ['a', 'b']],
+      ['the drawer', [DRAWER_ID]]
+    ])('starts work on baseplates for %s: the switch first, then the selection', (_what, ids) => {
+      engine.select(['bin'])
+      told.length = 0
+      engine.select(ids)
+      // One of each, and the switch did not clear what was then selected.
+      expect(told).toEqual([{ on: true, answer: true, selected: [] }, ['selection', ids]])
+      expect(engine.getSelectedIds()).toEqual(ids)
+      expect(node('a').getLayer()!.isListening()).toBe(true)
+      expect(node('bin').getLayer()!.isListening()).toBe(false)
+    })
+
+    it.each([
+      ['a bin', ['bin']],
+      ['a pocket', ['loose']],
+      ['a pattern', ['row']],
+      ['a bin and a pocket', ['bin', 'loose']]
+    ])('ends it for %s: the switch first, then the selection', (_what, ids) => {
+      engine.setBaseplateMode(true)
+      engine.select(['a', 'b'])
+      told.length = 0
+      engine.select(ids)
+      expect(told).toEqual([{ on: false, answer: false, selected: [] }, ['selection', ids]])
+      expect(engine.getSelectedIds()).toEqual(ids)
+      expect(node('a').getLayer()!.isListening()).toBe(false)
+      expect(node('bin').getLayer()!.isListening()).toBe(true)
+    })
+
+    it.each([
+      ['nothing', []],
+      ['an id of nothing', ['gone']],
+      ['a baseplate with a bin', ['a', 'bin']],
+      ['the drawer with a pocket', [DRAWER_ID, 'loose']],
+      ['a baseplate with an id of nothing', ['a', 'gone']],
+      ['a bin with an id of nothing', ['bin', 'gone']]
+    ])('neither starts nor ends it for %s', (_what, ids) => {
+      for (const on of [false, true]) {
+        engine.setBaseplateMode(on)
+        told.length = 0
+        engine.select(ids)
+        expect(engine.getBaseplateMode(), `working on baseplates: ${on}`).toBe(on)
+        const kinds = told.map((one) => (Array.isArray(one) ? one[0] : one))
+        expect(kinds, 'only the selection is told of').toEqual(['selection'])
+      }
+    })
+
+    it('goes on when the selection is emptied, and when a snapshot is loaded as undo does', () => {
+      engine.select(['a', 'b'])
+      const snapshot = engine.toSnapshot()
+      told.length = 0
+      engine.removeFromSelection(['a'])
+      engine.removeFromSelection(['b'])
+      expect(engine.getSelectedIds()).toEqual([])
+      engine.select(['a'])
+      engine.clearSelection()
+      engine.select([])
+      engine.loadSnapshot(snapshot)
+      engine.removeBaseplate('a')
+      engine.removeBaseplate('b')
+      expect(engine.getBaseplateMode()).toBe(true)
+      expect(told.filter((one) => !Array.isArray(one))).toEqual([])
+    })
+
+    it('stays off when bins are deselected', () => {
+      engine.select(['bin'])
+      engine.clearSelection()
+      engine.select([])
+      expect(engine.getBaseplateMode()).toBe(false)
+    })
+
+    it('takes what is added to the selection from the other side as the whole selection', () => {
+      engine.select(['bin'])
+      engine.addToSelection(['a'])
+      expect(engine.getBaseplateMode()).toBe(true)
+      expect(engine.getSelectedIds()).toEqual(['a'])
+      engine.addToSelection(['b'])
+      expect(engine.getSelectedIds()).toEqual(['a', 'b'])
+      engine.addToSelection(['bin', 'loose'])
+      expect(engine.getBaseplateMode()).toBe(false)
+      expect(engine.getSelectedIds()).toEqual(['bin', 'loose'])
+    })
+
+    it('calls a drag off before it switches, and puts the baseplate back', () => {
+      engine.select(['a'])
+      const at = node('a').position()
+      const letGo = hold('a', 210)
+      expect(node('a').position()).not.toEqual(at)
+      engine.select(['bin'])
+      expect(node('a').position()).toEqual(at)
+      letGo()
+      expect(engine.getBaseplate('a')).toEqual(plate('a'))
+      expect(engine.getSelectedIds()).toEqual(['bin'])
+      expect(changes).toEqual([])
+    })
+
+    it('still clears the selection when it is switched by itself', () => {
+      engine.select(['bin'])
+      engine.setBaseplateMode(true)
+      expect(engine.getSelectedIds()).toEqual([])
+      engine.select(['a'])
+      engine.setBaseplateMode(false)
+      expect(engine.getSelectedIds()).toEqual([])
+    })
+
+    describe('the drawer', () => {
+      it('tells of no change to the selection when it changes or goes while not selected', () => {
+        const seen = vi.fn()
+        engine.select(['a'])
+        engine.on('selectionChanged', seen)
+        engine.setDrawer({ ...drawer, width: drawer.width + 10 })
+        engine.setDrawer(null)
+        expect(seen).not.toHaveBeenCalled()
+        expect(engine.getSelectedIds()).toEqual(['a'])
+      })
+
+      it('tells of no change to the selection when it changes while it is selected', () => {
+        const seen = vi.fn()
+        engine.select([DRAWER_ID])
+        engine.on('selectionChanged', seen)
+        engine.setDrawer({ ...drawer, width: drawer.width + 10 })
+        expect(seen).not.toHaveBeenCalled()
+        expect(engine.getSelectedIds()).toEqual([DRAWER_ID])
+      })
+
+      const SELECTED = '#14b8a6'
+      const outline = (): Konva.Rect => Konva.stages.at(-1)!.findOne<Konva.Rect>('.drawer')!
+      /** The baseplates that have handles around them. */
+      const handled = (): string[] =>
+        node('a')
+          .getLayer()!
+          .find<Konva.Transformer>('Transformer')
+          .flatMap((transformer) => transformer.nodes().map((one) => one.id()))
+
+      it('is selected alone, in the baseplates’ color, with no handles and no clicks', () => {
+        const plain = outline().stroke()
+        expect(plain).not.toBe(SELECTED)
+        engine.select([DRAWER_ID])
+        expect(engine.getSelectedIds()).toEqual([DRAWER_ID])
+        expect(outline().stroke()).toBe(SELECTED)
+        expect(outline().listening()).toBe(false)
+        expect(handled()).toEqual([])
+        expect(hits(), 'the drawer is not among what a drag over everything takes').toEqual([
+          'a',
+          'b'
+        ])
+        engine.select(['a'])
+        expect(outline().stroke()).toBe(plain)
+        expect(handled()).toEqual(['a'])
+      })
+
+      it('is never selected with baseplates: named together, they are what is selected', () => {
+        engine.select([DRAWER_ID, 'a'])
+        expect(engine.getSelectedIds()).toEqual(['a'])
+        expect(outline().stroke()).not.toBe(SELECTED)
+        engine.select([DRAWER_ID])
+        engine.addToSelection(['b'])
+        expect(engine.getSelectedIds()).toEqual(['b'])
+        expect(outline().stroke()).not.toBe(SELECTED)
+        engine.addToSelection([DRAWER_ID])
+        expect(engine.getSelectedIds()).toEqual(['b'])
+        engine.removeFromSelection(['b'])
+        expect(engine.getSelectedIds()).toEqual([])
+      })
+
+      it('is deselected like anything else', () => {
+        engine.select([DRAWER_ID])
+        engine.removeFromSelection([DRAWER_ID])
+        expect(engine.getSelectedIds()).toEqual([])
+        expect(outline().stroke()).not.toBe(SELECTED)
+        engine.select([DRAWER_ID])
+        engine.clearSelection()
+        expect(engine.getSelectedIds()).toEqual([])
+        expect(outline().stroke()).not.toBe(SELECTED)
+        expect(engine.getBaseplateMode()).toBe(true)
+      })
+
+      it('can’t be selected, and starts nothing, when there is no drawer', () => {
+        engine.setDrawer(null)
+        told.length = 0
+        engine.select([DRAWER_ID])
+        expect(engine.getSelectedIds()).toEqual([])
+        expect(engine.getBaseplateMode()).toBe(false)
+      })
+
+      it('stays selected while it and the baseplates change', () => {
+        engine.select([DRAWER_ID])
+        engine.setDrawer({ ...drawer, width: 301 }, { transient: true })
+        expect(engine.getSelectedIds()).toEqual([DRAWER_ID])
+        expect(outline().stroke(), 'the outline drawn anew').toBe(SELECTED)
+        engine.setDrawer({ ...drawer, width: 302 })
+        engine.updateBaseplate('a', { widthUnits: 5 })
+        engine.addBaseplate(plate('c', { x: 840 }))
+        engine.removeBaseplate('b')
+        expect(engine.getSelectedIds()).toEqual([DRAWER_ID])
+        expect(outline().stroke()).toBe(SELECTED)
+        expect(handled()).toEqual([])
+      })
+
+      it('is not selected once it is removed, which is told of once, before the removal', () => {
+        engine.select([DRAWER_ID])
+        const told: unknown[] = []
+        engine.on('selectionChanged', ({ ids }) => told.push(['selection', ids]))
+        engine.on('drawerChanged', () => told.push(['drawer', engine.getSelectedIds()]))
+        engine.setDrawer(null)
+        expect(told).toEqual([
+          ['selection', []],
+          ['drawer', []]
+        ])
+        expect(engine.getSelectedIds()).toEqual([])
+        expect(engine.getBaseplateMode(), 'and the work goes on').toBe(true)
+        engine.setDrawer(drawer)
+        expect(engine.getSelectedIds(), 'nor when one is added again').toEqual([])
+        expect(outline().stroke()).not.toBe(SELECTED)
+      })
+
+      it('is not selected after a snapshot is loaded, as undo does, and the work goes on', () => {
+        engine.select([DRAWER_ID])
+        // The same drawer, so its outline is not drawn anew.
+        engine.loadSnapshot(engine.toSnapshot())
+        expect(engine.getSelectedIds()).toEqual([])
+        expect(outline().stroke()).not.toBe(SELECTED)
+        expect(engine.getBaseplateMode()).toBe(true)
+      })
+
+      it('is not selected once the work ends, however it ends', () => {
+        engine.select([DRAWER_ID])
+        engine.setBaseplateMode(false)
+        expect(engine.getSelectedIds()).toEqual([])
+        engine.setBaseplateMode(true)
+        expect(engine.getSelectedIds()).toEqual([])
+        expect(outline().stroke()).not.toBe(SELECTED)
+
+        engine.select([DRAWER_ID])
+        engine.select(['bin'])
+        expect(engine.getSelectedIds()).toEqual(['bin'])
+        engine.setBaseplateMode(true)
+        expect(engine.getSelectedIds()).toEqual([])
+        expect(outline().stroke()).not.toBe(SELECTED)
+      })
+
+      it('is not in the file, selected or not', () => {
+        const unselected = engine.toSnapshot()
+        engine.select([DRAWER_ID])
+        expect(engine.toSnapshot()).toEqual(unselected)
+        expect(JSON.stringify(engine.toSnapshot())).not.toContain(DRAWER_ID)
+      })
     })
   })
 
@@ -368,6 +737,49 @@ describe('baseplates in the engine', () => {
       engine.select(['a'])
       engine.setBaseplateMode(false)
       expect(engine.getSelectedIds()).toEqual([])
+    })
+
+    it('says whether it is on', () => {
+      expect(engine.getBaseplateMode()).toBe(true)
+      engine.setBaseplateMode(false)
+      expect(engine.getBaseplateMode()).toBe(false)
+      engine.setBaseplateMode(false)
+      expect(engine.getBaseplateMode()).toBe(false)
+      engine.setBaseplateMode(true)
+      expect(engine.getBaseplateMode()).toBe(true)
+    })
+
+    it('tells of each change once, with the selection cleared and the new answer given', () => {
+      const told: unknown[] = []
+      engine.on('selectionChanged', ({ ids }) => told.push(['selection', ids]))
+      engine.on('baseplateModeChanged', ({ on }) =>
+        told.push({ on, answer: engine.getBaseplateMode(), selected: engine.getSelectedIds() })
+      )
+      engine.select(['a'])
+      told.length = 0
+
+      engine.setBaseplateMode(true)
+      expect(told, 'asking for what it is already is no change').toEqual([])
+      expect(engine.getSelectedIds(), 'and keeps the selection').toEqual(['a'])
+
+      engine.setBaseplateMode(false)
+      expect(told).toEqual([['selection', []], { on: false, answer: false, selected: [] }])
+      engine.setBaseplateMode(false)
+      expect(told).toHaveLength(2)
+
+      engine.select(['bin'])
+      told.length = 0
+      engine.setBaseplateMode(true)
+      expect(told).toEqual([['selection', []], { on: true, answer: true, selected: [] }])
+    })
+
+    it('neither changes nor tells of it once the engine is disposed', () => {
+      const told = vi.fn()
+      engine.on('baseplateModeChanged', told)
+      engine.dispose()
+      engine.setBaseplateMode(false)
+      expect(told).not.toHaveBeenCalled()
+      expect(engine.getBaseplateMode()).toBe(true)
     })
 
     it('finds and selects only baseplates', () => {

@@ -10,7 +10,7 @@ Runs on macOS, Windows and Linux.
 
 ## What it does
 
-- **Bins on a grid.** Add bins from a size picker or draw them on the canvas. Bins snap to the grid and can't overlap.
+- **Bins on a grid.** Add bins by size or draw them on the canvas. Bins snap to the grid and can't overlap.
 - **Pockets.** Draw rectangles, ellipses and polygons inside a bin. Each one is cut into the bin to its own depth.
 - **3D preview.** See the finished bins, with the stacking lip, feet, and magnet and screw holes.
 - **Export.** Save 3MF or STL: every bin or only the ones you check, in one file, one file per bin, or one file per print plate.

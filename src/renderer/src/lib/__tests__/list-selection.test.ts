@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { selectionAfterClick } from '../list-selection'
+import { pressModifiers, selectionAfterClick } from '../list-selection'
 
 const order = ['a', 'b', 'c', 'd', 'e']
 const plain = { order, shift: false, toggle: false }
@@ -84,6 +84,19 @@ describe('selectionAfterClick', () => {
     }
   })
 
+  it('treats Shift as a plain click when the row to reach back to is not in the list', () => {
+    // As when it is of another list: selected still, and nothing of this list is.
+    for (const toggle of [false, true]) {
+      expect(
+        selectionAfterClick({ order, toggle, shift: true, selected: ['x'], clicked: 'c', anchor: 'x' }) // prettier-ignore
+      ).toEqual({ selected: ['c'], anchor: 'c' })
+    }
+    // And when nothing of this list is selected, whatever was clicked before.
+    expect(
+      selectionAfterClick({ ...plain, shift: true, selected: [], clicked: 'c', anchor: 'a' })
+    ).toEqual({ selected: ['c'], anchor: 'c' })
+  })
+
   it('reaches back to what was selected on the canvas since the last row click', () => {
     // Row a was clicked, then c was selected on the canvas.
     const result = selectionAfterClick({
@@ -109,6 +122,40 @@ describe('selectionAfterClick', () => {
     expect(result).toEqual({ selected: ['b', 'c', 'd'], anchor: 'b' })
   })
 
+  it('takes the Shift range a list gives, where its rows are under one another', () => {
+    const asked: string[][] = []
+    const rangeOf = (anchor: string, clicked: string): string[] | null => {
+      asked.push([anchor, clicked])
+      return clicked === 'e' ? null : ['a', 'c', clicked]
+    }
+    const shift = { ...plain, shift: true, selected: ['a'], anchor: 'a', rangeOf }
+    // The list's rows, not every row of `order` between the two: b is left out.
+    expect(selectionAfterClick({ ...shift, clicked: 'd' })).toEqual({
+      selected: ['a', 'c', 'd'],
+      anchor: 'a'
+    })
+    // With Cmd or Ctrl as well, it is added to what was selected.
+    expect(
+      selectionAfterClick({ ...shift, toggle: true, selected: ['a', 'b'], clicked: 'd' })
+    ).toEqual({ selected: ['b', 'a', 'c', 'd'], anchor: 'a' })
+    // With nothing for the list to reach between, a plain click.
+    expect(selectionAfterClick({ ...shift, clicked: 'e' })).toEqual({
+      selected: ['e'],
+      anchor: 'e'
+    })
+    expect(asked).toEqual([
+      ['a', 'd'],
+      ['a', 'd'],
+      ['a', 'e']
+    ])
+    // It is not asked with no row to reach back to.
+    expect(selectionAfterClick({ ...shift, anchor: null, selected: [], clicked: 'd' })).toEqual({
+      selected: ['d'],
+      anchor: 'd'
+    })
+    expect(asked).toHaveLength(3)
+  })
+
   it('never repeats a row', () => {
     for (const shift of [false, true]) {
       for (const toggle of [false, true]) {
@@ -125,5 +172,26 @@ describe('selectionAfterClick', () => {
         }
       }
     }
+  })
+})
+
+describe('pressModifiers', () => {
+  const none = { shiftKey: false, metaKey: false, ctrlKey: false }
+
+  it('reads a click and Enter alike: alone, with Cmd or Ctrl, with Shift', () => {
+    for (const key of [undefined, 'Enter']) {
+      expect(pressModifiers({ ...none, key })).toEqual({ shift: false, toggle: false })
+      expect(pressModifiers({ ...none, key, metaKey: true })).toEqual({ shift: false, toggle: true }) // prettier-ignore
+      expect(pressModifiers({ ...none, key, ctrlKey: true })).toEqual({ shift: false, toggle: true }) // prettier-ignore
+      expect(pressModifiers({ ...none, key, shiftKey: true })).toEqual({ shift: true, toggle: false }) // prettier-ignore
+    }
+  })
+
+  it('reads Space as adding or removing the row, and Shift+Space as reaching to it', () => {
+    expect(pressModifiers({ ...none, key: ' ' })).toEqual({ shift: false, toggle: true })
+    expect(pressModifiers({ ...none, key: ' ', ctrlKey: true })).toEqual({ shift: false, toggle: true }) // prettier-ignore
+    // The range alone, not added to what is selected.
+    expect(pressModifiers({ ...none, key: ' ', shiftKey: true })).toEqual({ shift: true, toggle: false }) // prettier-ignore
+    expect(pressModifiers({ ...none, key: ' ', shiftKey: true, metaKey: true })).toEqual({ shift: true, toggle: true }) // prettier-ignore
   })
 })

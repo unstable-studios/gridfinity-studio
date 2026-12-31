@@ -12,6 +12,7 @@ import {
   type LayoutShapeData,
   type ProjectData
 } from '../../types/project'
+import { DRAWER_ID } from '../../baseplates'
 import { dividerEnds } from '../../dividers'
 
 // ─── Helpers ────────────────────────────────────────────────────────
@@ -296,6 +297,39 @@ describe('ProjectValidator', () => {
       expect(validateProject(twoShapes).errors[0].message).toBe('Duplicate id: rect')
       const shapeAndBin = withLayout([rect({ id: 'bin', groupId: null })], [bin()])
       expect(validateProject(shapeAndBin).errors[0].message).toBe('Duplicate id: bin')
+    })
+
+    it('rejects the id the drawer has in the selection, whatever has it', () => {
+      const plate = {
+        id: DRAWER_ID,
+        name: 'Baseplate 1',
+        x: 0,
+        y: 84,
+        widthUnits: 2,
+        depthUnits: 2,
+        padding: { left: 0, right: 0, front: 0, back: 0 },
+        features: []
+      }
+      const pattern = { id: DRAWER_ID, sourceId: 'rect', groupId: 'bin', axes: [] }
+      const itemGroup = { id: DRAWER_ID, name: 'Group 1' }
+      const refused: [string, unknown][] = [
+        ['groups[0].id', withLayout([], [bin({ id: DRAWER_ID, childIds: [] })])],
+        ['shapes[0].id', withLayout([rect({ id: DRAWER_ID })], [bin({ childIds: [DRAWER_ID] })])],
+        ['patterns[0].id', withLayout([rect()], [bin()], { patterns: [pattern] })],
+        ['itemGroups[0].id', withLayout([rect()], [bin()], { itemGroups: [itemGroup] })],
+        ['baseplates[0].id', withLayout([], [], { baseplates: [plate] })]
+      ]
+      for (const [field, project] of refused) {
+        const errors = validateProject(project).errors
+        expect(errors, field).toContainEqual(
+          expect.objectContaining({
+            field: `layoutSnapshot.${field}`,
+            message: `Reserved id: ${DRAWER_ID}`
+          })
+        )
+      }
+      // The same file with any other id is sound, so it is the id that was refused.
+      expect(fields(withLayout([], [], { baseplates: [{ ...plate, id: 'plate' }] }))).toEqual([])
     })
 
     it('accepts a shape that says it is in a bin that is not there', () => {

@@ -2,6 +2,26 @@ import { mkdir, mkdtemp, readFile, rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import { _electron as electron, expect, test } from '@playwright/test'
 import type { ElectronApplication, Locator, Page } from '@playwright/test'
+import {
+  COMMANDS,
+  COMMAND_NAMES,
+  MENU_NAMES,
+  MODE_NAMES,
+  PANEL_NAMES,
+  PREVIEW_VIEW_NAMES,
+  SECTIONS,
+  SECTION_NAMES,
+  TOOL_NAMES
+} from '../src/shared/names'
+import type {
+  BinTarget,
+  Command,
+  CommandId,
+  MenuId,
+  ModeId,
+  PreviewViewId,
+  ToolId
+} from '../src/shared/names'
 
 export interface SavedShape {
   id: string
@@ -72,6 +92,80 @@ export interface Point {
 
 /** Maps world coordinates (mm) to window coordinates (px). */
 export type WorldToScreen = (world: Point) => Point
+
+/** `text` as a pattern that matches exactly those characters. */
+export function escapeRegExp(text: string): string {
+  return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+}
+
+/** Which of a command's names to look for: the one it has where it works on a bin. */
+export interface CommandNameOptions {
+  target?: BinTarget
+}
+
+const COMMAND_BY_ID = new Map<CommandId, Command>(COMMANDS.map((command) => [command.id, command]))
+
+/** What the window calls the command `id`, or what it calls it where it works on `target`. */
+function commandName(id: CommandId, { target }: CommandNameOptions = {}): string {
+  const command = COMMAND_BY_ID.get(id)!
+  if (!target) return command.name
+  const name = command.targetNames?.[target]
+  if (!name) throw new Error(`the command ${id} has no name of its own for ${target}`)
+  return name
+}
+
+/** The menu of the menu bar that offers the command `id`. */
+function menuOf(id: CommandId): MenuId {
+  const menu = COMMAND_BY_ID.get(id)!.menus.find((place): place is MenuId => place !== 'context')
+  if (!menu) throw new Error(`the command ${id} is not in the menu bar`)
+  return menu
+}
+
+type Section = (typeof SECTIONS)[number]
+
+/** A list of the left panel. Its title is followed by its count, and never reads alone there. */
+type ListId = Extract<Section, { counted: true }>['id']
+
+/** Where in the drawer, across it or front to back. */
+type DrawerPlace = 'Left' | 'Center' | 'Right' | 'Front' | 'Middle' | 'Back'
+
+/**
+ * A part of the left panel in Design that lists rows, which is a group named by its title:
+ * `section`. Space, whose title has no count, and the lists.
+ */
+type OutlineSectionId = 'space' | Exclude<ListId, 'plates'>
+
+/** The parts of the left panel whose title has Add at its right, which opens a row to add from. */
+type AddList = Extract<OutlineSectionId, 'bins' | 'baseplates'>
+
+/** The fields of that row, and of a bin's or a baseplate's size in Properties, by their names. */
+type SizeName = 'Width' | 'Depth'
+
+/** A part of one panel, whose title there is its name alone. */
+type TitledSectionId = Exclude<
+  Extract<Section, { panels: readonly [unknown] }>,
+  { counted: true } | { fieldGroup: true }
+>['id']
+
+/** A name that titles a group of fields in Properties. */
+type PropertyGroupId = Extract<Section, { fieldGroup: true }>['id']
+
+/** A list's title with any count after it: "Bins (2)". */
+function countedTitle(name: string): RegExp {
+  return new RegExp(`^${escapeRegExp(name)} \\(\\d+\\)$`)
+}
+
+/**
+ * What a menu item named `name` reads as, whole: its name, then for some a measure in brackets
+ * ("Half (3.5 mm)") and, in the menu bar, a shortcut ("Ctrl+Z"). So Paste is not "Paste here",
+ * and Save is not "Save as…".
+ *
+ * It counts on a shortcut reading as keys joined by "+". If that changes, no item with a shortcut
+ * is found and every spec that uses one fails, so it cannot pass by mistake.
+ */
+function menuItemPattern(name: string): RegExp {
+  return new RegExp(`^${escapeRegExp(name)}(?: \\(.+\\))?(?:\\s*\\S+\\+\\S+)?$`)
+}
 
 export class StudioApp {
   readonly errors: string[] = []
@@ -248,46 +342,475 @@ export class StudioApp {
     })
   }
 
-  async menu(menuName: string, item: string | RegExp): Promise<void> {
-    await this.page.getByRole('menuitem', { name: menuName, exact: true }).click()
-    await this.page.getByRole('menuitem', { name: item }).click()
+  /** The menu bar at the left of the top bar: File, Edit, Arrange and Help. */
+  get menuBar(): Locator {
+    return this.page.getByRole('menubar')
+  }
+
+  /** A menu's name in the menu bar, such as File or Edit. */
+  menuBarItem(menu: MenuId): Locator {
+    return this.menuBar.getByRole('menuitem', { name: MENU_NAMES[menu], exact: true })
+  }
+
+  /** Open a menu from the menu bar and leave it open, to look at its items. Escape closes it. */
+  async openMenu(menu: MenuId): Promise<void> {
+    await this.menuBarItem(menu).click()
+  }
+
+  /** Every menu that is open: one from the menu bar or a right-click, and any submenu of it. */
+  get menus(): Locator {
+    return this.page.getByRole('menu')
+  }
+
+  /**
+   * A command's item in a menu that is open, by the command's id. A menu's id finds the item that
+   * opens it as a submenu of the right-click menu. The item reads as the command's name, then a
+   * measure or a shortcut if it has one. With `exact`, it reads as the name and nothing more.
+   */
+  menuItem(
+    id: CommandId | MenuId,
+    { exact, ...options }: CommandNameOptions & { exact?: boolean } = {}
+  ): Locator {
+    const name = id in MENU_NAMES ? MENU_NAMES[id as MenuId] : commandName(id as CommandId, options)
+    return this.menus.getByRole(
+      'menuitem',
+      exact ? { name, exact } : { name: menuItemPattern(name) }
+    )
+  }
+
+  /**
+   * An item in a menu that is open that is named by the project or the state of the app, not by
+   * a command: a bin under Move to bin, or a line about updates. With `exact`, the name given is
+   * the item's whole name.
+   */
+  menuItemNamed(name: string | RegExp, options: { exact?: boolean } = {}): Locator {
+    return this.menus.getByRole('menuitem', { name, ...options })
+  }
+
+  /**
+   * A command that shows a check mark in a menu that is open, such as Stacking lip. Any item with
+   * the command's name in its own is found, so a check that there is none misses no longer one.
+   */
+  menuCheckbox(id: CommandId): Locator {
+    return this.menus.getByRole('menuitemcheckbox', { name: commandName(id) })
+  }
+
+  /**
+   * What the window calls a command, for a spec that checks an item's name itself or looks for
+   * it from code that runs in the page. To find the item, use `menuItem`.
+   */
+  commandName(id: CommandId, options: CommandNameOptions = {}): string {
+    return commandName(id, options)
+  }
+
+  /** Choose a command from its menu in the menu bar. */
+  async menu(id: CommandId, options: CommandNameOptions = {}): Promise<void> {
+    await this.openMenu(menuOf(id))
+    await this.menuItem(id, options).click()
+  }
+
+  /**
+   * A button that runs a command, where the window has one: align, distribute, Arrange in rows,
+   * Join bins and Delete selected in Properties, and the two formats Export opens.
+   */
+  commandButton(id: CommandId, options: CommandNameOptions = {}): Locator {
+    return this.page.getByRole('button', { name: commandName(id, options), exact: true })
+  }
+
+  /** Design or Preview on the switch in the top bar. */
+  modeOption(mode: ModeId): Locator {
+    return this.page.getByRole('radio', { name: MODE_NAMES[mode], exact: true })
+  }
+
+  /** Go to Design (`layout`) or to Preview (`review`) with the switch in the top bar. */
+  async switchTo(mode: ModeId): Promise<void> {
+    await this.modeOption(mode).click()
+  }
+
+  /** Layout or Plates on the switch at the top of the left panel in Preview. */
+  previewView(view: PreviewViewId): Locator {
+    return this.page.getByRole('radio', { name: PREVIEW_VIEW_NAMES[view], exact: true })
+  }
+
+  /**
+   * The panel down the left side. Under the project's name it has, in Design, the drawer, the
+   * baseplates, the bins with what is in each under it, what is in no bin, and the pocket
+   * library, whatever tool is active and whether baseplates or bins are worked on; and what to
+   * export in Preview.
+   */
+  get leftPanel(): Locator {
+    return this.page.locator('aside')
+  }
+
+  /**
+   * A part of the left panel in Design that lists rows, whole: its title, what its title's line
+   * holds, and its rows. Space, Baseplates and Bins are always there, and Not in a bin while
+   * something is in none. Space's title is its name alone; the others' carry a count.
+   */
+  section(id: OutlineSectionId): Locator {
+    const name = SECTION_NAMES[id]
+    return id === 'space'
+      ? this.leftPanel.getByRole('group', { name, exact: true })
+      : this.leftPanel.getByRole('group', { name: countedTitle(name) })
+  }
+
+  /**
+   * The titles of the parts of the left panel in Design that list rows, from the top, as they
+   * read: "Space", "Baseplates (1)", "Bins (2)". Pocket library, whose title opens and closes
+   * it, lists none and is not among them: `pocketLibraryTitle`.
+   */
+  async sectionTitles(): Promise<string[]> {
+    // A part is a group named by a title inside it. A group of options is named otherwise.
+    return this.leftPanel.locator('[role="group"][aria-labelledby]').evaluateAll((all) =>
+      all.flatMap((one) => {
+        const title = document.getElementById(one.getAttribute('aria-labelledby')!)
+        return title && one.contains(title) ? [title.textContent] : []
+      })
+    )
+  }
+
+  /** The title of Pocket library in the left panel, last in Design. A click opens and closes it. */
+  get pocketLibraryTitle(): Locator {
+    return this.leftPanel.getByRole('button', { name: SECTION_NAMES.pocketLibrary, exact: true })
+  }
+
+  /**
+   * Add, at the right of the title of Bins or of Baseplates in the left panel. It reads "Add",
+   * and shows and hides the row a bin or a baseplate is added from: `aria-expanded` says which.
+   * The button in that row is `commandButton('addBin')` or `commandButton('addBaseplate')`.
+   */
+  addLink(list: AddList): Locator {
+    return this.section(list).getByRole('button', { name: COMMAND_NAMES.add, exact: true })
+  }
+
+  /**
+   * The Width or the Depth field of the row Add shows under Bins or Baseplates, as it is until
+   * it is typed in: it reads as "Width, 2u". A click opens it: `addSizeInput`.
+   */
+  addSizeField(list: AddList, name: SizeName): Locator {
+    return this.section(list).getByRole('button', { name: new RegExp(`^${name}, `) })
+  }
+
+  /** That field while it is typed in. Enter in it adds, and Esc closes the row. */
+  addSizeInput(list: AddList, name: SizeName): Locator {
+    return this.section(list).getByRole('textbox', { name, exact: true })
+  }
+
+  /**
+   * Open the Width or the Depth field of the row Add shows under Bins or Baseplates, and type
+   * `text` in place of its number. The field stays open: press Enter in what this returns to
+   * add, or click something else to leave the field with that number.
+   */
+  async typeAddSize(list: AddList, name: SizeName, text: string): Promise<Locator> {
+    await this.addSizeField(list, name).click()
+    const input = this.addSizeInput(list, name)
+    await input.fill(text)
+    return input
+  }
+
+  private async addBySize(list: AddList, width: number, depth: number): Promise<void> {
+    const add = this.addLink(list)
+    if ((await add.getAttribute('aria-expanded')) !== 'true') await add.click()
+    await this.typeAddSize(list, 'Width', String(width))
+    await this.typeAddSize(list, 'Depth', String(depth))
+    await this.commandButton(list === 'bins' ? 'addBin' : 'addBaseplate').click()
+  }
+
+  /**
+   * Add a bin this many grid units wide and deep, from the row that Add at Bins shows in the left
+   * panel: its two fields, then its Add bin button. It opens the row first if it is closed.
+   */
+  async addBin(width: number, depth: number): Promise<void> {
+    await this.addBySize('bins', width, depth)
+  }
+
+  /**
+   * Add a baseplate this many grid units wide and deep, from the row that Add at Baseplates
+   * shows in the left panel: its two fields, then its Add baseplate button. It opens the row
+   * first if it is closed. The new baseplate is selected, so baseplates are what is worked on
+   * afterwards, with the Select tool.
+   */
+  async addBaseplate(width: number, depth: number): Promise<void> {
+    await this.addBySize('baseplates', width, depth)
+  }
+
+  /**
+   * Whether baseplates are what is worked on in Design: a click and a drag on the canvas then
+   * take them, and the bins are dimmed. The hint at the foot of the canvas says so, with "Esc
+   * back to bins", and that is what is read here: the left panel lists the same whichever is
+   * worked on. Picking the Baseplate tool starts it, and so does selecting a baseplate or the
+   * drawer; picking Select does not end it.
+   *
+   * With the Baseplate tool active the hint is that tool's own, whatever is worked on, so this
+   * then reads the tool and cannot fail. To read the engine, pick Select first, which leaves the
+   * work as it is: `expectBaseplateToolWorksOnBaseplates` does that.
+   */
+  async expectWorkingOnBaseplates(working: boolean): Promise<void> {
+    await expect(this.page.getByText('back to bins')).toHaveCount(working ? 1 : 0)
+  }
+
+  /**
+   * With the Baseplate tool active, that baseplates are what is worked on, read from the engine:
+   * Select is picked, which leaves the work as it is and whose hint follows the engine, and then
+   * the Baseplate tool again, so what comes next runs with the tool it had.
+   */
+  async expectBaseplateToolWorksOnBaseplates(): Promise<void> {
+    await expect(this.tool('baseplate')).toBeChecked()
+    await this.selectTool('select')
+    await expect(this.tool('select')).toBeChecked()
+    await this.expectWorkingOnBaseplates(true)
+    await this.selectTool('baseplate')
+    await expect(this.tool('baseplate')).toBeChecked()
+  }
+
+  /** Go from work on baseplates back to the bins, as a person does: with Esc on the canvas. */
+  async backToBins(): Promise<void> {
+    await this.expectWorkingOnBaseplates(true)
+    await this.page.keyboard.press('Escape')
+    await this.expectWorkingOnBaseplates(false)
+  }
+
+  /** The title over a list in the left panel, with its count: "Bins (2)". */
+  listTitle(list: ListId, count: number): Locator {
+    return this.page.getByText(`${SECTION_NAMES[list]} (${count})`, { exact: true })
+  }
+
+  /**
+   * The title of a part of the left panel or of Properties, by its id: "Bin properties" over a
+   * bin's fields. It is looked for in the one panel that has it. A list's title carries a count
+   * (`listTitle`), and Bins and Shapes in Properties title a group of fields (`propertyGroup`),
+   * so those ids are not taken here.
+   */
+  sectionTitle(id: TitledSectionId): Locator {
+    const { name, panels } = SECTIONS.find((section) => section.id === id)!
+    const panel = panels[0] === 'left' ? this.leftPanel : this.properties
+    // Not a row that reads the same, as one named for its part of the panel would.
+    return panel
+      .getByText(name, { exact: true })
+      .and(this.page.locator(':not([role="treeitem"] *)'))
+  }
+
+  /** The print plates listed in the left panel in Preview, each with what is on it. */
+  get plateList(): Locator {
+    return this.page.getByRole('list', { name: SECTION_NAMES.plates })
+  }
+
+  /**
+   * Every row the left panel shows: bins, shapes, patterns, groups and baseplates, and the
+   * drawer's. Each list is a tree and each row a row of it, so Tab stops at one row of a list and
+   * the arrow keys move between its rows. The rows under a closed row are not on the page.
+   */
+  get rows(): Locator {
+    return this.leftPanel.getByRole('treeitem')
+  }
+
+  /** The rows that are selected, shown filled in. */
+  get selectedRows(): Locator {
+    return this.leftPanel.locator('[role="treeitem"][aria-selected="true"]')
+  }
+
+  /** The rows of the bins. */
+  get binRows(): Locator {
+    return this.leftPanel.locator('[data-bin-row]')
+  }
+
+  /** A row by the name it starts with ("Bin 1"), or by a pattern for all it reads. */
+  row(name: string | RegExp): Locator {
+    const starts = typeof name === 'string' ? new RegExp(`^${escapeRegExp(name)}`) : name
+    return this.leftPanel.getByRole('treeitem', { name: starts })
+  }
+
+  /**
+   * That a row is selected, or with `false` that it is not. A spec asks this of a row and never
+   * reads how the row says it.
+   */
+  async expectRowSelected(row: Locator, selected = true): Promise<void> {
+    await expect(row).toHaveAttribute('aria-selected', String(selected))
+  }
+
+  /** Whether a row is selected now, for a spec that goes on by it. To check it, `expectRowSelected`. */
+  async isRowSelected(row: Locator): Promise<boolean> {
+    return (await row.getAttribute('aria-selected')) === 'true'
+  }
+
+  /**
+   * The triangle at the start of a row with rows under it, by the name the row starts with. A
+   * click shows or hides those rows and selects nothing.
+   */
+  rowToggle(name: string | RegExp): Locator {
+    return this.row(name).locator('[data-row-toggle]')
+  }
+
+  /**
+   * That a row's rows show, or with `false` that the row is closed. With `null`, that it has no
+   * rows under it, and so says neither.
+   */
+  async expectRowOpen(row: Locator, open: boolean | null = true): Promise<void> {
+    if (open === null) await expect(row).not.toHaveAttribute('aria-expanded', /.*/)
+    else await expect(row).toHaveAttribute('aria-expanded', String(open))
+  }
+
+  /**
+   * That a closed row is marked as holding the selection, or with `false` that it is not: it is
+   * not selected itself, and something under it that does not show is.
+   */
+  async expectRowHoldsSelection(row: Locator, holds = true): Promise<void> {
+    await expect(row.getByText(', selection inside')).toHaveCount(holds ? 1 : 0)
+  }
+
+  /**
+   * The drawer's row in the left panel, under Space, which is there in Design while the project
+   * has a drawer. It reads as "Drawer 300 × 200 mm". A click selects the drawer, which nothing
+   * on the canvas does: work on baseplates starts, and Properties then shows the drawer's.
+   */
+  get drawerRow(): Locator {
+    return this.row('Drawer')
+  }
+
+  /**
+   * An option of where the selected baseplates go in the drawer, under In the drawer in their
+   * properties. A click lines them up there. Its group is named "Align across the drawer" or
+   * "Align front to back".
+   */
+  drawerAlignment(option: DrawerPlace): Locator {
+    return this.placeInDrawer(/^Align /, option)
+  }
+
+  /**
+   * An option of where Fill drawer puts the baseplate, under Fill in the drawer's properties. A
+   * click only chooses it. Its group is named "Fill position across the drawer" or "Fill
+   * position front to back". It is the same choice as `drawerAlignment`, shown in both.
+   */
+  fillPosition(option: DrawerPlace): Locator {
+    return this.placeInDrawer(/^Fill position /, option)
+  }
+
+  private placeInDrawer(group: RegExp, option: DrawerPlace): Locator {
+    return this.properties
+      .getByRole('radiogroup', { name: group })
+      .getByRole('radio', { name: option, exact: true })
+  }
+
+  /** The Properties panel at the right, which shows while something is selected. */
+  get properties(): Locator {
+    return this.page.getByRole('region', { name: PANEL_NAMES.properties })
+  }
+
+  /**
+   * Give the selected bin or baseplate this size, in grid units, with W and then D in
+   * Properties, each entered with Enter. A side that has that size already is no step.
+   */
+  async setSize(width: number, depth: number): Promise<void> {
+    for (const [name, units] of [
+      ['Width', width],
+      ['Depth', depth]
+    ] as const) {
+      await this.properties.getByRole('button', { name: new RegExp(`^${name}, `) }).click()
+      const field = this.properties.getByRole('textbox', { name, exact: true })
+      await field.fill(String(units))
+      await field.press('Enter')
+    }
+  }
+
+  /**
+   * In Properties with bins and shapes selected together: the fields that only the bins have, or
+   * only the shapes.
+   */
+  propertyGroup(kind: PropertyGroupId): Locator {
+    return this.properties.getByRole('group', { name: SECTION_NAMES[kind] })
+  }
+
+  /** A field in Properties by the short label beside it, such as X or H. */
+  propertyField(label: string): Locator {
+    return this.properties.locator(
+      `xpath=.//span[normalize-space(.)="${label}"]/following-sibling::div[1]`
+    )
+  }
+
+  /** The History button at the canvas's lower right. A click shows or hides the History panel. */
+  get historyButton(): Locator {
+    return this.page.getByRole('button', { name: PANEL_NAMES.history, exact: true })
+  }
+
+  /** The History panel: a list of the steps taken, and a button to close it. */
+  get history(): Locator {
+    return this.page.getByRole('region', { name: PANEL_NAMES.history })
+  }
+
+  /** The list in the History panel, which scrolls when the steps don't all fit. */
+  get historyList(): Locator {
+    return this.history.locator('ol')
+  }
+
+  /** The steps listed in the History panel, newest first. */
+  get historySteps(): Locator {
+    return this.historyList.locator('button')
+  }
+
+  /**
+   * Check the newest steps in History, newest first, by opening the panel and closing it again.
+   * Opening it takes the keyboard, so press the keys a test is about before this.
+   */
+  async expectLatestSteps(...names: string[]): Promise<void> {
+    await this.historyButton.click()
+    for (const [at, name] of names.entries()) {
+      await expect(this.historySteps.nth(at), `step ${at + 1} back`).toHaveText(name)
+    }
+    await this.historyButton.click()
+    await expect(this.history).toHaveCount(0)
+  }
+
+  /** Export in the top bar, in Preview. A click opens what it holds: `exportPopover`. */
+  get exportButton(): Locator {
+    return this.page.getByRole('button', { name: COMMAND_NAMES.export, exact: true })
+  }
+
+  /** What Export in the top bar opens: what to export, and the two formats. */
+  get exportPopover(): Locator {
+    return this.page.getByRole('dialog', { name: COMMAND_NAMES.export })
   }
 
   /** Open Export in the top bar, unless it is open already. Its options and formats are inside. */
   async openExport(): Promise<void> {
     // Ask the button, not the popover: a popover that is closing is still on the page.
-    const button = this.page.getByRole('button', { name: 'Export', exact: true })
+    const button = this.exportButton
     if ((await button.getAttribute('aria-expanded')) !== 'true') await button.click()
     await expect(button).toHaveAttribute('aria-expanded', 'true')
-    await expect(this.page.getByRole('button', { name: 'Export STL…' })).toBeVisible()
+    await expect(this.commandButton('exportAsStl')).toBeVisible()
   }
 
   /** Close Export with Escape. It fades out, and then the focus goes back to its button. */
   async closeExport(): Promise<void> {
     await this.page.keyboard.press('Escape')
-    await expect(this.page.getByRole('dialog', { name: 'Export', exact: true })).toHaveCount(0)
-    await expect(this.page.getByRole('button', { name: 'Export', exact: true })).toBeFocused()
+    await expect(
+      this.page.getByRole('dialog', { name: COMMAND_NAMES.export, exact: true })
+    ).toHaveCount(0)
+    await expect(this.exportButton).toBeFocused()
   }
 
   /** Export from the top bar. */
   async exportAs(format: '3MF' | 'STL'): Promise<void> {
     await this.openExport()
-    await this.page.getByRole('button', { name: `Export ${format}…` }).click()
+    await this.commandButton(format === '3MF' ? 'exportAs3mf' : 'exportAsStl').click()
   }
 
-  /** A tool in the toolbar. "Bin" is also an option elsewhere, so the toolbar is named. */
-  tool(
-    name: 'Select' | 'Bin' | 'Rectangle' | 'Ellipse' | 'Polygon' | 'Divider' | 'Baseplate'
-  ): Locator {
+  /**
+   * A tool in the toolbar, by its id: `circle` is Ellipse. "Bin" is also an option elsewhere, so
+   * the toolbar is named.
+   */
+  tool(id: ToolId): Locator {
     return this.page
-      .getByRole('radiogroup', { name: 'Tools' })
-      .getByRole('radio', { name, exact: true })
+      .getByRole('radiogroup', { name: PANEL_NAMES.tools })
+      .getByRole('radio', { name: TOOL_NAMES[id], exact: true })
   }
 
-  async selectTool(
-    name: 'Select' | 'Bin' | 'Rectangle' | 'Ellipse' | 'Polygon' | 'Divider' | 'Baseplate'
-  ): Promise<void> {
-    await this.tool(name).click()
+  async selectTool(id: ToolId): Promise<void> {
+    await this.tool(id).click()
+  }
+
+  /** A tool's name beside its icon. Where the top bar has no room it is there, and 1px wide. */
+  toolName(id: ToolId): Locator {
+    return this.tool(id).getByText(TOOL_NAMES[id])
   }
 
   /** Press-drag-release with intermediate moves, as a person would. */
@@ -315,27 +838,32 @@ export class StudioApp {
     for (const key of keys) await keyboard.up(key)
   }
 
+  /** How many bins the title over them says there are. Design says it with none too: "Bins (0)". */
   async expectBinCount(count: number): Promise<void> {
-    // Design shows no bin list at all while there are no bins.
-    if (count === 0) {
-      await expect(this.page.getByText(/^Bins \(\d+\)$/)).toHaveCount(0)
-    } else {
-      await expect(this.page.getByText(`Bins (${count})`, { exact: true })).toBeVisible()
-    }
+    await expect(this.listTitle('bins', count)).toBeVisible()
   }
 
+  /**
+   * That the window has no list of bins at all, as in Preview or with no project open: its title
+   * is not there with any count.
+   */
+  async expectNoBinList(): Promise<void> {
+    await expect(this.page.getByText(countedTitle(SECTION_NAMES.bins))).toHaveCount(0)
+  }
+
+  /**
+   * How many pockets and dividers the left panel lists, in a bin or in none: one row each, a
+   * pattern's source once. The rows under a closed row are not on the page, so a spec that closes
+   * a row counts before it does, or opens it again first.
+   */
   async expectShapeCount(count: number): Promise<void> {
-    if (count === 0) {
-      await expect(this.page.getByText(/^Shapes \(\d+\)$/)).toHaveCount(0)
-    } else {
-      await expect(this.page.getByText(`Shapes (${count})`, { exact: true })).toBeVisible()
-    }
+    await expect(this.leftPanel.locator('[data-shape-row]')).toHaveCount(count)
   }
 
   /** Save the project to `filePath` and return what was written. */
   async save(filePath: string): Promise<SavedProject> {
     await this.stubSaveDialog(filePath)
-    await this.menu('File', /^Save(?! as)/)
+    await this.menu('save')
     await expect(this.page.getByText('Unsaved', { exact: true })).toHaveCount(0)
     // When nothing had changed, "Unsaved" was never showing, so this can get here while the
     // file is still being written. Read until it is whole.

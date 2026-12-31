@@ -162,8 +162,6 @@ function placeDrawing(
   const placed = placeOutlines(engine, drawing, path, viewCenter)
   if (!placed) return false
 
-  // The outlines are selected once they are in, which they can't be in baseplate mode.
-  engine.setBaseplateMode(false)
   engine.batch(() => {
     for (const { shape, bin } of placed) {
       // Added loose at its place on the canvas: `addToGroup` measures it from its bin.
@@ -171,6 +169,7 @@ function placeDrawing(
       if (bin) engine.addToGroup(shape.id, bin.id)
     }
   })
+  // Selecting the outlines ends work on baseplates, if that is what was going on.
   engine.select(placed.map(({ shape }) => shape.id))
   return true
 }

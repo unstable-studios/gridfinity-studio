@@ -2,6 +2,7 @@ import { useEffect, useRef } from 'react'
 import { HistoryIcon, XIcon } from 'lucide-react'
 import { useUndoRedo } from '@/hooks/useUndoRedo'
 import { cn } from '@/lib/utils'
+import { PANEL_NAMES } from '../../../shared/names'
 
 /** The History button in the corner of the canvas, and the list of steps it opens. */
 export default function HistoryPanel(): React.JSX.Element {
@@ -30,16 +31,18 @@ export default function HistoryPanel(): React.JSX.Element {
         className="absolute bottom-8 right-2 z-30 inline-flex items-center gap-1 rounded border border-zinc-200 bg-white/90 px-2 py-0.5 text-[11px] text-zinc-600 hover:text-zinc-900 dark:border-zinc-700 dark:bg-zinc-900/90 dark:text-zinc-400 dark:hover:text-zinc-100"
       >
         <HistoryIcon className="size-3" aria-hidden />
-        History
+        {PANEL_NAMES.history}
       </button>
       {open && (
         <section
-          aria-label="History"
+          aria-label={PANEL_NAMES.history}
           onContextMenu={keepMenuAway}
           className="absolute bottom-16 right-2 z-40 flex max-h-80 w-60 flex-col rounded-md border border-zinc-200 bg-white text-xs shadow-lg dark:border-zinc-700 dark:bg-zinc-900"
         >
           <header className="flex items-center justify-between border-b border-zinc-200 px-2 py-1 dark:border-zinc-700">
-            <h2 className="font-semibold text-zinc-900 dark:text-zinc-100">History</h2>
+            <h2 className="font-semibold text-zinc-900 dark:text-zinc-100">
+              {PANEL_NAMES.history}
+            </h2>
             <button
               type="button"
               aria-label="Close history"

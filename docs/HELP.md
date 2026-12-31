@@ -10,7 +10,7 @@ Work is saved as a `.gfstudio` file. **File > Save** saves it, and the **Unsaved
 
 ## Add bins
 
-Open **Add bin** in the sidebar and pick a size, or choose the **Bin** tool and drag on the canvas. Bins snap to the grid and can't overlap. A bin you draw, or add from the right-click menu, takes in the loose shapes whose center is inside it, as a drop does.
+Choose **Add** beside **Bins** in the sidebar, set **W** and **D** to the bin's width and depth in grid units, and choose **Add bin**. Or choose the **Bin** tool and drag on the canvas. **Enter** in W or D adds the bin too. **Esc** closes the row; while you are typing a number, the first **Esc** drops what you typed. A size is a whole number of grid units, up to 100 × 100: for any other, a note under the row says why and nothing is added until you press **Enter** or **Add bin** again. The row stays open for the next bin and starts at the size you added last. **Add** shows and hides it. Until you use **Add**, the row is open in a project with no bins; after that it stays as you left it, the next time you open the app too. Bins snap to the grid and can't overlap. A bin you draw, or add from the right-click menu, takes in the loose shapes whose center is inside it, as a drop does.
 
 Select a bin and its properties open at the right of the canvas, to change its width, depth and height, or to turn the stacking lip off. A bin grows to the right and upward. If another bin is in the way, it grows the other way or moves to the nearest place its new size fits, and says so. With no room nearby it stays as it is, and the notice names the bin in the way.
 
@@ -46,7 +46,7 @@ Select a pocket to set its depth, top edge, size and position in its properties.
 
 ## Pocket library
 
-**Pocket library**, in the sidebar, has pockets for common items: AAA, AA, C, D, 18650 and CR2032 batteries, 1/4 in hex bits, SD and microSD cards and USB-A plugs. Select a bin, or a pocket in it, then choose an item. Right-click a bin and choose **Add pocket from library…** to go straight there.
+**Pocket library**, last in the sidebar, has pockets for common items: AAA, AA, C, D, 18650 and CR2032 batteries, 1/4 in hex bits, SD and microSD cards and USB-A plugs. Select a bin, or a pocket in it, then choose an item. Right-click a bin and choose **Add pocket from library…** to go straight there.
 
 - **One** adds one pocket: in the middle of the bin, or in the first free place if the middle is taken.
 - **Grid** adds the columns and rows you set. **Spacing** is the wall left between the cut pockets, 0.95 mm at least.
@@ -106,6 +106,12 @@ Preview and the exported file have the dividers joined to the floor and the wall
 - Click to select, and drag to move. Where shapes overlap, a click selects the smallest one under the pointer.
 - Press **Esc** before letting go to put back the bins, shapes, patterns or baseplates you are moving or resizing. What is selected stays selected. Any other command, such as Copy or Join, puts them back too, and then works from there.
 - **Shift+click** adds to the selection.
+- The sidebar lists the project, and lists the same whatever tool is chosen. **Space** has the drawer, with its size. **Baseplates** has a row for each baseplate. Under **Bins**, each bin has a row, and under it a row for each pocket, divider, pattern and group in it. **Not in a bin** lists the pockets in no bin, which aren't cut. A group with a pocket in no bin is listed there too, whole, and the number in the title counts only the pockets in no bin. **Pocket library** is last.
+- A row with rows under it starts with a triangle. Click the triangle to hide those rows, and again to show them. That selects nothing, and a click on the rest of the row selects without opening or closing it. A row stays closed until you open it, whatever you select, through **Undo** and **Redo**, and when you save. It opens when you rename something under it, and when a command moves the keyboard to a row under it. A project you open or start has every row open. A closed row is tinted while something under it is selected.
+- The rows select too. Click a row to select it alone. **Ctrl+click** (Command+click on a Mac) adds a row to the selection or takes it out, and **Shift+click** selects every row shown from the last one you selected to that one, from **Bins** on into **Not in a bin**, except a row that either of the two is under: two pockets in two bins select the pockets between them and not the second pocket's bin. A bin in between is selected, as a click on it would. If the last row you selected is under a closed row, the closed row is selected in its place. A long name is cut short with "…": point at it to read all of it.
+- A baseplate's row or the drawer's selects it too, and from then on you [work on baseplates](#add-baseplates). A row of a bin, or of anything listed with the bins, goes back to the bins. Baseplates are never selected together with bins or pockets: **Ctrl+click** or **Shift+click** on a row of the other kind selects that row alone. Among the baseplates' rows the two keys work as they do among the bins'. The drawer is always selected alone.
+- When you select on the canvas, or a command such as **Select all**, **Paste** or **Duplicate** selects something, the sidebar scrolls just far enough to show the row: the first one when several are selected, or the closed row it is under. The keyboard stays where it is.
+- From the keyboard, **Tab** stops once at each list: at its selected row, or its first. The **Up** and **Down** arrow keys move between the rows that are shown, and **Home** and **End** go to the first and last. **Right** opens a closed row, and on an open one goes to the first row under it. **Left** closes an open row, and on a closed row, or one with nothing under it, goes to the row it is under. **Enter** selects the row alone. **Space** adds it to the selection or takes it out, and **Shift+Space** selects every row from the last one you selected. On the drawer's row, **Enter** and **Space** both select the drawer alone. **Delete** then deletes what is selected, and the row in its place takes the keyboard. **Tab** leaves the list. **Enter** or **Esc** ends a rename and leaves the keyboard on the row.
 - Drag any selected item to move everything selected. Pockets in a selected bin keep their place in it. If a bin would land on another, or a pocket where it can't go, everything goes back. An item that isn't selected moves on its own, or with its [group](#group-pockets-or-bins).
 - **Edit > Select all** and a selection box select the pockets in the bins too: drag any of them to move everything. A click on a bin doesn't select its pockets, so a pocket you then drag moves without the bin.
 - The properties of what is selected open at the right of the canvas, and close when nothing is selected. They float over the canvas, which stays where it is.
@@ -125,7 +131,7 @@ Preview and the exported file have the dividers joined to the floor and the wall
   - Two or more bins: join them into one.
   - Pockets: align and distribute them, set how deep they are cut, move them to another bin that isn't hollow, or take them out of their bin.
   - Dividers: move them to another hollow bin.
-  - Shapes in no bin: put them in bins. Shapes share a bin when the boxes around them are less than a grid unit apart, measured across or down, whichever is further. Each bin is the fewest grid units that keeps its shapes clear of the wall, and shapes whose bins would overlap share one bin. A bin that has room where its shapes are stays there and also takes in other loose shapes inside it. A bin that would land on another bin moves, with its shapes, to the nearest place clear of other bins and loose shapes. Shapes that would need a bin over the size limit are left as they are, and a notice says how many.
+  - Shapes in no bin, which the sidebar lists under **Not in a bin**: put them in bins. Shapes share a bin when the boxes around them are less than a grid unit apart, measured across or down, whichever is further. Each bin is the fewest grid units that keeps its shapes clear of the wall, and shapes whose bins would overlap share one bin. A bin that has room where its shapes are stays there and also takes in other loose shapes inside it. A bin that would land on another bin moves, with its shapes, to the nearest place clear of other bins and loose shapes. Shapes that would need a bin over the size limit are left as they are, and a notice says how many.
   - Empty canvas: add a bin there, paste what was copied there, or reset the view.
 - Scroll to zoom, and drag with the middle button to pan.
 
@@ -141,6 +147,7 @@ Select a pocket and choose **Edit > Pattern…**, or **Pattern…** in the right
 - Switching to **List**, or switching what the values measure, keeps the copies where they are. The exception is a list switched to **Gap**: a gap can't be below 0, so a copy that overlaps the one before it, or comes before it, moves to that copy's edge, and the copies after it can move too.
 - **Create** adds the pattern, and one **Undo** takes it away. **Cancel** leaves everything as it was.
 - Click any copy to select the whole pattern. Its name, counts and spacing are under **Pattern properties**, and each change there is one step to undo.
+- In the sidebar a pattern has a row under its bin, with its counts, and the pocket it repeats has a row under that. A pattern of a pattern is one row further out. Click a pattern's row to select it, or the pocket's row to select the pocket.
 - Double-click to step in: to the pattern it repeats, if it repeats one, and then to the pocket. Change that pocket's size, depth, top edge or name and every copy follows. Where some copies have less room for the edge, only those are cut smaller. Copies that overlap may all be cut smaller alike. **Esc** steps back out one level.
 - Pattern a pocket that is already in a pattern, or a pattern itself, and the whole pattern is repeated: a row of 4 patterned 3 times up makes 12 pockets.
 - **Arrange** treats a pocket and all its copies as one: centering, spacing and rows go by the box around them. Copies that don't fit inside the bin's walls can't be centered.
@@ -162,9 +169,9 @@ Select two or more pockets of one bin, two or more loose ones, or two or more bi
 
 - **Click** any item in a group to select all of it. Drag it to move it as one.
 - **Double-click** an item to enter the group: from then on a click selects and a drag moves one item at a time. **Esc** goes back to the whole group. Selecting anything outside the group leaves it too.
-- The sidebar lists a group with its items under it. Click the group to select it, or one of its items to change that one on its own. Double-click the group to rename it.
+- The sidebar lists a group with its items under it: a group of pockets under their bin, a group of bins above its bins, and a group with a pocket in no bin under **Not in a bin**. Click the group to select it, or one of its items to change that one on its own. Double-click the group to rename it.
 - Pockets turn together, about the middle of the group. A group with a pattern in it can't be turned, and neither can a group of bins.
-- **X** and **Y** in the properties of a group of pockets are for the box around it. With **Relative to** set to **Bin**, they keep at least one of its pockets in the bin.
+- **X** and **Y** in the properties of a group of pockets are for the box around it. With **Relative to** set to **Bin**, they keep at least one of its pockets in the bin, as long as a pocket has its center there or a pattern has a copy over the bin.
 - **Arrange** treats a group as one item. Rows keep it as it is, also with **Allow rotation**, and **Arrange > Auto-arrange bins…** packs a group of bins as one block. To line up the pockets in a group, double-click one and select the others with **Shift+click**.
 - Pockets in a group are never cut in two bins. One that isn't in the group's bin isn't cut: it is marked with a warning, and stays in the group.
 - When you drag a whole group without its bin, it goes in the bin its middle is in. **Paste here** works the same way.
@@ -181,12 +188,13 @@ Select two or more pockets of one bin, two or more loose ones, or two or more bi
 
 A baseplate is the grid that bins stand on. Lay it out in Design, then [preview](#preview) and [export](#export) it like a bin.
 
-Choose the **Baseplate** tool, the last one in the top bar. While it is on, bins and pockets are dimmed and can't be selected or moved. Choose **Select**, or press **Esc**, to go back to them. With any other tool, baseplates lie under the bins and can't be selected.
+On the canvas you work on baseplates or on bins, one at a time. To work on baseplates, click a baseplate's row or the drawer's in the sidebar, add a baseplate or a drawer there, or choose the **Baseplate** tool, the last one in the top bar. From then on bins and pockets are dimmed on the canvas and can't be selected or moved there, and a note at the foot of the canvas says **Esc** goes back to the bins. The sidebar still lists them. To go back, press **Esc**, click the row of a bin or a pocket, or choose a tool that draws a bin or a pocket. Choosing **Select** doesn't go back: it selects, moves and resizes baseplates, as it does bins. Back at the bins, baseplates lie under them and can't be selected on the canvas. A project you open or start begins at its bins.
 
-- Drag on the canvas to draw a baseplate, or pick a size under **Add baseplate** in the sidebar. Baseplates snap to the grid, and can be up to 100×100.
-- Click a baseplate to select it, on the canvas or in the sidebar. **Shift+click** adds to the selection, and **Shift+drag** selects every baseplate it touches.
-- Drag a baseplate to move it. Its cells snap to the grid, whatever padding it has, and others selected with it keep their distance from it. Drag its handles to resize it. Its properties have its name, width and depth. Press **Esc** before letting go to put it back, with the bins that go along.
-- **Move contents with baseplate**, in the sidebar, is on in a new project and saved with it. While it is on, moving, cutting, copying or duplicating a baseplate takes the bins on it along, with everything in them. A bin is on the baseplate its center is on; where two overlap, on the one whose center is nearest. Resizing or deleting a baseplate leaves its bins where they are.
+- Choose **Add** beside **Baseplates** in the sidebar, set **W** and **D** to its width and depth in grid units, and choose **Add baseplate**. Or choose the **Baseplate** tool and drag on the canvas. The row works as the one for [bins](#add-bins) does and keeps a size of its own, and it is closed until you choose **Add**. Either way the new baseplate is selected, with **Select** as the tool, so you can drag it into place. The same goes for **Fill drawer**, paste and duplicate. Baseplates snap to the grid, and can be up to 100×100.
+- The **Baseplate** tool only draws. A drag that starts on a baseplate draws another over it, and a click selects nothing.
+- Click a baseplate's row in the sidebar to select it. While you work on baseplates, **Select** also selects one with a click on the canvas. **Shift+click** adds to the selection. A drag from empty canvas selects every baseplate it touches, and with **Shift** adds them.
+- With **Select**, drag a baseplate to move it. Its cells snap to the grid, whatever padding it has, and others selected with it keep their distance from it. Drag its handles to resize it. Its properties have its name, width and depth. Press **Esc** before letting go to put it back, with the bins that go along.
+- **Move contents with baseplate**, under **In the drawer** in a baseplate's properties, is one setting for the whole project. It is on in a new project and saved with it. While it is on, moving, cutting, copying or duplicating a baseplate takes the bins on it along, with everything in them. A bin is on the baseplate its center is on; where two overlap, on the one whose center is nearest. Resizing or deleting a baseplate leaves its bins where they are.
 - Cut, copy, paste, duplicate, rename and delete work as for bins, from the keyboard, the **Edit** menu and the right-click menu. A copy goes to the right of the other baseplates, and with bins on it to the right of every bin too.
 - Bins that go along can't land on other bins. A move that would do that is undone, and **Paste here** isn't available there.
 - Baseplates can overlap, but two that do are marked with a warning.
@@ -195,11 +203,23 @@ Each change is one step for **Edit > Undo**. A scrub or scroll of a field is one
 
 ### Fit a drawer
 
-With the **Baseplate** tool on, choose **Add drawer** in the sidebar and set its inside width and depth. The drawer is outlined on the canvas. **Clearance** is what stays free on every side, 0.5 mm to start with.
+Choose **Add drawer** under **Space**, first in the sidebar. The drawer is outlined on the canvas and listed under **Space** with its size, selected, and from then on you work on baseplates. Click its row to select it again: a click on its outline selects nothing.
 
-- **Fill drawer** adds the largest baseplate that fits, where the alignment puts it.
+The outline stays on the canvas when you go back to the bins, behind them, so you can see what fits in the drawer while you lay them out. It takes no clicks there either, so it is never in the way of a bin or a pocket.
+
+With the drawer selected, its properties have:
+
+- **W** and **D**, its inside width and depth.
+- **Clearance**, what stays free on every side, 0.5 mm to start with.
+- **Fill drawer**, which adds the largest baseplate that fits. **Left**, **Center** or **Right**, and **Front**, **Middle** or **Back**, above it choose where in the drawer that baseplate goes.
+- **Delete selected**, which deletes the drawer and leaves its baseplates. So do **Delete** and the right-click menu of its row.
+
+With baseplates selected, their properties have the same choices under **In the drawer**. The alignment and **Pad to drawer** are unavailable until you add a drawer.
+
 - **Left**, **Center** or **Right**, and **Front**, **Middle** or **Back**, line up the selected baseplates in the drawer, taken together. With **Move contents with baseplate** on, their bins go along. Choose the same one again after a move to line them up again.
-- **Pad to drawer** adds a solid frame around the selected baseplates, taken together, so they fill the drawer less its clearance. The alignment decides which sides get it: aligned left, it is all on the right. Set each side yourself under **Padding** in a baseplate's properties.
+- **Pad to drawer** adds a solid frame around the selected baseplates, taken together, so they fill the drawer less its clearance. The alignment decides which sides get it: aligned left, it is all on the right. Set each side yourself under **Padding**.
+
+The alignment is one choice, whichever properties it is made in.
 
 Lining up a baseplate takes the grid along, so bins snap to its cells. Other baseplates and bins stay where they are, and can end up off the grid. Baseplates lined up one at a time can end up out of step this way, and new bins then sit only in the cells of the last one. Drag a baseplate or bin to put it back on the grid. Do it one at a time: several selected keep their distance from each other. Bins that go along keep their place on the baseplate. Drag any that are still off the grid too. Positions are still measured from the same place, marked on the canvas.
 
@@ -257,7 +277,7 @@ Tolerance, unit height, and magnet and screw holes are set per project in **Edit
 
 Choose your printer in **Edit > Preferences…**, under **Printer**, or choose **Custom** and enter the bed's width and depth. The Bambu Lab P1 and X1 keep a corner of the bed free and the A1 doesn't, so for an A1 choose **Bambu Lab A1** to use its whole bed.
 
-A bin too large for the bed at any angle is outlined in amber on the canvas and marked with ⚠ in the bin list. On a Bambu Lab P1 or X1, so is a bin that can't stay out of the corner the printer keeps free, such as a 6×6. Preview names it when it is checked for export. It can still be made and exported.
+A bin too large for the bed at any angle is outlined in amber on the canvas and marked with ⚠ on its row in the sidebar. On a Bambu Lab P1 or X1, so is a bin that can't stay out of the corner the printer keeps free, such as a 6×6. Preview names it when it is checked for export. It can still be made and exported.
 
 To print one anyway, select it and click **Split into … pieces that fit** under its settings. The bin is cut along grid lines into the fewest pieces that each fit in the middle of the bed, as even in size as can be. The button isn't there when that would take more than 1,000 pieces. The pieces sit where the bin was and keep its settings and pockets. A pocket that crosses a cut is cut with it, each part going to its piece, and is open where the pieces meet. Those parts are marked as leaving a thin wall. Put the pieces side by side and the pocket is whole again. If a [screw or magnet hole](#draw-pockets) in one piece makes a pocket on **Auto** shallower, or its top edge smaller, every part is set to that depth or size, so they still line up. A notice says how many pockets are no longer on **Auto**: their depth stays the same when the bin's height changes. To set them back, select them and turn on **Auto** next to **Depth**. A [pattern](#pattern-pockets) whose copies are all in one piece stays a pattern there. One that runs across pieces is unlocked into separate pockets, and a notice names it. For a pattern of a pattern, only the ones that run across pieces are unlocked. A divider that crosses a cut is cut there too, into one divider in each piece. One thicker than the bin's walls that lies along a cut, or close to it, becomes a thicker wall in each piece it shows in; under 0.4 mm of it is left out. A divider that shows in no piece is removed, and so is a part under 2 mm long. A notice says which. **Edit > Undo** puts the bin back in one step.
 

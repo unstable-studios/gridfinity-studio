@@ -13,23 +13,22 @@ test('resizing a bin with its handle takes in and lets go of pockets', async () 
   app = await StudioApp.launch()
   const { page } = app
   const file = join(app.dir, 'resize-handle.gfstudio')
-  const panel = page.getByRole('region', { name: 'History' })
-  const steps = panel.locator('ol button')
+  const steps = app.historySteps
   const binOf = (p: SavedProject): SavedGroup => p.layoutSnapshot.groups[0]
   const pocketOf = (p: SavedProject, id: string): SavedShape =>
     p.layoutSnapshot.shapes.find((s) => s.id === id)!
   const selectBin = async (): Promise<void> => {
-    await page.getByRole('button', { name: /^Bin 1/ }).click()
+    await app.row('Bin 1').click()
   }
 
   await page.getByRole('button', { name: 'New project' }).click()
-  await page.getByRole('button', { name: '2×2', exact: true }).first().click()
+  await app.addBin(2, 2)
   await app.expectBinCount(1)
 
   // Calibrate world→screen from a rectangle drawn on empty canvas, far from the bin.
   const calFrom = { x: 820, y: 180 }
   const calTo = { x: 880, y: 230 }
-  await app.selectTool('Rectangle')
+  await app.selectTool('rectangle')
   await app.drag(calFrom, calTo)
   await app.expectShapeCount(1)
   let saved = await app.save(file)
@@ -48,15 +47,15 @@ test('resizing a bin with its handle takes in and lets go of pockets', async () 
   // A loose pocket half a unit to the right of the bin.
   const pFrom = toScreen({ x: start.x + start.width + unit * 0.3, y: midY - unit * 0.2 })
   const pTo = toScreen({ x: start.x + start.width + unit * 0.7, y: midY + unit * 0.2 })
-  await app.selectTool('Rectangle')
+  await app.selectTool('rectangle')
   await app.drag(pFrom, pTo)
   await app.expectShapeCount(2)
   saved = await app.save(file)
   const pocketId = saved.layoutSnapshot.shapes.find((s) => s.id !== calibration.id)!.id
   expect(pocketOf(saved, pocketId).groupId, 'drawn outside the bin').toBeNull()
 
-  await page.getByRole('button', { name: 'History', exact: true }).click()
-  await app.selectTool('Select')
+  await app.historyButton.click()
+  await app.selectTool('select')
 
   // Grow the bin one unit to the right with its handle: it takes the pocket in.
   await selectBin()
@@ -70,11 +69,11 @@ test('resizing a bin with its handle takes in and lets go of pockets', async () 
   await expect(steps, 'one step for the resize and the pocket').toHaveCount(stepsBefore + 1)
 
   // One undo takes back both.
-  await app.menu('Edit', /^Undo/)
+  await app.menu('undo')
   saved = await app.save(file)
   expect(binOf(saved).width, 'undo: two units wide').toBeCloseTo(unit * 2, 3)
   expect(pocketOf(saved, pocketId).groupId, 'undo: the pocket is loose again').toBeNull()
-  await app.menu('Edit', /^Redo/)
+  await app.menu('redo')
   saved = await app.save(file)
   expect(pocketOf(saved, pocketId).groupId, 'redo: back in the bin').toBe(start.id)
 
@@ -107,10 +106,9 @@ test('resizing a bin with its handle takes in and lets go of pockets', async () 
   expect(pocketOf(saved, pocketId).groupId, 'a click takes nothing in').toBeNull()
   await expect(steps, 'and adds no step').toHaveCount(countBeforeClick)
 
-  // Nor is a click on the size the bin already has, in the sidebar's size grid (its own is
-  // the second one while it is selected).
+  // Nor is entering the size the bin already has, in W and D of its properties.
   await selectBin()
-  await page.getByRole('button', { name: '2×2', exact: true }).nth(1).click()
+  await app.setSize(2, 2)
   saved = await app.save(file)
   expect(binOf(saved).width, 'same size from the sidebar').toBeCloseTo(unit * 2, 3)
   expect(pocketOf(saved, pocketId).groupId, 'the sidebar takes nothing in').toBeNull()

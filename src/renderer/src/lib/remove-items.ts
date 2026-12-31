@@ -1,12 +1,14 @@
 import type { LayoutEngine } from '@/layout-engine'
+import { DRAWER_ID } from '../../../shared/baseplates'
 import { patternRoot } from '../../../shared/patterns'
 import { flushPendingCommits } from './pending-commits'
 
 /**
- * Remove bins, shapes and patterns as one undo step. A bin goes with everything in it:
- * removing only the bin would leave its shapes lying on the canvas. A pattern, at any level,
- * goes with its root source and so with every pattern around it (spec 015). What stands on a
- * baseplate stays when it goes (spec 014).
+ * Remove bins, shapes, patterns, baseplates and the drawer as one undo step. A bin goes with
+ * everything in it: removing only the bin would leave its shapes lying on the canvas. A
+ * pattern, at any level, goes with its root source and so with every pattern around it (spec
+ * 015). What stands on a baseplate stays when it goes, and so do the baseplates when the drawer
+ * does (spec 014).
  */
 export function removeItems(engine: LayoutEngine, ids: string[]): void {
   const doomed = new Set(ids)
@@ -28,7 +30,8 @@ export function removeItems(engine: LayoutEngine, ids: string[]): void {
       if (inDoomedBin || doomed.has(shape.id)) engine.removeShape(shape.id)
     }
     for (const id of doomed) {
-      if (engine.getGroup(id)) engine.removeGroup(id)
+      if (id === DRAWER_ID) engine.setDrawer(null)
+      else if (engine.getGroup(id)) engine.removeGroup(id)
       else engine.removeBaseplate(id)
     }
   })

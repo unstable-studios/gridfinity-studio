@@ -63,13 +63,15 @@ Where a change moves members, in any way, their bins are settled once, at the en
    Those commands and fields keep to what is cut, not to the group's middle, which can lie outside
    the bin. **Center** is off when a pocket, or a copy of a pattern, whose center is in the bin would
    leave it. X and Y relative to the bin stop where the last pocket whose center is in the bin, or
-   the last of a pattern's copies that reach it now, would leave. A pocket that only reaches over
-   the edge doesn't count: it leaves the bin when it moves, unless its center is then in it. They
-   also keep the middle in the bin, each on an axis where it is in it. Where the
-   middle is outside, only the pockets limit them, so the group can also move back away from the
-   bin for as long as the middle is outside. With no center and no copy in the bin, it can only move
-   toward it. **Move to bin** is grayed out for a bin that no pocket of the group would be in, and
-   offered when some would.
+   the last of a pattern's copies that reach it now, would leave, wherever the group's middle is. So
+   right after a move, a field can always go back to the value from before it, if the group had such a
+   center or copy then. A pocket that only reaches over the edge doesn't count: it leaves the bin when it
+   moves, unless its center is then in it. With no center and no copy in the bin, no pocket says where
+   to stop, and the middle does, on each axis by itself: where it is outside the bin it can only move
+   toward it, and where it is in the bin it stays there. Such a group can leave the bin when it moves:
+   unless a member that was cut in the bin then has its center there, or a copy that reaches it, the
+   group goes by its center, as described above. **Move to bin** is grayed out for a bin that no
+   pocket of the group would be in, and offered when some would.
 
    A member that moves with the group's bin counts as one that didn't move, in the bin or outside
    it, whether both are dragged or a baseplate carries the bin. Bins snap to the grid, and in a drag

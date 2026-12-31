@@ -4,6 +4,7 @@ import type { Locator } from '@playwright/test'
 import JSZip from 'jszip'
 import { StudioApp, mappingFromDrawnRect, readWhenComplete } from './app'
 import type { Point, SavedProject, SavedShape } from './app'
+import type { CommandId, MenuId } from '../src/shared/names'
 
 interface SavedPattern {
   id: string
@@ -44,7 +45,7 @@ async function drawSource(file: string): Promise<{
   toScreen: ReturnType<typeof mappingFromDrawnRect>
 }> {
   await app.page.getByRole('button', { name: 'New project' }).click()
-  await app.selectTool('Rectangle')
+  await app.selectTool('rectangle')
   await app.drag(rectFrom, rectTo)
   await app.expectShapeCount(1)
   const shape = (await app.save(file)).layoutSnapshot.shapes[0]
@@ -57,7 +58,7 @@ async function savePatterns(file: string): Promise<PatternProject['layoutSnapsho
 
 /** Make a pattern of the selection through the dialog. */
 async function pattern(counts: { x: number; y: number }): Promise<void> {
-  await app.menu('Edit', /^Pattern…/)
+  await app.menu('pattern')
   const dialog = app.page.getByRole('dialog', { name: 'Pattern' })
   await expect(dialog).toBeVisible()
   await setField(dialog, 'Count X', counts.x)
@@ -70,19 +71,19 @@ test('pattern a pocket, select it by any copy, edit its source, undo it', async 
   app = await StudioApp.launch()
   const { page } = app
   const file = join(app.dir, 'pattern.gfstudio')
-  const selectedRows = page.locator('aside button[aria-pressed="true"]')
+  const selectedRows = app.selectedRows
   const { shape, toScreen } = await drawSource(file)
 
   // Cancel leaves the layout and the history as they were.
-  await app.menu('Edit', /^Pattern…/)
+  await app.menu('pattern')
   const dialog = page.getByRole('dialog', { name: 'Pattern' })
   await setField(dialog, 'Count X', 4)
   await dialog.getByRole('button', { name: 'Cancel', exact: true }).click()
   await expect(dialog).toHaveCount(0)
-  await expect(page.locator('aside').getByRole('button', { name: /^Pattern/ })).toHaveCount(0)
+  await expect(app.row('Pattern')).toHaveCount(0)
   expect((await savePatterns(file)).patterns, 'nothing made on Cancel').toEqual([])
-  await page.getByRole('button', { name: 'History', exact: true }).click()
-  const history = page.getByRole('region', { name: 'History' }).locator('ol button')
+  await app.historyButton.click()
+  const history = app.historySteps
   await expect(history).toHaveText(['Add Rectangle 1', 'Start'])
 
   // Four copies along X, center to center.
@@ -108,7 +109,7 @@ test('pattern a pocket, select it by any copy, edit its source, undo it', async 
   const third = toScreen({ x: shape.x + 2 * pitch, y: shape.y })
   await page.mouse.click(third.x, third.y)
   await expect(selectedRows).toHaveText(/^Pattern/)
-  await expect(page.getByText('Pattern properties', { exact: true })).toBeVisible()
+  await expect(app.sectionTitle('patternProperties')).toBeVisible()
   await expect(page.getByRole('button', { name: 'Count X, 4', exact: true })).toBeVisible()
 
   // A double-click steps in to the source, whose size every copy takes.
@@ -129,7 +130,7 @@ test('pattern a pocket, select it by any copy, edit its source, undo it', async 
   await page.mouse.dblclick(third.x, third.y)
   await expect(selectedRows).toHaveText(/^Rectangle 1/)
   const width = Math.round(shape.width!) + 2
-  await setField(page.getByRole('region', { name: 'Properties' }), 'Width', width)
+  await setField(app.properties, 'Width', width)
   saved = await savePatterns(file)
   expect(saved.shapes[0].width, 'the source resized').toBeCloseTo(width, 3)
   expect(saved.patterns, 'the pattern kept').toEqual([made])
@@ -141,11 +142,11 @@ test('pattern a pocket, select it by any copy, edit its source, undo it', async 
   ])
 
   // Undo takes back the resize, and then the pattern, whole.
-  await app.menu('Edit', /^Undo/)
+  await app.menu('undo')
   saved = await savePatterns(file)
   expect(saved.shapes[0].width).toBeCloseTo(shape.width!, 3)
   expect(saved.patterns).toHaveLength(1)
-  await app.menu('Edit', /^Undo/)
+  await app.menu('undo')
   saved = await savePatterns(file)
   expect(saved.patterns, 'one undo removes the pattern').toEqual([])
   expect(saved.shapes).toHaveLength(1)
@@ -158,7 +159,7 @@ test('pattern a pattern, step in level by level, undo only the outer one', async
   app = await StudioApp.launch()
   const { page } = app
   const file = join(app.dir, 'nested.gfstudio')
-  const selectedRows = page.locator('aside button[aria-pressed="true"]')
+  const selectedRows = app.selectedRows
   const { shape, toScreen } = await drawSource(file)
 
   // A row of four, then that row three times up.
@@ -197,7 +198,7 @@ test('pattern a pattern, step in level by level, undo only the outer one', async
   await expect(page.getByRole('button', { name: 'Count X, 4', exact: true })).toBeVisible()
 
   // One undo removes only the outer pattern.
-  await app.menu('Edit', /^Undo/)
+  await app.menu('undo')
   saved = await savePatterns(file)
   expect(saved.patterns).toEqual([inner])
   expect(saved.shapes).toHaveLength(1)
@@ -207,24 +208,23 @@ test('pattern a pattern, step in level by level, undo only the outer one', async
 
 test('the right-click menu moves a pocket with all its copies into and out of a bin', async () => {
   app = await StudioApp.launch()
-  const { page } = app
   const file = join(app.dir, 'moved.gfstudio')
-  const menuItem = (name: string): Locator => page.getByRole('menuitem', { name, exact: true })
+  const menuItem = (id: CommandId | MenuId): Locator => app.menuItem(id, { exact: true })
   await drawSource(file)
   // Small enough that three of them fit in the bin.
-  const properties = page.getByRole('region', { name: 'Properties' })
+  const properties = app.properties
   await setField(properties, 'Width', 10)
   await setField(properties, 'Height', 10)
   await pattern({ x: 3, y: 1 })
   const [shape] = (await savePatterns(file)).shapes
-  await page.getByRole('button', { name: '2×2', exact: true }).first().click()
+  await app.addBin(2, 2)
   await app.expectBinCount(1)
-  const row = page.locator('aside').getByRole('button', { name: /^Pattern/ })
+  const row = app.row('Pattern')
   await row.click()
 
   await row.click({ button: 'right' })
-  await menuItem('Move to bin').hover()
-  await menuItem('Bin 1').click()
+  await menuItem('moveToBin').hover()
+  await app.menuItemNamed('Bin 1', { exact: true }).click()
   let saved = await savePatterns(file)
   const [bin] = saved.groups
   const reach = 2 * saved.patterns[0].axes[0].spacing.value
@@ -234,14 +234,14 @@ test('the right-click menu moves a pocket with all its copies into and out of a 
   expect(saved.shapes[0].y).toBeCloseTo(0, 3)
 
   await row.click({ button: 'right' })
-  await menuItem('Take out of bin').click()
+  await menuItem('takeOutOfBin').click()
   saved = await savePatterns(file)
   expect(saved.shapes[0].groupId, 'in no bin').toBeNull()
   expect(saved.shapes[0].x - shape.width! / 2).toBeGreaterThan(bin.x + bin.width)
 
   // Each was one step.
-  await app.menu('Edit', /^Undo/)
-  await app.menu('Edit', /^Undo/)
+  await app.menu('undo')
+  await app.menu('undo')
   saved = await savePatterns(file)
   expect(saved.shapes[0]).toMatchObject({ groupId: null, x: shape.x, y: shape.y })
   expect(app.errors, 'no renderer errors').toEqual([])
@@ -254,7 +254,7 @@ test('place copies by a list, in the dialog and in properties, and reopen the fi
   const file = test.info().outputPath('list.gfstudio')
   const { shape, toScreen } = await drawSource(file)
 
-  await app.menu('Edit', /^Pattern…/)
+  await app.menu('pattern')
   const dialog = page.getByRole('dialog', { name: 'Pattern' })
   const modeX = dialog.getByRole('radiogroup', { name: 'Spacing mode X' })
   await modeX.getByRole('radio', { name: 'List', exact: true }).click()
@@ -277,7 +277,7 @@ test('place copies by a list, in the dialog and in properties, and reopen the fi
   ])
 
   // The third copy is where its row says: a click there takes the pattern.
-  const selectedRows = page.locator('aside button[aria-pressed="true"]')
+  const selectedRows = app.selectedRows
   await page.mouse.click(emptyCanvas.x, emptyCanvas.y)
   await expect(selectedRows).toHaveCount(0)
   const third = toScreen({ x: shape.x + 100, y: shape.y })
@@ -285,7 +285,7 @@ test('place copies by a list, in the dialog and in properties, and reopen the fi
   await expect(selectedRows).toHaveText(/^Pattern/)
 
   // In properties each change is one step. Gaps keep the copies where they are.
-  const properties = page.getByRole('region', { name: 'Properties' })
+  const properties = app.properties
   await properties
     .getByRole('radiogroup', { name: 'Measure X' })
     .getByRole('radio', { name: 'Gap', exact: true })
@@ -297,7 +297,7 @@ test('place copies by a list, in the dialog and in properties, and reopen the fi
   expect(far).toBeCloseTo(60 - shape.width!, 3)
   await properties.getByRole('button', { name: 'Remove copy 2 X', exact: true }).click()
   expect((await savePatterns(file)).patterns[0].axes[0]).toMatchObject({ count: 2 })
-  await app.menu('Edit', /^Undo/)
+  await app.menu('undo')
   expect((await savePatterns(file)).patterns).toEqual([made])
   expect(app.errors, 'no renderer errors').toEqual([])
 
@@ -306,11 +306,8 @@ test('place copies by a list, in the dialog and in properties, and reopen the fi
   await app.stubOpenDialog(file)
   await app.page.getByRole('button', { name: 'Open project' }).click()
   await app.expectShapeCount(1)
-  await app.page
-    .locator('aside')
-    .getByRole('button', { name: /^Pattern/ })
-    .click()
-  const reopened = app.page.getByRole('region', { name: 'Properties' })
+  await app.row('Pattern').click()
+  const reopened = app.properties
   await expect(reopened.getByRole('button', { name: /^Gap X 3, / })).toBeVisible()
   expect(app.errors, 'no renderer errors after reopening').toEqual([])
 })
@@ -320,19 +317,19 @@ test('unlock a pattern into separate pockets, undo it, and reopen the file', asy
   const { page } = app
   // Not in app.dir: closing the app removes that, and the file is reopened afterwards.
   const file = test.info().outputPath('unlocked.gfstudio')
-  const selectedRows = page.locator('aside button[aria-pressed="true"]')
+  const selectedRows = app.selectedRows
   const { shape } = await drawSource(file)
 
   // With no pattern selected the command is there, and says what to select.
-  await page.getByRole('menuitem', { name: 'Edit', exact: true }).click()
-  await expect(page.getByRole('menuitem', { name: /^Unlock pattern/ })).toBeDisabled()
+  await app.openMenu('edit')
+  await expect(app.menuItem('unlockPattern')).toBeDisabled()
   await expect(page.getByText('Select one pattern.', { exact: true })).toBeVisible()
   await page.keyboard.press('Escape')
 
   await pattern({ x: 3, y: 1 })
   const [made] = (await savePatterns(file)).patterns
   const pitch = made.axes[0].spacing.value
-  await app.menu('Edit', /^Unlock pattern/)
+  await app.menu('unlockPattern')
   await expect(selectedRows).toHaveText([/^Rectangle 1 R/, /^Rectangle 1 2/, /^Rectangle 1 3/])
   let saved = await savePatterns(file)
   expect(saved.patterns).toEqual([])
@@ -346,13 +343,13 @@ test('unlock a pattern into separate pockets, undo it, and reopen the file', asy
   // The source is on its own now: a new size is only its own.
   await selectedRows.filter({ hasText: /^Rectangle 1 R/ }).click()
   const width = Math.round(shape.width!) + 2
-  await setField(page.getByRole('region', { name: 'Properties' }), 'Width', width)
+  await setField(app.properties, 'Width', width)
   saved = await savePatterns(file)
   expect(saved.shapes.map((s) => Math.abs(s.width! - width) < 1e-3)).toEqual([true, false, false])
 
   // Two undos: the resize, then the unlock as one step.
-  await page.getByRole('button', { name: 'History', exact: true }).click()
-  const history = page.getByRole('region', { name: 'History' }).locator('ol button')
+  await app.historyButton.click()
+  const history = app.historySteps
   await expect(history).toHaveText([
     'Resize Rectangle 1',
     'Unlock pattern',
@@ -360,12 +357,12 @@ test('unlock a pattern into separate pockets, undo it, and reopen the file', asy
     'Add Rectangle 1',
     'Start'
   ])
-  await app.menu('Edit', /^Undo/)
-  await app.menu('Edit', /^Undo/)
+  await app.menu('undo')
+  await app.menu('undo')
   saved = await savePatterns(file)
   expect(saved.patterns).toEqual([made])
   expect(saved.shapes).toHaveLength(1)
-  await app.menu('Edit', /^Redo/)
+  await app.menu('redo')
   expect((await savePatterns(file)).shapes).toHaveLength(3)
   expect(app.errors, 'no renderer errors').toEqual([])
 
@@ -386,14 +383,14 @@ test('unlock the outer of two patterns, leaving a separate pattern in each place
   await pattern({ x: 1, y: 3 })
 
   // The inner pattern can't be unlocked while it is repeated.
-  const rows = page.locator('aside').getByRole('button', { name: /^Pattern/ })
+  const rows = app.row('Pattern')
   await rows.nth(1).click({ button: 'right' })
-  await expect(page.getByRole('menuitem', { name: /^Unlock pattern/ })).toBeDisabled()
+  await expect(app.menuItem('unlockPattern')).toBeDisabled()
   await expect(page.getByText('Unlock the outer pattern first.', { exact: true })).toBeVisible()
   await page.keyboard.press('Escape')
 
   await rows.nth(0).click({ button: 'right' })
-  await page.getByRole('menuitem', { name: /^Unlock pattern/ }).click()
+  await app.menuItem('unlockPattern').click()
   await expect(rows).toHaveCount(3)
   const saved = await savePatterns(file)
   expect(saved.shapes).toHaveLength(3)
@@ -431,7 +428,7 @@ async function countTriangles(format: '3MF' | 'STL', bytes: Buffer): Promise<num
 
 /** Go to Preview and export both formats, once the bin is cut. */
 async function previewAndExport(): Promise<{ stl: number; threeMf: number }> {
-  await app.page.getByRole('radio', { name: 'Preview', exact: true }).click()
+  await app.switchTo('review')
   await expect(app.page.getByText(/\bReady$/)).toBeVisible({ timeout: 30_000 })
   return { stl: await exportedTriangles('STL'), threeMf: await exportedTriangles('3MF') }
 }
@@ -446,11 +443,11 @@ async function drawBinWithPocket(file: string): Promise<{
 }> {
   const { page } = app
   await page.getByRole('button', { name: 'New project' }).click()
-  await page.getByRole('button', { name: '2×2', exact: true }).first().click()
+  await app.addBin(2, 2)
   await app.expectBinCount(1)
   const looseFrom = { x: 820, y: 180 }
   const looseTo = { x: 880, y: 230 }
-  await app.selectTool('Rectangle')
+  await app.selectTool('rectangle')
   await app.drag(looseFrom, looseTo)
   await app.expectShapeCount(1)
   const { layoutSnapshot } = await app.save(file)
@@ -460,7 +457,7 @@ async function drawBinWithPocket(file: string): Promise<{
   // The pocket is 3 mm from the bin's left and front edges: copies go right and up from it,
   // about 20 mm apart, the default 5 mm gap. A copy sent the wrong way would end short of the
   // bin, wholly outside it, and cut nothing, so the counts below would not grow.
-  await app.selectTool('Rectangle')
+  await app.selectTool('rectangle')
   await app.drag(
     toScreen({ x: bin.x + 3, y: bin.y - 18 }),
     toScreen({ x: bin.x + 18, y: bin.y - 3 })
@@ -479,25 +476,24 @@ async function patternPocketAt(
   counts: { x: number; y: number }
 ): Promise<void> {
   const { page } = app
-  await page.getByRole('radio', { name: 'Design', exact: true }).click()
+  await app.switchTo('layout')
   await page.mouse.click(at.x, at.y)
-  await expect(page.locator('aside button[aria-pressed="true"]')).toHaveText(source)
+  await expect(app.selectedRows).toHaveText(source)
   await pattern(counts)
 }
 
 test('Preview and both exports cut every copy of a pattern', async () => {
   app = await StudioApp.launch()
-  const { page } = app
   // The loose rectangle is not exported.
   const { bin, toScreen } = await drawBinWithPocket(join(app.dir, 'cut.gfstudio'))
-  await app.selectTool('Select')
+  await app.selectTool('select')
   const one = await previewAndExport()
 
   // A row of three.
   const pocket = toScreen({ x: bin.x + 10, y: bin.y - 10 })
   await patternPocketAt(pocket, /^Rectangle 2/, { x: 3, y: 1 })
   // Export at once in Preview: it waits for the row to be cut, never writing the last mesh.
-  await page.getByRole('radio', { name: 'Preview', exact: true }).click()
+  await app.switchTo('review')
   expect(await exportedTriangles('STL'), 'an export at once has the row').toBeGreaterThan(one.stl)
   const row = await previewAndExport()
   expect(row.threeMf, 'the 3MF has the row').toBeGreaterThan(one.threeMf)
@@ -506,16 +502,15 @@ test('Preview and both exports cut every copy of a pattern', async () => {
 
 test('Preview and both exports cut every copy of a pattern in a pattern', async () => {
   app = await StudioApp.launch()
-  const { page } = app
   const { bin, toScreen } = await drawBinWithPocket(join(app.dir, 'cut.gfstudio'))
-  await app.selectTool('Select')
+  await app.selectTool('select')
   const pocket = toScreen({ x: bin.x + 10, y: bin.y - 10 })
   await patternPocketAt(pocket, /^Rectangle 2/, { x: 3, y: 1 })
   const row = await previewAndExport()
 
   // That row twice up: six pockets.
   await patternPocketAt(pocket, /^Pattern/, { x: 1, y: 2 })
-  await page.getByRole('radio', { name: 'Preview', exact: true }).click()
+  await app.switchTo('review')
   expect(await exportedTriangles('STL'), 'an export at once has both rows').toBeGreaterThan(row.stl)
   const grid = await previewAndExport()
   expect(grid.threeMf, 'the 3MF has both rows').toBeGreaterThan(row.threeMf)
@@ -529,9 +524,9 @@ test('a file keeps a pattern in a pattern, and cuts the same when it is opened a
   const file = test.info().outputPath('cut.gfstudio')
   const { bin, toScreen } = await drawBinWithPocket(file)
   const pocket = toScreen({ x: bin.x + 10, y: bin.y - 10 })
-  await app.selectTool('Select')
+  await app.selectTool('select')
   await patternPocketAt(pocket, /^Rectangle 2/, { x: 3, y: 1 })
-  await page.getByRole('radio', { name: 'Preview', exact: true }).click()
+  await app.switchTo('review')
   await expect(page.getByText(/\bReady$/)).toBeVisible({ timeout: 30_000 })
   const row = await exportedTriangles('STL')
   await patternPocketAt(pocket, /^Pattern/, { x: 1, y: 2 })
@@ -539,7 +534,7 @@ test('a file keeps a pattern in a pattern, and cuts the same when it is opened a
   expect(grid.stl, 'both rows are cut').toBeGreaterThan(row)
 
   // The file keeps the two patterns and the one pocket, not the copies.
-  await page.getByRole('radio', { name: 'Design', exact: true }).click()
+  await app.switchTo('layout')
   const saved = (await app.save(file)) as PatternProject
   expect(saved.layoutSnapshot.patterns).toHaveLength(2)
   expect(saved.layoutSnapshot.shapes.filter((s) => s.groupId === bin.id)).toHaveLength(1)
@@ -562,11 +557,11 @@ test('auto-arrange rotates a bin with the pattern in it', async () => {
 
   // A 1×4 bin, found on screen through a loose rectangle.
   await page.getByRole('button', { name: 'New project' }).click()
-  await page.getByRole('button', { name: '1×4', exact: true }).first().click()
+  await app.addBin(1, 4)
   await app.expectBinCount(1)
   const looseFrom = { x: 820, y: 180 }
   const looseTo = { x: 880, y: 230 }
-  await app.selectTool('Rectangle')
+  await app.selectTool('rectangle')
   await app.drag(looseFrom, looseTo)
   await app.expectShapeCount(1)
   let saved = await savePatterns(file)
@@ -574,7 +569,7 @@ test('auto-arrange rotates a bin with the pattern in it', async () => {
   const bin = saved.groups[0]
 
   // A pocket near its lower left, repeated two across and three up.
-  await app.selectTool('Rectangle')
+  await app.selectTool('rectangle')
   await app.drag(
     toScreen({ x: bin.x + 4, y: bin.y - 14 }),
     toScreen({ x: bin.x + 14, y: bin.y - 4 })
@@ -584,7 +579,7 @@ test('auto-arrange rotates a bin with the pattern in it', async () => {
   const [before] = (await savePatterns(file)).patterns
 
   // The bin only fits a drawer 4 units wide and 1 deep rotated.
-  await app.menu('Arrange', 'Auto-arrange bins…')
+  await app.menu('autoArrange')
   const dialog = page.getByRole('dialog', { name: 'Auto-arrange bins' })
   await dialog.getByText('Drawer', { exact: true }).click()
   await setField(dialog, 'Drawer width', 4 * 42)
@@ -620,11 +615,11 @@ test('splitting a bin keeps a pattern in one piece, and unlocks one that runs ac
 
   // A 2×2 bin, found on screen through a loose rectangle.
   await page.getByRole('button', { name: 'New project' }).click()
-  await page.getByRole('button', { name: '2×2', exact: true }).first().click()
+  await app.addBin(2, 2)
   await app.expectBinCount(1)
   const looseFrom = { x: 820, y: 180 }
   const looseTo = { x: 880, y: 230 }
-  await app.selectTool('Rectangle')
+  await app.selectTool('rectangle')
   await app.drag(looseFrom, looseTo)
   await app.expectShapeCount(1)
   let saved = await savePatterns(file)
@@ -633,7 +628,7 @@ test('splitting a bin keeps a pattern in one piece, and unlocks one that runs ac
 
   // Two pockets at the left: one repeated up, and one across the whole bin.
   const pocketAt = async (up: number, shapes: number): Promise<void> => {
-    await app.selectTool('Rectangle')
+    await app.selectTool('rectangle')
     await app.drag(
       toScreen({ x: bin.x + 6, y: bin.y - up - 10 }),
       toScreen({ x: bin.x + 16, y: bin.y - up })
@@ -649,7 +644,7 @@ test('splitting a bin keeps a pattern in one piece, and unlocks one that runs ac
   const pocketOf = (made: SavedPattern): SavedShape =>
     before.shapes.find((shape) => shape.id === made.sourceId)!
 
-  await page.getByRole('button', { name: /^Bin 1/ }).click()
+  await app.row('Bin 1').click()
   await page.getByRole('button', { name: 'Place cuts', exact: true }).click()
   await page.getByRole('button', { name: 'Split into 2 pieces', exact: true }).click()
   await app.expectBinCount(2)
@@ -668,10 +663,10 @@ test('splitting a bin keeps a pattern in one piece, and unlocks one that runs ac
   expect(pockets.length).toBeGreaterThanOrEqual(4)
 
   // One undo brings back the bin exactly as it was.
-  await app.menu('Edit', /^Undo/)
+  await app.menu('undo')
   await app.expectBinCount(1)
   expect(await savePatterns(file)).toEqual(before)
-  await app.menu('Edit', /^Redo/)
+  await app.menu('redo')
   await app.expectBinCount(2)
   expect(await savePatterns(file)).toEqual(saved)
   expect(app.errors, 'no renderer errors').toEqual([])
@@ -687,20 +682,19 @@ test('splitting a bin keeps a pattern in one piece, and unlocks one that runs ac
 
 test('cut, copy and paste a pattern, and a bin with one', async () => {
   app = await StudioApp.launch()
-  const { page } = app
   // Not in app.dir: closing the app removes that, and the file is reopened afterwards.
   const file = test.info().outputPath('paste.gfstudio')
-  const selectedRows = page.locator('aside button[aria-pressed="true"]')
+  const selectedRows = app.selectedRows
   const { bin } = await drawBinWithPocket(file)
   await pattern({ x: 3, y: 1 })
   const before = await savePatterns(file)
   const pocket = before.shapes.find((s) => s.groupId === bin.id)!
 
   // Cut takes the pocket and its pattern, and a paste puts both back where they were.
-  await app.menu('Edit', /^Cut/)
+  await app.menu('cut')
   await app.expectShapeCount(1)
   expect((await savePatterns(file)).patterns).toEqual([])
-  await app.menu('Edit', /^Paste/)
+  await app.menu('paste')
   await app.expectShapeCount(2)
   await expect(selectedRows).toHaveText(/^Pattern/)
   let saved = await savePatterns(file)
@@ -711,8 +705,8 @@ test('cut, copy and paste a pattern, and a bin with one', async () => {
   expect(saved.patterns[0]).toMatchObject({ sourceId: back.id, axes: before.patterns[0].axes })
 
   // Copied and pasted, it is a second pattern in the bin, of a pocket of its own.
-  await app.menu('Edit', /^Copy/)
-  await app.menu('Edit', /^Paste/)
+  await app.menu('copy')
+  await app.menu('paste')
   await app.expectShapeCount(3)
   await expect(selectedRows).toHaveText(/^Pattern/)
   saved = await savePatterns(file)
@@ -721,14 +715,14 @@ test('cut, copy and paste a pattern, and a bin with one', async () => {
   expect(saved.shapes.filter((s) => s.groupId === bin.id)).toHaveLength(2)
 
   // The paste is one step.
-  await app.menu('Edit', /^Undo/)
+  await app.menu('undo')
   await app.expectShapeCount(2)
   expect((await savePatterns(file)).patterns).toHaveLength(1)
 
   // The bin's copy has its own pattern, and a reopened file has both.
-  await page.getByRole('button', { name: /^Bin 1/ }).click()
-  await app.menu('Edit', /^Copy/)
-  await app.menu('Edit', /^Paste/)
+  await app.row('Bin 1').click()
+  await app.menu('copy')
+  await app.menu('paste')
   await app.expectBinCount(2)
   saved = await savePatterns(file)
   expect(saved.patterns).toHaveLength(2)

@@ -24,9 +24,9 @@ import {
   type LibraryResult
 } from '@/lib/library-pockets'
 import { POCKET_LIBRARY, sizeText } from '@/lib/pocket-library'
-import { PATTERN_LIMITS } from '../../../shared/patterns'
-import { DEFAULT_GRIDFINITY_CONFIG } from '../../../shared/types/project'
-import { FieldNote } from './FieldNote'
+import { PATTERN_LIMITS } from '../../../../shared/patterns'
+import { DEFAULT_GRIDFINITY_CONFIG } from '../../../../shared/types/project'
+import { FieldNote } from '../FieldNote'
 
 const CATEGORIES = [...new Set(POCKET_LIBRARY.map((item) => item.category))]
 

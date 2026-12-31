@@ -6,8 +6,8 @@
 **Input**: #601 "Generate baseplates", and the direction on it: modular and extensible, magnets
 and screw holes to start; baseplates handled like artboards in Illustrator, in their own mode;
 moving, copying or deleting a baseplate optionally takes its contents, set per project; drawer
-bounds shown in baseplate mode, with alignment of the baseplates inside them; export like bins;
-cut by print bed size.
+bounds shown on the canvas (in baseplate mode only at first, at all times since #895), with
+alignment of the baseplates inside them; export like bins; cut by print bed size.
 
 The five questions this spec started with are answered under [Decisions](#decisions).
 
@@ -32,27 +32,70 @@ centroid rule as pockets in bins (`containment.ts`).
 
 ### User Story 1 - Add and edit baseplates in baseplate mode (P1)
 
-A Baseplate tool joins the toolbar. Choosing it enters baseplate mode, like the artboard tool:
+A Baseplate tool joins the toolbar. Choosing it starts work on baseplates ("baseplate mode" in
+this spec and in the code), which is a state of its own and not the active tool (issue #894,
+`docs/design/app-structure.md` M5, M8 and M9):
 
-- Bins and pockets are dimmed and cannot be selected or moved. Baseplates can.
-- Dragging on empty canvas, or over a bin that is on no baseplate, draws a new baseplate,
-  snapped to whole cells. A plain drag can't also be the rubber band, so that is Shift+drag, as
-  it already is over bins.
-- A baseplate can be selected (click, Shift+drag, shift-click), moved, which snaps the corner of
-  its cells to the grid as a bin's does while others selected keep their distance from it, resized
-  from its handles (whole cells only), copied, pasted and deleted, with the usual shortcuts and
-  menus. Clicking a bin that is on a baseplate selects the baseplate under it.
+- Bins and pockets are dimmed on the canvas and cannot be selected or moved there. Baseplates
+  can.
+- The work starts when the Baseplate tool is picked, or when a baseplate or the drawer is
+  selected, which a click on its row in the left panel does at any time (#895). It ends with
+  Escape, when a bin, a pocket or a pattern is selected, when a tool that
+  draws a bin or a pocket is picked, on leaving Design, or when another project takes the open
+  one's place (New, Open, Open recent). Picking Select does not end it, and neither do an
+  emptied selection, undo or redo. Starting or ending it by a tool or by Escape
+  clears the selection.
+- The Baseplate tool only draws. A drag anywhere, also from a baseplate or from a handle of one,
+  draws a new baseplate, snapped to whole cells, and the tool then goes back to Select with the
+  new baseplate selected. A click with it selects nothing and clears the selection (Shift+click
+  leaves it as it is). Its press takes the keyboard as any press on the canvas does: a name or
+  number being typed is entered first, and so it is for a press that pans. Either closes a menu
+  of the menu bar that is open, as a press with Select does, and draws or pans all the same.
+- Every other way of adding a baseplate ends as drawing does, with it selected and the Select
+  tool active: Add at Baseplates in the left panel, Fill drawer, Paste, Paste here and
+  Duplicate.
+- Select does the rest. A baseplate can be selected (click, Shift+click, a rubber band from empty
+  canvas, or its row in the left panel), moved, which snaps the corner of its cells to the grid as a bin's does while others
+  selected keep their distance from it, and resized from its handles (whole cells only). It is
+  copied, pasted and deleted with the usual shortcuts and menus. Clicking a bin that is on a
+  baseplate selects the baseplate under it.
+- The drawer can be selected too, alone, under the fixed id `DRAWER_ID`, which no file may use.
+  Selected, its outline takes the selection color. It has no handles and still takes no clicks,
+  and of the commands only Delete applies to it. Its row in the left panel selects it, and so
+  does adding it. A right-click on the canvas clears the selection first, so the drawer's menu
+  is on its row.
 - A copy goes to the right of the baseplates, at least one cell clear of them. **Paste here**
   is refused where the copy would overlap another baseplate. Either way it goes on the grid as it
   is by then, which aligning can have moved since the baseplate was copied.
-- The left sidebar has a size picker that adds a baseplate, and lists them. The properties show
-  the selected baseplate's name and size in cells, and from the steps that build them its
-  features (step 2) and padding (step 4).
-- Escape or the Select tool leaves baseplate mode.
+- The left panel is the outline of the whole project (#895), the same whatever tool is active
+  and whichever side is worked on: Space, with the drawer's row (or "No drawer" with Add
+  drawer); Baseplates, with its count, Add, which shows and hides a width, a depth and a button
+  that adds a baseplate, and a row for each baseplate; then Bins, Not in a bin and the pocket
+  library. At
+  first it listed only the first two, and only in baseplate mode. No row is dimmed. A click on a
+  baseplate's row or the drawer's selects it and so starts the work, and a click on the row of
+  a bin, a pocket, a pattern or a group ends it. A baseplate and a bin are never selected
+  together: a Shift, Cmd or Ctrl click on a row of the other side selects that row alone.
+  Among the baseplates' rows Shift reaches along them and Cmd or Ctrl adds or removes one, and
+  the drawer's row always selects the drawer alone. Add drawer and Add at Baseplates work from
+  either side, and select what they add. The properties show the
+  selected baseplate's name and size in cells, and from the steps that build them its features
+  (step 2) and padding (step 4), then "In the drawer": the alignment, Pad to drawer and "Move
+  contents with baseplate". The drawer's properties show its width, depth and clearance, then
+  "Fill": the alignment and Fill drawer. Both end with Delete selected (issue #894).
+- Escape goes back to the bins: a baseplate being drawn is called off first, and a baseplate
+  that is held stays held. When the work ends with the Baseplate tool active, or starts with a
+  tool for bins or pockets active, the tool becomes Select.
+- The hint under the canvas says what the tool does there: with Select, "Click to select. Drag
+  to move.", and with the Baseplate tool, "Drag to draw a baseplate.". Both name Esc as the way
+  back to the bins.
 - The project's base unit can't be changed while it has baseplates, as with bins.
 
 Outside baseplate mode baseplates are drawn under everything else, outlined with their cell
-grid, and cannot be selected, so they never get in the way of bins.
+grid, and cannot be selected, so they never get in the way of bins. The drawer's outline is
+drawn under everything else then too (#895), under the baseplates and as it looks in baseplate
+mode when it is not selected. It takes no clicks in either: a click on it reaches the bin, the
+pocket or the empty canvas there, and a rubber band starts on it as anywhere.
 
 Every change is one undo step, named in History ("Add Baseplate 1", "Move Baseplate 1", and from step 3 "Move Baseplate 1
 and 3 bins").
@@ -60,17 +103,29 @@ and 3 bins").
 **Acceptance**:
 
 1. **Given** an empty project, **When** the person chooses the Baseplate tool and drags out a
-   rectangle 3 × 2 cells, **Then** a 3 × 2 baseplate appears, is listed in the sidebar and is
-   selected.
+   rectangle 3 × 2 cells, **Then** a 3 × 2 baseplate appears, is listed in the left panel and is
+   selected, and the tool is Select.
 2. **Given** baseplate mode, **When** the person clicks a bin that is on no baseplate,
    **Then** nothing is selected.
 3. **Given** a baseplate, **When** the person leaves baseplate mode and clicks on it,
    **Then** it is not selected and a bin drawn there lands on top of it.
+4. **Given** baseplate mode, **When** the person picks Select, **Then** baseplates are still what
+   is worked on, and Escape goes back to the bins.
+5. **Given** the Baseplate tool and a selected baseplate, **When** the person drags from its
+   middle or from a handle, **Then** it neither moves nor changes size, and a new baseplate is
+   drawn.
+6. **Given** bins being worked on with Select, **When** the person clicks a baseplate's row or
+   the drawer's in the left panel, **Then** it is selected, baseplates are what is worked on and
+   the bins are dimmed; **When** they then click a bin's row, **Then** the bin is selected and
+   bins are worked on again (#895).
+7. **Given** any tool, **When** the person picks another, **Then** the left panel lists the same
+   sections and rows (#895).
 
 ### User Story 2 - Contents follow the baseplate (P1)
 
-A checkbox in baseplate mode, "Move contents with baseplate", saved with the project and on by
-default (Illustrator's "Move/Copy Artwork with Artboard").
+A checkbox in a baseplate's properties, "Move contents with baseplate", one setting for the whole
+project, saved with it and on by default (Illustrator's "Move/Copy Artwork with Artboard").
+Changing it is not an undo step.
 
 - When it is on, moving a baseplate moves the bins on it, with their pockets; copying a
   baseplate copies them too. Deleting a baseplate leaves its bins ([decision 5](#decisions)).
@@ -101,20 +156,33 @@ default (Illustrator's "Move/Copy Artwork with Artboard").
 
 ### User Story 3 - Drawer bounds and alignment (P2)
 
-In baseplate mode the person can set the drawer (or tray) size: width and depth in mm. The
-drawer is drawn as an outline on the canvas. With a drawer set:
+The person can add the drawer (or tray) from under Space in the left panel, in baseplate mode
+or outside it (#895), which selects it and so starts baseplate mode, and set its size in
+its properties: width and depth in mm, and the clearance. The drawer is drawn as an outline on
+the canvas, which stays there outside baseplate mode (#895), and listed under Space with
+its size. With a drawer set:
 
-- An alignment control with left / center / right and front / middle / back aligns the selected
-  baseplates, taken together, inside the drawer. With "Move contents" on, their bins go with
-  them.
-- **Fill drawer** creates the largest baseplate that fits (less a clearance, 0.5 mm per side by
-  default), placed by the current alignment. If it is larger than the print bed it is offered
-  for splitting (Story 5).
-- **Pad to drawer** sets the selected baseplates' padding so that, with the alignment, they
-  fill the drawer less the clearance. This is "where the extra space goes": aligned left, the
-  padding is all on the right.
+- An alignment control with left / center / right and front / middle / back, in a baseplate's
+  properties, aligns the selected baseplates, taken together, inside the drawer. With "Move
+  contents" on, their bins go with them. The same control in the drawer's properties moves
+  nothing: it chooses where Fill drawer puts the baseplate. It is one choice, shown in both.
+- **Fill drawer**, in the drawer's properties, creates the largest baseplate that fits (less a
+  clearance, 0.5 mm per side by default), placed by the current alignment. If it is larger than
+  the print bed it is offered for splitting (Story 5).
+- **Pad to drawer**, in a baseplate's properties, sets the selected baseplates' padding so
+  that, with the alignment, they fill the drawer less the clearance. This is "where the extra
+  space goes": aligned left, the padding is all on the right.
 
-Without a drawer set, the alignment and fill controls are disabled and say why.
+Without a drawer set, the alignment and Pad to drawer in a baseplate's properties are disabled
+and say why ("Add a drawer to align and pad to it."), and Fill drawer is not shown, since it is
+in the drawer's properties.
+
+- Add drawer and Fill drawer each take away the button they were started from, so the keyboard
+  goes to the row of what was added: the drawer's, or the new baseplate's. Delete then removes
+  it.
+- The drawer is deleted as anything selected is: Delete selected in its properties, the Delete
+  key, or Delete in its row's right-click menu. It is one step, "Delete drawer", and the
+  baseplates stay.
 
 - A new drawer starts at the lower-left corner of the baseplates there are, or else at the canvas
   origin. Changing its size keeps that corner. Changing the drawer moves no baseplate.
@@ -278,8 +346,9 @@ type BaseplateFeature =
 - `LayoutEngine` gains baseplate operations (add, update, remove, list, hit testing in
   baseplate mode) and a mode switch that changes what can be selected. Konva draws baseplates
   in a layer under the bins. It also gains drawer operations (set, update, remove), and Konva
-  draws the drawer outline in baseplate mode. Baseplates and the drawer are part of
-  `LayoutSnapshot`, so undo and redo, save and open cover them with no extra work.
+  draws the drawer outline on the baseplates' layer, in baseplate mode and outside it (#895).
+  Baseplates and the drawer are part of `LayoutSnapshot`, so undo and redo, save and open cover
+  them with no extra work.
 - "Contents" is computed outside the adapter, from snapshots (`containment.ts`), so it is the
   same for any engine.
 - Positions shown in the sidebar use `position-frame.ts`, like everything else.
@@ -423,7 +492,8 @@ Answered on #601 on 2026-12-22. The options not taken are kept short, for the re
    it with the baseplates, so bins keep snapping to one grid that matches the plates. All
    baseplates in a project share it. Not taken: a grid for each baseplate, whose snapping is
    harder to predict.
-3. **Drawers per project: one for now**, set in baseplate mode.
+3. **Drawers per project: one for now**, set in baseplate mode (since #895, added from the left
+   panel at any time, which starts baseplate mode).
 4. **Screw holes: both kinds, as two features**, `drawerScrewHoles` and `binScrewHoles`.
 5. **Deleting a baseplate leaves its bins**, also with "Move contents with baseplate" on, as
    Illustrator does when an artboard is deleted. The checkbox covers move and copy.

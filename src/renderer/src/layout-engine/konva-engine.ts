@@ -61,7 +61,7 @@ import { onGrid } from './input-math'
 import { polygonBboxCenter } from './polygon-center'
 import { konvaShapeBounds } from './konva-shape-bounds'
 import { KonvaBaseplates } from './konva-baseplates'
-import { DEFAULT_BASEPLATE_SETTINGS } from '../../../shared/baseplates'
+import { DEFAULT_BASEPLATE_SETTINGS, DRAWER_ID } from '../../../shared/baseplates'
 import type { DrawerData } from '../../../shared/baseplates'
 import { KonvaPatternRenderer, PATTERN_COPY, PATTERN_NODE } from './konva-pattern-renderer'
 import {
@@ -1619,8 +1619,11 @@ export class KonvaEngine implements LayoutEngine {
     const start = this.adjustedDrawer
     if (changed) {
       if (options?.transient) this.adjustedDrawer ??= { from: this.drawer }
+      const wasSelected = this.baseplates.selectedIds().includes(DRAWER_ID)
       this.drawer = structuredClone(drawer)
       this.baseplates.drawDrawer(this.drawer)
+      // A drawer that is removed while it is selected leaves nothing selected, and says so.
+      if (wasSelected && !this.drawer) this.emit('selectionChanged', { ids: [] })
     }
     if (options?.transient) {
       if (changed) this.emit('drawerAdjusting', {})
@@ -1641,6 +1644,15 @@ export class KonvaEngine implements LayoutEngine {
     if (this.disposed || !this.mainLayer || on === this.baseplateMode) return
     this.callOffDrag()
     this.clearSelection()
+    this.switchBaseplateMode(on)
+  }
+
+  /**
+   * Start or end work on baseplates, and tell of it. What is selected is the caller's to deal
+   * with first: `setBaseplateMode` clears it, and `select` puts the new selection in its place.
+   */
+  private switchBaseplateMode(on: boolean): void {
+    if (!this.mainLayer) return
     this.baseplateMode = on
     this.baseplates.setActive(on)
     // Bins and shapes take no pointer events then, so a press goes through to a plate.
@@ -1648,6 +1660,40 @@ export class KonvaEngine implements LayoutEngine {
     this.mainLayer.opacity(on ? DIMMED_OPACITY : 1)
     if (!on) this.mainLayer.moveToTop()
     this.stage?.batchDraw()
+    // Straight to the listeners: the layout has not changed, so this is not counted as a change.
+    this.emitter.emit('baseplateModeChanged', { on })
+  }
+
+  /**
+   * Whether these are all baseplates or the drawer (true), or all bins, shapes or patterns
+   * (false). Null when they are neither: none, some of each, or an id of nothing there is.
+   */
+  private sideOf(ids: string[]): boolean | null {
+    if (ids.length === 0) return null
+    const isPlate = (id: string): boolean =>
+      this.baseplates.has(id) || (id === DRAWER_ID && this.drawer !== null)
+    if (ids.every(isPlate)) return true
+    const isItem = (id: string): boolean =>
+      this.shapeMap.has(id) || this.groupMap.has(id) || this.patterns.some((p) => p.id === id)
+    return ids.every(isItem) ? false : null
+  }
+
+  /**
+   * Start work on baseplates when everything about to be selected is a baseplate or the
+   * drawer, and end it when everything is a bin, a shape or a pattern. The switch comes before
+   * the selection, and drops the one there was without a word: `setBaseplateMode` would clear
+   * the new one.
+   */
+  private workOnSideOf(ids: string[]): void {
+    const side = this.sideOf(ids)
+    if (side === null || side === this.baseplateMode || !this.mainLayer) return
+    this.callOffDrag()
+    this.dropSelection()
+    this.switchBaseplateMode(side)
+  }
+
+  getBaseplateMode(): boolean {
+    return this.baseplateMode
   }
 
   setMoveContents(on: boolean): void {
@@ -2971,6 +3017,7 @@ export class KonvaEngine implements LayoutEngine {
 
   select(ids: string[]): void {
     if (this.disposed || !this.transformer) return
+    this.workOnSideOf(ids)
     if (this.baseplateMode) {
       // Or the handles would go on with what they are on next.
       this.callOffDrag()
@@ -3084,6 +3131,12 @@ export class KonvaEngine implements LayoutEngine {
 
   addToSelection(ids: string[]): void {
     if (this.disposed || !this.transformer) return
+    // Of the other side, they are the whole selection: nothing selected there stays.
+    const side = this.sideOf(ids)
+    if (side !== null && side !== this.baseplateMode) {
+      this.select(ids)
+      return
+    }
     // A pattern added takes the place of a level of it, selected in the sidebar.
     const outermost = outermostFinder(this.patterns)
     const added = new Set(ids.map(outermost))
@@ -3103,13 +3156,18 @@ export class KonvaEngine implements LayoutEngine {
   clearSelection(): void {
     if (this.disposed || !this.transformer) return
     if (this.baseplateMode) this.callOffDrag()
+    this.dropSelection()
+    this.emit('selectionChanged', { ids: [] })
+  }
+
+  /** Leave nothing selected on either side, and tell nobody. */
+  private dropSelection(): void {
     this.patternRenderer.showSources([])
-    this.transformer.nodes([])
+    this.transformer?.nodes([])
     this.selectedInBins.clear()
     this.enteredGroup = null
     this.baseplates.select([])
     this.mainLayer?.batchDraw()
-    this.emit('selectionChanged', { ids: [] })
   }
 
   getSelectedIds(): string[] {

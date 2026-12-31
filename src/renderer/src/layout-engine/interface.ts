@@ -196,18 +196,37 @@ export interface LayoutEngine {
    */
   moveBaseplates(ids: readonly string[], dx: number, dy: number): boolean
   /**
-   * Set the drawer the baseplates go in, or take it away with null. It is outlined in
-   * baseplate mode. With `transient` it is one step of a change still in progress: the last
-   * step has to be set again without it to be recorded.
+   * Set the drawer the baseplates go in, or take it away with null. With `transient` it is
+   * one step of a change still in progress: the last step has to be set again without it to be
+   * recorded.
+   *
+   * The drawer is outlined on the canvas at all times, in baseplate mode and out of it, where
+   * the outline lies under the bins and shapes as the baseplates do. It looks the same in both
+   * and never takes a click: `objectAt` and `objectsInRect` never give it.
+   *
+   * The drawer can be what is selected, by the id `DRAWER_ID` (`shared/baseplates.ts`): alone,
+   * never with baseplates. Its outline then takes the baseplates' color, with no handles, and
+   * still takes no clicks. It stays selected when it changes, and is not once it is taken away,
+   * a snapshot is loaded or work on baseplates ends.
    */
   setDrawer(drawer: DrawerData | null, options?: { transient?: boolean }): void
   getDrawer(): DrawerData | null
   /**
    * Work on the baseplates instead of the bins and shapes, or go back. While on, only
    * baseplates can be hit, selected, moved and resized, and the rest is dimmed; while off,
-   * baseplates can't be. Changing it clears the selection. It is not part of a snapshot.
+   * baseplates can't be. Changing it calls off a drag, clears the selection and raises
+   * `baseplateModeChanged`. It is not part of a snapshot.
+   *
+   * `select` starts and ends the work too, by what it is given. An emptied selection, an undo
+   * and a redo leave it as it is.
+   *
+   * The engine owns this: it is the one record of whether baseplates are being worked on. No
+   * tool has to be active for it. React reads it with `useWorkingOnBaseplates`
+   * (`hooks/useBaseplateWork.ts`) and keeps no copy.
    */
   setBaseplateMode(on: boolean): void
+  /** Whether baseplates are being worked on: see `setBaseplateMode`. */
+  getBaseplateMode(): boolean
   /**
    * Whether dragging baseplates takes the bins on them along, as the project is set. Which
    * bins those are is settled when the drag starts (`binsOnBaseplates`), and until it ends
@@ -234,9 +253,23 @@ export interface LayoutEngine {
   getGroupWarnings(): string[]
 
   // ─── Selection ──────────────────────────────────────────────────────────────
+  /**
+   * Select these, in place of what is selected. What they are decides what is worked on
+   * (`setBaseplateMode`): baseplates or the drawer (`DRAWER_ID`) and nothing else start work on
+   * baseplates, and bins, shapes or patterns and nothing else end it. None, some of each, or an
+   * id of nothing there is change neither; what is not of the side worked on is then passed
+   * over. The drawer named with baseplates is passed over too.
+   *
+   * A switch comes first, with one `baseplateModeChanged` while nothing is selected, and then
+   * one `selectionChanged` with the new selection.
+   */
   select(ids: string[]): void
   /** Alias for select() — used by InputActionHandler. */
   selectIds(ids: string[]): void
+  /**
+   * Add these to what is selected. Ids that are all of the other side (see `select`) are
+   * selected in place of it, as `select` would.
+   */
   addToSelection(ids: string[]): void
   removeFromSelection(ids: string[]): void
   clearSelection(): void
