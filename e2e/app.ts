@@ -135,6 +135,12 @@ type DrawerPlace = 'Left' | 'Center' | 'Right' | 'Front' | 'Middle' | 'Back'
  */
 type OutlineSectionId = 'space' | Exclude<ListId, 'plates'>
 
+/** The parts of the left panel whose title has Add at its right, which opens a row to add from. */
+type AddList = Extract<OutlineSectionId, 'bins' | 'baseplates'>
+
+/** The fields of that row, and of a bin's or a baseplate's size in Properties, by their names. */
+type SizeName = 'Width' | 'Depth'
+
 /** A part of one panel, whose title there is its name alone. */
 type TitledSectionId = Exclude<
   Extract<Section, { panels: readonly [unknown] }>,
@@ -469,32 +475,63 @@ export class StudioApp {
   }
 
   /**
-   * A size in a grid of sizes of the left panel: "2×1" is two units wide and one deep. `within`
-   * is the part of the panel whose grid it is.
+   * Add, at the right of the title of Bins or of Baseplates in the left panel. It reads "Add",
+   * and shows and hides the row a bin or a baseplate is added from: `aria-expanded` says which.
+   * The button in that row is `commandButton('addBin')` or `commandButton('addBaseplate')`.
    */
-  private sizeButton(within: Locator, width: number, depth: number): Locator {
-    return within.getByRole('button', { name: `${width}×${depth}`, exact: true })
+  addLink(list: AddList): Locator {
+    return this.section(list).getByRole('button', { name: COMMAND_NAMES.add, exact: true })
   }
 
   /**
-   * Add a bin this many grid units wide and deep, from the sizes that Add at Bins shows in the
-   * left panel. It opens them first if they are closed.
+   * The Width or the Depth field of the row Add shows under Bins or Baseplates, as it is until
+   * it is typed in: it reads as "Width, 2u". A click opens it: `addSizeInput`.
+   */
+  addSizeField(list: AddList, name: SizeName): Locator {
+    return this.section(list).getByRole('button', { name: new RegExp(`^${name}, `) })
+  }
+
+  /** That field while it is typed in. Enter in it adds, and Esc closes the row. */
+  addSizeInput(list: AddList, name: SizeName): Locator {
+    return this.section(list).getByRole('textbox', { name, exact: true })
+  }
+
+  /**
+   * Open the Width or the Depth field of the row Add shows under Bins or Baseplates, and type
+   * `text` in place of its number. The field stays open: press Enter in what this returns to
+   * add, or click something else to leave the field with that number.
+   */
+  async typeAddSize(list: AddList, name: SizeName, text: string): Promise<Locator> {
+    await this.addSizeField(list, name).click()
+    const input = this.addSizeInput(list, name)
+    await input.fill(text)
+    return input
+  }
+
+  private async addBySize(list: AddList, width: number, depth: number): Promise<void> {
+    const add = this.addLink(list)
+    if ((await add.getAttribute('aria-expanded')) !== 'true') await add.click()
+    await this.typeAddSize(list, 'Width', String(width))
+    await this.typeAddSize(list, 'Depth', String(depth))
+    await this.commandButton(list === 'bins' ? 'addBin' : 'addBaseplate').click()
+  }
+
+  /**
+   * Add a bin this many grid units wide and deep, from the row that Add at Bins shows in the left
+   * panel: its two fields, then its Add bin button. It opens the row first if it is closed.
    */
   async addBin(width: number, depth: number): Promise<void> {
-    const add = this.commandButton('addBin')
-    if ((await add.getAttribute('aria-expanded')) !== 'true') await add.click()
-    await this.sizeButton(this.section('bins'), width, depth).click()
+    await this.addBySize('bins', width, depth)
   }
 
   /**
-   * Add a baseplate this many grid units wide and deep, from the sizes that Add at Baseplates
-   * shows in the left panel. It opens them first if they are closed. The new baseplate is
-   * selected, so baseplates are what is worked on afterwards, with the Select tool.
+   * Add a baseplate this many grid units wide and deep, from the row that Add at Baseplates
+   * shows in the left panel: its two fields, then its Add baseplate button. It opens the row
+   * first if it is closed. The new baseplate is selected, so baseplates are what is worked on
+   * afterwards, with the Select tool.
    */
   async addBaseplate(width: number, depth: number): Promise<void> {
-    const add = this.commandButton('addBaseplate')
-    if ((await add.getAttribute('aria-expanded')) !== 'true') await add.click()
-    await this.sizeButton(this.section('baseplates'), width, depth).click()
+    await this.addBySize('baseplates', width, depth)
   }
 
   /**
@@ -659,9 +696,20 @@ export class StudioApp {
     return this.page.getByRole('region', { name: PANEL_NAMES.properties })
   }
 
-  /** Give what is selected this size, in grid units, from the grid of sizes in Properties. */
-  async pickSize(width: number, depth: number): Promise<void> {
-    await this.properties.getByRole('button', { name: `${width}×${depth}`, exact: true }).click()
+  /**
+   * Give the selected bin or baseplate this size, in grid units, with W and then D in
+   * Properties, each entered with Enter. A side that has that size already is no step.
+   */
+  async setSize(width: number, depth: number): Promise<void> {
+    for (const [name, units] of [
+      ['Width', width],
+      ['Depth', depth]
+    ] as const) {
+      await this.properties.getByRole('button', { name: new RegExp(`^${name}, `) }).click()
+      const field = this.properties.getByRole('textbox', { name, exact: true })
+      await field.fill(String(units))
+      await field.press('Enter')
+    }
   }
 
   /**

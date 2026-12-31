@@ -412,11 +412,11 @@ test('rows are one line at every depth, and Add at Bins adds a bin', async () =>
   expect(await nameLeft(row('Rectangle 1'))).toBeCloseTo(await nameLeft(row('Bin 2')), 0)
 
   // ── Add at Bins ────────────────────────────────────────────────────────────
-  // The bins were added from its sizes, so they are still open, under the title.
-  const add = app.commandButton('addBin')
+  // The bins were added from its row, so it is still open, under the title.
+  const add = app.addLink('bins')
   await expect(add).toHaveText('Add')
   await expect(add).toHaveAttribute('aria-expanded', 'true')
-  const size = app.section('bins').getByRole('button', { name: '1×1', exact: true })
+  const size = app.addSizeField('bins', 'Width')
   await expect(size).toBeVisible()
   const [titleBox, sizeBox, firstRow] = [
     (await app.listTitle('bins', 2).boundingBox())!,
@@ -430,7 +430,7 @@ test('rows are one line at every depth, and Add at Bins adds a bin', async () =>
   expect(addBox.x).toBeGreaterThan(titleBox.x + titleBox.width)
   const middle = (box: { y: number; height: number }): number => box.y + box.height / 2
   expect(Math.abs(middle(addBox) - middle(titleBox)), 'on the title’s line').toBeLessThanOrEqual(2)
-  // It hides them, and `addBin` opens them again to add a bin, whose row is open.
+  // It hides the row, and `addBin` opens it again to add a bin, whose row is open.
   await add.click()
   await expect(add).toHaveAttribute('aria-expanded', 'false')
   await expect(size).toHaveCount(0)
@@ -819,8 +819,8 @@ async function expectDrawnLayout(titles: string[]): Promise<void> {
   // Add is at the right of its title, on the title's line.
   const middle = (box: { y: number; height: number }): number => box.y + box.height / 2
   for (const [add, title] of [
-    [app.commandButton('addBaseplate'), titles[1]],
-    [app.commandButton('addBin'), titles[2]]
+    [app.addLink('baseplates'), titles[1]],
+    [app.addLink('bins'), titles[2]]
   ] as const) {
     await expect(add).toHaveText('Add')
     const [addBox, titleBox] = [
@@ -1101,8 +1101,8 @@ test('the panel is the drawing’s with the Tool tray example: a pocket, a basep
   await app.commandButton('addDrawer').click()
   await setDrawerSide('width', 300)
   await setDrawerSide('depth', 200)
-  // The sizes Add at Baseplates opened are hidden again, as the drawing has them.
-  for (const add of [app.commandButton('addBaseplate'), app.commandButton('addBin')]) {
+  // The row Add at Baseplates opened is hidden again, as the drawing has it.
+  for (const add of [app.addLink('baseplates'), app.addLink('bins')]) {
     if ((await add.getAttribute('aria-expanded')) === 'true') await add.click()
     await expect(add).toHaveAttribute('aria-expanded', 'false')
   }
@@ -1241,7 +1241,7 @@ test('the panel is the drawing’s with the Socket tray example: no drawer, and 
   await page.keyboard.press('Enter')
   await expect(row('Label')).toBeVisible()
   // Add at Bins is open, as the drawing has it.
-  const addBin = app.commandButton('addBin')
+  const addBin = app.addLink('bins')
   if ((await addBin.getAttribute('aria-expanded')) !== 'true') await addBin.click()
   await expect(addBin).toHaveAttribute('aria-expanded', 'true')
 
@@ -1265,7 +1265,7 @@ test('the panel is the drawing’s with the Socket tray example: no drawer, and 
   expect(noneBox.y + noneBox.height / 2).toBeLessThan(addDrawerBox.y + addDrawerBox.height)
   // Baseplates: its title with (0) and Add, and nothing under it.
   await expect(app.section('baseplates')).toHaveText('Baseplates (0)Add')
-  await expect(app.commandButton('addBaseplate')).toHaveAttribute('aria-expanded', 'false')
+  await expect(app.addLink('baseplates')).toHaveAttribute('aria-expanded', 'false')
   // Bins: the bin, its pattern with the one pocket it copies, four pockets, and the group.
   await expect(rowsIn('bins')).toHaveText([
     'Sockets 4×2 (3u)',

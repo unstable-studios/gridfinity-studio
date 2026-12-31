@@ -153,6 +153,7 @@ const WRITTEN_OUT: Record<string, Array<[id: string, name: string]>> = {
     ['resetView', 'Reset view'],
     ['delete', 'Delete'],
     ['addDrawer', 'Add drawer'],
+    ['add', 'Add'],
     ['addBaseplate', 'Add baseplate'],
     ['addBin', 'Add bin'],
     ['arrangeInRows', 'Arrange in rows'],
@@ -179,6 +180,7 @@ const TARGET_NAMES_WRITTEN_OUT: Record<string, Record<string, string>> = {
 /** The commands that are a button and in no menu. Any other command with no menu is a slip. */
 const BUTTONS_ONLY = [
   'addDrawer',
+  'add',
   'addBaseplate',
   'addBin',
   'arrangeInRows',

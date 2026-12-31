@@ -75,7 +75,10 @@ test('add a pocket from the library, fill a bin, undo each, and export what Desi
   const count = 9
   await sidebar.getByRole('button', { name: `Add ${count} pockets`, exact: true }).click()
   await app.expectShapeCount(1)
-  await expect(sidebar.getByRole('status')).toHaveText('This bin has pockets. Use One or Grid.')
+  // The row Add shows under Bins keeps a note's place too, empty here: this is the library's.
+  await expect(sidebar.getByRole('status').filter({ hasText: /\S/ })).toHaveText(
+    'This bin has pockets. Use One or Grid.'
+  )
   saved = (await app.save(file)) as LibraryProject
   expect(saved.layoutSnapshot.patterns).toHaveLength(1)
   const { axes } = saved.layoutSnapshot.patterns[0]
@@ -165,7 +168,7 @@ test('Delete removes a shape clicked while a number is being typed', async () =>
   const row = (name: string): Locator => app.row(name)
   const typeWidth = async (): Promise<void> => {
     await row('Rectangle 1').click()
-    await page.getByRole('button', { name: /^Width, / }).click()
+    await app.properties.getByRole('button', { name: /^Width, / }).click()
     await page.keyboard.type('20')
   }
 

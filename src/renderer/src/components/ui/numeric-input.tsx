@@ -45,6 +45,20 @@ export interface NumericInputProps {
    * value is as wide as in a row of two.
    */
   fill?: boolean
+  /**
+   * Called when the field takes text that was typed, with that text as it was typed, for a row
+   * that needs to know whether the field holds it unchanged: the field may have rounded it, kept
+   * it within the limits, or dropped it for being no number. `onChange` has been called by then,
+   * if the value changed.
+   */
+  onTyped?: (text: string) => void
+  /**
+   * For a field of a row that Enter sends, such as the size to add a bin with. Enter in the
+   * field calls this, once the field holds what was typed and has closed with the keyboard on
+   * it; so does Enter on the closed field, which otherwise opens it. A digit typed on the closed
+   * field opens it with that digit, so a number can be typed straight after Tab.
+   */
+  onEnter?: () => void
 }
 
 /** How long the wheel or arrow keys stay quiet before a burst counts as finished. */
@@ -90,7 +104,9 @@ export function NumericInput({
   mixed = false,
   disabled = false,
   wheelSteps = true,
-  fill = false
+  fill = false,
+  onTyped,
+  onEnter
 }: NumericInputProps): React.JSX.Element {
   const fineStep = fineStepProp ?? step / 10
   const coarseStep = coarseStepProp ?? step * 10
@@ -105,6 +121,8 @@ export function NumericInput({
   const buttonRef = useRef<HTMLButtonElement>(null)
   // Enter or Escape ends the edit from the keyboard: the field keeps the keyboard.
   const keepFocus = useRef(false)
+  // The field was opened by a digit typed on it, which is its text so far.
+  const openedByTyping = useRef(false)
   // Set while there is typed text that has not been applied yet. A step applies it. Other text
   // is never applied: it is rounded, and the value can have changed since.
   const typed = useRef(false)
@@ -244,8 +262,15 @@ export function NumericInput({
 
   useEffect(() => {
     if (editing) {
-      inputRef.current?.focus()
-      inputRef.current?.select()
+      const input = inputRef.current
+      input?.focus()
+      if (openedByTyping.current) {
+        // The next digit goes after the one that opened it.
+        openedByTyping.current = false
+        input?.setSelectionRange(input.value.length, input.value.length)
+      } else {
+        input?.select()
+      }
     } else if (keepFocus.current) {
       keepFocus.current = false
       buttonRef.current?.focus()
@@ -261,8 +286,9 @@ export function NumericInput({
       finishOthers()
       apply(parsed, 'typed')
     }
+    if (entered) onTyped?.(editText)
     commitNow()
-  }, [editText, apply, displayUnit, commitNow, finishOthers])
+  }, [editText, apply, displayUnit, commitNow, finishOthers, onTyped])
   useLayoutEffect(() => {
     commitEditRef.current = commitEdit
   })
@@ -339,6 +365,8 @@ export function NumericInput({
         e.preventDefault()
         keepFocus.current = true
         commitEdit()
+        // Held down, the key repeats. One press sends the row once.
+        if (!e.repeat) onEnter?.()
         return
       }
       if (e.key === 'Escape') {
@@ -356,7 +384,30 @@ export function NumericInput({
         stepText(e.key === 'ArrowUp' ? 1 : -1, getStep(e, step, fineStep, coarseStep))
       }
     },
-    [editing, step, fineStep, coarseStep, stepText, commitEdit, commitNow]
+    [editing, step, fineStep, coarseStep, stepText, commitEdit, commitNow, onEnter]
+  )
+
+  // ── Keys on the closed field of a row that Enter sends ───────
+
+  const onClosedKeyDown = useCallback(
+    (e: React.KeyboardEvent<HTMLButtonElement>) => {
+      if (e.nativeEvent.isComposing) return
+      if (e.key === 'Enter') {
+        // Not the click that Enter is on a button, which would open the field.
+        e.preventDefault()
+        // Held down, the key repeats. One press sends the row once.
+        if (!e.repeat) onEnter?.()
+        return
+      }
+      if (/^[0-9.-]$/.test(e.key) && !e.ctrlKey && !e.metaKey && !e.altKey) {
+        e.preventDefault()
+        openedByTyping.current = true
+        typed.current = true
+        setEditText(e.key)
+        setEditing(true)
+      }
+    },
+    [onEnter]
   )
 
   const width = fill ? 'w-full' : 'w-20 max-w-full'
@@ -418,6 +469,7 @@ export function NumericInput({
             disabled={disabled}
             className={`${width} bg-zinc-200/60 text-zinc-700 dark:bg-zinc-800/50 dark:text-zinc-300 font-mono text-xs text-right rounded px-1.5 py-0.5 hover:bg-zinc-300/60 dark:hover:bg-zinc-700/60 transition cursor-text disabled:cursor-default disabled:hover:bg-zinc-200/60 dark:disabled:hover:bg-zinc-800/50`}
             onClick={startEditing}
+            onKeyDown={onEnter ? onClosedKeyDown : undefined}
           >
             {displayValue}
             {suffix && !mixed && <span className="text-zinc-500 ml-0.5">{suffix}</span>}

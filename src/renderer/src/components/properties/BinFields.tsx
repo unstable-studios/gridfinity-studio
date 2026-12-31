@@ -2,7 +2,6 @@ import { useId, useRef } from 'react'
 import { FieldNote } from '@/components/FieldNote'
 import { SplitControls } from '@/components/SplitControls'
 import { DepthWarnings, WarningNote } from '@/components/WarningNote'
-import { GridPicker } from '@/components/ui/grid-picker'
 import { NumericInput } from '@/components/ui/numeric-input'
 import type { NumericChange } from '@/components/ui/numeric-input'
 import { Switch } from '@/components/ui/switch'
@@ -73,8 +72,8 @@ function hollowLockReason(
 
 /**
  * What the selected bins have: their size in units, a stacking lip, Hollow, and for one bin
- * the size picker, its warnings and where it is split. All of it is `disabled` when shapes or
- * patterns are selected with them.
+ * its warnings and where it is split. All of it is `disabled` when shapes or patterns are
+ * selected with them.
  */
 export function BinFields({
   engine,
@@ -179,15 +178,6 @@ export function BinFields({
 
   return (
     <div className="space-y-2">
-      {single && (
-        <GridPicker
-          width={single.metadata.widthUnits}
-          depth={single.metadata.depthUnits}
-          onChange={(w, d) =>
-            updateBin(engine, single.id, { widthUnits: w, depthUnits: d }, baseUnit)
-          }
-        />
-      )}
       <div className="grid grid-cols-3 gap-1">
         {unitsField('W', 'Width', 'widthUnits')}
         {unitsField('D', 'Depth', 'depthUnits')}

@@ -1,7 +1,7 @@
 /**
  * @vitest-environment jsdom
  */
-import { act, useState } from 'react'
+import { act, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import type { Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -247,6 +247,166 @@ describe('NumericInput', () => {
       await act(async () => flushPendingCommits())
       expect(recordedBoth).toHaveLength(2)
       expect(recordedBoth[1]).toEqual({ count: 8, spacing: 11 })
+    })
+  })
+
+  describe('in a row that Enter sends', () => {
+    const onEnter = vi.fn()
+    const onTyped = vi.fn()
+    /** What the field held each time the row was sent. */
+    let sent: number[]
+
+    function Units(): React.JSX.Element {
+      const [units, setUnits] = useState(2)
+      const now = useRef(units)
+      return (
+        <NumericInput
+          ariaLabel="Width"
+          value={units}
+          min={1}
+          max={100}
+          precision={0}
+          onChange={(next) => {
+            now.current = next
+            onChange(next)
+            setUnits(next)
+          }}
+          onTyped={onTyped}
+          onEnter={() => {
+            sent.push(now.current)
+            onEnter()
+          }}
+        />
+      )
+    }
+    const closed = (): HTMLButtonElement => container.querySelector('button')!
+    const key = async (target: HTMLElement, name: string, init = {}): Promise<boolean> => {
+      let passedOn = true
+      await act(async () => {
+        passedOn = target.dispatchEvent(
+          new KeyboardEvent('keydown', { key: name, bubbles: true, cancelable: true, ...init })
+        )
+      })
+      return passedOn
+    }
+
+    beforeEach(async () => {
+      onEnter.mockClear()
+      onTyped.mockClear()
+      sent = []
+      await act(async () => root.render(<Units />))
+    })
+
+    it('sends the row on Enter, once the field holds what was typed and has closed', async () => {
+      await act(async () => closed().click())
+      await type(container.querySelector('input')!, '7')
+      expect(await key(container.querySelector('input')!, 'Enter')).toBe(false)
+
+      expect(sent).toEqual([7])
+      expect(container.querySelector('input')).toBeNull()
+      expect(closed().getAttribute('aria-label')).toBe('Width, 7')
+      expect(document.activeElement).toBe(closed())
+    })
+
+    it('sends it on Enter on the closed field, which stays closed, once for a held key', async () => {
+      expect(await key(closed(), 'Enter')).toBe(false)
+      expect(container.querySelector('input')).toBeNull()
+      expect(sent).toEqual([2])
+      await key(closed(), 'Enter', { repeat: true })
+      expect(onEnter).toHaveBeenCalledOnce()
+    })
+
+    it('does not send it when the field is left, or on Esc', async () => {
+      await act(async () => closed().click())
+      await type(container.querySelector('input')!, '7')
+      await act(async () => container.querySelector('input')!.blur())
+      await act(async () => closed().click())
+      await type(container.querySelector('input')!, '9')
+      await key(container.querySelector('input')!, 'Escape')
+
+      expect(onEnter).not.toHaveBeenCalled()
+      expect(closed().getAttribute('aria-label')).toBe('Width, 7')
+    })
+
+    it.each([
+      ['250', 100],
+      ['0', 1],
+      ['4.4', 4],
+      ['7 units', 7],
+      ['2.0', 2]
+    ])('says that %s was typed, after taking what it can of it', async (text, took) => {
+      await act(async () => closed().click())
+      await type(container.querySelector('input')!, text)
+      await key(container.querySelector('input')!, 'Enter')
+
+      expect(onTyped).toHaveBeenCalledExactlyOnceWith(text)
+      expect(closed().getAttribute('aria-label')).toBe(`Width, ${took}`)
+      // The value is in place before the row hears of it, and the row is sent after both.
+      expect(sent).toEqual([took])
+      if (took !== 2) {
+        expect(onChange.mock.invocationCallOrder[0]).toBeLessThan(
+          onTyped.mock.invocationCallOrder[0]
+        )
+      }
+      expect(onTyped.mock.invocationCallOrder[0]).toBeLessThan(onEnter.mock.invocationCallOrder[0])
+    })
+
+    it.each([['wide'], ['']])(
+      'says that "%s" was typed, which is no number, and keeps its value',
+      async (text) => {
+        await act(async () => closed().click())
+        await type(container.querySelector('input')!, text)
+        await act(async () => container.querySelector('input')!.blur())
+
+        expect(onTyped).toHaveBeenCalledExactlyOnceWith(text)
+        expect(onChange).not.toHaveBeenCalled()
+        expect(closed().getAttribute('aria-label')).toBe('Width, 2')
+      }
+    )
+
+    it('sends the row once for Enter held down in the open field', async () => {
+      await act(async () => closed().click())
+      await key(container.querySelector('input')!, 'Enter', { repeat: true })
+      expect(onEnter).not.toHaveBeenCalled()
+      expect(container.querySelector('input')).toBeNull()
+    })
+
+    it('says nothing was typed when the field is opened and entered as it is', async () => {
+      await act(async () => closed().click())
+      await key(container.querySelector('input')!, 'Enter')
+      expect(onTyped).not.toHaveBeenCalled()
+      expect(sent).toEqual([2])
+    })
+
+    it('opens on a digit typed on the closed field, with that digit and the caret after it', async () => {
+      expect(await key(closed(), '4')).toBe(false)
+      const input = container.querySelector('input')!
+      expect(document.activeElement).toBe(input)
+      expect(input.value).toBe('4')
+      expect([input.selectionStart, input.selectionEnd]).toEqual([1, 1])
+      await type(input, '45')
+      await key(input, 'Enter')
+      expect(sent).toEqual([45])
+      // Opened with a click, the number is selected, for the next key to replace.
+      await act(async () => closed().click())
+      const again = container.querySelector('input')!
+      expect([again.selectionStart, again.selectionEnd]).toEqual([0, 2])
+    })
+
+    it.each([
+      ['a letter', 'a', {}],
+      ['a digit with Ctrl', '1', { ctrlKey: true }],
+      ['a digit with Cmd', '1', { metaKey: true }]
+    ])('leaves %s on the closed field alone', async (_, name, init) => {
+      expect(await key(closed(), name, init)).toBe(true)
+      expect(container.querySelector('input')).toBeNull()
+    })
+
+    it('opens on no key of a field outside such a row', async () => {
+      await act(async () => root.render(<NumericInput ariaLabel="Gap" value={5} onChange={onChange} />)) // prettier-ignore
+      expect(await key(closed(), '4')).toBe(true)
+      expect(await key(closed(), 'Enter')).toBe(true)
+      expect(container.querySelector('input')).toBeNull()
     })
   })
 })

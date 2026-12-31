@@ -376,7 +376,7 @@ test('a bin larger than the print bed can be split along cuts placed by hand', a
 
   // Four units by three, on a 100 × 50 mm bed.
   await app.row('Bin 1').click()
-  await app.pickSize(4, 3)
+  await app.setSize(4, 3)
   saved = await app.save(file)
   const bin = saved.layoutSnapshot.groups[0]
   expect(bin.width).toBeGreaterThan(160)
@@ -490,7 +490,7 @@ test('a bin can be split along cuts placed by hand with no print bed set', async
   await app.addBin(2, 2)
   await app.expectBinCount(1)
   await app.row('Bin 1').click()
-  await app.pickSize(3, 2)
+  await app.setSize(3, 2)
   let saved = await app.save(file)
   const bin = saved.layoutSnapshot.groups[0]
   // The default grid unit, in mm.
@@ -558,7 +558,7 @@ test('a bin can be split along cuts placed by hand with no print bed set', async
 
   // In a bin one unit wide, taking away its only cut leaves the Add that still works focused.
   await app.row('Bin 1').click()
-  await app.pickSize(1, 3)
+  await app.setSize(1, 3)
   saved = await app.save(file)
   expect(saved.layoutSnapshot.groups[0].metadata).toMatchObject({ widthUnits: 1, depthUnits: 3 })
   await page.getByRole('button', { name: 'Place cuts', exact: true }).click()

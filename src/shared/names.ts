@@ -152,11 +152,11 @@ export interface Command extends Named {
 
 /**
  * Every command a menu offers, in menu order: the menu bar's from File to Help, then what only
- * the right-click menu has, then the ones that are only a button: Add beside Bins and beside
- * Baseplates in the left panel, which read "Add" there, Add drawer under Space, two in
- * Properties, and the two formats that Export in the top bar opens. An item that only opens a
- * submenu is here too, before what is in it, and so is the line a submenu shows when it has
- * nothing to list.
+ * the right-click menu has, then the ones that are only a button: Add drawer under Space; Add
+ * beside Baseplates and beside Bins in the left panel, which shows and hides the row one is added
+ * from; Add baseplate and Add bin, the buttons in those rows; two in Properties; and the two
+ * formats that Export in the top bar opens. An item that only opens a submenu is here too,
+ * before what is in it, and so is the line a submenu shows when it has nothing to list.
  *
  * Not here, since they are not commands with a name of their own: the files under Open recent,
  * the bins under Move to bin, "Put in 3 bins" for more than one bin, and Help's lines about the
@@ -257,6 +257,7 @@ export const COMMANDS = [
   { id: 'resetView', name: 'Reset view', menus: ['context'] },
   { id: 'delete', name: 'Delete', menus: ['context'] },
   { id: 'addDrawer', name: 'Add drawer', menus: [] },
+  { id: 'add', name: 'Add', menus: [] },
   { id: 'addBaseplate', name: 'Add baseplate', menus: [] },
   { id: 'addBin', name: 'Add bin', menus: [] },
   { id: 'arrangeInRows', name: 'Arrange in rows', menus: [] },

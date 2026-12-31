@@ -395,10 +395,10 @@ test('a pocket in no bin is marked in Design and counted in Preview', async () =
 test('Add at Bins gets out of the way, and remembers being opened or closed', async () => {
   app = await StudioApp.launch()
   const { page } = app
-  const add = app.commandButton('addBin')
-  const size = page.getByRole('button', { name: '1×1', exact: true })
+  const add = app.addLink('bins')
+  const width = page.getByRole('button', { name: /^Width, / })
 
-  // An empty project: the size grid is there to start from.
+  // An empty project: the row to add a bin from is there to start from.
   await page.getByRole('button', { name: 'New project' }).click()
   await expect(add).toHaveAttribute('aria-expanded', 'true')
 
@@ -407,13 +407,13 @@ test('Add at Bins gets out of the way, and remembers being opened or closed', as
   await app.expectBinCount(1)
   await expect(add).toHaveAttribute('aria-expanded', 'true')
 
-  // That was not a choice. The next time the app starts on a project with bins, the grid
-  // is closed, and the only size grid is the selected bin's own.
+  // That was not a choice. The next time the app starts on a project with bins, the row
+  // is closed, and the only width field is the selected bin's own.
   await page.reload()
   await app.expectBinCount(1)
   await expect(add).toHaveAttribute('aria-expanded', 'false')
   await app.row('Bin 1').click()
-  await expect(size).toHaveCount(1)
+  await expect(width).toHaveCount(1)
 
   // A bin drawn on the canvas leaves it closed.
   await app.selectTool('bin')

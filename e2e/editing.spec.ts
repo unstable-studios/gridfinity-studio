@@ -173,7 +173,7 @@ test('edit bins and pockets', async () => {
 
   // Resize the selected bin from its properties.
   await app.row('Bin 1').click()
-  await app.pickSize(3, 2)
+  await app.setSize(3, 2)
   saved = await app.save(file)
   expect
     .soft(saved.layoutSnapshot.groups[0].width, 'bin resized to 3 units wide')
@@ -640,16 +640,16 @@ test('a bin resized into its neighbor moves to make room', async () => {
   const start = await firstBin()
   const unit = start.width
 
-  // With the first bin selected, the size grid in its properties is its own.
+  // With the first bin selected, W and D in Properties are its own.
   await app.row('Bin 1').click()
 
   // Two wide only touches the second bin: it grows where it is, and nothing is said.
-  await app.pickSize(2, 1)
+  await app.setSize(2, 1)
   expect(await firstBin(), 'grows to meet its neighbor').toEqual({ x: start.x, width: unit * 2 })
   await expect(page.getByText('Bin 1 moved to make room')).toHaveCount(0)
 
   // Three wide would cover it. The bin grows the other way: one unit left, and says so.
-  await app.pickSize(3, 1)
+  await app.setSize(3, 1)
   await expect(page.getByText('Bin 1 moved to make room')).toBeVisible()
   expect(await firstBin(), 'three wide, one unit left').toEqual({
     x: start.x - unit,
@@ -664,7 +664,7 @@ test('a bin resized into its neighbor moves to make room', async () => {
   expect(app.errors, 'no renderer errors').toEqual([])
 })
 
-test('bins added from the size grid fill rows and never overlap', async () => {
+test('bins added by size fill rows and never overlap', async () => {
   app = await StudioApp.launch()
   const { page } = app
   const file = join(app.dir, 'rows.gfstudio')
