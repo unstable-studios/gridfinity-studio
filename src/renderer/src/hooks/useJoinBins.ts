@@ -1,6 +1,6 @@
 import { useCallback, useEffect } from 'react'
 import { create } from 'zustand'
-import { useEngineState, useLayoutEngine } from '@/layout-engine'
+import { useEngineContents, useLayoutEngine } from '@/layout-engine'
 import { canJoin, joinBins, planJoin } from '@/lib/join-bins'
 import type { JoinPlan } from '@/lib/join-bins'
 import { notifyJoinBlocked, notifyJoinMixed, notifyJoinTooLarge } from '@/lib/project-notices'
@@ -42,7 +42,7 @@ export const JOIN_KEY = { key: 'j', label: 'J' }
  */
 export function useJoinCommand(): { canJoin: boolean; join: (onJoined?: OnJoined) => void } {
   const engine = useLayoutEngine()
-  const { selectedIds } = useEngineState()
+  const { selectedIds } = useEngineContents()
   const { mode } = useAppMode()
   const designing = mode === 'layout' && engine !== null
 

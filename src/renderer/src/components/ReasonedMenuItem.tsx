@@ -1,7 +1,7 @@
 import { useId } from 'react'
 
-/** What a menu item of either menu takes (`ContextMenuItem`, `MenubarItem`). */
-interface MenuItemProps {
+/** What a menu item of any menu takes (`ContextMenuItem`, `MenubarItem`, a dropdown's item). */
+export interface MenuItemProps {
   disabled?: boolean
   onSelect?: (event: Event) => void
   className?: string
@@ -10,8 +10,10 @@ interface MenuItemProps {
   'aria-describedby'?: string
 }
 
-interface ReasonedMenuItemProps {
-  as: React.ComponentType<MenuItemProps>
+interface ReasonedMenuItemProps<Extra extends object> {
+  as: React.ComponentType<MenuItemProps & Extra>
+  /** What else that item takes, such as the value of a radio item. */
+  itemProps?: Extra
   label: string
   disabled: boolean
   /** Why it can't run and what to do, when it can't. */
@@ -27,18 +29,20 @@ interface ReasonedMenuItemProps {
  * https://www.w3.org/WAI/ARIA/apg/practices/keyboard-interface/#focusabilityofdisabledcontrols
  * The arrow keys skip an item that is `disabled` for Radix, so only one without a reason is.
  */
-export default function ReasonedMenuItem({
+export default function ReasonedMenuItem<Extra extends object = object>({
   as: Item,
+  itemProps,
   label,
   disabled,
   reason,
   onSelect,
   children
-}: ReasonedMenuItemProps): React.JSX.Element {
+}: ReasonedMenuItemProps<Extra>): React.JSX.Element {
   const reasonId = useId()
+  const extra = itemProps as Extra
   if (!disabled || !reason) {
     return (
-      <Item disabled={disabled} onSelect={onSelect}>
+      <Item {...extra} disabled={disabled} onSelect={onSelect}>
         {label}
         {children}
       </Item>
@@ -46,6 +50,7 @@ export default function ReasonedMenuItem({
   }
   return (
     <Item
+      {...extra}
       aria-disabled
       aria-describedby={reasonId}
       className="text-zinc-500 focus:text-zinc-600 dark:text-zinc-400 dark:focus:text-zinc-400"

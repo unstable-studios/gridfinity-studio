@@ -53,6 +53,9 @@ export interface LibraryPlan {
 
 export type LibraryResult = { ok: true; plan: LibraryPlan } | { ok: false; problem: string }
 
+/** What the library says with no bin to add to. Library on the tool rail gives the same reason. */
+export const NO_LIBRARY_BIN_TEXT = 'Select a bin.'
+
 /** The bin pockets go in: the one selected, or the one every selected pocket and pattern is in. */
 export function libraryBin(engine: LayoutEngine, selectedIds: readonly string[]): Bin | null {
   const ids = new Set(

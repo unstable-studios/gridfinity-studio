@@ -19,6 +19,34 @@ import { DEFAULT_GRIDFINITY_CONFIG } from '../../../shared/types/project'
 import type { ExportFormat } from '../../../shared/types/export'
 import { COMMAND_NAMES } from '../../../shared/names'
 
+/** How Export's button is drawn. */
+const BUTTON =
+  'inline-flex items-center gap-1.5 rounded-lg bg-blue-600 px-3 py-1.5 text-xs font-medium text-white transition select-none outline-none enabled:hover:bg-blue-700 focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-1 disabled:opacity-50 dark:focus-visible:ring-offset-zinc-950'
+
+/** What Export's button holds. */
+function ButtonFace(): React.JSX.Element {
+  return (
+    <>
+      <DownloadIcon className="size-3.5" />
+      {COMMAND_NAMES.export}
+      <ChevronDownIcon className="size-3.5" />
+    </>
+  )
+}
+
+/**
+ * The room Export's button takes, with nothing in it to see, reach or read. The top bar keeps it
+ * in Design, so the mode switch beside it stays where it is when Preview brings Export in. It
+ * does none of what Export does, so Design pays nothing for it.
+ */
+export function ExportPlace(): React.JSX.Element {
+  return (
+    <div aria-hidden inert className={cn(BUTTON, 'invisible')}>
+      <ButtonFace />
+    </div>
+  )
+}
+
 /** Export in the top bar, in Preview: what to export, and the two formats. */
 export default function ExportMenu({ className }: { className?: string }): React.JSX.Element {
   const [open, setOpen] = useExportMenuOpen()
@@ -38,17 +66,8 @@ export default function ExportMenu({ className }: { className?: string }): React
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
-        <button
-          type="button"
-          disabled={items.length === 0}
-          className={cn(
-            'inline-flex items-center gap-1.5 rounded-lg bg-blue-600 px-3 py-1.5 text-xs font-medium text-white transition select-none outline-none enabled:hover:bg-blue-700 focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-1 disabled:opacity-50 dark:focus-visible:ring-offset-zinc-950',
-            className
-          )}
-        >
-          <DownloadIcon className="size-3.5" />
-          {COMMAND_NAMES.export}
-          <ChevronDownIcon className="size-3.5" />
+        <button type="button" disabled={items.length === 0} className={cn(BUTTON, className)}>
+          <ButtonFace />
         </button>
       </PopoverTrigger>
       <PopoverContent

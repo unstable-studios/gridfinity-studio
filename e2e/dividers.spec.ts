@@ -98,17 +98,43 @@ test('dividers drawn in a hollow bin are saved and exported as walls', async () 
   const middle = bin.y - bin.height / 2
 
   // ── With no hollow bin, the tool is offered but can't be chosen ────────────
-  const tool = app.tool('divider')
-  await expect(tool).toHaveAttribute('aria-disabled', 'true')
-  await expect(tool).toHaveAttribute('title', 'Divider. Make a bin hollow to add dividers to it.')
+  // The loose rectangle is selected, so the tool is not on the rail but under More. It follows
+  // the whole layout there.
+  await app.expectRail([
+    'select',
+    'rectangle',
+    'circle',
+    'polygon',
+    'addPocketFromLibrary',
+    'pattern',
+    'group',
+    'more'
+  ])
+  await app.expectMore(['baseplate', 'bin', 'divider'], ['autoArrange'])
+  await app.expectToolDimmed('divider', 'Make a bin hollow to add dividers to it.')
   // Clicked anyway, past Playwright's wait for it to be enabled.
-  await tool.click({ force: true })
-  await expect(tool).not.toBeChecked()
+  await app.selectTool('divider', { force: true })
+  await app.expectToolPressed('divider', false)
 
+  // With the bin selected the tool is on the rail, and follows that bin.
   await binRow.click()
+  await app.expectRail([
+    'select',
+    'rectangle',
+    'circle',
+    'polygon',
+    'addPocketFromLibrary',
+    'divider',
+    'more'
+  ])
+  const reason = 'Make this bin hollow to add dividers to it.'
+  await app.expectToolDimmed('divider', reason)
+  await expect(app.tool('divider')).toHaveAttribute('title', reason)
+  await app.selectTool('divider', { force: true })
+  await app.expectToolPressed('divider', false)
   await hollow.click()
   await expect(hollow).toBeChecked()
-  await expect(tool).not.toHaveAttribute('aria-disabled')
+  await app.expectToolDimmed('divider', null)
 
   // The bin with no dividers, to compare the export with.
   await app.switchTo('review')

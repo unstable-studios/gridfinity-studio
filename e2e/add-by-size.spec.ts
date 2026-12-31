@@ -378,7 +378,7 @@ test('Esc closes the row, and each row keeps its last size and whether it is ope
   await expect(app.listTitle('baseplates', 1)).toBeVisible()
   await expect(app.selectedRows).toHaveText(['Baseplate 1 6×4'])
   await app.expectWorkingOnBaseplates(true)
-  await expect(app.tool('select')).toBeChecked()
+  await app.expectToolPressed('select')
   await expectFields('baseplates', 6, 4)
   // Esc in its row closes the row and nothing else: baseplates are still what is worked on.
   await app.addSizeField('baseplates', 'Depth').click()

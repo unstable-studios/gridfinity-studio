@@ -1,6 +1,6 @@
 import { useCallback, useEffect } from 'react'
 import { create } from 'zustand'
-import { useLayoutEngine, useEngineState } from '@/layout-engine'
+import { useLayoutEngine, useEngineContents } from '@/layout-engine'
 import type { LayoutEngine } from '@/layout-engine/interface'
 import {
   binForCopies,
@@ -238,7 +238,7 @@ export function refusesLargeCopies(engine: LayoutEngine, largeBins: readonly str
  */
 export function useEditCommands(): EditCommands {
   const engine = useLayoutEngine()
-  const { selectedIds, tick } = useEngineState()
+  const { selectedIds, tick } = useEngineContents()
   const { mode } = useAppMode()
   const workingOnBaseplates = useWorkingOnBaseplates()
   const baseplates = useBaseplateCommands()

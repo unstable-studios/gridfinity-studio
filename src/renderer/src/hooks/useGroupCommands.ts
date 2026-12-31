@@ -1,5 +1,5 @@
 import { useCallback, useEffect } from 'react'
-import { useEngineState, useLayoutEngine } from '@/layout-engine'
+import { useEngineContents, useLayoutEngine } from '@/layout-engine'
 import { commandKey, reachesCanvas } from '@/lib/canvas-keys'
 import type { KeyPress } from '@/lib/canvas-keys'
 import { focusRow } from '@/lib/focus-row'
@@ -31,7 +31,7 @@ const hasFocus = (): boolean =>
 /** Grouping what is selected, as the Edit menu, the right-click menu and the keyboard offer it. */
 export function useGroupCommands(): GroupCommands {
   const engine = useLayoutEngine()
-  const { selectedIds, tick } = useEngineState()
+  const { selectedIds, tick } = useEngineContents()
   const { mode } = useAppMode()
   const baseplates = useWorkingOnBaseplates()
   const designing = mode === 'layout' && !baseplates && engine !== null

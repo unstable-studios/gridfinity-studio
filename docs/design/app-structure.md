@@ -36,9 +36,14 @@ bin's and a baseplate's properties. Since #915, which is built, a number field c
 its value or its label and never by the mouse wheel (decision 11). Since #913, which is built, the
 window says "space" wherever a person reads it or a screen reader speaks it (decision 10): the
 Size row's properties are Space properties, with Fill space; a baseplate's have In the space, with
-Pad to space; and a baseplate's screw holes for fixing it down are Mounting screw holes. Two steps
-remain: the tools are still in the top bar, until #897 makes them the rail beside the outline; and
-hiding the outline, the heading that stays in place and the small window are #898.
+Pad to space; and a baseplate's screw holes for fixing it down are Mounting screw holes. The tool
+rail is #897, which is built: the tools left the top bar for a rail floating over the canvas beside
+the outline (`ToolRail.tsx`), Select first and the rest following the selection, with More for the
+other tools and the commands that can run on the selection (`toolRail` in `lib/tool-rail.ts`
+decides what it holds; decisions 7 and 8, screen 8). A divider's rail is Select and Divider, and a
+selection of more than one kind gets Select alone, each with More. One step remains: hiding the
+outline, with the rail moving under the title, the heading that stays in place and the small
+window, is #898.
 Phases 2 to 5 are not drawn yet. Of the parts listed under [What is in good
 shape](#what-is-in-good-shape), Mike has named two so far: the grid of squares for picking a size
 went with #896 (decision 6), and the tools become a rail beside the outline that follows the
@@ -94,8 +99,9 @@ How the premise's nouns map to the app today:
 
 ### Structure
 
-1. **Half of the project is hidden behind a tool.** The tools array ends with Baseplate
-   (`components/Navbar.tsx:515-523`). Picking it swaps the whole left sidebar
+1. **Half of the project is hidden behind a tool.** The tools array ended with Baseplate, in the
+   top bar (until #897, which moved the tools to the rail, where Baseplate is second: `TOOLS` in
+   `src/shared/names.ts`). Picking it swapped the whole left sidebar
    (`BaseplateSidebar.tsx`; until #895, whose last part lists both sides in one panel), dims the
    bins and shows the hint "Esc back to bins". The drawer's
    size, its alignment and Fill drawer are only in that sidebar, and the drawer's outline is drawn
@@ -271,8 +277,9 @@ Select is always first, and the rest follows the selection:
   is selected, and after that selection empties, until working on baseplates ends
   ([Design](#design)).
 - **A bin:** Select, the pocket tools (Rectangle, Ellipse, Polygon), Library, Divider. Divider
-  follows the selected bin: it is dimmed until that bin is hollow. Today it follows the whole
-  layout (`useHasHollowBin` in `Navbar.tsx`). A hollow bin takes no pockets
+  follows the selected bin: it is dimmed until that bin is hollow. With no bin selected it follows
+  the whole layout, as it did in the top bar (`dividerReason` in `lib/tool-rail.ts`). A hollow bin
+  takes no pockets
   (`DrawingToolLayer.tsx:123-130`, `canHoldPockets`), so its rail holds Select and Divider.
 - **A pocket:** Select, the pocket tools, Library, Pattern, Group. For a pocket in no bin, Library
   is dimmed with the section's own reason, "Select a bin."
@@ -284,11 +291,34 @@ Auto-arrange bins…. The clipboard commands and the align and distribute comman
 and the properties.
 
 Library, Pattern and Group are commands the app already has, and they stay where they are too.
-Library is Add pocket from library…, today only on a bin's right-click menu; it opens the Pocket
-library section, so it shows the outline first if that is hidden. A tool on the rail that can't
+Library is Add pocket from library…, until #897 only on a bin's right-click menu; it opens the
+Pocket library section, so it shows the outline first if that is hidden. A tool on the rail that can't
 run yet is dimmed and gives its reason, as Divider, Pattern… and Group do now. The rail changes
-when the selection does, not when a tool is picked. With the outline hidden the rail moves under
-its title.
+with what is selected, not when a tool is picked. With the outline hidden the rail moves under
+its title (#898; until then it stays 12px from where the panel is).
+
+The picked tool follows the rail the other way round. When the selection changes, or the rail's
+buttons do with the selection as it was (other buttons, or other ones dimmed), and the rail then
+doesn't hold the picked tool, or dims it, the tool goes back to Select (`toolAfterChange` in
+`lib/tool-rail.ts`, which `useToolRail` asks after every change). The rail's buttons change
+without the selection when a selected bin is made hollow or solid, when Undo does the same with
+nothing selected, and when work on baseplates starts or ends. What is pressed is then a button of
+the rail that can run, and the next drag does what the rail shows. Without the rule, Bin stayed
+picked with no button pressed once a bin was selected, and Divider was pressed and dimmed at once
+over a solid bin while a drag in another, hollow bin still drew: the tool draws in the hollow bin
+under the pointer, whatever is selected (`dividerBin` in `lib/draw-divider.ts`).
+
+Picking a tool changes neither the selection nor the rail's buttons, so a pick never sends the
+tool back. A tool picked from More has no button on the rail: More is drawn as the pressed button
+and tells a screen reader which tool it stands for, and the tool stays picked until it is used, or
+until the selection or the rail's buttons change. The app already sent a tool back to Select once
+it had drawn, and when work on baseplates left it nothing to draw on.
+
+The rail is one Tab stop and the arrow keys move within it. After a choice from More the keyboard
+is back on More. A command of More that may open a dialog (Pattern…, Join bins, Auto-arrange
+bins…) runs once the menu has closed: the keyboard is on More when nothing opens, as when Join
+bins is refused, and comes back to More when the dialog has closed, unless a field has taken it.
+When the button the keyboard is on leaves the rail, More included, Select takes the keyboard.
 
 The end-to-end suite picks the Bin or the Baseplate tool about 25 times. With something selected
 those are under More, so the tool helper in `e2e/app.ts` looks there too.
@@ -616,8 +646,9 @@ words, and how it ships.
 
 7. **The tools become a tool menu, not a chooser.** "The tool picker (select, bins, baseplate,
    etc) is also dated feeling- it looks like a chooser but it's serving as a tool menu. It should
-   be more of a modern cad tool style tool menu". Today the tools are one joined control, a radio
-   group drawn like the Design and Preview switch beside it (`components/Navbar.tsx`, `ToolBar`).
+   be more of a modern cad tool style tool menu". The tools were one joined control then, a radio
+   group drawn like the Design and Preview switch beside it (`ToolBar` in `components/Navbar.tsx`,
+   until #897, which built the rail of decision 8: `components/ToolRail.tsx`).
    He was shown three ways to make them separate buttons: a toolbar in the bar, a strip floating
    on the canvas, and a rail beside the outline.
 8. **The tools are a rail beside the outline, and it follows the selection.** "C tool rail is best
@@ -709,7 +740,17 @@ M5, M8 and M9 are drawn on phase 1's screens 2 and 3, which Mike agreed to (deci
   can have members in a bin and loose (`layout-engine/item-groups.ts:173-185`), and bins can be
   grouped too.
 - How the outline shows which bins stand on the selected baseplate, if at all.
-- What the rail holds for several pockets or several bins (the only selections Group and Join
-  bins can run on), for a divider, for a pattern's or a group's row, and for a selection of mixed
-  kinds. The rule to follow: the tools that fit the kind of thing selected, then More.
+- What the rail holds for the selections screen 8 doesn't draw. Made in #897 (`RAILS` and
+  `railKind` in `lib/tool-rail.ts`), by the rule given here: the tools that fit the kind of thing
+  selected, then More.
+  - Several pockets get a pocket's rail and several bins a bin's. Group is on a pocket's rail,
+    and Join bins is under More when the selected bins can be joined.
+  - Bins get a hollow bin's rail (Select, Divider) only when every one of them is hollow: one
+    solid bin among them still takes pockets.
+  - A pattern's row is a pocket. A group's row selects its members, so it gets their kind's rail.
+  - A divider gets a hollow bin's rail, Select and Divider, since it is in one.
+  - Things of more than one kind (a bin and a pocket, a pocket and a divider) get Select alone,
+    then More.
+  - The picked tool goes back to Select when a change of the selection, or of the rail's buttons,
+    leaves it off the rail or dimmed on it ([The tool rail](#the-tool-rail)).
 - Whether New project's drawer fields are remembered by "Use for new projects".

@@ -17,6 +17,7 @@ import { useProject } from '@/hooks/useProject'
 import { useEngineState, useLayoutEngine } from '@/layout-engine'
 import {
   MIN_SPACING,
+  NO_LIBRARY_BIN_TEXT,
   addLibraryPockets,
   libraryBin,
   planLibraryPockets,
@@ -51,7 +52,7 @@ export default function PocketLibraryFields(): React.JSX.Element {
   const binId = engine && libraryBin(engine, selectedIds)?.id
   const result = useMemo((): LibraryResult => {
     const bin = engine && binId ? libraryBin(engine, [binId]) : null
-    if (!engine || !bin) return { ok: false, problem: 'Select a bin.' }
+    if (!engine || !bin) return { ok: false, problem: NO_LIBRARY_BIN_TEXT }
     const layout: LibraryLayout =
       kind === 'one'
         ? { kind }

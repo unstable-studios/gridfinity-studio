@@ -1,6 +1,6 @@
 import { useCallback, useMemo } from 'react'
 import { create } from 'zustand'
-import { useEngineState, useLayoutEngine } from '@/layout-engine'
+import { useEngineContents, useLayoutEngine } from '@/layout-engine'
 import { arrangeTarget } from '@/layout-engine/arrange-target'
 import { arrangeBinPockets } from '@/lib/arrange-pockets'
 import { notifyPocketsLeftOut } from '@/lib/project-notices'
@@ -27,7 +27,7 @@ export function usePocketRows(): {
   arrange: () => void
 } {
   const engine = useLayoutEngine()
-  const { selectedIds, tick } = useEngineState()
+  const { selectedIds, tick } = useEngineContents()
   const { mode } = useAppMode()
   const { allowRotation, setAllowRotation } = useRotation()
   const tolerance =

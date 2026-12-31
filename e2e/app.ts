@@ -9,6 +9,7 @@ import {
   MODE_NAMES,
   PANEL_NAMES,
   PREVIEW_VIEW_NAMES,
+  RAIL_NAMES,
   SECTIONS,
   SECTION_NAMES,
   TOOL_NAMES
@@ -19,7 +20,9 @@ import type {
   CommandId,
   MenuId,
   ModeId,
+  MoreCommandId,
   PreviewViewId,
+  RailCommandId,
   ToolId
 } from '../src/shared/names'
 
@@ -116,9 +119,21 @@ function commandName(id: CommandId, { target }: CommandNameOptions = {}): string
 
 /** The menu of the menu bar that offers the command `id`. */
 function menuOf(id: CommandId): MenuId {
-  const menu = COMMAND_BY_ID.get(id)!.menus.find((place): place is MenuId => place !== 'context')
+  const menu = COMMAND_BY_ID.get(id)!.menus.find((place): place is MenuId => place in MENU_NAMES)
   if (!menu) throw new Error(`the command ${id} is not in the menu bar`)
   return menu
+}
+
+/**
+ * A button of the tool rail, by its id: a tool, a command that is a button there (Library is
+ * `addPocketFromLibrary`), or More.
+ */
+export type RailButtonId = ToolId | RailCommandId | 'more'
+
+/** What the rail calls the button `id`. */
+function railName(id: RailButtonId): string {
+  if (id === 'more') return COMMAND_NAMES.more
+  return id in TOOL_NAMES ? TOOL_NAMES[id as ToolId] : RAIL_NAMES[id as RailCommandId]
 }
 
 type Section = (typeof SECTIONS)[number]
@@ -555,12 +570,12 @@ export class StudioApp {
    * the Baseplate tool again, so what comes next runs with the tool it had.
    */
   async expectBaseplateToolWorksOnBaseplates(): Promise<void> {
-    await expect(this.tool('baseplate')).toBeChecked()
+    await this.expectToolPressed('baseplate')
     await this.selectTool('select')
-    await expect(this.tool('select')).toBeChecked()
+    await this.expectToolPressed('select')
     await this.expectWorkingOnBaseplates(true)
     await this.selectTool('baseplate')
-    await expect(this.tool('baseplate')).toBeChecked()
+    await this.expectToolPressed('baseplate')
   }
 
   /** Go from work on baseplates back to the bins, as a person does: with Esc on the canvas. */
@@ -819,22 +834,160 @@ export class StudioApp {
   }
 
   /**
-   * A tool in the toolbar, by its id: `circle` is Ellipse. "Bin" is also an option elsewhere, so
-   * the toolbar is named.
+   * The tool rail: the toolbar that floats over the canvas beside the left panel, in Design. What
+   * it holds follows the selection, with More for the tools it doesn't hold: `expectRail`.
+   */
+  get toolRail(): Locator {
+    return this.page.getByRole('toolbar', { name: PANEL_NAMES.tools })
+  }
+
+  /**
+   * A tool on the rail, by its id: `circle` is Ellipse. A tool the rail doesn't hold for the
+   * selection is under More, and this finds nothing: `selectTool`, `expectToolPressed` and
+   * `expectToolDimmed` look in both places.
    */
   tool(id: ToolId): Locator {
-    return this.page
-      .getByRole('radiogroup', { name: PANEL_NAMES.tools })
-      .getByRole('radio', { name: TOOL_NAMES[id], exact: true })
+    return this.toolRail.getByRole('button', { name: TOOL_NAMES[id], exact: true })
   }
 
-  async selectTool(id: ToolId): Promise<void> {
-    await this.tool(id).click()
+  /** A command that is a button on the rail for the selections it fits: Library, Pattern, Group. */
+  railCommand(id: RailCommandId): Locator {
+    return this.toolRail.getByRole('button', { name: RAIL_NAMES[id], exact: true })
   }
 
-  /** A tool's name beside its icon. Where the top bar has no room it is there, and 1px wide. */
+  /** More, the rail's last button, there whenever the rail holds less than every tool. */
+  get moreButton(): Locator {
+    return this.toolRail.getByRole('button', { name: COMMAND_NAMES.more, exact: true })
+  }
+
+  /** A tool in the menu More opens, while it is open. The picked one is checked. */
+  moreTool(id: ToolId): Locator {
+    return this.menus.getByRole('menuitemradio', { name: TOOL_NAMES[id], exact: true })
+  }
+
+  /** Open More's menu and leave it open, to look at its items. `closeMore` closes it. */
+  async openMore(): Promise<void> {
+    await this.moreButton.click()
+    await expect(this.menus).toHaveCount(1)
+  }
+
+  /** Close More's menu with Escape, which puts the keyboard back on More. */
+  async closeMore(): Promise<void> {
+    await this.page.keyboard.press('Escape')
+    await expect(this.menus).toHaveCount(0)
+  }
+
+  /**
+   * Where a tool is now, opening More when the rail doesn't hold it. `inMore` says the menu was
+   * opened, and is open still.
+   */
+  private async findTool(id: ToolId): Promise<{ tool: Locator; inMore: boolean }> {
+    await expect(this.toolRail).toBeVisible()
+    if ((await this.tool(id).count()) > 0) return { tool: this.tool(id), inMore: false }
+    await this.openMore()
+    return { tool: this.moreTool(id), inMore: true }
+  }
+
+  /**
+   * Pick a tool: on the rail, or from More when the rail doesn't hold it for the selection. With
+   * `force` a dimmed tool is clicked anyway, past Playwright's wait for it to be enabled; that
+   * picks nothing.
+   */
+  async selectTool(id: ToolId, { force = false }: { force?: boolean } = {}): Promise<void> {
+    const { tool, inMore } = await this.findTool(id)
+    await tool.click({ force })
+    if (!inMore) return
+    // A dimmed tool leaves the menu open. Any other choice closes it.
+    if (force) await this.closeMore()
+    else await expect(this.menus).toHaveCount(0)
+  }
+
+  /**
+   * That a tool is the one picked, or with `false` that it is not. A spec asks this and never
+   * reads how the rail or More's menu says it. It does not say where the tool is: a spec that
+   * means the rail or More says so with `expectRail` or `expectMore`.
+   *
+   * A picked tool under More is checked in the menu, and More says which tool it stands for.
+   */
+  async expectToolPressed(id: ToolId, pressed = true): Promise<void> {
+    const { tool, inMore } = await this.findTool(id)
+    await expect(tool).toHaveAttribute(inMore ? 'aria-checked' : 'aria-pressed', String(pressed))
+    if (!inMore) return
+    await this.closeMore()
+    const says = `The ${TOOL_NAMES[id]} tool is chosen.`
+    if (pressed) await expect(this.moreButton).toHaveAccessibleDescription(says)
+    else await expect(this.moreButton).not.toHaveAccessibleDescription(says)
+  }
+
+  /**
+   * The color a button of the rail is filled with. The picked tool's is the one color that
+   * differs, and More takes it while the picked tool is under More.
+   */
+  railFill(button: Locator): Promise<string> {
+    return button.evaluate((el) => getComputedStyle(el).backgroundColor)
+  }
+
+  /**
+   * That a tool is dimmed and gives `reason` for it, on the rail or under More, wherever it is.
+   * With `null`, that it is not dimmed.
+   */
+  async expectToolDimmed(id: ToolId, reason: string | null): Promise<void> {
+    const { tool, inMore } = await this.findTool(id)
+    await this.expectDimmed(tool, reason)
+    if (inMore) await this.closeMore()
+  }
+
+  /** That a button of the rail or an item of More is dimmed and says why, or with `null` is not. */
+  async expectDimmed(control: Locator, reason: string | null): Promise<void> {
+    if (reason === null) {
+      await expect(control).not.toHaveAttribute('aria-disabled')
+      return
+    }
+    await expect(control).toHaveAttribute('aria-disabled', 'true')
+    await expect(control).toHaveAccessibleDescription(reason)
+  }
+
+  /** That the rail holds exactly these buttons, from the top. */
+  async expectRail(ids: RailButtonId[]): Promise<void> {
+    await expect(this.toolRail.getByRole('button')).toHaveText(ids.map(railName))
+  }
+
+  /**
+   * That More lists exactly these tools and then these commands, in this order. It opens More's
+   * menu and closes it again.
+   */
+  async expectMore(tools: ToolId[], commands: MoreCommandId[]): Promise<void> {
+    await this.openMore()
+    // A dimmed tool's item goes on with its reason, so each is read from its start.
+    await expect(this.menus.getByRole('menuitemradio')).toHaveText(
+      tools.map((id) => new RegExp(`^${escapeRegExp(TOOL_NAMES[id])}`))
+    )
+    await expect(this.menus.getByRole('menuitem')).toHaveText(
+      commands.map((id) => COMMAND_NAMES[id])
+    )
+    await this.closeMore()
+  }
+
+  /** Run a command from More on the rail. */
+  async more(id: MoreCommandId): Promise<void> {
+    await this.openMore()
+    await this.menuItem(id, { exact: true }).click()
+    await expect(this.menus).toHaveCount(0)
+  }
+
+  /** A tool's name under its icon on the rail. */
   toolName(id: ToolId): Locator {
-    return this.tool(id).getByText(TOOL_NAMES[id])
+    return this.tool(id).getByText(TOOL_NAMES[id], { exact: true })
+  }
+
+  /** Design's or Preview's name beside its icon on the switch in the top bar. */
+  modeName(mode: ModeId): Locator {
+    return this.modeOption(mode).getByText(MODE_NAMES[mode], { exact: true })
+  }
+
+  /** The app's name beside its mark in the top bar. With no room for it, it is 1px wide. */
+  get appName(): Locator {
+    return this.page.locator('header').getByText('Gridfinity Studio', { exact: true })
   }
 
   /** Press-drag-release with intermediate moves, as a person would. */

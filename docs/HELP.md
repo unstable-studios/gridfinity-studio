@@ -8,6 +8,22 @@ Choose **New project** on the welcome screen to start right away, or **File > Ne
 
 Work is saved as a `.gfstudio` file. **File > Save** saves it, and the **Unsaved** mark in the top bar does the same. The mark goes away when **Edit > Undo** brings back what is saved. With unsaved changes, closing the window or starting or opening another project asks first.
 
+## Tools
+
+In Design the tools are in a rail over the canvas, beside the sidebar. **Select** is first, and the rest follows what is selected:
+
+- With nothing selected, the rail has every tool: **Select**, **Baseplate**, **Bin**, **Rectangle**, **Ellipse**, **Polygon** and **Divider**.
+- With a bin selected, it has the tools for what goes in that bin: **Rectangle**, **Ellipse**, **Polygon**, **Library** and **Divider**. A hollow bin takes no pockets, so it has **Divider** alone.
+- With a pocket selected, it has **Rectangle**, **Ellipse**, **Polygon**, **Library**, **Pattern** and **Group**.
+- With a divider selected, it has **Divider**. With a bin and a pocket selected together, or a pocket and a divider, it has **Select** alone.
+- While you [work on baseplates](#add-baseplates), it has **Select** and **Baseplate**.
+
+**More**, last in the rail, lists the tools the rail doesn't show, then the commands that can run on what is selected: **Pattern…**, **Unlock pattern**, **Group**, **Ungroup**, **Arrange pockets in rows**, **Join bins** and **Auto-arrange bins…**. The same commands are in the **Edit** and **Arrange** menus.
+
+**Library** opens the [pocket library](#pocket-library), **Pattern** is **Edit > Pattern…** and **Group** is **Edit > Group**. A tool that can't be used yet is grayed out: hold the pointer over it to read why.
+
+The rail changes when the selection does, not when you choose a tool. A tool stays chosen until you use it, or until the rail no longer shows it or shows it grayed out: the tool is then **Select** again. A tool you choose from **More** is not on the rail, so it stays chosen until you use it or until the selection or the rail changes, and **More** is highlighted meanwhile, as a chosen tool is. Preview has no tools.
+
 ## Add bins
 
 Choose **Add** beside **Bins** in the sidebar, set **W** and **D** to the bin's width and depth in grid units, and choose **Add bin**. Or choose the **Bin** tool and drag on the canvas. **Enter** in W or D adds the bin too. **Esc** closes the row; while you are typing a number, the first **Esc** drops what you typed. A size is a whole number of grid units, up to 100 × 100: for any other, a note under the row says why and nothing is added until you press **Enter** or **Add bin** again. The row stays open for the next bin and starts at the size you added last. **Add** shows and hides it. Until you use **Add**, the row is open in a project with no bins; after that it stays as you left it, the next time you open the app too. Bins snap to the grid and can't overlap. A bin you draw, or add from the right-click menu, takes in the loose shapes whose center is inside it, as a drop does.
@@ -46,7 +62,7 @@ Select a pocket to set its depth, top edge, size and position in its properties.
 
 ## Pocket library
 
-**Pocket library**, last in the sidebar, has pockets for common items: AAA, AA, C, D, 18650 and CR2032 batteries, 1/4 in hex bits, SD and microSD cards and USB-A plugs. Select a bin, or a pocket in it, then choose an item. Right-click a bin and choose **Add pocket from library…** to go straight there.
+**Pocket library**, last in the sidebar, has pockets for common items: AAA, AA, C, D, 18650 and CR2032 batteries, 1/4 in hex bits, SD and microSD cards and USB-A plugs. Select a bin, or a pocket in it, then choose an item. Choose **Library** in the tool rail, or right-click a bin and choose **Add pocket from library…**, to go straight there.
 
 - **One** adds one pocket: in the middle of the bin, or in the first free place if the middle is taken.
 - **Grid** adds the columns and rows you set. **Spacing** is the wall left between the cut pockets, 0.95 mm at least.
@@ -81,7 +97,7 @@ A drawing that takes a moment to read shows a notice with **Cancel**, and you ca
 
 ## Add dividers
 
-A divider is a straight wall across a hollow bin, from the floor to the top of the bin's walls, below the stacking lip. Make a bin hollow first: the **Divider** tool is grayed out until there is a hollow bin.
+A divider is a straight wall across a hollow bin, from the floor to the top of the bin's walls, below the stacking lip. Make a bin hollow first: with a bin selected, the **Divider** tool is grayed out until that bin is hollow, and otherwise until there is a hollow bin.
 
 Choose **Divider** and drag across a hollow bin, from one end of the divider to the other. It goes in the hollow bin you start in, or in the selected hollow bin if you start outside one.
 
@@ -140,7 +156,7 @@ Preview and the exported file have the dividers joined to the floor and the wall
 
 ## Pattern pockets
 
-Select a pocket and choose **Edit > Pattern…**, or **Pattern…** in the right-click menu, to repeat it along X, Y or both. The canvas shows the copies as you set them.
+Select a pocket and choose **Pattern** in the tool rail, **Edit > Pattern…**, or **Pattern…** in the right-click menu, to repeat it along X, Y or both. The canvas shows the copies as you set them.
 
 - **Count** is how many copies there are along that axis, the pocket included. A count of 1 makes no copies along it.
 - **Spacing** is in mm, to the right along X and up along Y. With **Center to center** it is the distance between the centers of neighboring copies. With **Gap** it is the space between their edges, so 0 puts them edge to edge.
@@ -189,7 +205,7 @@ Select two or more pockets of one bin, two or more loose ones, or two or more bi
 
 A baseplate is the grid that bins stand on. Lay it out in Design, then [preview](#preview) and [export](#export) it like a bin.
 
-On the canvas you work on baseplates or on bins, one at a time. To work on baseplates, click a baseplate's row or the space's in the sidebar, add a baseplate or set the space's size there, or choose the **Baseplate** tool, the last one in the top bar. From then on bins and pockets are dimmed on the canvas and can't be selected or moved there, and a note at the foot of the canvas says **Esc** goes back to the bins. The sidebar still lists them. To go back, press **Esc**, click the row of a bin or a pocket, or choose a tool that draws a bin or a pocket. Choosing **Select** doesn't go back: it selects, moves and resizes baseplates, as it does bins. Back at the bins, baseplates lie under them and can't be selected on the canvas. A project you open or start begins at its bins.
+On the canvas you work on baseplates or on bins, one at a time. To work on baseplates, click a baseplate's row or the space's in the sidebar, add a baseplate or set the space's size there, or choose the **Baseplate** tool in the tool rail. From then on bins and pockets are dimmed on the canvas and can't be selected or moved there, and a note at the foot of the canvas says **Esc** goes back to the bins. The sidebar still lists them. To go back, press **Esc**, click the row of a bin or a pocket, or choose a tool that draws a bin or a pocket. Choosing **Select** doesn't go back: it selects, moves and resizes baseplates, as it does bins. Back at the bins, baseplates lie under them and can't be selected on the canvas. A project you open or start begins at its bins.
 
 - Choose **Add** beside **Baseplates** in the sidebar, set **W** and **D** to its width and depth in grid units, and choose **Add baseplate**. Or choose the **Baseplate** tool and drag on the canvas. The row works as the one for [bins](#add-bins) does and keeps a size of its own, and it is closed until you choose **Add**. Either way the new baseplate is selected, with **Select** as the tool, so you can drag it into place. The same goes for **Fill space**, paste and duplicate. Baseplates snap to the grid, and can be up to 100×100.
 - The **Baseplate** tool only draws. A drag that starts on a baseplate draws another over it, and a click selects nothing.

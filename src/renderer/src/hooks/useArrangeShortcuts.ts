@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo } from 'react'
-import { useEngineState, useLayoutEngine } from '@/layout-engine'
+import { useEngineContents, useLayoutEngine } from '@/layout-engine'
 import { arrangeTarget } from '@/layout-engine/arrange-target'
 import { arrangeCommands, canRun, commandForKey, runArrangeCommand } from '@/lib/arrange-commands'
 import type { ArrangeCommand } from '@/lib/arrange-commands'
@@ -17,7 +17,7 @@ export function useArrangeCommands(): {
   run: (id: string) => void
 } {
   const engine = useLayoutEngine()
-  const { selectedIds, enteredGroup, tick } = useEngineState()
+  const { selectedIds, enteredGroup, tick } = useEngineContents()
   const { mode } = useAppMode()
   const designing = mode === 'layout' && engine !== null
   const tolerance =
