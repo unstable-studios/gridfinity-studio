@@ -88,7 +88,7 @@ test('baseplates are drawn, moved, resized, copied and deleted while they are wo
   expect(drawn).toMatchObject({ x: bin.x, y: bin.y, widthUnits: 3, depthUnits: 2 })
 
   // ── Moved with Select by its middle, from on top of the bin: only the baseplate goes ──
-  // Whether the bins go along is set in a baseplate's properties, under In the drawer.
+  // Whether the bins go along is set in a baseplate's properties, under In the space.
   await expect(app.sectionTitle('inTheDrawer')).toBeVisible()
   await properties.getByRole('checkbox', { name: 'Move contents with baseplate' }).click()
   await page.mouse.click(cell(6, 6).x, cell(6, 6).y)
@@ -258,7 +258,7 @@ test('baseplates are drawn, moved, resized, copied and deleted while they are wo
   expect(app.errors, 'no renderer errors').toEqual([])
 })
 
-test('Add at Baseplates and Add drawer work with a bin selected and Select active, and start work on baseplates', async () => {
+test('Add at Baseplates and Set size work with a bin selected and Select active, and start work on baseplates', async () => {
   app = await StudioApp.launch()
   const { page } = app
   const file = join(app.dir, 'added.gfstudio')
@@ -313,17 +313,17 @@ test('Add at Baseplates and Add drawer work with a bin selected and Select activ
   await app.expectWorkingOnBaseplates(true)
   await expect(app.tool('select')).toBeChecked()
 
-  // ── Add drawer, from among the bins ────────────────────────────────────────
+  // ── Set size, from among the bins ────────────────────────────────────────
   await app.row('Bin 1').click()
   await app.expectWorkingOnBaseplates(false)
-  await expect(app.section('space').getByText('No drawer', { exact: true })).toBeVisible()
+  await expect(app.section('space').getByText('No size set', { exact: true })).toBeVisible()
   await app.commandButton('addDrawer').click()
-  await expect(app.drawerRow).toHaveAccessibleName('Drawer 400 × 300 mm')
-  await expect(app.selectedRows).toHaveText([/^Drawer/])
+  await expect(app.drawerRow).toHaveAccessibleName('Size 400 × 300 mm')
+  await expect(app.selectedRows).toHaveText([/^Size/])
   await app.expectWorkingOnBaseplates(true)
   await expect(app.tool('select')).toBeChecked()
   await expect(app.sectionTitle('drawerProperties')).toBeVisible()
-  await expect(app.section('space').getByText('No drawer', { exact: true })).toHaveCount(0)
+  await expect(app.section('space').getByText('No size set', { exact: true })).toHaveCount(0)
 
   // Esc goes back to the bins, and everything is still listed.
   await app.backToBins()
@@ -601,7 +601,7 @@ async function previewBinOnBaseplate(): Promise<void> {
   const wide = (await app.commandButton('deleteSelected').boundingBox())!
   expect(Math.round(diameter.x + diameter.width)).toBe(Math.round(wide.x + wide.width))
   await properties.getByRole('checkbox', { name: 'Bin screw holes' }).click()
-  await properties.getByRole('checkbox', { name: 'Drawer screw holes' }).click()
+  await properties.getByRole('checkbox', { name: 'Mounting screw holes' }).click()
   await properties.getByRole('radio', { name: 'Every other' }).click()
   await expect(properties.getByText('A solid magnet blocks the screw in its corner.')).toBeVisible()
   await properties.screenshot({ path: test.info().outputPath('features.png') })
@@ -716,7 +716,7 @@ test('a project of only a baseplate previews, reopens with its features, and say
   await app.addBaseplate(3, 2)
   const properties = app.properties
   await properties.getByRole('checkbox', { name: 'Magnet holes' }).click()
-  await properties.getByRole('checkbox', { name: 'Drawer screw holes' }).click()
+  await properties.getByRole('checkbox', { name: 'Mounting screw holes' }).click()
   const file = join(app.dir, 'kit.gfstudio')
   const saved = await app.save(file)
   expect(saved.layoutSnapshot.baseplates[0]).toMatchObject({
@@ -768,22 +768,22 @@ test('a drawer is filled with a baseplate that is padded to its sides, with a bi
   // ── Nothing to fill or pad to until there is a drawer ──────────────────────
   await page.getByRole('button', { name: 'New project' }).click()
   await app.selectTool('baseplate')
-  // Fill drawer is the drawer's, and under Space the left panel only offers to add one.
-  await expect(app.leftPanel.getByText('No drawer', { exact: true })).toBeVisible()
-  await expect(action('Fill drawer')).toHaveCount(0)
+  // Fill space is the drawer's, and under Space the left panel only offers to add one.
+  await expect(app.leftPanel.getByText('No size set', { exact: true })).toBeVisible()
+  await expect(action('Fill space')).toHaveCount(0)
   // Lining up and padding are a baseplate's, and say what they wait for.
   await app.addBaseplate(1, 1)
   await expect(app.sectionTitle('inTheDrawer')).toBeVisible()
-  await expect(action('Pad to drawer')).toHaveAttribute('aria-disabled', 'true')
-  await expect(action('Pad to drawer')).toHaveAccessibleDescription(
-    'Add a drawer to align and pad to it.'
+  await expect(action('Pad to space')).toHaveAttribute('aria-disabled', 'true')
+  await expect(action('Pad to space')).toHaveAccessibleDescription(
+    'Set a size under Space to align and pad to it.'
   )
   await expect(app.drawerAlignment('Left')).toBeDisabled()
   await app.menu('undo')
   await expect(app.properties).toHaveCount(0)
 
   // ── Added, the drawer is selected, and its size is in its properties ───────
-  await action('Add drawer').click()
+  await action('Set size').click()
   await app.expectRowSelected(app.drawerRow)
   await expect(app.sectionTitle('space')).toBeVisible()
   await expect(app.sectionTitle('drawerProperties')).toBeVisible()
@@ -793,20 +793,20 @@ test('a drawer is filled with a baseplate that is padded to its sides, with a bi
     const box = (await of.boundingBox())!
     return Math.round(box.x + box.width)
   }
-  expect(await rightEdge(page.getByRole('button', { name: /^Drawer clearance/ }))).toBe(
-    await rightEdge(action('Fill drawer'))
+  expect(await rightEdge(page.getByRole('button', { name: /^Space clearance/ }))).toBe(
+    await rightEdge(action('Fill space'))
   )
-  // Nothing is lined up here: the two groups say where Fill drawer puts the baseplate.
+  // Nothing is lined up here: the two groups say where Fill space puts the baseplate.
   await expect(app.fillPosition('Center')).toBeChecked()
   await expect(app.fillPosition('Middle')).toBeChecked()
   await expect(app.drawerAlignment('Center')).toHaveCount(0)
-  await setSide(/^Drawer width/, '300')
-  await setSide(/^Drawer depth/, '200')
-  await expect(app.drawerRow).toHaveAccessibleName('Drawer 300 × 200 mm')
+  await setSide(/^Space width/, '300')
+  await setSide(/^Space depth/, '200')
+  await expect(app.drawerRow).toHaveAccessibleName('Size 300 × 200 mm')
   const onlyDrawer = (await app.save(file)).layoutSnapshot
 
-  // ── Fill drawer leaves the keys with the canvas: Delete removes what it added ──
-  await action('Fill drawer').click()
+  // ── Fill space leaves the keys with the canvas: Delete removes what it added ──
+  await action('Fill space').click()
   await app.expectRowSelected(app.row('Baseplate 1'))
   // The button went with the drawer's properties. The keyboard is on the new baseplate's row,
   // not on a control of its properties, where Enter would change it and Delete could be a
@@ -823,9 +823,9 @@ test('a drawer is filled with a baseplate that is padded to its sides, with a bi
   // ── A width typed and not entered is entered before a command, as its own step ──
   const typeWidth = async (mm: string): Promise<void> => {
     await app.drawerRow.click()
-    await page.getByRole('button', { name: /^Drawer width/ }).click()
+    await page.getByRole('button', { name: /^Space width/ }).click()
     await page.keyboard.type(mm)
-    await expect(page.getByRole('textbox', { name: 'Drawer width' })).toHaveValue(mm)
+    await expect(page.getByRole('textbox', { name: 'Space width' })).toHaveValue(mm)
   }
   /** Undo the command, find the width that was typed, and undo that too. */
   const undoBoth = async (name: string): Promise<void> => {
@@ -837,27 +837,27 @@ test('a drawer is filled with a baseplate that is padded to its sides, with a bi
   await typeWidth('310')
   await app.commandButton('deleteSelected').click()
   await expect(app.drawerRow).toHaveCount(0)
-  await app.expectLatestSteps('Delete drawer', 'Change drawer')
-  await undoBoth('Drawer 310 × 200 mm')
+  await app.expectLatestSteps('Delete space', 'Change space')
+  await undoBoth('Size 310 × 200 mm')
 
   await typeWidth('320')
-  await action('Fill drawer').click()
+  await action('Fill space').click()
   await expect(app.row('Baseplate 1')).toHaveAccessibleName('Baseplate 1 7×4')
-  await expect(app.drawerRow).toHaveAccessibleName('Drawer 320 × 200 mm')
-  await app.expectLatestSteps('Add Baseplate 1', 'Change drawer')
-  await undoBoth('Drawer 320 × 200 mm')
+  await expect(app.drawerRow).toHaveAccessibleName('Size 320 × 200 mm')
+  await app.expectLatestSteps('Add Baseplate 1', 'Change space')
+  await undoBoth('Size 320 × 200 mm')
 
   // A right-click on the drawer's row opens its menu, and Delete there comes after the width.
   await typeWidth('330')
   await app.drawerRow.click({ button: 'right' })
   await app.menuItem('delete').click()
   await expect(app.drawerRow).toHaveCount(0)
-  await app.expectLatestSteps('Delete drawer', 'Change drawer')
-  await undoBoth('Drawer 330 × 200 mm')
+  await app.expectLatestSteps('Delete space', 'Change space')
+  await undoBoth('Size 330 × 200 mm')
   await app.drawerRow.click()
 
   // ── Filled, with what is left over split evenly ────────────────────────────
-  await action('Fill drawer').click()
+  await action('Fill space').click()
   await expect(app.row('Baseplate 1')).toHaveAccessibleName('Baseplate 1 7×4')
   // Filled with the Baseplate tool, it ends as a drawn one does: with Select to move it.
   await expect(app.tool('select')).toBeChecked()
@@ -894,12 +894,12 @@ test('a drawer is filled with a baseplate that is padded to its sides, with a bi
   await app.menuItem('delete').click()
   await expect(app.drawerRow).toHaveCount(0)
   await expect(app.row('Tray')).toHaveAccessibleName('Tray 7×4')
-  await app.expectLatestSteps('Delete drawer', 'Rename Tray')
+  await app.expectLatestSteps('Delete space', 'Rename Tray')
   await app.menu('undo')
   await app.menu('undo')
   expect((await app.save(file)).layoutSnapshot).toEqual(layoutSnapshot)
 
-  // Undo left nothing selected. In the drawer's properties the alignment is only chosen.
+  // Undo left nothing selected. In the space's properties the alignment is only chosen.
   await app.drawerRow.click()
   await app.fillPosition('Center').click()
 
@@ -927,7 +927,7 @@ test('a drawer is filled with a baseplate that is padded to its sides, with a bi
   // ── Padded out to the drawer ───────────────────────────────────────────────
   await app.row('Baseplate 1').click()
   const properties = app.properties
-  await properties.getByRole('button', { name: 'Pad to drawer', exact: true }).click()
+  await properties.getByRole('button', { name: 'Pad to space', exact: true }).click()
   await expect(properties.getByText('15.5')).toHaveCount(2)
   // For a person to look at.
   await page.screenshot({ path: testInfo.outputPath('drawer.png') })
@@ -1021,7 +1021,7 @@ test('a drawer is filled with a baseplate that is padded to its sides, with a bi
       .poll(async () => (await page.screenshot({ clip })).equals(amongBins), 'gone with the drawer')
       .toBe(false)
     await app.menu('undo')
-    await expect(app.drawerRow).toHaveAccessibleName('Drawer 300 × 200 mm')
+    await expect(app.drawerRow).toHaveAccessibleName('Size 300 × 200 mm')
     expect((await cornerDrawn()).equals(amongBins), 'back with the drawer').toBe(true)
     // Esc: `backToBins` returns once the hint says the bins are worked on again.
     await app.backToBins()
@@ -1166,14 +1166,14 @@ test('a baseplate left off the grid by lining up another goes back on it when it
   await app.addBaseplate(1, 1)
   await expect(app.listTitle('baseplates', 2)).toBeVisible()
   // From the keyboard: the button goes, and the new drawer's row takes the keyboard.
-  await page.getByRole('button', { name: 'Add drawer', exact: true }).focus()
+  await app.commandButton('addDrawer').focus()
   await page.keyboard.press('Enter')
 
   // ── The drawer is selected by its row, and deleted like anything selected ──
   const drawer = app.drawerRow
   await expect(drawer).toBeFocused()
   // Added, it is selected, and the panel at the right is its properties.
-  await expect(drawer).toHaveAccessibleName('Drawer 400 × 300 mm')
+  await expect(drawer).toHaveAccessibleName('Size 400 × 300 mm')
   await app.expectRowSelected(drawer)
   await app.expectRowSelected(app.row('Baseplate 2'), false)
   await expect(app.sectionTitle('drawerProperties')).toBeVisible()
@@ -1182,9 +1182,9 @@ test('a baseplate left off the grid by lining up another goes back on it when it
   // Delete selected, the last button of its properties.
   await app.commandButton('deleteSelected').click()
   await expect(drawer).toHaveCount(0)
-  await expect(app.leftPanel.getByText('No drawer', { exact: true })).toBeVisible()
+  await expect(app.leftPanel.getByText('No size set', { exact: true })).toBeVisible()
   await expect(app.properties).toHaveCount(0)
-  await app.expectLatestSteps('Delete drawer')
+  await app.expectLatestSteps('Delete space')
   expect((await app.save(file)).layoutSnapshot.drawer).toBeUndefined()
   // One undo brings it back, not selected, with baseplates still what is worked on.
   await app.menu('undo')
@@ -1198,7 +1198,7 @@ test('a baseplate left off the grid by lining up another goes back on it when it
   await expect(app.sectionTitle('drawerProperties')).toBeVisible()
   await page.keyboard.press('Delete')
   await expect(drawer).toHaveCount(0)
-  await app.expectLatestSteps('Delete drawer')
+  await app.expectLatestSteps('Delete space')
   await app.menu('undo')
   await app.expectWorkingOnBaseplates(true)
   expect((await app.save(file)).layoutSnapshot).toEqual(withDrawer)
@@ -1221,7 +1221,7 @@ test('a baseplate left off the grid by lining up another goes back on it when it
   await app.menuItem('delete').click()
   await expect(drawer).toHaveCount(0)
   await expect(app.listTitle('baseplates', 2)).toBeVisible()
-  await app.expectLatestSteps('Delete drawer')
+  await app.expectLatestSteps('Delete space')
   await app.menu('undo')
   await app.expectWorkingOnBaseplates(true)
   expect((await app.save(file)).layoutSnapshot).toEqual(withDrawer)

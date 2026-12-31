@@ -132,7 +132,7 @@ const countersinkDepth = ({ diameter, headDiameter }: DrawerScrewHolesFeature): 
 
 const drawerScrewHoles: BaseplateFeatureModule<DrawerScrewHolesFeature> = {
   type: 'drawerScrewHoles',
-  label: 'Drawer screw holes',
+  label: 'Mounting screw holes',
   defaults: () => ({
     type: 'drawerScrewHoles',
     diameter: M3_CLEARANCE,

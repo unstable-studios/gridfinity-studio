@@ -77,8 +77,8 @@ const WRITTEN_OUT: Record<string, Array<[id: string, name: string]>> = {
     ['baseplateProperties', 'Baseplate properties'],
     ['padding', 'Padding'],
     ['features', 'Features'],
-    ['inTheDrawer', 'In the drawer'],
-    ['drawerProperties', 'Drawer properties'],
+    ['inTheDrawer', 'In the space'],
+    ['drawerProperties', 'Space properties'],
     ['fill', 'Fill'],
     ['join', 'Join']
   ],
@@ -152,7 +152,7 @@ const WRITTEN_OUT: Record<string, Array<[id: string, name: string]>> = {
     ['duplicate', 'Duplicate'],
     ['resetView', 'Reset view'],
     ['delete', 'Delete'],
-    ['addDrawer', 'Add drawer'],
+    ['addDrawer', 'Set size'],
     ['add', 'Add'],
     ['addBaseplate', 'Add baseplate'],
     ['addBin', 'Add bin'],
@@ -218,6 +218,22 @@ describe('names', () => {
       ...commands.flatMap(namesOf)
     ]
     expect(names.filter((name) => name === '' || name !== name.trim())).toEqual([])
+  })
+
+  it('says “space” for what the project has to fit in, and “drawer” in no name', () => {
+    // The ids keep `drawer`, as the code and the project file do: only what is read changed.
+    const names = [
+      ...Object.values(lists).flatMap((list) => list.map(({ name }) => name)),
+      ...commands.flatMap(namesOf)
+    ]
+    expect(names.filter((name) => /drawer/i.test(name))).toEqual([])
+    const nameOf = (id: string): string | undefined =>
+      [...sections, ...commands].find((named) => named.id === id)?.name
+    expect(['inTheDrawer', 'drawerProperties', 'addDrawer'].map(nameOf)).toEqual([
+      'In the space',
+      'Space properties',
+      'Set size'
+    ])
   })
 
   it('gives each tool, mode, view and panel a name no other has', () => {

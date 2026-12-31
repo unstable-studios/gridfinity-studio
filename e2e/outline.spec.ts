@@ -790,7 +790,7 @@ async function sizeWindow(width: number, height: number): Promise<void> {
 
 /** Type a size of the selected drawer into its properties. */
 async function setDrawerSide(side: 'width' | 'depth', mm: number): Promise<void> {
-  await app.page.getByRole('button', { name: new RegExp(`^Drawer ${side}`) }).click()
+  await app.page.getByRole('button', { name: new RegExp(`^Space ${side}`) }).click()
   await app.page.keyboard.type(String(mm))
   await app.page.keyboard.press('Enter')
 }
@@ -928,7 +928,7 @@ test('a baseplate’s row and the drawer’s start work on baseplates with Selec
 
   // ── The drawer's row starts it, and a pocket's row ends it ─────────────────
   await app.drawerRow.click()
-  await expect(app.selectedRows).toHaveText([/^Drawer/])
+  await expect(app.selectedRows).toHaveText([/^Size/])
   await app.expectWorkingOnBaseplates(true)
   await expect(app.tool('select')).toBeChecked()
   await expect(app.sectionTitle('drawerProperties')).toBeVisible()
@@ -992,12 +992,12 @@ test('a Shift or Cmd/Ctrl click on a row of the other side selects that row alon
 
   // ── The drawer is always selected alone, and nothing reaches to it or from it ──
   await app.drawerRow.click({ modifiers: ['Shift'] })
-  await expect(app.selectedRows).toHaveText([/^Drawer/])
+  await expect(app.selectedRows).toHaveText([/^Size/])
   await app.expectWorkingOnBaseplates(true)
   await row('Baseplate 3').click({ modifiers: ['Shift'] })
   await expect(app.selectedRows).toHaveText([/^Baseplate 3/])
   await app.drawerRow.click({ modifiers: ['ControlOrMeta'] })
-  await expect(app.selectedRows).toHaveText([/^Drawer/])
+  await expect(app.selectedRows).toHaveText([/^Size/])
   await row('Baseplate 1').click({ modifiers: ['ControlOrMeta'] })
   await expect(app.selectedRows).toHaveText([/^Baseplate 1/])
   await row('Bin 1').click({ modifiers: ['Shift'] })
@@ -1046,7 +1046,7 @@ test('the left panel lists the same whatever tool is active, among the bins and 
     'Not in a bin (1)'
   ])
   await expect(app.rows).toHaveText([
-    /^Drawer/,
+    /^Size/,
     /^Baseplate 1/,
     /^Bin 1/,
     /^Rectangle 2/,
@@ -1108,7 +1108,7 @@ test('the panel is the drawing’s with the Tool tray example: a pocket, a basep
   }
   const titles = ['Space', 'Baseplates (1)', 'Bins (2)']
   const open = [
-    'Drawer 300 × 200 mm',
+    'Size 300 × 200 mm',
     'Baseplate 1 4×2',
     'Tools 3×2 (3u)',
     'Knife Polygon',
@@ -1147,7 +1147,7 @@ test('the panel is the drawing’s with the Tool tray example: a pocket, a basep
   // ── Screen 3: the drawer selected, and Spares closed ───────────────────────
   await app.drawerRow.click()
   await app.rowToggle('Spares').click()
-  await expect(app.selectedRows).toHaveText(['Drawer 300 × 200 mm'])
+  await expect(app.selectedRows).toHaveText(['Size 300 × 200 mm'])
   await app.expectWorkingOnBaseplates(true)
   await app.expectRowOpen(row('Spares'), false)
   await expect(app.rows).toHaveText(open.slice(0, 7))
@@ -1250,10 +1250,10 @@ test('the panel is the drawing’s with the Socket tray example: no drawer, and 
   // Space: a line that says there is no drawer, starting where a row's name does, and its button.
   const space = app.section('space')
   await expect(space.getByRole('treeitem')).toHaveCount(0)
-  await expect(space).toHaveText('SpaceNo drawerAdd drawer')
+  await expect(space).toHaveText('SpaceNo size setSet size')
   const addDrawer = app.commandButton('addDrawer')
-  await expect(addDrawer).toHaveText('Add drawer')
-  const none = space.getByText('No drawer', { exact: true })
+  await expect(addDrawer).toHaveText('Set size')
+  const none = space.getByText('No size set', { exact: true })
   const [noneBox, addDrawerBox, nameBox] = [
     (await none.boundingBox())!,
     (await addDrawer.boundingBox())!,

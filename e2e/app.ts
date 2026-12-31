@@ -659,17 +659,18 @@ export class StudioApp {
   }
 
   /**
-   * The drawer's row in the left panel, under Space, which is there in Design while the project
-   * has a drawer. It reads as "Drawer 300 × 200 mm". A click selects the drawer, which nothing
-   * on the canvas does: work on baseplates starts, and Properties then shows the drawer's.
+   * The space's row in the left panel, the one row under Space, which is there in Design while
+   * the project has a space set (`drawer` in the file). It reads as "Size 300 × 200 mm". A click
+   * selects the space, which nothing on the canvas does: work on baseplates starts, and
+   * Properties then shows Space properties.
    */
   get drawerRow(): Locator {
-    return this.row('Drawer')
+    return this.section('space').getByRole('treeitem', { name: /^Size / })
   }
 
   /**
-   * An option of where the selected baseplates go in the drawer, under In the drawer in their
-   * properties. A click lines them up there. Its group is named "Align across the drawer" or
+   * An option of where the selected baseplates go in the drawer, under In the space in their
+   * properties. A click lines them up there. Its group is named "Align across the space" or
    * "Align front to back".
    */
   drawerAlignment(option: DrawerPlace): Locator {
@@ -677,8 +678,8 @@ export class StudioApp {
   }
 
   /**
-   * An option of where Fill drawer puts the baseplate, under Fill in the drawer's properties. A
-   * click only chooses it. Its group is named "Fill position across the drawer" or "Fill
+   * An option of where Fill space puts the baseplate, under Fill in Space properties. A
+   * click only chooses it. Its group is named "Fill position across the space" or "Fill
    * position front to back". It is the same choice as `drawerAlignment`, shown in both.
    */
   fillPosition(option: DrawerPlace): Locator {

@@ -939,7 +939,7 @@ describe('the drawer and the baseplates, listed with the bins', () => {
     const read = (): unknown => ({ sections: sections(), rows: shown(), text: panel.textContent })
     const before = read()
     expect(sections()).toEqual(['Space', 'Baseplates (3)', 'Bins (2)', 'Not in a bin (1)'])
-    expect(shown()).toEqual(['Drawer', 'First', 'Second', 'Third', 'Bin one', '> a', '> Group 1', '> > b', '> > c', '> d', 'Bin two', '> e', 'f']) // prettier-ignore
+    expect(shown()).toEqual(['Size', 'First', 'Second', 'Third', 'Bin one', '> a', '> Group 1', '> > b', '> > c', '> d', 'Bin two', '> e', 'f']) // prettier-ignore
     expect(panel.textContent.indexOf('Pocket library')).toBeGreaterThan(panel.textContent.indexOf('Not in a bin (1)')) // prettier-ignore
 
     for (const next of [...TOOLS.map(({ id }) => id), null]) {
@@ -966,7 +966,7 @@ describe('the drawer and the baseplates, listed with the bins', () => {
 
   it('read as the drawing has them: the drawer with its size in mm, a baseplate with its cells', async () => {
     await showBoth()
-    expect(rowsOf(tree('Space')).map((one) => one.textContent)).toEqual(['Drawer 300 × 200 mm'])
+    expect(rowsOf(tree('Space')).map((one) => one.textContent)).toEqual(['Size 300 × 200 mm'])
     expect(rowsOf(tree('Baseplates')).map((one) => one.textContent)).toEqual(['First 2×1', 'Second 2×1', 'Third 2×1']) // prettier-ignore
     expect(tree('Space').getAttribute('aria-multiselectable'), 'one row').toBeNull()
     expect(tree('Baseplates').getAttribute('aria-multiselectable')).toBe('true')
@@ -980,11 +980,11 @@ describe('the drawer and the baseplates, listed with the bins', () => {
     expect(sections().slice(0, 2)).toEqual(['Space', 'Baseplates (2)'])
   })
 
-  it('say Baseplates (0) and No drawer for a project with neither, and nothing of what is in no bin', async () => {
+  it('say Baseplates (0) and No size set for a project with neither, and nothing of what is in no bin', async () => {
     await show()
     expect(sections()).toEqual(['Space', 'Baseplates (0)', 'Bins (0)'])
     expect(trees()).toEqual([])
-    expect(section('Space').textContent).toBe('SpaceNo drawerAdd drawer')
+    expect(section('Space').textContent).toBe('SpaceNo size setSet size')
     expect(panel.textContent).not.toContain('Not in a bin')
     // Add at Baseplates reads "Add", its title says what it adds to, and it is closed until
     // clicked: the button named for what it adds is in the row.
@@ -1009,8 +1009,8 @@ describe('the drawer and the baseplates, listed with the bins', () => {
     expect(engine.getDrawer()).toMatchObject({ width: 400, depth: 300 })
     expect(selected()).toEqual([DRAWER_ID])
     expect(onBaseplates()).toBe(true)
-    expect(section('Space').textContent).toBe('SpaceDrawer 400 × 300 mm')
-    expect(isSelected('Drawer')).toBe(true)
+    expect(section('Space').textContent).toBe('SpaceSize 400 × 300 mm')
+    expect(isSelected('Size')).toBe(true)
     expect(isSelected('Bin one')).toBe(false)
     // The bins are all still listed.
     expect(sections()).toEqual(['Space', 'Baseplates (0)', 'Bins (2)', 'Not in a bin (1)'])
@@ -1105,7 +1105,7 @@ describe('a row of the side that is not worked on', () => {
     expect(onBaseplates()).toBe(false)
     expect(isSelected('Second')).toBe(false)
 
-    await click(row('Drawer'))
+    await click(row('Size'))
     expect(selected()).toEqual([DRAWER_ID])
     expect(onBaseplates()).toBe(true)
 
@@ -1175,7 +1175,7 @@ describe('a row of the side that is not worked on', () => {
   })
 
   it('leaves the clicked row marked after every Shift-click from one side to the other', async () => {
-    const baseplateSide = ['Drawer', 'First', 'Second', 'Third']
+    const baseplateSide = ['Size', 'First', 'Second', 'Third']
     const binSide = ['Bin one', 'a', 'Group 1', 'b', 'd', 'Bin two', 'e', 'f']
     for (const [from, to] of [
       ...baseplateSide.flatMap((a) => binSide.map((b) => [a, b])),
@@ -1211,12 +1211,12 @@ describe('the baseplates’ rows and the drawer’s', () => {
 
   it('never select the drawer with a baseplate, and never reach to it or from it', async () => {
     await click(row('First'))
-    await click(row('Drawer'), { metaKey: true })
+    await click(row('Size'), { metaKey: true })
     expect(selected()).toEqual([DRAWER_ID])
     // Shift from the drawer reaches along no baseplates.
     await click(row('Third'), { shiftKey: true })
     expect(selected()).toEqual(['p3'])
-    await click(row('Drawer'), { shiftKey: true })
+    await click(row('Size'), { shiftKey: true })
     expect(selected()).toEqual([DRAWER_ID])
     // Cmd or Ctrl on a baseplate does not keep the drawer.
     await click(row('Second'), { ctrlKey: true })
@@ -1224,7 +1224,7 @@ describe('the baseplates’ rows and the drawer’s', () => {
     await click(row('Third'), { ctrlKey: true })
     expect(selected()).toEqual(['p2', 'p3'])
     // The drawer's row with Cmd or Ctrl again takes the drawer alone.
-    await click(row('Drawer'), { ctrlKey: true })
+    await click(row('Size'), { ctrlKey: true })
     expect(selected()).toEqual([DRAWER_ID])
     expect(isSelected('Second')).toBe(false)
   })
@@ -1247,7 +1247,7 @@ describe('a right-click on a row of the side that is not worked on', () => {
 
   it('on the drawer’s row, with a pocket selected, opens the drawer’s menu', async () => {
     await select('a')
-    const names = await menuOf('Drawer')
+    const names = await menuOf('Size')
     expect(selected()).toEqual([DRAWER_ID])
     expect(onBaseplates()).toBe(true)
     expect(names).toEqual((['paste', 'selectAll', 'delete'] as const).map((id) => COMMAND_NAMES[id])) // prettier-ignore
@@ -1325,7 +1325,7 @@ describe('the first selected row, when the selection changes outside the panel',
     await selectOutside('p3', 'p2')
     expect(scrolled.at(-1)).toEqual(['Second', NEAREST])
     await selectOutside(DRAWER_ID)
-    expect(scrolled.at(-1)).toEqual(['Drawer', NEAREST])
+    expect(scrolled.at(-1)).toEqual(['Size', NEAREST])
     expect(scrolled).toHaveLength(4)
   })
 
@@ -1359,7 +1359,7 @@ describe('the first selected row, when the selection changes outside the panel',
     await click(row('a'), { shiftKey: true })
     await click(row('e'), { ctrlKey: true })
     await click(row('Second'))
-    await click(row('Drawer'))
+    await click(row('Size'))
     await focus(row('Bin two'))
     await press('Enter')
     await focus(row('f'))

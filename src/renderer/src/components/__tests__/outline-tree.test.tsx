@@ -597,10 +597,10 @@ describe('the drawer’s row and the baseplates', () => {
   })
 
   it('are trees too, each with one Tab stop', () => {
-    expect(rowsOf(tree('Space')).map((one) => one.textContent)).toEqual(['Drawer 400 × 300 mm'])
+    expect(rowsOf(tree('Space')).map((one) => one.textContent)).toEqual(['Size 400 × 300 mm'])
     expect(tree('Space').getAttribute('aria-multiselectable'), 'one row').toBeNull()
     expect(tree('Baseplates').getAttribute('aria-multiselectable')).toBe('true')
-    expect(tabStops(tree('Space'))).toEqual(['Drawer'])
+    expect(tabStops(tree('Space'))).toEqual(['Size'])
     expect(tabStops(tree('Baseplates'))).toEqual(['First'])
   })
 
@@ -614,15 +614,15 @@ describe('the drawer’s row and the baseplates', () => {
     expect(selected()).toEqual(['p1'])
 
     // The drawer is never selected with anything else, whatever key selects it.
-    await focus(row('Drawer'))
+    await focus(row('Size'))
     await press(' ')
     expect(selected()).toEqual([DRAWER_ID])
     await press(' ')
     expect(selected()).toEqual([DRAWER_ID])
     await select('p1')
-    await focus(row('Drawer'))
+    await focus(row('Size'))
     await press('Enter', { ctrlKey: true })
     expect(selected()).toEqual([DRAWER_ID])
-    expect(row('Drawer').getAttribute('aria-selected')).toBe('true')
+    expect(row('Size').getAttribute('aria-selected')).toBe('true')
   })
 })

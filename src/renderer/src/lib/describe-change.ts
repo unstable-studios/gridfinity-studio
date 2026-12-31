@@ -375,7 +375,7 @@ export function describeChange(
   const itemGroups = describeItemGroups(before, after)
   if (itemGroups) return itemGroups
   if (!same(before.drawer, after.drawer)) {
-    return !before.drawer ? 'Add drawer' : after.drawer ? 'Change drawer' : 'Delete drawer'
+    return !before.drawer ? 'Set space size' : after.drawer ? 'Change space' : 'Delete space'
   }
   if (!same(before.gridConfig.origin, after.gridConfig.origin)) return 'Move grid'
   return 'Change layout'

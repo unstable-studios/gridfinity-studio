@@ -182,7 +182,7 @@ describe.each(['canvas', 'bin'] as const)(
       ['a divider', ['wall'], ['X', 'Y', 'Length', 'Angle', 'Thickness']],
       ['a pattern', ['pitch'], ['Count X', 'Spacing X', 'Count Y', 'Spacing Y']],
       ['a pattern with a list', ['list'], ['Offset X 2', 'Offset X 3']],
-      ['a baseplate', ['plate'], ['Width', 'Depth', 'Magnet holes: diameter', 'Magnet holes: depth', 'Drawer screw holes: diameter', 'Drawer screw holes: head diameter', 'Bin screw holes: diameter']] // prettier-ignore
+      ['a baseplate', ['plate'], ['Width', 'Depth', 'Magnet holes: diameter', 'Magnet holes: depth', 'Mounting screw holes: diameter', 'Mounting screw holes: head diameter', 'Bin screw holes: diameter']] // prettier-ignore
     ])('of %s takes nothing that can’t be saved and opened', async (_, ids, names) => {
       usePositionFrame.getState().setFrame(frame)
       const empty = engine.toSnapshot()

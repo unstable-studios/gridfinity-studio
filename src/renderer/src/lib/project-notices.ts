@@ -424,17 +424,17 @@ export function notifyBinsLeftOut(
   const one = names.length === 1
   const named = names.every((name) => name !== undefined)
   const who = named ? namesList(names as string[]) : one ? 'A bin' : `${names.length} bins`
-  const place = into === 'bed' ? 'on the print bed' : 'in the drawer'
+  const place = into === 'bed' ? 'on the print bed' : 'in the space'
   const them = one ? 'it' : 'them'
   const groups = namesList(groupsTooLarge)
   const advice = groups
     ? into === 'drawer'
-      ? `Make the drawer larger, or ungroup ${groups}.`
+      ? `Make the space larger, or ungroup ${groups}.`
       : `Ungroup ${groups} to arrange ${groupsTooLarge.length === 1 ? 'its' : 'their'} bins one by one.`
     : into === 'drawer'
       ? rotationAllowed
-        ? 'Make the drawer larger.'
-        : 'Make the drawer larger, or allow rotation.'
+        ? 'Make the space larger.'
+        : 'Make the space larger, or allow rotation.'
       : rotationAllowed
         ? `Select ${them} and arrange again to fill another bed.`
         : `Allow rotation, or select ${them} and arrange again to fill another bed.`

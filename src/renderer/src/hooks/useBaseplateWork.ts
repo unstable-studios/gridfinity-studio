@@ -30,7 +30,7 @@ export function useWorkingOnBaseplates(): boolean {
 }
 
 /**
- * How every way of adding a baseplate ends: drawing it, picking its size, Fill drawer, Paste,
+ * How every way of adding a baseplate ends: drawing it, picking its size, Fill space, Paste,
  * Paste here and Duplicate. The new baseplate is selected by then and baseplates go on being
  * worked on, and calling this picks Select, the tool that moves and resizes it. With the
  * Baseplate tool left active, a drag to put the new baseplate in its place would draw another

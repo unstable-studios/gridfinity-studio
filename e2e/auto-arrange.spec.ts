@@ -99,10 +99,10 @@ test('auto-arrange packs bins with no gaps, into the smallest area or a drawer',
   }
   await app.menu('autoArrange')
   await expect(dialog.getByText(/^All 4 bins go side by side/)).toBeVisible()
-  await dialog.getByText('Drawer', { exact: true }).click()
+  await dialog.getByText('Space', { exact: true }).click()
   for (const [side, mm] of [
-    ['Drawer width', 3 * UNIT],
-    ['Drawer depth', 2 * UNIT]
+    ['Space width', 3 * UNIT],
+    ['Space depth', 2 * UNIT]
   ] as const) {
     await dialog.getByRole('button', { name: new RegExp(`^${side}`) }).click()
     const input = dialog.getByRole('textbox', { name: side })
@@ -112,7 +112,7 @@ test('auto-arrange packs bins with no gaps, into the smallest area or a drawer',
   }
   await dialog.getByRole('checkbox', { name: 'Allow rotation' }).check()
   await dialog.getByRole('button', { name: 'Arrange', exact: true }).click()
-  await expect(page.getByText('Bin 4 doesn’t fit in the drawer')).toBeVisible()
+  await expect(page.getByText('Bin 4 doesn’t fit in the space')).toBeVisible()
   saved = await app.save(file)
   expect(named(saved, 'Bin 4')).toEqual(named(start, 'Bin 4'))
   expectTiling(

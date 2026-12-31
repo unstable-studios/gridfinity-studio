@@ -154,7 +154,7 @@ export function AutoArrangeDialog({
                 Print bed
               </ToggleGroupItem>
               <ToggleGroupItem value="drawer" className="flex-1 justify-center">
-                Drawer
+                Space
               </ToggleGroupItem>
             </ToggleGroup>
             {choice === 'bed' && bed && (
@@ -172,7 +172,7 @@ export function AutoArrangeDialog({
             <div className="grid grid-cols-2 gap-2">
               <NumericInput
                 label="W"
-                ariaLabel="Drawer width"
+                ariaLabel="Space width"
                 value={drawer.width}
                 suffix="mm"
                 step={1}
@@ -183,7 +183,7 @@ export function AutoArrangeDialog({
               />
               <NumericInput
                 label="D"
-                ariaLabel="Drawer depth"
+                ariaLabel="Space depth"
                 value={drawer.depth}
                 suffix="mm"
                 step={1}

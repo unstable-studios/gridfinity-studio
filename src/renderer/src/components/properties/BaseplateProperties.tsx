@@ -233,11 +233,13 @@ function InTheDrawer({
     <div className="space-y-1.5">
       <DrawerAlignment engine={engine} ids={ids} noteId={drawer ? undefined : noDrawerId} />
       <DrawerCommand
-        label="Pad to drawer"
+        label="Pad to space"
         noteId={drawer ? whyNoPad && padId : noDrawerId}
         onRun={() => padToDrawer(engine, ids, align)}
       />
-      {!drawer && <FieldNote id={noDrawerId}>Add a drawer to align and pad to it.</FieldNote>}
+      {!drawer && (
+        <FieldNote id={noDrawerId}>Set a size under Space to align and pad to it.</FieldNote>
+      )}
       {whyNoPad && <FieldNote id={padId}>{whyNoPad}</FieldNote>}
       <label className="flex select-none items-center gap-2 pt-1 text-xs">
         <Checkbox

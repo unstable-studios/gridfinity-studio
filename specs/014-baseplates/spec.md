@@ -11,6 +11,12 @@ alignment of the baseplates inside them; export like bins; cut by print bed size
 
 The five questions this spec started with are answered under [Decisions](#decisions).
 
+Since #913 the window says "space" for what this spec calls the drawer: what the project has to
+fit in may be a drawer, a shelf or a box. The code and the project file keep `drawer`, and so does
+this spec for the thing itself. What a person reads in the window is given here as the window
+has it: the row "Size" under Space, "No size set" with Set size, Space properties, Fill space,
+Pad to space, "In the space" and Mounting screw holes.
+
 ## What a baseplate is
 
 A baseplate is the grid the bins stand on: a plate of whole Gridfinity cells, each with the
@@ -52,7 +58,7 @@ this spec and in the code), which is a state of its own and not the active tool 
   number being typed is entered first, and so it is for a press that pans. Either closes a menu
   of the menu bar that is open, as a press with Select does, and draws or pans all the same.
 - Every other way of adding a baseplate ends as drawing does, with it selected and the Select
-  tool active: Add at Baseplates in the left panel, Fill drawer, Paste, Paste here and
+  tool active: Add at Baseplates in the left panel, Fill space, Paste, Paste here and
   Duplicate.
 - Select does the rest. A baseplate can be selected (click, Shift+click, a rubber band from empty
   canvas, or its row in the left panel), moved, which snaps the corner of its cells to the grid as a bin's does while others
@@ -68,8 +74,8 @@ this spec and in the code), which is a state of its own and not the active tool 
   is refused where the copy would overlap another baseplate. Either way it goes on the grid as it
   is by then, which aligning can have moved since the baseplate was copied.
 - The left panel is the outline of the whole project (#895), the same whatever tool is active
-  and whichever side is worked on: Space, with the drawer's row (or "No drawer" with Add
-  drawer); Baseplates, with its count, Add, which shows and hides a width, a depth and a button
+  and whichever side is worked on: Space, with the drawer's row, "Size" (or "No size set" with Set
+  size); Baseplates, with its count, Add, which shows and hides a width, a depth and a button
   that adds a baseplate, and a row for each baseplate; then Bins, Not in a bin and the pocket
   library. At
   first it listed only the first two, and only in baseplate mode. No row is dimmed. A click on a
@@ -77,12 +83,12 @@ this spec and in the code), which is a state of its own and not the active tool 
   a bin, a pocket, a pattern or a group ends it. A baseplate and a bin are never selected
   together: a Shift, Cmd or Ctrl click on a row of the other side selects that row alone.
   Among the baseplates' rows Shift reaches along them and Cmd or Ctrl adds or removes one, and
-  the drawer's row always selects the drawer alone. Add drawer and Add at Baseplates work from
+  the drawer's row always selects the drawer alone. Set size and Add at Baseplates work from
   either side, and select what they add. The properties show the
   selected baseplate's name and size in cells, and from the steps that build them its features
-  (step 2) and padding (step 4), then "In the drawer": the alignment, Pad to drawer and "Move
-  contents with baseplate". The drawer's properties show its width, depth and clearance, then
-  "Fill": the alignment and Fill drawer. Both end with Delete selected (issue #894).
+  (step 2) and padding (step 4), then "In the space": the alignment, Pad to space and "Move
+  contents with baseplate". The drawer's properties, Space properties, show its width, depth and
+  clearance, then "Fill": the alignment and Fill space. Both end with Delete selected (issue #894).
 - Escape goes back to the bins: a baseplate being drawn is called off first, and a baseplate
   that is held stays held. When the work ends with the Baseplate tool active, or starts with a
   tool for bins or pockets active, the tool becomes Select.
@@ -156,7 +162,7 @@ Changing it is not an undo step.
 
 ### User Story 3 - Drawer bounds and alignment (P2)
 
-The person can add the drawer (or tray) from under Space in the left panel, in baseplate mode
+The person can add the drawer (or tray) with Set size under Space in the left panel, in baseplate mode
 or outside it (#895), which selects it and so starts baseplate mode, and set its size in
 its properties: width and depth in mm, and the clearance. The drawer is drawn as an outline on
 the canvas, which stays there outside baseplate mode (#895), and listed under Space with
@@ -165,23 +171,23 @@ its size. With a drawer set:
 - An alignment control with left / center / right and front / middle / back, in a baseplate's
   properties, aligns the selected baseplates, taken together, inside the drawer. With "Move
   contents" on, their bins go with them. The same control in the drawer's properties moves
-  nothing: it chooses where Fill drawer puts the baseplate. It is one choice, shown in both.
-- **Fill drawer**, in the drawer's properties, creates the largest baseplate that fits (less a
+  nothing: it chooses where Fill space puts the baseplate. It is one choice, shown in both.
+- **Fill space**, in the drawer's properties, creates the largest baseplate that fits (less a
   clearance, 0.5 mm per side by default), placed by the current alignment. If it is larger than
   the print bed it is offered for splitting (Story 5).
-- **Pad to drawer**, in a baseplate's properties, sets the selected baseplates' padding so
+- **Pad to space**, in a baseplate's properties, sets the selected baseplates' padding so
   that, with the alignment, they fill the drawer less the clearance. This is "where the extra
   space goes": aligned left, the padding is all on the right.
 
-Without a drawer set, the alignment and Pad to drawer in a baseplate's properties are disabled
-and say why ("Add a drawer to align and pad to it."), and Fill drawer is not shown, since it is
-in the drawer's properties.
+Without a drawer set, the alignment and Pad to space in a baseplate's properties are disabled
+and say why ("Set a size under Space to align and pad to it."), and Fill space is not shown, since
+it is in the drawer's properties.
 
-- Add drawer and Fill drawer each take away the button they were started from, so the keyboard
+- Set size and Fill space each take away the button they were started from, so the keyboard
   goes to the row of what was added: the drawer's, or the new baseplate's. Delete then removes
   it.
 - The drawer is deleted as anything selected is: Delete selected in its properties, the Delete
-  key, or Delete in its row's right-click menu. It is one step, "Delete drawer", and the
+  key, or Delete in its row's right-click menu. It is one step, "Delete space", and the
   baseplates stay.
 
 - A new drawer starts at the lower-left corner of the baseplates there are, or else at the canvas
@@ -189,7 +195,7 @@ in the drawer's properties.
 - Choosing an alignment moves the selected baseplates along that axis only, with their padding
   counted. The choice stays for Fill and Pad, and isn't saved. Choosing the one that is chosen
   lines the baseplates up again.
-- Pad to drawer places the cells by the alignment and replaces the padding there was. With several
+- Pad to space places the cells by the alignment and replaces the padding there was. With several
   baseplates, only the sides along the outside of them all get padding. It is refused with the
   reason when they are larger than the drawer, or a side would need more than 1,000 mm.
 - Aligning, filling and padding move the canvas grid to the baseplate when it is off the grid
@@ -200,9 +206,9 @@ in the drawer's properties.
 
 **Acceptance**:
 
-1. **Given** a drawer 300 × 200 mm, **When** the person chooses Fill drawer with center
+1. **Given** a drawer 300 × 200 mm, **When** the person chooses Fill space with center
    alignment, **Then** a 7 × 4 baseplate appears centered in the drawer outline.
-2. **Given** that baseplate, **When** the person chooses Pad to drawer, **Then** its padding is
+2. **Given** that baseplate, **When** the person chooses Pad to space, **Then** its padding is
    about 2.5 mm left and right and 15.5 mm front and back, and its outline meets the drawer
    less the clearance.
 
@@ -256,7 +262,7 @@ The cut logic is shared with splitting bins (#585, `lib/split-bin.ts`).
 - Baseplates may overlap; they are not pushed apart like bins. Overlap is marked, since the
   plates could not both be printed and laid there.
 - A bin larger than any baseplate is fine: baseplates do not constrain bins.
-- A drawer smaller than one cell: Fill drawer is disabled and says why.
+- A drawer smaller than one cell: Fill space is disabled and says why.
 - Resizing a baseplate so that a cut falls outside it removes that cut.
 
 ## Requirements
@@ -405,8 +411,9 @@ same pattern (`BaseplateJointModule`), so a second kind of joint can be added la
 - **Magnet holes**: at the four corners of each cell, 8 mm in from its edges (as on bins), open
   to the socket with 1 mm under the magnet, so nothing is between it and the bin's; diameter and
   depth default to the project's magnet settings (6.5 × 2.4 mm).
-- **Drawer screw holes**: a hole with a 90° countersink in the middle of each cell, or of every
-  other one, to screw the plate to the drawer. It starts at 3.4 mm, the normal fit for M3 in
+- **Mounting screw holes** (`drawerScrewHoles` in the file): a hole with a 90° countersink in the
+  middle of each cell, or of every other one, to screw the plate to the drawer. It starts at
+  3.4 mm, the normal fit for M3 in
   [ASME B18.2.8](https://amesweb.info/screws/Metric-Clearance-Hole-Chart.aspx), and 8 mm at the
   top, as in gridfinity-rebuilt-openscad.
 - **Bin screw holes**: M3 holes, 3.4 mm, under each bin's screw positions, so bins can be screwed
@@ -423,7 +430,7 @@ same pattern (`BaseplateJointModule`), so a second kind of joint can be added la
   always get both. At 0.28 mm a layer can skip one, depending on the hole and the first layer.
 
 With the sizes they start with, the base is 3.4 mm for magnets, 4.8 mm for bin screws, 3.3 mm for
-drawer screws, and 7.2 mm for magnets and bin screws together.
+mounting screws, and 7.2 mm for magnets and bin screws together.
 
 Holes that would break into a socket's walls or each other, or leave a wall under 0.4 mm, are not
 cut (`baseplateCuts`). The properties and Preview say which and why. Where two features don't go
@@ -473,7 +480,7 @@ One PR per step, each usable on its own and passing `pnpm verify`:
 2. **Built.** Geometry: plain plate, magnet holes, screw holes; preview and export.
 3. **Built.** "Move contents with baseplate": moving, cutting, copying and pasting baseplates with
    the bins on them.
-4. **Built.** Drawer bounds, alignment, Fill drawer, Pad to drawer, as format 0.12.0 (see Data
+4. **Built.** Drawer bounds, alignment, Fill space, Pad to space, as format 0.12.0 (see Data
    model).
 5. Split for print bed and the joint (with #585's cut logic). Raises the format version.
 6. Move the builder to replicad when #224 lands.

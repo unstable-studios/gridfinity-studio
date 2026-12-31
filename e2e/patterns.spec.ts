@@ -581,9 +581,9 @@ test('auto-arrange rotates a bin with the pattern in it', async () => {
   // The bin only fits a drawer 4 units wide and 1 deep rotated.
   await app.menu('autoArrange')
   const dialog = page.getByRole('dialog', { name: 'Auto-arrange bins' })
-  await dialog.getByText('Drawer', { exact: true }).click()
-  await setField(dialog, 'Drawer width', 4 * 42)
-  await setField(dialog, 'Drawer depth', 42)
+  await dialog.getByText('Space', { exact: true }).click()
+  await setField(dialog, 'Space width', 4 * 42)
+  await setField(dialog, 'Space depth', 42)
   await dialog.getByRole('checkbox', { name: 'Allow rotation' }).check()
   await dialog.getByRole('button', { name: 'Arrange', exact: true }).click()
   await expect(dialog).toHaveCount(0)
