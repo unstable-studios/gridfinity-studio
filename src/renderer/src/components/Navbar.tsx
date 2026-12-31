@@ -28,11 +28,9 @@ import { GROUP_KEY, useGroupCommands } from '@/hooks/useGroupCommands'
 import { JOIN_KEY, useJoinCommand } from '@/hooks/useJoinBins'
 import { useUndoRedo } from '@/hooks/useUndoRedo'
 import { useAppMode } from '@/hooks/useAppMode'
-import { useWorkingOnBaseplates } from '@/hooks/useBaseplateWork'
+import { useAutoArrangeCommand } from '@/hooks/useAutoArrange'
 import { showAppDialog } from '@/hooks/useAppDialogs'
 import { newProject, openProject } from '@/hooks/useFileShortcuts'
-import { isBinGroup, useEngineState, useLayoutEngine } from '@/layout-engine'
-import { isHollowBin } from '@/layout-engine/bin-contents'
 import { GITHUB_REPO } from '@/lib/app-links'
 import { MOD_KEY } from '@/lib/platform'
 import { updateActions, useAppUpdate } from '@/hooks/useAppUpdate'
@@ -41,37 +39,13 @@ import { updateMenuItems, type UpdateAction } from '@/lib/update-menu'
 import { cn } from '@/lib/utils'
 import { useExport } from '@/hooks/useExport'
 import { useImportSvg } from '@/hooks/useImportSvg'
-import ExportMenu from './ExportMenu'
+import ExportMenu, { ExportPlace } from './ExportMenu'
 import ReasonedMenuItem from './ReasonedMenuItem'
-import {
-  COMMAND_NAMES,
-  MENU_NAMES,
-  MODE_NAMES,
-  PANEL_NAMES,
-  TOOLS,
-  TOOL_NAMES
-} from '../../../shared/names'
-import type { ToolId } from '../../../shared/names'
-import {
-  SquareDashedIcon,
-  BoxIcon,
-  MousePointerIcon,
-  Grid2x2PlusIcon,
-  SquareIcon,
-  CircleIcon,
-  PentagonIcon,
-  Columns2Icon,
-  Grid3x3Icon
-} from 'lucide-react'
-import type { LucideIcon } from 'lucide-react'
+import { COMMAND_NAMES, MENU_NAMES, MODE_NAMES } from '../../../shared/names'
+import { SquareDashedIcon, BoxIcon } from 'lucide-react'
 
 /** What the top bar hides when it has no room, in this order, as attributes on the bar. */
-const HIDES = [
-  'data-hide-baseplate-name',
-  'data-hide-tool-names',
-  'data-hide-app-name',
-  'data-hide-mode-names'
-]
+const HIDES = ['data-hide-app-name', 'data-hide-mode-names']
 
 /**
  * Keeps the top bar inside the window whatever the font's width: hides names one kind at a time
@@ -102,10 +76,11 @@ function useBarFit(
 }
 
 /**
- * The top bar. It fits every window from the 800px minimum up, so the page never scrolls. As the
- * window narrows, the Baseplate tool's name goes first, so the default window has room for the
- * other tools' names; then those, then the app's name, then Design and Preview, each when the bar
- * no longer fits with it (`useBarFit`). Their icons stay, with the name as a tooltip.
+ * The top bar: the menus, Design and Preview, and Export in Preview. The tools are not in it:
+ * they are the rail beside the left panel (`ToolRail.tsx`). It fits every window from the 800px
+ * minimum up, so the page never scrolls, and at that width Design and Preview keep their names.
+ * With a wider font the app's name goes first, then Design's and Preview's, each when the bar no
+ * longer fits with it (`useBarFit`). Their icons stay, with the name as a tooltip.
  *
  * It draws the bar and nothing else. The keyboard shortcuts, the close guard, the update state,
  * the window title and every dialog are `AppHost`'s: the menus here read commands from hooks that
@@ -123,11 +98,11 @@ export default function Navbar(): React.JSX.Element {
     <NavbarRoot
       ref={bar}
       brand={<Logo />}
-      // The UI package's bar is 56px tall by default, sized for a website. 40px fits the tools.
+      // The UI package's bar is 56px tall by default, sized for a website.
       height="h-10"
       className="group/bar relative z-50 max-w-none [&>div]:max-w-none py-1.5 border-b border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-950"
     >
-      {/* The menus keep their width: shrunk, they would run under the tools and look like they fit. */}
+      {/* The menus keep their width: shrunk, they would run under the switch and look like they fit. */}
       <NavbarContent ref={menus} className="shrink-0 gap-1">
         <AppMenubar />
         {isModified && (
@@ -143,11 +118,7 @@ export default function Navbar(): React.JSX.Element {
       </NavbarContent>
       <NavbarActions className="ml-auto gap-2">
         <ViewModeToggle />
-        {/* Export takes the tools' place in Preview, so the mode switch does not move. */}
-        <div className="relative flex items-center">
-          <ToolBar />
-          <PreviewActions />
-        </div>
+        <PreviewActions />
         <ThemeToggle />
       </NavbarActions>
     </NavbarRoot>
@@ -164,19 +135,13 @@ function AppMenubar() {
   const canRedo = useUndoRedo((s) => s.canRedo)
   const historyOpen = useUndoRedo((s) => s.historyOpen)
   const { mode } = useAppMode()
-  const baseplates = useWorkingOnBaseplates()
   const edit = useEditCommands()
   const arrange = useArrangeCommands()
   const pocketRows = usePocketRows()
   const joinCommand = useJoinCommand()
   const grouping = useGroupCommands()
+  const autoArrange = useAutoArrangeCommand()
   const updateState = useAppUpdate()
-  const engine = useLayoutEngine()
-  const { tick } = useEngineState()
-  void tick
-  // Bins can't be moved while baseplates are worked on.
-  const canAutoArrange =
-    mode === 'layout' && !baseplates && engine !== null && engine.getAllGroups().some(isBinGroup)
 
   const { canExport, exportAs } = useExport()
   const { canImport, importFile } = useImportSvg()
@@ -342,7 +307,7 @@ function AppMenubar() {
               {MOD_KEY}+{JOIN_KEY.label}
             </MenubarShortcut>
           </MenubarItem>
-          <MenubarItem disabled={!canAutoArrange} onSelect={() => showAppDialog('autoArrange')}>
+          <MenubarItem disabled={!autoArrange.canArrange} onSelect={autoArrange.open}>
             {COMMAND_NAMES.autoArrange}
           </MenubarItem>
         </MenubarContent>
@@ -406,78 +371,10 @@ function ViewModeToggle() {
   )
 }
 
+/** Export, in Preview. In Design its place is kept empty, so the mode switch does not move. */
 function PreviewActions() {
   const { mode } = useAppMode()
-  if (mode !== 'review') return null
-  return <ExportMenu className="absolute left-0" />
-}
-
-/** Whether the layout has a hollow bin to draw dividers in. Follows every change to it. */
-function useHasHollowBin(): boolean {
-  const engine = useLayoutEngine()
-  // Read again on every change: a bin made hollow or solid changes no selection.
-  useEngineState()
-  return engine?.getAllGroups().some(isHollowBin) ?? false
-}
-
-/** Each tool's icon. Its name is in `TOOLS`. */
-const TOOL_ICONS: Record<ToolId, LucideIcon> = {
-  select: MousePointerIcon,
-  bin: Grid2x2PlusIcon,
-  rectangle: SquareIcon,
-  circle: CircleIcon,
-  polygon: PentagonIcon,
-  divider: Columns2Icon,
-  baseplate: Grid3x3Icon
-}
-
-function ToolBar() {
-  const { mode, activeTool, setActiveTool } = useAppMode()
-  const canDivide = useHasHollowBin()
-
-  const hidden = mode !== 'layout'
-
-  const tools = TOOLS.map((tool) => ({ ...tool, icon: TOOL_ICONS[tool.id] }))
-  // Offered, and kept where the keyboard can reach it, with the reason it can't be used yet.
-  const unavailable = (id: string): string | undefined =>
-    id === 'divider' && !canDivide
-      ? `${TOOL_NAMES.divider}. Make a bin hollow to add dividers to it.`
-      : undefined
-
-  return (
-    <ToggleGroup
-      type="single"
-      aria-label={PANEL_NAMES.tools}
-      // Hidden tools keep their width, so they must not take the keyboard either.
-      inert={hidden}
-      value={activeTool ?? ''}
-      onValueChange={(value) => {
-        if (value && !unavailable(value)) setActiveTool(value as typeof activeTool)
-      }}
-      className={`transition-opacity ${hidden ? 'opacity-0 pointer-events-none' : ''}`}
-    >
-      {tools.map((tool) => (
-        <ToggleGroupItem
-          key={tool.id}
-          value={tool.id}
-          aria-disabled={unavailable(tool.id) ? true : undefined}
-          title={unavailable(tool.id) ?? tool.name}
-          // Closer together than the mode switch, so the bar fits the default 1280px window.
-          className="gap-1 px-1.5 aria-disabled:opacity-50 aria-disabled:cursor-not-allowed data-[state=on]:bg-blue-600 data-[state=on]:text-white dark:data-[state=on]:bg-blue-600 dark:data-[state=on]:text-white"
-        >
-          <tool.icon className="size-3.5" />
-          <span
-            className={cn(
-              'group-data-hide-tool-names/bar:sr-only',
-              tool.id === 'baseplate' && 'group-data-hide-baseplate-name/bar:sr-only'
-            )}
-          >
-            {tool.name}
-          </span>
-        </ToggleGroupItem>
-      ))}
-    </ToggleGroup>
-  )
+  return mode === 'review' ? <ExportMenu /> : <ExportPlace />
 }
 
 // ─── Update status helpers ──────────────────────────────────────────────────

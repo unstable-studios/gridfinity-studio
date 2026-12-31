@@ -23,17 +23,19 @@ function namesById<T extends readonly Named[]>(list: T): Record<T[number]['id'],
 }
 
 /**
- * The tools, in the order they are offered. `baseplate` draws baseplates (spec 014); whether
- * baseplates are being worked on is another fact (`hooks/useBaseplateWork.ts`).
+ * The tools, in the order the tool rail offers them, which is the outline's, outermost first.
+ * Which of them the rail holds follows the selection (`lib/tool-rail.ts`); the rest are under
+ * More. `baseplate` draws baseplates (spec 014); whether baseplates are being worked on is
+ * another fact (`hooks/useBaseplateWork.ts`).
  */
 export const TOOLS = [
   { id: 'select', name: 'Select' },
+  { id: 'baseplate', name: 'Baseplate' },
   { id: 'bin', name: 'Bin' },
   { id: 'rectangle', name: 'Rectangle' },
   { id: 'circle', name: 'Ellipse' },
   { id: 'polygon', name: 'Polygon' },
-  { id: 'divider', name: 'Divider' },
-  { id: 'baseplate', name: 'Baseplate' }
+  { id: 'divider', name: 'Divider' }
 ] as const satisfies readonly Named[]
 
 export type ToolId = (typeof TOOLS)[number]['id']
@@ -58,8 +60,8 @@ export type PreviewViewId = (typeof PREVIEW_VIEWS)[number]['id']
 export const PREVIEW_VIEW_NAMES = namesById(PREVIEW_VIEWS)
 
 /**
- * The named areas of the window: the group of tools in the top bar, and the two panels over the
- * canvas. The panel down the left side has no name of its own.
+ * The named areas of the window: the rail of tools beside the left panel, and the two panels
+ * over the canvas. The panel down the left side has no name of its own.
  */
 export const PANELS = [
   { id: 'tools', name: 'Tools' },
@@ -132,8 +134,11 @@ export const MENUS = [
 export type MenuId = (typeof MENUS)[number]['id']
 export const MENU_NAMES = namesById(MENUS)
 
-/** Where a command is offered: a menu of the menu bar, or the right-click menu. */
-export type MenuPlace = MenuId | 'context'
+/**
+ * Where a command is offered: a menu of the menu bar, the right-click menu, or the menu that
+ * More on the tool rail opens.
+ */
+export type MenuPlace = MenuId | 'context' | 'more'
 
 /**
  * What an align or distribute command works on when that is not the selection as it stands: one
@@ -149,15 +154,25 @@ export interface Command extends Named {
   menus: readonly MenuPlace[]
   /** What it is called instead where it works on a bin, for the commands that change name. */
   targetNames?: Partial<Record<BinTarget, string>>
+  /**
+   * What it is called on the tool rail, for a command that is a button there for the selections
+   * it fits: one word under an icon.
+   */
+  rail?: string
 }
 
 /**
  * Every command a menu offers, in menu order: the menu bar's from File to Help, then what only
  * the right-click menu has, then the ones that are only a button: Set size under Space; Add
  * beside Baseplates and beside Bins in the left panel, which shows and hides the row one is added
- * from; Add baseplate and Add bin, the buttons in those rows; two in Properties; and the two
- * formats that Export in the top bar opens. An item that only opens a submenu is here too,
- * before what is in it, and so is the line a submenu shows when it has nothing to list.
+ * from; Add baseplate and Add bin, the buttons in those rows; two in Properties; the two formats
+ * that Export in the top bar opens; and More, the last button of the tool rail. An item that
+ * only opens a submenu is here too, before what is in it, and so is the line a submenu shows
+ * when it has nothing to list.
+ *
+ * The menu More opens (`more`) lists the tools the rail has no room for, then those of its
+ * commands that can run on the selection, in this order. Three commands are also a button on the
+ * rail, under the name `rail` gives them (`lib/tool-rail.ts` has which selection gets which).
  *
  * Not here, since they are not commands with a name of their own: the files under Open recent,
  * the bins under Move to bin, "Put in 3 bins" for more than one bin, and Help's lines about the
@@ -183,10 +198,10 @@ export const COMMANDS = [
   { id: 'copy', name: 'Copy', menus: ['edit', 'context'] },
   { id: 'paste', name: 'Paste', menus: ['edit', 'context'] },
   { id: 'selectAll', name: 'Select all', menus: ['edit', 'context'] },
-  { id: 'pattern', name: 'Pattern…', menus: ['edit', 'context'] },
-  { id: 'unlockPattern', name: 'Unlock pattern', menus: ['edit', 'context'] },
-  { id: 'group', name: 'Group', menus: ['edit', 'context'] },
-  { id: 'ungroup', name: 'Ungroup', menus: ['edit', 'context'] },
+  { id: 'pattern', name: 'Pattern…', menus: ['edit', 'context', 'more'], rail: 'Pattern' },
+  { id: 'unlockPattern', name: 'Unlock pattern', menus: ['edit', 'context', 'more'] },
+  { id: 'group', name: 'Group', menus: ['edit', 'context', 'more'], rail: 'Group' },
+  { id: 'ungroup', name: 'Ungroup', menus: ['edit', 'context', 'more'] },
   { id: 'preferences', name: 'Preferences…', menus: ['edit'] },
 
   { id: 'align-left', name: 'Align left', menus: ['arrange', 'context'] },
@@ -223,9 +238,9 @@ export const COMMANDS = [
     menus: ['arrange', 'context'],
     targetNames: { binPockets: 'Distribute pockets vertically' }
   },
-  { id: 'arrangePocketRows', name: 'Arrange pockets in rows', menus: ['arrange'] },
-  { id: 'joinBins', name: 'Join bins', menus: ['arrange', 'context'] },
-  { id: 'autoArrange', name: 'Auto-arrange bins…', menus: ['arrange'] },
+  { id: 'arrangePocketRows', name: 'Arrange pockets in rows', menus: ['arrange', 'more'] },
+  { id: 'joinBins', name: 'Join bins', menus: ['arrange', 'context', 'more'] },
+  { id: 'autoArrange', name: 'Auto-arrange bins…', menus: ['arrange', 'more'] },
 
   { id: 'userGuide', name: 'User guide', menus: ['help'] },
   { id: 'sourceCode', name: 'Source code', menus: ['help'] },
@@ -237,7 +252,12 @@ export const COMMANDS = [
   { id: 'rename', name: 'Rename', menus: ['context'] },
   { id: 'stackingLip', name: 'Stacking lip', menus: ['context'] },
   { id: 'addBinBeside', name: 'Add bin beside', menus: ['context'] },
-  { id: 'addPocketFromLibrary', name: 'Add pocket from library…', menus: ['context'] },
+  {
+    id: 'addPocketFromLibrary',
+    name: 'Add pocket from library…',
+    menus: ['context'],
+    rail: 'Library'
+  },
   { id: 'size', name: 'Size', menus: ['context'] },
   { id: 'addColumn', name: 'Add a column', menus: ['context'] },
   { id: 'removeColumn', name: 'Remove a column', menus: ['context'] },
@@ -264,8 +284,29 @@ export const COMMANDS = [
   { id: 'arrangeInRows', name: 'Arrange in rows', menus: [] },
   { id: 'deleteSelected', name: 'Delete selected', menus: [] },
   { id: 'exportAs3mf', name: 'Export 3MF…', menus: [] },
-  { id: 'exportAsStl', name: 'Export STL…', menus: [] }
+  { id: 'exportAsStl', name: 'Export STL…', menus: [] },
+  { id: 'more', name: 'More', menus: [] }
 ] as const satisfies readonly Command[]
 
-export type CommandId = (typeof COMMANDS)[number]['id']
+type ListedCommand = (typeof COMMANDS)[number]
+
+export type CommandId = ListedCommand['id']
 export const COMMAND_NAMES = namesById(COMMANDS)
+
+/** The commands that are also a button on the tool rail. */
+export type RailCommandId = Extract<ListedCommand, { rail: string }>['id']
+
+/** What the tool rail calls each of them. */
+export const RAIL_NAMES = Object.fromEntries(
+  COMMANDS.flatMap((command) => ('rail' in command ? [[command.id, command.rail]] : []))
+) as Record<RailCommandId, string>
+
+/** The commands More on the tool rail offers. */
+export type MoreCommandId = {
+  [C in ListedCommand as C['id']]: 'more' extends C['menus'][number] ? C['id'] : never
+}[CommandId]
+
+/** Those commands, in menu order. */
+export const MORE_COMMANDS = COMMANDS.filter((command) =>
+  (command.menus as readonly MenuPlace[]).includes('more')
+).map(({ id }) => id) as MoreCommandId[]

@@ -1,6 +1,6 @@
 import { useCallback, useMemo } from 'react'
 import { create } from 'zustand'
-import { useEngineState, useLayoutEngine } from '@/layout-engine'
+import { useEngineContents, useLayoutEngine } from '@/layout-engine'
 import { binsOnBaseplates } from '@/layout-engine/containment'
 import type { LayoutEngine } from '@/layout-engine/interface'
 import { isDivider } from '@/layout-engine/types'
@@ -95,7 +95,7 @@ const NOTHING = (): void => {}
  */
 export function useBaseplateCommands(): EditCommands {
   const engine = useLayoutEngine()
-  const { selectedIds, tick } = useEngineState()
+  const { selectedIds, tick } = useEngineContents()
   const { mode } = useAppMode()
   const working = useWorkingOnBaseplates()
   const selectToolForNew = useSelectToolForNewBaseplates()

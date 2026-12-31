@@ -187,7 +187,7 @@ test('drag on the canvas to draw a bin on the grid', async () => {
   await expect(page.getByText(`${columns}×${rows}`, { exact: true })).toBeVisible()
   await mouse.up()
   await app.expectBinCount(1)
-  await expect(app.tool('select')).toBeChecked()
+  await app.expectToolPressed('select')
   await app.expectRowSelected(app.row('Bin 1'))
 
   const [first] = (await app.save(file)).layoutSnapshot.groups
@@ -204,7 +204,7 @@ test('drag on the canvas to draw a bin on the grid', async () => {
   await expect(page.getByText('No room', { exact: true })).toBeVisible()
   await mouse.up()
   await app.expectBinCount(1)
-  await expect(app.tool('bin')).toBeChecked()
+  await app.expectToolPressed('bin')
 
   // Esc calls a drag off.
   await mouse.move(Math.round(origin.x - unitPx * 3), origin.y)

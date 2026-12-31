@@ -2,6 +2,7 @@ import { join } from 'node:path'
 import { expect, test } from '@playwright/test'
 import type { Locator } from '@playwright/test'
 import { TOOLS } from '../src/shared/names'
+import type { ToolId } from '../src/shared/names'
 import { StudioApp, mappingFromDrawnRect, readWhenComplete } from './app'
 import type { Point, SavedGroup, SavedProject, WorldToScreen } from './app'
 
@@ -882,7 +883,7 @@ test('a baseplate’s row and the drawer’s start work on baseplates with Selec
   const [onPlate, onBin] = [toScreen(onPlateWorld!), toScreen(onBinWorld!)]
 
   // ── Among the bins, with Select: the baseplate takes no click on the canvas ──
-  await expect(app.tool('select')).toBeChecked()
+  await app.expectToolPressed('select')
   await app.expectWorkingOnBaseplates(false)
   await page.mouse.click(onPlate.x, onPlate.y)
   await expect(app.selectedRows).toHaveCount(0)
@@ -898,7 +899,7 @@ test('a baseplate’s row and the drawer’s start work on baseplates with Selec
   await row('Baseplate 1').click()
   await expect(app.selectedRows).toHaveText([/^Baseplate 1/])
   await app.expectWorkingOnBaseplates(true)
-  await expect(app.tool('select')).toBeChecked()
+  await app.expectToolPressed('select')
   await expect(app.sectionTitle('baseplateProperties')).toBeVisible()
   // The bins are dimmed and take no click: one on Bin 1 only lets go of the baseplate.
   await page.mouse.click(onBin.x, onBin.y)
@@ -917,7 +918,7 @@ test('a baseplate’s row and the drawer’s start work on baseplates with Selec
   await row('Bin 1').click()
   await expect(app.selectedRows).toHaveText([/^Bin 1/])
   await app.expectWorkingOnBaseplates(false)
-  await expect(app.tool('select')).toBeChecked()
+  await app.expectToolPressed('select')
   await expect(app.sectionTitle('binProperties')).toBeVisible()
   // The baseplate takes no click again: one on it only lets go of the bin.
   await page.mouse.click(onPlate.x, onPlate.y)
@@ -930,7 +931,7 @@ test('a baseplate’s row and the drawer’s start work on baseplates with Selec
   await app.drawerRow.click()
   await expect(app.selectedRows).toHaveText([/^Size/])
   await app.expectWorkingOnBaseplates(true)
-  await expect(app.tool('select')).toBeChecked()
+  await app.expectToolPressed('select')
   await expect(app.sectionTitle('drawerProperties')).toBeVisible()
   await page.mouse.click(onBin.x, onBin.y)
   await expect(app.selectedRows).toHaveCount(0)
@@ -1058,10 +1059,15 @@ test('the left panel lists the same whatever tool is active, among the bins and 
   await expect(app.pocketLibraryTitle).toBeVisible()
 
   // ── Each tool in turn, the Baseplate tool last ─────────────────────────────
-  expect(TOOLS.at(-1)!.id).toBe('baseplate')
-  for (const { id } of TOOLS) {
+  const inTurn: ToolId[] = [
+    ...TOOLS.map(({ id }) => id).filter((id) => id !== 'baseplate'),
+    'baseplate'
+  ]
+  expect(inTurn.at(-1)).toBe('baseplate')
+  expect([...inTurn].sort(), 'every tool').toEqual(TOOLS.map(({ id }) => id).sort())
+  for (const id of inTurn) {
     await app.selectTool(id)
-    await expect(app.tool(id)).toBeChecked()
+    await app.expectToolPressed(id)
     // What is worked on first: it waits, so the panel is not read a frame early. The Baseplate
     // tool's own hint says nothing of the engine, so that pass reads it through Select.
     if (id === 'baseplate') await app.expectBaseplateToolWorksOnBaseplates()
@@ -1369,7 +1375,7 @@ test('the first selected row is scrolled into view when the selection changes ou
   expect(await panelScroll()).toBe(resting)
 
   // ── Duplicate, from the right-click menu on the canvas ─────────────────────
-  // The keyboard is on a tool in the top bar, so no row has it.
+  // The keyboard is on a tool in the rail, so no row has it.
   const rowWithKeyboard = (): Promise<string | null> =>
     page.evaluate(() => document.activeElement?.closest('[role="treeitem"]')?.textContent ?? null)
   await app.tool('select').focus()

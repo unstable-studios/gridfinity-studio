@@ -1,5 +1,15 @@
 import { describe, expect, it } from 'vitest'
-import { COMMANDS, MENUS, MODES, PANELS, PREVIEW_VIEWS, SECTIONS, TOOLS } from '../names'
+import {
+  COMMANDS,
+  MENUS,
+  MODES,
+  MORE_COMMANDS,
+  PANELS,
+  PREVIEW_VIEWS,
+  RAIL_NAMES,
+  SECTIONS,
+  TOOLS
+} from '../names'
 import type { Command } from '../names'
 
 const commands: readonly Command[] = COMMANDS
@@ -41,12 +51,12 @@ const lists: Record<string, ReadonlyArray<{ id: string; name: string }>> = {
 const WRITTEN_OUT: Record<string, Array<[id: string, name: string]>> = {
   TOOLS: [
     ['select', 'Select'],
+    ['baseplate', 'Baseplate'],
     ['bin', 'Bin'],
     ['rectangle', 'Rectangle'],
     ['circle', 'Ellipse'],
     ['polygon', 'Polygon'],
-    ['divider', 'Divider'],
-    ['baseplate', 'Baseplate']
+    ['divider', 'Divider']
   ],
   MODES: [
     ['layout', 'Design'],
@@ -159,9 +169,31 @@ const WRITTEN_OUT: Record<string, Array<[id: string, name: string]>> = {
     ['arrangeInRows', 'Arrange in rows'],
     ['deleteSelected', 'Delete selected'],
     ['exportAs3mf', 'Export 3MF…'],
-    ['exportAsStl', 'Export STL…']
+    ['exportAsStl', 'Export STL…'],
+    ['more', 'More']
   ]
 }
+
+/** What the commands that are a button on the tool rail are called there, written out again. */
+const RAIL_NAMES_WRITTEN_OUT: Record<string, string> = {
+  pattern: 'Pattern',
+  group: 'Group',
+  addPocketFromLibrary: 'Library'
+}
+
+/** The commands More on the tool rail can list, in the order it lists them, written out again. */
+const MORE_WRITTEN_OUT = [
+  'pattern',
+  'unlockPattern',
+  'group',
+  'ungroup',
+  'arrangePocketRows',
+  'joinBins',
+  'autoArrange'
+]
+
+/** The places a command can be offered that are not a menu of the menu bar. */
+const OTHER_PLACES = ['context', 'more']
 
 /** The names the commands have where they work on a bin, written out a second time as well. */
 const TARGET_NAMES_WRITTEN_OUT: Record<string, Record<string, string>> = {
@@ -186,7 +218,8 @@ const BUTTONS_ONLY = [
   'arrangeInRows',
   'deleteSelected',
   'exportAs3mf',
-  'exportAsStl'
+  'exportAsStl',
+  'more'
 ]
 
 /** The parts whose name is also the title over a group of fields in Properties. */
@@ -273,18 +306,55 @@ describe('names', () => {
     for (const { id, menus } of commands) {
       expect(repeated(menus), id).toEqual([])
       expect(
-        menus.filter((place) => place !== 'context' && !menuIds.includes(place)),
+        menus.filter((place) => !OTHER_PLACES.includes(place) && !menuIds.includes(place)),
         id
       ).toEqual([])
-      expect(menus.filter((place) => place !== 'context').length, id).toBeLessThanOrEqual(1)
+      expect(menus.filter((place) => !OTHER_PLACES.includes(place)).length, id).toBeLessThanOrEqual(
+        1
+      )
     }
   })
 
   it('gives each item of a menu a name no other item of that menu has', () => {
-    for (const place of [...menuIds, 'context']) {
+    for (const place of [...menuIds, ...OTHER_PLACES]) {
       const items = commands.filter(({ menus }) => menus.some((menu) => menu === place))
       expect(items.length, place).toBeGreaterThan(0)
       expect(repeated(items.flatMap(namesOf)), place).toEqual([])
+    }
+  })
+
+  it('names the commands that are a button on the tool rail as written out here', () => {
+    expect(RAIL_NAMES).toEqual(RAIL_NAMES_WRITTEN_OUT)
+    expect(
+      Object.fromEntries(commands.flatMap(({ id, rail }) => (rail ? [[id, rail]] : [])))
+    ).toEqual(RAIL_NAMES_WRITTEN_OUT)
+  })
+
+  it('gives each button of the tool rail a name no other has, since it is found by it', () => {
+    const more = commands.find(({ id }) => id === 'more')!.name
+    const names = [...TOOLS.map(({ name }) => name), ...Object.values(RAIL_NAMES), more]
+    expect(repeated(names)).toEqual([])
+    expect(names.filter((name) => name === '' || name !== name.trim() || /\s/.test(name))).toEqual(
+      []
+    )
+  })
+
+  it('lists under More the commands written out here, in the order of the menus', () => {
+    expect(MORE_COMMANDS).toEqual(MORE_WRITTEN_OUT)
+    // The order of the menu bar: Edit's items, then Arrange's, each in the order it lists them.
+    const inMenuOrder = menuIds.flatMap((menu) =>
+      commands.filter(({ menus }) => menus.some((place) => place === menu)).map(({ id }) => id)
+    )
+    expect(inMenuOrder.filter((id) => MORE_WRITTEN_OUT.includes(id))).toEqual(MORE_WRITTEN_OUT)
+  })
+
+  it('lists under More, and puts on the rail, only commands a menu offers too', () => {
+    for (const id of [...MORE_WRITTEN_OUT, ...Object.keys(RAIL_NAMES_WRITTEN_OUT)]) {
+      const { menus } = commands.find((command) => command.id === id)!
+      expect(
+        menus.filter((place) => place !== 'more'),
+        id
+      ).not.toEqual([])
     }
   })
 })

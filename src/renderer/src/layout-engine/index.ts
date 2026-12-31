@@ -21,7 +21,12 @@ export { computeBinArtwork } from './bin-artwork'
 export type { BinArtwork } from './bin-artwork'
 export { createLayoutEngine } from './create-engine'
 export { LayoutEngineProvider, LayoutEngineCanvas } from './LayoutEngineContext'
-export { useLayoutEngineContext, useLayoutEngine, useEngineState } from './useLayoutEngine'
+export {
+  useLayoutEngineContext,
+  useLayoutEngine,
+  useEngineState,
+  useEngineContents
+} from './useLayoutEngine'
 export { useBaseUnitGrid } from './useBaseUnitGrid'
 export { useProjectEngineSync } from './useProjectEngineSync'
 export { useEngineUndoRedo } from './useEngineUndoRedo'

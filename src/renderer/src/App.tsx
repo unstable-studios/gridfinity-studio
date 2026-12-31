@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react'
 import AppHost from '@/components/AppHost'
 import Navbar from '@/components/Navbar'
 import Sidebar from '@/components/Sidebar'
+import ToolRail from '@/components/ToolRail'
 import PropertiesSidebar from '@/components/PropertiesSidebar'
 import Viewport from '@/components/Viewport'
 import WelcomeScreen from '@/components/WelcomeScreen'
@@ -46,10 +47,11 @@ function AppContent(): React.JSX.Element {
       <AppHost />
       {/* Navbar: solid bar at top */}
       <Navbar />
-      {/* Canvas fills remaining space; the sidebar and the properties float above it */}
+      {/* Canvas fills remaining space; the sidebar, the tool rail and the properties float above it */}
       <div className="relative flex-1 min-h-0 overflow-hidden">
         <Viewport />
         <Sidebar />
+        <ToolRail />
         <PropertiesSidebar />
       </div>
     </LayoutEngineProvider>

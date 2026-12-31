@@ -38,20 +38,53 @@ for (const width of [1280, 1256, 1220, 1100, 1000, 800]) {
         expect(box.x + box.width, 'inside the window').toBeLessThanOrEqual(width)
       }
     }
-    await fits(app.tool('baseplate'))
-    // The tools' names show wherever there is room for them.
+    // In Design the mode switch is the last thing in the bar before the theme button.
+    await fits(app.modeOption('review'))
+    // The tools are in the rail, where there is always room for their names, and Design and
+    // Preview keep theirs down to the narrowest window.
     const name = (await app.toolName('rectangle').boundingBox())!
-    if (width >= 1256) expect(name.width, 'the name shows').toBeGreaterThan(20)
-    else expect(name.width, 'only the icon shows').toBeLessThanOrEqual(1)
+    expect(name.width, 'the name shows').toBeGreaterThan(20)
+    for (const mode of ['layout', 'review'] as const) {
+      const modeName = (await app.modeName(mode).boundingBox())!
+      expect(modeName.width, `the name of ${mode} shows`).toBeGreaterThan(20)
+    }
+    // The rail is inside the window on every side and clear of the panels beside it, with
+    // nothing over any of its buttons. A bin is selected, so Properties is open across from it.
+    await app.row('Bin 1').click()
+    await expect(app.properties).toBeVisible()
+    const rail = (await app.toolRail.boundingBox())!
+    const panel = (await app.leftPanel.boundingBox())!
+    const properties = (await app.properties.boundingBox())!
+    expect(rail.x, 'the rail is right of the left panel').toBeGreaterThanOrEqual(
+      panel.x + panel.width
+    )
+    expect(rail.y, 'the rail is under the top edge of the window').toBeGreaterThanOrEqual(0)
+    expect(rail.x + rail.width, 'the rail is left of Properties').toBeLessThan(properties.x)
+    expect(rail.x + rail.width, 'the rail is inside the width of the window').toBeLessThanOrEqual(
+      width
+    )
+    expect(rail.y + rail.height, 'the rail is inside the height of the window').toBeLessThanOrEqual(
+      800
+    )
+    const buttons = await app.toolRail.getByRole('button').all()
+    expect(buttons.length, 'the rail has its buttons').toBeGreaterThan(1)
+    for (const button of buttons) {
+      const onTop = await button.evaluate((el) => {
+        const { x, y, width: w, height: h } = el.getBoundingClientRect()
+        const at = document.elementFromPoint(x + w / 2, y + h / 2)
+        return at !== null && el.contains(at)
+      })
+      expect(onTop, `nothing is over ${await button.textContent()}`).toBe(true)
+    }
 
     // Each tool can still be chosen by its name.
     await app.selectTool('rectangle')
-    await expect(app.tool('rectangle')).toBeChecked()
+    await app.expectToolPressed('rectangle')
 
     await app.switchTo('review')
     await fits(app.exportButton)
     await app.switchTo('layout')
-    await expect(app.tool('select')).toBeChecked()
+    await app.expectToolPressed('select')
   })
 }
 
@@ -68,8 +101,8 @@ test('the top bar fits with a wider font, and shows names again once there is ro
     }, width)
     await expect.poll(() => page.evaluate(() => innerWidth)).toBe(width)
   }
-  const nameWidth = async (): Promise<number> =>
-    (await app.toolName('rectangle').boundingBox())!.width
+  // The app's name is the first the bar gives up. The tools' names are in the rail, not the bar.
+  const nameWidth = async (): Promise<number> => (await app.appName.boundingBox())!.width
 
   // Every text in the bar at least 10% wider, as in another system font.
   await resize(1600)
@@ -86,7 +119,7 @@ test('the top bar fits with a wider font, and shows names again once there is ro
     const theme = (await page.getByRole('button', { name: / theme$/ }).boundingBox())!
     expect(theme.x + theme.width, `inside a window ${width}px wide`).toBeLessThanOrEqual(width)
   }
-  expect(await nameWidth(), 'only the icon shows').toBeLessThanOrEqual(1)
+  expect(await nameWidth(), 'only the mark shows').toBeLessThanOrEqual(1)
   await resize(1600)
   await expect.poll(nameWidth, 'the name shows again').toBeGreaterThan(before)
   expect(app.errors, 'no renderer errors').toEqual([])
