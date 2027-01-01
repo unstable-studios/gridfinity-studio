@@ -421,8 +421,9 @@ test('a bin picked on the canvas while the outline is hidden leaves it hidden, a
 })
 
 test('the outline hides in Preview, and the 3D view is centered in the room that leaves', async () => {
-  // The 3D view is waited on three times here, up to 30 s each, and is slow on a busy machine.
-  test.setTimeout(180_000)
+  // The pointer is swept across the 3D view five times or more here, a frame or two a step,
+  // and a frame is slow on a busy machine and slower on a CI runner, which draws in software.
+  test.setTimeout(300_000)
   app = await StudioApp.launch()
   const { page } = app
   await page.getByRole('button', { name: 'New project' }).click()
@@ -438,26 +439,32 @@ test('the outline hides in Preview, and the 3D view is centered in the room that
 
   const view = await boxOf(page.locator('canvas[data-engine^="three"]'))
   const y = view.y + view.height / 2
+  /** Whether the pointer shows a hand at `x`, which it does over a bin. Read a frame later. */
+  const overBin = async (x: number): Promise<boolean> => {
+    await page.mouse.move(x, y)
+    const cursor = await page.evaluate(
+      () =>
+        new Promise<string>((resolve) =>
+          requestAnimationFrame(() =>
+            requestAnimationFrame(() => resolve(document.body.style.cursor))
+          )
+        )
+    )
+    return cursor === 'pointer'
+  }
   /**
-   * Where the bins are across the middle of the 3D view: from the first place to the last where
-   * the pointer shows a hand, which it does over a bin. Read a frame after each move.
+   * Where the bins are across the middle of the 3D view, to 8px: the row is found in steps of
+   * 32px, and each of its ends then followed outward in steps of 8px. The bins stand side by
+   * side, so the row has no gap to stop at. A sweep in 8px steps took a CI runner over 30 s.
    */
   const binAcross = async (): Promise<{ left: number; right: number }> => {
     const over: number[] = []
-    for (let x = view.x + 4; x < rightOf(view) - 4; x += 8) {
-      await page.mouse.move(x, y)
-      const cursor = await page.evaluate(
-        () =>
-          new Promise<string>((resolve) =>
-            requestAnimationFrame(() =>
-              requestAnimationFrame(() => resolve(document.body.style.cursor))
-            )
-          )
-      )
-      if (cursor === 'pointer') over.push(x)
-    }
+    for (let x = view.x + 4; x < rightOf(view) - 4; x += 32) if (await overBin(x)) over.push(x)
+    let [left, right] = [Math.min(...over), Math.max(...over)]
+    while (left - 8 > view.x && (await overBin(left - 8))) left -= 8
+    while (right + 8 < rightOf(view) && (await overBin(right + 8))) right += 8
     await page.mouse.move(view.x + 4, view.y + 4)
-    return { left: Math.min(...over), right: Math.max(...over) }
+    return { left, right }
   }
   const middleOf = ({ left, right }: { left: number; right: number }): number => (left + right) / 2
   // Once the view has framed the bins, the middle of the part the panel leaves is on one.
@@ -492,7 +499,7 @@ test('the outline hides in Preview, and the 3D view is centered in the room that
         hidden = await binAcross()
         return Math.round(middleOf(shown) - middleOf(hidden))
       },
-      { message: 'the bins moved left by half of what the panel covered', timeout: 30_000 }
+      { message: 'the bins moved left by half of what the panel covered', timeout: 90_000 }
     )
     .toBeGreaterThan(rightOf(panel) / 2 - 12)
   expect(middleOf(shown) - middleOf(hidden)).toBeLessThan(rightOf(panel) / 2 + 12)
@@ -520,7 +527,7 @@ test('the outline hides in Preview, and the 3D view is centered in the room that
   await expect(ready.first()).toBeVisible()
   await expect
     .poll(async () => Math.round(Math.abs(middleOf(await binAcross()) - middleOf(shown))), {
-      timeout: 30_000
+      timeout: 90_000
     })
     .toBeLessThanOrEqual(8)
 
