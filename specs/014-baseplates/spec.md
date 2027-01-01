@@ -17,6 +17,15 @@ this spec for the thing itself. What a person reads in the window is given here 
 has it: the row "Size" under Space, "No size set" with Set size, Space properties, Fill space,
 Pad to space, "In the space" and Mounting screw holes.
 
+2027-01-01: phase 1 of `docs/design/app-structure.md` is built, and it replaced parts of the window
+that steps 1 and 4 of [Delivery](#delivery) built. The left panel is one outline of the whole project and
+no longer swaps with the Baseplate tool (#895). The drawer's and a baseplate's controls are in the
+properties (#894). A baseplate is added by a width and a depth, and the grid of squares for picking
+a size is gone from Add and from a baseplate's properties (#896). A number there changes by a drag
+on it, never by the mouse wheel (#915). The tools are a rail beside the left panel that follows the
+selection, not a toolbar (#897). The stories below are corrected for that; Delivery keeps what
+each step built at the time.
+
 ## What a baseplate is
 
 A baseplate is the grid the bins stand on: a plate of whole Gridfinity cells, each with the
@@ -38,7 +47,9 @@ centroid rule as pockets in bins (`containment.ts`).
 
 ### User Story 1 - Add and edit baseplates in baseplate mode (P1)
 
-A Baseplate tool joins the toolbar. Choosing it starts work on baseplates ("baseplate mode" in
+A Baseplate tool joins the tools, which since #897 are a rail beside the left panel: it holds
+Baseplate with nothing selected and while baseplates are worked on, and More lists it otherwise.
+Choosing it starts work on baseplates ("baseplate mode" in
 this spec and in the code), which is a state of its own and not the active tool (issue #894,
 `docs/design/app-structure.md` M5, M8 and M9):
 
@@ -357,7 +368,7 @@ type BaseplateFeature =
   them with no extra work.
 - "Contents" is computed outside the adapter, from snapshots (`containment.ts`), so it is the
   same for any engine.
-- Positions shown in the sidebar use `position-frame.ts`, like everything else.
+- Positions shown in the properties use `position-frame.ts`, like everything else.
 
 ### Geometry
 
@@ -477,6 +488,8 @@ One PR per step, each usable on its own and passing `pnpm verify`:
 
 1. **Built.** The schema version and migration (the whole format, see Data model), baseplates in
    the engine and snapshot, baseplate mode: draw, select, move, resize, copy, delete, sidebar.
+   (2027-01-01: that sidebar, sections the left panel showed only in baseplate mode, is gone. The
+   left panel is one outline of the project whatever is worked on: `docs/design/app-structure.md`.)
 2. **Built.** Geometry: plain plate, magnet holes, screw holes; preview and export.
 3. **Built.** "Move contents with baseplate": moving, cutting, copying and pasting baseplates with
    the bins on them.

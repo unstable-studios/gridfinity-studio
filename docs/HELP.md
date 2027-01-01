@@ -18,7 +18,7 @@ In Design the tools are in a rail over the canvas, beside the sidebar, or under 
 - With a divider selected, it has **Divider**. With a bin and a pocket selected together, or a pocket and a divider, it has **Select** alone.
 - While you [work on baseplates](#add-baseplates), it has **Select** and **Baseplate**.
 
-**More**, last in the rail, lists the tools the rail doesn't show, then the commands that can run on what is selected: **Pattern…**, **Unlock pattern**, **Group**, **Ungroup**, **Arrange pockets in rows**, **Join bins** and **Auto-arrange bins…**. The same commands are in the **Edit** and **Arrange** menus.
+**More**, last in the rail, lists the tools the rail doesn't show, then the commands that can run on what is selected: **Pattern…**, **Unlock pattern**, **Group**, **Ungroup**, **Arrange pockets in rows**, **Join bins** and **Auto-arrange bins…**. The same commands are in the **Edit** and **Arrange** menus. When the rail shows every tool, it has no **More**.
 
 **Library** opens the [pocket library](#pocket-library), **Pattern** is **Edit > Pattern…** and **Group** is **Edit > Group**. A tool that can't be used yet is grayed out. Point at it, press it or move to it with the arrow keys, and it shows what it needs beside it.
 

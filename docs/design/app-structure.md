@@ -12,9 +12,13 @@ your own reusable things is planned for and not built here (decision 4).
 
 The plan was merged on 2026-12-29 and the groundwork (phase 0, #881 to #885) was merged on
 2026-12-30. Phase 1's screens are drawn ([phase-1-outline.html](phase-1-outline.html), rendered as
-`images/phase-1-outline-1.png` to `-8.png`) and agreed (decision 9). Phase 1 is being built in
-eight steps (#893 to #898, #913 and #915): the first is merged, and the second (#894) lands in two
-halves. Its second half is the first to change what the window shows: the space the project has
+`images/phase-1-outline-1.png` to `-8.png`) and agreed (decision 9). Phase 1 is built and merged.
+Its eight steps (#893, #894, #895, #896, #915, #913, #897 and #898) are closed, and so is #920 from
+the polish list, which went in with them: a dimmed control gives its reason on or beside itself.
+The last step, #898, merged as #923 on 2027-01-01. What the steps built follows, in the order they
+were built. The first (#893) made working on baseplates a state of its own and changed nothing in
+the window. The second (#894) landed in two halves. Its second half was the first to change what
+the window shows: the space the project has
 to fit in, which the code and the project file call the drawer, has a row that selects it, and its
 controls and a baseplate's moved from the left panel into the properties. The outline itself is
 #895, which is built, in four parts. The space's outline is on the canvas all the time, behind the
@@ -47,10 +51,12 @@ that line, in Design and in Preview, and the rail moves under it (screen 6); it 
 app, not in the project. The properties keep their heading and Delete selected in place while
 their fields scroll, and end above History (screens 5 and 7). The window's page is never smaller
 than 800 × 600.
-Phases 2 to 5 are not drawn yet. Of the parts listed under [What is in good
+Next, in the order of [Phases](#phases), is phase 2, Starting out. Like every phase it starts with
+its screens drawn at a large and a small window, and Mike's yes. Phases 2 to 5 are not drawn yet.
+Of the parts listed under [What is in good
 shape](#what-is-in-good-shape), Mike has named two so far: the grid of squares for picking a size
-went with #896 (decision 6), and the tools become a rail beside the outline that follows the
-selection (decisions 7 and 8).
+went with #896 (decision 6), and the tools became a rail beside the outline that follows the
+selection with #897 (decisions 7 and 8).
 
 This plan follows the `unst:app-restructure` skill, which was written from a web app. Gridfinity
 Studio is a desktop app, so four things differ:
@@ -164,7 +170,7 @@ One list, workable at any time. Filed already:
 - #870 number fields
 - #843 a group's X and Y (waits on Mike's answer)
 - #920 a bin's properties show two "the pockets don't fit" reasons under Arrange before anything
-  was tried
+  was tried. Done with phase 1 (#922): each dimmed control gives its own reason.
 
 From the walk, not filed yet:
 
