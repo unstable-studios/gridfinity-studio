@@ -27,6 +27,7 @@ import { usePocketRows } from '@/hooks/usePocketRows'
 import { canRun } from '@/lib/arrange-commands'
 import { GROUP_KEY, useGroupCommands } from '@/hooks/useGroupCommands'
 import { JOIN_KEY, useJoinCommand } from '@/hooks/useJoinBins'
+import { useOutlineHidden } from '@/hooks/useOutlineHidden'
 import { useUndoRedo } from '@/hooks/useUndoRedo'
 import { useAppMode } from '@/hooks/useAppMode'
 import { useAutoArrangeCommand } from '@/hooks/useAutoArrange'
@@ -144,6 +145,8 @@ function AppMenubar() {
   const canUndo = useUndoRedo((s) => s.canUndo)
   const canRedo = useUndoRedo((s) => s.canRedo)
   const historyOpen = useUndoRedo((s) => s.historyOpen)
+  const outlineHidden = useOutlineHidden((s) => s.hidden)
+  const setOutlineHidden = useOutlineHidden((s) => s.setHidden)
   const { mode } = useAppMode()
   const edit = useEditCommands()
   const arrange = useArrangeCommands()
@@ -230,6 +233,10 @@ function AppMenubar() {
             onSelect={() => useUndoRedo.setState({ historyOpen: !historyOpen })}
           >
             {historyOpen ? COMMAND_NAMES.hideHistory : COMMAND_NAMES.showHistory}
+          </MenubarItem>
+          {/* In Preview too: the same panel lists the export there. */}
+          <MenubarItem onSelect={() => setOutlineHidden(!outlineHidden)}>
+            {outlineHidden ? COMMAND_NAMES.showOutline : COMMAND_NAMES.hideOutline}
           </MenubarItem>
           <MenubarSeparator />
           <MenubarItem disabled={!edit.canCopy} onSelect={edit.cut}>

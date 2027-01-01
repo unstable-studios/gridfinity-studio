@@ -17,6 +17,7 @@ import {
 import { exportSTL, export3MF, exportBatch } from './export-handler'
 import { openSvg } from './import-handler'
 import { guardUnsavedWork, mayReplaceProject, settleUnsavedWork } from './close-guard'
+import { atLeastMinimum, minimumWindowSize, pageToGrowTo } from './window-size'
 import { CLOSE_GUARD_CHANNELS } from '../shared/types/close-guard'
 import type { BatchExportFile, ExportFormat } from '../shared/types/export'
 import type { ProjectData } from '../shared/types/project'
@@ -79,13 +80,11 @@ function createWindow(): void {
     height: 800
   }
 
-  const bounds = saved && isVisibleOnDisplay(saved) ? saved : defaults
+  // A size saved smaller than the page may be opens at the smallest it may be.
+  const bounds = atLeastMinimum(saved && isVisibleOnDisplay(saved) ? saved : defaults)
 
   const mainWindow = new BrowserWindow({
     ...bounds,
-    // The bin list and the properties are 256px each and float over the canvas at either
-    // side: below this the two would overlap.
-    minWidth: 800,
     show: false,
     autoHideMenuBar: true,
     ...(process.platform === 'linux' ? { icon } : {}),
@@ -94,6 +93,19 @@ function createWindow(): void {
       sandbox: false
     }
   })
+
+  // The page is never smaller than its minimum. `width`, `height` and a window's smallest size
+  // are of the window with its frame, which is only known once the window is made: the
+  // smallest window is the smallest page and that frame, and a page the bounds left smaller is
+  // grown. Again when it is about to show, for a platform that gives the frame only then.
+  const keepPageAtLeastMinimum = (): void => {
+    const page = mainWindow.getContentSize()
+    const least = minimumWindowSize(mainWindow.getSize(), page)
+    mainWindow.setMinimumSize(least.width, least.height)
+    const grown = pageToGrowTo(page)
+    if (grown) mainWindow.setContentSize(grown.width, grown.height)
+  }
+  keepPageAtLeastMinimum()
 
   if (saved?.isMaximized) {
     mainWindow.maximize()
@@ -115,6 +127,7 @@ function createWindow(): void {
   })
 
   mainWindow.on('ready-to-show', () => {
+    keepPageAtLeastMinimum()
     mainWindow.show()
   })
 

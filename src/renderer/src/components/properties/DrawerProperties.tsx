@@ -11,6 +11,7 @@ import { BASEPLATE_LIMITS } from '../../../../shared/baseplates'
 import type { DrawerData } from '../../../../shared/baseplates'
 import { SECTION_NAMES } from '../../../../shared/names'
 import { DrawerAlignment, DrawerCommand } from './DrawerAlignment'
+import { HeadedFields } from './HeadedFields'
 
 /** Choosing where a new baseplate goes lines none up. */
 const NO_BASEPLATES: readonly string[] = []
@@ -61,7 +62,7 @@ export default function DrawerProperties({
 
   return (
     <>
-      <SidebarSection title={SECTION_NAMES.drawerProperties}>
+      <HeadedFields title={SECTION_NAMES.drawerProperties}>
         <div className="space-y-1">
           <div className="grid grid-cols-2 gap-1">
             {field('width', 'W', 'Space width')}
@@ -69,7 +70,7 @@ export default function DrawerProperties({
           </div>
           {field('clearance', 'Clearance', 'Space clearance on each side')}
         </div>
-      </SidebarSection>
+      </HeadedFields>
 
       <SidebarSection title={SECTION_NAMES.fill}>
         <div className="space-y-1.5">

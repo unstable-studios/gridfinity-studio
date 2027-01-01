@@ -765,16 +765,19 @@ const middleOf = (bin: SavedGroup): Point => ({
   y: bin.y - bin.height / 2
 })
 
-/** Whether all of a row is inside the left panel's box, and so there to see without scrolling. */
+/**
+ * Whether all of a row is inside the box of what the left panel lists, and so there to see
+ * without scrolling. The line with the project's name is over that and does not scroll.
+ */
 async function showsInPanel(of: Locator): Promise<boolean> {
-  const [box, panel] = [await of.boundingBox(), (await app.leftPanel.boundingBox())!]
+  const [box, panel] = [await of.boundingBox(), (await app.leftPanelList.boundingBox())!]
   return box !== null && box.y >= panel.y - 1 && box.y + box.height <= panel.y + panel.height + 1
 }
 
 /** How far the left panel is scrolled, and to scroll it to its top or its end. */
-const panelScroll = async (): Promise<number> => app.leftPanel.evaluate((el) => el.scrollTop)
+const panelScroll = async (): Promise<number> => app.leftPanelList.evaluate((el) => el.scrollTop)
 const scrollPanel = async (to: 'top' | 'end'): Promise<void> =>
-  app.leftPanel.evaluate((el, end) => {
+  app.leftPanelList.evaluate((el, end) => {
     el.scrollTop = end ? el.scrollHeight : 0
   }, to === 'end')
 
@@ -1308,7 +1311,7 @@ test('the first selected row is scrolled into view when the selection changes ou
   for (let i = 0; i < 24; i++) await app.addBaseplate(1, 1)
   await expect(app.listTitle('baseplates', 24)).toBeVisible()
   expect(
-    await app.leftPanel.evaluate((el) => el.scrollHeight - el.clientHeight),
+    await app.leftPanelList.evaluate((el) => el.scrollHeight - el.clientHeight),
     'the panel is longer than its room'
   ).toBeGreaterThan(300)
   const plates = rowsIn('baseplates')

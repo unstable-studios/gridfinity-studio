@@ -1,5 +1,4 @@
 import { FieldNote } from '@/components/FieldNote'
-import { SidebarSection } from '@/components/SidebarSection'
 import type { LayoutEngine } from '@/layout-engine'
 import { isDivider } from '@/layout-engine/types'
 import { LOOSE_PATTERNS_NOTE, PATTERNS_NOTE, selectionTitle } from '@/lib/selection-fields'
@@ -9,6 +8,7 @@ import { ShapeFields } from './ShapeFields'
 import type { Selection } from './selection'
 import { usePlaced } from './usePlaced'
 import { SECTION_NAMES } from '../../../../shared/names'
+import { HeadedFields } from './HeadedFields'
 
 /**
  * The properties of one shape, a pocket or a divider, or of several. Patterns selected with them
@@ -31,7 +31,7 @@ export default function ShapeProperties({
         ? SECTION_NAMES.dividerProperties
         : SECTION_NAMES.shapeProperties
   return (
-    <SidebarSection title={title}>
+    <HeadedFields title={title}>
       <div className="space-y-3 text-xs">
         {patterns === 0 && <NameRow engine={engine} bins={[]} shapes={shapes} />}
         {patterns > 0 && (
@@ -41,6 +41,6 @@ export default function ShapeProperties({
           <ShapeFields engine={engine} shapes={shapes} placed={placed} disabled={false} />
         </FieldGroup>
       </div>
-    </SidebarSection>
+    </HeadedFields>
   )
 }

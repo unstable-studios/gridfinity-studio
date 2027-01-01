@@ -741,8 +741,12 @@ function partUnder(title: string): string[] {
   const heading = [...panel()!.querySelectorAll('p.uppercase')].find(
     (one) => one.textContent === title
   )!
+  // The panel's heading stays in its own place over the fields, which are the first of them.
+  const part = heading.parentElement!.matches('[data-properties-heading]')
+    ? panel()!.querySelector('[data-headed-fields]')!
+    : heading.parentElement!
   // A number field's label, an option, a button that is not a field's value, and a checkbox.
-  const controls = heading.parentElement!.querySelectorAll<HTMLElement>(
+  const controls = part.querySelectorAll<HTMLElement>(
     'span.select-none, [role="radio"], button:not([role]):not([data-numeric-field]), label'
   )
   return [...controls].map((one) => one.textContent.trim()).filter((text) => text !== '')

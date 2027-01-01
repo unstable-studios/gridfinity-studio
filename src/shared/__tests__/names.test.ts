@@ -113,6 +113,8 @@ const WRITTEN_OUT: Record<string, Array<[id: string, name: string]>> = {
     ['redo', 'Redo'],
     ['showHistory', 'Show history'],
     ['hideHistory', 'Hide history'],
+    ['hideOutline', 'Hide outline'],
+    ['showOutline', 'Show outline'],
     ['cut', 'Cut'],
     ['copy', 'Copy'],
     ['paste', 'Paste'],

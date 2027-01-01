@@ -44,6 +44,7 @@ import { expandPattern, indexPatterns } from '../../../shared/patterns'
 import { useAppMode } from './useAppMode'
 import { useWorkingOnBaseplates } from './useBaseplateWork'
 import { clearBaseplateClipboard, useBaseplateCommands } from './useBaseplateCommands'
+import { useOutlineHidden } from './useOutlineHidden'
 import { useOutlineOpen } from './useOutlineOpen'
 import { useProject } from './useProject'
 
@@ -155,11 +156,13 @@ export const useRenaming = create<{ id: string | null }>(() => ({ id: null }))
 
 /**
  * Start typing a new name for an item, in its row in the left panel: every way a rename starts
- * comes here. The row draws the field, so the rows it is under are opened first (`reveal`). An
+ * comes here. The row draws the field, so the outline is shown first if it is hidden, and the
+ * rows the row is under are opened (`reveal`). An
  * item with no row on the page a frame later, as a bin while the panel lists baseplates, is not
  * being renamed: nothing stays waiting to show up when its row next does.
  */
 export function startRenaming(id: string): void {
+  useOutlineHidden.getState().show()
   useOutlineOpen.getState().reveal(id)
   useRenaming.setState({ id })
   requestAnimationFrame(() => {

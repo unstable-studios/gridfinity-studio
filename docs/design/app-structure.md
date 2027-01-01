@@ -41,9 +41,12 @@ rail is #897, which is built: the tools left the top bar for a rail floating ove
 the outline (`ToolRail.tsx`), Select first and the rest following the selection, with More for the
 other tools and the commands that can run on the selection (`toolRail` in `lib/tool-rail.ts`
 decides what it holds; decisions 7 and 8, screen 8). A divider's rail is Select and Divider, and a
-selection of more than one kind gets Select alone, each with More. One step remains: hiding the
-outline, with the rail moving under the title, the heading that stays in place and the small
-window, is #898.
+selection of more than one kind gets Select alone, each with More. The last step is #898, which
+is built: Hide outline, on the line of the project's name and in Edit, folds the left panel to
+that line, in Design and in Preview, and the rail moves under it (screen 6); it is kept for the
+app, not in the project. The properties keep their heading and Delete selected in place while
+their fields scroll, and end above History (screens 5 and 7). The window's page is never smaller
+than 800 × 600.
 Phases 2 to 5 are not drawn yet. Of the parts listed under [What is in good
 shape](#what-is-in-good-shape), Mike has named two so far: the grid of squares for picking a size
 went with #896 (decision 6), and the tools become a rail beside the outline that follows the
@@ -142,11 +145,13 @@ How the premise's nouns map to the app today:
    30 days, 23 touched `Sidebar.tsx`, 19 `Navbar.tsx`, 18 `EditContextMenu.tsx` and 17
    `PropertiesSidebar.tsx`. The tests are tied to the same shape: the specs call Playwright
    locators directly 1,285 times, against 14 in the shared helper `e2e/app.ts`.
-8. **Small windows leave little canvas.** The window can be 800 wide and has no minimum height
-   (`src/main/index.ts:88`). At 800 × 600 the two floating panels leave 264 px of clear canvas
-   between them, the selected bin is half covered by its own properties, the bin's properties are
-   650 px of content in 457 px, and the History panel sits over the properties' Arrange buttons.
-   The bar already hides names to fit, in four steps.
+8. **Small windows leave little canvas.** The window could be 800 wide and had no minimum height
+   (`src/main/index.ts:88`). Since #898 its page is never smaller than 800 × 600, the outline can be
+   hidden to give the canvas its room, and the properties scroll between their heading and Delete
+   selected and end above History. As found, at 800 × 600 the two floating panels leave 264 px of
+   clear canvas between them, the selected bin is half covered by its own properties, the bin's
+   properties are 650 px of content in 457 px, and the History panel sits over the properties'
+   Arrange buttons. The bar already hides names to fit, in four steps.
 
 ### Polish, fixable without the restructure
 
@@ -171,7 +176,7 @@ From the walk, not filed yet:
 - File > Export is disabled in Design with no reason (may be what #853 and #854 cover).
 - `setDebugColors` and `setWireframe` (`App.tsx:74-75`) are never called: two preferences with no
   control.
-- The window has no minimum height.
+- The window had no minimum height. It is 600 since #898 (`src/main/window-size.ts`).
 - Not checked, needs a Mac: the app builds no native menu, so macOS may show Electron's default
   menu in the system menu bar beside the in-window one.
 
@@ -295,7 +300,7 @@ Library is Add pocket from library…, until #897 only on a bin's right-click me
 Pocket library section, so it shows the outline first if that is hidden. A tool on the rail that can't
 run yet is dimmed and gives its reason, as Divider, Pattern… and Group do now. The rail changes
 with what is selected, not when a tool is picked. With the outline hidden the rail moves under
-its title (#898; until then it stays 12px from where the panel is).
+its title: 12px under the card the panel folds to, 12px from the window's left (#898, built).
 
 The picked tool follows the rail the other way round. When the selection changes, or the rail's
 buttons do with the selection as it was (other buttons, or other ones dimmed), and the rail then
@@ -733,8 +738,12 @@ M5, M8 and M9 are drawn on phase 1's screens 2 and 3, which Mike agreed to (deci
 ## Left to the builder
 
 - What the panels do in a small window: dock, collapse to a rail, or overlap as now. Drawn with
-  the outline.
-- Whether a minimum height is set, and what it is.
+  the outline, and built in #898: they float as now, the outline hides to one line, the rail
+  goes under it, the properties scroll between their heading and Delete selected, and the hint
+  keeps to the room between them.
+- Whether a minimum height is set, and what it is. Settled in #898: 600, and like the 800 of
+  the width it is of the window's page, whatever frame the platform draws around it. A window
+  saved smaller opens at 800 × 600.
 - The keys for the tools.
 - Where pockets in no bin sit in the outline, and where a group's row goes: a group of pockets
   can have members in a bin and loose (`layout-engine/item-groups.ts:173-185`), and bins can be
