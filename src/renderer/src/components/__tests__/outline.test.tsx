@@ -1189,7 +1189,9 @@ describe('a row of the side that is not worked on', () => {
       expect(isSelected(from), `${from} to ${to}: the row of the other side`).toBe(false)
       expect(onBaseplates(), `${from} to ${to}`).toBe(baseplateSide.includes(to))
     }
-  })
+    // 64 pairs of clicks: under a second on a desktop, and 2 to 5 s on a CI runner, which is the
+    // time any test gets unless it says otherwise.
+  }, 30_000)
 })
 
 describe('the baseplates’ rows and the drawer’s', () => {
