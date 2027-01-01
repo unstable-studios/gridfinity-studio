@@ -35,6 +35,7 @@ import { SidebarSection } from '@/components/SidebarSection'
 import { WarningNote } from '@/components/WarningNote'
 import { SECTION_NAMES } from '../../../../shared/names'
 import { DrawerAlignment, DrawerCommand } from './DrawerAlignment'
+import { HeadedFields } from './HeadedFields'
 
 type UnitsKey = 'widthUnits' | 'depthUnits'
 
@@ -149,7 +150,7 @@ export default function BaseplateProperties({
 
   return (
     <>
-      <SidebarSection
+      <HeadedFields
         title={
           single ? SECTION_NAMES.baseplateProperties : `${baseplates.length} baseplates selected`
         }
@@ -176,7 +177,7 @@ export default function BaseplateProperties({
             <WarningNote>{BASEPLATE_OVERLAP_TEXT}</WarningNote>
           )}
         </div>
-      </SidebarSection>
+      </HeadedFields>
 
       <SidebarSection title={SECTION_NAMES.padding}>
         <div className="grid grid-cols-2 gap-1">

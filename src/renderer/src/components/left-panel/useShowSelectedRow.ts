@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react'
+import { useOutlineHidden } from '@/hooks/useOutlineHidden'
 import { useLayoutEngineContext } from '@/layout-engine'
 import { rowOf } from '@/lib/focus-row'
 
@@ -22,6 +23,11 @@ const sameIds = (a: readonly string[], b: readonly string[]): boolean =>
  * pointer in the panel, and Enter or Space on something in it, are the panel's. A press anywhere
  * else is not, and neither is any other key, wherever the keyboard is: Cmd+A and Cmd+V are the
  * window's commands, also from a row.
+ *
+ * While the outline is hidden its rows are not drawn, and there is nothing to scroll. A row that
+ * was to be brought into view then is brought into view when the outline shows again: the row
+ * that is first then, whatever was selected meanwhile. Hidden and shown with no selection made
+ * from outside in between, the panel is as it was left.
  */
 export function useShowSelectedRow(selectedIds: readonly string[], row: string | null): void {
   const { sidebarRef } = useLayoutEngineContext()
@@ -43,10 +49,17 @@ export function useShowSelectedRow(selectedIds: readonly string[], row: string |
   // What was selected when this last looked. The engine hands out a new list for every change to
   // the layout, so it is compared by what is in it.
   const seen = useRef(selectedIds)
+  // Whether the selection changed from outside and its row is still to be brought into view:
+  // at once, or, with the outline hidden, when it shows.
+  const owed = useRef(false)
+  const hidden = useOutlineHidden((s) => s.hidden)
   useEffect(() => {
-    if (sameIds(seen.current, selectedIds)) return
-    seen.current = selectedIds
-    if (pressedInPanel.current || row === null) return
-    rowOf(row)?.scrollIntoView({ block: 'nearest' })
-  }, [selectedIds, row])
+    if (!sameIds(seen.current, selectedIds)) {
+      seen.current = selectedIds
+      owed.current = !pressedInPanel.current
+    }
+    if (!owed.current || hidden) return
+    owed.current = false
+    if (row !== null) rowOf(row)?.scrollIntoView({ block: 'nearest' })
+  }, [selectedIds, row, hidden])
 }

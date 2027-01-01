@@ -9,6 +9,7 @@ import {
 } from '@/lib/project-notices'
 import { storedName } from '@/lib/item-name'
 import { flushPendingCommits } from '@/lib/pending-commits'
+import { LEFT_PANEL_ROOM } from '@/lib/window-layout'
 import { useProject } from '@/hooks/useProject'
 import { callOffDragOnCommand } from './call-off-drag'
 import { createLayoutEngine } from './create-engine'
@@ -59,13 +60,11 @@ export function LayoutEngineProvider({
     newEngine.setUnitHeight(unitHeight)
     newEngine.setWallInset(tolerance + WALL_THICKNESS)
 
-    // Derive sidebar inset from measured sidebar element, fallback to 0
-    const sidebar = sidebarRef.current
-    if (sidebar) {
-      const rect = sidebar.getBoundingClientRect()
-      const containerRect = container.getBoundingClientRect()
-      newEngine.setViewportInsets({ left: rect.right - containerRect.left })
-    }
+    // Where the view starts, and goes back to: clear of the left panel's place, whether the
+    // outline shows or is hidden. The canvas does not go by which it is, so what is drawn at
+    // the origin, as the first bin is, is never under the panel once the outline shows, and
+    // hiding and showing it never move the view.
+    newEngine.setViewportInsets({ left: LEFT_PANEL_ROOM })
 
     // Initialize or update GestureRecognizer
     if (!gestureRef.current) {
@@ -99,21 +98,6 @@ export function LayoutEngineProvider({
     container?.addEventListener('pointerdown', flushPendingCommits, true)
     return () => container?.removeEventListener('pointerdown', flushPendingCommits, true)
   }, [])
-
-  // Re-measure sidebar inset when it resizes
-  useEffect(() => {
-    const sidebar = sidebarRef.current
-    const container = containerRef.current
-    if (!sidebar || !container || !engine) return
-
-    const observer = new ResizeObserver(() => {
-      const rect = sidebar.getBoundingClientRect()
-      const containerRect = container.getBoundingClientRect()
-      engine.setViewportInsets({ left: rect.right - containerRect.left })
-    })
-    observer.observe(sidebar)
-    return () => observer.disconnect()
-  }, [engine])
 
   // Update theme colors when theme changes
   useEffect(() => {

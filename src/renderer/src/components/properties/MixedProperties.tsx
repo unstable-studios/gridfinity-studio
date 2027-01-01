@@ -1,4 +1,3 @@
-import { SidebarSection } from '@/components/SidebarSection'
 import type { LayoutEngine } from '@/layout-engine'
 import { BINS_ONLY_NOTE, SHAPES_ONLY_NOTE, selectionTitle } from '@/lib/selection-fields'
 import { BinFields } from './BinFields'
@@ -8,6 +7,7 @@ import { ShapeFields } from './ShapeFields'
 import type { Selection } from './selection'
 import { usePlaced } from './usePlaced'
 import { SECTION_NAMES } from '../../../../shared/names'
+import { HeadedFields } from './HeadedFields'
 
 /**
  * The properties of bins selected with shapes or patterns. Only the name is for all of them: the
@@ -23,7 +23,7 @@ export default function MixedProperties({
   const { bins, shapes, patterns } = selection
   const { placed } = usePlaced(engine, selection)
   return (
-    <SidebarSection title={`${selectionTitle(bins.length, shapes.length + patterns)} selected`}>
+    <HeadedFields title={`${selectionTitle(bins.length, shapes.length + patterns)} selected`}>
       <div className="space-y-3 text-xs">
         {patterns === 0 && <NameRow engine={engine} bins={bins} shapes={shapes} />}
         <FieldGroup title={SECTION_NAMES.bins} note={BINS_ONLY_NOTE}>
@@ -35,6 +35,6 @@ export default function MixedProperties({
           </FieldGroup>
         )}
       </div>
-    </SidebarSection>
+    </HeadedFields>
   )
 }

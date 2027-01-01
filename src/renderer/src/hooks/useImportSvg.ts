@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef } from 'react'
 import { useLayoutEngineContext } from '@/layout-engine'
 import { importSvg } from '@/lib/import-svg'
+import { coveredByLeftPanel } from '@/lib/outline-panel'
 import { notifySvgNotRead } from '@/lib/project-notices'
 import { useAppMode } from './useAppMode'
 import { useProject } from './useProject'
@@ -32,12 +33,10 @@ export function useImportSvg(): { canImport: boolean; importFile: () => Promise<
         if (result.reason !== 'cancelled') notifySvgNotRead(result.reason, result.error)
         return
       }
-      // The middle of the canvas that shows: the sidebar covers its left side.
+      // The middle of the canvas that shows: the left panel covers its left side, unless the
+      // outline is hidden.
       const { left, right, height } = canvas.getBoundingClientRect()
-      const covered = Math.max(
-        0,
-        (sidebarRef.current?.getBoundingClientRect().right ?? left) - left
-      )
+      const covered = coveredByLeftPanel(sidebarRef.current, left)
       const center = engine.screenToWorld((covered + right - left) / 2, height / 2)
       if (await importSvg(engine, result.data, center, current)) setActiveTool('select')
     } catch (error) {

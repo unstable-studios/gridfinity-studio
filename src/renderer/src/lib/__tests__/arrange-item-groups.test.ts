@@ -224,13 +224,29 @@ describe('a group of pockets as one', () => {
       add(pocket('a', 20), pocket('out', 120), pocket('c', 70))
       group('a', 'out')
       // From 15 to 125 it is wider than the bin, and a stays in it: at 42 - 50.
-      expect(why('align-centerX', 'left')).toBe(LEAVES_BIN_TEXT)
-      expect(why('align-centerX', 'a', 'out')).toBe(LEAVES_BIN_TEXT)
+      expect(why('align-centerX', 'left')).toBe(LEAVES_BIN_TEXT.centerX)
+      expect(why('align-centerX', 'a', 'out')).toBe(LEAVES_BIN_TEXT.centerX)
       expect(why('align-centerY', 'left')).toBeUndefined()
       run('align-centerX', 'left')
       expect(at('a')[0]).toBe(20)
       engine.ungroupItems(['a'])
       expect(why('align-centerX', 'left')).toBeUndefined()
+    })
+
+    it('says which way it was centered when that takes a pocket out of the bin', () => {
+      // One above the other: from 15 to 125 it is deeper than the bin, and a goes to 42 - 50.
+      add(pocket('a', U, 20), pocket('out', U, 120))
+      group('a', 'out')
+      expect(binOf('a', 'out')).toEqual(['left', null])
+      expect(why('align-centerY', 'left')).toBe(LEAVES_BIN_TEXT.centerY)
+      expect(why('align-centerY', 'a', 'out')).toBe(LEAVES_BIN_TEXT.centerY)
+      expect(why('align-centerX', 'left')).toBeUndefined()
+      // Each button's reason names its own way, and no other.
+      expect(LEAVES_BIN_TEXT.centerX).toMatch(/^Centered left to right, /)
+      expect(LEAVES_BIN_TEXT.centerY).toMatch(/^Centered front to back, /)
+      expect(LEAVES_BIN_TEXT.centerX.replace('left to right', 'front to back')).toBe(
+        LEAVES_BIN_TEXT.centerY
+      )
     })
 
     it('can be centered though it is wider than the bin, while what is cut stays in it', () => {
@@ -249,8 +265,8 @@ describe('a group of pockets as one', () => {
       engine.addPattern(row('p', 'p1'))
       group('p', 'out')
       expect(binOf('p1', 'out')).toEqual(['left', null])
-      expect(why('align-centerX', 'left')).toBe(LEAVES_BIN_TEXT)
-      expect(why('align-centerX', 'p', 'out')).toBe(LEAVES_BIN_TEXT)
+      expect(why('align-centerX', 'left')).toBe(LEAVES_BIN_TEXT.centerX)
+      expect(why('align-centerX', 'p', 'out')).toBe(LEAVES_BIN_TEXT.centerX)
       expect(why('align-centerY', 'left')).toBeUndefined()
     })
 

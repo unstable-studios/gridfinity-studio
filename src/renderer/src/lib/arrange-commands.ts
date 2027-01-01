@@ -160,11 +160,16 @@ export const TOGETHER_DONT_FIT_TEXT = {
 } as const
 
 /**
- * Why a group can't be centered in the bin: what is cut there would leave it. That may be one of
- * the group's own pockets or copies, or another pocket that moves with the group.
+ * Why a group can't be centered in the bin, across it and along it: what is cut there would
+ * leave it. That may be one of the group's own pockets or copies, or another pocket that moves
+ * with the group. Each names the way that was measured, as the two buttons stand side by side.
  */
-export const LEAVES_BIN_TEXT =
-  'Centered, a pocket or a copy would be outside the bin. Move the group’s pockets closer together or ungroup them.'
+export const LEAVES_BIN_TEXT = {
+  centerX:
+    'Centered left to right, a pocket or a copy would be outside the bin. Move the group’s pockets closer together or ungroup them.',
+  centerY:
+    'Centered front to back, a pocket or a copy would be outside the bin. Move the group’s pockets closer together or ungroup them.'
+} as const
 
 /**
  * Why a bin's pockets can't be spaced evenly across it, and along it. What is spaced is a pocket,
@@ -214,7 +219,7 @@ function whyNotCenter(target: ArrangeTarget, mode: AlignMode): string | undefine
       copies.every((box, i) => !isCenterIn(cut.bin, box) || isCenterIn(cut.bin, after[i]))
     )
   })
-  return stays ? undefined : LEAVES_BIN_TEXT
+  return stays ? undefined : LEAVES_BIN_TEXT[way]
 }
 
 /** Every align and distribute command, and whether `target` allows each. */

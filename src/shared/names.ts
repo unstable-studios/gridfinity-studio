@@ -194,6 +194,8 @@ export const COMMANDS = [
   { id: 'redo', name: 'Redo', menus: ['edit'] },
   { id: 'showHistory', name: 'Show history', menus: ['edit'] },
   { id: 'hideHistory', name: 'Hide history', menus: ['edit'] },
+  { id: 'hideOutline', name: 'Hide outline', menus: ['edit'] },
+  { id: 'showOutline', name: 'Show outline', menus: ['edit'] },
   { id: 'cut', name: 'Cut', menus: ['edit', 'context'] },
   { id: 'copy', name: 'Copy', menus: ['edit', 'context'] },
   { id: 'paste', name: 'Paste', menus: ['edit', 'context'] },

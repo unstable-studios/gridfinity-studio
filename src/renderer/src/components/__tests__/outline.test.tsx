@@ -32,6 +32,7 @@ import type { ActiveTool, AppModeContext } from '@/hooks/useAppMode'
 import { useAddRows } from '@/hooks/useAddRows'
 import { useEditCommands, useEditShortcuts, useRenaming } from '@/hooks/useEditCommands'
 import type { EditCommands } from '@/hooks/useEditCommands'
+import { useOutlineHidden } from '@/hooks/useOutlineHidden'
 import { useOutlineOpen } from '@/hooks/useOutlineOpen'
 import { useProject } from '@/hooks/useProject'
 import { focusRow } from '@/lib/focus-row'
@@ -137,6 +138,7 @@ afterEach(async () => {
   document.body.replaceChildren()
   useRenaming.setState({ id: null })
   useOutlineOpen.getState().reset()
+  useOutlineHidden.setState({ hidden: false, said: '' })
   localStorage.clear()
   // The Add rows as they are when the app starts, with nothing in storage.
   useAddRows.setState(useAddRows.getInitialState(), true)
@@ -1368,6 +1370,29 @@ describe('the first selected row, when the selection changes outside the panel',
     await menuOf('d')
     expect(selected()).toEqual(['d'])
     expect(scrolled).toEqual([])
+  })
+
+  it('waits for the outline to show when the selection changes while it is hidden', async () => {
+    const setHidden = (hidden: boolean): Promise<void> =>
+      act(async () => useOutlineHidden.getState().setHidden(hidden))
+    await setHidden(true)
+    await selectOutside('e')
+    expect(scrolled, 'no row is drawn to scroll to').toEqual([])
+    await selectOutside('a')
+    expect(scrolled).toEqual([])
+    await setHidden(false)
+    expect(scrolled, 'the row that is first now, once').toEqual([['a', NEAREST]])
+
+    // Hidden and shown with nothing selected meanwhile: the panel is as it was left.
+    await setHidden(true)
+    await setHidden(false)
+    expect(scrolled).toHaveLength(1)
+    // Nor after a change the layout made with the same selection.
+    await setHidden(true)
+    await pressOutside()
+    await act(async () => engine.updateShape('a', { x: 20 }))
+    await setHidden(false)
+    expect(scrolled).toHaveLength(1)
   })
 
   it('moves nothing when nothing is selected any more, or the same is selected still', async () => {

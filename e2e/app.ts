@@ -458,6 +458,39 @@ export class StudioApp {
   }
 
   /**
+   * What the left panel lists, under the line with the project's name: the part of it that
+   * scrolls. It stays on the page while the outline is hidden, and is not drawn then.
+   */
+  get leftPanelList(): Locator {
+    return this.leftPanel.locator('[data-outline-body]')
+  }
+
+  /**
+   * The button on the line with the project's name in the left panel. It is Hide outline while
+   * the outline shows and Show outline while it is hidden, and this finds it only as the one
+   * asked for. Edit has the same two commands: `menu('hideOutline')`.
+   */
+  outlineButton(does: 'hideOutline' | 'showOutline'): Locator {
+    return this.leftPanel.getByRole('button', { name: commandName(does), exact: true })
+  }
+
+  /**
+   * That the outline is hidden, or shows: hidden, the left panel is the project's name and Show
+   * outline on one line, 42px tall, and what it lists is not drawn.
+   */
+  async expectOutlineHidden(hidden = true): Promise<void> {
+    await expect(this.outlineButton(hidden ? 'showOutline' : 'hideOutline')).toBeVisible()
+    await expect(this.outlineButton(hidden ? 'hideOutline' : 'showOutline')).toHaveCount(0)
+    if (hidden) await expect(this.leftPanelList).toBeHidden()
+    else await expect(this.leftPanelList).toBeVisible()
+  }
+
+  /** The hint at the foot of the canvas: what the active tool does, and its keys. */
+  get hintCard(): Locator {
+    return this.page.locator('[data-hint-card]')
+  }
+
+  /**
    * A part of the left panel in Design that lists rows, whole: its title, what its title's line
    * holds, and its rows. Space, Baseplates and Bins are always there, and Not in a bin while
    * something is in none. Space's title is its name alone; the others' carry a count.
@@ -712,6 +745,19 @@ export class StudioApp {
     return this.page.getByRole('region', { name: PANEL_NAMES.properties })
   }
 
+  /** The heading of Properties, which stays at its top: "Bin properties", "2 bins selected". */
+  get propertiesHeading(): Locator {
+    return this.properties.locator('[data-properties-heading] p')
+  }
+
+  /**
+   * The fields of Properties, between its heading and Delete selected: the one part of it that
+   * scrolls, when they are taller than the room.
+   */
+  get propertiesFields(): Locator {
+    return this.properties.locator('[data-properties-fields]')
+  }
+
   /**
    * Give the selected bin or baseplate this size, in grid units, with W and then D in
    * Properties, each entered with Enter. A side that has that size already is no step.
@@ -769,6 +815,14 @@ export class StudioApp {
   /** The History button at the canvas's lower right. A click shows or hides the History panel. */
   get historyButton(): Locator {
     return this.page.getByRole('button', { name: PANEL_NAMES.history, exact: true })
+  }
+
+  /**
+   * The line under the History button that says the keys for Undo and Redo, each while there is
+   * a step for it. With both it is at its longest.
+   */
+  get undoRedoKeys(): Locator {
+    return this.page.getByText(/Z undo|Z redo/)
   }
 
   /** The History panel: a list of the steps taken, and a button to close it. */

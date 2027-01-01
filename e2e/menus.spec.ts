@@ -24,10 +24,11 @@ const WITHIN: Partial<Record<CommandId, CommandId>> = {
 
 /**
  * The commands a menu does not show as it opens on a new project in Design. Hide history takes
- * the place of Show history while History is open, and Export opens only in Preview. Each is
- * looked for further down, in the state that shows it.
+ * the place of Show history while History is open, Show outline the place of Hide outline while
+ * the outline is hidden, and Export opens only in Preview. Each is looked for further down, in
+ * the state that shows it.
  */
-const LATER: CommandId[] = ['hideHistory', 'exportStl', 'export3mf']
+const LATER: CommandId[] = ['hideHistory', 'showOutline', 'exportStl', 'export3mf']
 
 test('each menu of the menu bar offers the commands the list of names gives it', async () => {
   app = await StudioApp.launch()
@@ -62,6 +63,16 @@ test('each menu of the menu bar offers the commands the list of names gives it',
   await expectOffered('hideHistory')
   await expect(app.menuItem('showHistory')).toHaveCount(0)
   await closeMenu()
+
+  // With the outline hidden, the item that hid it shows it.
+  await app.menu('hideOutline')
+  await app.expectOutlineHidden()
+  await app.openMenu('edit')
+  await expectOffered('showOutline')
+  await expect(app.menuItem('hideOutline')).toHaveCount(0)
+  await closeMenu()
+  await app.menu('showOutline')
+  await app.expectOutlineHidden(false)
 
   // Export has its two formats once Preview has a bin to export.
   await app.addBin(1, 1)

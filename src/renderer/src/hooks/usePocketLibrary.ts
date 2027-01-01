@@ -1,6 +1,7 @@
 import { create } from 'zustand'
 import { MIN_SPACING, type LibraryLayout } from '@/lib/library-pockets'
 import { POCKET_LIBRARY } from '@/lib/pocket-library'
+import { useOutlineHidden } from './useOutlineHidden'
 
 interface PocketLibraryState {
   /** Whether the sidebar's section is open. */
@@ -28,7 +29,11 @@ export const usePocketLibrary = create<PocketLibraryState>(() => ({
   spacing: MIN_SPACING
 }))
 
-/** Open the section and put the keyboard on its first field. */
+/**
+ * Open the section and put the keyboard on its first field. The section is in the outline, so
+ * the outline is shown first if it is hidden.
+ */
 export function openPocketLibrary(): void {
+  useOutlineHidden.getState().show()
   usePocketLibrary.setState({ open: true, focus: true })
 }

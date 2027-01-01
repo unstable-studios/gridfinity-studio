@@ -1,12 +1,12 @@
 import { FieldNote } from '@/components/FieldNote'
 import NameField from '@/components/NameField'
-import { SidebarSection } from '@/components/SidebarSection'
 import type { LayoutEngine } from '@/layout-engine'
 import { wholeBlocks } from '@/layout-engine/item-blocks'
 import type { LayoutItemGroup } from '@/layout-engine/types'
 import { itemGroupCount, itemGroupLabel } from '@/lib/item-group-commands'
 import { PositionFields } from './PositionFields'
 import { SECTION_NAMES } from '../../../../shared/names'
+import { HeadedFields } from './HeadedFields'
 
 /** The name and place of the selected item group (spec 016), and why it can't be turned if so. */
 export default function ItemGroupProperties({
@@ -20,7 +20,7 @@ export default function ItemGroupProperties({
 }): React.JSX.Element {
   const hasPattern = members.some((id) => engine.getPattern(id))
   return (
-    <SidebarSection title={SECTION_NAMES.groupProperties}>
+    <HeadedFields title={SECTION_NAMES.groupProperties}>
       <div className="space-y-3 text-xs">
         <label className="flex items-center gap-2">
           <span className="text-zinc-500">Name</span>
@@ -44,6 +44,6 @@ export default function ItemGroupProperties({
           <FieldNote>A pattern in it can’t be turned, so the group can’t be turned.</FieldNote>
         )}
       </div>
-    </SidebarSection>
+    </HeadedFields>
   )
 }

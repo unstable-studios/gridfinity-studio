@@ -1,8 +1,14 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useLayoutEffect, useRef } from 'react'
 import { HistoryIcon, XIcon } from 'lucide-react'
 import { ReasonedButton } from '@/components/ui/reasoned-button'
 import { useUndoRedo } from '@/hooks/useUndoRedo'
 import { cn } from '@/lib/utils'
+import {
+  HISTORY_EDGE_GAP,
+  HISTORY_PANEL_FOOT,
+  HISTORY_PANEL_MAX_HEIGHT,
+  HISTORY_PANEL_WIDTH
+} from '@/lib/window-layout'
 import { PANEL_NAMES } from '../../../shared/names'
 
 /** The History button in the corner of the canvas, and the list of steps it opens. */
@@ -18,6 +24,23 @@ export default function HistoryPanel(): React.JSX.Element {
     if (open) currentRef.current?.scrollIntoView({ block: 'nearest' })
   }, [open, current])
 
+  // How tall the list is drawn, for the Properties panel, which ends above it. It grows with the
+  // steps and with the window.
+  const panelRef = useRef<HTMLElement>(null)
+  useLayoutEffect(() => {
+    const panel = panelRef.current
+    if (!open || !panel) return
+    const measure = (): void => useUndoRedo.setState({ historyPanelHeight: panel.offsetHeight })
+    measure()
+    // jsdom has none.
+    const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(measure)
+    observer?.observe(panel)
+    return () => {
+      observer?.disconnect()
+      useUndoRedo.setState({ historyPanelHeight: 0 })
+    }
+  }, [open])
+
   // The panel sits on the canvas, whose right-click menu is about what is under the pointer.
   const keepMenuAway = (e: React.MouseEvent): void => e.stopPropagation()
 
@@ -28,17 +51,28 @@ export default function HistoryPanel(): React.JSX.Element {
         aria-expanded={open}
         onClick={() => setOpen(!open)}
         onContextMenu={keepMenuAway}
+        style={{ right: HISTORY_EDGE_GAP }}
         // Above the drawing layer, which covers the canvas while a drawing tool is in use.
-        className="absolute bottom-8 right-2 z-30 inline-flex items-center gap-1 rounded border border-zinc-200 bg-white/90 px-2 py-0.5 text-[11px] text-zinc-600 hover:text-zinc-900 dark:border-zinc-700 dark:bg-zinc-900/90 dark:text-zinc-400 dark:hover:text-zinc-100"
+        className="absolute bottom-8 z-30 inline-flex items-center gap-1 rounded border border-zinc-200 bg-white/90 px-2 py-0.5 text-[11px] text-zinc-600 hover:text-zinc-900 dark:border-zinc-700 dark:bg-zinc-900/90 dark:text-zinc-400 dark:hover:text-zinc-100"
       >
         <HistoryIcon className="size-3" aria-hidden />
         {PANEL_NAMES.history}
       </button>
       {open && (
         <section
+          ref={panelRef}
           aria-label={PANEL_NAMES.history}
           onContextMenu={keepMenuAway}
-          className="absolute bottom-16 right-2 z-40 flex max-h-80 w-60 flex-col rounded-md border border-zinc-200 bg-white text-xs shadow-lg dark:border-zinc-700 dark:bg-zinc-900"
+          // Where it stands is in `lib/window-layout.ts`. In a short window it is no taller than
+          // leaves the Properties panel, which ends above it, room for its heading, some fields
+          // and Delete selected (`PropertiesSidebar.tsx`).
+          style={{
+            right: HISTORY_EDGE_GAP,
+            bottom: HISTORY_PANEL_FOOT,
+            width: HISTORY_PANEL_WIDTH,
+            maxHeight: HISTORY_PANEL_MAX_HEIGHT
+          }}
+          className="absolute z-40 flex flex-col rounded-md border border-zinc-200 bg-white text-xs shadow-lg dark:border-zinc-700 dark:bg-zinc-900"
         >
           <header className="flex items-center justify-between border-b border-zinc-200 px-2 py-1 dark:border-zinc-700">
             <h2 className="font-semibold text-zinc-900 dark:text-zinc-100">

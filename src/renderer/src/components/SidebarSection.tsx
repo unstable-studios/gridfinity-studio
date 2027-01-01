@@ -1,5 +1,9 @@
 import { ChevronDownIcon, ChevronRightIcon } from 'lucide-react'
 
+/** How the title of a part of a panel is drawn, also where it is the panel's heading. */
+export const SECTION_TITLE_CLASS =
+  'text-xs font-semibold uppercase tracking-[0.14em] text-zinc-500 dark:text-zinc-400'
+
 /**
  * A titled part of a panel. With `open` and `onOpenChange` its title is a button that
  * shows and hides what is in it. With `action`, a control is at the right of its title's line.
@@ -25,8 +29,7 @@ export function SidebarSection({
   onOpenChange?: (open: boolean) => void
   children: React.ReactNode
 }): React.JSX.Element {
-  const titleClass =
-    'text-xs font-semibold uppercase tracking-[0.14em] text-zinc-500 dark:text-zinc-400'
+  const titleClass = SECTION_TITLE_CLASS
   const group = titleId === undefined ? {} : { role: 'group', 'aria-labelledby': titleId }
   if (open === undefined || !onOpenChange) {
     return (

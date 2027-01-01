@@ -12,6 +12,8 @@ import { boundsKey, frameBounds } from '@/lib/camera-framing'
 import type { Bounds3 } from '@/lib/camera-framing'
 import { liftOf } from '@/lib/export-items'
 import type { ExportItem } from '@/lib/export-items'
+import { coveredByLeftPanel } from '@/lib/outline-panel'
+import { LEFT_PANEL_ROOM } from '@/lib/window-layout'
 import { partInScene, plateCorners } from '@/lib/print-plates'
 import type { PlatePlan } from '@/lib/print-plates'
 import { LEFT_OUT_OPACITY, glowIntensity, isClick, leftOutColor } from '@/lib/preview-pick'
@@ -231,16 +233,10 @@ function ReviewScene({
 
   // Shift the projection so the scene centers in the area the sidebar does
   // not cover, instead of the middle of the whole canvas.
-  // Width of the canvas the sidebar covers. Kept in state for the view
-  // offset, and measured directly where an effect needs it before the state
-  // has caught up (the first framing).
+  // Width of the canvas the sidebar covers, kept in state for the view offset.
   const measureSidebarInset = useCallback((): number => {
-    const sidebar = sidebarRef.current
-    if (!sidebar) return 0
-    return Math.max(
-      0,
-      sidebar.getBoundingClientRect().right - gl.domElement.getBoundingClientRect().left
-    )
+    // Nothing while the outline is hidden: the scene then centers in the whole view.
+    return coveredByLeftPanel(sidebarRef.current, gl.domElement.getBoundingClientRect().left)
   }, [sidebarRef, gl])
   const [sidebarInset, setSidebarInset] = useState(0)
   useEffect(() => {
@@ -273,13 +269,17 @@ function ReviewScene({
       camera.position.set(...saved.pos)
       controls.target.set(...saved.target)
     } else {
-      const visibleAspect = Math.max(size.width - measureSidebarInset(), 1) / size.height
+      // Framed for the room beside the left panel's place whether the outline shows or is
+      // hidden: the scene is then only moved over when the outline is shown later, and no end
+      // of it goes under the panel.
+      const panelRoom = Math.max(0, LEFT_PANEL_ROOM - gl.domElement.getBoundingClientRect().left)
+      const visibleAspect = Math.max(size.width - panelRoom, 1) / size.height
       const frame = frameBounds(bounds, camera.fov, visibleAspect)
       camera.position.set(...frame.position)
       controls.target.set(...frame.target)
     }
     controls.update()
-  }, [bounds, layoutKey, camera, size.width, size.height, measureSidebarInset])
+  }, [bounds, layoutKey, camera, size.width, size.height, gl])
 
   // Fog fades the floor into the background. Keep it well behind the model
   // so a large layout, framed from further away, is not fogged itself.

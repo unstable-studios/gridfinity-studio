@@ -14,6 +14,11 @@ interface UndoRedoStore {
   goTo: (index: number) => void
   /** Whether the history panel is showing. */
   historyOpen: boolean
+  /**
+   * How tall the history panel is drawn, in pixels, and 0 while it is not drawn. It stands over
+   * the lower right corner of the canvas, and the Properties panel ends above it.
+   */
+  historyPanelHeight: number
 }
 
 const noop = (): void => {}
@@ -26,5 +31,6 @@ export const useUndoRedo = create<UndoRedoStore>()(() => ({
   reset: noop,
   history: { labels: [], current: -1 },
   goTo: noop,
-  historyOpen: false
+  historyOpen: false,
+  historyPanelHeight: 0
 }))

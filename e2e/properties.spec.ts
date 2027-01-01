@@ -177,20 +177,19 @@ test('the properties of the selection open beside the canvas, for one item or se
   expect(nameOf(saved, bin2Id), 'the bin takes the name').toBe('Tools')
   expect(nameOf(saved, pocket.id), 'the pocket takes the name').toBe('Tools')
   expect(nameOf(saved, bin1.id), 'Bin 1 was not selected').toBe('Bin 1')
-  // The History list opens over the properties, which are tall with a bin selected: its
-  // newest step and Close can be clicked.
+  // The History list opens under the properties, which are tall with a bin selected and end
+  // above it: its newest step and Close can be clicked.
   await app.historyButton.click()
   const history = app.history
   expect(await app.historySteps.count(), 'more steps than fit').toBeGreaterThan(8)
   const listBox = (await app.historyList.boundingBox())!
+  const historyBox = (await history.boundingBox())!
   const propsBox = (await app.properties.boundingBox())!
   expect(
-    listBox.x < propsBox.x + propsBox.width &&
-      propsBox.x < listBox.x + listBox.width &&
-      listBox.y < propsBox.y + propsBox.height &&
-      propsBox.y < listBox.y + listBox.height,
-    'the list reaches over the properties'
+    listBox.x < propsBox.x + propsBox.width && propsBox.x < listBox.x + listBox.width,
+    'the list is under the properties'
   ).toBe(true)
+  expect(propsBox.y + propsBox.height, 'which end above it').toBeLessThanOrEqual(historyBox.y)
   const newest = app.historySteps.first()
   await expect(newest).toHaveText('Rename 2 items')
   await newest.click()

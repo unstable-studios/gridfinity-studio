@@ -24,11 +24,13 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { ReasonedButton } from '@/components/ui/reasoned-button'
 import { useAppMode } from '@/hooks/useAppMode'
+import { useOutlineHidden } from '@/hooks/useOutlineHidden'
 import { isTool, useToolRail } from '@/hooks/useToolRail'
 import { pickedToolText } from '@/lib/tool-rail'
 import type { RailItem, RailItemId } from '@/lib/tool-rail'
 import type { MoreCommandId } from '../../../shared/names'
 import { cn } from '@/lib/utils'
+import { BESIDE_LEFT_PANEL, EDGE_GAP, RAIL_TOP_UNDER_CARD } from '@/lib/window-layout'
 import { COMMAND_NAMES, PANEL_NAMES, RAIL_NAMES, TOOL_NAMES } from '../../../shared/names'
 import ReasonedMenuItem from './ReasonedMenuItem'
 
@@ -94,12 +96,22 @@ function MoreTool({ className, ...props }: MoreToolProps): React.JSX.Element {
 }
 
 /**
- * The tool rail: the tools, floating over the canvas beside the left panel, each a button with
- * an icon over its name. Select is first and the rest follows the selection, with More for what
- * the rail doesn't hold (`lib/tool-rail.ts` decides, `useToolRail` reads the selection and has
- * what each button does). This draws that and keeps the keyboard: the rail is one Tab stop, and
- * a button that had the keyboard and left the rail hands it to Select. Not shown in Preview,
- * which has no tools.
+ * Where the rail stands (`lib/window-layout.ts`). Beside the left panel, with the gap the panel
+ * keeps to the window. While the outline is hidden, under the card the panel folds to, at the
+ * panel's left edge, with the same gap to the card. The tallest rail, a pocket's at 417px, ends
+ * 483px down there, inside the smallest window.
+ */
+const BESIDE_PANEL = { top: EDGE_GAP, left: BESIDE_LEFT_PANEL }
+const UNDER_CARD = { top: RAIL_TOP_UNDER_CARD, left: EDGE_GAP }
+
+/**
+ * The tool rail: the tools, floating over the canvas beside the left panel, or under what is
+ * left of it while the outline is hidden, each a button with an icon over its name. Select is
+ * first and the rest follows the selection, with More for what the rail doesn't hold
+ * (`lib/tool-rail.ts` decides, `useToolRail` reads the selection and has what each button
+ * does). This draws that and keeps the keyboard: the rail is one Tab stop, and a button that
+ * had the keyboard and left the rail hands it to Select. Not shown in Preview, which has no
+ * tools.
  */
 export default function ToolRail(): React.JSX.Element | null {
   const { mode } = useAppMode()
@@ -108,6 +120,7 @@ export default function ToolRail(): React.JSX.Element | null {
 
 function Rail(): React.JSX.Element {
   const { rail, activeTool, pickedUnderMore, press, run } = useToolRail()
+  const outlineHidden = useOutlineHidden((s) => s.hidden)
   const toolbar = useRef<HTMLDivElement>(null)
   const menu = useRef<HTMLDivElement>(null)
   const pickedId = useId()
@@ -242,8 +255,8 @@ function Rail(): React.JSX.Element {
       aria-label={PANEL_NAMES.tools}
       aria-orientation="vertical"
       onKeyDown={onKeyDown}
-      // Beside the left panel, with the gap the panel keeps to the window: 12 + 256 + 12.
-      className="absolute top-3 left-[280px] z-30 flex flex-col items-stretch gap-0.5 rounded-xl border border-zinc-300/60 bg-white/90 p-[5px] shadow-lg backdrop-blur-xl dark:border-zinc-700/60 dark:bg-zinc-900/90"
+      style={outlineHidden ? UNDER_CARD : BESIDE_PANEL}
+      className="absolute z-30 flex flex-col items-stretch gap-0.5 rounded-xl border border-zinc-300/60 bg-white/90 p-[5px] shadow-lg backdrop-blur-xl dark:border-zinc-700/60 dark:bg-zinc-900/90"
     >
       {rail.groups.flatMap((group, at) => [
         at > 0 && <Line key={`line-${group[0].id}`} />,
