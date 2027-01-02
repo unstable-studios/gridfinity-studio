@@ -11,7 +11,7 @@ minimumReleaseAgeExclude:
 overrides:
   '@electron/rebuild@4>node-gyp': ^13.2.0
   '@electron/universal@2>minimatch': ^11.0.21
-  'app-builder-lib@26>minimatch': ^11.0.21
+  'app-builder-lib@26>minimatch': ^11.0.33
   'app-builder-lib@26>semver': ^7.8.6
   'app-builder-lib@26>tar': ^8.1.12
   'electron-updater@6>semver': ^7.8.6
