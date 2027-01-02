@@ -119,11 +119,12 @@ test('the Design window says “space” for what the project fits in, with a si
     await page.keyboard.press('Enter')
   }
 
+  // The button is only looked for here, as part of the Welcome screen that is read.
   await expect(page.getByRole('button', { name: 'New project' })).toBeVisible()
   await read('the Welcome screen')
 
   // ── No size set ────────────────────────────────────────────────────────────
-  await page.getByRole('button', { name: 'New project' }).click()
+  await app.startProject()
   await expect(app.section('space')).toHaveText('SpaceNo size setSet size')
   await read('a new project')
 
@@ -260,7 +261,7 @@ test('a bin’s and a pocket’s properties, New project, Preview and Preference
   const at = { x: 700, y: 300 }
 
   // ── New project, as File > New project asks for it ─────────────────────────
-  await page.getByRole('button', { name: 'New project' }).click()
+  await app.startProject()
   await app.menu('newProject')
   const create = page.getByRole('button', { name: 'Create' })
   await expect(create).toBeVisible()
@@ -374,7 +375,7 @@ test('a project saved when the window said “drawer” opens as it was, and one
   const read = (file: string): Promise<Saved> =>
     readWhenComplete(file, async (bytes) => JSON.parse(bytes.toString('utf8')) as Saved)
 
-  await page.getByRole('button', { name: 'New project' }).click()
+  await app.startProject()
   const empty = (await app.save(path('empty'))) as unknown as Saved
 
   // ── A file from before opens with nothing to save, and is saved as it was ──

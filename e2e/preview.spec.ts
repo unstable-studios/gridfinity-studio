@@ -66,7 +66,7 @@ test('the 3D view draws only while Preview shows, and frees the meshes it replac
   const { page } = app
   const lip = page.getByRole('switch', { name: 'Stacking lip' })
 
-  await page.getByRole('button', { name: 'New project' }).click()
+  await app.startProject()
   await app.addBin(1, 1)
   await app.expectBinCount(1)
   await countGl(page)
@@ -102,7 +102,7 @@ test('the 3D view frees the meshes of a wireframe and of a bin left out of the e
   await page.evaluate(() => sessionStorage.setItem('gfstudio:wireframe', 'true'))
   await page.reload()
 
-  await page.getByRole('button', { name: 'New project' }).click()
+  await app.startProject()
   for (const bins of [1, 2]) {
     await app.addBin(1, 1)
     await app.expectBinCount(bins)
@@ -139,7 +139,7 @@ test('the 3D view holds still during an export, so the files do not wait for its
     localStorage.setItem('gfstudio:printBed', JSON.stringify({ width: 180, depth: 180 }))
   )
   await page.reload()
-  await page.getByRole('button', { name: 'New project' }).click()
+  await app.startProject()
   await app.addBin(1, 1)
   await app.expectBinCount(1)
   await app.switchTo('review')

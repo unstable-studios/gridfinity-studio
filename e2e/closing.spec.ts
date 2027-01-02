@@ -14,7 +14,7 @@ test.afterEach(async () => {
 /** A new project with one bin: unsaved work that closing would lose. */
 async function launchWithUnsavedBin(): Promise<StudioApp> {
   const launched = await StudioApp.launch()
-  await launched.page.getByRole('button', { name: 'New project' }).click()
+  await launched.startProject()
   await launched.addBin(2, 2)
   await launched.expectBinCount(1)
   return launched
@@ -23,7 +23,7 @@ async function launchWithUnsavedBin(): Promise<StudioApp> {
 /** A new project with one baseplate and nothing else: unsaved work too. */
 async function launchWithUnsavedBaseplate(): Promise<StudioApp> {
   const launched = await StudioApp.launch()
-  await launched.page.getByRole('button', { name: 'New project' }).click()
+  await launched.startProject()
   await launched.selectTool('baseplate')
   await launched.drag({ x: 700, y: 300 }, { x: 860, y: 400 })
   await expect(launched.listTitle('baseplates', 1)).toBeVisible()
@@ -305,7 +305,7 @@ test('quitting and choosing Don’t save quits the app, not just the window', as
 
 test('closing a new project with nothing on the canvas does not ask', async () => {
   app = await StudioApp.launch()
-  await app.page.getByRole('button', { name: 'New project' }).click()
+  await app.startProject()
   await expect(app.page.getByText('Unsaved', { exact: true })).toBeVisible()
 
   await app.answerUnsavedPrompt('cancel')

@@ -22,7 +22,7 @@ test('failed and cancelled file operations tell the person what happened', async
   }
   const missingFolder = join(app.dir, 'no-such-folder')
 
-  await page.getByRole('button', { name: 'New project' }).click()
+  await app.startProject()
   await app.addBin(2, 2)
   await app.expectBinCount(1)
 

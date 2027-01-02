@@ -21,7 +21,7 @@ test('resizing a bin with its handle takes in and lets go of pockets', async () 
     await app.row('Bin 1').click()
   }
 
-  await page.getByRole('button', { name: 'New project' }).click()
+  await app.startProject()
   await app.addBin(2, 2)
   await app.expectBinCount(1)
 

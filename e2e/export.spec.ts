@@ -49,7 +49,7 @@ async function threeMfModel(path: string): Promise<string> {
 test('a menu opened just after Export has closed stays open', async () => {
   app = await StudioApp.launch()
   const { page } = app
-  await page.getByRole('button', { name: 'New project' }).click()
+  await app.startProject()
   await app.addBin(1, 1)
   await app.expectBinCount(1)
   await app.switchTo('review')
@@ -92,7 +92,7 @@ test('export every bin or only the checked ones', async () => {
     page.getByRole('checkbox', { name: `Export ${name}` })
   const allBins = page.getByRole('checkbox', { name: 'All bins' })
 
-  await page.getByRole('button', { name: 'New project' }).click()
+  await app.startProject()
   for (let i = 0; i < 3; i++) {
     await app.addBin(1, 1)
   }
@@ -170,7 +170,7 @@ test('export one file per bin into a folder', async () => {
   app = await StudioApp.launch()
   const { page } = app
 
-  await page.getByRole('button', { name: 'New project' }).click()
+  await app.startProject()
   for (let i = 0; i < 3; i++) {
     await app.addBin(1, 1)
   }
@@ -237,7 +237,7 @@ test('click a bin in the 3D view to check or uncheck it', async () => {
   const checked = page.getByRole('checkbox', { name: /^Export Bin \d$/, checked: true })
   const allBins = page.getByRole('checkbox', { name: 'All bins' })
 
-  await page.getByRole('button', { name: 'New project' }).click()
+  await app.startProject()
   for (let i = 0; i < 3; i++) {
     await app.addBin(1, 1)
   }
@@ -321,7 +321,7 @@ test('closing Export with a press on the 3D view leaves the keyboard off its but
   const exportButton = app.exportButton
   const popover = app.exportPopover
 
-  await page.getByRole('button', { name: 'New project' }).click()
+  await app.startProject()
   await app.addBin(1, 1)
   await app.switchTo('review')
   await expect(page.getByText(/\bReady$/)).toHaveCount(1, { timeout: 30_000 })

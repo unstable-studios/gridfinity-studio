@@ -19,7 +19,7 @@ test('base unit is locked while the project has bins', async () => {
   // The first number field in the tab is the base unit.
   const baseUnit = page.getByRole('tabpanel').getByRole('spinbutton').first()
 
-  await page.getByRole('button', { name: 'New project' }).click()
+  await app.startProject()
 
   await openGridfinitySettings()
   await expect(baseUnit).toBeEnabled()
@@ -53,7 +53,7 @@ test('base unit is locked while the project has bins', async () => {
 test('the wheel over a number in Preferences leaves it as it is', async () => {
   app = await StudioApp.launch()
   const { page } = app
-  await page.getByRole('button', { name: 'New project' }).click()
+  await app.startProject()
   await app.menu('preferences')
   await page.getByRole('tab', { name: 'Gridfinity' }).click()
   const unitHeight = page.getByRole('tabpanel').getByRole('spinbutton', { name: 'Unit height' })
@@ -111,7 +111,7 @@ test('new bins start with the project defaults, and new projects with the saved 
     }
   }
 
-  await page.getByRole('button', { name: 'New project' }).click()
+  await app.startProject()
 
   // A bin starts 3 units high with a lip until the project says otherwise.
   await addBin()
@@ -161,7 +161,7 @@ test('new bins start with the project defaults, and new projects with the saved 
 test('the user guide and the About dialog open from the Help menu', async () => {
   app = await StudioApp.launch()
   const { page } = app
-  await page.getByRole('button', { name: 'New project' }).click()
+  await app.startProject()
 
   // The guide is docs/HELP.md, with its first line as the title.
   await app.menu('userGuide')
@@ -201,8 +201,7 @@ test('the user guide and the About dialog open from the Help menu', async () => 
 
 test('the Help menu says where updates stand', async () => {
   app = await StudioApp.launch()
-  const { page } = app
-  await page.getByRole('button', { name: 'New project' }).click()
+  await app.startProject()
   await app.openMenu('help')
 
   // The app under test was not installed, so it has no update feed to read. It says so,
@@ -232,7 +231,7 @@ test('a bin larger than the print bed is marked, and can still be made', async (
   const row = (bin: string): ReturnType<typeof page.getByRole> => app.row(bin)
 
   // Five units is 209.5 mm, two is 83.5 mm. Five by two fits a 180 mm bed at no angle.
-  await page.getByRole('button', { name: 'New project' }).click()
+  await app.startProject()
   await app.addBin(5, 2)
   await app.addBin(2, 2)
   await app.expectBinCount(2)
@@ -294,7 +293,7 @@ test('a bin larger than the print bed splits into pieces that fit, in one undo s
   const file = join(app.dir, 'split.gfstudio')
   const tooBig = 'Larger than the print bed.'
 
-  await page.getByRole('button', { name: 'New project' }).click()
+  await app.startProject()
   await app.addBin(2, 2)
   await app.expectBinCount(1)
 
@@ -390,7 +389,7 @@ test('a bin larger than the print bed can be split along cuts placed by hand', a
         : `${n} pieces are larger than the print bed.`
     )
 
-  await page.getByRole('button', { name: 'New project' }).click()
+  await app.startProject()
   await app.addBin(2, 2)
   await app.expectBinCount(1)
 
@@ -527,7 +526,7 @@ test('a bin can be split along cuts placed by hand with no print bed set', async
   const file = join(app.dir, 'no-bed.gfstudio')
   const cutsPanel = page.getByRole('group', { name: 'Cuts' })
 
-  await page.getByRole('button', { name: 'New project' }).click()
+  await app.startProject()
   await app.addBin(2, 2)
   await app.expectBinCount(1)
   await app.row('Bin 1').click()

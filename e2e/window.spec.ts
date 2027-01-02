@@ -20,7 +20,7 @@ for (const width of [1280, 1256, 1220, 1100, 1000, 800]) {
     await expect.poll(() => page.evaluate(() => innerWidth)).toBe(width)
 
     // As wide as the bar gets: the app has a change to save.
-    await page.getByRole('button', { name: 'New project' }).click()
+    await app.startProject()
     await app.addBin(1, 1)
     await expect(page.getByText('Unsaved', { exact: true })).toBeVisible()
 
@@ -91,7 +91,7 @@ for (const width of [1280, 1256, 1220, 1100, 1000, 800]) {
 test('the top bar fits with a wider font, and shows names again once there is room', async () => {
   app = await StudioApp.launch()
   const { page } = app
-  await page.getByRole('button', { name: 'New project' }).click()
+  await app.startProject()
   await app.addBin(1, 1)
   await expect(page.getByText('Unsaved', { exact: true })).toBeVisible()
 

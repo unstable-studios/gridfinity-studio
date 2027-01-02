@@ -13,10 +13,9 @@ test.afterEach(async () => {
 
 test('undo and redo work as before after a visit to Preview', async () => {
   app = await StudioApp.launch()
-  const { page } = app
   const file = join(app.dir, 'undo.gfstudio')
 
-  await page.getByRole('button', { name: 'New project' }).click()
+  await app.startProject()
   await app.selectTool('rectangle')
   await app.drag({ x: 820, y: 180 }, { x: 880, y: 230 })
   await app.expectShapeCount(1)
@@ -58,7 +57,7 @@ test('the project base unit sets the grid, not the size stored in its layout', a
     layoutSnapshot: { gridConfig: { size: number } }
   }
 
-  await app.page.getByRole('button', { name: 'New project' }).click()
+  await app.startProject()
   await app.selectTool('rectangle')
   await app.drag({ x: 820, y: 180 }, { x: 880, y: 230 })
   await app.save(first)
@@ -95,7 +94,7 @@ test('reopening the open project drops the edits and starts the history over', a
   const { page } = app
   const file = join(app.dir, 'reopen.gfstudio')
 
-  await page.getByRole('button', { name: 'New project' }).click()
+  await app.startProject()
   await app.selectTool('rectangle')
   await app.drag({ x: 820, y: 180 }, { x: 880, y: 230 })
   await app.expectShapeCount(1)
@@ -143,7 +142,7 @@ test('a base unit change starts the history over, so undo cannot bring back old 
     layoutSnapshot: { gridConfig: { size: number }; groups: unknown[]; shapes: unknown[] }
   }
 
-  await page.getByRole('button', { name: 'New project' }).click()
+  await app.startProject()
   // A bin sized for the old unit, added and then deleted: the base unit is locked while one exists.
   await app.addBin(2, 2)
   await app.expectBinCount(1)
@@ -203,7 +202,7 @@ test('undo and Delete leave the canvas alone while a dialog is open', async () =
     await expect(dialog).toHaveCount(0)
   }
 
-  await page.getByRole('button', { name: 'New project' }).click()
+  await app.startProject()
   await app.selectTool('rectangle')
   await app.drag({ x: 820, y: 180 }, { x: 880, y: 230 })
   await app.expectShapeCount(1)
@@ -250,7 +249,7 @@ test('a polygon being drawn is left alone while a dialog is open', async () => {
   const file = join(app.dir, 'dialog-polygon.gfstudio')
   const dialog = page.getByRole('dialog', { name: 'New project' })
 
-  await page.getByRole('button', { name: 'New project' }).click()
+  await app.startProject()
   // Saved, so New project opens its dialog without asking about unsaved changes.
   await app.save(file)
 
@@ -297,7 +296,7 @@ test('canvas keys leave the layout alone while a menu is open', async () => {
   const rectangle = row('Rectangle 1')
   const unsaved = page.getByText('Unsaved', { exact: true })
 
-  await page.getByRole('button', { name: 'New project' }).click()
+  await app.startProject()
   await app.selectTool('rectangle')
   await app.drag({ x: 820, y: 180 }, { x: 880, y: 230 })
   await app.selectTool('rectangle')

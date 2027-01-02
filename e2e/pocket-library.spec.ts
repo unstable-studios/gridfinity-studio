@@ -33,7 +33,7 @@ test('add a pocket from the library, fill a bin, undo each, and export what Desi
   app = await StudioApp.launch()
   const { page } = app
   const file = join(app.dir, 'library.gfstudio')
-  await page.getByRole('button', { name: 'New project' }).click()
+  await app.startProject()
   await app.addBin(1, 1)
   await app.expectBinCount(1)
 
@@ -105,7 +105,7 @@ test('add a pocket from the library, fill a bin, undo each, and export what Desi
 test('Backspace and Delete on a list or number field leave the selection', async () => {
   app = await StudioApp.launch()
   const { page } = app
-  await page.getByRole('button', { name: 'New project' }).click()
+  await app.startProject()
   await app.selectTool('rectangle')
   await app.drag({ x: 820, y: 180 }, { x: 880, y: 230 })
   await app.expectShapeCount(1)
@@ -158,7 +158,7 @@ test('Backspace and Delete on a list or number field leave the selection', async
 test('Delete removes a shape clicked while a number is being typed', async () => {
   app = await StudioApp.launch()
   const { page } = app
-  await page.getByRole('button', { name: 'New project' }).click()
+  await app.startProject()
   for (const x of [640, 740, 840]) {
     await app.selectTool('rectangle')
     await app.drag({ x, y: 180 }, { x: x + 60, y: 230 })

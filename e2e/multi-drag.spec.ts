@@ -58,8 +58,7 @@ const expectOneStep = async (dropped: Layout): Promise<void> => {
 
 test.beforeEach(async () => {
   app = await StudioApp.launch()
-  const { page } = app
-  await page.getByRole('button', { name: 'New project' }).click()
+  await app.startProject()
   for (const count of [1, 2, 3]) {
     await app.addBin(1, 1)
     await app.expectBinCount(count)

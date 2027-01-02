@@ -16,7 +16,7 @@ test('drawing a shape is one undo step and leaves no preview behind', async () =
   const undo = app.menuItem('undo')
   const openEditMenu = (): Promise<void> => app.openMenu('edit')
 
-  await page.getByRole('button', { name: 'New project' }).click()
+  await app.startProject()
 
   for (const tool of ['rectangle', 'circle'] as const) {
     await app.selectTool(tool)
@@ -113,7 +113,7 @@ test('rectangles and ellipses fit the drag, from a corner or the center', async 
     }
   }
 
-  await page.getByRole('button', { name: 'New project' }).click()
+  await app.startProject()
 
   // Corner to corner: the drag is twice as wide as it is tall, and so is the shape.
   const rect = await draw('rectangle', [])
@@ -156,7 +156,7 @@ test('drag on the canvas to draw a bin on the grid', async () => {
   const UNIT = 42
   const origin = { x: 700, y: 300 }
 
-  await page.getByRole('button', { name: 'New project' }).click()
+  await app.startProject()
 
   // Draw and delete a rectangle to learn where the grid is on screen.
   await app.selectTool('rectangle')
@@ -253,7 +253,7 @@ test('a pocket with no area leaves its bin whole, and Preview says which shape',
   const file = join(app.dir, 'flat.gfstudio')
   const at = { x: 700, y: 300 }
 
-  await page.getByRole('button', { name: 'New project' }).click()
+  await app.startProject()
   // A click with the Bin tool draws a bin over the grid square under it.
   await app.selectTool('bin')
   await mouse.click(at.x, at.y)
@@ -298,7 +298,7 @@ test('a pocket too close to the wall is marked in Design and named in Preview', 
   const at = { x: 700, y: 300 }
   const thinWall = 'Leaves a wall thinner than 0.95 mm.'
 
-  await page.getByRole('button', { name: 'New project' }).click()
+  await app.startProject()
   await app.selectTool('bin')
   await page.mouse.click(at.x, at.y)
   await app.expectBinCount(1)
@@ -350,7 +350,7 @@ test('a pocket in no bin is marked in Design and counted in Preview', async () =
   const design = app.modeOption('layout')
   const row = app.row(/^Rectangle/).and(app.selectedRows)
 
-  await page.getByRole('button', { name: 'New project' }).click()
+  await app.startProject()
   await app.addBin(2, 2)
   await app.expectBinCount(1)
   await app.selectTool('rectangle')
@@ -399,7 +399,7 @@ test('Add at Bins gets out of the way, and remembers being opened or closed', as
   const width = page.getByRole('button', { name: /^Width, / })
 
   // An empty project: the row to add a bin from is there to start from.
-  await page.getByRole('button', { name: 'New project' }).click()
+  await app.startProject()
   await expect(add).toHaveAttribute('aria-expanded', 'true')
 
   // Adding a bin from it keeps it there for the next one.

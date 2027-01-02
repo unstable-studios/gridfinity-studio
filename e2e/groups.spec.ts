@@ -49,8 +49,7 @@ const click = async ({ x, y }: Point): Promise<void> => {
 async function startWithPockets(): Promise<void> {
   app = await StudioApp.launch()
   file = join(app.dir, 'groups.gfstudio')
-  const { page } = app
-  await page.getByRole('button', { name: 'New project' }).click()
+  await app.startProject()
   await app.addBin(3, 3)
   await app.expectBinCount(1)
   // A rectangle drawn first, and undone, says where the canvas is.
@@ -245,6 +244,11 @@ test('Group, Pattern and Unlock pattern say why they can’t be used', async () 
   expect((await layout()).shapes).toEqual(before.shapes)
   await click(toScreen(Object.values(places(before))[0]))
   await page.keyboard.press('ControlOrMeta+g')
-  await expect(page.getByText('Select two or more pockets, or two or more bins.')).toBeVisible()
+  // The notice, and not the same words on the rail's dimmed Group, which are there before the key.
+  await expect(
+    page
+      .locator('[data-sonner-toast]')
+      .getByText('Select two or more pockets, or two or more bins.')
+  ).toBeVisible()
   expect((await layout()).itemGroups).toEqual([])
 })

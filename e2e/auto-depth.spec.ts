@@ -13,7 +13,7 @@ test('a pocket on Auto stops above a screw hole, and what that changes is said',
   const { page } = app
   const properties = app.properties
 
-  await page.getByRole('button', { name: 'New project' }).click()
+  await app.startProject()
   await app.addBin(2, 2)
   await app.expectBinCount(1)
   await page.keyboard.press('Escape')
@@ -125,7 +125,7 @@ test('a split that takes a pocket off Auto says so, and undo puts it back', asyn
   const properties = app.properties
   const file = join(app.dir, 'split.gfstudio')
 
-  await page.getByRole('button', { name: 'New project' }).click()
+  await app.startProject()
   await app.addBin(2, 2)
   await app.expectBinCount(1)
   await page.keyboard.press('Escape')

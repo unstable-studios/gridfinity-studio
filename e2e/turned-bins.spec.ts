@@ -16,7 +16,7 @@ test.afterEach(async () => {
 
 /** Write a project whose one bin, 2×1, is at `rotation`, with a pocket stored in its left half. */
 async function writeProject(path: string, rotation: number): Promise<void> {
-  await app.page.getByRole('button', { name: 'New project' }).click()
+  await app.startProject()
   await app.save(path)
   const project = JSON.parse(await readFile(path, 'utf8'))
   project.layoutSnapshot.groups = [

@@ -18,7 +18,7 @@ test('edit bins and pockets', async () => {
   const shapeById = (p: SavedProject, id: string): SavedShape =>
     p.layoutSnapshot.shapes.find((s) => s.id === id)!
 
-  await page.getByRole('button', { name: 'New project' }).click()
+  await app.startProject()
   await app.addBin(2, 2)
 
   // The new bin is selected: its W, D and H fields sit side by side inside
@@ -242,7 +242,7 @@ test('changing a position in the sidebar is one undo step', async () => {
   // The value button next to the X label; clicking it turns it into an input.
   const xField = app.propertyField('X')
 
-  await page.getByRole('button', { name: 'New project' }).click()
+  await app.startProject()
   await app.selectTool('rectangle')
   await app.drag({ x: 700, y: 300 }, { x: 780, y: 360 })
   await app.expectShapeCount(1)
@@ -302,7 +302,7 @@ test('a pocket is sized and rounded in the sidebar, one undo step each', async (
   }
   const history = app.historySteps
 
-  await page.getByRole('button', { name: 'New project' }).click()
+  await app.startProject()
   await app.selectTool('rectangle')
   await app.drag({ x: 700, y: 300 }, { x: 780, y: 360 })
   await app.expectShapeCount(1)
@@ -401,7 +401,7 @@ test('a pocket position reads on the canvas or in its bin', async () => {
   const frame = (name: 'Canvas' | 'Bin'): ReturnType<typeof page.getByRole> =>
     page.getByRole('radiogroup', { name: 'Relative to' }).getByRole('radio', { name, exact: true })
 
-  await page.getByRole('button', { name: 'New project' }).click()
+  await app.startProject()
   await app.addBin(2, 2)
   await app.expectBinCount(1)
 
@@ -530,7 +530,7 @@ test('a pocket position reads at the point chosen for it', async () => {
       .getByRole('radio', { name, exact: true })
   const fixed = (n: number): string => n.toFixed(1).replace(/^-(0\.0)$/, '$1')
 
-  await page.getByRole('button', { name: 'New project' }).click()
+  await app.startProject()
   await app.addBin(2, 2)
   await app.expectBinCount(1)
 
@@ -633,7 +633,7 @@ test('a bin resized into its neighbor moves to make room', async () => {
   }
 
   // Two 1×1 bins: the second lands one grid unit to the right of the first.
-  await page.getByRole('button', { name: 'New project' }).click()
+  await app.startProject()
   await app.addBin(1, 1)
   await app.addBin(1, 1)
   await app.expectBinCount(2)
@@ -666,10 +666,9 @@ test('a bin resized into its neighbor moves to make room', async () => {
 
 test('bins added by size fill rows and never overlap', async () => {
   app = await StudioApp.launch()
-  const { page } = app
   const file = join(app.dir, 'rows.gfstudio')
 
-  await page.getByRole('button', { name: 'New project' }).click()
+  await app.startProject()
   for (let i = 0; i < 7; i++) {
     await app.addBin(1, 1)
     await app.expectBinCount(i + 1)
@@ -699,7 +698,7 @@ test('rows in the sidebar select with Shift and Cmd or Ctrl', async () => {
   const row = (name: string): ReturnType<typeof page.getByRole> => app.row(name)
   const selectedRows = app.selectedRows
 
-  await page.getByRole('button', { name: 'New project' }).click()
+  await app.startProject()
   for (const y of [200, 300, 400]) {
     await app.selectTool('rectangle')
     await app.drag({ x: 700, y }, { x: 760, y: y + 40 })
@@ -888,7 +887,7 @@ test('work on the canvas leaves the keyboard out of the lists', async () => {
     await app.drag({ x: 700, y }, { x: 760, y: y + 40 })
   }
 
-  await page.getByRole('button', { name: 'New project' }).click()
+  await app.startProject()
   for (const y of [200, 300, 400]) await draw(y)
   await app.expectShapeCount(3)
 
@@ -1015,7 +1014,7 @@ test('bins and shapes can be renamed', async () => {
   const { page } = app
   const row = (name: string): ReturnType<typeof page.getByRole> => app.row(name)
 
-  await page.getByRole('button', { name: 'New project' }).click()
+  await app.startProject()
   await app.addBin(2, 2)
   await app.expectBinCount(1)
 
@@ -1084,7 +1083,7 @@ test('cut, copy and paste bins and shapes', async () => {
     return app.menuItem(id)
   }
 
-  await page.getByRole('button', { name: 'New project' }).click()
+  await app.startProject()
 
   // Nothing to paste or copy yet.
   await expect(await editItem('paste')).toBeDisabled()
@@ -1189,7 +1188,7 @@ test('right-click a bin or shape for its menu', async () => {
   const emptyCanvas = { x: 900, y: 250 }
 
   // A bin with a pocket in it.
-  await page.getByRole('button', { name: 'New project' }).click()
+  await app.startProject()
   await app.addBin(2, 2)
   await app.selectTool('rectangle')
   await app.drag({ x: 400, y: 600 }, { x: 440, y: 640 })
@@ -1300,7 +1299,7 @@ test('the right-click menu changes with what is under it', async () => {
     }))
   }
 
-  await page.getByRole('button', { name: 'New project' }).click()
+  await app.startProject()
   await app.addBin(2, 2)
   await app.expectBinCount(1)
   const [first] = await bins()
@@ -1390,7 +1389,7 @@ test('a click takes the smallest shape under the pointer', async () => {
   const positions = async (): Promise<Array<{ x: number; y: number }>> =>
     (await app.save(file)).layoutSnapshot.shapes.map(({ x, y }) => ({ x, y }))
 
-  await page.getByRole('button', { name: 'New project' }).click()
+  await app.startProject()
 
   // A small ellipse, then a large one drawn around it. Drawn last, the large one used to
   // sit on top and take every click.
@@ -1428,7 +1427,7 @@ test('the history lists each step by what it did, and goes to the one clicked', 
   const step = (name: string): ReturnType<typeof panel.getByRole> =>
     panel.getByRole('button', { name, exact: true })
 
-  await page.getByRole('button', { name: 'New project' }).click()
+  await app.startProject()
   await app.addBin(2, 2)
   await app.selectTool('rectangle')
   await app.drag({ x: 400, y: 600 }, { x: 440, y: 640 })
@@ -1506,7 +1505,7 @@ test('the right-click menu resizes a bin, sets a depth and moves a pocket', asyn
     ((await app.save(file)) as unknown as Saved).layoutSnapshot
 
   // A bin with a pocket in it.
-  await page.getByRole('button', { name: 'New project' }).click()
+  await app.startProject()
   await app.addBin(2, 2)
   await app.selectTool('rectangle')
   await app.drag({ x: 400, y: 600 }, { x: 440, y: 640 })

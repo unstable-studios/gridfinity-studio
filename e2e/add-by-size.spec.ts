@@ -105,7 +105,7 @@ test('Add at Bins opens a width, a depth and Add bin, and Enter in a field adds 
   const widthField = app.addSizeField('bins', 'Width')
   const depthField = app.addSizeField('bins', 'Depth')
   await sizeWindow(1280, 800)
-  await page.getByRole('button', { name: 'New project' }).click()
+  await app.startProject()
 
   // ── The row, as screen 4 draws it ──────────────────────────────────────────
   // Open already in a project with no bins, at 2 × 2.
@@ -216,7 +216,7 @@ test('a size the app does not allow says why under the row, and nothing is added
   /** Where the note is said from. */
   const said = app.section('bins').getByRole('status')
   await sizeWindow(1280, 800)
-  await page.getByRole('button', { name: 'New project' }).click()
+  await app.startProject()
   await app.addBin(1, 1)
   await app.expectBinCount(1)
   await expect(app.section('bins').getByText(binNote)).toHaveCount(0)
@@ -336,7 +336,7 @@ test('Esc closes the row, and each row keeps its last size and whether it is ope
   app = await StudioApp.launch()
   const { page } = app
   const [addBin, addBaseplate] = [app.addLink('bins'), app.addLink('baseplates')]
-  await page.getByRole('button', { name: 'New project' }).click()
+  await app.startProject()
   await app.addBin(3, 5)
   await app.expectBinCount(1)
 
@@ -438,7 +438,7 @@ test('a bin’s and a baseplate’s properties give the size as W and D, with no
   const squares = page.getByRole('button', { name: /^\d+×\d+$/ })
   const field = (name: string): Locator =>
     properties.getByRole('button', { name: new RegExp(`^${name}, `) })
-  await page.getByRole('button', { name: 'New project' }).click()
+  await app.startProject()
 
   // ── One bin ────────────────────────────────────────────────────────────────
   await app.addBin(2, 2)

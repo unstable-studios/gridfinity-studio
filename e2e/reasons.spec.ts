@@ -120,7 +120,7 @@ test('a dimmed Arrange button gives its reason on itself, and no paragraph colle
 test('the rail’s dimmed Divider gives its reason beside itself', async () => {
   app = await StudioApp.launch()
   const { page } = app
-  await page.getByRole('button', { name: 'New project' }).click()
+  await app.startProject()
   await app.addBin(2, 2)
   const bin = app.row('Bin 1')
   await bin.click()
@@ -194,7 +194,7 @@ test('the rail’s dimmed Divider gives its reason beside itself', async () => {
 test('a reference point’s name shows beside the picker, over none of its points', async () => {
   app = await StudioApp.launch()
   const { page } = app
-  await page.getByRole('button', { name: 'New project' }).click()
+  await app.startProject()
   await app.addBin(2, 2)
   await app.expectBinCount(1)
   await app.selectTool('rectangle')
@@ -239,7 +239,7 @@ test('a reference point’s name shows beside the picker, over none of its point
 test('Export with nothing to export is not dimmed, and says what it needs', async () => {
   app = await StudioApp.launch()
   const { page } = app
-  await page.getByRole('button', { name: 'New project' }).click()
+  await app.startProject()
   await app.switchTo('review')
 
   // Nothing in Preview would turn it back on, so it opens and says where to go.

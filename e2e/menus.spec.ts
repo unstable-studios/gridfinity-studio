@@ -33,7 +33,7 @@ const LATER: CommandId[] = ['hideHistory', 'showOutline', 'exportStl', 'export3m
 test('each menu of the menu bar offers the commands the list of names gives it', async () => {
   app = await StudioApp.launch()
   const { page } = app
-  await page.getByRole('button', { name: 'New project' }).click()
+  await app.startProject()
 
   const found: CommandId[] = []
   const expectOffered = async (id: CommandId): Promise<void> => {
