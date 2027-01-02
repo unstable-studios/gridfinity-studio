@@ -9,6 +9,7 @@ import { createRoot } from 'react-dom/client'
 import type { Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { startRenaming, useRenaming } from '@/hooks/useEditCommands'
+import { useLeftTab } from '@/hooks/useLeftTab'
 import { OUTLINE_HIDDEN_TEXT, OUTLINE_SHOWN_TEXT, useOutlineHidden } from '@/hooks/useOutlineHidden'
 import { openPocketLibrary, usePocketLibrary } from '@/hooks/usePocketLibrary'
 import { useProject } from '@/hooks/useProject'
@@ -53,6 +54,7 @@ afterEach(async () => {
   await act(async () => root.unmount())
   useProject.setState({ project: null })
   useOutlineHidden.setState({ hidden: false, said: '' })
+  useLeftTab.setState({ tab: 'outline' })
   useRenaming.setState({ id: null })
   document.body.replaceChildren()
 })
@@ -198,8 +200,11 @@ describe('while the outline is hidden', () => {
   })
 
   it('Rename shows it, since the name is typed in the row', async () => {
+    // From the Library tab too: the row is under the Outline tab.
+    useLeftTab.setState({ tab: 'library' })
     await act(async () => startRenaming('bin-1'))
     expect(useOutlineHidden.getState()).toMatchObject({ hidden: false, said: OUTLINE_SHOWN_TEXT })
+    expect(useLeftTab.getState().tab).toBe('outline')
     expect(body().hidden).toBe(false)
     expect(status().textContent).toBe(OUTLINE_SHOWN_TEXT)
     expect(useRenaming.getState().id).toBe('bin-1')
@@ -210,7 +215,8 @@ describe('while the outline is hidden', () => {
     try {
       await act(async () => openPocketLibrary())
       expect(useOutlineHidden.getState().hidden).toBe(false)
-      expect(usePocketLibrary.getState()).toMatchObject({ open: true, focus: true })
+      expect(useLeftTab.getState().tab).toBe('library')
+      expect(usePocketLibrary.getState()).toMatchObject({ focus: true })
       expect(status().textContent).toBe(OUTLINE_SHOWN_TEXT)
     } finally {
       usePocketLibrary.setState(before)
@@ -232,8 +238,26 @@ describe('while the outline shows', () => {
     const stop = useOutlineHidden.subscribe(said)
     await act(async () => openPocketLibrary())
     stop()
-    usePocketLibrary.setState({ open: false, focus: false })
+    usePocketLibrary.setState({ focus: false })
     expect(said).not.toHaveBeenCalled()
     expect(status().textContent).toBe('')
+    expect(useLeftTab.getState().tab, 'and the Library tab is the one chosen').toBe('library')
+  })
+
+  it('a row asked to take the keyboard while the Library tab is chosen gives it to that tab', async () => {
+    // The tabs as `LeftPanelTabs` marks them up: the chosen one says so.
+    const tab = document.body.appendChild(document.createElement('button'))
+    tab.setAttribute('data-left-tab', 'library')
+    tab.setAttribute('aria-selected', 'true')
+    useLeftTab.setState({ tab: 'library' })
+    focusRow('bin-1')
+    await twoFrames()
+    expect(document.activeElement).toBe(tab)
+    expect(useLeftTab.getState().tab, 'the tab stays chosen').toBe('library')
+
+    useLeftTab.setState({ tab: 'outline' })
+    focusRow('bin-1')
+    await twoFrames()
+    expect(document.activeElement).toBe(row())
   })
 })

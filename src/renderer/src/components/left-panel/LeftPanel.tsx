@@ -26,9 +26,35 @@ const SHOWN = { ...AT, bottom: EDGE_GAP, width: SIDE_PANEL_WIDTH }
 const FOLDED = { ...AT, height: FOLDED_CARD_HEIGHT, maxWidth: SIDE_PANEL_WIDTH }
 
 /**
- * The left panel itself: the floating panel, the project's name at its top with the button that
- * hides the panel, and the scrolling. What it lists is given to it as sections, one under the
- * other.
+ * The part of the panel that lists sections, one under the other, and scrolls: all of what is
+ * under the project's name in Preview, and what is under the Outline tab in Design
+ * (`LeftPanelTabs`). The end-to-end helpers find it by its `data-` name.
+ */
+export function PanelList({
+  className,
+  children
+}: {
+  className?: string
+  children: React.ReactNode
+}): React.JSX.Element {
+  return (
+    <div
+      data-panel-list=""
+      // The right padding is 8px less than the left: `panel-scroll` keeps 8px for the scrollbar.
+      // `relative`, so what is placed out of the flow in a row, as text for a screen reader is,
+      // scrolls with its row.
+      className={cn('relative min-h-0 flex-1 pb-4 pl-4 pr-2 panel-scroll', className)}
+    >
+      <div className="space-y-4">{children}</div>
+    </div>
+  )
+}
+
+/**
+ * The left panel itself: the floating panel, and the project's name at its top with the button
+ * that hides the panel. What is under that line is given to it, and fills the rest of its
+ * height: a `PanelList`, or tabs that each lay out their own part (`LeftPanelTabs`). Only that
+ * scrolls, never the panel.
  *
  * Hidden (`useOutlineHidden`), it is folded to its title's line: the name and the same button,
  * which now shows it. The button stays the same element, so the keyboard stays on it through a
@@ -102,12 +128,9 @@ export default function LeftPanel({ children }: { children: React.ReactNode }): 
         id={bodyId}
         hidden={hidden}
         data-outline-body=""
-        // The right padding is 8px less than the left: `panel-scroll` keeps 8px for the scrollbar.
-        // `relative`, so what is placed out of the flow in a row, as text for a screen reader is,
-        // scrolls with its row.
-        className="relative min-h-0 flex-1 pb-4 pl-4 pr-2 panel-scroll"
+        className={cn('min-h-0 flex-1 flex-col', !hidden && 'flex')}
       >
-        <div className="space-y-4">{children}</div>
+        {children}
       </div>
     </aside>
   )

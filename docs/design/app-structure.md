@@ -54,11 +54,12 @@ than 800 × 600.
 Next, in the order of [Phases](#phases), is phase 2, Starting out. Its screens are drawn
 ([phase-2-starting-out.html](phase-2-starting-out.html), rendered as
 `images/phase-2-starting-out-1.png` to `-8.png`) and agreed (decision 12). Built so far: New
-project asks for the space, from the Welcome screen too (screens 2, 3 and 7, apart from screen
-3's tabs), the Welcome screen has its new tagline, lists Recent projects before Examples and has
-the two new examples, Desk drawer and Battery tray, first among them (screens 1 and 6), and
-File > New from example lists the examples with a project open (screen 4). The rest is not built
-yet. Phases 3 to 5 are not drawn yet.
+project asks for the space, from the Welcome screen too (screens 2, 3 and 7), the Welcome screen
+has its new tagline, lists Recent projects before Examples and has the two new examples, Desk
+drawer and Battery tray, first among them (screens 1 and 6), File > New from example lists the
+examples with a project open (screen 4), and the left panel has its two tabs in Design, Outline
+and Library, with the Pocket library section turned into the Library tab (screens 3, 5 and 8).
+The README and its screenshots (#932) are not done yet. Phases 3 to 5 are not drawn yet.
 Of the parts listed under [What is in good
 shape](#what-is-in-good-shape), Mike has named two so far: the grid of squares for picking a size
 went with #896 (decision 6), and the tools became a rail beside the outline that follows the
@@ -106,9 +107,9 @@ How the premise's nouns map to the app today:
 | Bins                      | Bins, with pockets (called "shapes" in half the window), patterns and groups                                              |
 | Baseplates                | Baseplates, behind the Baseplate tool                                                                                     |
 | The space available       | The drawer: one per project, with a width, a depth and a clearance. No height                                             |
-| The stuff being organized | Only as pockets, named by hand, and the Pocket library's ten items                                                        |
+| The stuff being organized | Only as pockets, named by hand, and the Pocket library's ten items (the Library tab since #931)                           |
 | Templates                 | Reusable things like the library's, patterns among them (decision 3). Nothing a person makes can be saved for reuse today |
-| Stock libraries           | The Pocket library: ten items, four categories (decision 3)                                                               |
+| Stock libraries           | The Pocket library, the Library tab since #931: ten items, four categories (decision 3)                                   |
 
 ## What the review found
 
@@ -203,7 +204,7 @@ around.
 | ---------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
 | Organize a drawer                              | New project, find the Baseplate tool, the sidebar swaps, Add drawer, type its size, Fill drawer, Esc, then lay out bins with the drawer's outline gone (until #895) | New project asks for the space. Its outline, the baseplates and the bins are on one canvas and in one outline       |
 | Make a tray for a set of tools                 | New project, Add at Bins or the Bin tool, draw pockets with three tools, set sizes in the properties                                                                | Same steps, after the New project dialog when starting from the Welcome screen (decision 12). The space is optional |
-| Fill a bin with batteries                      | Select the bin, open the collapsed Pocket library section, pick from the Item dropdown, choose One, Grid or Fill bin, Add pocket                                    | Library tab: the items are a list                                                                                   |
+| Fill a bin with batteries                      | Select the bin, open the collapsed Pocket library section, pick from the Item dropdown, choose One, Grid or Fill bin, Add pocket (until #931)                       | Library tab: the items are a list                                                                                   |
 | Print it all, with one bin too big for the bed | Preferences > Printer, Preview, Plates, read "Split in Design", back to Design, the bin's properties, Split, Preview again, Plates, Export                          | Print: printer, plates, split and export are in one place                                                           |
 | Look at an example again                       | Quit and restart the app (until #930)                                                                                                                               | File > New from example                                                                                             |
 | Change one pocket among many                   | Scan a flat list of look-alike rows, or click on the canvas                                                                                                         | Outline: pockets are under their bin                                                                                |
@@ -312,9 +313,10 @@ Auto-arrange bins…. The clipboard commands and the align and distribute comman
 and the properties.
 
 Library, Pattern and Group are commands the app already has, and they stay where they are too.
-Library is Add pocket from library…, until #897 only on a bin's right-click menu; it opens the
-Pocket library section, so it shows the outline first if that is hidden. A tool on the rail that can't
-run yet is dimmed and gives its reason, as Divider, Pattern… and Group do now. The rail changes
+Library is Add pocket from library…, until #897 only on a bin's right-click menu; it shows the
+Library tab (until #931 it opened the Pocket library section), so it shows the outline first if
+that is hidden. A tool on the rail that can't run yet is dimmed and gives its reason, as Divider,
+Pattern… and Group do now. The rail changes
 with what is selected, not when a tool is picked. With the outline hidden the rail moves under
 its title: 12px under the card the panel folds to, 12px from the window's left (#898, built).
 
@@ -362,7 +364,7 @@ from the outside in:
   Pockets in no bin are under their own heading.
 
 Built with #895: `DesignSections` in `components/Sidebar.tsx` lists `SpaceSection`,
-`BaseplatesSection`, `BinsSection`, `NotInABinSection` and `PocketLibrarySection`, and reads
+`BaseplatesSection`, `BinsSection`, `NotInABinSection` and, until #931, `PocketLibrarySection`, and reads
 neither the tool nor which side is worked on. No row is dimmed while the other side is worked on.
 A Shift, Cmd or Ctrl click on a row of the other side selects that row alone (`handleRowClick` in
 `left-panel/useOutline.ts` gives `selectionAfterClick` only the clicked row's side, and
@@ -399,12 +401,49 @@ rule the baseplates spec agreed on 2026-12-22 (baseplates "handled like artboard
 get in the way of bins) and drops only the part that hid them: the swapped sidebar and the
 vanishing outline.
 
-**Library** is the outline's second tab: today's Pocket library section, with the Item dropdown
-turned into a list by category. The tabs are named Outline and Library. Each row of the list
-gives the item's size, and the picked item's fields stay put under the list while it scrolls.
+**Library** is the outline's second tab: the Pocket library section as it was until #931, with
+the Item dropdown turned into a list by category. The tabs are named Outline and Library. Each row
+of the list gives the item's size, and the picked item's fields stay put under the list while it
+scrolls.
 Picking an item and adding it as One, Grid or Fill bin works as now, and the rail's Library tool
 opens the tab. The list is built to take a section for what a person saves, described next, and
 shows no empty "Your own" section until saving exists.
+
+Built (#931): the tabs are under the project's name in Design, Outline first, and Preview's panel
+has none. A project opens on Outline. The chosen tab holds through a switch to Preview and back,
+every project put in place starts on Outline again (a new one, an opened one, an example), and it
+is not kept between sessions. It says where a person is working in one project; whether the
+outline is hidden is how the window is arranged, and that is the setting that is kept. The outline
+stays mounted under the Library tab, so it comes back scrolled as it was left. A row of the
+Library's list is always picked, the first until another is, as the Item dropdown always held an
+item, so the fields under the list are never empty. The list is a list box with a group for each
+category, not a tree as the outline's lists are: nothing in it nests or opens, and exactly one row
+is picked. It is one Tab stop. Up, Down, Home and End move the pick, typing goes to a row by the
+start of its name as it did in the dropdown, and the pick follows the keyboard, so there is no
+step between moving to a row and picking it. The tabs work as tabs do: Left and Right choose as
+they move, and a click leaves the keyboard on the tab, from where Tab goes into the list. The
+rail's Library tool and Add pocket from library… end on the Library tab with the keyboard on the
+picked row, and show the outline first if it is hidden. The chosen tab is the tab list's Tab
+stop, also after a command chose it, so Shift+Tab from the list comes to the Library tab and
+leaves it chosen. A command that selects while the Library tab is chosen leaves it chosen, as
+selecting never shows a hidden outline, and the selected row is in view when Outline is chosen
+again. That holds for what Add adds from the Library tab too. Rename chooses Outline, since the name is typed in a row.
+The list is sections of entries that each have a kind (`lib/library-sections.ts`), and the tab has
+the component that shows the fields of each kind. The stock kind is the only one so far.
+
+Two things differ from the drawing. The lines from Largest size to Source are 18px apart, as they
+were in the section, not the drawn 22px: the built toggle, fields and button are taller than
+drawn, and the note over Add is not in the drawing. At 22px a note of two lines in Grid ("This bin
+is hollow. Turn off Hollow to add pockets.") would make the list scroll at 1280 × 800. As built
+the whole list shows there in One, Grid and Fill bin, with no note, with "Select a bin." and with
+a note of two lines, which leaves 5px to spare, and Add is 16px higher than drawn. And the picked
+row ends where the outline's rows end, 17px from the panel's edge, not 7px as drawn. In a shorter
+window the list gives way and scrolls, and the fields keep their height: at 800 × 600 it is 222px
+tall in Fill bin with no note, six rows whole with the title of Bits and 12px of the row under it
+(the drawing has it end at that title), and 167px in Grid with a note of two lines, five rows
+whole. The list keeps a title and three rows at the least, 108px, which that tallest state would
+still leave it in a page 541px tall. The page is never under 600px. A panel shorter than that
+scrolls the tab as a whole, so Add can still be reached.
 
 ### Your own library, later
 
@@ -454,7 +493,7 @@ its screens (decision 9) and phase 2's with its screens (decision 12).
 
 - The Baseplate tool's own sidebar (phase 1). Everything in it moves to the outline or the
   properties.
-- The Pocket library section of the sidebar (phase 2). It becomes the Library tab.
+- The Pocket library section of the sidebar (phase 2). It became the Library tab (#931).
 - Preferences > Printer (phase 3). It moves to Print.
 - New project asks one more thing, the space's size, and it can be left empty (phase 2).
 - The Welcome screen's New project asks what File > New project asks (phase 2). Until #927 it

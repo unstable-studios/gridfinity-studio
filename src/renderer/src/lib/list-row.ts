@@ -61,7 +61,12 @@ export const DEEP_ROW_DEPTH = 4
  * keeps all the room there is: a row is told from the others by its name.
  */
 export function rowKindClass(depth: number): string {
-  return depth < DEEP_ROW_DEPTH
-    ? 'ml-2 shrink-0 opacity-60'
-    : 'ml-2 min-w-0 shrink-[1000] truncate opacity-60'
+  return depth < DEEP_ROW_DEPTH ? 'ml-2 shrink-0 opacity-60' : ROW_KIND_GIVES_WAY_CLASS
 }
+
+/**
+ * A size or type that gives way before the row's name does, whatever the row's depth. A Library
+ * row's size is this: the row is picked by its name, and the fields under the list give the
+ * size in full.
+ */
+export const ROW_KIND_GIVES_WAY_CLASS = 'ml-2 min-w-0 shrink-[1000] truncate opacity-60'

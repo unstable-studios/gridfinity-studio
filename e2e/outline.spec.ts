@@ -138,15 +138,17 @@ test('each bin’s pockets are listed under it, and a closed bin stays closed', 
   await expect(rowsIn('bins')).toHaveText([/^Bin 1/, /^Rectangle 2/, /^Bin 2/, /^Rectangle 3/])
   await expect(rowsIn('notInBin')).toHaveText([/^Rectangle 1/])
   await expect(app.listTitle('notInBin', 1)).toBeVisible()
-  // Bins, then Not in a bin, then the pocket library, each under the one before.
+  // The tabs, then Bins, then Not in a bin, each under the one before. The pocket library is
+  // the Library tab, and no longer a part of the outline.
   const tops = await Promise.all(
-    [
-      app.listTitle('bins', 2),
-      app.listTitle('notInBin', 1),
-      app.sectionTitle('pocketLibrary').first()
-    ].map(async (title) => (await title.boundingBox())!.y)
+    [app.leftTab('library'), app.listTitle('bins', 2), app.listTitle('notInBin', 1)].map(
+      async (title) => (await title.boundingBox())!.y
+    )
   )
   expect([...tops].sort((a, b) => a - b)).toEqual(tops)
+  expect(new Set(tops).size, 'each under the one before').toBe(tops.length)
+  await app.expectLeftTab('outline')
+  await expect(app.leftPanel.getByText('Pocket library')).toHaveCount(0)
   // A pocket's row is one step in from its bin's, and says so.
   await expect(bin1).toHaveAttribute('aria-level', '1')
   await expect(row('Rectangle 2')).toHaveAttribute('aria-level', '2')
@@ -799,25 +801,33 @@ async function setDrawerSide(side: 'width' | 'depth', mm: number): Promise<void>
 }
 
 /**
- * That the panel is laid out as the drawing has it: its parts in this order with these titles,
- * Pocket library under the last, Add on the line of Baseplates and of Bins, and every row on one
- * line, its name starting 14 px further in for each step it is under another.
+ * That the panel is laid out as the drawing has it: the two tabs with Outline chosen, under them
+ * its parts in this order with these titles and no Pocket library, Add on the line of
+ * Baseplates and of Bins, and every row on one line, its name starting 14 px further in for each
+ * step it is under another.
  */
 async function expectDrawnLayout(titles: string[]): Promise<void> {
   expect(await app.sectionTitles()).toEqual(titles)
   const top = async (of: Locator): Promise<number> => (await of.boundingBox())!.y
   const tops = [
+    await top(app.leftTab('outline')),
     await top(app.sectionTitle('space')),
     await top(app.section('baseplates')),
     await top(app.section('bins')),
-    ...(titles.length > 3 ? [await top(app.section('notInBin'))] : []),
-    await top(app.pocketLibraryTitle)
+    ...(titles.length > 3 ? [await top(app.section('notInBin'))] : [])
   ]
   expect(
     [...tops].sort((a, b) => a - b),
     'in the drawing’s order, top to bottom'
   ).toEqual(tops)
-  await expect(app.pocketLibraryTitle).toHaveAttribute('aria-expanded', 'false')
+  expect(new Set(tops).size, 'each under the one before').toBe(tops.length)
+  // The tabs are on one line, Outline first, and the library is the other tab, not a part here.
+  expect(await top(app.leftTab('library'))).toBe(tops[0])
+  expect((await app.leftTab('library').boundingBox())!.x).toBeGreaterThan(
+    (await app.leftTab('outline').boundingBox())!.x
+  )
+  await app.expectLeftTab('outline')
+  await expect(app.leftPanel.getByText('Pocket library')).toHaveCount(0)
 
   // Add is at the right of its title, on the title's line.
   const middle = (box: { y: number; height: number }): number => box.y + box.height / 2
@@ -1058,7 +1068,8 @@ test('the left panel lists the same whatever tool is active, among the bins and 
     /^Bin 3/,
     /^Rectangle 1/
   ])
-  await expect(app.pocketLibraryTitle).toBeVisible()
+  await app.expectLeftTab('outline')
+  await expect(app.leftTab('library')).toBeVisible()
 
   // ── Each tool in turn, the Baseplate tool last ─────────────────────────────
   const inTurn: ToolId[] = [

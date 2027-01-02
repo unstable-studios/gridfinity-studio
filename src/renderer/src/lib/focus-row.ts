@@ -1,6 +1,7 @@
+import { useLeftTab } from '@/hooks/useLeftTab'
 import { useOutlineHidden } from '@/hooks/useOutlineHidden'
 import { useOutlineOpen } from '@/hooks/useOutlineOpen'
-import { outlineToggle } from './outline-panel'
+import { chosenLeftTab, outlineToggle } from './outline-panel'
 
 /** The row of the item `id` in the left panel, if it shows. */
 export function rowOf(id: string): HTMLElement | null {
@@ -17,7 +18,10 @@ export function rowOf(id: string): HTMLElement | null {
  * opened when the keyboard is left where it is.
  *
  * While the outline is hidden no row shows, and the outline stays hidden: the button that shows
- * it takes the keyboard in the row's place, as all of the outline there is then.
+ * it takes the keyboard in the row's place, as all of the outline there is then. While the
+ * Library tab is the one chosen no row shows either, and the tab stays chosen: it takes the
+ * keyboard in the row's place, since a tab that takes the keyboard is chosen by that, and a
+ * command that selects never changes what the panel shows.
  */
 export function focusRow(id: string, { ifLost = false } = {}): void {
   requestAnimationFrame(() => {
@@ -25,6 +29,10 @@ export function focusRow(id: string, { ifLost = false } = {}): void {
     if (ifLost && active && active !== document.body && active.isConnected) return
     if (useOutlineHidden.getState().hidden) {
       outlineToggle()?.focus()
+      return
+    }
+    if (useLeftTab.getState().tab !== 'outline') {
+      chosenLeftTab()?.focus()
       return
     }
     const row = rowOf(id)

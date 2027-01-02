@@ -44,7 +44,7 @@ import { expandPattern, indexPatterns } from '../../../shared/patterns'
 import { useAppMode } from './useAppMode'
 import { useWorkingOnBaseplates } from './useBaseplateWork'
 import { clearBaseplateClipboard, useBaseplateCommands } from './useBaseplateCommands'
-import { useOutlineHidden } from './useOutlineHidden'
+import { showLeftTab, useLeftTab } from './useLeftTab'
 import { useOutlineOpen } from './useOutlineOpen'
 import { useProject } from './useProject'
 
@@ -156,13 +156,13 @@ export const useRenaming = create<{ id: string | null }>(() => ({ id: null }))
 
 /**
  * Start typing a new name for an item, in its row in the left panel: every way a rename starts
- * comes here. The row draws the field, so the outline is shown first if it is hidden, and the
- * rows the row is under are opened (`reveal`). An
+ * comes here. The row draws the field, so the Outline tab is shown first, with the panel if the
+ * outline is hidden (`showLeftTab`), and the rows the row is under are opened (`reveal`). An
  * item with no row on the page a frame later, as a bin while the panel lists baseplates, is not
  * being renamed: nothing stays waiting to show up when its row next does.
  */
 export function startRenaming(id: string): void {
-  useOutlineHidden.getState().show()
+  showLeftTab('outline')
   useOutlineOpen.getState().reveal(id)
   useRenaming.setState({ id })
   requestAnimationFrame(() => {
@@ -504,9 +504,10 @@ export function editCommandForKey(e: KeyPress): EditCommand | undefined {
 
 /**
  * The keyboard shortcuts for the edit commands, and what is reset when the project changes: the
- * clipboard and the name being typed in a row. Which rows of the outline are closed is reset
- * each time a project is put in place (`loadId`), the open one's own file included, and not by
- * Save as. Mount this once: two would run every shortcut twice.
+ * clipboard and the name being typed in a row. Which rows of the outline are closed, and which
+ * tab the left panel shows, is reset each time a project is put in place (`loadId`), the open
+ * one's own file included, and not by Save as. Mount this once: two would run every shortcut
+ * twice.
  */
 export function useEditShortcuts(): void {
   const engine = useLayoutEngine()
@@ -527,9 +528,11 @@ export function useEditShortcuts(): void {
   // Which rows are closed is the person's view of one project as it is open now. Every project
   // put in place starts all open: a new one, an opened one or an example, the same file opened
   // again too, which `settings.createdAt` cannot tell apart. Save and Save as put none in place.
+  // So is the tab the left panel shows: a project put in place is first read in its outline.
   const loadId = useProject((s) => s.loadId)
   useEffect(() => {
     useOutlineOpen.getState().reset()
+    useLeftTab.setState({ tab: 'outline' })
   }, [loadId])
 
   // Cutting the last baseplate lets the base unit change, and one cut before would then be

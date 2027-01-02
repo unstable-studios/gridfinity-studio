@@ -373,7 +373,7 @@ test('a bin picked on the canvas while the outline is hidden leaves it hidden, a
   await expect(app.row('Bin 1')).toBeHidden()
   // The keyboard is not put on anything hidden.
   expect(
-    await app.leftPanelList.evaluate((list) => list.contains(document.activeElement)),
+    await app.leftPanelBody.evaluate((body) => body.contains(document.activeElement)),
     'the keyboard is not in what is hidden'
   ).toBe(false)
 
@@ -1049,6 +1049,27 @@ test('a selection made while the outline is hidden is in view when it is shown a
   await expect(app.selectedRows).toHaveCount(18)
   await expect.poll(() => inSight(firstPlate), 'Baseplate 1 is in sight').toBe(true)
   await expect(app.outlineButton('hideOutline'), 'the keyboard stays on the button').toBeFocused()
+
+  // ── The Library tab and back with nothing selected meanwhile: as it was left ──
+  await lastPlate.click()
+  await list.evaluate((el) => {
+    el.scrollTop = el.scrollHeight
+  })
+  const atEndAgain = await scrolledTo()
+  expect(atEndAgain).toBeGreaterThan(100)
+  await app.leftTab('library').click()
+  await app.expectLeftTab('library')
+  await expect(list).toBeHidden()
+  await app.leftTab('outline').click()
+  await app.expectLeftTab('outline')
+  expect(await scrolledTo(), 'the outline is where it was left').toBe(atEndAgain)
+
+  // ── Select all under the Library tab: the first selected row is in view under Outline ──
+  await app.leftTab('library').click()
+  await page.keyboard.press('ControlOrMeta+a')
+  await app.leftTab('outline').click()
+  await expect(app.selectedRows).toHaveCount(18)
+  await expect.poll(() => inSight(firstPlate), 'Baseplate 1 is in sight again').toBe(true)
 
   expect(app.errors, 'no renderer errors').toEqual([])
 })

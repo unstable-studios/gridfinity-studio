@@ -17,6 +17,19 @@ test.afterEach(async () => {
   await app.close()
 })
 
+/**
+ * Select the bin by its row, which is under the Outline tab, and come back to the Library tab,
+ * which is as it was left.
+ */
+async function selectBinFromLibrary(row: Locator): Promise<void> {
+  await app.leftTab('outline').click()
+  await app.expectLeftTab('outline')
+  await row.click()
+  await app.expectRowSelected(row)
+  await app.leftTab('library').click()
+  await app.expectLeftTab('library')
+}
+
 /** The corners of the pocket floors in an exported 3MF, `depth` below a 3-unit bin's 21 mm top. */
 async function floorCorners(file: string, depth: number): Promise<number> {
   return readWhenComplete(file, async (bytes) => {
@@ -37,20 +50,23 @@ test('add a pocket from the library, fill a bin, undo each, and export what Desi
   await app.addBin(1, 1)
   await app.expectBinCount(1)
 
-  // The bin's right-click menu opens the section, with the keyboard on the item.
+  // The bin's right-click menu shows the Library tab, with the keyboard on the picked row.
   const row = app.binRows
   await row.click({ button: 'right' })
   await app.menuItem('addPocketFromLibrary').click()
-  const item = page.getByRole('combobox', { name: 'Item' })
-  await expect(item).toBeFocused()
+  await app.expectLeftTab('library')
+  await expect(app.libraryRow('AAA')).toBeFocused()
+  await app.expectLibraryPicked('AAA')
 
-  // Chosen by keyboard: open the list, type to the item, take it.
-  await page.keyboard.press('Enter')
-  await expect(page.getByRole('option', { name: 'AAA', exact: true })).toBeFocused()
+  // Chosen by keyboard: type to the item, and it is picked as the keyboard comes to it.
   await page.keyboard.type('1/4')
-  await expect(page.getByRole('option', { name: '1/4 in hex bit' })).toBeFocused()
+  await expect(app.libraryRow('1/4 in hex bit')).toBeFocused()
+  await app.expectLibraryPicked('1/4 in hex bit')
+  // Enter changes nothing: the item is picked already.
   await page.keyboard.press('Enter')
-  await expect(item).toHaveText('1/4 in hex bit')
+  await expect(app.libraryRow('1/4 in hex bit')).toBeFocused()
+  await app.expectLibraryPicked('1/4 in hex bit')
+  await app.expectShapeCount(0)
 
   const sidebar: Locator = app.leftPanel.first()
   await sidebar.getByRole('button', { name: 'Add pocket', exact: true }).click()
@@ -64,8 +80,10 @@ test('add a pocket from the library, fill a bin, undo each, and export what Desi
   await app.expectShapeCount(0)
 
   // Fill: the button says how many, and they are one pocket and one pattern. Spaced wide, so
-  // there are few to draw: CI draws Preview in software.
-  await row.click()
+  // there are few to draw: CI draws Preview in software. The tab kept the item while the bin
+  // was selected under Outline.
+  await selectBinFromLibrary(row)
+  await app.expectLibraryPicked('1/4 in hex bit')
   await sidebar.getByRole('radio', { name: 'Fill bin' }).click()
   await expect(sidebar.getByRole('button', { name: 'Add 16 pockets', exact: true })).toBeVisible()
   await sidebar.getByRole('button', { name: /^Minimum spacing, / }).click()
@@ -75,7 +93,7 @@ test('add a pocket from the library, fill a bin, undo each, and export what Desi
   const count = 9
   await sidebar.getByRole('button', { name: `Add ${count} pockets`, exact: true }).click()
   await app.expectShapeCount(1)
-  // The row Add shows under Bins keeps a note's place too, empty here: this is the library's.
+  // The panel has a place for what it says of the outline too, empty here: this is the library's.
   await expect(sidebar.getByRole('status').filter({ hasText: /\S/ })).toHaveText(
     'This bin has pockets. Use One or Grid.'
   )
@@ -113,7 +131,7 @@ test('Backspace and Delete on a list or number field leave the selection', async
   await app.addBin(1, 1)
   await app.expectBinCount(1)
   const row = app.binRows
-  const item = page.getByRole('combobox', { name: 'Item' })
+  const item = app.libraryRow('AA')
   /** Press both keys, and find the bin still there and selected. */
   const pressBoth = async (): Promise<void> => {
     for (const key of ['Backspace', 'Delete']) {
@@ -125,8 +143,9 @@ test('Backspace and Delete on a list or number field leave the selection', async
   // The list keeps the focus once an item is picked.
   await row.click({ button: 'right' })
   await app.menuItem('addPocketFromLibrary').click()
+  await app.expectLeftTab('library')
   await item.click()
-  await page.getByRole('option', { name: 'AA', exact: true }).click()
+  await app.expectLibraryPicked('AA')
   await expect(item).toBeFocused()
   await pressBoth()
 
@@ -136,7 +155,7 @@ test('Backspace and Delete on a list or number field leave the selection', async
   await app.expectShapeCount(0)
 
   // Enter leaves the focus on a number field.
-  await row.click()
+  await selectBinFromLibrary(row)
   const spacing = app.leftPanel.getByRole('button', { name: /^Minimum spacing, / })
   await app.leftPanel.getByRole('radio', { name: 'Fill bin' }).click()
   await spacing.click()
@@ -145,8 +164,19 @@ test('Backspace and Delete on a list or number field leave the selection', async
   await pressBoth()
 
   // A button leaves the keys to the canvas, so a click in the sidebar and Delete still work.
+  // The bins are counted under Outline.
   await app.leftPanel.getByRole('radio', { name: 'One', exact: true }).click()
   await page.keyboard.press('Delete')
+  await app.leftTab('outline').click()
+  await app.expectBinCount(0)
+  await app.menu('undo')
+  await app.expectBinCount(1)
+  // A tab is a button too: with the keyboard on it, Delete removes what is selected.
+  await row.click()
+  await app.leftTab('library').click()
+  await expect(app.leftTab('library')).toBeFocused()
+  await page.keyboard.press('Delete')
+  await app.leftTab('outline').click()
   await app.expectBinCount(0)
   await app.menu('undo')
   await app.expectBinCount(1)

@@ -53,7 +53,10 @@ interface OutlineHiddenState {
   said: string
   /** Hide or show the outline. Nothing changes, and nothing is said, when it is so already. */
   setHidden: (hidden: boolean) => void
-  /** Show it for a command that works in it: Rename, and Add pocket from library. */
+  /**
+   * Show it for a command that works in it: Rename, and Add pocket from library. Those go through
+   * `showLeftTab`, which also chooses the tab they work in.
+   */
   show: () => void
 }
 

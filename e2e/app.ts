@@ -5,6 +5,7 @@ import type { ElectronApplication, Locator, Page } from '@playwright/test'
 import {
   COMMANDS,
   COMMAND_NAMES,
+  LEFT_TAB_NAMES,
   MENU_NAMES,
   MODE_NAMES,
   PANEL_NAMES,
@@ -18,6 +19,7 @@ import type {
   BinTarget,
   Command,
   CommandId,
+  LeftTabId,
   MenuId,
   ModeId,
   MoreCommandId,
@@ -478,21 +480,108 @@ export class StudioApp {
   }
 
   /**
-   * The panel down the left side. Under the project's name it has, in Design, the drawer, the
-   * baseplates, the bins with what is in each under it, what is in no bin, and the pocket
-   * library, whatever tool is active and whether baseplates or bins are worked on; and what to
-   * export in Preview.
+   * The panel down the left side. Under the project's name it has, in Design, two tabs: Outline,
+   * with the space, the baseplates, the bins with what is in each under it and what is in no
+   * bin, whatever tool is active and whether baseplates or bins are worked on; and Library, with
+   * what can be added to a bin. In Preview it has no tabs, and lists what to export.
    */
   get leftPanel(): Locator {
     return this.page.locator('aside')
   }
 
   /**
-   * What the left panel lists, under the line with the project's name: the part of it that
-   * scrolls. It stays on the page while the outline is hidden, and is not drawn then.
+   * All of the left panel under the line with the project's name: the tabs and what is under
+   * them in Design, the list in Preview. It stays on the page while the outline is hidden, and
+   * is not drawn then.
+   */
+  get leftPanelBody(): Locator {
+    return this.leftPanel.locator('[data-outline-body]')
+  }
+
+  /**
+   * What the left panel lists as sections, one under the other: the part of it that scrolls, under
+   * the Outline tab in Design and under the project's name in Preview. It stays on the page, not
+   * drawn, while the outline is hidden and while the Library tab is the one chosen.
    */
   get leftPanelList(): Locator {
-    return this.leftPanel.locator('[data-outline-body]')
+    return this.leftPanel.locator('[data-panel-list]')
+  }
+
+  /** A tab of the left panel in Design, Outline or Library. A click chooses it. */
+  leftTab(id: LeftTabId): Locator {
+    return this.leftPanel.getByRole('tab', { name: LEFT_TAB_NAMES[id], exact: true })
+  }
+
+  /**
+   * That a tab of the left panel is the one chosen, and the other is not: the chosen tab says so,
+   * and its part of the panel shows, named by it. A spec asks this and never reads how a tab
+   * says it.
+   */
+  async expectLeftTab(id: LeftTabId): Promise<void> {
+    const other: LeftTabId = id === 'outline' ? 'library' : 'outline'
+    await expect(this.leftTab(id)).toHaveAttribute('aria-selected', 'true')
+    await expect(this.leftTab(other)).toHaveAttribute('aria-selected', 'false')
+    await expect(
+      this.leftPanel.getByRole('tabpanel', { name: LEFT_TAB_NAMES[id], exact: true })
+    ).toBeVisible()
+    await expect(this.leftPanel.getByRole('tabpanel')).toHaveCount(1)
+    if (id === 'outline') {
+      await expect(this.leftPanelList).toBeVisible()
+      await expect(this.libraryList).toHaveCount(0)
+    } else {
+      await expect(this.libraryList).toBeVisible()
+      await expect(this.leftPanelList).toBeHidden()
+    }
+  }
+
+  /** The Library tab's list: what can be added, by category, one row picked. It scrolls. */
+  get libraryList(): Locator {
+    return this.leftPanel.getByRole('listbox', { name: LEFT_TAB_NAMES.library, exact: true })
+  }
+
+  /** The rows of the Library tab's list, from the top. Each reads as a name and a size. */
+  get libraryRows(): Locator {
+    return this.libraryList.getByRole('option')
+  }
+
+  /** A row of the Library tab's list by its item's name, whole: "AA" is not "AAA". */
+  libraryRow(name: string): Locator {
+    return this.libraryRows.filter({
+      has: this.page.locator('[data-row-name]', { hasText: new RegExp(`^${escapeRegExp(name)}$`) })
+    })
+  }
+
+  /** The titles of the Library tab's list, from the top: the categories. */
+  get libraryTitles(): Locator {
+    return this.libraryList.locator('[data-section-title]')
+  }
+
+  /**
+   * That one row of the Library tab's list is picked, the one of the item with this name, and
+   * that the fields under the list are that item's: its name is over them.
+   */
+  async expectLibraryPicked(name: string): Promise<void> {
+    await expect(this.libraryList.locator('[role="option"][aria-selected="true"]')).toHaveCount(1)
+    await expect(this.libraryRow(name)).toHaveAttribute('aria-selected', 'true')
+    await expect(this.libraryItemName).toHaveText(name)
+  }
+
+  /**
+   * What is under the Library tab's list, past the rule: the picked item's name, what is known
+   * of it, how many to add, and the Add button.
+   */
+  get libraryFields(): Locator {
+    return this.leftPanel.locator('[data-library-fields]')
+  }
+
+  /** The picked item's name, over its fields under the Library tab's list. */
+  get libraryItemName(): Locator {
+    return this.libraryFields.locator('[data-library-item]')
+  }
+
+  /** The button under the Library tab's list that adds the picked item: "Add pocket", "Add 8 pockets". */
+  get libraryAddButton(): Locator {
+    return this.libraryFields.getByRole('button', { name: /^Add (pocket|[\d,]+ pockets)$/ })
   }
 
   /**
@@ -511,8 +600,8 @@ export class StudioApp {
   async expectOutlineHidden(hidden = true): Promise<void> {
     await expect(this.outlineButton(hidden ? 'showOutline' : 'hideOutline')).toBeVisible()
     await expect(this.outlineButton(hidden ? 'hideOutline' : 'showOutline')).toHaveCount(0)
-    if (hidden) await expect(this.leftPanelList).toBeHidden()
-    else await expect(this.leftPanelList).toBeVisible()
+    if (hidden) await expect(this.leftPanelBody).toBeHidden()
+    else await expect(this.leftPanelBody).toBeVisible()
   }
 
   /** The hint at the foot of the canvas: what the active tool does, and its keys. */
@@ -534,22 +623,17 @@ export class StudioApp {
 
   /**
    * The titles of the parts of the left panel in Design that list rows, from the top, as they
-   * read: "Space", "Baseplates (1)", "Bins (2)". Pocket library, whose title opens and closes
-   * it, lists none and is not among them: `pocketLibraryTitle`.
+   * read: "Space", "Baseplates (1)", "Bins (2)". These are the Outline tab's. The Library tab's
+   * list is titled by categories: `libraryTitles`.
    */
   async sectionTitles(): Promise<string[]> {
     // A part is a group named by a title inside it. A group of options is named otherwise.
-    return this.leftPanel.locator('[role="group"][aria-labelledby]').evaluateAll((all) =>
+    return this.leftPanelList.locator('[role="group"][aria-labelledby]').evaluateAll((all) =>
       all.flatMap((one) => {
         const title = document.getElementById(one.getAttribute('aria-labelledby')!)
         return title && one.contains(title) ? [title.textContent] : []
       })
     )
-  }
-
-  /** The title of Pocket library in the left panel, last in Design. A click opens and closes it. */
-  get pocketLibraryTitle(): Locator {
-    return this.leftPanel.getByRole('button', { name: SECTION_NAMES.pocketLibrary, exact: true })
   }
 
   /**

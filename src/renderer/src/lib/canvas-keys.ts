@@ -44,13 +44,17 @@ export function canBeCommand(key: string): boolean {
 }
 
 /**
- * Whether the focus is on a closed select list or a number field that isn't being edited. Both are
- * buttons to the page, and keep the focus after a value is picked or entered. Delete and Backspace
- * there are meant for the value, not for what is selected on the canvas. Other controls, such as a
- * row of the left panel's lists or a tool, leave those keys to the canvas.
+ * Whether the focus is on a closed select list, a row of a list that one thing is picked from
+ * (the Library tab's, which took the place of a select list) or a number field that isn't being
+ * edited. They keep the focus after a value is picked or entered. Delete and Backspace there are
+ * meant for the value, not for what is selected on the canvas. Other controls, such as a row of
+ * the left panel's outline or a tool, leave those keys to the canvas.
  */
 export function onValueField(target: EventTarget | null): boolean {
-  return target instanceof Element && target.matches('[role="combobox"], [data-numeric-field]')
+  return (
+    target instanceof Element &&
+    target.matches('[role="combobox"], [role="option"], [data-numeric-field]')
+  )
 }
 
 /** What the punctuation keys type on a US layout, by their place. */

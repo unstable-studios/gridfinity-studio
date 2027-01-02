@@ -1,6 +1,6 @@
 /**
- * The names a person reads in the window: its tools, modes, panels and their sections, its menus
- * and the commands in them. Each is written here once. The components show them from here, and
+ * The names a person reads in the window: its tools, modes, panels with their tabs and sections,
+ * its menus and the commands in them. Each is written here once. The components show them from here, and
  * the end-to-end helpers (`e2e/app.ts`) find things by them, so a spec names a tool, a mode or a
  * command by its id, and renaming one is a change to this file alone.
  *
@@ -72,6 +72,18 @@ export const PANELS = [
 export type PanelId = (typeof PANELS)[number]['id']
 export const PANEL_NAMES = namesById(PANELS)
 
+/**
+ * The tabs at the top of the left panel in Design, under the project's name: the outline of the
+ * project, and the library of things to add to it. Preview's panel has none.
+ */
+export const LEFT_TABS = [
+  { id: 'outline', name: 'Outline' },
+  { id: 'library', name: 'Library' }
+] as const satisfies readonly Named[]
+
+export type LeftTabId = (typeof LEFT_TABS)[number]['id']
+export const LEFT_TAB_NAMES = namesById(LEFT_TABS)
+
 interface Section extends Named {
   /**
    * Every panel that shows it: the one down the left side, Properties, or both. The end-to-end
@@ -91,19 +103,19 @@ interface Section extends Named {
 }
 
 /**
- * The titled parts of a panel, the left panel's first: the ones it lists in Design, in its order
- * (the space the project goes in, `drawer` in code and in the file, the baseplates, the bins with
- * what is in them, what is in no bin, and the pocket library), then Preview's. Bins and Shapes
- * are also, in Properties with bins and shapes selected together, the titles over the fields only
- * the one kind has. Properties also has a part named for the Arrange menu, which holds the same
- * commands.
+ * The titled parts of a panel, the left panel's first: the ones its Outline tab lists in Design,
+ * in its order (the space the project goes in, `drawer` in code and in the file, the baseplates,
+ * the bins with what is in them, and what is in no bin), then Preview's. Bins and Shapes are
+ * also, in Properties with bins and shapes selected together, the titles over the fields only the
+ * one kind has. Properties also has a part named for the Arrange menu, which holds the same
+ * commands. The Library tab's list is titled by the library's own categories
+ * (`lib/pocket-library.ts`), which are data and not here.
  */
 export const SECTIONS = [
   { id: 'space', name: 'Space', panels: ['left'] },
   { id: 'baseplates', name: 'Baseplates', panels: ['left'], counted: true },
   { id: 'bins', name: 'Bins', panels: ['left', 'properties'], counted: true, fieldGroup: true },
   { id: 'notInBin', name: 'Not in a bin', panels: ['left'], counted: true },
-  { id: 'pocketLibrary', name: 'Pocket library', panels: ['left'] },
   { id: 'plates', name: 'Plates', panels: ['left'], counted: true },
   { id: 'shapes', name: 'Shapes', panels: ['properties'], fieldGroup: true },
   { id: 'binProperties', name: 'Bin properties', panels: ['properties'] },

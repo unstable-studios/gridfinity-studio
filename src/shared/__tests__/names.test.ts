@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   COMMANDS,
+  LEFT_TABS,
   MENUS,
   MODES,
   MORE_COMMANDS,
@@ -37,6 +38,7 @@ const lists: Record<string, ReadonlyArray<{ id: string; name: string }>> = {
   MODES,
   PREVIEW_VIEWS,
   PANELS,
+  LEFT_TABS,
   SECTIONS,
   MENUS,
   COMMANDS
@@ -71,12 +73,15 @@ const WRITTEN_OUT: Record<string, Array<[id: string, name: string]>> = {
     ['properties', 'Properties'],
     ['history', 'History']
   ],
+  LEFT_TABS: [
+    ['outline', 'Outline'],
+    ['library', 'Library']
+  ],
   SECTIONS: [
     ['space', 'Space'],
     ['baseplates', 'Baseplates'],
     ['bins', 'Bins'],
     ['notInBin', 'Not in a bin'],
-    ['pocketLibrary', 'Pocket library'],
     ['plates', 'Plates'],
     ['shapes', 'Shapes'],
     ['binProperties', 'Bin properties'],
@@ -272,8 +277,14 @@ describe('names', () => {
     ])
   })
 
-  it('gives each tool, mode, view and panel a name no other has', () => {
-    for (const list of [lists.TOOLS, lists.MODES, lists.PREVIEW_VIEWS, lists.PANELS]) {
+  it('gives each tool, mode, view, panel and tab a name no other has', () => {
+    for (const list of [
+      lists.TOOLS,
+      lists.MODES,
+      lists.PREVIEW_VIEWS,
+      lists.PANELS,
+      lists.LEFT_TABS
+    ]) {
       expect(repeated(list.map(({ name }) => name))).toEqual([])
     }
   })
