@@ -117,6 +117,11 @@ export function autoCuts(
   return { x: evenCuts(bin.widthUnits, nx), y: evenCuts(bin.depthUnits, ny) }
 }
 
+/** How many pieces `cuts` give. */
+export function piecesOf({ x, y }: SplitCuts): number {
+  return (x.length + 1) * (y.length + 1)
+}
+
 // ─── Geometry ───────────────────────────────────────────────────────────────
 
 interface Point {
@@ -366,6 +371,22 @@ function thickerWall(divider: DividerPart, inside: Inside): DividerPart | null {
   const doubled = (2 * area(shows)) / wall.length
   if (doubled < MIN_DIVIDER_THICKNESS - EPSILON) return null
   return { ...wall, thickness: Math.min(MAX_DIVIDER_THICKNESS, doubled) }
+}
+
+/**
+ * Split bin `binId` at `cuts`, as `splitBin` does, and select its pieces. False when it was not
+ * split: there was nothing to cut, or it was refused and a notice says why.
+ */
+export function splitAndSelect(
+  engine: LayoutEngine,
+  binId: string,
+  cuts: SplitCuts,
+  gridfinity: GridfinityConfig
+): boolean {
+  const ids = splitBin(engine, binId, cuts, gridfinity)
+  if (ids.length === 0) return false
+  engine.select(ids)
+  return true
 }
 
 /**

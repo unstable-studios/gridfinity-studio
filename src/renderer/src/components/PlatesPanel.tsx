@@ -1,13 +1,11 @@
 import { useId } from 'react'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { NumericInput } from '@/components/ui/numeric-input'
-import { useAppMode } from '@/hooks/useAppMode'
 import { useExport } from '@/hooks/useExport'
 import { setPlateSpacing, usePlateSpacing } from '@/hooks/usePlateSpacing'
 import { usePrintBed } from '@/hooks/usePrintBed'
-import { useLayoutEngine } from '@/layout-engine'
 import { itemLabel, itemNoun } from '@/lib/export-items'
-import { noPlateText } from '@/lib/print-bed'
+import { fitsBed, noPlateText } from '@/lib/print-bed'
 import { PLATE_SPACING_LIMITS, platesCount } from '@/lib/print-plates'
 import type { PlatePlan, PlateSpacing } from '@/lib/print-plates'
 import { SidebarSection } from './SidebarSection'
@@ -111,24 +109,32 @@ export default function PlatesPanel(): React.JSX.Element | null {
 }
 
 /**
- * What is checked and on no plate: why, and a margin it fits with or, for a bin, the way to
- * split it.
+ * What is checked and on no plate, and why. In the panel, what is too big for the bed is said under
+ * the printer instead (`TooBig`), and the rest gets a margin it fits with or what to do in Design.
+ *
+ * Export names everything, and only names it: what fixes it is in the panel beside it. Except for
+ * the margin from Layout, where the panel has nothing about plates.
  */
-export function NotOnPlates({ plan }: { plan: PlatePlan }): React.JSX.Element | null {
-  const engine = useLayoutEngine()
-  const { setMode } = useAppMode()
-  const { chosen } = useExport()
-  if (plan.unplaced.length === 0) return null
+export function NotOnPlates({
+  plan,
+  inExport = false
+}: {
+  plan: PlatePlan
+  inExport?: boolean
+}): React.JSX.Element | null {
+  const { chosen, view } = useExport()
+  const left = plan.unplaced.flatMap(({ id, fitsMargin }) => {
+    const item = chosen.find((candidate) => candidate.id === id)
+    return item && (inExport || fitsBed(item.footprint, plan.bed)) ? [{ item, fitsMargin }] : []
+  })
+  if (left.length === 0) return null
 
   return (
     <ul
       aria-label="Not on a plate"
       className="space-y-1 text-[10px] text-amber-700 dark:text-amber-500"
     >
-      {plan.unplaced.map(({ id, fitsMargin }) => {
-        const item = chosen.find((candidate) => candidate.id === id)
-        if (!item) return null
-        const name = itemLabel(item)
+      {left.map(({ item, fitsMargin }) => {
         const why =
           fitsMargin === null
             ? noPlateText(item.footprint, plan.bed)
@@ -136,9 +142,9 @@ export function NotOnPlates({ plan }: { plan: PlatePlan }): React.JSX.Element | 
               ? 'fits a plate only with no margin'
               : `fits a plate with a margin of ${fitsMargin} mm or less`
         return (
-          <li key={id}>
-            {name} {why}.{' '}
-            {fitsMargin !== null ? (
+          <li key={item.id}>
+            {itemLabel(item)} {why}.{' '}
+            {inExport && (fitsMargin === null || view === 'plates') ? null : fitsMargin !== null ? (
               <button
                 type="button"
                 className={LINK_STYLE}
@@ -147,17 +153,7 @@ export function NotOnPlates({ plan }: { plan: PlatePlan }): React.JSX.Element | 
                 Set margin to {fitsMargin} mm
               </button>
             ) : item.kind === 'bin' ? (
-              <button
-                type="button"
-                aria-label={`Split ${name} in Design`}
-                className={LINK_STYLE}
-                onClick={() => {
-                  engine?.select([id])
-                  setMode('layout')
-                }}
-              >
-                Split in Design
-              </button>
+              'Split it in Design.'
             ) : (
               // Baseplates can't be split yet (spec 014, step 5).
               'Make it smaller in Design.'

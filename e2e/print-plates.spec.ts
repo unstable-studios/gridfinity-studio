@@ -70,6 +70,8 @@ async function show(view: 'layout' | 'plates'): Promise<void> {
 
 const plateList = (): Locator => app.plateList
 const leftOutList = (): Locator => app.page.getByRole('list', { name: 'Not on a plate' })
+/** What is too big for the bed, under the printer. */
+const tooBigList = (): Locator => app.page.getByRole('list', { name: 'Too big for the print bed' })
 /** The bins on all plates together. */
 const binsOnPlates = (): Locator => plateList().locator('> li').getByRole('listitem')
 
@@ -99,7 +101,8 @@ async function expectBarsOnPlates(): Promise<void> {
   }
   await expect(plates.getByText(/turned 90°$/).first()).toBeVisible()
   // Bin 1 is 209 mm long. It is named, with the way to split it.
-  await expect(leftOutList().getByText('Bin 1 is larger than the print bed.')).toBeVisible()
+  await expect(tooBigList().getByText('Bin 1 is larger than the print bed.')).toBeVisible()
+  await expect(leftOutList()).toHaveCount(0)
 }
 
 test('the list of printers has the focus again once one is chosen, in an empty project too', async () => {
@@ -263,6 +266,7 @@ test('the plates shown are the plates exported', async () => {
   // A new export takes back the notice about the last one.
   await page.getByRole('checkbox', { name: 'Export Bin 1' }).click()
   await expect(leftOutList()).toHaveCount(0)
+  await expect(tooBigList()).toHaveCount(0)
   await app.stubDialogsCancelled()
   await app.exportAs('3MF')
   await expect(page.getByText('Bin 1 wasn’t exported')).toHaveCount(0)
@@ -282,7 +286,7 @@ test('the plates shown are the plates exported', async () => {
 test('the plates follow the gap and what is checked, and the project stays as it was', async () => {
   await startWithBins(BARS, BED)
   const { page } = app
-  const [plates, leftOut] = [plateList(), leftOutList()]
+  const [plates, leftOut] = [plateList(), tooBigList()]
   const file = join(app.dir, 'kit.gfstudio')
   const before = await app.save(file)
   await app.switchTo('review')
@@ -318,18 +322,75 @@ test('the plates follow the gap and what is checked, and the project stays as it
   expect(app.errors, 'no renderer errors').toEqual([])
 })
 
-test('a bin too large for a plate is one click from being split', async () => {
+test('a bin too big for the bed is split, plated and exported without leaving Print', async () => {
   await startWithBins(BARS, BED)
   const { page } = app
   await app.switchTo('review')
   await show('plates')
-  await page.getByRole('button', { name: 'Split Bin 1 in Design' }).click()
-  await page.getByRole('button', { name: 'Split into 2 pieces that fit' }).click()
-  await app.expectBinCount(BARS.length + 1)
-  await app.switchTo('review')
+  const split = page.getByRole('button', { name: 'Split into 2 pieces that fit' })
+  await expect(split).toHaveAccessibleDescription(/Bin 1 is larger than the print bed\.$/)
+  await split.focus()
+  await page.keyboard.press('Enter')
+  // Still in Print, on the plates, with the two pieces checked and built. The keyboard is on the
+  // printer, since the button is gone.
   await expect(app.printView('plates')).toBeChecked()
   await expect(binsOnPlates()).toHaveCount(BARS.length + 1)
-  await expect(leftOutList()).toHaveCount(0)
+  await expect(tooBigList()).toHaveCount(0)
+  await expect(app.printer).toBeFocused()
+  await expect(page.getByText(/\bReady$/)).toHaveCount(BARS.length + 1, { timeout: 30_000 })
+
+  // Undo in Print puts the bin back, in one step, and redo splits it again.
+  await app.menu('undo')
+  await expect(tooBigList().getByText('Bin 1 is larger than the print bed.')).toBeVisible()
+  await expect(binsOnPlates()).toHaveCount(BARS.length - 1)
+  await app.menu('redo')
+  await expect(binsOnPlates()).toHaveCount(BARS.length + 1)
+  await expect(page.getByText(/\bReady$/)).toHaveCount(BARS.length + 1, { timeout: 30_000 })
+
+  // And out to a file for each plate.
+  const count = await plateList().locator('> li').count()
+  const folder = join(app.dir, 'plates')
+  await mkdir(folder)
+  await app.stubOpenDialog(folder)
+  await app.exportAs('3MF')
+  await expect(page.getByText(`Exported ${count} files to plates`)).toBeVisible()
+  const files = await readdir(folder)
+  const boxes = await Promise.all(files.map((file) => binsInFile(join(folder, file))))
+  expect(boxes.flat()).toHaveLength(BARS.length + 1)
+
+  expect(app.errors, 'no renderer errors').toEqual([])
+})
+
+test('each thing too big is named once, with its own way out, in Layout and in Plates', async () => {
+  // On a bed 180 mm square a 5 × 2 and a 5 × 5 can be split.
+  await startWithBins([[5, 2], [5, 5], [2, 2]], BED) // prettier-ignore
+  const { page } = app
+  const named = tooBigList().getByRole('listitem')
+  await app.switchTo('review')
+  for (const view of ['layout', 'plates'] as const) {
+    await show(view)
+    await expect(named).toHaveText([
+      /^⚠Bin 1 is larger than the print bed\.Split into 2 pieces that fit$/,
+      /^⚠Bin 2 is larger than the print bed\.Split into 4 pieces that fit$/
+    ])
+    await expect(page.getByText('Bin 1 is larger than the print bed.')).toHaveCount(1)
+  }
+  // Export, beside the panel, names them without buttons.
+  await app.openExport()
+  const inExport = page.getByRole('dialog', { name: 'Export' }).getByRole('list')
+  await expect(inExport).toContainText('Bin 2 is larger than the print bed.')
+  await expect(inExport.getByRole('button')).toHaveCount(0)
+  await app.closeExport()
+  // An unchecked one is not printed, so it is not named.
+  await page.getByRole('checkbox', { name: 'Export Bin 2' }).click()
+  await expect(named).toHaveCount(1)
+  await page.getByRole('checkbox', { name: 'Export Bin 2' }).click()
+
+  // Splitting one moves the keyboard to the next one's button.
+  await named.first().getByRole('button').focus()
+  await page.keyboard.press('Enter')
+  await expect(named).toHaveCount(1)
+  await expect(named.getByRole('button')).toBeFocused()
 
   expect(app.errors, 'no renderer errors').toEqual([])
 })
@@ -401,7 +462,7 @@ const A1 = { printBed: { width: 256, depth: 256, printer: 'bambu-a1' } }
 test('a bin too large to clear the corner a printer keeps free is named, and fits once split', async () => {
   await startWithBins(CUPS, CLOSE)
   const { page } = app
-  const leftOut = leftOutList()
+  const leftOut = tooBigList()
   await app.switchTo('review')
   // The A1 keeps nothing free: one plate for the four bins, and one for the large bin.
   await app.choosePrinter('Bambu Lab A1')
@@ -416,10 +477,7 @@ test('a bin too large to clear the corner a printer keeps free is named, and fit
   ).toBeVisible()
   await expect(app.listTitle('plates', 2)).toBeVisible()
 
-  await leftOut.getByRole('button', { name: 'Split Bin 5 in Design' }).click()
-  await page.getByRole('button', { name: 'Split into 2 pieces that fit' }).click()
-  await app.expectBinCount(CUPS.length + 1)
-  await app.switchTo('review')
+  await leftOut.getByRole('button', { name: 'Split into 2 pieces that fit' }).click()
   await expect(binsOnPlates()).toHaveCount(CUPS.length + 1)
   await expect(leftOut).toHaveCount(0)
 
@@ -434,12 +492,12 @@ test('a printer that keeps a corner of its bed free gets no bin in it', async ()
   await show('plates')
   await expect(page.getByText(/\bReady$/)).toHaveCount(CUPS.length, { timeout: 30_000 })
   await expect(app.listTitle('plates', 2)).toBeVisible()
-  await expect(leftOutList()).toHaveCount(0)
+  await expect(tooBigList()).toHaveCount(0)
 
   // The large bin is left out, and the others are laid out and exported without it.
   await app.choosePrinter('Bambu Lab P1, X1')
   await expect(
-    leftOutList().getByText('Bin 5 is too large to clear the corner the printer keeps free.')
+    tooBigList().getByText('Bin 5 is too large to clear the corner the printer keeps free.')
   ).toBeVisible()
   await expect(app.listTitle('plates', 2)).toBeVisible()
 
@@ -490,15 +548,28 @@ test('a bin that fits the bed but not its margin is offered a smaller margin', a
   const setMargin = leftOut.getByRole('button', { name: 'Set margin to 0.5 mm' })
   await expect(setMargin).toHaveCount(2)
   // Bin 3 is 251 mm long, so no margin helps it.
-  await expect(leftOut.getByRole('button', { name: /^Split/ })).toHaveText(['Split in Design'])
-  await expect(leftOut.getByRole('button', { name: 'Split Bin 3 in Design' })).toBeVisible()
+  await expect(leftOut.getByRole('listitem')).toHaveCount(2)
+  await expect(tooBigList().getByText('Bin 3 is larger than the print bed.')).toBeVisible()
+
+  // Export has the button only from Layout, where the panel says nothing of plates.
+  const inExport = page.getByRole('dialog', { name: 'Export' }).getByRole('list')
+  await app.openExport()
+  await expect(inExport.getByRole('listitem')).toHaveCount(3)
+  await expect(inExport.getByRole('button')).toHaveCount(0)
+  await app.closeExport()
+  await app.printView('layout').click()
+  await app.openExport()
+  await page.getByRole('radio', { name: 'File per plate', exact: true }).click()
+  await expect(inExport.getByRole('button', { name: 'Set margin to 0.5 mm' })).toHaveCount(2)
+  await app.closeExport()
+  await app.printView('plates').click()
 
   await setMargin.first().focus()
   await page.keyboard.press('Enter')
   await expect(app.listTitle('plates', 2)).toBeVisible()
   await expect(page.getByRole('button', { name: 'Plate margin' })).toHaveText(/0\.5/)
   await expect(setMargin).toHaveCount(0)
-  await expect(leftOut.getByRole('listitem')).toHaveCount(1)
+  await expect(leftOut).toHaveCount(0)
 
   expect(app.errors, 'no renderer errors').toEqual([])
 })

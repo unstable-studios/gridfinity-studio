@@ -1,19 +1,17 @@
 import { useMemo } from 'react'
 import { useExport } from '@/hooks/useExport'
-import { usePrintBed } from '@/hooks/usePrintBed'
 import { useProject } from '@/hooks/useProject'
 import { useEngineState, useLayoutEngine } from '@/layout-engine'
 import { buildProblems } from '@/lib/build-limit'
-import { itemLabel } from '@/lib/export-items'
 import { loosePocketsText } from '@/lib/loose-pockets'
 import { enginePatternLayout } from '@/lib/pattern-edits'
-import { fitsBed, tooBigText } from '@/lib/print-bed'
 import { loosePocketCount } from '../../../../shared/patterns'
 import { DEFAULT_GRIDFINITY_CONFIG } from '../../../../shared/types/project'
 
 /**
- * What is wrong with what is checked for export: what couldn't be built, pockets in no bin, what
- * is too big for the print bed, and what each build warned of.
+ * What is wrong with what is checked for export: what couldn't be built, pockets in no bin,
+ * and what each build warned of. What is too big for the print bed is said under the printer
+ * (`TooBig`).
  */
 export default function BuildWarnings(): React.JSX.Element {
   const engine = useLayoutEngine()
@@ -21,27 +19,18 @@ export default function BuildWarnings(): React.JSX.Element {
   const bakeResults = useProject((s) => s.bakeResults)
   const bakeStatus = useProject((s) => s.bakeStatus)
   const bakeReasons = useProject((s) => s.bakeReasons)
-  const { chosen, view, plates } = useExport()
+  const { chosen } = useExport()
   const { baseUnit } = useProject((s) => s.project?.gridfinity) ?? DEFAULT_GRIDFINITY_CONFIG
 
   const problems = buildProblems(chosen, baseUnit, bakeStatus, bakeReasons)
-  const printBed = usePrintBed()
-  // The plates name what doesn't fit themselves.
-  const platesShown = view === 'plates' && plates !== null
   const loose = useMemo(
     () => loosePocketsText(engine ? loosePocketCount(enginePatternLayout(engine)) : 0),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [engine, tick]
   )
   const warnings = useMemo(
-    () =>
-      chosen.flatMap((item) => [
-        ...(!platesShown && printBed && !fitsBed(item.footprint, printBed)
-          ? [`${itemLabel(item)} is ${tooBigText(item.footprint, printBed)}.`]
-          : []),
-        ...(bakeResults.get(item.id)?.warnings ?? [])
-      ]),
-    [bakeResults, chosen, platesShown, printBed]
+    () => chosen.flatMap((item) => bakeResults.get(item.id)?.warnings ?? []),
+    [bakeResults, chosen]
   )
 
   return (
