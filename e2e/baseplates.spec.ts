@@ -1461,14 +1461,9 @@ test('baseplates change nothing about the layout exported, whatever is cut in th
 
 test('baseplates change nothing about the plates of bins, whatever is cut in those', async () => {
   const { files } = await saveWithAndWithoutBaseplates()
-  const { page } = app
-  await app.menu('preferences')
-  await page.getByRole('tab', { name: 'Printer' }).click()
-  await page.getByRole('combobox', { name: 'Print bed' }).click()
-  await page.getByRole('option', { name: 'Bambu Lab A1 mini', exact: true }).click()
-  await expect(page.getByRole('combobox', { name: 'Print bed' })).toHaveText('Bambu Lab A1 mini')
-  await page.keyboard.press('Escape')
-  await expect(page.getByRole('dialog')).toHaveCount(0)
+  await app.switchTo('review')
+  await app.choosePrinter('Bambu Lab A1 mini')
+  await app.switchTo('layout')
 
   const exported = async (name: 'plain' | 'both'): Promise<{ shown: string; plates: string[] }> => {
     await printItsBins(files, name)

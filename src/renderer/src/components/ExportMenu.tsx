@@ -13,7 +13,7 @@ import {
 import { useProject } from '@/hooks/useProject'
 import { buildProblems } from '@/lib/build-limit'
 import { hasBinsInPlace, itemNoun } from '@/lib/export-items'
-import { NO_BED_TEXT, platesCount } from '@/lib/print-plates'
+import { platesCount } from '@/lib/print-plates'
 import { BINS_IN_PLACE_TEXT } from '@/lib/project-notices'
 import { cn } from '@/lib/utils'
 import { NotOnPlates } from './PlatesPanel'
@@ -91,7 +91,7 @@ export default function ExportMenu({ className }: { className?: string }): React
     chosen.length === 0
       ? `Check ${noun === 'item' ? 'an' : 'a'} ${noun} to export it.`
       : files === 'perPlate' && !plates
-        ? NO_BED_TEXT
+        ? 'Choose a printer to export a file per plate.'
         : problems.length > 0
           ? problems.join(' ')
           : plates?.plates.length === 0

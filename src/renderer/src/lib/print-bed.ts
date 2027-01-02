@@ -80,6 +80,11 @@ export interface BedChoice {
   printer: string | null
 }
 
+/** The name of the listed printer a bed was chosen as. None for a size typed in. */
+export function printerName(choice: BedChoice | null): string | undefined {
+  return PRINTERS.find(({ id }) => id === choice?.printer)?.name
+}
+
 const STORAGE_KEY = 'gfstudio:printBed'
 
 type Store = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>

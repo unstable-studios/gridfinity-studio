@@ -116,6 +116,7 @@ export const SECTIONS = [
   { id: 'baseplates', name: 'Baseplates', panels: ['left'], counted: true },
   { id: 'bins', name: 'Bins', panels: ['left', 'properties'], counted: true, fieldGroup: true },
   { id: 'notInBin', name: 'Not in a bin', panels: ['left'], counted: true },
+  { id: 'printer', name: 'Printer', panels: ['left'] },
   { id: 'plates', name: 'Plates', panels: ['left'], counted: true },
   { id: 'shapes', name: 'Shapes', panels: ['properties'], fieldGroup: true },
   { id: 'binProperties', name: 'Bin properties', panels: ['properties'] },

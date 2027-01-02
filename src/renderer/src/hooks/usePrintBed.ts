@@ -1,6 +1,6 @@
 /**
- * The person's print bed, shared by Preferences, which sets it, and the bin lists, which mark
- * bins that do not fit.
+ * The person's print bed, shared by Print's Printer section, which sets it, and all that goes by
+ * it: the marks on bins that do not fit, the split, the plates and Auto-arrange.
  */
 import { create } from 'zustand'
 import { loadBedChoice, saveBedChoice } from '@/lib/print-bed'

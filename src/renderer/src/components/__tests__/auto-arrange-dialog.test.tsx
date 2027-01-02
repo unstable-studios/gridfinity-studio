@@ -22,9 +22,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createLayoutEngine } from '@/layout-engine/create-engine'
 import { LayoutEngineCtx } from '@/layout-engine/engine-context'
 import type { LayoutEngine } from '@/layout-engine/interface'
-import { NO_BED_TEXT } from '@/lib/print-plates'
+import { setBedChoice } from '@/hooks/usePrintBed'
+import { PRINTERS } from '@/lib/print-bed'
 import { AutoArrangeDialog } from '../AutoArrangeDialog'
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
+
+const NO_BED_TEXT = 'Choose a printer in Print.'
 
 let engine: LayoutEngine
 let root: Root
@@ -146,6 +149,16 @@ describe('with a group of bins', () => {
     expect(button('Arrange').getAttribute('aria-describedby')).toBeNull()
     await act(async () => button('Arrange').click())
     expect(xOf('c')).toBeLessThan(210)
+  })
+
+  it('names the printer and its bed, and for a size typed in the bed alone', async () => {
+    const { id, name, bed } = PRINTERS[0]
+    await act(async () => setBedChoice({ bed, printer: id }))
+    await act(async () => button('Print bed').click())
+    expect(text()).toContain(`${name}, ${bed.width} × ${bed.depth} mm, from Print.`)
+    await act(async () => setBedChoice({ bed: { width: 300, depth: 310 }, printer: null }))
+    expect(text()).toContain('Space300 × 310 mm, from Print.')
+    await act(async () => setBedChoice(null))
   })
 
   it('says to ungroup one that is too large', async () => {

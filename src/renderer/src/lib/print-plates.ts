@@ -265,9 +265,6 @@ export function platesCount({ plates }: PlatePlan): string {
   return `${plates.length} ${plates.length === 1 ? 'plate' : 'plates'}`
 }
 
-/** Said where plates would be, while no print bed is chosen. */
-export const NO_BED_TEXT = 'Choose a printer in Edit > Preferences…, under Printer.'
-
 /** Space between two plates in Print, as a share of the bed's longer side. */
 const PLATE_APART = 0.15
 

@@ -13,13 +13,13 @@ import { Checkbox } from '@/components/ui/checkbox'
 import { NumericInput } from '@/components/ui/numeric-input'
 import { useEngineState, useLayoutEngine } from '@/layout-engine'
 import { groupingLayout, indexItemGroups } from '@/layout-engine/item-groups'
-import { usePrintBed } from '@/hooks/usePrintBed'
+import { useBedChoice } from '@/hooks/usePrintBed'
 import { binsToArrange, planAutoArrange } from '@/lib/auto-arrange'
 import type { ArrangeInto } from '@/lib/auto-arrange'
 import { itemGroupLabel } from '@/lib/item-group-commands'
 import { storedName } from '@/lib/item-name'
 import { looseBoxes } from '@/lib/pattern-bounds'
-import { NO_BED_TEXT } from '@/lib/print-plates'
+import { printerName } from '@/lib/print-bed'
 import { notifyArrangeBlocked, notifyBinsLeftOut } from '@/lib/project-notices'
 import { useProject } from '@/hooks/useProject'
 import { DEFAULT_GRIDFINITY_CONFIG } from '../../../shared/types/project'
@@ -47,7 +47,9 @@ export function AutoArrangeDialog({
 }): React.JSX.Element {
   const engine = useLayoutEngine()
   const { selectedIds, tick } = useEngineState()
-  const bed = usePrintBed()
+  const bedChoice = useBedChoice()
+  const bed = bedChoice?.bed ?? null
+  const printer = printerName(bedChoice)
   const tolerance =
     useProject((s) => s.project?.gridfinity.tolerance) ?? DEFAULT_GRIDFINITY_CONFIG.tolerance
   const [into, setInto] = useState<Into>('smallest')
@@ -173,14 +175,15 @@ export function AutoArrangeDialog({
             </ToggleGroup>
             {into === 'bed' && bed && (
               <p className="text-[10px] leading-tight text-zinc-500 dark:text-zinc-400">
-                {bed.width} × {bed.depth} mm, from Preferences.
+                {printer && `${printer}, `}
+                {bed.width} × {bed.depth} mm, from Print.
               </p>
             )}
             {/* Always here, so that the warning is announced when it comes. */}
             <div role="status">
               {noBed && (
                 <WarningNote id={noBedId} answers={noBedNote}>
-                  {NO_BED_TEXT}
+                  Choose a printer in Print.
                 </WarningNote>
               )}
             </div>

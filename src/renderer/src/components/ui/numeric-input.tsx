@@ -585,7 +585,7 @@ export function NumericInput({
             data-lpignore="true"
             data-bwignore
             data-form-type="other"
-            // Lets a dialog tell a number being typed from its other fields: see Preferences.
+            // Lets a dialog tell a number being typed from its other fields: see `AutoArrangeDialog`.
             data-numeric-edit
             aria-label={ariaLabel}
             aria-describedby={describedBy}
