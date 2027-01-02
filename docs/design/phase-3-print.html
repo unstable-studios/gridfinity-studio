@@ -1,0 +1,1818 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Gridfinity Studio, phase 3: Print</title>
+    <style>
+      * {
+        box-sizing: border-box;
+      }
+      ::-webkit-scrollbar {
+        display: none;
+      }
+      body {
+        margin: 0;
+        padding: 20px;
+        width: 1320px;
+        background: #09090b;
+        color: #e4e4e7;
+        font:
+          13px/1.4 Inter,
+          'Helvetica Neue',
+          Arial,
+          sans-serif;
+      }
+      body.one {
+        padding: 0;
+        width: auto;
+        display: inline-block;
+      }
+      body.one > header,
+      body.one .shot:not(.on) {
+        display: none;
+      }
+      body.one .shot {
+        margin: 0;
+        padding: 20px;
+      }
+      header h1 {
+        margin: 0 0 4px;
+        font-size: 22px;
+      }
+      header p {
+        margin: 0 0 8px;
+        color: #a1a1aa;
+        font-size: 14px;
+        max-width: 1100px;
+      }
+      .shot {
+        margin-top: 28px;
+        width: max-content;
+      }
+      .cap {
+        display: flex;
+        align-items: baseline;
+        gap: 10px;
+        margin-bottom: 10px;
+        white-space: nowrap;
+      }
+      .cap b {
+        font-size: 17px;
+      }
+      .cap i {
+        font-style: normal;
+        display: inline-block;
+        width: 24px;
+        height: 24px;
+        line-height: 24px;
+        text-align: center;
+        border-radius: 12px;
+        background: #2563eb;
+        color: #fff;
+        font-weight: 700;
+        font-size: 13px;
+      }
+      .cap span {
+        color: #a1a1aa;
+        font-size: 14px;
+      }
+      .notes {
+        margin: 10px 0 0;
+        padding: 0;
+        list-style: none;
+        font-size: 13.5px;
+        color: #d4d4d8;
+      }
+      .notes li {
+        margin: 3px 0;
+        white-space: nowrap;
+      }
+      .tag {
+        display: inline-block;
+        width: 78px;
+        margin-right: 8px;
+        padding: 1px 0;
+        border-radius: 4px;
+        text-align: center;
+        font-size: 11px;
+        font-weight: 700;
+        letter-spacing: 0.04em;
+      }
+      .tag.new {
+        background: #1d4ed8;
+        color: #fff;
+      }
+      .tag.moved {
+        background: #0f766e;
+        color: #fff;
+      }
+      .tag.same {
+        background: #3f3f46;
+        color: #e4e4e7;
+      }
+      .tag.ask {
+        background: #b45309;
+        color: #fff;
+      }
+
+      /* The window */
+      .win {
+        position: relative;
+        border: 1px solid #3f3f46;
+        border-radius: 8px;
+        overflow: hidden;
+        background: #0b0b10;
+      }
+      .bar {
+        height: 52px;
+        display: flex;
+        align-items: center;
+        gap: 14px;
+        padding: 0 22px;
+        border-bottom: 1px solid #27272a;
+        background: #0c0c0f;
+        white-space: nowrap;
+      }
+      .logo {
+        width: 32px;
+        height: 32px;
+        border-radius: 6px;
+        background: #e11d48;
+        flex: none;
+      }
+      .appname {
+        font-weight: 700;
+        font-size: 18px;
+        margin-left: -4px;
+      }
+      .menus {
+        display: flex;
+        gap: 22px;
+        color: #a1a1aa;
+        font-size: 15px;
+        margin: 0 8px 0 18px;
+      }
+      .grow {
+        flex: 1;
+      }
+      .seg {
+        display: flex;
+        border: 1px solid #3f3f46;
+        border-radius: 8px;
+        overflow: hidden;
+        flex: none;
+      }
+      .seg > span {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        height: 28px;
+        padding: 0 10px;
+        font-size: 13px;
+        color: #a1a1aa;
+        white-space: nowrap;
+      }
+      .seg > span + span {
+        border-left: 1px solid #27272a;
+      }
+      .seg > span.on {
+        background: #3f3f46;
+        color: #fff;
+        font-weight: 600;
+      }
+      .seg.tools > span.on {
+        background: #2563eb;
+      }
+      .seg > span.off {
+        color: #52525b;
+      }
+      .seg svg,
+      .moon svg {
+        width: 15px;
+        height: 15px;
+        fill: none;
+        stroke: currentColor;
+        stroke-width: 1.6;
+        flex: none;
+      }
+      .moon {
+        color: #a1a1aa;
+        margin-left: 6px;
+        display: flex;
+      }
+      .moon svg {
+        width: 18px;
+        height: 18px;
+      }
+      .stage {
+        position: relative;
+        overflow: hidden;
+        background:
+          linear-gradient(#1c1c22 1px, transparent 1px) 0 -8px / 64px 64px,
+          linear-gradient(90deg, #1c1c22 1px, transparent 1px) 44px 0 / 64px 64px,
+          #0b0b10;
+      }
+
+      /* Panels */
+      .panel {
+        position: absolute;
+        width: 256px;
+        border: 1px solid #3f3f46;
+        border-radius: 12px;
+        background: #18181b;
+        padding: 16px 8px 16px 16px;
+        box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
+        font-size: 12px;
+        overflow: hidden;
+      }
+      .panel.left {
+        top: 12px;
+        left: 12px;
+        bottom: 12px;
+      }
+      .panel.right {
+        top: 12px;
+        right: 12px;
+      }
+      .panel.pill {
+        bottom: auto;
+        width: auto;
+        padding: 9px 10px 9px 16px;
+      }
+      .ptitle {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        font-size: 14px;
+        font-weight: 600;
+        height: 22px;
+        margin-bottom: 8px;
+        white-space: nowrap;
+      }
+      .pill .ptitle {
+        margin: 0;
+        gap: 12px;
+      }
+      .ibtn {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: 22px;
+        height: 22px;
+        border-radius: 5px;
+        color: #a1a1aa;
+        font-size: 14px;
+        line-height: 1;
+      }
+      .ibtn.mark {
+        outline: 1.5px solid #3b82f6;
+        color: #dbeafe;
+      }
+      .sec {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        height: 24px;
+        margin-top: 10px;
+        font-size: 11.5px;
+        font-weight: 600;
+        letter-spacing: 0.14em;
+        color: #a1a1aa;
+        white-space: nowrap;
+      }
+      .sec > span:first-child {
+        text-transform: uppercase;
+      }
+      .sec a {
+        letter-spacing: 0;
+        font-weight: 500;
+        font-size: 12px;
+        color: #60a5fa;
+        padding: 0 6px;
+      }
+      .sec a.open {
+        background: #1e3a8a;
+        border-radius: 4px;
+        color: #dbeafe;
+      }
+      .sec .chev {
+        color: #a1a1aa;
+        letter-spacing: 0;
+        padding: 0 6px;
+        font-size: 13px;
+      }
+      .r {
+        display: flex;
+        align-items: center;
+        height: 24px;
+        margin: 2px 0;
+        padding-right: 8px;
+        border-radius: 4px;
+        white-space: nowrap;
+        overflow: hidden;
+      }
+      .r .c {
+        width: 14px;
+        flex: none;
+        color: #71717a;
+        font-size: 9px;
+        text-align: center;
+      }
+      .r b {
+        font-weight: 500;
+        color: #d4d4d8;
+      }
+      .r u {
+        text-decoration: none;
+        color: #71717a;
+        margin-left: 8px;
+      }
+      .r.sel {
+        background: #2563eb;
+      }
+      .r.sel b {
+        color: #fff;
+        font-weight: 600;
+      }
+      .r.sel u,
+      .r.sel .c {
+        color: #bfdbfe;
+      }
+      .r.also {
+        background: rgba(37, 99, 235, 0.28);
+      }
+      .r .btn {
+        margin-left: auto;
+      }
+      .btn {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        height: 24px;
+        padding: 0 10px;
+        border: 1px solid #3f3f46;
+        border-radius: 6px;
+        background: #0f0f12;
+        color: #e4e4e7;
+        font-size: 12px;
+        font-weight: 500;
+        white-space: nowrap;
+      }
+      .btn.wide {
+        display: flex;
+        height: 30px;
+        margin-top: 6px;
+      }
+      .btn.red {
+        border-color: rgba(239, 68, 68, 0.35);
+        color: #ef4444;
+        font-weight: 600;
+        font-size: 13px;
+        height: 34px;
+      }
+      .addrow {
+        margin: 2px 0 6px;
+      }
+      .btn.go {
+        background: #2563eb;
+        border-color: #2563eb;
+        color: #fff;
+        flex: none;
+      }
+
+      /* Properties */
+      .ph {
+        font-size: 12px;
+        font-weight: 600;
+        letter-spacing: 0.14em;
+        color: #a1a1aa;
+        height: 20px;
+        margin-bottom: 6px;
+        white-space: nowrap;
+      }
+      .ph.sub {
+        margin-top: 12px;
+      }
+      .ph.moved {
+        color: #5eead4;
+      }
+      .f {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        height: 28px;
+        white-space: nowrap;
+        color: #a1a1aa;
+      }
+      .f.sp {
+        justify-content: space-between;
+      }
+      .f .v {
+        color: #e4e4e7;
+      }
+      .in {
+        display: inline-flex;
+        align-items: center;
+        justify-content: flex-end;
+        gap: 2px;
+        height: 22px;
+        padding: 0 6px;
+        border-radius: 4px;
+        background: #1f1f23;
+        color: #e4e4e7;
+        font:
+          12px ui-monospace,
+          Menlo,
+          monospace;
+        flex: 1;
+        min-width: 0;
+      }
+      .in.text {
+        justify-content: flex-start;
+        font:
+          12px Inter,
+          Arial,
+          sans-serif;
+        border: 1px solid #3f3f46;
+        height: 26px;
+        padding: 0 8px;
+      }
+      .in small {
+        color: #71717a;
+        font-size: 10px;
+      }
+      .f2 {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 10px;
+      }
+      .sw {
+        display: flex;
+        border: 1px solid #3f3f46;
+        border-radius: 8px;
+        overflow: hidden;
+        margin: 4px 0;
+      }
+      .sw span {
+        flex: 1;
+        height: 24px;
+        line-height: 24px;
+        text-align: center;
+        color: #a1a1aa;
+        font-size: 12px;
+        white-space: nowrap;
+      }
+      .sw span.on {
+        background: #3f3f46;
+        color: #fff;
+        font-weight: 600;
+      }
+      .sw.mini {
+        display: inline-flex;
+        margin: 0;
+      }
+      .sw.mini span {
+        flex: none;
+        padding: 0 8px;
+        height: 22px;
+        line-height: 22px;
+      }
+      .chk {
+        display: flex;
+        align-items: center;
+        gap: 9px;
+        height: 24px;
+        color: #e4e4e7;
+        white-space: nowrap;
+      }
+      .chk::before {
+        content: '';
+        width: 14px;
+        height: 14px;
+        border: 1px solid #52525b;
+        border-radius: 3px;
+        flex: none;
+      }
+      .chk.on::before {
+        background: #2563eb;
+        border-color: #2563eb;
+      }
+      .tog {
+        width: 34px;
+        height: 18px;
+        border-radius: 9px;
+        background: #10b981;
+        position: relative;
+        display: inline-block;
+      }
+      .tog::after {
+        content: '';
+        position: absolute;
+        right: 2px;
+        top: 2px;
+        width: 14px;
+        height: 14px;
+        border-radius: 7px;
+        background: #fff;
+      }
+      .scroll {
+        overflow: hidden;
+        margin-right: -2px;
+        position: relative;
+      }
+      .scroll::after {
+        content: '';
+        position: absolute;
+        right: 0;
+        top: 4px;
+        width: 3px;
+        height: 96px;
+        border-radius: 2px;
+        background: #52525b;
+      }
+      .pin {
+        border-top: 1px solid #3f3f46;
+        margin: 0 8px 0 0;
+        padding-top: 10px;
+      }
+      .ref {
+        width: 68px;
+        height: 68px;
+        border: 1px solid #3f3f46;
+        border-radius: 6px;
+        flex: none;
+        background: radial-gradient(#71717a 2px, transparent 2.5px) 0 0 / 22.6px 22.6px;
+      }
+
+      /* Canvas items */
+      .abs {
+        position: absolute;
+      }
+      .drawer {
+        border: 1.5px solid #71717a;
+        border-radius: 2px;
+      }
+      .drawer.sel {
+        border: 2px solid #2dd4bf;
+      }
+      .plate {
+        border: 1.5px solid #0f766e;
+        background: rgba(20, 184, 166, 0.1);
+      }
+      .plate.sel {
+        border: 2px solid #2dd4bf;
+        background: rgba(20, 184, 166, 0.2);
+      }
+      .bin {
+        border: 1.5px solid #60a5fa;
+        border-radius: 4px;
+        background: rgba(30, 41, 59, 0.75);
+      }
+      .pk {
+        position: absolute;
+        border: 1.5px solid #c084fc;
+        background: rgba(88, 28, 135, 0.3);
+      }
+      .pk.sel {
+        outline: 1.5px dashed #93c5fd;
+        outline-offset: 4px;
+      }
+      .dim {
+        opacity: 0.3;
+      }
+      .hint {
+        position: absolute;
+        bottom: 12px;
+        border: 1px solid #3f3f46;
+        border-radius: 10px;
+        background: rgba(24, 24, 27, 0.94);
+        padding: 8px 12px;
+        font-size: 12.5px;
+        white-space: nowrap;
+        line-height: 1.7;
+      }
+      .hint small {
+        color: #a1a1aa;
+        font-size: 12px;
+      }
+      .hint small b {
+        color: #e4e4e7;
+        font-weight: 600;
+      }
+      .tb {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 2px;
+        height: 44px;
+        min-width: 56px;
+        padding: 0 4px;
+        border-radius: 7px;
+        color: #a1a1aa;
+        font-size: 10.5px;
+        white-space: nowrap;
+        flex: none;
+      }
+      .tb svg {
+        width: 17px;
+        height: 17px;
+        fill: none;
+        stroke: currentColor;
+        stroke-width: 1.6;
+      }
+      .tb.on {
+        background: #2563eb;
+        color: #fff;
+      }
+      .tb.off {
+        color: #52525b;
+      }
+      .tools2 {
+        display: flex;
+        flex-direction: column;
+        align-items: stretch;
+        gap: 2px;
+      }
+      .tsep {
+        height: 1px;
+        background: #3f3f46;
+        margin: 5px 6px;
+        flex: none;
+      }
+      .rail,
+      .fly {
+        padding: 5px;
+        border: 1px solid #3f3f46;
+        border-radius: 12px;
+        background: #18181b;
+        box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
+      }
+      .rail {
+        position: absolute;
+      }
+      .rails {
+        display: flex;
+        gap: 40px;
+        align-items: flex-start;
+        margin: 6px 0 4px;
+      }
+      .rails > div {
+        width: 270px;
+      }
+      .rails b {
+        display: block;
+        font-size: 14px;
+        white-space: nowrap;
+      }
+      .rails .why {
+        display: block;
+        color: #a1a1aa;
+        font-size: 12.5px;
+        white-space: nowrap;
+      }
+      .railrow {
+        display: flex;
+        gap: 6px;
+        align-items: flex-end;
+        margin-top: 8px;
+      }
+      .railrow .rail {
+        position: static;
+      }
+      .fly {
+        font-size: 12.5px;
+        white-space: nowrap;
+      }
+      .fly div {
+        padding: 6px 10px;
+        color: #e4e4e7;
+      }
+      .fly hr {
+        height: 1px;
+        margin: 4px 6px;
+        border: 0;
+        background: #3f3f46;
+      }
+      .hist {
+        position: absolute;
+        right: 8px;
+        bottom: 32px;
+        height: 22px;
+        padding: 0 9px;
+        border: 1px solid #3f3f46;
+        border-radius: 6px;
+        background: #18181b;
+        font-size: 12px;
+        line-height: 20px;
+        white-space: nowrap;
+      }
+      /* Phase 2 */
+      .tog.off {
+        background: #3f3f46;
+      }
+      .tog.off::after {
+        right: auto;
+        left: 2px;
+      }
+      .tabs {
+        display: flex;
+        gap: 18px;
+        height: 28px;
+        margin: 0 8px 6px 0;
+        border-bottom: 1px solid #3f3f46;
+        font-size: 13px;
+        color: #a1a1aa;
+        white-space: nowrap;
+      }
+      .tabs span {
+        height: 28px;
+        line-height: 24px;
+      }
+      .tabs span.on {
+        color: #fff;
+        font-weight: 600;
+        border-bottom: 2px solid #3b82f6;
+      }
+      .tabs.mark {
+        outline: 1.5px solid #3b82f6;
+        outline-offset: 3px;
+        border-radius: 2px;
+      }
+      .cat {
+        height: 20px;
+        margin-top: 4px;
+        font-size: 11.5px;
+        font-weight: 600;
+        letter-spacing: 0.14em;
+        color: #a1a1aa;
+        text-transform: uppercase;
+        white-space: nowrap;
+      }
+      .lib {
+        overflow: hidden;
+        position: relative;
+        margin-right: -2px;
+      }
+      .lib.cut::after {
+        content: '';
+        position: absolute;
+        right: 0;
+        top: 4px;
+        width: 3px;
+        height: 70px;
+        border-radius: 2px;
+        background: #52525b;
+      }
+      .ititle {
+        height: 24px;
+        font-size: 13px;
+        font-weight: 600;
+        color: #e4e4e7;
+        white-space: nowrap;
+      }
+      .d {
+        display: flex;
+        justify-content: space-between;
+        height: 22px;
+        color: #a1a1aa;
+        white-space: nowrap;
+      }
+      .d span + span {
+        color: #e4e4e7;
+      }
+      .d a {
+        color: #60a5fa;
+      }
+      .later {
+        position: absolute;
+        border: 1.5px dashed #3b82f6;
+        border-radius: 6px;
+        padding: 5px 9px;
+        background: rgba(30, 58, 138, 0.35);
+        color: #dbeafe;
+        font-size: 12px;
+        line-height: 1.5;
+        white-space: nowrap;
+      }
+      .later::before {
+        content: '';
+        position: absolute;
+        right: 100%;
+        top: 14px;
+        width: var(--lead, 40px);
+        border-top: 1.5px dashed #3b82f6;
+      }
+      /* Welcome: no bar, as now */
+      .welcome {
+        position: absolute;
+        inset: 0;
+        display: flex;
+        justify-content: center;
+        overflow: hidden;
+        background: #0b0b10;
+      }
+      .wcol {
+        width: 384px;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 32px;
+        padding: 24px 0;
+        margin: auto 0;
+      }
+      .welcome.top .wcol {
+        margin: 0;
+      }
+      .wcol .biglogo {
+        width: 64px;
+        height: 64px;
+        border-radius: 12px;
+        background: #e11d48;
+      }
+      .wcol h2 {
+        margin: 8px 0;
+        font-size: 24px;
+        line-height: 32px;
+        font-weight: 700;
+      }
+      .wcol .tagline {
+        font-size: 14px;
+        line-height: 20px;
+        color: #71717a;
+        text-align: center;
+        white-space: nowrap;
+      }
+      .wcol .tagline.mark {
+        outline: 1.5px solid #3b82f6;
+        outline-offset: 5px;
+        border-radius: 3px;
+        color: #a1a1aa;
+      }
+      .wcol > div {
+        width: 100%;
+        display: flex;
+        flex-direction: column;
+        align-items: stretch;
+      }
+      .wcol > div.head {
+        align-items: center;
+      }
+      .wb {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        height: 36px;
+        border-radius: 8px;
+        font-size: 14px;
+        font-weight: 500;
+        white-space: nowrap;
+      }
+      .wb.pri {
+        background: #e4e4e7;
+        color: #18181b;
+      }
+      .wb.out {
+        border: 1px solid #3f3f46;
+        color: #e4e4e7;
+      }
+      .wb + .wb {
+        margin-top: 8px;
+      }
+      .wh {
+        height: 18px;
+        margin-bottom: 8px;
+        font-size: 12px;
+        font-weight: 600;
+        letter-spacing: 0.14em;
+        color: #71717a;
+        text-transform: uppercase;
+        white-space: nowrap;
+      }
+      .wl {
+        height: 28px;
+        line-height: 28px;
+        margin: 1px 0;
+        padding: 0 8px;
+        font-size: 12px;
+        color: #a1a1aa;
+        white-space: nowrap;
+        overflow: hidden;
+      }
+      .wl b {
+        font-weight: 500;
+        color: #d4d4d8;
+        margin-right: 6px;
+      }
+      .wl.new b::after {
+        content: 'NEW';
+        margin-left: 6px;
+        padding: 0 4px;
+        border-radius: 3px;
+        background: #1d4ed8;
+        color: #fff;
+        font-size: 9.5px;
+        font-weight: 700;
+        letter-spacing: 0.04em;
+      }
+      .wscroll {
+        position: absolute;
+        right: 4px;
+        top: 6px;
+        width: 4px;
+        height: 430px;
+        border-radius: 2px;
+        background: #3f3f46;
+      }
+      /* Dialog */
+      .scrim {
+        position: absolute;
+        inset: 0;
+        background: rgba(0, 0, 0, 0.55);
+      }
+      .dlg {
+        position: absolute;
+        left: 50%;
+        top: 50%;
+        transform: translate(-50%, -50%);
+        width: 384px;
+        padding: 24px;
+        border: 1px solid #3f3f46;
+        border-radius: 12px;
+        background: #18181b;
+        box-shadow: 0 16px 48px rgba(0, 0, 0, 0.6);
+        font-size: 12px;
+      }
+      .dlg h3 {
+        margin: 0;
+        font-size: 17px;
+        line-height: 24px;
+        font-weight: 600;
+      }
+      .dlg .sub {
+        margin: 2px 0 14px;
+        font-size: 13px;
+        color: #a1a1aa;
+        white-space: nowrap;
+      }
+      .dlg label {
+        display: block;
+        height: 18px;
+        margin-bottom: 4px;
+        font-size: 12px;
+        font-weight: 500;
+        color: #a1a1aa;
+        white-space: nowrap;
+      }
+      .dlg .txt {
+        display: flex;
+        align-items: center;
+        height: 32px;
+        padding: 0 10px;
+        border: 1px solid #3f3f46;
+        border-radius: 6px;
+        background: #27272a;
+        font-size: 14px;
+        color: #e4e4e7;
+        margin-bottom: 12px;
+      }
+      .dlg .f {
+        margin-bottom: 12px;
+      }
+      .dlg .f .in {
+        flex: none;
+        width: 96px;
+      }
+      .dlg .f2 .in {
+        width: auto;
+        flex: 1;
+      }
+      .in.empty {
+        color: #52525b;
+      }
+      .tol {
+        display: flex;
+        gap: 6px;
+        margin-bottom: 16px;
+      }
+      .tol span {
+        flex: 1;
+        height: 44px;
+        border-radius: 6px;
+        background: #27272a;
+        color: #a1a1aa;
+        font-size: 12px;
+        font-weight: 500;
+        text-align: center;
+        padding-top: 6px;
+        line-height: 16px;
+        white-space: nowrap;
+      }
+      .tol span small {
+        display: block;
+        font-size: 10px;
+        opacity: 0.7;
+      }
+      .tol span.on {
+        background: #2563eb;
+        color: #fff;
+      }
+      .spacebox {
+        margin: 0 -10px 18px;
+        padding: 10px;
+        border: 1.5px solid #3b82f6;
+        border-radius: 8px;
+      }
+      .spacebox .ph {
+        margin-bottom: 4px;
+      }
+      .spacebox .f,
+      .spacebox .f2 {
+        margin-bottom: 4px;
+      }
+      .help {
+        font-size: 12px;
+        line-height: 17px;
+        color: #a1a1aa;
+        white-space: nowrap;
+      }
+      .chk.off {
+        color: #71717a;
+      }
+      .chk.off::before {
+        border-color: #3f3f46;
+      }
+      .dfoot {
+        display: flex;
+        justify-content: flex-end;
+        gap: 8px;
+      }
+      .dfoot .wb {
+        width: auto;
+        padding: 0 16px;
+        margin: 0;
+      }
+      /* Menus */
+      .menu {
+        position: absolute;
+        min-width: 216px;
+        padding: 5px;
+        border: 1px solid #3f3f46;
+        border-radius: 8px;
+        background: #18181b;
+        box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
+        font-size: 13px;
+        white-space: nowrap;
+      }
+      .menu div {
+        display: flex;
+        justify-content: space-between;
+        gap: 28px;
+        height: 28px;
+        line-height: 28px;
+        padding: 0 8px;
+        border-radius: 5px;
+        color: #e4e4e7;
+      }
+      .menu div small {
+        font-size: 12px;
+        color: #71717a;
+      }
+      .menu div.hi {
+        background: #27272a;
+      }
+      .menu div.off {
+        color: #52525b;
+      }
+      .menu div.newitem {
+        outline: 1.5px solid #3b82f6;
+        outline-offset: -1px;
+      }
+      .menu hr {
+        height: 1px;
+        margin: 4px -5px;
+        border: 0;
+        background: #3f3f46;
+      }
+      .menus span.open {
+        color: #fff;
+        background: #27272a;
+        border-radius: 5px;
+        margin: 0 -8px;
+        padding: 3px 8px;
+      }
+
+      /* Phase 3 */
+      .bg {
+        position: absolute;
+        left: 0;
+        top: -53px;
+      }
+      .xbtn {
+        display: flex;
+        align-items: center;
+        gap: 7px;
+        height: 28px;
+        padding: 0 12px;
+        border-radius: 8px;
+        background: #2563eb;
+        color: #fff;
+        font-size: 13px;
+        font-weight: 600;
+        white-space: nowrap;
+        flex: none;
+      }
+      .xbtn svg {
+        width: 14px;
+        height: 14px;
+        fill: none;
+        stroke: currentColor;
+        stroke-width: 1.5;
+      }
+      .pb {
+        margin-right: 8px;
+      }
+      .select {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        height: 28px;
+        margin-bottom: 4px;
+        padding: 0 9px;
+        border: 1px solid #3f3f46;
+        border-radius: 6px;
+        background: #1f1f23;
+        color: #e4e4e7;
+        font-size: 12.5px;
+        white-space: nowrap;
+      }
+      .select i {
+        font-style: normal;
+        color: #a1a1aa;
+      }
+      .prob {
+        margin: 8px 0 2px;
+        color: #f59e0b;
+        font-size: 11px;
+        line-height: 16px;
+        white-space: nowrap;
+      }
+      .sw span.offd {
+        color: #52525b;
+      }
+      .it {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        height: 42px;
+        margin: 5px 0;
+        padding: 0 8px;
+        border-radius: 6px;
+        background: #1f1f23;
+        white-space: nowrap;
+      }
+      .cb {
+        width: 15px;
+        height: 15px;
+        border-radius: 3px;
+        background: #2563eb;
+        color: #fff;
+        font-size: 10px;
+        line-height: 15px;
+        text-align: center;
+        flex: none;
+      }
+      .it .nm {
+        flex: 1;
+        min-width: 0;
+        line-height: 15px;
+      }
+      .it .nm b {
+        display: block;
+        font-size: 12.5px;
+        font-weight: 500;
+        color: #e4e4e7;
+      }
+      .it .nm small {
+        font-size: 10.5px;
+        color: #71717a;
+      }
+      .it .ok {
+        font-size: 10.5px;
+        color: #34d399;
+        flex: none;
+      }
+      .pl {
+        margin: 5px 0;
+        padding: 6px 8px;
+        border-radius: 6px;
+        background: #1f1f23;
+        font-size: 10.5px;
+        line-height: 14px;
+        color: #a1a1aa;
+        white-space: nowrap;
+      }
+      .pl b {
+        display: block;
+        font-size: 12px;
+        line-height: 17px;
+        font-weight: 500;
+        color: #e4e4e7;
+      }
+      .thumb {
+        position: absolute;
+        right: 3px;
+        width: 3px;
+        border-radius: 2px;
+        background: #52525b;
+      }
+      .pop {
+        position: absolute;
+        right: 2px;
+        top: 46px;
+        width: 336px;
+        padding: 12px;
+        border: 1px solid #3f3f46;
+        border-radius: 8px;
+        background: #18181b;
+        box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
+        font-size: 12px;
+        color: #a1a1aa;
+        white-space: nowrap;
+      }
+      .pop .wb {
+        margin-top: 8px;
+      }
+      .board {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 18px 24px;
+        width: 1280px;
+        padding: 20px;
+        border: 1px solid #3f3f46;
+        border-radius: 8px;
+        background: #0b0b10;
+      }
+      .frag > p {
+        margin: 0 0 8px;
+        font-size: 12.5px;
+        color: #a1a1aa;
+        white-space: nowrap;
+      }
+      .panel.mini {
+        position: static;
+        box-shadow: none;
+      }
+      .menu.mini {
+        position: static;
+        width: 200px;
+        min-width: 0;
+        box-shadow: none;
+      }
+      .menu.mini div {
+        height: 24px;
+        line-height: 24px;
+      }
+      .tabcol {
+        width: 150px;
+        padding: 14px;
+        border: 1px solid #3f3f46;
+        border-radius: 12px;
+        background: #18181b;
+        font-size: 13px;
+        white-space: nowrap;
+      }
+      .tabcol small {
+        display: block;
+        margin: 6px 0 4px;
+        font-size: 10.5px;
+        font-weight: 600;
+        letter-spacing: 0.14em;
+        color: #a1a1aa;
+      }
+      .tabcol div {
+        height: 28px;
+        line-height: 28px;
+        padding: 0 8px;
+        border-radius: 6px;
+        color: #d4d4d8;
+      }
+      .tabcol div.on {
+        background: #27272a;
+        color: #fff;
+      }
+      .card {
+        width: 300px;
+        padding: 14px;
+        border: 1px solid #3f3f46;
+        border-radius: 12px;
+        background: #18181b;
+        font-size: 12px;
+        white-space: nowrap;
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <h1>Gridfinity Studio, phase 3: Print</h1>
+      <p>
+        Drawn and agreed on 2027-01-02 (decision 13 in app-structure.md). Every window is at its
+        real size: 1280 × 800, the size the app opens at, and 800 × 600, the smallest. The 3D views,
+        and in screens 6 and 7 everything under the bar, are screenshots of today's app: phase 3
+        does not change them. The project is the Desk drawer example with a Prusa CORE One chosen.
+        Made up for the drawing: Bin 1, a 6×3 bin added beside the example so that one thing is too
+        big for the bed. The plates, the pieces' names and every other name and size are what the
+        app gives today. Three calls were marked "Your call" when Mike was sent the drawing, and are
+        tagged as new here: Place cuts from Print and the way back, File > Export from Design, and
+        Plates dimmed with no printer.
+      </p>
+    </header>
+    <script>
+      const svg = (d) => `<svg viewBox="0 0 16 16">${d}</svg>`
+      const ICON = {
+        Design: svg(
+          '<rect x="2.5" y="2.5" width="11" height="11" rx="1.5" stroke-dasharray="2.4 2"/>'
+        ),
+        Preview: svg('<path d="M8 1.8 13.5 5v6L8 14.2 2.5 11V5zM2.5 5 8 8l5.5-3M8 8v6.2"/>'),
+        Select: svg('<path d="M3 2.5 12.5 7 8.6 8.6 7 12.5z"/>'),
+        Baseplate: svg(
+          '<rect x="2.5" y="2.5" width="11" height="11" rx="1.5"/><path d="M6.2 2.5v11M9.8 2.5v11M2.5 6.2h11M2.5 9.8h11"/>'
+        ),
+        Bin: svg(
+          '<rect x="2.5" y="2.5" width="8" height="8" rx="1"/><path d="M12.5 10.5v4M10.5 12.5h4"/>'
+        ),
+        Rectangle: svg('<rect x="2.5" y="3.5" width="11" height="9" rx="1.5"/>'),
+        Ellipse: svg('<circle cx="8" cy="8" r="5.5"/>'),
+        Polygon: svg('<path d="M8 2.2 13.6 6.3 11.5 13H4.5L2.4 6.3z"/>'),
+        Divider: svg('<rect x="2.5" y="2.5" width="11" height="11" rx="1.5"/><path d="M8 2.5v11"/>')
+      }
+      Object.assign(ICON, {
+        Library: svg('<path d="M3.5 2.5h7a2 2 0 0 1 2 2v9h-7a2 2 0 0 1-2-2zM6 5.5h4M6 8h4"/>'),
+        Pattern: svg(
+          '<rect x="2.5" y="2.5" width="4" height="4" rx="1"/><rect x="9.5" y="2.5" width="4" height="4" rx="1"/><rect x="2.5" y="9.5" width="4" height="4" rx="1"/><rect x="9.5" y="9.5" width="4" height="4" rx="1"/>'
+        ),
+        Group: svg(
+          '<rect x="2.5" y="2.5" width="7.5" height="7.5" rx="1.5"/><rect x="6" y="6" width="7.5" height="7.5" rx="1.5"/>'
+        ),
+        More: svg(
+          '<circle cx="3.5" cy="8" r="0.9"/><circle cx="8" cy="8" r="0.9"/><circle cx="12.5" cy="8" r="0.9"/>'
+        )
+      })
+      const MOON = svg('<path d="M13 9.5A5.5 5.5 0 0 1 6.5 3 5.5 5.5 0 1 0 13 9.5z"/>')
+      // The tool rail. What it holds follows the selection: all seven tools when nothing is
+      // selected, the tools that fit otherwise, with More for the rest.
+      const RAIL = {
+        none: [['Select'], ['Baseplate', 'Bin'], ['Rectangle', 'Ellipse', 'Polygon'], ['Divider']],
+        plates: [['Select'], ['Baseplate'], ['More']],
+        bin: [['Select'], ['Rectangle', 'Ellipse', 'Polygon', 'Library'], ['Divider'], ['More']],
+        pocket: [
+          ['Select'],
+          ['Rectangle', 'Ellipse', 'Polygon', 'Library'],
+          ['Pattern', 'Group'],
+          ['More']
+        ]
+      }
+      // Dimmed: Divider until a bin is hollow, Group until two or more are selected.
+      const OFF = ['Divider', 'Group']
+      const railTools = (ctx) =>
+        `<div class="tools2">${RAIL[ctx]
+          .map((g) =>
+            g
+              .map(
+                (t) =>
+                  `<span class="tb ${t === 'Select' ? 'on' : OFF.includes(t) ? 'off' : ''}">${ICON[t]}${t}</span>`
+              )
+              .join('')
+          )
+          .join('<span class="tsep"></span>')}</div>`
+      const rail = (ctx, x = 280, y = 12) =>
+        `<div class="rail" style="left: ${x}px; top: ${y}px">${railTools(ctx)}</div>`
+
+      function bar(small) {
+        const item = (name, on) => `<span class="${on ? 'on' : ''}">${ICON[name]}${name}</span>`
+        return `<div class="bar"><div class="logo"></div>${small ? '' : '<div class="appname">Gridfinity Studio</div>'}
+          <div class="menus"><span>File</span><span>Edit</span><span>Arrange</span><span>Help</span></div>
+          <div class="grow"></div>
+          <div class="seg">${item('Design', true)}${item('Preview')}</div>
+          <div class="grow" style="max-width: ${small ? 0 : 60}px"></div><div class="moon">${MOON}</div></div>`
+      }
+      // A row of the outline: depth, chevron ('v', '>' or ''), name, kind, state
+      const row = (depth, chev, name, kind, cls = '', extra = '') =>
+        `<div class="r ${cls}" style="padding-left: ${8 + depth * 14}px"><span class="c">${chev === 'v' ? '▼' : chev === '>' ? '▶' : ''}</span><b>${name}</b><u>${kind}</u>${extra}</div>`
+      const sec = (title, add = '', open = false) =>
+        `<div class="sec"><span>${title}</span>${add === '>' ? '<span class="chev">›</span>' : add ? `<a class="${open ? 'open' : ''}">${add}</a>` : ''}</div>`
+      const addRow = (what) =>
+        `<div class="f addrow">W ${num('2', 'u')} D ${num('2', 'u')}<span class="btn go">Add ${what}</span></div>`
+      const left = (name, body, mark = true) =>
+        `<div class="panel left"><div class="ptitle"><span>${name}</span><span class="ibtn ${mark ? 'mark' : ''}">«</span></div>${body}</div>`
+      const pill = (name) =>
+        `<div class="panel left pill"><div class="ptitle"><span>${name}</span><span class="ibtn mark">»</span></div></div>`
+      const num = (v, unit = 'mm') => `<span class="in">${v}<small>${unit}</small></span>`
+      const sw = (items, on, cls = '') =>
+        `<div class="sw ${cls}">${items.map((i) => `<span class="${i === on ? 'on' : ''}">${i}</span>`).join('')}</div>`
+      const del = '<div class="btn wide red">Delete selected</div>'
+
+      const toolTray = (sel, opts = {}) =>
+        sec('Space') +
+        row(0, '', 'Size', '300 × 200 mm', sel === 'drawer' ? 'sel' : '') +
+        sec('Baseplates (1)', 'Add') +
+        row(0, '', 'Baseplate 1', '4×2', sel === 'plate' ? 'sel' : '') +
+        sec('Bins (2)', 'Add') +
+        row(0, 'v', 'Tools', '3×2 (3u)', sel === 'bin' ? 'sel' : '') +
+        row(1, '', 'Knife', 'Polygon', sel === 'knife' ? 'sel' : '') +
+        row(1, '', 'Tape', 'Ellipse') +
+        row(1, '', 'Bits', 'Rectangle') +
+        row(0, opts.closed ? '>' : 'v', 'Spares', '1×2 (3u)') +
+        (opts.closed ? '' : row(1, '', 'Blades', 'Rectangle') + row(1, '', 'Screws', 'Rectangle')) +
+        sec('Pocket library', '>')
+
+      const shapeProps = `<div class="ph">SHAPE PROPERTIES</div>
+        <div class="f"><span>Name</span><span class="in text">Knife</span></div>
+        <div class="f sp"><span>Type</span><span class="v">Polygon</span></div>
+        <div class="f sp"><span>Relative to</span>${sw(['Canvas', 'Bin'], 'Canvas', 'mini')}</div>
+        <div class="f" style="height: 76px"><span class="ref"></span><span style="flex: 1">
+          <div class="f">X ${num('63.0', '')}</div><div class="f">Y ${num('62.0', '')}</div></span></div>
+        <div class="f2"><div class="f">W ${num('100.0')}</div><div class="f">H ${num('26.0')}</div></div>
+        <div class="f sp"><span>Depth</span><span class="f" style="gap: 6px">Auto <span class="tog"></span></span></div>
+        <div class="f">Top edge</div>${sw(['Sharp', 'Chamfer', 'Fillet'], 'Sharp')}
+        <div class="ph sub">ARRANGE</div><div class="f"><span class="btn">⇔</span><span class="btn">⇕</span></div>${del}`
+
+      // A checked feature shows its settings under it, as the app does now.
+      const plateFields = (
+        magnets = false
+      ) => `<div class="f"><span>Name</span><span class="in text">Baseplate 1</span></div>
+        <div class="f2"><div class="f">W ${num('4', 'u')}</div><div class="f">D ${num('2', 'u')}</div></div>
+        <div class="ph sub">PADDING</div>
+        <div class="f2"><div class="f">Left ${num('0.00')}</div><div class="f">Right ${num('0.00')}</div></div>
+        <div class="f2"><div class="f">Front ${num('0.00')}</div><div class="f">Back ${num('0.00')}</div></div>
+        <div class="ph sub">FEATURES</div>
+        <div class="chk ${magnets ? 'on' : ''}">Magnet holes</div>
+        ${magnets ? `<div class="f">Diameter ${num('6.50')}</div><div class="f">Depth ${num('2.40')}</div>` : ''}
+        <div class="chk">Mounting screw holes</div><div class="chk">Bin screw holes</div>
+        <div class="ph sub moved">IN THE SPACE</div>
+        ${sw(['Left', 'Center', 'Right'], 'Left')}${sw(['Front', 'Middle', 'Back'], 'Front')}
+        <div class="btn wide">Pad to space</div>
+        <div class="chk on" style="margin-top: 8px">Move contents with baseplate</div>`
+      const plateProps = `<div class="ph">BASEPLATE PROPERTIES</div>${plateFields()}${del}`
+
+      const drawerProps = `<div class="ph">SPACE PROPERTIES</div>
+        <div class="f2"><div class="f">W ${num('300.0')}</div><div class="f">D ${num('200.0')}</div></div>
+        <div class="f">Clearance ${num('1.00')}</div>
+        <div class="ph sub">FILL</div>
+        ${sw(['Left', 'Center', 'Right'], 'Left')}${sw(['Front', 'Middle', 'Back'], 'Front')}
+        <div class="btn wide">Fill space</div>${del}`
+
+      // The Tool tray example on the canvas. x, y: the drawer's lower-left corner in the stage.
+      function scene(x, y, state) {
+        const dimBins = state === 'plate' || state === 'drawer' ? 'dim' : ''
+        const bx = x + 2
+        const by = y - 2 - 128
+        return `<div class="abs drawer ${state === 'drawer' ? 'sel' : ''}" style="left: ${x}px; top: ${y - 305}px; width: 457px; height: 305px"></div>
+          <div class="abs plate ${state === 'plate' ? 'sel' : ''}" style="left: ${bx}px; top: ${by}px; width: 256px; height: 128px"></div>
+          <div class="abs bin ${dimBins}" style="left: ${bx}px; top: ${by}px; width: 192px; height: 128px">
+            <div class="pk ${state === 'knife' ? 'sel' : ''}" style="left: 18px; top: 14px; width: 152px; height: 34px; clip-path: polygon(0 20%, 68% 0, 100% 30%, 100% 100%, 0 100%); border-width: 0; background: rgba(192, 132, 252, 0.55)"></div>
+            <div class="pk" style="left: 22px; top: 66px; width: 46px; height: 46px; border-radius: 50%"></div>
+            <div class="pk" style="left: 84px; top: 72px; width: 88px; height: 38px"></div></div>
+          <div class="abs bin ${dimBins}" style="left: ${bx + 192}px; top: ${by}px; width: 64px; height: 128px">
+            <div class="pk" style="left: 10px; top: 12px; width: 44px; height: 44px"></div>
+            <div class="pk" style="left: 10px; top: 70px; width: 44px; height: 46px"></div></div>`
+      }
+      const HINT = {
+        select: [
+          'Click to select. Drag to move.',
+          '<b>Shift+click</b> add to selection &nbsp; <b>Middle-drag</b> pan &nbsp; <b>Scroll</b> zoom'
+        ],
+        plates: [
+          'Click to select. Drag to move.',
+          '<b>Shift+click</b> add to selection &nbsp; <b>Esc</b> back to bins'
+        ]
+      }
+      // o.ctx: what is selected, for the rail. o.railAt: the rail's place when the outline is hidden.
+      function win(o) {
+        const [w, h] = o.small ? [800, 600] : [1280, 800]
+        const hint = HINT[o.hint ?? 'select']
+        return `<div class="win" style="width: ${w}px; height: ${h}px">${bar(o.small)}
+          <div class="stage" style="height: ${h - 53}px">${o.canvas}
+            <div class="hint" style="left: ${o.small ? 280 : 500}px">${hint[0]}<br /><small>${hint[1]}</small></div>
+            <div class="hist">History</div>${o.left}${rail(o.ctx ?? 'none', ...(o.railAt ?? []))}${o.right ?? ''}</div></div>`
+      }
+      const right = (body, style = '') => `<div class="panel right" style="${style}">${body}</div>`
+      const notes = (items) =>
+        `<ul class="notes">${items.map(([t, text]) => `<li><span class="tag ${t}">${{ new: 'NEW', moved: 'MOVED', same: 'AS NOW', ask: 'YOUR CALL' }[t]}</span>${text}</li>`).join('')}</ul>`
+      function shot(id, n, title, sub, body, list) {
+        document.write(
+          `<section class="shot" data-shot="${id}"><div class="cap"><i>${n}</i><b>${title}</b><span>${sub}</span></div>${body}${notes(list)}</section>`
+        )
+      }
+
+      // ---- Phase 3 ----
+      ICON.Print = svg('<path d="M4.5 6V2.5h7V6M4.5 11.5h-2V6h11v5.5h-2M4.5 9.5h7v4h-7z"/>')
+      const DOWN = svg('<path d="M8 2.5v7.5M5 7.5l3 3 3-3M3 13.5h10"/>')
+      function bar3(small, mode, file) {
+        const item = (name) =>
+          `<span class="${name === mode ? 'on' : ''}">${ICON[name]}${name}</span>`
+        return `<div class="bar"><div class="logo"></div>${small ? '' : '<div class="appname">Gridfinity Studio</div>'}
+          <div class="menus"><span class="${file ? 'open' : ''}">File</span><span>Edit</span><span>Arrange</span><span>Help</span></div>
+          <div class="grow"></div>
+          <div class="seg">${item('Design')}${item('Print')}</div>
+          ${mode === 'Print' ? `<span class="xbtn">${DOWN}Export ⌄</span>` : `<div class="grow" style="max-width: ${small ? 0 : 104}px"></div>`}
+          <div class="moon">${MOON}</div></div>`
+      }
+      function win3(o) {
+        const [w, h] = o.small ? [800, 600] : [1280, 800]
+        const hint = o.left
+          ? `<div class="hint" style="left: ${o.small ? 305 : 545}px">Drag to orbit the model.<br /><small>Scroll zoom &nbsp; Right-drag pan</small></div>`
+          : ''
+        return `<div class="win" style="width: ${w}px; height: ${h}px">${bar3(o.small, o.mode, o.file)}
+          <div class="stage" style="height: ${h - 53}px; background: #08080b"><img class="bg" src="images/phase-3-src/${o.bg}" style="width: ${w}px; height: ${h}px" />${hint}${o.left ?? ''}</div>${o.over ?? ''}</div>`
+      }
+      const select = (name) => `<div class="select"><span>${name}</span><i>⌄</i></div>`
+      const bed = (w, d) => `<div class="f">W ${num(w)} D ${num(d)}</div>`
+      const printer = (name, w, d) => sec('Printer') + select(name) + (w ? bed(w, d) : '')
+      const item3 = (name, size) =>
+        `<div class="it"><span class="cb">✓</span><span class="nm"><b>${name}</b><small>${size}</small></span><span class="ok">● Ready</span></div>`
+      const all = (what) =>
+        `<div class="f" style="padding-left: 8px; gap: 10px"><span class="cb">✓</span><span class="v">All ${what}</span></div>`
+      const EXAMPLE_BINS = [
+        ['Pens', '4×1 (3u)'],
+        ['Glue stick', '1×1 (3u)'],
+        ['Tape', '2×2 (3u)'],
+        ['Clips and pins', '1×2 (3u)'],
+        ['Sticky notes', '2×2 (3u)']
+      ]
+      const lists = (bins) =>
+        sec(`Bins (${bins.length})`) +
+        all('bins') +
+        bins.map(([n, z]) => item3(n, z)).join('') +
+        sec('Baseplates (1)') +
+        item3('Baseplate 1', '5×4')
+      const BEFORE = [...EXAMPLE_BINS, ['Bin 1', '6×3 (3u)']]
+      const AFTER = [
+        ...EXAMPLE_BINS,
+        ['Bin 1 (1 of 2)', '3×3 (3u)'],
+        ['Bin 1 (2 of 2)', '3×3 (3u)']
+      ]
+      const panel3 = (body, thumb = '') =>
+        `<div class="panel left"><div class="ptitle"><span>Desk drawer</span><span class="ibtn">«</span></div><div class="pb">${body}</div>${thumb ? `<i class="thumb" style="${thumb}"></i>` : ''}</div>`
+      const tooBig = `<div class="prob">⚠ Bin 1 is larger than the print bed.</div>
+        <div class="btn wide">Split into 2 pieces that fit</div><div class="btn wide">Place cuts</div>`
+      const gap = '<div style="height: 10px"></div>'
+      const layoutBefore = (thumb) =>
+        panel3(
+          printer('Prusa CORE One', '250', '220') +
+            tooBig +
+            gap +
+            sw(['Layout', 'Plates'], 'Layout') +
+            lists(BEFORE),
+          thumb
+        )
+      const plate = (n, on) => `<div class="pl"><b>Plate ${n}</b>${on.join('<br />')}</div>`
+      const platesAfter = (thumb) =>
+        panel3(
+          printer('Prusa CORE One', '250', '220') +
+            gap +
+            sw(['Layout', 'Plates'], 'Plates') +
+            sec('Plates (3)') +
+            `<div class="f">Margin ${num('2.0')}</div><div class="f">Gap ${num('2.0')}</div>` +
+            plate(1, ['Baseplate 1', 'Pens', 'Glue stick']) +
+            plate(2, ['Bin 1 (1 of 2)', 'Tape', 'Sticky notes', 'Clips and pins']) +
+            plate(3, ['Bin 1 (2 of 2)']) +
+            lists(AFTER),
+          thumb
+        )
+      const exportPop = `<div class="pop">8 of 8 items, 3 plates<div class="wb pri">Export 3MF…</div><div class="wb out">Export STL…</div></div>`
+
+      shot(
+        'p1',
+        1,
+        'Print, with one bin too big for the bed',
+        '1280 × 800. The printer, what is too big for it and the way to fix it, in one panel.',
+        win3({ mode: 'Print', bg: 'layout-1280.png', left: layoutBefore() }),
+        [
+          [
+            'new',
+            '"Print" replaces "Preview" in the bar. Layout is the 3D check and Plates the print beds, as now.'
+          ],
+          [
+            'moved',
+            'The printer, from Edit > Preferences > Printer. It is kept on this computer, and a size typed into W or D makes it a custom size, both as now.'
+          ],
+          [
+            'moved',
+            'What is too big for the bed is said once, under the printer, in Layout and in Plates. Today Layout says it under the lists and Plates above its plates.'
+          ],
+          [
+            'new',
+            'Split into 2 pieces that fit is the button from the bin\'s properties, here. It splits Bin 1 at once. In Plates today, this line ends in a link, "Split in Design".'
+          ],
+          [
+            'new',
+            'Place cuts opens Design with the cuts started on that bin (screen 6). Cuts are drawn on the Design canvas, and the 3D view has nothing like them.'
+          ],
+          ['same', 'The lists, their check boxes and Ready, the 3D view and the hint.']
+        ]
+      )
+      shot(
+        'p2',
+        2,
+        'The same, small',
+        '800 × 600. The printer, the problem and its two buttons show without scrolling.',
+        win3({
+          small: true,
+          mode: 'Print',
+          bg: 'layout-800.png',
+          left: layoutBefore('top: 46px; height: 250px')
+        }),
+        [['same', 'The panel scrolls as one, as now.']]
+      )
+      shot(
+        'p3',
+        3,
+        'After the split: the plates, and Export',
+        '1280 × 800. Split, plated and exported without leaving Print.',
+        win3({
+          mode: 'Print',
+          bg: 'plates-1280.png',
+          left: platesAfter('top: 46px; height: 520px'),
+          over: exportPop
+        }),
+        [
+          [
+            'same',
+            'The two pieces have the names a split gives today, and the three plates are the ones the app makes for them today.'
+          ],
+          [
+            'moved',
+            'Plates no longer starts with the line "Prusa CORE One, 250 × 220 mm": the Printer section above it says so.'
+          ],
+          [
+            'same',
+            'Margin and Gap, the plates and what is on each. Export and its two formats: nothing is in the way, so it says only the counts.'
+          ]
+        ]
+      )
+      shot(
+        'p4',
+        4,
+        'The plates, small',
+        '800 × 600.',
+        win3({
+          small: true,
+          mode: 'Print',
+          bg: 'plates-800.png',
+          left: platesAfter('top: 46px; height: 190px'),
+          over: exportPop
+        }),
+        [['same', 'Export opens over the 3D view, as now.']]
+      )
+      shot(
+        'p5',
+        5,
+        'No printer chosen',
+        '1280 × 800. What the panel shows until one is chosen.',
+        win3({
+          mode: 'Print',
+          bg: 'layout-1280.png',
+          left: panel3(
+            printer('None') +
+              gap +
+              `<div class="sw"><span class="on">Layout</span><span class="offd">Plates</span></div><div class="help">Choose a printer to see plates.</div>` +
+              lists(BEFORE)
+          )
+        }),
+        [
+          [
+            'new',
+            'With no printer, Plates is dimmed and its reason is under it. Today Plates can be chosen, and a line there points at Edit > Preferences.'
+          ],
+          ['same', 'Nothing is marked too big, since there is no bed to compare with.'],
+          [
+            'new',
+            'In Export, File per plate gives its own reason: "Choose a printer to export a file per plate."'
+          ]
+        ]
+      )
+      shot(
+        'p6',
+        6,
+        'Place cuts, started from Print',
+        "1280 × 800. Under the bar this is today's window, as it is.",
+        win3({ mode: 'Design', bg: 'cuts-1280.png' }),
+        [
+          [
+            'same',
+            'Placing cuts: the cut drawn on the bin, its position, Add vertical cut, Add horizontal cut, Split into 2 pieces and Cancel.'
+          ],
+          [
+            'new',
+            "Started from Print, Split into 2 pieces and Cancel both go back to Print. Started here, from the bin's properties, they stay in Design, as now."
+          ],
+          ['same', "Split into 2 pieces that fit and Place cuts stay in the bin's properties."],
+          [
+            'same',
+            'The properties lie over part of Bin 1, as they do today for a bin this far to the right. This phase does not change that.'
+          ]
+        ]
+      )
+      shot(
+        'p7',
+        7,
+        'File > Export, from Design',
+        "1280 × 800. Under the bar this is today's window, as it is.",
+        win3({
+          mode: 'Design',
+          file: true,
+          bg: 'design-1280.png',
+          over: `<div class="menu" style="left: 250px; top: 44px">
+              <div>New project<small>Ctrl+N</small></div>
+              <div>New from example<small>›</small></div>
+              <div>Open project…<small>Ctrl+O</small></div>
+              <div>Open recent<small>›</small></div><hr />
+              <div>Save<small>Ctrl+S</small></div>
+              <div>Save as…<small>Ctrl+Shift+S</small></div><hr />
+              <div>Import SVG…</div>
+              <div class="hi">Export<small>›</small></div></div>
+            <div class="menu" style="left: 468px; top: 264px; min-width: 120px"><div>STL…</div><div>3MF…</div></div>`
+        }),
+        [
+          [
+            'new',
+            'File > Export can be chosen in Design. Today it is dimmed there and gives no reason.'
+          ],
+          [
+            'new',
+            'Choosing a format goes to Print and saves the file once the model is built. If something is in the way, Export opens there and says what.'
+          ],
+          ['same', 'The menu, its items and their order.']
+        ]
+      )
+      const frag = (title, body) => `<div class="frag"><p>${title}</p>${body}</div>`
+      const mini = (body) => `<div class="panel mini"><div class="pb">${body}</div></div>`
+      const PRINTERS = [
+        'None',
+        'Bambu Lab A1 mini',
+        'Bambu Lab A1',
+        'Bambu Lab P1, X1',
+        'Creality Ender-3 V3',
+        'Creality K1 Max',
+        'Prusa MINI+',
+        'Prusa MK4S',
+        'Prusa CORE One',
+        'Prusa XL',
+        'Custom size'
+      ]
+      shot(
+        'p8',
+        8,
+        'The rest',
+        'Pieces of the window, at their real size.',
+        `<div class="board">${frag(
+          'The list of printers, open',
+          `<div class="menu mini">${PRINTERS.map((p) => `<div class="${p === 'Prusa CORE One' ? 'hi' : ''}">${p}${p === 'Prusa CORE One' ? '<small>✓</small>' : ''}</div>`).join('')}</div>`
+        )}${frag(
+          'A printer that keeps a corner free',
+          mini(
+            printer('Bambu Lab P1, X1', '256', '256') +
+              '<div class="help">The printer keeps 18 × 28 mm free<br />at the front left.</div>'
+          )
+        )}${frag('A size typed in', mini(printer('Custom size', '300', '300')))}${frag(
+          'A baseplate too big, on a Bambu Lab A1 mini',
+          mini(
+            printer('Bambu Lab A1 mini', '180', '180') +
+              '<div class="prob">⚠ Baseplate 1 is larger than the print bed.<br />Make it smaller in Design.</div>'
+          )
+        )}${frag(
+          'Preferences',
+          '<div class="tabcol"><small>APP</small><div class="on">General</div><div>Colors</div><small>THIS PROJECT</small><div>Units</div><div>Gridfinity</div></div>'
+        )}${frag(
+          'Auto-arrange, into the print bed',
+          `<div class="card">${sw(['Smallest area', 'Print bed', 'Space'], 'Print bed')}<div class="help">Prusa CORE One, 250 × 220 mm, from Print.</div></div>
+           <p style="margin-top: 14px">The same, with no printer</p>
+           <div class="card">${sw(['Smallest area', 'Print bed', 'Space'], 'Print bed')}<div class="prob" style="margin-top: 4px">⚠ Choose a printer in Print.</div></div>`
+        )}${frag(
+          'Export, File per plate, with no printer',
+          `<div class="pop" style="position: static">7 of 7 items${sw(['One file', 'File per item', 'File per plate'], 'File per plate')}<div class="wb out" style="color: #52525b">Export 3MF…</div><div class="wb out" style="color: #52525b">Export STL…</div><div class="help" style="margin-top: 8px">Choose a printer to export a file per plate.</div></div>`
+        )}</div>`,
+        [
+          ['new', '"Custom size", for "Custom". None and the nine printers are as now.'],
+          ['moved', 'The line about the corner a printer keeps free, from Preferences.'],
+          [
+            'same',
+            "A baseplate can't be split yet (#601, step 5), so its line has no button. When that is built, its buttons go here."
+          ],
+          ['new', 'Preferences has no Printer tab. Nothing else in it changes.'],
+          [
+            'new',
+            "Auto-arrange and Export say where the printer is now. Today both point at Edit > Preferences. The printer's name in Auto-arrange is new."
+          ]
+        ]
+      )
+
+      const only = new URLSearchParams(location.search).get('shot')
+      if (only) {
+        document.body.classList.add('one')
+        document.querySelector(`[data-shot="${only}"]`).classList.add('on')
+      }
+    </script>
+  </body>
+</html>

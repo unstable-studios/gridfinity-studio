@@ -61,9 +61,10 @@ New from example lists the examples with a project open (screen 4), and the left
 two tabs in Design, Outline and Library, with the Pocket library section turned into the Library
 tab (screens 3, 5 and 8). The last step (#932) read the user guide against the built window,
 rewrote the README's "What it does" for a planner of a whole space, and took its two screenshots
-again from the Desk drawer example. Next, in the order of [Phases](#phases), is phase 3. Like
-each phase it starts by having its screens drawn and agreed, and the screens of phases 3 to 5 are
-not drawn yet.
+again from the Desk drawer example. Next, in the order of [Phases](#phases), is phase 3. Its
+screens are drawn ([phase-3-print.html](phase-3-print.html), rendered as
+`images/phase-3-print-1.png` to `-8.png`) and agreed (decision 13), and nothing of it is built
+yet. The screens of phases 4 and 5 are not drawn.
 Of the parts listed under [What is in good
 shape](#what-is-in-good-shape), Mike has named two so far: the grid of squares for picking a size
 went with #896 (decision 6), and the tools became a rail beside the outline that follows the
@@ -192,7 +193,8 @@ From the walk, not filed yet:
 - The user guide is 13,016 px of text in a 650 px pane (390 px at 800 × 600) with no contents list.
   About is 6,424 px in 222 px.
 - "Divided tray" has no dividers: it is six rectangle pockets in a solid bin.
-- File > Export is disabled in Design with no reason (may be what #853 and #854 cover).
+- File > Export is disabled in Design with no reason (may be what #853 and #854 cover). Phase 3
+  answers it (decision 13).
 - `setDebugColors` and `setWireframe` (`App.tsx:74-75`) are never called: two preferences with no
   control.
 - The window had no minimum height. It is 600 since #898 (`src/main/window-size.ts`).
@@ -282,7 +284,7 @@ headings mark fields the app has, in a new place. The drawing predates decision 
 | Area        | What is in it                                                                                                                                         | Today                                                                                                                                          |
 | ----------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
 | Design      | One canvas with the drawer's outline, the baseplates and the bins. The outline of the whole project, the Library tab, the properties. All seven tools | Design, with the Baseplate tool's sidebar folded into the outline and the properties                                                           |
-| Print       | The 3D view; printer, Layout and Plates, what is ready, problems; Export                                                                              | Preview, plus the printer from Preferences and Split from a bin's properties                                                                   |
+| Print       | The 3D view; printer, Layout and Plates, what is ready, problems; Export                                                                              | Preview, plus the printer from Preferences, and Split, which a bin's properties keep too                                                       |
 | Welcome     | New project, which asks for the space; Open project…; recent projects; examples                                                                       | The Welcome screen, with a new tagline. Until #927 its New project made a project at once, and until #928 examples came before recent projects |
 | Preferences | App: General, Colors. This project: Units, Gridfinity                                                                                                 | Unchanged except that Printer moves to Print                                                                                                   |
 | Help        | User guide, About                                                                                                                                     | Unchanged                                                                                                                                      |
@@ -470,12 +472,24 @@ copies, and the file it is kept in.
 
 ### Print
 
-Today's Preview sidebar and 3D view, with the printer shown at the top of the panel and changed
-from there. Split and Place cuts for a bin that is larger than the bed are offered here, where the
-problem is reported, and stay in the bin's properties too. Export is the button in the bar. File
+Today's Preview sidebar and 3D view under a new name, with the printer at the top of the panel,
+drawn in [phase-3-print.html](phase-3-print.html) (decision 13).
 
-> Export in Design goes to Print with the export open: nothing is built outside Print
-> (`hooks/useBinBaker.ts:23-24`), and Print is where progress and problems show.
+- **Printer.** The first section of the panel: the list of printers and the bed's W and D. A size
+  typed there makes it "Custom size". A printer that keeps a corner free says so under the sizes.
+- **What is too big.** A checked bin or baseplate larger than the bed, or too large to clear the
+  corner the printer keeps free, is named once in the panel, under the printer, in Layout and in
+  Plates. A bin has its two buttons there, Split into N pieces that fit and Place cuts, and both
+  stay in its properties too. A baseplate says "Make it smaller in Design."
+- **Place cuts.** Opens Design with the cuts started on that bin, since cuts are drawn on the
+  Design canvas. Splitting or canceling goes back to Print. Cuts started in Design stay there.
+- **Plates.** With no printer it is dimmed, with "Choose a printer to see plates." under it.
+- **Export.** The button in the bar, as now. File > Export can be chosen in Design too: a format
+  goes to Print and saves the file once the model is built. If something is in the way, Export
+  opens there and says what. Nothing is built outside Print (`hooks/useBinBaker.ts:23-24`), and
+  Print is where progress and problems show.
+
+What the screens leave open is settled in M12 to M16.
 
 Room is left here for #601 step 5 (split baseplates for the print bed): the plates already take
 parts by id and size, not bins.
@@ -486,19 +500,25 @@ One rule: **what belongs to the project is in the outline or the properties, whe
 what belongs to the app on this computer is in Preferences.** The printer is the one setting that
 moves. It is chosen for printing, so it is shown and changed in Print, and the Printer tab leaves
 Preferences. Design goes on reading it for split cuts, the bed marks and Auto-arrange
-(`hooks/usePrintBed.ts`), and the two texts that point at Preferences
-(`lib/print-plates.ts:269`, `AutoArrangeDialog.tsx:162-167`) point at Print. It stays stored per
+(`hooks/usePrintBed.ts`), and the texts that point at Preferences
+(`lib/print-plates.ts:269`, which three places show, and `AutoArrangeDialog.tsx:176`) each get
+their own words: "Choose a printer to see plates." in Print, "Choose a printer to export a file per
+plate." in Export, and "Choose a printer in Print." in Auto-arrange, which with one chosen says
+"Prusa CORE One, 250 × 220 mm, from Print."; a custom size has no name there. It stays stored per
 computer (`lib/print-bed.ts:83`).
 
 ### What is removed, and what is asked
 
 Each is Mike's to confirm on the drawing of the phase that does it. He confirmed phase 1's with
-its screens (decision 9) and phase 2's with its screens (decision 12).
+its screens (decision 9), phase 2's with its screens (decision 12) and phase 3's with its screens
+(decision 13).
 
 - The Baseplate tool's own sidebar (phase 1). Everything in it moves to the outline or the
   properties.
 - The Pocket library section of the sidebar (phase 2). It became the Library tab (#931).
-- Preferences > Printer (phase 3). It moves to Print.
+- Preferences > Printer (phase 3). It moves to Print, without its last line about marks in the bin
+  list. Plates loses its line with the printer's name and the bed's size, which the Printer
+  section shows, and the link "Split in Design", whose place the two buttons take.
 - New project asks one more thing, the space's size, and it can be left empty (phase 2).
 - The Welcome screen's New project asks what File > New project asks (phase 2). Until #927 it
   made an untitled project at once.
@@ -708,9 +728,9 @@ Mike's yes.
 | 0. Groundwork   | Nothing visible. Area helpers in `e2e/app.ts` (lists, properties, history, mode, row, field, menu item) in place of inline locators; one module of names for areas, tools and menu items, read by the components and the tests; shells split from contents                                                                                         | Finding 7                |
 | 1. The outline  | One left panel for the whole project: Space, Baseplates, Bins with pockets under them. The drawer's and a baseplate's fields in the properties. The drawer's outline always drawn. "Space" for "drawer" in the window (#913, decision 10). The tools as a rail beside the outline that follows the selection. **First phase that redraws a panel** | Findings 1, 5, part of 8 |
 | 2. Starting out | New project asks for the space, from the Welcome screen too. The Welcome tagline and recent projects before examples, File > New from example, the Library tab built to take saved entries later, examples that show a space, a baseplate, a pattern and a library pocket, README and guide                                                        | Findings 2, 4            |
-| 3. Print        | Printer, plates, split and export in one place                                                                                                                                                                                                                                                                                                     | Finding 3                |
+| 3. Print        | "Preview" becomes "Print". Printer, plates, split and export in one place                                                                                                                                                                                                                                                                          | Finding 3                |
 | 4. Commands     | Every right-click command in a menu, tool keys, "Arrange" meaning one thing                                                                                                                                                                                                                                                                        | Finding 6                |
-| 5. Last         | The rest of the words table applied everywhere (Space is done in phase 1), then the shared parts move upstream                                                                                                                                                                                                                                     |                          |
+| 5. Last         | The rest of the words table applied everywhere (Space is done in phase 1, Print in phase 3), then the shared parts move upstream                                                                                                                                                                                                                   |                          |
 
 The polish list is separate and can be worked at any time. Saving to the library
 ([Your own library, later](#your-own-library-later)) comes after these phases, from its own
@@ -822,6 +842,20 @@ words, and how it ships.
     recent projects' names and the counts on the Add buttons. Not drawn, and written with its
     step: the README's "What it does" and its two screenshots.
 
+### Mike, 2027-01-02, on phase 3's drawing
+
+13. **Phase 3's eight screens are agreed.** "Agreed, approved". He was sent the eight pictures of
+    [phase-3-print.html](phase-3-print.html), with three calls marked "Your call" on them as his
+    to overrule, and overruled none. The committed drawing tags them as new. So: Place cuts
+    chosen in Print opens Design with the cuts started, and Split and Cancel go back to Print;
+    File > Export in Design goes to Print and saves the file once the model is built, or opens
+    Export there when something is in the way; and with no printer, Plates is dimmed with its
+    reason under it. The screens as drawn also settle that the Printer tab leaves Preferences,
+    that "Custom" reads "Custom size", and that what is too big for the bed is said once, under
+    the printer. Made up for the drawing: Bin 1, a 6×3 bin beside the Desk drawer example. Not
+    drawn, and settled when built: Esc while placing cuts started in Print goes back to Print, as
+    Cancel does, and selecting something else ends the cuts and stays in Design, as now.
+
 ### Waiting on Mike
 
 - What else bothers him about the parts under [What is in good shape](#what-is-in-good-shape).
@@ -844,12 +878,34 @@ words, and how it ships.
   them. Today the Baseplate tool does both.
 - M9. The drawer is selected like any other item, so Delete, Esc, the right-click menu and undo
   treat it the same way.
-- M10. File > Export in Design goes to Print with the export open. It does not build in Design.
+- M10. File > Export in Design goes to Print, and nothing is built in Design. It was to arrive
+  with Export open. Decision 13 has it save once the model is built, and open Export only when
+  something is in the way.
 - M11. After Mike's yes, a review of the rail against the code changed three things about screen
   8 without changing what the rail is. More lists only the commands that can run on the
   selection; it was drawn with Join bins and Group dimmed in it, and those two give no reason in
   the menus today. A hollow bin's rail holds Select and Divider, since a hollow bin takes no
   pockets. And while baseplates are worked on the rail stays theirs when the selection empties.
+
+- M12. The Printer section shows in an empty project too. Setting the printer to None while Plates
+  shows goes to Layout.
+- M13. What is too big, where the screens show one plain case. Each bin gets its own line and
+  buttons, and the panel scrolls. A bin with no split that fits gets Place cuts alone, and one that
+  can't be cut gets no button. Export's popover names what is on no plate without buttons, since
+  they are in the panel beside it. A part that fits the bed only at an angle or off center goes on
+  no plate: that is still said in Plates, as is one that fits with a smaller margin, and a bin has
+  Place cuts there. A bin too large to build still points at Design.
+- M14. A visit to Design for Place cuts keeps what is checked in Print. A split's pieces start
+  checked. Only a split that is made goes back to Print: one refused keeps its cuts where they are.
+- M15. File > Export saves everything, in the way Print was last set: one file, one per item, or
+  one per plate. Too big for the bed is not in the way of an export, as now. In the way are:
+  nothing to export, something that can't be built, File per plate with no printer, and nothing
+  that fits a plate. It is judged from a build of the layout as it is, never from a result left
+  from before an edit.
+- M16. An export that waits for the model is one request. Export's button shows that it waits.
+  Leaving Print, another project, an edit, or a change to what is checked drops it, and a second
+  format replaces it. File > Export does the same in Print as in Design. While a file is being
+  saved it is dimmed with "Exporting…".
 
 M5, M8 and M9 are drawn on phase 1's screens 2 and 3, which Mike agreed to (decision 9).
 
