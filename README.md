@@ -6,7 +6,7 @@ Runs on macOS, Windows and Linux.
 
 ![Design: the Desk drawer example. The outline on the left lists its space, its baseplate and five bins with their pockets. The canvas shows them inside the space, and the selected bin's properties are on the right](docs/images/design.png)
 
-![Preview: the same project in 3D, with the five bins on the baseplate and their pockets cut](docs/images/preview.png)
+![Print: the same project in 3D, with the five bins on the baseplate and their pockets cut. The panel on the left has the printer, Layout and Plates, and what to export](docs/images/print.png)
 
 ## What it does
 
@@ -18,6 +18,7 @@ Runs on macOS, Windows and Linux.
 - **A library.** Pockets sized for batteries, bits, memory cards and plugs. Add one, a grid of them, or as many as fill the bin.
 - **One outline.** The left panel lists the whole project: the space, the baseplates, and each bin with what is in it.
 - **3D preview.** See the finished bins and baseplates, with the stacking lip, feet, and magnet and screw holes.
+- **Print plates.** Choose a printer to see what you print laid out on its bed, on as many plates as it takes. Split a bin that is too big for the bed into pieces that fit, or along cuts you place.
 - **Export.** Save 3MF or STL: every bin and baseplate or only the ones you check, in one file, one file per item, or one file per print plate.
 - **Projects.** Work is saved as a `.gfstudio` file, with undo, redo, cut, copy and paste.
 - **Examples.** Five example projects open from the welcome screen and from File > New from example: a desk drawer, a battery tray, a socket tray, a divided tray and a tool tray.

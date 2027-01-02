@@ -47,7 +47,7 @@ other tools and the commands that can run on the selection (`toolRail` in `lib/t
 decides what it holds; decisions 7 and 8, screen 8). A divider's rail is Select and Divider, and a
 selection of more than one kind gets Select alone, each with More. The last step is #898, which
 is built: Hide outline, on the line of the project's name and in Edit, folds the left panel to
-that line, in Design and in Preview, and the rail moves under it (screen 6); it is kept for the
+that line, in Design and in Print, and the rail moves under it (screen 6); it is kept for the
 app, not in the project. The properties keep their heading and Delete selected in place while
 their fields scroll, and end above History (screens 5 and 7). The window's page is never smaller
 than 800 × 600.
@@ -61,10 +61,16 @@ New from example lists the examples with a project open (screen 4), and the left
 two tabs in Design, Outline and Library, with the Pocket library section turned into the Library
 tab (screens 3, 5 and 8). The last step (#932) read the user guide against the built window,
 rewrote the README's "What it does" for a planner of a whole space, and took its two screenshots
-again from the Desk drawer example. Next, in the order of [Phases](#phases), is phase 3. Its
-screens are drawn ([phase-3-print.html](phase-3-print.html), rendered as
-`images/phase-3-print-1.png` to `-8.png`) and agreed (decision 13), and nothing of it is built
-yet. The screens of phases 4 and 5 are not drawn.
+again from the Desk drawer example.
+Phase 3, Print, is built. Its screens are drawn ([phase-3-print.html](phase-3-print.html),
+rendered as `images/phase-3-print-1.png` to `-8.png`) and agreed (decision 13), and its six steps
+are #943 to #948. The view that was called Preview says Print (#943). The printer is chosen at the
+top of its panel and has left Preferences (#944, `PrinterSection.tsx`). A bin too big for the bed
+is named under the printer, once, and split there (#945, `TooBig.tsx`), or along cuts placed by
+hand in Design, which comes back to Print (#946, `usePlaceCuts`). File > Export works from Design
+too (#947, `useRequestExport`). The last step (#948) read the guide's part on printing against the
+built window and took the README's screenshot of it again. Next, in the order of
+[Phases](#phases), is phase 4. The screens of phases 4 and 5 are not drawn.
 Of the parts listed under [What is in good
 shape](#what-is-in-good-shape), Mike has named two so far: the grid of squares for picking a size
 went with #896 (decision 6), and the tools became a rail beside the outline that follows the
@@ -134,7 +140,7 @@ How the premise's nouns map to the app today:
    the 3D preview, export, projects and examples, and no baseplates, drawer, library, patterns or
    dividers (until #932). None of the three examples has a baseplate, a pattern, a library pocket, a divider or
    a group (until #929, whose two examples have the first three between them, and a space).
-3. **Printing is spread over six places.** The printer is chosen in Edit > Preferences > Printer.
+3. **Printing is spread over six places** (until phase 3, #943 to #947). The printer is chosen in Edit > Preferences > Printer.
    Plates, Margin and Gap are in the Preview sidebar. A bin too big for the bed is reported in
    Preview ("Bin 1 is larger than the print bed. Split in Design") and fixed in Design, in the
    bin's properties. Export is a popover in the bar and also File > Export, which is disabled in
@@ -472,8 +478,8 @@ copies, and the file it is kept in.
 
 ### Print
 
-Today's Preview sidebar and 3D view under a new name, with the printer at the top of the panel,
-drawn in [phase-3-print.html](phase-3-print.html) (decision 13).
+The sidebar and 3D view that were called Preview, with the printer at the top of the panel, drawn in
+[phase-3-print.html](phase-3-print.html) (decision 13). Built (#943 to #947).
 
 - **Printer.** The first section of the panel: the list of printers and the bed's W and D. A size
   typed there makes it "Custom size". A printer that keeps a corner free says so under the sizes.
@@ -637,7 +643,7 @@ phase, and it was checked by keyboard and in both themes at a large and a small 
 | -------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | The project file (`docs/PROJECT_SCHEMA.md`)                                                                                                  | Everyone's saved projects                                                   | Nothing. It stores no window state, and the drawer and baseplates are already in it. Five lines of the schema doc said "shown in the sidebar" and were reworded with #895                                                                                                                                                                                                                                                                                                                                               |
 | `docs/HELP.md`, shown in the app                                                                                                             | Readers                                                                     | 23 lines give a menu path, 10 say "sidebar", 3 "top bar", 12 "right-click". Each phase updates the lines it makes wrong, in the same PR                                                                                                                                                                                                                                                                                                                                                                                 |
-| README                                                                                                                                       | Visitors to the repo                                                        | "What it does" and two screenshots (`docs/images/design.png`, `preview.png`) were redone in phase 2, as its last step (#932)                                                                                                                                                                                                                                                                                                                                                                                            |
+| README                                                                                                                                       | Visitors to the repo                                                        | "What it does" and two screenshots (`docs/images/design.png`, `preview.png`) were redone in phase 2, as its last step (#932). The second is `print.png` since phase 3 (#948)                                                                                                                                                                                                                                                                                                                                            |
 | Menu names File, Edit, Arrange, Help                                                                                                         | People's habits, and 198 `app.menu(` calls in the tests                     | Stay                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
 | Keyboard shortcuts (`lib/file-keys.ts`, `lib/canvas-keys.ts`)                                                                                | People's hands                                                              | Every one stays. Tool keys are new                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
 | The Welcome screen's "New project" button                                                                                                    | `tools/check-installers.mts:210` waits for it before a release is published | The label stays, and the check only waits for the button. From phase 2 the button opens the New project dialog (decision 12)                                                                                                                                                                                                                                                                                                                                                                                            |
