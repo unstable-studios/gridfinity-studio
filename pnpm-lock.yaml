@@ -186,7 +186,7 @@ overrides:
   '@electron/universal@2>minimatch': ^11.0.21
   app-builder-lib@26>minimatch: ^11.0.21
   app-builder-lib@26>semver: ^7.8.6
-  app-builder-lib@26>tar: ^8.1.12
+  app-builder-lib@26>tar: ^8.2.5
   electron-updater@6>semver: ^7.8.6
 
 importers:
@@ -5094,6 +5094,10 @@ packages:
     resolution: {integrity: sha512-4XjYPYgLAbjmPxcXv/3CNUO3aNJ17yVhYGbGLlI7ZUnT9BU8Jy24Vs1+6IhLzx3DGPdTom1SNkuvvXblX4CH2w==}
     engines: {node: '>=22'}
 
+  tar@8.2.5:
+    resolution: {integrity: sha512-JHDk3SXXxk0I/sPA8NIBN4q8vsPMZVXKFE5lDs9c/5nTpmC2SjAhOnj7UERDyEnHzRxOW5vOSZ+IiIQUpTyQkA==}
+    engines: {node: '>=22'}
+
   temp-file@3.4.0:
     resolution: {integrity: sha512-C5tjlC/HCtVUOi3KWVokd4vHVViOmGjtLwIh4MuzPo/nMYTV/p1urt3RnMz2IWXDdKEGJH3k5+KPxtqRsUYGtg==}
 
@@ -7750,7 +7754,7 @@ snapshots:
       proper-lockfile: 4.1.2
       resedit: 1.7.2
       semver: 7.8.6
-      tar: 8.1.12
+      tar: 8.2.5
       temp-file: 3.4.0
       tiny-async-pool: 1.3.0
       unzipper: 0.12.5
@@ -10770,6 +10774,8 @@ snapshots:
   tapable@2.3.4: {}
 
   tar@8.1.12: {}
+
+  tar@8.2.5: {}
 
   temp-file@3.4.0:
     dependencies:
