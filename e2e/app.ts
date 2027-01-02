@@ -479,6 +479,35 @@ export class StudioApp {
     return this.page.getByRole('radio', { name: PRINT_VIEW_NAMES[view], exact: true })
   }
 
+  /** The Printer section, at the top of the left panel in Print. */
+  get printerSection(): Locator {
+    return this.leftPanel.getByRole('group', { name: SECTION_NAMES.printer, exact: true })
+  }
+
+  /** The list of printers in that section. */
+  get printer(): Locator {
+    return this.printerSection.getByRole('combobox', { name: SECTION_NAMES.printer })
+  }
+
+  /** Choose a printer in Print, by its name in the list. */
+  async choosePrinter(name: string): Promise<void> {
+    await this.printer.click()
+    await this.page.getByRole('option', { name, exact: true }).click()
+    await expect(this.printer).toHaveText(name)
+  }
+
+  /** Type the size of the print bed in Print, in mm, once any printer is chosen. */
+  async typeBedSize(width: number, depth: number): Promise<void> {
+    for (const [side, mm] of Object.entries({ width, depth })) {
+      const field = this.printerSection.getByRole('button', { name: new RegExp(`^Bed ${side}`) })
+      await field.click()
+      const input = this.printerSection.getByRole('textbox')
+      await input.fill(String(mm))
+      await input.press('Enter')
+      await expect(field).toHaveText(`${mm}mm`)
+    }
+  }
+
   /**
    * The panel down the left side. Under the project's name it has, in Design, two tabs: Outline,
    * with the space, the baseplates, the bins with what is in each under it and what is in no

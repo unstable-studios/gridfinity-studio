@@ -1,13 +1,14 @@
+import { useId } from 'react'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { NumericInput } from '@/components/ui/numeric-input'
 import { useAppMode } from '@/hooks/useAppMode'
 import { useExport } from '@/hooks/useExport'
 import { setPlateSpacing, usePlateSpacing } from '@/hooks/usePlateSpacing'
-import { useBedChoice } from '@/hooks/usePrintBed'
+import { usePrintBed } from '@/hooks/usePrintBed'
 import { useLayoutEngine } from '@/layout-engine'
 import { itemLabel, itemNoun } from '@/lib/export-items'
-import { PRINTERS, bedSizeText, noPlateText } from '@/lib/print-bed'
-import { NO_BED_TEXT, PLATE_SPACING_LIMITS, platesCount } from '@/lib/print-plates'
+import { noPlateText } from '@/lib/print-bed'
+import { PLATE_SPACING_LIMITS, platesCount } from '@/lib/print-plates'
 import type { PlatePlan, PlateSpacing } from '@/lib/print-plates'
 import { SidebarSection } from './SidebarSection'
 import { PRINT_VIEW_NAMES, SECTION_NAMES } from '../../../shared/names'
@@ -17,14 +18,15 @@ const LINK_STYLE =
 
 /**
  * In Print's sidebar: the switch between the layout and the plates, and what is on each. Nothing
- * while the project has nothing to export.
+ * while the project has nothing to export. With no printer there is no bed to lay plates out on, so
+ * Plates is dimmed, with its reason under the switch. It stays where the keyboard reaches it.
  */
 export default function PlatesPanel(): React.JSX.Element | null {
   const { items, chosen, view, setView, plates } = useExport()
-  const bed = useBedChoice()
+  const noBed = usePrintBed() === null
+  const reasonId = useId()
   const spacing = usePlateSpacing()
   const names = new Map(items.map((item) => [item.id, itemLabel(item)]))
-  const printer = PRINTERS.find(({ id }) => id === bed?.printer)?.name
 
   const spacingField = (label: string, field: keyof PlateSpacing): React.JSX.Element => (
     <NumericInput
@@ -44,31 +46,38 @@ export default function PlatesPanel(): React.JSX.Element | null {
   if (items.length === 0) return null
   return (
     <>
-      <ToggleGroup
-        type="single"
-        aria-label="View"
-        className="flex w-full"
-        value={view}
-        onValueChange={(value) => {
-          if (value === 'layout' || value === 'plates') setView(value)
-        }}
-      >
-        <ToggleGroupItem value="layout" className="flex-1 justify-center">
-          {PRINT_VIEW_NAMES.layout}
-        </ToggleGroupItem>
-        <ToggleGroupItem value="plates" className="flex-1 justify-center">
-          {PRINT_VIEW_NAMES.plates}
-        </ToggleGroupItem>
-      </ToggleGroup>
+      <div className="space-y-1">
+        <ToggleGroup
+          type="single"
+          aria-label="View"
+          className="flex w-full"
+          value={view}
+          onValueChange={(value) => {
+            if (value === 'layout' || (value === 'plates' && !noBed)) setView(value)
+          }}
+        >
+          <ToggleGroupItem value="layout" className="flex-1 justify-center">
+            {PRINT_VIEW_NAMES.layout}
+          </ToggleGroupItem>
+          <ToggleGroupItem
+            value="plates"
+            aria-disabled={noBed || undefined}
+            aria-describedby={noBed ? reasonId : undefined}
+            className="flex-1 justify-center aria-disabled:cursor-not-allowed aria-disabled:opacity-50"
+          >
+            {PRINT_VIEW_NAMES.plates}
+          </ToggleGroupItem>
+        </ToggleGroup>
+        {noBed && (
+          <p id={reasonId} className="text-xs text-zinc-600 dark:text-zinc-400">
+            Choose a printer to see plates.
+          </p>
+        )}
+      </div>
 
-      {view === 'plates' && !plates && (
-        <p className="text-xs text-zinc-600 dark:text-zinc-400">{NO_BED_TEXT}</p>
-      )}
-
-      {view === 'plates' && plates && bed && (
+      {view === 'plates' && plates && (
         <SidebarSection title={`${SECTION_NAMES.plates} (${plates.plates.length})`}>
           <div className="space-y-2 text-xs text-zinc-600 dark:text-zinc-400">
-            <p>{(printer ? `${printer}, ` : '') + bedSizeText(bed.bed)}</p>
             <div className="space-y-1">
               {spacingField('Margin', 'margin')}
               {spacingField('Gap', 'gap')}

@@ -346,14 +346,13 @@ test('a bin’s and a pocket’s properties, New project, Print and Preferences 
   await app.openExport()
   await read('Export in Print')
   await app.closeExport()
-  await app.printView('plates').click()
-  await expect(page.getByText(/^Choose a printer in Edit > Preferences…/)).toBeVisible()
-  await read('Plates in Print with no printer chosen')
+  await expect(page.getByText('Choose a printer to see plates.')).toBeVisible()
+  await read('Print with no printer chosen')
 
   // ── Preferences, each tab ──────────────────────────────────────────────────
   await app.menu('preferences')
   const preferences = page.getByRole('dialog', { name: 'Preferences' })
-  const tabs = ['General', 'Colors', 'Printer', 'Units', 'Gridfinity']
+  const tabs = ['General', 'Colors', 'Units', 'Gridfinity']
   await expect(preferences.getByRole('tab')).toHaveText(tabs)
   for (const name of tabs) {
     const tab = preferences.getByRole('tab', { name, exact: true })
@@ -364,16 +363,15 @@ test('a bin’s and a pocket’s properties, New project, Print and Preferences 
   }
 
   // ── The print plates, once a printer is chosen ─────────────────────────────
-  await preferences.getByRole('tab', { name: 'Printer', exact: true }).click()
-  const printer = preferences.getByRole('combobox', { name: 'Print bed' })
-  await printer.click()
+  await page.keyboard.press('Escape')
+  await expect(preferences).toHaveCount(0)
+  await app.printer.click()
   const bed = page.getByRole('option', { name: 'Bambu Lab A1 mini', exact: true })
   await expect(bed).toBeVisible()
   await read('the printers to choose from')
   await bed.click()
-  await expect(printer).toHaveText('Bambu Lab A1 mini')
-  await page.keyboard.press('Escape')
-  await expect(preferences).toHaveCount(0)
+  await expect(app.printer).toHaveText('Bambu Lab A1 mini')
+  await app.printView('plates').click()
   await expect(app.plateList.getByText(/^Baseplate 1/)).toBeVisible()
   await read('the print plates in Print')
 
@@ -388,7 +386,7 @@ test('a bin’s and a pocket’s properties, New project, Print and Preferences 
     'Baseplate 1: Mounting screw holes. Left out: too large for a cell. Make them smaller.',
     'aria-label: Export Baseplate 1',
     'Ready',
-    'Choose a printer in Edit > Preferences…',
+    'Choose a printer to see plates.',
     'Print background',
     'Empty Print view',
     'This project',

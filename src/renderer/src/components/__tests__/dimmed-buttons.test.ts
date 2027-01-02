@@ -121,6 +121,13 @@ const ALLOWED: readonly Allowed[] = [
     count: 1,
     why: 'busy while an export runs, with its progress beside it: not dimmed, and no reason'
   },
+  {
+    file: 'PlatesPanel.tsx',
+    tag: 'ToggleGroupItem',
+    attribute: 'aria-disabled',
+    count: 1,
+    why: 'one side of a switch, which keeps its place for the keyboard, with its reason under it'
+  },
   { file: 'Navbar.tsx', tag: 'MenubarItem', attribute: 'disabled', count: 18, why: MENU },
   { file: 'Navbar.tsx', tag: 'MenubarSubTrigger', attribute: 'disabled', count: 1, why: MENU },
   { file: 'Navbar.tsx', tag: 'ReasonedMenuItem', attribute: 'disabled', count: 3, why: MENU_REASON }, // prettier-ignore

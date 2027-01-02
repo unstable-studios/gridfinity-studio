@@ -8,6 +8,7 @@ import LeftPanel, { PanelList } from './left-panel/LeftPanel'
 import LeftPanelTabs from './left-panel/LeftPanelTabs'
 import LibraryTab from './left-panel/LibraryTab'
 import NotInABinSection from './left-panel/NotInABinSection'
+import PrinterSection from './left-panel/PrinterSection'
 import SpaceSection from './left-panel/SpaceSection'
 import { useOutline } from './left-panel/useOutline'
 
@@ -17,7 +18,7 @@ import { useOutline } from './left-panel/useOutline'
  * the same whatever tool is active and whichever side of the project is worked on, the
  * baseplates or the bins (`useBaseplateWork`). A section (`left-panel/`) takes what it shows from
  * hooks and props and never asks the mode, the tool or whether baseplates are being worked on.
- * Print's two use `useExport`, which has plates only in Print.
+ * Print's use `useExport`, which has plates only in Print.
  */
 export default function Sidebar(): React.JSX.Element {
   const { mode } = useAppMode()
@@ -57,6 +58,7 @@ function DesignSections(): React.JSX.Element {
 function PrintSections(): React.JSX.Element {
   return (
     <>
+      <PrinterSection />
       <PlatesPanel />
       <ExportLists />
       <BuildWarnings />

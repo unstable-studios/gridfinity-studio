@@ -219,14 +219,9 @@ test('a bin larger than the print bed is marked, and can still be made', async (
   const { page } = app
   const tooBig = 'Larger than the print bed.'
   const choosePrinter = async (name: string): Promise<void> => {
-    await app.menu('preferences')
-    await page.getByRole('tab', { name: 'Printer' }).click()
-    await page.getByRole('combobox', { name: 'Print bed' }).click()
-    await page.getByRole('option', { name, exact: true }).click()
-    await expect(page.getByRole('combobox', { name: 'Print bed' })).toHaveText(name)
-    await page.keyboard.press('Escape')
-    // Gone, not fading out: it would be in a picture of the canvas.
-    await expect(page.getByRole('dialog')).toHaveCount(0)
+    await app.switchTo('review')
+    await app.choosePrinter(name)
+    await app.switchTo('layout')
   }
   const row = (bin: string): ReturnType<typeof page.getByRole> => app.row(bin)
 
@@ -259,6 +254,10 @@ test('a bin larger than the print bed is marked, and can still be made', async (
   await expect(page.getByTitle(tooBig)).toHaveCount(0)
   const unmarked = await canvasPicture()
   await expect.poll(() => canvasMatches(unmarked), 'the canvas is still').toBe(true)
+
+  // Going to Print and back changes nothing by itself.
+  await choosePrinter('None')
+  await expect.poll(() => canvasMatches(unmarked), 'the canvas is as it was').toBe(true)
 
   // A 180 mm bed: the large bin does not fit, the small one does.
   await choosePrinter('Bambu Lab A1 mini')
@@ -320,24 +319,10 @@ test('a bin larger than the print bed splits into pieces that fit, in one undo s
   expect(pocket.groupId, 'the pocket is in the bin').toBe(bin.id)
 
   // A 100 × 50 mm bed takes two units across and one deep, so the 2×2 bin is cut in two.
-  await app.menu('preferences')
-  await page.getByRole('tab', { name: 'Printer' }).click()
-  await page.getByRole('combobox', { name: 'Print bed' }).click()
-  await page.getByRole('option', { name: 'Custom', exact: true }).click()
-  for (const [side, mm] of [
-    ['Width', 100],
-    ['Depth', 50]
-  ] as const) {
-    const field = page
-      .getByRole('dialog')
-      .locator(`xpath=.//span[normalize-space(.)="${side}"]/following-sibling::div[1]`)
-    await field.getByRole('button').click()
-    await field.locator('input').fill(String(mm))
-    await field.locator('input').press('Enter')
-    await expect(field.getByRole('button')).toHaveText(`${mm}mm`)
-  }
-  await page.keyboard.press('Escape')
-  await expect(page.getByRole('dialog')).toHaveCount(0)
+  await app.switchTo('review')
+  await app.choosePrinter('Custom size')
+  await app.typeBedSize(100, 50)
+  await app.switchTo('layout')
 
   const binRow = app.row('Bin 1')
   await expect(binRow.getByTitle(tooBig)).toBeVisible()
@@ -411,24 +396,10 @@ test('a bin larger than the print bed can be split along cuts placed by hand', a
   expect(bin.width).toBeGreaterThan(160)
   // The default grid unit, in mm.
   const unit = 42
-  await app.menu('preferences')
-  await page.getByRole('tab', { name: 'Printer' }).click()
-  await page.getByRole('combobox', { name: 'Print bed' }).click()
-  await page.getByRole('option', { name: 'Custom', exact: true }).click()
-  for (const [side, mm] of [
-    ['Width', 100],
-    ['Depth', 50]
-  ] as const) {
-    const bedField = page
-      .getByRole('dialog')
-      .locator(`xpath=.//span[normalize-space(.)="${side}"]/following-sibling::div[1]`)
-    await bedField.getByRole('button').click()
-    await bedField.locator('input').fill(String(mm))
-    await bedField.locator('input').press('Enter')
-    await expect(bedField.getByRole('button')).toHaveText(`${mm}mm`)
-  }
-  await page.keyboard.press('Escape')
-  await expect(page.getByRole('dialog')).toHaveCount(0)
+  await app.switchTo('review')
+  await app.choosePrinter('Custom size')
+  await app.typeBedSize(100, 50)
+  await app.switchTo('layout')
 
   // Placing starts from the cuts that fit. Take them all away to start from none.
   await app.row('Bin 1').click()

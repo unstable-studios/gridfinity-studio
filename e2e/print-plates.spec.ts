@@ -73,19 +73,6 @@ const leftOutList = (): Locator => app.page.getByRole('list', { name: 'Not on a 
 /** The bins on all plates together. */
 const binsOnPlates = (): Locator => plateList().locator('> li').getByRole('listitem')
 
-/** Choose a printer in Preferences, which stays open. Gives the list it is chosen in. */
-async function choosePrinter(name: string): Promise<Locator> {
-  const { page } = app
-  await app.menu('preferences')
-  await page.getByRole('tab', { name: 'Printer' }).click()
-  const printer = page.getByRole('combobox', { name: 'Print bed' })
-  await printer.click()
-  await page.getByRole('option', { name, exact: true }).click()
-  // The list is closed, so Escape closes Preferences.
-  await expect(printer).toHaveText(name)
-  return printer
-}
-
 /** A bed 180 mm square. */
 const BED = { printBed: { width: 180, depth: 180 } }
 /** A bin of 209 mm, which that bed can't take, and seven bars of 4 units. */
@@ -115,23 +102,57 @@ async function expectBarsOnPlates(): Promise<void> {
   await expect(leftOutList().getByText('Bin 1 is larger than the print bed.')).toBeVisible()
 }
 
-test('the list of print beds has the focus again once a bed is chosen', async () => {
+test('the list of printers has the focus again once one is chosen, in an empty project too', async () => {
   await startWithBins([])
   const { page } = app
-  const printer = await choosePrinter('Bambu Lab A1 mini')
-  await expect(printer).toBeFocused()
+  await app.switchTo('review')
+  await app.choosePrinter('Bambu Lab A1 mini')
+  await expect(app.printer).toBeFocused()
   // Also when it was opened from a field that is gone once left.
-  const preferences = page.getByRole('dialog')
-  await preferences
-    .getByRole('button', { name: /^180\s*mm$/ })
-    .first()
-    .click()
-  await expect(preferences.getByRole('textbox')).toBeFocused()
-  await printer.click()
+  const section = app.printerSection
+  await section.getByRole('button', { name: /^Bed width/ }).click()
+  await expect(section.getByRole('textbox')).toBeFocused()
+  await app.printer.click()
   await page.getByRole('option', { name: 'Bambu Lab A1 mini', exact: true }).click()
-  await expect(printer).toBeFocused()
-  await page.keyboard.press('Escape')
-  await expect(page.getByRole('dialog')).toHaveCount(0)
+  await expect(app.printer).toBeFocused()
+
+  // A size typed in is no listed printer's.
+  await app.typeBedSize(300, 310)
+  await expect(app.printer).toHaveText('Custom size')
+  // With nothing to lay out, there is no switch to Plates.
+  await expect(app.printView('plates')).toHaveCount(0)
+
+  // Kept on this computer: the same after a restart.
+  app = await app.restart()
+  await app.startProject()
+  await app.switchTo('review')
+  await expect(app.printer).toHaveText('Custom size')
+  const depth = app.printerSection.getByRole('button', { name: /^Bed depth/ })
+  await expect(depth).toHaveText('310mm')
+  // So is a listed one, with the corner it keeps free.
+  const corner = (): Locator => app.page.getByText(/^The printer keeps 18 × 28 mm free/)
+  await app.choosePrinter('Bambu Lab P1, X1')
+  await expect(corner()).toBeVisible()
+  app = await app.restart()
+  await app.startProject()
+  await app.switchTo('review')
+  await expect(app.printer).toHaveText('Bambu Lab P1, X1')
+  await expect(corner()).toBeVisible()
+
+  // A drag given up with Esc changes nothing. One that is let go makes the size a custom one.
+  const width = app.printerSection.getByRole('button', { name: /^Bed width/ })
+  const box = (await width.boundingBox())!
+  const [x, y] = [box.x + box.width / 2, box.y + box.height / 2]
+  for (const key of ['Escape', null]) {
+    await app.page.mouse.move(x, y)
+    await app.page.mouse.down()
+    await app.page.mouse.move(x - 30, y, { steps: 6 })
+    await expect(app.printer).toHaveText('Custom size')
+    if (key) await app.page.keyboard.press(key)
+    await app.page.mouse.up()
+    await expect(app.printer).toHaveText(key ? 'Bambu Lab P1, X1' : 'Custom size')
+    await expect(corner()).toHaveCount(key ? 1 : 0)
+  }
 
   expect(app.errors, 'no renderer errors').toEqual([])
 })
@@ -139,20 +160,42 @@ test('the list of print beds has the focus again once a bed is chosen', async ()
 test('there are no plates, and none to export, until a printer is chosen', async () => {
   await startWithBins(BARS)
   const { page } = app
+  const perPlate = page.getByRole('radio', { name: 'File per plate', exact: true })
   await app.switchTo('review')
   await expect(page.getByText(/\bReady$/)).toHaveCount(BARS.length, { timeout: 30_000 })
-  await show('plates')
-  await expect(page.getByText(/^Choose a printer in Edit > Preferences…/)).toBeVisible()
+
+  // Dimmed, with its reason, and a press does nothing. The keyboard still reaches it.
+  await expect(app.printer).toHaveText('None')
+  const plates = app.printView('plates')
+  await expect(plates).toBeDisabled()
+  await expect(plates).toHaveAccessibleDescription('Choose a printer to see plates.')
+  await plates.click({ force: true })
+  await expect(app.printView('layout')).toBeChecked()
+  await plates.focus()
+  await expect(plates).toBeFocused()
+
   await app.openExport()
+  await perPlate.click()
   await expect(app.commandButton('exportAs3mf')).toBeDisabled()
+  await expect(app.commandButton('exportAs3mf')).toHaveAccessibleDescription(
+    'Choose a printer to export a file per plate.'
+  )
   await app.closeExport()
 
-  await choosePrinter('Bambu Lab A1 mini')
-  await page.keyboard.press('Escape')
-  await expect(page.getByRole('dialog')).toHaveCount(0)
+  await app.choosePrinter('Bambu Lab A1 mini')
+  await expect(plates).toBeEnabled()
+  await expect(plates).toHaveAccessibleDescription('')
+  await show('plates')
   await expectBarsOnPlates()
   await app.openExport()
   await expect(app.commandButton('exportAs3mf')).toBeEnabled()
+  await app.closeExport()
+
+  // Without a printer again, the layout shows.
+  await app.choosePrinter('None')
+  await expect(app.printView('layout')).toBeChecked()
+  await expect(plateList()).toHaveCount(0)
+  await expect(plates).toBeDisabled()
 
   expect(app.errors, 'no renderer errors').toEqual([])
 })
@@ -184,10 +227,9 @@ test('the plates shown are the plates exported', async () => {
   const file = join(app.dir, 'kit.gfstudio')
   const before = await app.save(file)
   await app.switchTo('review')
-  await show('plates')
   await expect(page.getByText(/\bReady$/)).toHaveCount(BARS.length, { timeout: 30_000 })
-  await choosePrinter('Bambu Lab A1 mini')
-  await page.keyboard.press('Escape')
+  await app.choosePrinter('Bambu Lab A1 mini')
+  await show('plates')
   await expectBarsOnPlates()
 
   // Export saves what shows, a file for each plate, with nothing else to choose.
@@ -361,16 +403,14 @@ test('a bin too large to clear the corner a printer keeps free is named, and fit
   const { page } = app
   const leftOut = leftOutList()
   await app.switchTo('review')
-  await show('plates')
   // The A1 keeps nothing free: one plate for the four bins, and one for the large bin.
-  await choosePrinter('Bambu Lab A1')
-  await page.keyboard.press('Escape')
+  await app.choosePrinter('Bambu Lab A1')
+  await show('plates')
   await expect(app.listTitle('plates', 2)).toBeVisible()
   await expect(leftOut).toHaveCount(0)
 
-  await choosePrinter('Bambu Lab P1, X1')
+  await app.choosePrinter('Bambu Lab P1, X1')
   await expect(page.getByText('The printer keeps 18 × 28 mm free at the front left.')).toBeVisible()
-  await page.keyboard.press('Escape')
   await expect(
     leftOut.getByText('Bin 5 is too large to clear the corner the printer keeps free.')
   ).toBeVisible()
@@ -397,8 +437,7 @@ test('a printer that keeps a corner of its bed free gets no bin in it', async ()
   await expect(leftOutList()).toHaveCount(0)
 
   // The large bin is left out, and the others are laid out and exported without it.
-  await choosePrinter('Bambu Lab P1, X1')
-  await page.keyboard.press('Escape')
+  await app.choosePrinter('Bambu Lab P1, X1')
   await expect(
     leftOutList().getByText('Bin 5 is too large to clear the corner the printer keeps free.')
   ).toBeVisible()

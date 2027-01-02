@@ -82,6 +82,7 @@ const WRITTEN_OUT: Record<string, Array<[id: string, name: string]>> = {
     ['baseplates', 'Baseplates'],
     ['bins', 'Bins'],
     ['notInBin', 'Not in a bin'],
+    ['printer', 'Printer'],
     ['plates', 'Plates'],
     ['shapes', 'Shapes'],
     ['binProperties', 'Bin properties'],

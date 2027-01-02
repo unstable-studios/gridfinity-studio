@@ -2,18 +2,7 @@ import { useId, useState } from 'react'
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue
-} from '@/components/ui/select'
-import { NumericInput } from '@/components/ui/numeric-input'
-import { setBedChoice, useBedChoice } from '@/hooks/usePrintBed'
 import { binFloorWarnings } from '@/lib/pocket-floor'
-import { BED_SIDE_LIMITS, PRINTERS } from '@/lib/print-bed'
-import type { PrintBed } from '@/lib/print-bed'
 import { useProject } from '@/hooks/useProject'
 import { isBinGroup, useEngineState, useLayoutEngine } from '@/layout-engine'
 import { useTheme } from '@unstable-studios/ui'
@@ -48,15 +37,7 @@ export default function PreferencesModal({
 }: PreferencesModalProps): React.JSX.Element {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent
-        className="sm:max-w-4xl"
-        // Escape in a number being typed gives up the typing. It does not close Preferences.
-        onEscapeKeyDown={(event) => {
-          if (event.target instanceof Element && event.target.matches('[data-numeric-edit]')) {
-            event.preventDefault()
-          }
-        }}
-      >
+      <DialogContent className="sm:max-w-4xl">
         <DialogHeader>
           <DialogTitle>Preferences</DialogTitle>
         </DialogHeader>
@@ -67,7 +48,6 @@ export default function PreferencesModal({
               <TabGroupLabel>App</TabGroupLabel>
               <TabsTrigger value="general">General</TabsTrigger>
               <TabsTrigger value="colors">Colors</TabsTrigger>
-              <TabsTrigger value="printer">Printer</TabsTrigger>
               <TabGroupLabel className="mt-3">This project</TabGroupLabel>
               <TabsTrigger value="units">Units</TabsTrigger>
               <TabsTrigger value="gridfinity">Gridfinity</TabsTrigger>
@@ -84,9 +64,6 @@ export default function PreferencesModal({
               </TabsContent>
               <TabsContent value="colors">
                 <ColorsTab />
-              </TabsContent>
-              <TabsContent value="printer">
-                <PrinterTab />
               </TabsContent>
             </div>
           </div>
@@ -138,92 +115,6 @@ function GeneralTab(): React.JSX.Element {
           <ToggleGroupItem value="dark">Dark</ToggleGroupItem>
         </ToggleGroup>
       </div>
-    </div>
-  )
-}
-
-/** The bed a new custom size starts from. */
-const STARTING_CUSTOM_BED: PrintBed = { width: 220, depth: 220 }
-
-function PrinterTab(): React.JSX.Element {
-  const choice = useBedChoice()
-  const bed = choice?.bed ?? null
-  const picked = choice === null ? 'none' : (choice.printer ?? 'custom')
-
-  const pick = (value: string): void => {
-    if (value === 'none') {
-      setBedChoice(null)
-    } else if (value === 'custom') {
-      const { width, depth } = bed ?? STARTING_CUSTOM_BED
-      setBedChoice({ bed: { width, depth }, printer: null })
-    } else {
-      const printer = PRINTERS.find((p) => p.id === value)
-      if (printer) setBedChoice({ bed: printer.bed, printer: printer.id })
-    }
-  }
-  // A size typed in is the person's own, whichever printer it started from.
-  const resize = (side: { width?: number; depth?: number }): void => {
-    if (bed) setBedChoice({ bed: { width: bed.width, depth: bed.depth, ...side }, printer: null })
-  }
-
-  return (
-    <div className="space-y-4">
-      <div>
-        <label
-          htmlFor="print-bed"
-          className="mb-2 block text-xs font-semibold uppercase tracking-wide text-zinc-500 dark:text-zinc-400"
-        >
-          Print bed
-        </label>
-        <Select value={picked} onValueChange={pick}>
-          <SelectTrigger id="print-bed" className="w-64">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="none">None</SelectItem>
-            {PRINTERS.map((printer) => (
-              <SelectItem key={printer.id} value={printer.id}>
-                {printer.name}
-              </SelectItem>
-            ))}
-            <SelectItem value="custom">Custom</SelectItem>
-          </SelectContent>
-        </Select>
-      </div>
-      {bed && (
-        <div className="flex w-64 gap-2">
-          <NumericInput
-            label="Width"
-            value={bed.width}
-            suffix="mm"
-            step={1}
-            precision={0}
-            min={BED_SIDE_LIMITS.min}
-            max={BED_SIDE_LIMITS.max}
-            onChange={(width) => resize({ width })}
-          />
-          <NumericInput
-            label="Depth"
-            value={bed.depth}
-            suffix="mm"
-            step={1}
-            precision={0}
-            min={BED_SIDE_LIMITS.min}
-            max={BED_SIDE_LIMITS.max}
-            onChange={(depth) => resize({ depth })}
-          />
-        </div>
-      )}
-      {bed?.excluded && (
-        <p className="text-xs text-zinc-500 dark:text-zinc-400">
-          The printer keeps {bed.excluded.width} × {bed.excluded.depth} mm free at the front left.
-        </p>
-      )}
-      <p className="text-xs text-zinc-500 dark:text-zinc-400">
-        {bed
-          ? 'Bins that don’t fit the bed are marked in the bin list.'
-          : 'Choose a bed to mark bins that are too large to print.'}
-      </p>
     </div>
   )
 }
