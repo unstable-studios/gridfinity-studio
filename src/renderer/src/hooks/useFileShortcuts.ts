@@ -1,4 +1,5 @@
 import { useEffect } from 'react'
+import type { ExampleProject } from '@/lib/example-projects'
 import { fileCommandForKey } from '@/lib/file-keys'
 import { showAppDialog } from './useAppDialogs'
 import { replaceProject } from './useCloseGuard'
@@ -10,6 +11,18 @@ import { useProject } from './useProject'
  */
 export function newProject(): Promise<void> {
   return replaceProject(() => showAppDialog('newProject'))
+}
+
+/**
+ * New from example, as the File menu asks for it: the example in place of the open project, once
+ * unsaved work is settled. The Welcome screen opens one without asking, as no project is open
+ * there. `opened` runs once the example is in place, and not when the answer was to stay.
+ */
+export function newFromExample(example: ExampleProject, opened?: () => void): Promise<void> {
+  return replaceProject(() => {
+    useProject.getState().openExample(example)
+    opened?.()
+  })
 }
 
 /**

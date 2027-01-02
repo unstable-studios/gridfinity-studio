@@ -1,5 +1,6 @@
 import { join } from 'node:path'
 import { expect, test } from '@playwright/test'
+import type { Locator } from '@playwright/test'
 import { escapeRegExp, StudioApp } from './app'
 import type { SavedProject } from './app'
 
@@ -23,6 +24,38 @@ async function openExample(name: string, description: string): Promise<void> {
   // A new project under the example's name, with nothing of the person's in it yet.
   await expect(app.leftPanel).toContainText(name)
   await expect(app.page.getByText('Unsaved', { exact: true })).toHaveCount(0)
+}
+
+/** The mark in the top bar of a project with changes that are not saved. */
+const unsavedMark = (): Locator => app.page.getByText('Unsaved', { exact: true })
+
+/**
+ * A place on the canvas inside the first bin of a project on the home view: the bin at the
+ * canvas origin, which is two cells or more each way in what these tests open.
+ */
+const IN_FIRST_BIN = { x: 400, y: 680 }
+/** A place on the canvas with nothing on it, in those projects and after the view is moved. */
+const EMPTY_CANVAS = { x: 620, y: 300 }
+
+/**
+ * Wait until the canvas has drawn what was last changed. A press is matched to an item by what
+ * is drawn, so one that comes sooner can find what was there before.
+ */
+const canvasDrawn = (): Promise<void> =>
+  app.page.evaluate(
+    () =>
+      new Promise<void>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done())))
+  )
+
+/**
+ * Pick an example from File > New from example, with a project open. The submenu lists the
+ * examples by name alone.
+ */
+async function pickFromMenu(name: string): Promise<void> {
+  await app.openMenu('file')
+  await app.menuItem('newFromExample').hover()
+  await app.menuItemNamed(name, { exact: true }).click()
+  await expect(app.menus).toHaveCount(0)
 }
 
 /** That the app has said nothing about the project: an example opens with no notice. */
@@ -173,6 +206,92 @@ test('Battery tray opens with a pattern of library pockets in each of its two bi
     expect(pattern.axes).toHaveLength(2)
     for (const axis of pattern.axes) expect(axis.count).toBeGreaterThan(1)
   }
+
+  expect(app.errors, 'no renderer errors').toEqual([])
+})
+
+test('File > New from example lists the examples, asks before it replaces unsaved work, and opens one with a project open', async () => {
+  app = await StudioApp.launch()
+  await app.startProject()
+  // A project of the person's own, with something in it to lose.
+  await app.addBin(2, 2)
+  await app.expectBinCount(1)
+  await expect(unsavedMark()).toBeVisible()
+
+  // Under New project, the examples the Welcome screen lists, in its order, by name alone.
+  await app.openMenu('file')
+  await expect(app.menus).toHaveCount(1)
+  await expect(app.submenuItems).toHaveCount(0)
+  const inFile = await app.menus.first().getByRole('menuitem').allTextContents()
+  const newProject = inFile.findIndex((item) => item.startsWith(app.commandName('newProject')))
+  expect(newProject).toBeGreaterThanOrEqual(0)
+  expect(inFile[newProject + 1]).toBe(app.commandName('newFromExample'))
+  await app.menuItem('newFromExample').hover()
+  await expect(app.submenuItems).toHaveText(EXAMPLES)
+  await app.page.keyboard.press('Escape')
+  await expect(app.menus).toHaveCount(0)
+
+  // Picking one asks about the unsaved work first. Cancel leaves the project as it was.
+  expect(await app.promptCount()).toBe(0)
+  await app.answerUnsavedPrompt('cancel')
+  await pickFromMenu('Tool tray')
+  await expect.poll(() => app.promptCount(), 'the question was asked').toBe(1)
+  await expect(app.leftPanel).toContainText('Untitled project')
+  await expect(app.leftPanel).not.toContainText('Tool tray')
+  await app.expectBinCount(1)
+  await expect(app.binRows).toHaveText([/Bin 1.*2×2 \(3u\)/])
+  await app.expectShapeCount(0)
+  await expect(unsavedMark()).toBeVisible()
+
+  // The project is left far from where an example is built, and with another tool: a press
+  // where the bin was finds nothing now.
+  const { page } = app
+  await page.mouse.click(EMPTY_CANVAS.x, EMPTY_CANVAS.y)
+  await expect(app.properties).toHaveCount(0)
+  await page.mouse.click(IN_FIRST_BIN.x, IN_FIRST_BIN.y)
+  await expect(app.propertiesHeading).toBeVisible()
+  await page.mouse.click(EMPTY_CANVAS.x, EMPTY_CANVAS.y)
+  await expect(app.properties).toHaveCount(0)
+  await page.mouse.move(700, 450)
+  await page.mouse.down({ button: 'middle' })
+  await page.mouse.move(1100, 150, { steps: 5 })
+  await page.mouse.up({ button: 'middle' })
+  await canvasDrawn()
+  await page.mouse.click(IN_FIRST_BIN.x, IN_FIRST_BIN.y)
+  await expect(app.properties).toHaveCount(0)
+  await app.selectTool('bin')
+  await app.expectToolPressed('bin')
+
+  // Choosing to drop the work opens the example under its name, with nothing to save.
+  await app.answerUnsavedPrompt('discard')
+  await pickFromMenu('Tool tray')
+  await expect.poll(() => app.promptCount(), 'the question was asked again').toBe(2)
+  await expect(app.leftPanel).toContainText('Tool tray')
+  // On the home view and with Select, as from the Welcome screen: its first bin is where the
+  // project's was before the view was moved.
+  await app.expectToolPressed('select')
+  await canvasDrawn()
+  await page.mouse.click(IN_FIRST_BIN.x, IN_FIRST_BIN.y)
+  await expect(app.propertiesHeading).toBeVisible()
+  await expect(app.leftPanel).not.toContainText('Untitled project')
+  await app.expectBinCount(2)
+  await app.expectShapeCount(5)
+  await expect(unsavedMark()).toHaveCount(0)
+  await expectNoNotice()
+
+  // An example just opened has nothing of the person's in it: another opens without asking.
+  await pickFromMenu('Desk drawer')
+  await expect(app.leftPanel).toContainText('Desk drawer')
+  await expect(app.leftPanel).not.toContainText('Tool tray')
+  await expect(app.drawerRow).toHaveAccessibleName(/^Size 220 × 180 mm/)
+  await expect(app.listTitle('baseplates', 1)).toBeVisible()
+  await app.expectBinCount(5)
+  await expect(unsavedMark()).toHaveCount(0)
+  await expectNoNotice()
+  expect(await app.promptCount(), 'nothing was asked').toBe(2)
+
+  // Opened this way it is the project the Welcome screen opens: all of it builds.
+  await expectBuiltWithNoWarning(6)
 
   expect(app.errors, 'no renderer errors').toEqual([])
 })

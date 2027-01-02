@@ -100,6 +100,7 @@ const WRITTEN_OUT: Record<string, Array<[id: string, name: string]>> = {
   ],
   COMMANDS: [
     ['newProject', 'New project'],
+    ['newFromExample', 'New from example'],
     ['openProject', 'Open project…'],
     ['openRecent', 'Open recent'],
     ['noRecentProjects', 'No recent projects'],

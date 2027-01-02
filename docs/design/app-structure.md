@@ -55,9 +55,10 @@ Next, in the order of [Phases](#phases), is phase 2, Starting out. Its screens a
 ([phase-2-starting-out.html](phase-2-starting-out.html), rendered as
 `images/phase-2-starting-out-1.png` to `-8.png`) and agreed (decision 12). Built so far: New
 project asks for the space, from the Welcome screen too (screens 2, 3 and 7, apart from screen
-3's tabs), and the Welcome screen has its new tagline, lists Recent projects before Examples and
-has the two new examples, Desk drawer and Battery tray, first among them (screens 1 and 6). The
-rest is not built yet. Phases 3 to 5 are not drawn yet.
+3's tabs), the Welcome screen has its new tagline, lists Recent projects before Examples and has
+the two new examples, Desk drawer and Battery tray, first among them (screens 1 and 6), and
+File > New from example lists the examples with a project open (screen 4). The rest is not built
+yet. Phases 3 to 5 are not drawn yet.
 Of the parts listed under [What is in good
 shape](#what-is-in-good-shape), Mike has named two so far: the grid of squares for picking a size
 went with #896 (decision 6), and the tools became a rail beside the outline that follows the
@@ -135,9 +136,10 @@ How the premise's nouns map to the app today:
    chosen, Plates shows the same 3D view and a line pointing at Preferences.
 4. **Nothing a person makes can be kept for the next project, and what ships with the app is hard
    to get back to.** The Pocket library is fixed data (`lib/pocket-library.ts`). The examples are
-   listed only on the Welcome screen (`WelcomeScreen.tsx:45` is the only use of
+   listed only on the Welcome screen (at the review `WelcomeScreen.tsx:45` was the only use of
    `EXAMPLE_PROJECTS`), and there is no command that closes a project, so once one is open the
-   examples can't be reached without restarting the app. The library is a collapsed section with
+   examples can't be reached without restarting the app (until #930, which lists them under
+   File > New from example). The library is a collapsed section with
    one dropdown, with no room for more items or for anything a person saves.
 5. **One flat list, two words.** The left sidebar lists Bins and then Shapes, with every pocket in
    the project in one list (until #895, whose third part lists each bin's pockets under its row). In
@@ -181,6 +183,7 @@ From the walk, not filed yet:
 
 - Preferences > Gridfinity: the "mm" label is cut off behind the scrollbar, at both window sizes.
 - An opened example is not fitted to the view: at 1600 × 1000 it sits small in the lower left.
+  Since #930 it opens on the home view from the menu too, which is that same view.
 - The user guide is 13,016 px of text in a 650 px pane (390 px at 800 × 600) with no contents list.
   About is 6,424 px in 222 px.
 - "Divided tray" has no dividers: it is six rectangle pockets in a solid bin.
@@ -202,7 +205,7 @@ around.
 | Make a tray for a set of tools                 | New project, Add at Bins or the Bin tool, draw pockets with three tools, set sizes in the properties                                                                | Same steps, after the New project dialog when starting from the Welcome screen (decision 12). The space is optional |
 | Fill a bin with batteries                      | Select the bin, open the collapsed Pocket library section, pick from the Item dropdown, choose One, Grid or Fill bin, Add pocket                                    | Library tab: the items are a list                                                                                   |
 | Print it all, with one bin too big for the bed | Preferences > Printer, Preview, Plates, read "Split in Design", back to Design, the bin's properties, Split, Preview again, Plates, Export                          | Print: printer, plates, split and export are in one place                                                           |
-| Look at an example again                       | Quit and restart the app                                                                                                                                            | File > New from example                                                                                             |
+| Look at an example again                       | Quit and restart the app (until #930)                                                                                                                               | File > New from example                                                                                             |
 | Change one pocket among many                   | Scan a flat list of look-alike rows, or click on the canvas                                                                                                         | Outline: pockets are under their bin                                                                                |
 | Change the magnet holes for the project        | Edit > Preferences > This project > Gridfinity                                                                                                                      | Unchanged                                                                                                           |
 | Check the result in 3D                         | Preview                                                                                                                                                             | Print > Layout                                                                                                      |
@@ -454,8 +457,8 @@ its screens (decision 9) and phase 2's with its screens (decision 12).
 - The Pocket library section of the sidebar (phase 2). It becomes the Library tab.
 - Preferences > Printer (phase 3). It moves to Print.
 - New project asks one more thing, the space's size, and it can be left empty (phase 2).
-- The Welcome screen's New project asks what File > New project asks (phase 2). Today it makes an
-  untitled project at once.
+- The Welcome screen's New project asks what File > New project asks (phase 2). Until #927 it
+  made an untitled project at once.
 
 ### Starting out
 
@@ -472,7 +475,7 @@ cell, whatever is in it.
 
 The Welcome screen keeps New project and Open project…, with the tagline "Plan a space, lay out its
 baseplates and bins, and export them for printing." Its New project opens the same dialog as
-File > New project; today it makes an untitled project at once. Recent projects come before
+File > New project; until #927 it made an untitled project at once. Recent projects come before
 Examples, since a person coming back wants their own work first. The examples get a
 File > New from example submenu so they can be reached with a project open. They are starting
 points, not the library: a template, in Mike's sense, is a reusable part and lives in the Library
@@ -487,7 +490,20 @@ pocket and a pattern of it. Both are made by the functions New project and the l
 (`lib/example-projects.ts`), so they change with them. "Desk drawer" says a word decision 10 took
 out of the window. There it named the space, which can be a shelf or a box as well; here it names
 one thing the example is of, as the New project dialog's "a drawer, a shelf or a box" does. Both
-word checks allow exactly that name, the project's name once the example is open included.
+word checks allow exactly that name, the project's name once the example is open included. Mike,
+2027-01-02, asked whether the name should stay: "Desk drawer is fine as an example lol".
+
+Built (#930): New from example is under New project in File and opens a submenu of the examples by
+name alone, from the list the Welcome screen shows (`EXAMPLE_PROJECTS`), so an example added to
+that list is in both. Picking one asks first when there is unsaved work, as New project, Open
+project… and Open recent do (`replaceProject()`), and Cancel leaves the project as it was. The
+example then opens as it does from the Welcome screen: under its name, with no file and nothing to
+save, on the home view and with the Select tool. An example is built at the canvas origin, and
+the view and the tool are the window's, not the project's, so without that one chosen after the
+open project's view was moved could open out of sight, with a drawing tool still active. Any
+other project still opens with the view where it is. The menu bar in the window is the only menu
+the app builds. It builds no native one and leaves Electron's default menu as it is, so that is
+the one place the submenu is.
 
 ### Words
 

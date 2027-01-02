@@ -1,6 +1,6 @@
 /**
- * The example projects listed on the welcome screen. Each is built in code, in the form a
- * saved project has, and opens as a new unsaved project.
+ * The example projects listed on the welcome screen and under File > New from example. Each is
+ * built in code, in the form a saved project has, and opens as a new project with no file.
  *
  * What the window makes for a person is made here by the functions it makes them with, so an
  * example holds what the app would have made: a space and its baseplate as New project plans

@@ -174,12 +174,14 @@ export interface Command extends Named {
  * commands that can run on the selection, in this order. Three commands are also a button on the
  * rail, under the name `rail` gives them (`lib/tool-rail.ts` has which selection gets which).
  *
- * Not here, since they are not commands with a name of their own: the files under Open recent,
- * the bins under Move to bin, "Put in 3 bins" for more than one bin, and Help's lines about the
- * version and updates (`lib/update-menu.ts`).
+ * Not here, since they are not commands with a name of their own: the examples under New from
+ * example, which are named where they are made (`lib/example-projects.ts`), the files under Open
+ * recent, the bins under Move to bin, "Put in 3 bins" for more than one bin, and Help's lines
+ * about the version and updates (`lib/update-menu.ts`).
  */
 export const COMMANDS = [
   { id: 'newProject', name: 'New project', menus: ['file'] },
+  { id: 'newFromExample', name: 'New from example', menus: ['file'] },
   { id: 'openProject', name: 'Open project…', menus: ['file'] },
   { id: 'openRecent', name: 'Open recent', menus: ['file'] },
   { id: 'noRecentProjects', name: 'No recent projects', menus: ['file'] },

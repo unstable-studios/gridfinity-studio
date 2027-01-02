@@ -68,10 +68,13 @@ interface ProjectState {
    */
   loadId: number
   /**
-   * The `loadId` of the project that opens with the view fitted to its space: a new one made
-   * with a size. Any other opens with the view where it is. Not saved with the session.
+   * The view a project opens on, when it is not the view as it was left. `load` is the `loadId`
+   * it holds for. A new project made with a size opens on its `space`, fitted. An example opens
+   * on the `home` view, where it is built: chosen in File > New from example, the view is the
+   * open project's, which can be far from there. Any other project opens with the view where
+   * it is. Not saved with the session.
    */
-  fittedLoad: number | null
+  openingView: { load: number; view: 'space' | 'home' } | null
   /**
    * The project as it is in its file, or as it was opened, in JSON. Null when that is not known:
    * a new project has no file, a session kept across a reload holds only the changed one, and a
@@ -272,7 +275,7 @@ const useProjectStore = create<ProjectState>()((set, get, api) => {
     project: saved.project,
     filePath: saved.filePath,
     loadId: 0,
-    fittedLoad: null,
+    openingView: null,
     savedJson: null,
     isModified: saved.isModified,
     ...(saved.project && !saved.isModified && unchanged(saved.project)),
@@ -380,7 +383,7 @@ const useProjectStore = create<ProjectState>()((set, get, api) => {
         project,
         filePath: null,
         loadId,
-        fittedLoad: config?.space ? loadId : null,
+        openingView: config?.space ? { load: loadId, view: 'space' } : null,
         savedJson: null,
         isModified: true,
         bakeResults: new Map(),
@@ -391,10 +394,12 @@ const useProjectStore = create<ProjectState>()((set, get, api) => {
 
     openExample: (example) => {
       const project = repairProject(example.build())
+      const loadId = get().loadId + 1
       set({
         project,
         filePath: null,
-        loadId: get().loadId + 1,
+        loadId,
+        openingView: { load: loadId, view: 'home' },
         // Nothing of the person's is in it yet, so closing it does not ask to save.
         ...unchanged(project),
         bakeResults: new Map(),

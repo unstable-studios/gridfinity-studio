@@ -22,6 +22,7 @@ import type { Root } from 'react-dom/client'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { useProject } from '@/hooks/useProject'
 import { useUndoRedo } from '@/hooks/useUndoRedo'
+import { EXAMPLE_PROJECTS } from '@/lib/example-projects'
 import type { DrawerAlign } from '@/lib/drawer'
 import type { NewSpace } from '@/lib/new-project-space'
 import { hasUnsavedWork } from '@/lib/unsaved-work'
@@ -143,7 +144,7 @@ it('leaves the view where it is for a project with no size, and for one that is 
   await create({ name: 'Empty' })
   const start = engine.getViewport()
   expect(engine.getDrawer()).toBeNull()
-  expect(useProject.getState().fittedLoad).toBeNull()
+  expect(useProject.getState().openingView).toBeNull()
 
   // Where a person left it.
   await act(async () => engine.zoomTo(0.7, { x: 300, y: 200 }))
@@ -161,10 +162,35 @@ it('leaves the view where it is for a project with no size, and for one that is 
   await create({ space: { width: 400, depth: 300, fill: false, align: CENTERED } })
   const onSpace = engine.getViewport()
   expect(onSpace).not.toEqual(left)
-  expect(useProject.getState().fittedLoad).toBe(useProject.getState().loadId)
+  expect(useProject.getState().openingView).toEqual({
+    load: useProject.getState().loadId,
+    view: 'space'
+  })
   await create({ name: 'Empty' })
-  expect(useProject.getState().fittedLoad).toBeNull()
+  expect(useProject.getState().openingView).toBeNull()
   expect(engine.getViewport()).toEqual(onSpace)
+})
+
+it('opens an example on the home view, wherever the view was left', async () => {
+  await create({ name: 'Empty' })
+  const home = engine.getViewport()
+  // Far from where an example is built, and drawn small.
+  await act(async () => engine.zoomTo(0.3, { x: 700, y: 50 }))
+  await act(async () => engine.applyPan(-4000, 3000))
+  expect(engine.getViewport()).not.toEqual(home)
+
+  for (const example of EXAMPLE_PROJECTS) {
+    await act(async () => useProject.getState().openExample(example))
+    expect(useProject.getState().project?.settings.name).toBe(example.name)
+    // The same grid as the empty project's, so the same home view.
+    expect(engine.getViewport(), example.name).toEqual(home)
+    await act(async () => engine.applyPan(-900, 700))
+  }
+
+  // A file opened after an example is opened as any file is: where the view is.
+  const left = engine.getViewport()
+  await open()
+  expect(engine.getViewport()).toEqual(left)
 })
 
 it('is work to ask about before it is closed or replaced, which a project with no size is not', async () => {
