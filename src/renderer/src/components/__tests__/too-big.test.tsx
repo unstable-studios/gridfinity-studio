@@ -2,7 +2,7 @@
  * @vitest-environment jsdom
  *
  * What is too big for the print bed, under the printer: each on its own line, with the button
- * that splits it, or what to do in Design when no split would fit.
+ * that splits it and the one to place cuts by hand, or what to do in Design when it can't be cut.
  */
 import 'vitest-canvas-mock'
 
@@ -91,8 +91,8 @@ const show = async (side: number, ...bins: LayoutGroup[]): Promise<void> =>
 it('splits each bin into the fewest pieces that fit, as one change', async () => {
   await show(180, bin('Long', 0, 5, 2), bin('Small', 300, 2, 2), bin('Wide', 500, 5, 5))
   expect(lines()).toEqual([
-    'Long is larger than the print bed.Split into 2 pieces that fit',
-    'Wide is larger than the print bed.Split into 4 pieces that fit'
+    'Long is larger than the print bed.Split into 2 pieces that fitPlace cuts',
+    'Wide is larger than the print bed.Split into 4 pieces that fitPlace cuts'
   ])
   await act(async () => document.querySelector('button')!.click())
   expect(engine.getAllGroups()).toHaveLength(4)
@@ -102,14 +102,14 @@ it('splits each bin into the fewest pieces that fit, as one change', async () =>
   expect(lines()).toHaveLength(2)
 })
 
-it('says what to do in Design where no split fits', async () => {
+it('has only Place cuts where no split fits, and nothing for a bin that can’t be cut', async () => {
   // Not even one unit, 41.5 mm, fits a bed this small.
   await show(40, bin('Two', 0, 2, 1), bin('One', 200, 1, 1))
   expect(lines()).toEqual([
-    'Two is larger than the print bed. Split it in Design.',
+    'Two is larger than the print bed.Place cuts',
     'One is larger than the print bed. Make it smaller in Design.'
   ])
-  expect(document.querySelectorAll('button')).toHaveLength(0)
+  expect(document.querySelectorAll('button')).toHaveLength(1)
 })
 
 it('sends a baseplate to Design, since it can’t be split', async () => {

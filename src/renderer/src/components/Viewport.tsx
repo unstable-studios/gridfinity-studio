@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { useAppMode } from '@/hooks/useAppMode'
 import { useBaseplateWorkRules } from '@/hooks/useBaseplateWork'
 import { useProject } from '@/hooks/useProject'
+import { useSplitMode } from '@/hooks/useSplitMode'
 import { useUndoRedo } from '@/hooks/useUndoRedo'
 import { useBedMarks } from '@/hooks/useBedMarks'
 import ReviewCanvas from './review/ReviewCanvas'
@@ -47,8 +48,10 @@ function LayoutViewport(): React.JSX.Element {
     const handler = (e: KeyboardEvent): void => {
       if (!engine || !reachesCanvas(e)) return
       if (e.key === 'Escape') {
-        // A drawing tool's Esc ends the drawing, not a step into a pattern or a group.
-        if (selecting && !e.defaultPrevented && engine.stepOut()) e.preventDefault()
+        // A drawing tool's Esc ends the drawing, not a step into a pattern or a group, and one
+        // while cuts are placed ends those (`SplitCutsLayer`).
+        const placing = useSplitMode.getState().binId !== null
+        if (selecting && !placing && !e.defaultPrevented && engine.stepOut()) e.preventDefault()
         return
       }
       if ((e.key === 'Delete' || e.key === 'Backspace') && !onValueField(e.target)) {

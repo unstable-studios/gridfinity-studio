@@ -10,6 +10,7 @@ import { useEffect, useRef } from 'react'
 import { useEngineState, useLayoutEngineContext, isBinGroup } from '@/layout-engine'
 import { useProject } from '@/hooks/useProject'
 import { usePrintBed } from '@/hooks/usePrintBed'
+import { dropCuts, useEndCuts } from '@/hooks/usePlaceCuts'
 import { useSplitMode } from '@/hooks/useSplitMode'
 import { binTooBig } from '@/lib/print-bed'
 import { canPlaceCuts, cutPieces, moveCut, validCuts } from '@/lib/split-cuts'
@@ -27,7 +28,7 @@ export default function SplitCutsLayer(): React.JSX.Element | null {
   const binId = useSplitMode((s) => s.binId)
   const cuts = useSplitMode((s) => s.cuts)
   const setCuts = useSplitMode((s) => s.setCuts)
-  const stop = useSplitMode((s) => s.stop)
+  const end = useEndCuts()
   const gridfinity = useProject((s) => s.project?.gridfinity) ?? DEFAULT_GRIDFINITY_CONFIG
   const printBed = usePrintBed()
   const overlayRef = useRef<HTMLDivElement>(null)
@@ -40,23 +41,25 @@ export default function SplitCutsLayer(): React.JSX.Element | null {
   const cuttable = bin !== undefined && canPlaceCuts(bin.metadata)
 
   // The split is called off when its bin is no longer the selection, is gone or is made too
-  // small to cut (the sidebar then has no controls for it), and when the canvas is left. A bin
-  // that comes to fit the bed keeps its cuts: they can be placed on any bin.
+  // small to cut (the sidebar then has no controls for it). A bin that comes to fit the bed keeps
+  // its cuts: they can be placed on any bin. Leaving the canvas ends them too
+  // (`useCutsEndInPrint`).
   useEffect(() => {
-    if (binId && (!bin || !selected || !cuttable)) stop()
-  }, [binId, bin, selected, cuttable, stop])
-  useEffect(() => stop, [stop])
+    if (binId && (!bin || !selected || !cuttable)) dropCuts()
+  }, [binId, bin, selected, cuttable])
   useEffect(() => {
     if (!binId) return
     const onKey = (e: KeyboardEvent): void => {
       // Esc in a field cancels only that edit, and a dialog or menu closes by itself.
       if (e.key !== 'Escape' || e.defaultPrevented) return
       if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return
-      stop()
+      // Not a step out of the bin's group or pattern as well (`LayoutViewport`).
+      e.preventDefault()
+      end()
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [binId, stop])
+  }, [binId, end])
   // The wheel over a grip zooms the canvas, as it does everywhere else on it: the grip is
   // over the engine's container, which never sees the event. React's wheel listeners are
   // passive and cannot keep a trackpad pinch from zooming the whole window: listen natively.

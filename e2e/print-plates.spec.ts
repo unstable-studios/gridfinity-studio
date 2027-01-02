@@ -370,8 +370,8 @@ test('each thing too big is named once, with its own way out, in Layout and in P
   for (const view of ['layout', 'plates'] as const) {
     await show(view)
     await expect(named).toHaveText([
-      /^⚠Bin 1 is larger than the print bed\.Split into 2 pieces that fit$/,
-      /^⚠Bin 2 is larger than the print bed\.Split into 4 pieces that fit$/
+      /^⚠Bin 1 is larger than the print bed\.Split into 2 pieces that fitPlace cuts$/,
+      /^⚠Bin 2 is larger than the print bed\.Split into 4 pieces that fitPlace cuts$/
     ])
     await expect(page.getByText('Bin 1 is larger than the print bed.')).toHaveCount(1)
   }
@@ -387,10 +387,121 @@ test('each thing too big is named once, with its own way out, in Layout and in P
   await page.getByRole('checkbox', { name: 'Export Bin 2' }).click()
 
   // Splitting one moves the keyboard to the next one's button.
-  await named.first().getByRole('button').focus()
+  await named
+    .first()
+    .getByRole('button', { name: /^Split/ })
+    .focus()
   await page.keyboard.press('Enter')
   await expect(named).toHaveCount(1)
-  await expect(named.getByRole('button')).toBeFocused()
+  await expect(named.getByRole('button', { name: /^Split/ })).toBeFocused()
+
+  expect(app.errors, 'no renderer errors').toEqual([])
+})
+
+test('cuts placed from Print end in Print, and what was checked stays so', async () => {
+  await startWithBins([[5, 2], [2, 2], [1, 1]], BED) // prettier-ignore
+  const { page } = app
+  const cuts = page.getByRole('group', { name: 'Cuts' })
+  const placeCuts = tooBigList().getByRole('button', { name: 'Place cuts', exact: true })
+  const checkbox = (name: string): Locator => page.getByRole('checkbox', { name: `Export ${name}` })
+  /** In Design, with the cuts that fit started and the keyboard on them. */
+  const arrive = async (): Promise<void> => {
+    await expect(app.printer).toHaveCount(0)
+    await expect(cuts.getByRole('button', { name: /^Vertical cut 1, / })).toHaveText('3u')
+    await expect(cuts.getByText('Cuts', { exact: true })).toBeFocused()
+  }
+  const backWithChoice = async (): Promise<void> => {
+    await expect(app.printer).toBeVisible()
+    await expect(checkbox('Bin 3')).not.toBeChecked()
+    await expect(checkbox('Bin 2')).toBeChecked()
+  }
+  await app.switchTo('review')
+  await checkbox('Bin 3').click()
+
+  await placeCuts.click()
+  await arrive()
+  await page.keyboard.press('Escape')
+  await backWithChoice()
+  await expect(placeCuts).toBeFocused()
+
+  await page.keyboard.press('Enter')
+  await arrive()
+  await cuts.getByRole('button', { name: 'Cancel', exact: true }).click()
+  await backWithChoice()
+  await expect(placeCuts).toBeFocused()
+
+  // The bar goes back too, and ends the cuts: they are not there the next time in Design.
+  await placeCuts.click()
+  await arrive()
+  await app.switchTo('review')
+  await backWithChoice()
+  await app.switchTo('layout')
+  await expect(page.getByRole('button', { name: 'Place cuts', exact: true })).toBeVisible()
+  await expect(cuts).toHaveCount(0)
+  // That visit was not for the cuts, so everything is checked again.
+  await app.switchTo('review')
+  await expect(checkbox('Bin 3')).toBeChecked()
+  await checkbox('Bin 3').click()
+
+  // A cut moved by hand, and the split: two pieces, both checked.
+  await placeCuts.click()
+  await arrive()
+  await cuts.getByRole('button', { name: /^Vertical cut 1, / }).click()
+  await cuts.getByRole('textbox', { name: 'Vertical cut 1' }).fill('1')
+  await page.keyboard.press('Enter')
+  await cuts.getByRole('button', { name: 'Split into 2 pieces', exact: true }).click()
+  await backWithChoice()
+  await expect(app.printer).toBeFocused()
+  await expect(tooBigList()).toHaveCount(0)
+  await expect(page.getByText('1×2 (3u)')).toHaveCount(1)
+  await expect(page.getByText('4×2 (3u)')).toHaveCount(1)
+  await expect(page.getByRole('checkbox', { name: /^Export Bin/, checked: true })).toHaveCount(3)
+  await app.menu('undo')
+  await expect(placeCuts).toBeVisible()
+
+  // Something else selected ends the cuts and stays in Design. That visit was not only for the
+  // cuts, so everything is checked again.
+  await placeCuts.click()
+  await arrive()
+  await app.row('Bin 2').click()
+  await expect(cuts).toHaveCount(0)
+  await expect(app.printer).toHaveCount(0)
+  await app.row('Bin 1').click()
+  await expect(cuts).toHaveCount(0)
+  // Started here, they end here.
+  await page.getByRole('button', { name: 'Place cuts', exact: true }).click()
+  await page.keyboard.press('Escape')
+  await expect(cuts).toHaveCount(0)
+  await expect(app.printer).toHaveCount(0)
+  await app.switchTo('review')
+  await expect(checkbox('Bin 3')).toBeChecked()
+
+  expect(app.errors, 'no renderer errors').toEqual([])
+})
+
+test('a bin that fits the bed only at an angle has Place cuts with the plates', async () => {
+  await startWithBins([[5, 1], [2, 2]], BED) // prettier-ignore
+  await app.switchTo('review')
+  await show('plates')
+  await expect(tooBigList()).toHaveCount(0)
+  await expect(leftOutList()).toContainText(/^Bin 1 .*angle/)
+  const placeCuts = leftOutList().getByRole('button', { name: 'Place cuts in Bin 1' })
+  await placeCuts.click()
+  await expect(app.page.getByRole('group', { name: 'Cuts' })).toBeVisible()
+  await app.page.keyboard.press('Escape')
+  await expect(app.printView('plates')).toBeChecked()
+  await expect(placeCuts).toBeFocused()
+
+  // Esc steps out of a group too. While cuts are placed it only ends those.
+  await app.switchTo('layout')
+  await app.row('Bin 1').click()
+  await app.row('Bin 2').click({ modifiers: ['Shift'] })
+  await app.menu('group')
+  await app.switchTo('review')
+  await placeCuts.click()
+  await expect(app.page.getByRole('group', { name: 'Cuts' })).toBeVisible()
+  await app.page.keyboard.press('Escape')
+  await expect(placeCuts).toBeFocused()
 
   expect(app.errors, 'no renderer errors').toEqual([])
 })

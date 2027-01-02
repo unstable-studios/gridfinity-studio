@@ -462,11 +462,11 @@ export function notifyNotOnPlates(
   const advice =
     fitSmallerMargin === 0
       ? splits
-        ? `Split ${one ? 'it' : 'them'} in Design.`
+        ? `Split ${one ? 'it' : 'them'}.`
         : `Make ${one ? 'it' : 'them'} smaller in Design.`
       : fitSmallerMargin === items.length
         ? 'Set a smaller margin.'
-        : `Set a smaller margin for some, and ${splits ? 'split the rest' : 'make the rest smaller'} in Design.`
+        : `Set a smaller margin for some, and ${splits ? 'split the rest' : 'make the rest smaller in Design'}.`
   toast.warning(`${who} ${one ? 'wasn’t' : 'weren’t'} exported`, {
     description: `Too large for a plate. ${advice}`,
     ...untilDismissed('not-on-plates')
