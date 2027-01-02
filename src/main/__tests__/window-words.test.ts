@@ -29,6 +29,11 @@ const ALLOWED: ReadonlyArray<{ file: string; text: string; why: string }> = [
     file: 'src/renderer/src/components/settings/NewProjectDialog.tsx',
     text: 'What the bins have to fit in: a drawer, a shelf or a box.',
     why: 'New project says what a space is by its examples, as the plan’s Words table has it'
+  },
+  {
+    file: 'src/renderer/src/lib/example-projects.ts',
+    text: 'Desk drawer',
+    why: 'the example’s name, as phase 2 draws it: it names the thing, and its inside is the space'
   }
 ]
 

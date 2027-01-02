@@ -55,9 +55,9 @@ Next, in the order of [Phases](#phases), is phase 2, Starting out. Its screens a
 ([phase-2-starting-out.html](phase-2-starting-out.html), rendered as
 `images/phase-2-starting-out-1.png` to `-8.png`) and agreed (decision 12). Built so far: New
 project asks for the space, from the Welcome screen too (screens 2, 3 and 7, apart from screen
-3's tabs), and the Welcome screen has its new tagline and lists Recent projects before Examples
-(screens 1 and 6, apart from the two new examples). The rest is not built yet. Phases 3 to 5 are
-not drawn yet.
+3's tabs), and the Welcome screen has its new tagline, lists Recent projects before Examples and
+has the two new examples, Desk drawer and Battery tray, first among them (screens 1 and 6). The
+rest is not built yet. Phases 3 to 5 are not drawn yet.
 Of the parts listed under [What is in good
 shape](#what-is-in-good-shape), Mike has named two so far: the grid of squares for picking a size
 went with #896 (decision 6), and the tools became a rail beside the outline that follows the
@@ -126,7 +126,7 @@ How the premise's nouns map to the app today:
    them for printing." (`WelcomeScreen.tsx:27`, until #928). The README's "What it does" lists bins, pockets,
    the 3D preview, export, projects and examples, and no baseplates, drawer, library, patterns or
    dividers. None of the three examples has a baseplate, a pattern, a library pocket, a divider or
-   a group.
+   a group (until #929, whose two examples have the first three between them, and a space).
 3. **Printing is spread over six places.** The printer is chosen in Edit > Preferences > Printer.
    Plates, Margin and Gap are in the Preview sidebar. A bin too big for the bed is reported in
    Preview ("Bin 1 is larger than the print bed. Split in Design") and fixed in Design, in the
@@ -479,7 +479,15 @@ points, not the library: a template, in Mike's sense, is a reusable part and liv
 tab. Two examples are added, and listed first, so that the examples show a space, a baseplate, a
 pattern and a library pocket between them: Desk drawer (a space, its baseplate and five bins) and
 Battery tray (AA and AAA pockets from the library, as patterns). Their names and contents are
-settled when they are built.
+settled when they are built. Built (#929): Desk drawer is a space of 220 × 180 mm, the 5×4
+baseplate Fill space adds for it, and five bins on it named for what goes in them (Pens, Glue
+stick, Tape, Clips and pins, and a hollow one for Sticky notes). Battery tray is a 2×2 bin of AA
+pockets and a 1×2 bin of AAA pockets, each filled as Fill bin in the pocket library fills it: one
+pocket and a pattern of it. Both are made by the functions New project and the library use
+(`lib/example-projects.ts`), so they change with them. "Desk drawer" says a word decision 10 took
+out of the window. There it named the space, which can be a shelf or a box as well; here it names
+one thing the example is of, as the New project dialog's "a drawer, a shelf or a box" does. Both
+word checks allow exactly that name, the project's name once the example is open included.
 
 ### Words
 

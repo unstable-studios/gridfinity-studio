@@ -35,7 +35,9 @@ async function sizeWindow(width: number, height: number): Promise<void> {
 /** What the app is for, under its name. It is drawn on two lines, which break after the comma. */
 const TAGLINE = ['Plan a space, lay out its baseplates and bins,', 'and export them for printing.']
 /** The examples, in the order they are listed. */
-const EXAMPLES = ['Socket tray', 'Divided tray', 'Tool tray']
+const EXAMPLES = ['Desk drawer', 'Battery tray', 'Socket tray', 'Divided tray', 'Tool tray']
+/** How wide the column is, in px: the most a row in it can be. */
+const COLUMN_WIDTH = 384
 
 const title = (): Locator =>
   app.page.getByRole('heading', { name: 'Gridfinity Studio', exact: true })
@@ -107,6 +109,17 @@ async function whollyInWindow(part: Locator): Promise<boolean> {
   const [width, height] = await pageSize()
   return box.x >= 0 && box.y >= 0 && box.x + box.width <= width && footOf(box) <= height
 }
+
+/**
+ * How much room a row has left after its text, in px. A row is one line, which is cut and ends
+ * in "…" when the column is too narrow for it: then this is under 0, by what does not fit.
+ */
+const roomAfterText = (row: Locator): Promise<number> =>
+  row.evaluate((element) => {
+    const { right } = element.getBoundingClientRect()
+    const inside = right - parseFloat(getComputedStyle(element).paddingRight)
+    return inside - element.lastElementChild!.getBoundingClientRect().right
+  })
 
 /** Whether none of it is: it is above or below what shows. */
 async function outOfWindow(part: Locator): Promise<boolean> {
@@ -198,6 +211,15 @@ test('in the smallest window the column starts at its top and scrolls down to th
   await sizeWindow(800, 600)
   await expect(buttons()).toHaveText(buttonTexts(names.slice(1).reverse()))
   const lastExample = examples()[EXAMPLES.length - 1]
+
+  // Each example is on one line of the column, with its name and all of what it says is in it.
+  const rowHeight = (await boxOf(recent(names[names.length - 1]))).height
+  for (const [index, row] of examples().entries()) {
+    const box = await boxOf(row)
+    expect(box.width, `${EXAMPLES[index]} is as wide as the column`).toBe(COLUMN_WIDTH)
+    expect(box.height, `${EXAMPLES[index]} is one line`).toBe(rowHeight)
+    expect(await roomAfterText(row), `${EXAMPLES[index]} is not cut`).toBeGreaterThanOrEqual(0)
+  }
 
   // It starts at the top, with the end of the column below the window. The page is the size of
   // the window: it is the column that scrolls.

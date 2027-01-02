@@ -3,11 +3,14 @@
  * or as many as fit. Several are one pocket and an ordinary pattern of it. They keep inside
  * the margin Arrange keeps (`binFrame`), and clear of the pockets already there. A plan is
  * worked out first, so the panel can show what will be added, or why nothing can be.
+ *
+ * The plan itself needs no engine (`planPocketsIn`, `plannedItems`), so an example project, which
+ * is built with none, gets its library pockets from here too (`example-projects.ts`).
  */
 import type { LayoutEngine } from '@/layout-engine/interface'
 import type { ShapeAABB } from '@/layout-engine/containment'
 import { isBinGroup } from '@/layout-engine/types'
-import type { BinMetadata, LayoutGroup, LayoutShape } from '@/layout-engine/types'
+import type { BinMetadata, LayoutGroup, LayoutPattern, LayoutShape } from '@/layout-engine/types'
 import { binFrame, largestClearance } from '@/layout-engine/arrange-target'
 import { canHoldPockets } from '@/layout-engine/bin-contents'
 import { WALL_THICKNESS } from '../../../shared/gridfinity-dimensions'
@@ -131,13 +134,52 @@ function evenPitch(length: number, size: number, count: number, least: number): 
   return Math.max(least, Math.floor(even * 100) / 100)
 }
 
-/** Plan adding `item` to `bin`, or say why it can't be. */
+/**
+ * What a plan reads of the layout besides the bin itself. Each is asked only when the plan
+ * comes to need it.
+ */
+export interface AroundBin {
+  /** Every shape in the layout: a new pocket is numbered after the ones named as its item. */
+  shapes: () => LayoutShape[]
+  /** The box around each pocket in the bin and around each copy of one, on the canvas. */
+  taken: () => ShapeAABB[]
+  /** The largest clearance among the bin's pockets. */
+  clearance: () => number
+}
+
+/**
+ * A bin with nothing in it yet, in a layout that holds `shapes`. Only for an empty bin: it says
+ * no room is taken, so a plan made with it for a bin that has pockets would lie on them.
+ */
+export function aroundEmptyBin(shapes: LayoutShape[]): AroundBin {
+  return { shapes: () => shapes, taken: () => [], clearance: () => 0 }
+}
+
+/** Plan adding `item` to `bin` as the engine has it, or say why it can't be. */
 export function planLibraryPockets(
   engine: LayoutEngine,
   bin: Bin,
   item: LibraryItem,
   layout: LibraryLayout,
   config: GridfinityConfig
+): LibraryResult {
+  return planPocketsIn(bin, item, layout, config, {
+    shapes: () => engine.getAllShapes(),
+    taken: () => copyBoxes(engine, bin.id),
+    clearance: () => largestClearance(engine, bin.childIds)
+  })
+}
+
+/**
+ * Plan adding `item` to `bin`, or say why it can't be. `around` is the rest of the layout, so
+ * this needs no engine.
+ */
+export function planPocketsIn(
+  bin: Bin,
+  item: LibraryItem,
+  layout: LibraryLayout,
+  config: GridfinityConfig,
+  around: AroundBin
 ): LibraryResult {
   const no = (problem: string): LibraryResult => ({ ok: false, problem })
   if (!canHoldPockets(bin)) return no('This bin is hollow. Turn off Hollow to add pockets.')
@@ -180,8 +222,8 @@ export function planLibraryPockets(
     for (const way of ways) best = fullestBlock(frame, way, best, wallOk)
   } else {
     // The clearances of both pockets, and the wall between.
-    const gap = item.clearance + largestClearance(engine, bin.childIds) + spacing
-    const taken = copyBoxes(engine, bin.id).map(withAbove)
+    const gap = item.clearance + around.clearance() + spacing
+    const taken = around.taken().map(withAbove)
     for (const way of ways) best ??= freeBlock(frame, way, columns, rows, taken, gap, wallOk)
   }
   if (!best) {
@@ -205,7 +247,7 @@ export function planLibraryPockets(
       binId: bin.id,
       // The lower left: a pattern's copies go right and up, and canvas y runs down.
       shape: itemShape(item, way.turned, best.minX + way.width / 2, best.maxY - way.height / 2, {
-        name: nextNumberedName(engine.getAllShapes(), item.name),
+        name: nextNumberedName(around.shapes(), item.name),
         pocket: { clearance: item.clearance, depth }
       }),
       axes: [axis(1, 0, best.columns, best.pitchX), axis(0, 1, best.rows, best.pitchY)].filter(
@@ -376,7 +418,7 @@ function clearOfWall(
 ): boolean {
   // What sits on top of the bin has to fit inside the lip as well.
   const outline = item.above ? { type: 'rect' as const, ...item.above } : item.outline
-  const center = { x: bin.x + bin.width / 2, y: bin.y - bin.height / 2 }
+  const center = centerOf(bin)
   return [block.minX + way.width / 2, block.maxX - way.width / 2].every((x) =>
     [block.minY + way.height / 2, block.maxY - way.height / 2].every((y) => {
       const shape = itemShape({ ...item, outline }, way.turned, x - center.x, y - center.y, {
@@ -386,6 +428,12 @@ function clearOfWall(
     })
   )
 }
+
+/** The bin's center on the canvas: a shape in a bin is stored from it. */
+const centerOf = (bin: Bin): { x: number; y: number } => ({
+  x: bin.x + bin.width / 2,
+  y: bin.y - bin.height / 2
+})
 
 function itemShape(
   item: LibraryItem,
@@ -405,14 +453,43 @@ function itemShape(
   }
 }
 
+/** The pattern of a plan's pocket, under this id, or null for a plan of one pocket. */
+function patternOf({ shape, axes, binId }: LibraryPlan, id: string): LayoutPattern | null {
+  return axes.length > 0 ? { id, sourceId: shape.id, groupId: binId, axes } : null
+}
+
+/**
+ * What a plan adds, as a layout holds it: the pocket in `bin`, which the plan was made for,
+ * measured from the bin's center, and the pattern of it when there is more than one. Under
+ * these ids. `addLibraryPockets` has the engine put the pocket in the bin; this is for a layout
+ * made with none.
+ */
+export function plannedItems(
+  plan: LibraryPlan,
+  bin: Bin,
+  ids: { shape: string; pattern: string }
+): { shape: LayoutShape; pattern: LayoutPattern | null } {
+  // The pattern goes in the plan's bin, so the pocket must too.
+  if (plan.binId !== bin.id) throw new Error('The plan was made for another bin.')
+  const center = centerOf(bin)
+  const shape = {
+    ...plan.shape,
+    id: ids.shape,
+    x: plan.shape.x - center.x,
+    y: plan.shape.y - center.y,
+    groupId: bin.id
+  }
+  return { shape, pattern: patternOf({ ...plan, shape }, ids.pattern) }
+}
+
 /**
  * Add what was planned as one undo step, and select it. False, with a notice and nothing
  * added, when the layout has no room for more pockets.
  */
 export function addLibraryPockets(engine: LayoutEngine, plan: LibraryPlan): boolean {
-  const { shape, axes, binId, count, item } = plan
-  const pattern =
-    axes.length > 0 ? { id: crypto.randomUUID(), sourceId: shape.id, groupId: binId, axes } : null
+  const { shape, binId, count, item } = plan
+  // An id is made only for a pattern there is.
+  const pattern = plan.axes.length > 0 ? patternOf(plan, crypto.randomUUID()) : null
   const added = [{ id: shape.id, groupId: binId }]
   if (refusesNewPockets(engine, added, [], pattern ? [pattern] : [])) return false
   const add = (): void =>
