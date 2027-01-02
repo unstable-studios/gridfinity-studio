@@ -84,9 +84,17 @@ const withoutSaveTime = (saved: Saved): Saved => ({
 const SPACE_EXAMPLES = 'What the bins have to fit in: a drawer, a shelf or a box.'
 
 /**
+ * The one name that has the word: the example the Welcome screen lists as Desk drawer. It names
+ * the thing the example is laid out for, whose inside is the example's space, and is not a name
+ * for the space.
+ */
+const DESK_DRAWER_EXAMPLE = 'Desk drawer'
+
+/**
  * `read` reads the window as it is now, where nothing in it may say "drawer" but a text it is
- * told to allow, whole: the sentence above, in the New project dialog and nowhere else. `seen`
- * is all that was read so far: a test ends by checking that the words it went to read are in it.
+ * told to allow, whole: the sentence above in the New project dialog, the example's name on the
+ * Welcome screen, and nowhere else. `seen` is all that was read so far: a test ends by checking
+ * that the words it went to read are in it.
  */
 function reader(): {
   read: (where: string, allowed?: string[]) => Promise<void>
@@ -132,7 +140,7 @@ test('the Design window says “space” for what the project fits in, with a si
 
   // The button is only looked for here, as part of the Welcome screen that is read.
   await expect(page.getByRole('button', { name: 'New project' })).toBeVisible()
-  await read('the Welcome screen')
+  await read('the Welcome screen', [DESK_DRAWER_EXAMPLE])
 
   // ── No size set ────────────────────────────────────────────────────────────
   await app.startProject()
@@ -244,6 +252,7 @@ test('the Design window says “space” for what the project fits in, with a si
 
   // What was read is the window with its new words in it, not an empty one.
   expectSeen(seen, [
+    DESK_DRAWER_EXAMPLE,
     'No size set',
     'Set size',
     '400 × 300 mm',

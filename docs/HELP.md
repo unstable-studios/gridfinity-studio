@@ -8,7 +8,7 @@ Choose **New project** on the welcome screen, or **File > New project**. Both as
 
 With a width and a depth entered, **Fill with a baseplate** is checked, and the line under it says which baseplate fits. That is the baseplate [**Fill space**](#fit-baseplates-to-a-space) adds. Uncheck it to start with the space alone. **Create**, or **Enter** in the name, opens the project with the whole space in view and nothing selected.
 
-The welcome screen also has three examples to open and change. Once a project has been saved or opened, it is listed above them under **Recent projects**, newest first.
+The welcome screen also has five examples to open and change: **Desk drawer** (a space, the baseplate that fills it and five bins), **Battery tray** (AA and AAA pockets from the [pocket library](#pocket-library), each as a [pattern](#pattern-pockets)), **Socket tray** (round pockets in two rows), **Divided tray** (six compartments for small parts) and **Tool tray** (two bins with pockets of different shapes). Once a project has been saved or opened, it is listed above them under **Recent projects**, newest first.
 
 Work is saved as a `.gfstudio` file. **File > Save** saves it, and the **Unsaved** mark in the top bar does the same. The mark goes away when **Edit > Undo** brings back what is saved. With unsaved changes, closing the window or starting or opening another project asks first.
 

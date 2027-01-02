@@ -21,6 +21,9 @@ export interface DrawerAlign {
   deep: 'front' | 'middle' | 'back'
 }
 
+/** Where baseplates go in the space until a person chooses another place. */
+export const STARTING_ALIGN: DrawerAlign = { across: 'center', deep: 'middle' }
+
 /** How much of the space left over goes before what is placed: on its left, or behind it. */
 const SHARE_BEFORE = { left: 0, center: 0.5, right: 1, back: 0, middle: 0.5, front: 1 } as const
 
