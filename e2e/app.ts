@@ -423,6 +423,16 @@ export class StudioApp {
   }
 
   /**
+   * The items of the submenu that is open, under the menu it was opened from: the examples under
+   * New from example, the files under Open recent. None while only the menu itself is open.
+   * For one submenu at a time: a submenu that is closing is still there for a moment, so after
+   * moving from one to another this can be the one that was left.
+   */
+  get submenuItems(): Locator {
+    return this.menus.nth(1).getByRole('menuitem')
+  }
+
+  /**
    * A command that shows a check mark in a menu that is open, such as Stacking lip. Any item with
    * the command's name in its own is found, so a check that there is none misses no longer one.
    */

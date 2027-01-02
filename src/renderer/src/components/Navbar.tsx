@@ -42,6 +42,7 @@ import { cn } from '@/lib/utils'
 import { useExport } from '@/hooks/useExport'
 import { useImportSvg } from '@/hooks/useImportSvg'
 import ExportMenu, { ExportPlace } from './ExportMenu'
+import NewFromExampleMenu from './NewFromExampleMenu'
 import ReasonedMenuItem from './ReasonedMenuItem'
 import { COMMAND_NAMES, MENU_NAMES, MODE_NAMES } from '../../../shared/names'
 import { SquareDashedIcon, BoxIcon } from 'lucide-react'
@@ -171,6 +172,7 @@ function AppMenubar() {
             {COMMAND_NAMES.newProject}
             <MenubarShortcut>{MOD_KEY}+N</MenubarShortcut>
           </MenubarItem>
+          <NewFromExampleMenu />
           <MenubarItem onSelect={() => void openProject()}>
             {COMMAND_NAMES.openProject}
             <MenubarShortcut>{MOD_KEY}+O</MenubarShortcut>

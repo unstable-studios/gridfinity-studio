@@ -91,9 +91,14 @@ export function useProjectEngineSync(): void {
     setLayoutSnapshot(engine.toSnapshot() as unknown as LayoutSnapshotData, { loaded: true })
     // Loading a project is not an undoable edit: the loaded state is the baseline.
     useUndoRedo.getState().reset()
-    // A new project made with a size opens on its space. Any other opens where the view is.
+    // A new project made with a size opens on its space, and an example on the home view, where
+    // it is built. Any other opens where the view is.
+    const opening = useProject.getState().openingView
+    if (opening?.load !== loadId) return
     const drawer = engine.getDrawer()
-    if (drawer && useProject.getState().fittedLoad === loadId) {
+    if (opening.view === 'home') {
+      engine.resetView()
+    } else if (drawer) {
       const { x, y, width, depth } = drawer
       engine.fitView({ minX: x, maxX: x + width, minY: y - depth, maxY: y }, SPACE_VIEW)
     }
