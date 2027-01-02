@@ -14,12 +14,13 @@ import { BED_SIDE_LIMITS, PRINTERS } from '@/lib/print-bed'
 import type { BedChoice, PrintBed } from '@/lib/print-bed'
 import { SidebarSection } from '../SidebarSection'
 import { SECTION_NAMES } from '../../../../shared/names'
+import TooBig from './TooBig'
 
 /** The bed a new custom size starts from. */
 const STARTING_CUSTOM_BED: PrintBed = { width: 220, depth: 220 }
 
 /**
- * The printer and the size of its bed, first in Print's panel, and there in an empty project too.
+ * The printer and the size of its bed, with what is too big for it, first in Print's panel, and there in an empty project too.
  * It is the one place they are chosen. They are kept on this computer and not in the project
  * (`lib/print-bed.ts`).
  */
@@ -27,6 +28,7 @@ export default function PrinterSection(): React.JSX.Element {
   const choice = useBedChoice()
   const { setView } = useExport()
   const titleId = useId()
+  const trigger = useRef<HTMLButtonElement>(null)
   /** What was chosen when the drag going on in W or D began. */
   const draggedFrom = useRef<BedChoice | null>(null)
   const bed = choice?.bed ?? null
@@ -83,7 +85,7 @@ export default function PrinterSection(): React.JSX.Element {
     <SidebarSection title={SECTION_NAMES.printer} titleId={titleId}>
       <div className="space-y-2">
         <Select value={picked} onValueChange={pick}>
-          <SelectTrigger aria-labelledby={titleId} className="w-full">
+          <SelectTrigger ref={trigger} aria-labelledby={titleId} className="w-full">
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
@@ -107,6 +109,7 @@ export default function PrinterSection(): React.JSX.Element {
             The printer keeps {bed.excluded.width} × {bed.excluded.depth} mm free at the front left.
           </p>
         )}
+        <TooBig focusAfter={trigger} />
       </div>
     </SidebarSection>
   )

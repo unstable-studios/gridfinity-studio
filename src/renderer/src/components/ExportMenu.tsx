@@ -163,7 +163,7 @@ export default function ExportMenu({ className }: { className?: string }): React
                   </ToggleGroupItem>
                 </ToggleGroup>
               )}
-              {plates && <NotOnPlates plan={plates} />}
+              {plates && <NotOnPlates plan={plates} inExport />}
               {files === 'one' && hasBinsInPlace(chosen) && (
                 <p className="text-[10px] text-amber-700 dark:text-amber-500">
                   {BINS_IN_PLACE_TEXT}

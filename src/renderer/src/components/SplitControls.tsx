@@ -7,7 +7,7 @@ import type { BinMetadata, LayoutGroup } from '@/layout-engine/types'
 import { useSplitMode } from '@/hooks/useSplitMode'
 import { binTooBig, tooBigPiecesText } from '@/lib/print-bed'
 import type { PrintBed } from '@/lib/print-bed'
-import { autoCuts, splitBin } from '@/lib/split-bin'
+import { autoCuts, piecesOf, splitAndSelect } from '@/lib/split-bin'
 import {
   addCut,
   canPlaceCuts,
@@ -81,11 +81,8 @@ export function SplitControls({
 
   const units = { widthUnits: bin.metadata.widthUnits, depthUnits: bin.metadata.depthUnits }
   const split = (cuts: { x: number[]; y: number[] }): void => {
-    const ids = splitBin(engine, bin.id, cuts, gridfinity)
     // A refused split, past the pocket limit, keeps the cuts placed so far.
-    if (ids.length === 0) return
-    stop()
-    engine.select(ids)
+    if (splitAndSelect(engine, bin.id, cuts, gridfinity)) stop()
   }
 
   if (placingFor !== bin.id) {
@@ -103,7 +100,7 @@ export function SplitControls({
             className="w-full text-xs"
             onClick={() => split(auto)}
           >
-            Split into {(auto.x.length + 1) * (auto.y.length + 1)} pieces that fit
+            Split into {piecesOf(auto)} pieces that fit
           </Button>
         )}
         <Button
