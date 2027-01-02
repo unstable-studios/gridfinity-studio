@@ -55,7 +55,9 @@ Next, in the order of [Phases](#phases), is phase 2, Starting out. Its screens a
 ([phase-2-starting-out.html](phase-2-starting-out.html), rendered as
 `images/phase-2-starting-out-1.png` to `-8.png`) and agreed (decision 12). Built so far: New
 project asks for the space, from the Welcome screen too (screens 2, 3 and 7, apart from screen
-3's tabs). The rest is not built yet. Phases 3 to 5 are not drawn yet.
+3's tabs), and the Welcome screen has its new tagline and lists Recent projects before Examples
+(screens 1 and 6, apart from the two new examples). The rest is not built yet. Phases 3 to 5 are
+not drawn yet.
 Of the parts listed under [What is in good
 shape](#what-is-in-good-shape), Mike has named two so far: the grid of squares for picking a size
 went with #896 (decision 6), and the tools became a rail beside the outline that follows the
@@ -118,10 +120,10 @@ How the premise's nouns map to the app today:
    bins and shows the hint "Esc back to bins". The drawer's
    size, its alignment and Fill drawer are only in that sidebar, and the drawer's outline is drawn
    only in that mode (until #895, whose first part draws it all the time). New project asks for a
-   name, a base unit and a tolerance, and nothing about the space. A person planning a drawer has
+   name, a base unit and a tolerance, and nothing about the space (until #927). A person planning a drawer has
    no reason to look for it among Rectangle, Ellipse and Polygon.
 2. **The window introduces a bin maker.** The Welcome tagline is "Design Gridfinity bins and export
-   them for printing." (`WelcomeScreen.tsx:27`). The README's "What it does" lists bins, pockets,
+   them for printing." (`WelcomeScreen.tsx:27`, until #928). The README's "What it does" lists bins, pockets,
    the 3D preview, export, projects and examples, and no baseplates, drawer, library, patterns or
    dividers. None of the three examples has a baseplate, a pattern, a library pocket, a divider or
    a group.
@@ -269,13 +271,13 @@ headings mark fields the app has, in a new place. The drawing predates decision 
 
 ### Areas
 
-| Area        | What is in it                                                                                                                                         | Today                                                                                                                           |
-| ----------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
-| Design      | One canvas with the drawer's outline, the baseplates and the bins. The outline of the whole project, the Library tab, the properties. All seven tools | Design, with the Baseplate tool's sidebar folded into the outline and the properties                                            |
-| Print       | The 3D view; printer, Layout and Plates, what is ready, problems; Export                                                                              | Preview, plus the printer from Preferences and Split from a bin's properties                                                    |
-| Welcome     | New project, which asks for the space; Open project…; recent projects; examples                                                                       | The Welcome screen, with a new tagline. Today its New project makes a project at once, and examples come before recent projects |
-| Preferences | App: General, Colors. This project: Units, Gridfinity                                                                                                 | Unchanged except that Printer moves to Print                                                                                    |
-| Help        | User guide, About                                                                                                                                     | Unchanged                                                                                                                       |
+| Area        | What is in it                                                                                                                                         | Today                                                                                                                                          |
+| ----------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| Design      | One canvas with the drawer's outline, the baseplates and the bins. The outline of the whole project, the Library tab, the properties. All seven tools | Design, with the Baseplate tool's sidebar folded into the outline and the properties                                                           |
+| Print       | The 3D view; printer, Layout and Plates, what is ready, problems; Export                                                                              | Preview, plus the printer from Preferences and Split from a bin's properties                                                                   |
+| Welcome     | New project, which asks for the space; Open project…; recent projects; examples                                                                       | The Welcome screen, with a new tagline. Until #927 its New project made a project at once, and until #928 examples came before recent projects |
+| Preferences | App: General, Colors. This project: Units, Gridfinity                                                                                                 | Unchanged except that Printer moves to Print                                                                                                   |
+| Help        | User guide, About                                                                                                                                     | Unchanged                                                                                                                                      |
 
 ### The bar
 
