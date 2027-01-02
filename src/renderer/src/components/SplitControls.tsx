@@ -4,19 +4,12 @@ import { NumericInput } from '@/components/ui/numeric-input'
 import { ReasonedButton } from '@/components/ui/reasoned-button'
 import type { LayoutEngine } from '@/layout-engine'
 import type { BinMetadata, LayoutGroup } from '@/layout-engine/types'
+import { useEndCuts, usePlaceCuts } from '@/hooks/usePlaceCuts'
 import { useSplitMode } from '@/hooks/useSplitMode'
 import { binTooBig, tooBigPiecesText } from '@/lib/print-bed'
 import type { PrintBed } from '@/lib/print-bed'
 import { autoCuts, piecesOf, splitAndSelect } from '@/lib/split-bin'
-import {
-  addCut,
-  canPlaceCuts,
-  cutPieces,
-  moveCut,
-  removeCut,
-  startCuts,
-  validCuts
-} from '@/lib/split-cuts'
+import { addCut, canPlaceCuts, cutPieces, moveCut, removeCut, validCuts } from '@/lib/split-cuts'
 import type { CutAxis } from '@/lib/split-cuts'
 import type { GridfinityConfig } from '../../../shared/types/project'
 import { FieldNote } from './FieldNote'
@@ -40,7 +33,8 @@ const cutName = (axis: CutAxis, index: number): string => `${AXIS_NAME[axis]} cu
  * Splitting a bin. A bin too big for the print bed can be split at once, along the cuts that
  * give the fewest pieces that fit. Any bin at least 2 units in one direction can be split
  * along cuts placed by hand, starting from the cuts that fit when it is too big, and otherwise
- * from one cut across the middle of its longer side. With no bed, no piece is too big.
+ * from one cut across the middle of its longer side. With no bed, no piece is too big. Cuts started
+ * in Print go back there once split or canceled.
  *
  * The buttons are stacked full width: the sidebar's columns are too narrow for two labels
  * like "Add horizontal cut" side by side.
@@ -58,14 +52,15 @@ export function SplitControls({
 }): React.JSX.Element | null {
   const placingFor = useSplitMode((s) => s.binId)
   const placed = useSplitMode((s) => s.cuts)
-  const start = useSplitMode((s) => s.start)
+  const place = usePlaceCuts()
   const setCuts = useSplitMode((s) => s.setCuts)
-  const stop = useSplitMode((s) => s.stop)
+  const end = useEndCuts()
   const rootRef = useRef<HTMLDivElement>(null)
   const noteIds = useId()
   // Where focus goes once the change just made has rendered, as a selector inside the
   // controls: the control that was clicked may be gone or disabled by then.
-  const focusNext = useRef<string | null>(null)
+  // Cuts started in Print are there when this is first drawn.
+  const focusNext = useRef<string | null>(placingFor === bin.id ? '[data-focus="heading"]' : null)
 
   useEffect(() => {
     const target = focusNext.current
@@ -82,7 +77,7 @@ export function SplitControls({
   const units = { widthUnits: bin.metadata.widthUnits, depthUnits: bin.metadata.depthUnits }
   const split = (cuts: { x: number[]; y: number[] }): void => {
     // A refused split, past the pocket limit, keeps the cuts placed so far.
-    if (splitAndSelect(engine, bin.id, cuts, gridfinity)) stop()
+    if (splitAndSelect(engine, bin.id, cuts, gridfinity)) end()
   }
 
   if (placingFor !== bin.id) {
@@ -110,7 +105,7 @@ export function SplitControls({
           data-focus="place"
           onClick={() => {
             focusNext.current = '[data-focus="heading"]'
-            start(bin.id, auto ?? startCuts(units))
+            place({ id: bin.id, ...units })
           }}
         >
           Place cuts
@@ -224,7 +219,7 @@ export function SplitControls({
           className="w-full text-xs"
           onClick={() => {
             focusNext.current = '[data-focus="place"]'
-            stop()
+            end()
           }}
         >
           Cancel

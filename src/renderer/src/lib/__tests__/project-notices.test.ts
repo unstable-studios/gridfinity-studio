@@ -177,7 +177,7 @@ describe('notifyAutoDepthsKept', () => {
 
 describe('notifyNotOnPlates', () => {
   it.each<[Array<string | undefined>, number, string, string]>([
-    [['Tray'], 0, 'Tray wasn’t exported', 'Too large for a plate. Split it in Design.'],
+    [['Tray'], 0, 'Tray wasn’t exported', 'Too large for a plate. Split it.'],
     [
       ['Tray', 'Bin 2'],
       2,
@@ -188,14 +188,9 @@ describe('notifyNotOnPlates', () => {
       ['Tray', 'Bin 2'],
       1,
       'Tray and Bin 2 weren’t exported',
-      'Too large for a plate. Set a smaller margin for some, and split the rest in Design.'
+      'Too large for a plate. Set a smaller margin for some, and split the rest.'
     ],
-    [
-      ['Tray', undefined],
-      0,
-      '2 bins weren’t exported',
-      'Too large for a plate. Split them in Design.'
-    ]
+    [['Tray', undefined], 0, '2 bins weren’t exported', 'Too large for a plate. Split them.']
   ])('names %j', (names, fitSmallerMargin, title, description) => {
     const bins = names.map((name) => ({ kind: 'bin' as const, name }))
     notifyNotOnPlates(bins, fitSmallerMargin)

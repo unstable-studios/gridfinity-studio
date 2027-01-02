@@ -2,7 +2,7 @@
  * Exporting the baked bins and baseplates: which ones, whether they are ready, and writing the file.
  * The top bar and the File menu both export through this, so they always agree.
  */
-import { useCallback, useEffect, useMemo } from 'react'
+import { useCallback, useEffect, useMemo, useRef } from 'react'
 import { create } from 'zustand'
 import { useLayoutEngine, useEngineState, isBinGroup } from '@/layout-engine'
 import { useAppMode } from './useAppMode'
@@ -56,6 +56,8 @@ const useExportOptions = create<{
   exporting: boolean
   /** A bin asked for on its own from Design: the one bin checked on arriving in Print. */
   onlyNext: string | null
+  /** Whether the choice outlives the visit to Design that is going on, to place cuts. */
+  kept: boolean
 }>(() => ({
   unchecked: [],
   files: 'one',
@@ -63,8 +65,19 @@ const useExportOptions = create<{
   menuOpen: false,
   menuPressedAway: false,
   exporting: false,
-  onlyNext: null
+  onlyNext: null,
+  kept: false
 }))
+
+/** Keep what is checked through the next visit to Design, until Print shows again. */
+export function keepExportChoice(): void {
+  useExportOptions.setState({ kept: true })
+}
+
+/** Check everything again: the visit to Design that kept the choice turned into another. */
+export function forgetExportChoice(): void {
+  useExportOptions.setState({ kept: false, unchecked: [] })
+}
 
 /** Whether the Export popover in the top bar is showing, and a way to show or hide it. */
 export function useExportMenuOpen(): [boolean, (open: boolean) => void] {
@@ -98,6 +111,7 @@ export function useExporting(): boolean {
 export function exportOnly(binId: string): void {
   useExportOptions.setState((s) => ({
     onlyNext: binId,
+    kept: false,
     view: 'layout',
     files: s.files === 'perPlate' ? 'one' : s.files
   }))
@@ -300,13 +314,25 @@ export function useExport(): ExportCommands {
 /**
  * Check everything again when the person leaves Print or the project changes. An item is then
  * only ever left out by a choice made with them in view, never by one left over from
- * earlier that would quietly export part of a project. Mount once.
+ * earlier that would quietly export part of a project. Going to Design to place cuts and coming
+ * back is not leaving (`keepExportChoice`). Mount once.
  */
 export function useExportChoiceReset(): void {
   const engine = useLayoutEngine()
   const { mode } = useAppMode()
   const projectKey = useProject((s) => s.project?.settings.createdAt)
+  const project = useRef(projectKey)
   useEffect(() => {
+    const kept = useExportOptions.getState().kept && project.current === projectKey
+    project.current = projectKey
+    if (kept) {
+      useExportOptions.setState({
+        menuOpen: false,
+        menuPressedAway: false,
+        kept: mode !== 'review'
+      })
+      return
+    }
     // The one exception: a bin asked for on its own, on the way into Print.
     const only = mode === 'review' ? useExportOptions.getState().onlyNext : null
     const others = only
@@ -318,7 +344,8 @@ export function useExportChoiceReset(): void {
       unchecked: others,
       menuOpen: only !== null,
       menuPressedAway: false,
-      onlyNext: null
+      onlyNext: null,
+      kept: false
     })
   }, [engine, mode, projectKey])
 }

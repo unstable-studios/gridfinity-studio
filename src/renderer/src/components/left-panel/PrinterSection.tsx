@@ -1,4 +1,4 @@
-import { useId, useRef } from 'react'
+import { useEffect, useId, useRef } from 'react'
 import { NumericInput } from '@/components/ui/numeric-input'
 import type { NumericChange } from '@/components/ui/numeric-input'
 import {
@@ -9,6 +9,7 @@ import {
   SelectValue
 } from '@/components/ui/select'
 import { useExport } from '@/hooks/useExport'
+import { useSplitMode } from '@/hooks/useSplitMode'
 import { setBedChoice, useBedChoice } from '@/hooks/usePrintBed'
 import { BED_SIDE_LIMITS, PRINTERS } from '@/lib/print-bed'
 import type { BedChoice, PrintBed } from '@/lib/print-bed'
@@ -20,8 +21,8 @@ import TooBig from './TooBig'
 const STARTING_CUSTOM_BED: PrintBed = { width: 220, depth: 220 }
 
 /**
- * The printer and the size of its bed, with what is too big for it, first in Print's panel, and there in an empty project too.
- * It is the one place they are chosen. They are kept on this computer and not in the project
+ * The printer and the size of its bed, with what is too big for it, first in Print's panel, and
+ * there in an empty project too. It is the one place they are chosen. They are kept on this computer and not in the project
  * (`lib/print-bed.ts`).
  */
 export default function PrinterSection(): React.JSX.Element {
@@ -32,6 +33,17 @@ export default function PrinterSection(): React.JSX.Element {
   /** What was chosen when the drag going on in W or D began. */
   const draggedFrom = useRef<BedChoice | null>(null)
   const bed = choice?.bed ?? null
+
+  // Back from placing cuts: the keyboard goes to the button that started them, or to the printer
+  // when a split took that away.
+  useEffect(() => {
+    const { returnTo } = useSplitMode.getState()
+    if (returnTo === null) return
+    useSplitMode.setState({ returnTo: null })
+    const buttons = [...document.querySelectorAll<HTMLElement>('[data-place-cuts]')]
+    const from = buttons.find((button) => button.dataset.placeCuts === returnTo)
+    ;(from ?? trigger.current)?.focus()
+  }, [])
   const picked = choice === null ? 'none' : (choice.printer ?? 'custom')
 
   const pick = (value: string): void => {

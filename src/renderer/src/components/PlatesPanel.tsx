@@ -2,12 +2,14 @@ import { useId } from 'react'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { NumericInput } from '@/components/ui/numeric-input'
 import { useExport } from '@/hooks/useExport'
+import { usePlaceCuts } from '@/hooks/usePlaceCuts'
 import { setPlateSpacing, usePlateSpacing } from '@/hooks/usePlateSpacing'
 import { usePrintBed } from '@/hooks/usePrintBed'
 import { itemLabel, itemNoun } from '@/lib/export-items'
 import { fitsBed, noPlateText } from '@/lib/print-bed'
 import { PLATE_SPACING_LIMITS, platesCount } from '@/lib/print-plates'
 import type { PlatePlan, PlateSpacing } from '@/lib/print-plates'
+import { canPlaceCuts } from '@/lib/split-cuts'
 import { SidebarSection } from './SidebarSection'
 import { PRINT_VIEW_NAMES, SECTION_NAMES } from '../../../shared/names'
 
@@ -110,10 +112,10 @@ export default function PlatesPanel(): React.JSX.Element | null {
 
 /**
  * What is checked and on no plate, and why. In the panel, what is too big for the bed is said under
- * the printer instead (`TooBig`), and the rest gets a margin it fits with or what to do in Design.
+ * the printer instead (`TooBig`), and the rest gets a margin it fits with, or Place cuts.
  *
- * Export names everything, and only names it: what fixes it is in the panel beside it. Except for
- * the margin from Layout, where the panel has nothing about plates.
+ * Export names everything, and only names it: what fixes it is in the panel beside it. Except in
+ * Layout, where the panel says nothing about plates: there Export has the buttons too.
  */
 export function NotOnPlates({
   plan,
@@ -123,6 +125,7 @@ export function NotOnPlates({
   inExport?: boolean
 }): React.JSX.Element | null {
   const { chosen, view } = useExport()
+  const place = usePlaceCuts()
   const left = plan.unplaced.flatMap(({ id, fitsMargin }) => {
     const item = chosen.find((candidate) => candidate.id === id)
     return item && (inExport || fitsBed(item.footprint, plan.bed)) ? [{ item, fitsMargin }] : []
@@ -141,10 +144,12 @@ export function NotOnPlates({
             : fitsMargin === 0
               ? 'fits a plate only with no margin'
               : `fits a plate with a margin of ${fitsMargin} mm or less`
+        // In Export too big for the bed has its buttons under the printer, whichever view shows.
+        const named = inExport && (view === 'plates' || !fitsBed(item.footprint, plan.bed))
         return (
           <li key={item.id}>
             {itemLabel(item)} {why}.{' '}
-            {inExport && (fitsMargin === null || view === 'plates') ? null : fitsMargin !== null ? (
+            {named ? null : fitsMargin !== null ? (
               <button
                 type="button"
                 className={LINK_STYLE}
@@ -152,8 +157,16 @@ export function NotOnPlates({
               >
                 Set margin to {fitsMargin} mm
               </button>
-            ) : item.kind === 'bin' ? (
-              'Split it in Design.'
+            ) : item.kind === 'bin' && canPlaceCuts(item) ? (
+              <button
+                type="button"
+                className={LINK_STYLE}
+                data-place-cuts={item.id}
+                aria-label={`Place cuts in ${itemLabel(item)}`}
+                onClick={() => place(item)}
+              >
+                Place cuts
+              </button>
             ) : (
               // Baseplates can't be split yet (spec 014, step 5).
               'Make it smaller in Design.'
