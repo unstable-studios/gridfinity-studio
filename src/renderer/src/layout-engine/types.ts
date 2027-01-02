@@ -212,6 +212,28 @@ export interface ViewportState {
   zoom: number
 }
 
+/** A part of the canvas, in mm as positions are stored: Y increases down. */
+export interface ViewArea {
+  minX: number
+  maxX: number
+  minY: number
+  maxY: number
+}
+
+/** How `fitView` shows an area. Every value is in screen pixels. */
+export interface ViewFit {
+  /** What floats over the sides of the canvas. The area is shown whole between them. */
+  insets?: ViewportInsets
+  /**
+   * What can come to float over its sides, measured as `insets` is. The area is centered in the
+   * room clear of these too, and reaches under them only as far as it has to at the size it gets
+   * between `insets`: the size never goes by them.
+   */
+  clearOf?: ViewportInsets
+  /** What stays free around the area. */
+  margin?: number
+}
+
 // ─── Pattern ────────────────────────────────────────────────────────────────
 
 /** A linear pattern (spec 015). The file format defines it; the engine holds it as it is. */

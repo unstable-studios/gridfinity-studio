@@ -9,6 +9,8 @@ export type {
   BinMetadata,
   GroupDecoration,
   GroupPlacement,
+  ViewArea,
+  ViewFit,
   ViewportInsets
 } from './types'
 export { isBinGroup, LAYOUT_CHANGE_EVENTS } from './types'

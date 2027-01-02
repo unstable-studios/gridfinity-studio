@@ -228,12 +228,23 @@ export class StudioApp {
   }
 
   /**
+   * The New project dialog, which the Welcome screen's New project button and File > New
+   * project both open. It asks for the name, the grid and the space.
+   */
+  get newProjectDialog(): Locator {
+    return this.page.getByRole('dialog', { name: COMMAND_NAMES.newProject })
+  }
+
+  /**
    * Start an empty project from the Welcome screen, which shows while no project is open: press
-   * its New project button. File has New project too, which opens a dialog first:
-   * `menu('newProject')`.
+   * its New project button, and Create in the dialog it opens with nothing typed, so the project
+   * has no size set. It returns once the dialog has gone and nothing of it is over the window.
+   * File has New project too, which opens the same dialog: `menu('newProject')`.
    */
   async startProject(): Promise<void> {
     await this.page.getByRole('button', { name: 'New project' }).click()
+    await this.newProjectDialog.getByRole('button', { name: 'Create' }).click()
+    await expect(this.newProjectDialog).toHaveCount(0)
   }
 
   /**

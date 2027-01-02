@@ -27,6 +27,8 @@ import type { BatchExportFile, ExportFormat } from '../../../shared/types/export
 import { downloadBlob } from '../lib/download-blob'
 import type { ExampleProject } from '../lib/example-projects'
 import { fileName } from '../lib/file-errors'
+import { withSpace } from '../lib/new-project-space'
+import type { NewSpace } from '../lib/new-project-space'
 import { storedName } from '../lib/item-name'
 import {
   notifyDefaultsLimited,
@@ -66,6 +68,11 @@ interface ProjectState {
    */
   loadId: number
   /**
+   * The `loadId` of the project that opens with the view fitted to its space: a new one made
+   * with a size. Any other opens with the view where it is. Not saved with the session.
+   */
+  fittedLoad: number | null
+  /**
    * The project as it is in its file, or as it was opened, in JSON. Null when that is not known:
    * a new project has no file, a session kept across a reload holds only the changed one, and a
    * save that is under way or has failed can have left anything in the file.
@@ -96,7 +103,16 @@ interface ProjectState {
   saveProject: (targetPath?: string) => Promise<boolean>
   saveProjectAs: () => Promise<boolean>
   loadProject: (targetPath?: string) => Promise<boolean>
-  createNewProject: (config?: { name?: string; baseUnit?: number; tolerance?: number }) => void
+  /**
+   * Start a project in place of the open one. With `space` it starts with that space and, if
+   * asked for, the baseplate that fills it, as what it begins with: nothing to undo.
+   */
+  createNewProject: (config?: {
+    name?: string
+    baseUnit?: number
+    tolerance?: number
+    space?: NewSpace
+  }) => void
   /** Open a bundled example as a new project with no file. */
   openExample: (example: ExampleProject) => void
   loadRecentProjects: () => Promise<void>
@@ -256,6 +272,7 @@ const useProjectStore = create<ProjectState>()((set, get, api) => {
     project: saved.project,
     filePath: saved.filePath,
     loadId: 0,
+    fittedLoad: null,
     savedJson: null,
     isModified: saved.isModified,
     ...(saved.project && !saved.isModified && unchanged(saved.project)),
@@ -356,10 +373,14 @@ const useProjectStore = create<ProjectState>()((set, get, api) => {
       if (config?.tolerance !== undefined) {
         project.gridfinity.tolerance = config.tolerance
       }
+      // After the base unit, which the baseplate's cells are.
+      if (config?.space) project.layoutSnapshot = withSpace(project.layoutSnapshot, config.space)
+      const loadId = get().loadId + 1
       set({
         project,
         filePath: null,
-        loadId: get().loadId + 1,
+        loadId,
+        fittedLoad: config?.space ? loadId : null,
         savedJson: null,
         isModified: true,
         bakeResults: new Map(),

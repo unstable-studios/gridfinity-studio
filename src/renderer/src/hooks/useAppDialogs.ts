@@ -16,7 +16,8 @@ const ALL_CLOSED: Record<AppDialog, boolean> = {
 
 /**
  * Which of them are open. Each is open or closed on its own: a shortcut can open one over
- * another. `AppHost` draws them, so anything else only opens them (`showAppDialog`).
+ * another. `AppHost` draws them, and the Welcome screen draws New project too (both through
+ * `NewProjectHost`), so anything else only opens them (`showAppDialog`).
  */
 export const useAppDialogs = create<Record<AppDialog, boolean>>(() => ALL_CLOSED)
 

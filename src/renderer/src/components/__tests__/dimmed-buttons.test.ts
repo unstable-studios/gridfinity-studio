@@ -108,6 +108,13 @@ const ALLOWED: readonly Allowed[] = [
     why: 'the base unit, a field, with its help line'
   },
   {
+    file: 'settings/NewProjectDialog.tsx',
+    tag: 'Checkbox',
+    attribute: 'disabled',
+    count: 1,
+    why: 'Fill with a baseplate, a field: the line under it says what turns it back on'
+  },
+  {
     file: 'ExportMenu.tsx',
     tag: 'Button',
     attribute: 'disabled',

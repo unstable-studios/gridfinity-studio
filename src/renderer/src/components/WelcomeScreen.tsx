@@ -1,15 +1,17 @@
-import { useEffect } from 'react'
+import { useEffect, useRef } from 'react'
 import { Button } from '@unstable-studios/ui'
+import { showAppDialog } from '@/hooks/useAppDialogs'
 import { useProject } from '@/hooks/useProject'
 import { EXAMPLE_PROJECTS } from '@/lib/example-projects'
 import StudioLogo from '../assets/StudioIcon.svg?react'
+import NewProjectHost from './NewProjectHost'
 
 const LIST_ROW_CLASS =
   'w-full truncate rounded-md px-2 py-1.5 text-left text-xs text-zinc-600 transition hover:bg-zinc-200 hover:text-zinc-900 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-zinc-200'
 
 export default function WelcomeScreen(): React.JSX.Element {
-  const { createNewProject, loadProject, openExample, recentProjects, loadRecentProjects } =
-    useProject()
+  const { loadProject, openExample, recentProjects, loadRecentProjects } = useProject()
+  const newProjectButton = useRef<HTMLButtonElement>(null)
 
   useEffect(() => {
     loadRecentProjects()
@@ -29,7 +31,11 @@ export default function WelcomeScreen(): React.JSX.Element {
         </div>
 
         <div className="flex flex-col gap-2 w-full">
-          <Button className="w-full" onClick={() => createNewProject()}>
+          <Button
+            ref={newProjectButton}
+            className="w-full"
+            onClick={() => showAppDialog('newProject')}
+          >
             New project
           </Button>
           <Button variant="outline" className="w-full" onClick={() => void loadProject()}>
@@ -76,6 +82,14 @@ export default function WelcomeScreen(): React.JSX.Element {
           </div>
         )}
       </div>
+      {/* The dialog File > New project opens, which `AppHost` mounts once a project is open.
+          Cancel and Esc put the keyboard back on the button, however the dialog was opened. */}
+      <NewProjectHost
+        onCloseAutoFocus={(event) => {
+          event.preventDefault()
+          newProjectButton.current?.focus()
+        }}
+      />
     </div>
   )
 }

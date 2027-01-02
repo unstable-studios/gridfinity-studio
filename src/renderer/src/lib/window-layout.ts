@@ -79,6 +79,24 @@ export const HINT_TALLEST = 72
 /** How far the top of a hint of that height is from the foot of the canvas. */
 export const HINT_REACH = EDGE_GAP + HINT_TALLEST
 
+// ─── The view of a new project's space ───────────────────────────────────────
+
+/**
+ * How the view is fitted to the space a new project starts with (`LayoutEngine.fitView`). The
+ * space shows whole between what is there as the project opens: the left panel's place with the
+ * rail beside it, and under the canvas the hint at its tallest, which the History button and its
+ * keys stand beside. Where the window is wide enough for it at that size, it is also clear of
+ * the place Properties opens in, so that selecting something covers none of it; a narrow window
+ * has no room to keep that free, and there the space runs under it. Like the view's start
+ * (`LEFT_PANEL_ROOM`), none of this goes by whether the outline is hidden.
+ */
+export const SPACE_VIEW = {
+  insets: { left: BESIDE_LEFT_PANEL + RAIL_WIDTH, bottom: HINT_REACH },
+  clearOf: { right: EDGE_GAP + SIDE_PANEL_WIDTH },
+  /** What stays free around the space, so its outline never touches a panel or the window. */
+  margin: 24
+}
+
 // ─── Properties ──────────────────────────────────────────────────────────────
 
 /** The gap Properties keeps to what is under it: the hint, or the History panel. */

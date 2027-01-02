@@ -11,6 +11,8 @@ import type {
   GridConfig,
   ViewportState,
   ViewportInsets,
+  ViewArea,
+  ViewFit,
   EngineEventMap,
   GroupDecoration,
   GroupPlacement
@@ -58,6 +60,7 @@ import {
 } from '../../../shared/dividers'
 import type { Inside, SnapTargets } from '../../../shared/dividers'
 import { onGrid } from './input-math'
+import { viewToFit } from './fit-view'
 import { polygonBboxCenter } from './polygon-center'
 import { konvaShapeBounds } from './konva-shape-bounds'
 import { KonvaBaseplates } from './konva-baseplates'
@@ -87,6 +90,8 @@ const DEFAULT_BG = '#18181b'
 const DEFAULT_GRID_COLOR = '#27272a'
 const DEFAULT_GRID_ORIGIN = 'rgba(113, 113, 122, 0.35)'
 const GRID_EXTENT = 10000
+/** The furthest out, and the closest, the view zooms. */
+const ZOOM_RANGE = { min: 0.1, max: 10 }
 
 /**
  * A grid finer than this, in mm, is drawn with a line every few cells: each line is a shape of
@@ -3191,7 +3196,7 @@ export class KonvaEngine implements LayoutEngine {
 
   zoomTo(level: number, center?: { x: number; y: number }): void {
     if (this.disposed || !this.stage) return
-    const clamped = Math.max(0.1, Math.min(10, level))
+    const clamped = Math.max(ZOOM_RANGE.min, Math.min(ZOOM_RANGE.max, level))
 
     if (center) {
       const oldScale = this.stage.scaleX()
@@ -3219,6 +3224,19 @@ export class KonvaEngine implements LayoutEngine {
     this.stage.batchDraw()
     const vp = this.getViewport()
     this.emit('viewportChanged', vp)
+  }
+
+  fitView(area: ViewArea, fit: ViewFit = {}): void {
+    if (this.disposed || !this.stage) return
+    const canvas = { width: this.stage.width(), height: this.stage.height() }
+    const { zoom, panX, panY } = viewToFit(area, canvas, fit, {
+      min: ZOOM_RANGE.min,
+      max: this.homeZoom()
+    })
+    this.stage.scale({ x: zoom, y: zoom })
+    this.stage.position({ x: -panX, y: -panY })
+    this.stage.batchDraw()
+    this.emit('viewportChanged', this.getViewport())
   }
 
   getViewport(): ViewportState {
@@ -3889,13 +3907,17 @@ export class KonvaEngine implements LayoutEngine {
     const l = this.insets.left ?? 0
     const b = this.insets.bottom ?? 0
     const gs = this.gridConfig.size
-    // Target: each grid cell ≈ 64 screen pixels at default zoom
-    const zoom = 64 / gs
+    const zoom = this.homeZoom()
     const pad = 1.5 * gs * zoom
     const ox = l + pad
     const oy = h - b - pad
     this.stage.scale({ x: zoom, y: zoom })
     this.stage.position({ x: ox, y: oy })
+  }
+
+  /** The zoom the view starts at and goes back to: each grid cell ≈ 64 screen pixels. */
+  private homeZoom(): number {
+    return 64 / this.gridConfig.size
   }
 
   // ─── Private: Grid ──────────────────────────────────────────────────────────

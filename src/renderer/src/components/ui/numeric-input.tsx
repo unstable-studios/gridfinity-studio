@@ -45,6 +45,17 @@ export interface NumericInputProps {
    * `value`, and a typed value is sent even when it equals `value`.
    */
   mixed?: boolean
+  /**
+   * The field holds no value yet, as one that may be left empty: it shows none, opens with no
+   * text, and reads as "empty" to assistive tech. `value` is then only where a drag or an arrow
+   * key starts from, and a typed value is sent even when it equals `value`.
+   */
+  empty?: boolean
+  /**
+   * For a field that may be left empty: called when it is entered with its text deleted. Without
+   * it, a field entered with no text keeps its value.
+   */
+  onClear?: () => void
   /** Shown, but it can't be typed in, dragged or stepped. */
   disabled?: boolean
   /**
@@ -115,6 +126,8 @@ export function NumericInput({
   describedBy,
   displayUnit,
   mixed = false,
+  empty = false,
+  onClear,
   disabled = false,
   fill = false,
   onTyped,
@@ -148,6 +161,8 @@ export function NumericInput({
     slack: number
     /** The value when it became a drag, or null while it is only a press. */
     startValue: number | null
+    /** The field held no value when it became a drag: given up, it holds none again. */
+    startEmpty: boolean
     /**
      * The value the drag last asked for, or null before it has asked for any. It is not always
      * the value shown: what the field is for can hold a value short of the one asked for.
@@ -225,24 +240,28 @@ export function NumericInput({
         mixed && how === 'stepped'
           ? roundTo(next, precision)
           : clamp(roundTo(next, precision), min, max)
-      // A typed value for several items sets each of them, even when it is the value shown.
-      if (clamped !== asked || (mixed && how === 'typed')) onChange(clamped, how)
+      // A typed value for several items sets each of them, even when it is the value shown. One
+      // typed into an empty field is the field's first, whatever `value` stood in for it.
+      if (clamped !== asked || ((mixed || empty) && how === 'typed')) onChange(clamped, how)
       return clamped
     },
-    [onChange, min, max, precision, value, mixed]
+    [onChange, min, max, precision, value, mixed, empty]
   )
 
   /**
    * Give the field the value a drag began with: the value itself, not rounded or brought within
    * the limits as a step is. Of several values the first can be back already, held at a limit,
-   * while the others are not. `asked` is as for `apply`.
+   * while the others are not. `asked` is as for `apply`. A field that held no value when the
+   * drag began holds none again (`wasEmpty`): `start` was only where the drag started from.
    */
   const putBack = useCallback(
-    (start: number, asked: number = value): number => {
-      if (mixed || asked !== start) onChange(start, 'stepped')
+    (start: number, asked: number = value, wasEmpty = false): number => {
+      if (wasEmpty) {
+        if (!empty) onClear?.()
+      } else if (mixed || asked !== start) onChange(start, 'stepped')
       return start
     },
-    [onChange, value, mixed]
+    [onChange, onClear, value, mixed, empty]
   )
 
   // ── Drag on the label or the value ───────────────────────────
@@ -302,6 +321,7 @@ export function NumericInput({
         startY: e.clientY,
         slack,
         startValue: null,
+        startEmpty: false,
         asked: null,
         givenUp: false,
         letGo: () => {
@@ -335,6 +355,7 @@ export function NumericInput({
         // Read now and not at the press, which can have ended a typed edit in another field
         // that changes this one.
         press.startValue = value
+        press.startEmpty = empty
         movedRef.current = true
       }
       const steps = Math.round(dx / DRAG_STEP_PX)
@@ -345,7 +366,7 @@ export function NumericInput({
       // Back where it began, it holds what it began with, so there is nothing to record.
       press.asked =
         steps === 0
-          ? putBack(press.startValue, asked)
+          ? putBack(press.startValue, asked, press.startEmpty)
           : apply(
               press.startValue + steps * getStep(e, step, fineStep, coarseStep),
               'stepped',
@@ -353,7 +374,7 @@ export function NumericInput({
             )
       commitLater()
     },
-    [value, step, fineStep, coarseStep, disabled, apply, putBack, commitLater, release]
+    [value, empty, step, fineStep, coarseStep, disabled, apply, putBack, commitLater, release]
   )
 
   // Esc during a drag: the value goes back to where the drag began, and the adjustment ends
@@ -373,7 +394,7 @@ export function NumericInput({
       e.stopPropagation()
       if (press.givenUp) return
       press.givenUp = true
-      putBack(press.startValue, press.asked ?? value)
+      putBack(press.startValue, press.asked ?? value, press.startEmpty)
       commitNow()
     }
   })
@@ -383,10 +404,14 @@ export function NumericInput({
   // A small negative rounds to "-0.0"; show it as zero.
   const displayValue = mixed
     ? 'Mixed'
-    : (displayUnit ? formatDimension(value, displayUnit) : value.toFixed(precision)).replace(
-        /^-(0(?:\.0+)?)$/,
-        '$1'
-      )
+    : empty
+      ? ''
+      : (displayUnit ? formatDimension(value, displayUnit) : value.toFixed(precision)).replace(
+          /^-(0(?:\.0+)?)$/,
+          '$1'
+        )
+  // What the closed field is called after its name: "20.0mm", "Mixed" or "empty".
+  const spokenValue = mixed ? displayValue : empty ? 'empty' : `${displayValue}${suffix ?? ''}`
 
   const startEditing = useCallback(() => {
     // Several different values: start empty, for one value that all of them take.
@@ -432,10 +457,12 @@ export function NumericInput({
     if (entered && Number.isFinite(parsed)) {
       finishOthers()
       apply(parsed, 'typed')
+    } else if (entered && editText.trim() === '' && !empty) {
+      onClear?.()
     }
     if (entered) onTyped?.(editText)
     commitNow()
-  }, [editText, apply, displayUnit, commitNow, finishOthers, onTyped])
+  }, [editText, apply, displayUnit, commitNow, finishOthers, onTyped, onClear, empty])
   useLayoutEffect(() => {
     commitEditRef.current = commitEdit
   })
@@ -552,6 +579,12 @@ export function NumericInput({
             ref={inputRef}
             type="text"
             inputMode="decimal"
+            // No password manager or browser offers to fill a measure in.
+            autoComplete="off"
+            data-1p-ignore
+            data-lpignore="true"
+            data-bwignore
+            data-form-type="other"
             // Lets a dialog tell a number being typed from its other fields: see Preferences.
             data-numeric-edit
             aria-label={ariaLabel}
@@ -575,7 +608,7 @@ export function NumericInput({
             // Keeps Delete and Backspace from the canvas: see `onValueField`.
             data-numeric-field
             // The name replaces the button's text, so it carries the value too: "Width, 20.0mm".
-            aria-label={ariaLabel && `${ariaLabel}, ${displayValue}${mixed ? '' : (suffix ?? '')}`}
+            aria-label={ariaLabel && `${ariaLabel}, ${spokenValue}`}
             aria-describedby={describedBy}
             disabled={disabled}
             className={`${width} bg-zinc-200/60 text-zinc-700 dark:bg-zinc-800/50 dark:text-zinc-300 font-mono text-xs text-right rounded px-1.5 py-0.5 hover:bg-zinc-300/60 dark:hover:bg-zinc-700/60 transition cursor-ew-resize touch-none disabled:cursor-default disabled:touch-auto disabled:hover:bg-zinc-200/60 dark:disabled:hover:bg-zinc-800/50`}

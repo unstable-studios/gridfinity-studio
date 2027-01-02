@@ -949,4 +949,180 @@ describe('NumericInput', () => {
       expect(container.querySelector('input')).toBeNull()
     })
   })
+
+  describe('that may be left empty', () => {
+    const onClear = vi.fn()
+
+    /** A side of a space, in mm, which has no size until one is typed. */
+    function Side(): React.JSX.Element {
+      const [mm, setMm] = useState<number | null>(null)
+      return (
+        <NumericInput
+          ariaLabel="Space width"
+          value={mm ?? 0}
+          empty={mm === null}
+          suffix="mm"
+          min={1}
+          max={1000}
+          onChange={(next, how) => {
+            onChange(next, how)
+            setMm(next)
+          }}
+          onClear={() => {
+            onClear()
+            setMm(null)
+          }}
+        />
+      )
+    }
+    const closed = (): HTMLButtonElement => container.querySelector('button')!
+    const openField = async (): Promise<HTMLInputElement> => {
+      await act(async () => closed().click())
+      return container.querySelector('input')!
+    }
+
+    beforeEach(async () => {
+      onClear.mockClear()
+      await act(async () => root.render(<Side />))
+    })
+
+    it('shows no value and says it is empty, with its unit still there', () => {
+      expect(closed().textContent).toBe('mm')
+      expect(closed().getAttribute('aria-label')).toBe('Space width, empty')
+    })
+
+    it('opens with no text, and stays empty when it is left or entered as it is', async () => {
+      const input = await openField()
+      expect(input.value).toBe('')
+      await press(input, 'Enter')
+      await act(async () => (await openField()).blur())
+
+      expect(onChange).not.toHaveBeenCalled()
+      expect(onClear).not.toHaveBeenCalled()
+      expect(closed().getAttribute('aria-label')).toBe('Space width, empty')
+    })
+
+    it('takes what is typed, within its limits, and then reads as any field', async () => {
+      const input = await openField()
+      await type(input, '400')
+      await press(input, 'Enter')
+
+      expect(onChange).toHaveBeenCalledExactlyOnceWith(400, 'typed')
+      expect(closed().textContent).toBe('400.0mm')
+      expect(closed().getAttribute('aria-label')).toBe('Space width, 400.0mm')
+
+      // Past the most, as in a field that holds a value.
+      await type(await openField(), '5000')
+      await press(container.querySelector('input')!, 'Enter')
+      expect(onChange).toHaveBeenLastCalledWith(1000, 'typed')
+    })
+
+    it('takes a typed value that is the one it stood at while empty', async () => {
+      // 0 is only where a drag or an arrow key starts from: typed, it is the field's first value.
+      await act(async () =>
+        root.render(<NumericInput ariaLabel="Gap" value={0} empty min={0} onChange={onChange} />)
+      )
+      const input = await openField()
+      await type(input, '0')
+      await press(input, 'Enter')
+
+      expect(onChange).toHaveBeenCalledExactlyOnceWith(0, 'typed')
+    })
+
+    it('brings what is typed within its limits', async () => {
+      const input = await openField()
+      await type(input, '0')
+      await press(input, 'Enter')
+
+      expect(onChange).toHaveBeenCalledExactlyOnceWith(1, 'typed')
+    })
+
+    it('is empty again when it is entered with its text deleted', async () => {
+      await type(await openField(), '400')
+      await press(container.querySelector('input')!, 'Enter')
+      onChange.mockClear()
+
+      const input = await openField()
+      expect(input.value).toBe('400.0')
+      await type(input, '')
+      await press(input, 'Enter')
+
+      expect(onClear).toHaveBeenCalledOnce()
+      expect(onChange).not.toHaveBeenCalled()
+      expect(closed().getAttribute('aria-label')).toBe('Space width, empty')
+    })
+
+    it('keeps its value when Esc gives up the deleted text', async () => {
+      await type(await openField(), '400')
+      await press(container.querySelector('input')!, 'Enter')
+
+      const input = await openField()
+      await type(input, '')
+      await press(input, 'Escape')
+
+      expect(onClear).not.toHaveBeenCalled()
+      expect(closed().getAttribute('aria-label')).toBe('Space width, 400.0mm')
+    })
+
+    it('is empty again when a drag comes back to where it began', async () => {
+      // 4 px is one step: the drag starts from 0, which the field only stands at while empty.
+      await point(closed(), 'pointerdown', 100)
+      await point(closed(), 'pointermove', 104)
+      expect(onChange).toHaveBeenLastCalledWith(1, 'stepped')
+      expect(closed().getAttribute('aria-label')).toBe('Space width, 1.0mm')
+      onChange.mockClear()
+
+      await point(closed(), 'pointermove', 100)
+      await point(closed(), 'pointerup', 100)
+
+      // Not 0, which is under the least it takes and was never its value.
+      expect(onChange).not.toHaveBeenCalled()
+      expect(onClear).toHaveBeenCalledOnce()
+      expect(closed().getAttribute('aria-label')).toBe('Space width, empty')
+    })
+
+    it('is empty again when Esc gives up a drag', async () => {
+      await point(closed(), 'pointerdown', 100)
+      await point(closed(), 'pointermove', 140)
+      expect(closed().getAttribute('aria-label')).toBe('Space width, 10.0mm')
+      onChange.mockClear()
+
+      const key = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })
+      await act(async () => void document.body.dispatchEvent(key))
+      // The rest of the press changes nothing.
+      await point(closed(), 'pointermove', 160)
+      await point(closed(), 'pointerup', 160)
+
+      expect(onChange).not.toHaveBeenCalled()
+      expect(onClear).toHaveBeenCalledOnce()
+      expect(closed().getAttribute('aria-label')).toBe('Space width, empty')
+    })
+
+    it('keeps the value a drag began with when it held one', async () => {
+      await type(await openField(), '400')
+      await press(container.querySelector('input')!, 'Enter')
+      onChange.mockClear()
+
+      await point(closed(), 'pointerdown', 100)
+      await point(closed(), 'pointermove', 140)
+      await point(closed(), 'pointermove', 100)
+      await point(closed(), 'pointerup', 100)
+
+      expect(onClear).not.toHaveBeenCalled()
+      expect(onChange).toHaveBeenLastCalledWith(400, 'stepped')
+      expect(closed().getAttribute('aria-label')).toBe('Space width, 400.0mm')
+    })
+
+    it('keeps its value when its text is deleted and it has nothing to call', async () => {
+      await act(async () =>
+        root.render(<NumericInput ariaLabel="Gap" value={5} onChange={onChange} />)
+      )
+      const input = await openField()
+      await type(input, '')
+      await press(input, 'Enter')
+
+      expect(onChange).not.toHaveBeenCalled()
+      expect(closed().getAttribute('aria-label')).toBe('Gap, 5.0')
+    })
+  })
 })

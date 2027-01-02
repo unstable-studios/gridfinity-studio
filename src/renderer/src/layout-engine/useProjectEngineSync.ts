@@ -4,6 +4,7 @@ import { useLayoutEngine } from './useLayoutEngine'
 import { useProject } from '@/hooks/useProject'
 import { useUndoRedo } from '@/hooks/useUndoRedo'
 import { finishFields } from '@/lib/pending-commits'
+import { SPACE_VIEW } from '@/lib/window-layout'
 import type { LayoutSnapshotData } from '../../../shared/types/project'
 import type { LayoutSnapshot } from './types'
 
@@ -44,7 +45,7 @@ function isValidSnapshot(data: unknown): data is LayoutSnapshot {
  * - After load: ends work on baseplates, reads project.layoutSnapshot →
  *   engine.loadSnapshot(), with the grid at the project's base unit, takes the
  *   layout as the engine has it for the one that was opened, then resets the undo
- *   history
+ *   history, and fits the view to the space of a new project made with a size
  *
  * Call it from a component that stays mounted: the restore resets the undo history, and a
  * remount would run it again (it remembers what it loaded in a ref).
@@ -90,6 +91,12 @@ export function useProjectEngineSync(): void {
     setLayoutSnapshot(engine.toSnapshot() as unknown as LayoutSnapshotData, { loaded: true })
     // Loading a project is not an undoable edit: the loaded state is the baseline.
     useUndoRedo.getState().reset()
+    // A new project made with a size opens on its space. Any other opens where the view is.
+    const drawer = engine.getDrawer()
+    if (drawer && useProject.getState().fittedLoad === loadId) {
+      const { x, y, width, depth } = drawer
+      engine.fitView({ minX: x, maxX: x + width, minY: y - depth, maxY: y }, SPACE_VIEW)
+    }
   }, [engine, project?.layoutSnapshot, loadId, baseUnit, setLayoutSnapshot])
 
   const captureSnapshot = useCallback((): void => {

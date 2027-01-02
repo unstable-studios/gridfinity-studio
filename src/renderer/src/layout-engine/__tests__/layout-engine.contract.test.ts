@@ -501,6 +501,69 @@ describe('LayoutEngine contract', () => {
     })
   })
 
+  // ─── Fitting the view to an area ───────────────────────────────────────────
+
+  describe('fitView', () => {
+    /** 400 × 300 mm with its lower-left corner at the origin: Y is stored increasing down. */
+    const area = { minX: 0, maxX: 400, minY: -300, maxY: 0 }
+    /** Where the area is drawn on the 800 × 600 canvas, in px. */
+    const drawn = (): { left: number; right: number; top: number; bottom: number } => {
+      const { zoom, panX, panY } = engine.getViewport()
+      return {
+        left: area.minX * zoom - panX,
+        right: area.maxX * zoom - panX,
+        top: area.minY * zoom - panY,
+        bottom: area.maxY * zoom - panY
+      }
+    }
+
+    it('shows the area whole between the insets, with the margin around it', () => {
+      const changed = vi.fn()
+      engine.on('viewportChanged', changed)
+      engine.fitView(area, { insets: { left: 300, bottom: 100 }, margin: 20 })
+
+      // 460 × 460 px of room: the width decides, and the area is centered in the height.
+      const at = drawn()
+      expect(at.left).toBeCloseTo(320, 6)
+      expect(at.right).toBeCloseTo(780, 6)
+      expect(at.top).toBeGreaterThan(20)
+      expect(at.top - 20).toBeCloseTo(480 - at.bottom, 6)
+      expect(engine.getViewport().zoom).toBeCloseTo(460 / 400, 9)
+      expect(changed).toHaveBeenLastCalledWith(engine.getViewport())
+    })
+
+    it('gets no closer than resetView does, at the grid it has', () => {
+      engine.fitView(area)
+      expect(engine.getViewport().zoom).toBeCloseTo(64 / 42, 9)
+      // Centered, with room to spare on every side.
+      const at = drawn()
+      expect(at.left).toBeCloseTo(800 - at.right, 6)
+      expect(at.top).toBeCloseTo(600 - at.bottom, 6)
+      expect(at.left).toBeGreaterThan(0)
+
+      engine.setGridConfig({ size: 84 })
+      engine.fitView(area)
+      expect(engine.getViewport().zoom).toBeCloseTo(64 / 84, 9)
+    })
+
+    it('stays clear of a side it is asked to where the area fits beside it', () => {
+      engine.fitView(area, { clearOf: { right: 150 } })
+      // 609.5 px wide at its closest, in the 650 px left of that side.
+      expect(drawn().right).toBeLessThan(650)
+      expect(drawn().left).toBeCloseTo(650 - drawn().right, 6)
+    })
+
+    it('leaves where resetView goes as it was', () => {
+      engine.setViewportInsets({ left: 200 })
+      engine.resetView()
+      const home = engine.getViewport()
+      engine.fitView(area, { insets: { left: 300, bottom: 100 }, margin: 20 })
+      expect(engine.getViewport()).not.toEqual(home)
+      engine.resetView()
+      expect(engine.getViewport()).toEqual(home)
+    })
+  })
+
   // ─── C17-C19: Events ───────────────────────────────────────────────────────
 
   describe('Events', () => {

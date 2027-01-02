@@ -77,15 +77,26 @@ const withoutSaveTime = (saved: Saved): Saved => ({
 })
 
 /**
- * `read` reads the window as it is now, where nothing in it may say "drawer", and `seen` is all
- * that was read so far: a test ends by checking that the words it went to read are in it.
+ * The one sentence that says the word: New project says what a space is by its examples, in the
+ * words of the plan (`docs/design/app-structure.md`, Words). It names a drawer as one thing a
+ * space can be, and is not a name for the space.
  */
-function reader(): { read: (where: string) => Promise<void>; seen: string[] } {
+const SPACE_EXAMPLES = 'What the bins have to fit in: a drawer, a shelf or a box.'
+
+/**
+ * `read` reads the window as it is now, where nothing in it may say "drawer" but a text it is
+ * told to allow, whole: the sentence above, in the New project dialog and nowhere else. `seen`
+ * is all that was read so far: a test ends by checking that the words it went to read are in it.
+ */
+function reader(): {
+  read: (where: string, allowed?: string[]) => Promise<void>
+  seen: string[]
+} {
   const seen: string[] = []
-  const read = async (where: string): Promise<void> => {
+  const read = async (where: string, allowed: string[] = []): Promise<void> => {
     const all = await texts()
     expect(
-      all.filter((text) => /drawer/i.test(text)),
+      all.filter((text) => /drawer/i.test(text) && !allowed.includes(text)),
       where
     ).toEqual([])
     seen.push(...all)
@@ -265,7 +276,7 @@ test('a bin’s and a pocket’s properties, New project, Preview and Preference
   await app.menu('newProject')
   const create = page.getByRole('button', { name: 'Create' })
   await expect(create).toBeVisible()
-  await read('the New project dialog')
+  await read('the New project dialog', [SPACE_EXAMPLES])
   await create.click()
   await expect(create).toHaveCount(0)
 
@@ -340,6 +351,8 @@ test('a bin’s and a pocket’s properties, New project, Preview and Preference
   // What was read is those places, not an empty window.
   expectSeen(seen, [
     'Create',
+    SPACE_EXAMPLES,
+    'Fill with a baseplate',
     'Bin properties',
     'Shape properties',
     'Left out: too large for a cell.',
