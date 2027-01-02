@@ -4,7 +4,7 @@
  */
 import { useCallback, useEffect, useMemo, useRef } from 'react'
 import { create } from 'zustand'
-import { useLayoutEngine, useEngineState, isBinGroup } from '@/layout-engine'
+import { onLayoutChange, useLayoutEngine, useEngineState, isBinGroup } from '@/layout-engine'
 import { useAppMode } from './useAppMode'
 import { useProject } from './useProject'
 import { useProjectName } from './useProjectName'
@@ -20,6 +20,7 @@ import type { MeshPlacement } from '@/lib/export-baked'
 import { exportItems, hasBinsInPlace, itemLabel } from '@/lib/export-items'
 import type { ExportItem, ItemKind } from '@/lib/export-items'
 import { checkedItems, exportTitle, itemTitle } from '@/lib/export-plan'
+import { finishFields } from '@/lib/pending-commits'
 import { planPlates } from '@/lib/print-plates'
 import type { PlatePlan } from '@/lib/print-plates'
 import {
@@ -32,6 +33,9 @@ import {
 import { DEFAULT_GRIDFINITY_CONFIG } from '../../../shared/types/project'
 import type { BatchExportFile, ExportFormat } from '../../../shared/types/export'
 import type { PrintViewId } from '../../../shared/names'
+
+/** What is said while an export's files are made and saved. */
+export const EXPORTING_TEXT = 'Exporting…'
 
 /** One file holding all that is exported, a file for each item, or one for each print plate. */
 export type ExportFiles = 'one' | 'perItem' | 'perPlate'
@@ -54,6 +58,8 @@ const useExportOptions = create<{
   menuPressedAway: boolean
   /** Whether an export is under way, until its files are saved. */
   exporting: boolean
+  /** The format asked for in the File menu, until the model is built and its export starts. */
+  waiting: ExportFormat | null
   /** A bin asked for on its own from Design: the one bin checked on arriving in Print. */
   onlyNext: string | null
   /** Whether the choice outlives the visit to Design that is going on, to place cuts. */
@@ -65,6 +71,7 @@ const useExportOptions = create<{
   menuOpen: false,
   menuPressedAway: false,
   exporting: false,
+  waiting: null,
   onlyNext: null,
   kept: false
 }))
@@ -102,6 +109,65 @@ export function exportMenuPressedAway(): boolean {
 /** Whether an export is under way, from building its files to saving them. */
 export function useExporting(): boolean {
   return useExportOptions((s) => s.exporting)
+}
+
+/** The format that waits for the model to be built, or null. */
+export function useWaitingExport(): ExportFormat | null {
+  return useExportOptions((s) => s.waiting)
+}
+
+/** Forget the export that waits: what it would save is no longer what was asked for. */
+export function dropWaitingExport(): void {
+  if (useExportOptions.getState().waiting) useExportOptions.setState({ waiting: null })
+}
+
+/**
+ * Export from the File menu. The request waits in Print for the model, where `ExportMenu` starts it
+ * or says what is in its way. In Print it is for what is checked, as Export's own buttons are. From
+ * Design, where nothing shows what is checked, it is for everything. A second one replaces the
+ * first.
+ */
+export function useRequestExport(): (format: ExportFormat) => void {
+  const { mode, setMode, setActiveTool } = useAppMode()
+  return (format) => {
+    if (useExportOptions.getState().exporting) return
+    // Before the request: an edit after it drops it.
+    finishFields()
+    if (mode === 'review') {
+      useExportOptions.setState({ waiting: format, menuOpen: false })
+      return
+    }
+    useExportOptions.setState({ waiting: format, unchecked: [], onlyNext: null, kept: false })
+    // Print builds everything again on arrival. What failed the last time is judged by that.
+    useProject.setState(({ bakeStatus }) => ({
+      bakeStatus: new Map([...bakeStatus].filter(([, status]) => status !== 'error')),
+      bakeReasons: new Map()
+    }))
+    setMode('review')
+    setActiveTool(null)
+  }
+}
+
+/**
+ * Drop an export that waits once the layout or the project's settings change, and a file per plate
+ * once the printer or the plates' margin does. What is checked drops it in `useExport`, and leaving Print or another project in
+ * `useExportChoiceReset`. Mount once.
+ */
+export function useWaitingExportDrops(): void {
+  const engine = useLayoutEngine()
+  useEffect(() => (engine ? onLayoutChange(engine, dropWaitingExport) : undefined), [engine])
+  const bed = usePrintBed()
+  const spacing = usePlateSpacing()
+  const gridfinity = useProject((s) => s.project?.gridfinity)
+  const last = useRef({ bed, spacing, gridfinity })
+  useEffect(() => {
+    const was = last.current
+    last.current = { bed, spacing, gridfinity }
+    const { files, view } = useExportOptions.getState()
+    const perPlate = files === 'perPlate' || view === 'plates'
+    if (was.gridfinity !== gridfinity || (perPlate && (was.bed !== bed || was.spacing !== spacing)))
+      dropWaitingExport()
+  }, [bed, spacing, gridfinity])
 }
 
 /**
@@ -278,18 +344,19 @@ export function useExport(): ExportCommands {
     chosen,
     setChecked: (id, checked) =>
       useExportOptions.setState((s) => ({
+        waiting: null,
         unchecked: checked ? s.unchecked.filter((other) => other !== id) : [...s.unchecked, id]
       })),
     setAllChecked: (kind, checked) =>
       useExportOptions.setState((s) => {
         const ids = items.filter((item) => item.kind === kind).map((item) => item.id)
         const others = s.unchecked.filter((id) => !ids.includes(id))
-        return { unchecked: checked ? others : [...others, ...ids] }
+        return { waiting: null, unchecked: checked ? others : [...others, ...ids] }
       }),
     files,
-    setFiles: (next) => useExportOptions.setState({ files: next }),
+    setFiles: (next) => useExportOptions.setState({ files: next, waiting: null }),
     view,
-    setView: (next) => useExportOptions.setState({ view: next }),
+    setView: (next) => useExportOptions.setState({ view: next, waiting: null }),
     plates,
     canExport,
     exportAs: async (format) => {
@@ -324,6 +391,7 @@ export function useExportChoiceReset(): void {
   const project = useRef(projectKey)
   useEffect(() => {
     const kept = useExportOptions.getState().kept && project.current === projectKey
+    if (mode !== 'review' || project.current !== projectKey) dropWaitingExport()
     project.current = projectKey
     if (kept) {
       useExportOptions.setState({

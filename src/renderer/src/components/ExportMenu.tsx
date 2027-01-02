@@ -1,14 +1,17 @@
-import { useId, useState } from 'react'
+import { useEffect, useId, useState } from 'react'
 import { Button } from '@unstable-studios/ui'
 import { ChevronDownIcon, DownloadIcon, LoaderCircleIcon } from 'lucide-react'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { ReasonedButton } from '@/components/ui/reasoned-button'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import {
+  dropWaitingExport,
+  EXPORTING_TEXT,
   exportMenuPressedAway,
   useExport,
   useExporting,
-  useExportMenuOpen
+  useExportMenuOpen,
+  useWaitingExport
 } from '@/hooks/useExport'
 import { useProject } from '@/hooks/useProject'
 import { buildProblems } from '@/lib/build-limit'
@@ -31,13 +34,17 @@ const FORMATS = [
   { format: 'stl', variant: 'outline', command: 'exportAsStl' }
 ] as const
 
-const EXPORTING_TEXT = 'Exporting…'
+const BUILDING_TEXT = 'Building the model…'
 
 /** What Export's button holds. */
-function ButtonFace(): React.JSX.Element {
+function ButtonFace({ waiting = false }: { waiting?: boolean }): React.JSX.Element {
   return (
     <>
-      <DownloadIcon className="size-3.5" />
+      {waiting ? (
+        <LoaderCircleIcon className="size-3.5 animate-spin" aria-hidden />
+      ) : (
+        <DownloadIcon className="size-3.5" />
+      )}
       {COMMAND_NAMES.export}
       <ChevronDownIcon className="size-3.5" />
     </>
@@ -67,18 +74,24 @@ export function ExportPlace(): React.JSX.Element {
  * status region that is always there. Opened while it waits, the popover is described by its
  * progress line, which is read with its name: a line that comes onto the page already filled is
  * not announced by itself.
+ *
+ * An export from the File menu that waits for the model (`useRequestExport`) turns the button's
+ * icon. It starts here once the model is built. With something in its way it is dropped, and the
+ * popover opens to say what.
  */
 export default function ExportMenu({ className }: { className?: string }): React.JSX.Element {
   const [open, setOpen] = useExportMenuOpen()
   const bakeStatus = useProject((s) => s.bakeStatus)
   const bakeReasons = useProject((s) => s.bakeReasons)
   const exporting = useExporting()
+  const waiting = useWaitingExport()
   const { items, chosen, files, setFiles, view, plates, canExport, exportAs } = useExport()
   const { baseUnit } = useProject((s) => s.project?.gridfinity) ?? DEFAULT_GRIDFINITY_CONFIG
   const problems = buildProblems(chosen, baseUnit, bakeStatus, bakeReasons)
   const noun = itemNoun(items, 1)
   const noteId = useId()
   const progressId = useId()
+  const emptyId = useId()
   // The popover was opened during this export, and said so itself. Closed again, the region
   // outside it stays empty: filled a second time, it would announce a start that didn't happen.
   const [saidInPopover, setSaidInPopover] = useState(false)
@@ -98,8 +111,20 @@ export default function ExportMenu({ className }: { className?: string }): React
             ? `No checked ${noun} fits on a plate.`
             : null
   // What they wait for, when it is nothing the person can do.
-  const progress =
-    canExport || why !== null ? null : exporting ? EXPORTING_TEXT : 'Building the model…'
+  const progress = canExport || why !== null ? null : exporting ? EXPORTING_TEXT : BUILDING_TEXT
+
+  // In a timer, so that an edit made in the same moment as the request has taken the last build's
+  // status away: that is another effect, and can come after this one.
+  useEffect(() => {
+    if (!waiting || progress) return
+    const timer = setTimeout(() => {
+      dropWaitingExport()
+      // Open, it closes, as it does for its own buttons.
+      setOpen(!canExport)
+      if (canExport) void exportAs(waiting)
+    })
+    return () => clearTimeout(timer)
+  })
 
   const run = (format: ExportFormat): void => {
     setOpen(false)
@@ -112,17 +137,19 @@ export default function ExportMenu({ className }: { className?: string }): React
           line is on the page already filled when the popover is opened again, and says it then. */}
       <p role="status" className="sr-only">
         {exporting && !open && !saidInPopover && EXPORTING_TEXT}
+        {waiting && !exporting && !open && BUILDING_TEXT}
       </p>
       <Popover open={open} onOpenChange={setOpen}>
         <PopoverTrigger asChild>
           <button type="button" className={cn(BUTTON, className)}>
-            <ButtonFace />
+            <ButtonFace waiting={waiting !== null} />
           </button>
         </PopoverTrigger>
         <PopoverContent
           align="start"
           aria-label={COMMAND_NAMES.export}
-          aria-describedby={progress ? progressId : undefined}
+          // It can open by itself, to say what is in the way of an export from the File menu.
+          aria-describedby={empty ? emptyId : progress ? progressId : why ? noteId : undefined}
           className="w-84 space-y-2 p-3"
           // As the popover does for the presses outside it that it hears itself.
           onCloseAutoFocus={(e) => {
@@ -130,7 +157,7 @@ export default function ExportMenu({ className }: { className?: string }): React
           }}
         >
           {empty ? (
-            <p className="text-xs text-zinc-600 dark:text-zinc-400">
+            <p id={emptyId} className="text-xs text-zinc-600 dark:text-zinc-400">
               Nothing to export. Add a bin or baseplate in Design.
             </p>
           ) : (

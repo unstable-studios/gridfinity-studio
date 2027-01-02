@@ -76,12 +76,12 @@ export function useBinBaker(enabled: boolean): void {
           return bakeBaseplate(buildBaseplateParams(plate, config.baseUnit))
         }
         if (!bin || !isBinGroup(bin)) return null
+        editsRef.current.start(id)
         // Every copy of a pocket pattern is cut as a pocket of its own (spec 015), from the
         // layout as it is saved: a preview in the Pattern dialog is not cut.
         const [layout, options] = [engine.toSnapshot(), engineExpandOptions(engine)]
         const childShapes = binPocketShapes(id, layout, options)
         const uncut = uncutCopyWarnings(id, layout, options)
-        editsRef.current.start(id)
         return bakePockets(buildBinParams(bin, childShapes, config)).then(
           (output) => ({ ...output, warnings: [...uncut, ...output.warnings] }),
           (cause: unknown) => {
@@ -99,7 +99,10 @@ export function useBinBaker(enabled: boolean): void {
       },
       onError: (binId, err) => {
         const reason = err instanceof BuildFailure ? err.message : undefined
-        useProject.getState().setBakeStatus(binId, 'error', reason)
+        // One that failed before the last edit says nothing about the bin as it is now.
+        if (editsRef.current.isCurrent(binId))
+          useProject.getState().setBakeStatus(binId, 'error', reason)
+        else useProject.getState().setBakeStatus(binId, null)
         console.error(`[useBinBaker] bake failed for ${binId}:`, err)
       }
     })
@@ -108,16 +111,16 @@ export function useBinBaker(enabled: boolean): void {
     }
   }, [engine, bakePockets, bakeBaseplate])
 
-  // The last mesh of each is out of date once the layout or the settings change. Its
-  // status goes until it is baked again (the mesh stays, for Print to show), and a
+  // The last mesh of each is out of date once the layout or the settings change, and so is a
+  // failure. Its status goes until it is baked again (the mesh stays, for Print to show), and a
   // bake already running when the change came is not ready when it ends.
   useEffect(() => {
     if (!engine) return
     editsRef.current.edit()
     const { bakeStatus } = useProject.getState()
-    if (![...bakeStatus.values()].includes('ready')) return
-    const next = new Map([...bakeStatus].filter(([, status]) => status !== 'ready'))
-    useProject.setState({ bakeStatus: next })
+    const next = new Map([...bakeStatus].filter(([, status]) => status === 'baking'))
+    if (next.size === bakeStatus.size) return
+    useProject.setState({ bakeStatus: next, bakeReasons: new Map() })
   }, [tick, engine, gridfinity])
 
   useEffect(() => {

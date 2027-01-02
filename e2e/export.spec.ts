@@ -372,3 +372,81 @@ test('closing Export with a press on the 3D view leaves the keyboard off its but
 
   expect(app.errors, 'no renderer errors').toEqual([])
 })
+
+test('File > Export in Design goes to Print and saves the file, or says what is in its way', async () => {
+  app = await StudioApp.launch()
+  const { page } = app
+  const fileExport = async (format: 'exportStl' | 'export3mf'): Promise<void> => {
+    // Export is the File menu's last item. By keyboard: a pointer can lose a menu that is opening.
+    await app.openMenu('file')
+    await page.keyboard.press('End')
+    await expect(app.menuItem('export', { exact: true })).toBeFocused()
+    await page.keyboard.press('ArrowRight')
+    await expect(app.menuItem('exportStl', { exact: true })).toBeFocused()
+    if (format === 'export3mf') await page.keyboard.press('ArrowDown')
+    await expect(app.menuItem(format, { exact: true })).toBeFocused()
+    await page.keyboard.press('Enter')
+    await expect(app.menus).toHaveCount(0)
+    await expect(app.modeOption('review')).toBeChecked()
+  }
+  const save = async (name: string): Promise<string> => {
+    const path = join(app.dir, name)
+    await app.stubSaveDialog(path)
+    return path
+  }
+
+  // Nothing to export: Print opens and says so.
+  await app.startProject()
+  await fileExport('exportStl')
+  await expect(app.exportPopover).toHaveText('Nothing to export. Add a bin or baseplate in Design.')
+  await app.closeExport()
+
+  // Each format, from Design, with nothing built yet and then with an edit since the last build.
+  await app.switchTo('layout')
+  await app.addBin(1, 1)
+  const first = await save('first.stl')
+  await fileExport('exportStl')
+  const triangles = await stlTriangles(first)
+  expect(triangles).toBeGreaterThan(0)
+  await expect(app.exportPopover).toHaveCount(0)
+
+  await app.switchTo('layout')
+  await app.addBin(1, 1)
+  const model = await save('both.3mf')
+  await fileExport('export3mf')
+  const { max } = await (async () => {
+    const xs = [...(await threeMfModel(model)).matchAll(/<vertex x="([-\d.]+)"/g)]
+    return { max: Math.max(...xs.map(([, x]) => Number(x))) - Math.min(...xs.map(([, x]) => Number(x))) } // prettier-ignore
+  })()
+  expect(max, 'both bins, side by side').toBeGreaterThan(42)
+
+  // A file per plate needs a printer.
+  await app.openExport()
+  await page.getByRole('radio', { name: 'File per plate', exact: true }).click()
+  await app.closeExport()
+  await app.switchTo('layout')
+  await fileExport('exportStl')
+  await expect(
+    app.exportPopover.getByText('Choose a printer to export a file per plate.')
+  ).toBeVisible()
+  await page.getByRole('radio', { name: 'One file', exact: true }).click()
+  await app.closeExport()
+
+  // A bin too large to build is named. Made smaller in Design, it is exported, and the failure
+  // from before is not reported.
+  await app.switchTo('layout')
+  await app.row('Bin 2').click()
+  await app.setSize(33, 32)
+  await fileExport('exportStl')
+  await expect(app.exportPopover.getByText(/Bin 2/)).toBeVisible({ timeout: 30_000 })
+  await expect(page.getByText(/Too large$/)).toBeVisible({ timeout: 30_000 })
+  await app.closeExport()
+  await app.switchTo('layout')
+  await app.row('Bin 2').click()
+  await app.setSize(1, 1)
+  const fixed = await save('fixed.stl')
+  await fileExport('exportStl')
+  expect(await stlTriangles(fixed)).toBe(triangles * 2)
+  await expect(app.exportPopover).toHaveCount(0)
+  expect(app.errors, 'no renderer errors').toEqual([])
+})

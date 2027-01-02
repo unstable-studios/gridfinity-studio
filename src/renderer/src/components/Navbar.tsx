@@ -39,7 +39,7 @@ import { updateActions, useAppUpdate } from '@/hooks/useAppUpdate'
 import type { UpdateState } from '../../../shared/types/updates'
 import { updateMenuItems, type UpdateAction } from '@/lib/update-menu'
 import { cn } from '@/lib/utils'
-import { useExport } from '@/hooks/useExport'
+import { EXPORTING_TEXT, useExporting, useRequestExport } from '@/hooks/useExport'
 import { useImportSvg } from '@/hooks/useImportSvg'
 import ExportMenu, { ExportPlace } from './ExportMenu'
 import NewFromExampleMenu from './NewFromExampleMenu'
@@ -157,7 +157,8 @@ function AppMenubar() {
   const autoArrange = useAutoArrangeCommand()
   const updateState = useAppUpdate()
 
-  const { canExport, exportAs } = useExport()
+  const exporting = useExporting()
+  const requestExport = useRequestExport()
   const { canImport, importFile } = useImportSvg()
 
   const hasProject = project !== null
@@ -204,17 +205,27 @@ function AppMenubar() {
           <MenubarItem disabled={!canImport} onSelect={() => void importFile()}>
             {COMMAND_NAMES.importSvg}
           </MenubarItem>
-          <MenubarSub>
-            <MenubarSubTrigger disabled={!canExport}>{COMMAND_NAMES.export}</MenubarSubTrigger>
-            <MenubarSubContent>
-              <MenubarItem onSelect={() => void exportAs('stl')}>
-                {COMMAND_NAMES.exportStl}
-              </MenubarItem>
-              <MenubarItem onSelect={() => void exportAs('3mf')}>
-                {COMMAND_NAMES.export3mf}
-              </MenubarItem>
-            </MenubarSubContent>
-          </MenubarSub>
+          {exporting ? (
+            <ReasonedMenuItem
+              as={MenubarItem}
+              label={COMMAND_NAMES.export}
+              disabled
+              reason={EXPORTING_TEXT}
+              onSelect={() => undefined}
+            />
+          ) : (
+            <MenubarSub>
+              <MenubarSubTrigger>{COMMAND_NAMES.export}</MenubarSubTrigger>
+              <MenubarSubContent>
+                <MenubarItem onSelect={() => requestExport('stl')}>
+                  {COMMAND_NAMES.exportStl}
+                </MenubarItem>
+                <MenubarItem onSelect={() => requestExport('3mf')}>
+                  {COMMAND_NAMES.export3mf}
+                </MenubarItem>
+              </MenubarSubContent>
+            </MenubarSub>
+          )}
         </MenubarContent>
       </MenubarMenu>
 
