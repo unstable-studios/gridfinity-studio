@@ -51,8 +51,10 @@ that line, in Design and in Preview, and the rail moves under it (screen 6); it 
 app, not in the project. The properties keep their heading and Delete selected in place while
 their fields scroll, and end above History (screens 5 and 7). The window's page is never smaller
 than 800 × 600.
-Next, in the order of [Phases](#phases), is phase 2, Starting out. Like every phase it starts with
-its screens drawn at a large and a small window, and Mike's yes. Phases 2 to 5 are not drawn yet.
+Next, in the order of [Phases](#phases), is phase 2, Starting out. Its screens are drawn
+([phase-2-starting-out.html](phase-2-starting-out.html), rendered as
+`images/phase-2-starting-out-1.png` to `-8.png`) and agreed (decision 12). None of it is built
+yet. Phases 3 to 5 are not drawn yet.
 Of the parts listed under [What is in good
 shape](#what-is-in-good-shape), Mike has named two so far: the grid of squares for picking a size
 went with #896 (decision 6), and the tools became a rail beside the outline that follows the
@@ -390,8 +392,11 @@ get in the way of bins) and drops only the part that hid them: the swapped sideb
 vanishing outline.
 
 **Library** is the outline's second tab: today's Pocket library section, with the Item dropdown
-turned into a list by category. Picking an item and adding it as One, Grid or Fill bin works as
-now. The tab has a marked place for what a person saves, described next.
+turned into a list by category. The tabs are named Outline and Library. Each row of the list
+gives the item's size, and the picked item's fields stay put under the list while it scrolls.
+Picking an item and adding it as One, Grid or Fill bin works as now, and the rail's Library tool
+opens the tab. The list is built to take a section for what a person saves, described next, and
+shows no empty "Your own" section until saving exists.
 
 ### Your own library, later
 
@@ -437,22 +442,35 @@ computer (`lib/print-bed.ts:83`).
 ### What is removed, and what is asked
 
 Each is Mike's to confirm on the drawing of the phase that does it. He confirmed phase 1's with
-its screens (decision 9).
+its screens (decision 9) and phase 2's with its screens (decision 12).
 
 - The Baseplate tool's own sidebar (phase 1). Everything in it moves to the outline or the
   properties.
 - The Pocket library section of the sidebar (phase 2). It becomes the Library tab.
 - Preferences > Printer (phase 3). It moves to Print.
 - New project asks one more thing, the space's size, and it can be left empty (phase 2).
+- The Welcome screen's New project asks what File > New project asks (phase 2). Today it makes an
+  untitled project at once.
 
 ### Starting out
 
 New project asks for the name, the base unit and the tolerance, as now, and then for the space's
-width and depth, which can be left empty, with a checkbox to fill it with baseplates. Those are the
-space's own fields and Fill space, asked earlier. The Welcome screen keeps New project and Open
-project…, with a tagline that names bins, baseplates and the space they fit. The examples get a
+width and depth, which can be left empty, with a checkbox, "Fill with a baseplate". Those are the
+space's own fields and Fill space, asked earlier, so the checkbox adds what Fill space adds: one
+baseplate of as many whole cells as fit, centered, and the dialog says which ("A 9×7 baseplate
+fits, centered in the space." for 400 × 300 mm at 42 mm). With a size left empty the checkbox is
+dimmed with its reason beside it, and the project starts with "No size set", as one does today.
+
+The Welcome screen keeps New project and Open project…, with the tagline "Plan a space, lay out its
+baseplates and bins, and export them for printing." Its New project opens the same dialog as
+File > New project; today it makes an untitled project at once. Recent projects come before
+Examples, since a person coming back wants their own work first. The examples get a
 File > New from example submenu so they can be reached with a project open. They are starting
-points, not the library: a template, in Mike's sense, is a reusable part and lives in the Library tab.
+points, not the library: a template, in Mike's sense, is a reusable part and lives in the Library
+tab. Two examples are added, and listed first, so that the examples show a space, a baseplate, a
+pattern and a library pocket between them: Desk drawer (a space, its baseplate and five bins) and
+Battery tray (AA and AAA pockets from the library, as patterns). Their names and contents are
+settled when they are built.
 
 ### Words
 
@@ -709,6 +727,19 @@ words, and how it ships.
     unheard, so the command is a step of its own. The four numbers in Preferences under
     Gridfinity are the browser's own number inputs and don't drag until #917; the wheel leaves
     them alone too.
+
+### Mike, 2027-01-01, on phase 2's drawing
+
+12. **Phase 2's eight screens are agreed.** "Looks good, approved". He was sent
+    [phase-2-starting-out.html](phase-2-starting-out.html) and its eight pictures, with four calls
+    marked on the drawing as his to overrule, and overruled none. So: the Welcome screen's New
+    project opens the New project dialog; Recent projects come before Examples; the checkbox reads
+    "Fill with a baseplate", since Fill space adds one; and the Library tab shows no empty "Your
+    own" section until saving exists. The screens as drawn also settle the tagline, the tab names
+    Outline and Library, File > New from example, and two new examples listed first. Made up in
+    the drawing, and settled when each is built: the two new examples' names and contents, the
+    recent projects' names and the counts on the Add buttons. Not drawn, and written with its
+    step: the README's "What it does" and its two screenshots.
 
 ### Waiting on Mike
 
