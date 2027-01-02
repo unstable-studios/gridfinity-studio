@@ -61,7 +61,7 @@ test('New project asks about a project that holds only a baseplate', async () =>
   app = await launchWithUnsavedBaseplate()
   const { page } = app
   const baseplates = app.listTitle('baseplates', 1)
-  const dialog = page.getByRole('dialog', { name: 'New project' })
+  const dialog = app.newProjectDialog
 
   await app.answerUnsavedPrompt('cancel')
   await app.menu('newProject')
@@ -137,7 +137,7 @@ test('New project asks about a value still being typed', async () => {
   await page.keyboard.press('ControlOrMeta+n')
 
   await expect.poll(() => app.promptCount(), 'the question was asked').toBe(1)
-  await expect(page.getByRole('dialog', { name: 'New project' })).toHaveCount(0)
+  await expect(app.newProjectDialog).toHaveCount(0)
 })
 
 /** A saved project whose bin is being renamed: the name is typed, and the field not left. */

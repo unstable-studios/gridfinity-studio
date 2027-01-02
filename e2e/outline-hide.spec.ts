@@ -315,7 +315,7 @@ test('the outline stays hidden through New project and a restart, until it is sh
 
   // Another project.
   await app.menu('newProject')
-  await page.getByRole('dialog', { name: 'New project' }).getByRole('button', { name: 'Create' }).click() // prettier-ignore
+  await app.newProjectDialog.getByRole('button', { name: 'Create' }).click()
   await expect(page.getByRole('dialog')).toHaveCount(0)
   await app.expectOutlineHidden()
   await expect(app.toolRail).toBeVisible()
@@ -933,7 +933,7 @@ test('a bin added by size is drawn right of the left panel, though the canvas op
   await app.outlineButton('hideOutline').click()
   await app.expectOutlineHidden()
   await app.menu('newProject')
-  await app.page.getByRole('dialog', { name: 'New project' }).getByRole('button', { name: 'Create' }).click() // prettier-ignore
+  await app.newProjectDialog.getByRole('button', { name: 'Create' }).click()
   await expect(app.page.getByRole('dialog')).toHaveCount(0)
   await app.expectOutlineHidden()
   const afterNewProject = await firstBinShown('after-new-project.gfstudio')

@@ -4,7 +4,11 @@ Design Gridfinity bins with pockets shaped for your tools, check them in 3D, and
 
 ## Start a project
 
-Choose **New project** on the welcome screen to start right away, or **File > New project** to set a name, a base unit and a tolerance first. The welcome screen also has three examples to open and change.
+Choose **New project** on the welcome screen, or **File > New project**. Both ask for a name, a base unit and a tolerance, and for the **Space**: the width and depth of what the bins have to fit in, such as a drawer, a shelf or a box. Leave them empty to [set the size later](#fit-baseplates-to-a-space).
+
+With a width and a depth entered, **Fill with a baseplate** is checked, and the line under it says which baseplate fits. That is the baseplate [**Fill space**](#fit-baseplates-to-a-space) adds. Uncheck it to start with the space alone. **Create**, or **Enter** in the name, opens the project with the whole space in view and nothing selected.
+
+The welcome screen also has three examples to open and change.
 
 Work is saved as a `.gfstudio` file. **File > Save** saves it, and the **Unsaved** mark in the top bar does the same. The mark goes away when **Edit > Undo** brings back what is saved. With unsaved changes, closing the window or starting or opening another project asks first.
 
@@ -222,7 +226,7 @@ Each change is one step for **Edit > Undo**. A drag on a number is one step once
 
 ### Fit baseplates to a space
 
-The space is what the project has to fit in: a drawer, a shelf or a box. Choose **Set size** under **Space**, first in the sidebar, where it says **No size set**. The space is outlined on the canvas and listed under **Space** as **Size** with its size, selected, and from then on you work on baseplates. Click its row to select it again: a click on its outline selects nothing.
+The space is what the project has to fit in: a drawer, a shelf or a box. [**New project**](#start-a-project) asks for its width and depth. In a project made without them, choose **Set size** under **Space**, first in the sidebar, where it says **No size set**. Either way the space is outlined on the canvas and listed under **Space** as **Size** with its size. After **Set size** it is selected, and from then on you work on baseplates. Click its row to select it again: a click on its outline selects nothing.
 
 The outline stays on the canvas when you go back to the bins, behind them, so you can see what fits in the space while you lay them out. It takes no clicks there either, so it is never in the way of a bin or a pocket.
 
@@ -230,7 +234,7 @@ With the space selected, **Space properties** has:
 
 - **W** and **D**, its inside width and depth.
 - **Clearance**, what stays free on every side, 0.5 mm to start with.
-- **Fill space**, which adds the largest baseplate that fits. **Left**, **Center** or **Right**, and **Front**, **Middle** or **Back**, above it choose where in the space that baseplate goes.
+- **Fill space**, which adds the largest baseplate that fits. **Left**, **Center** or **Right**, and **Front**, **Middle** or **Back**, above it choose where in the space that baseplate goes. **Fill with a baseplate** in **New project** puts its baseplate there too.
 - **Delete selected**, which deletes the space and leaves its baseplates. So do **Delete** and the right-click menu of its row. **Space** then says **No size set** again.
 
 With baseplates selected, their properties have the same choices under **In the space**. The alignment and **Pad to space** are unavailable until you set the space's size.

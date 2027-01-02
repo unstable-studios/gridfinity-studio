@@ -1,6 +1,5 @@
 import { useEffect } from 'react'
 import PreferencesModal from '@/components/settings/PreferencesModal'
-import NewProjectDialog from '@/components/settings/NewProjectDialog'
 import { closeAppDialogs, showAppDialog, useAppDialogs } from '@/hooks/useAppDialogs'
 import type { AppDialog } from '@/hooks/useAppDialogs'
 import { updateActions, useAppUpdate, useAppUpdateWatch } from '@/hooks/useAppUpdate'
@@ -17,6 +16,7 @@ import AboutDialog from './AboutDialog'
 import { AutoArrangeDialog } from './AutoArrangeDialog'
 import HelpDialog from './HelpDialog'
 import JoinBinsDialog from './JoinBinsDialog'
+import NewProjectHost from './NewProjectHost'
 import PatternDialog from './PatternDialog'
 
 function useWindowTitle(): void {
@@ -69,7 +69,6 @@ export default function AppHost(): React.JSX.Element {
   // Closed again when there is no window to show them in, as when the bar kept them.
   useEffect(() => closeAppDialogs, [])
   const updateState = useAppUpdate()
-  const createNewProject = useProject((s) => s.createNewProject)
 
   return (
     <>
@@ -84,11 +83,7 @@ export default function AppHost(): React.JSX.Element {
         updateActions={updateActions}
       />
       <PreferencesModal open={open.preferences} onOpenChange={setOpen('preferences')} />
-      <NewProjectDialog
-        open={open.newProject}
-        onOpenChange={setOpen('newProject')}
-        onCreate={(config) => createNewProject(config)}
-      />
+      <NewProjectHost />
     </>
   )
 }

@@ -122,22 +122,27 @@ export function placeForNewBaseplate(
   return { x: place.x + dx, y: place.y + dy }
 }
 
-/** Add a plain baseplate, select it, and return its id. One undo step. */
-export function addBaseplate(engine: LayoutEngine, place: NewBin): string {
-  flushPendingCommits()
-  const id = crypto.randomUUID()
-  engine.addBaseplate({
-    id,
-    name: nextBaseplateName(engine.getAllBaseplates()),
+/** A plain baseplate at `place`, under a new id, named as the next after `plates`. */
+export function plainBaseplate(place: NewBin, plates: readonly LayoutBaseplate[]): LayoutBaseplate {
+  return {
+    id: crypto.randomUUID(),
+    name: nextBaseplateName(plates),
     x: place.x,
     y: place.y,
     widthUnits: place.widthUnits,
     depthUnits: place.depthUnits,
     padding: { ...NO_PADDING },
     features: []
-  })
-  engine.select([id])
-  return id
+  }
+}
+
+/** Add a plain baseplate, select it, and return its id. One undo step. */
+export function addBaseplate(engine: LayoutEngine, place: NewBin): string {
+  flushPendingCommits()
+  const plate = plainBaseplate(place, engine.getAllBaseplates())
+  engine.addBaseplate(plate)
+  engine.select([plate.id])
+  return plate.id
 }
 
 /** Give all these baseplates one name. One undo step. */

@@ -53,8 +53,9 @@ their fields scroll, and end above History (screens 5 and 7). The window's page 
 than 800 × 600.
 Next, in the order of [Phases](#phases), is phase 2, Starting out. Its screens are drawn
 ([phase-2-starting-out.html](phase-2-starting-out.html), rendered as
-`images/phase-2-starting-out-1.png` to `-8.png`) and agreed (decision 12). None of it is built
-yet. Phases 3 to 5 are not drawn yet.
+`images/phase-2-starting-out-1.png` to `-8.png`) and agreed (decision 12). Built so far: New
+project asks for the space, from the Welcome screen too (screens 2, 3 and 7, apart from screen
+3's tabs). The rest is not built yet. Phases 3 to 5 are not drawn yet.
 Of the parts listed under [What is in good
 shape](#what-is-in-good-shape), Mike has named two so far: the grid of squares for picking a size
 went with #896 (decision 6), and the tools became a rail beside the outline that follows the

@@ -5,7 +5,7 @@
  */
 import type { LayoutEngine } from '@/layout-engine/interface'
 import { offGrid, onGrid } from '@/layout-engine/input-math'
-import type { LayoutBaseplate } from '@/layout-engine/types'
+import type { GridConfig, LayoutBaseplate } from '@/layout-engine/types'
 import { BASEPLATE_LIMITS, NO_PADDING } from '../../../shared/baseplates'
 import type { BaseplatePadding, BaseplateRect, DrawerData } from '../../../shared/baseplates'
 import { numberText } from '../../../shared/file-limits'
@@ -38,10 +38,16 @@ const NEW_DRAWER = { width: 400, depth: 300, clearance: 0.5 }
 
 /**
  * A drawer to start with, with its lower-left corner at the baseplates there are, or else at the
- * canvas origin.
+ * canvas origin. It is `size` inside, or the size a drawer starts with when none is given, and
+ * has the clearance one starts with either way.
  */
-export function newDrawer(plates: readonly LayoutBaseplate[], unit: number): DrawerData {
-  const { width, depth, clearance } = NEW_DRAWER
+export function newDrawer(
+  plates: readonly LayoutBaseplate[],
+  unit: number,
+  size: { width: number; depth: number } = NEW_DRAWER
+): DrawerData {
+  const { width, depth } = size
+  const { clearance } = NEW_DRAWER
   if (plates.length === 0) return { x: 0, y: 0, width, depth, clearance }
   const { minX, maxY } = boxAround(plates, unit)
   const limit = BASEPLATE_LIMITS.position
@@ -209,16 +215,25 @@ export function planPad(
   }
 }
 
+/**
+ * Where a corner of the canvas grid goes to be in line with a baseplate: the one nearest the
+ * canvas origin. Null when the grid is in line with it already.
+ */
+export function gridOriginFor(
+  plate: { x: number; y: number },
+  grid: Pick<GridConfig, 'size' | 'origin'>
+): { x: number; y: number } | null {
+  const { dx, dy } = offGrid(plate, grid)
+  if (dx === 0 && dy === 0) return null
+  const near = (at: number): number => at - onGrid(at, grid.size, 0)
+  return { x: near(plate.x), y: near(plate.y) }
+}
+
 /** Put the canvas grid in line with a baseplate, when it isn't. */
 function followWithGrid(engine: LayoutEngine, id: string): void {
   const plate = engine.getBaseplate(id)
-  if (!plate) return
-  const grid = engine.getGridConfig()
-  const { dx, dy } = offGrid(plate, grid)
-  if (dx === 0 && dy === 0) return
-  // The corner of the grid nearest the canvas origin.
-  const near = (at: number): number => at - onGrid(at, grid.size, 0)
-  engine.setGridOrigin({ x: near(plate.x), y: near(plate.y) })
+  const origin = plate && gridOriginFor(plate, engine.getGridConfig())
+  if (origin) engine.setGridOrigin(origin)
 }
 
 const platesOf = (engine: LayoutEngine, ids: readonly string[]): LayoutBaseplate[] =>

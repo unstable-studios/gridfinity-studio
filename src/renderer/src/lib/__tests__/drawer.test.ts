@@ -24,7 +24,15 @@ import type { DrawerData } from '../../../../shared/baseplates'
 import { createEmptyProject } from '../../../../shared/types/project'
 import { validateProject } from '../../../../shared/validation/project-validator'
 import { planBaseplatePaste } from '../baseplates'
-import { alignInDrawer, fillDrawer, newDrawer, padToDrawer, planFill, planPad } from '../drawer'
+import {
+  alignInDrawer,
+  fillDrawer,
+  gridOriginFor,
+  newDrawer,
+  padToDrawer,
+  planFill,
+  planPad
+} from '../drawer'
 import type { DrawerAlign } from '../drawer'
 
 const UNIT = 42
@@ -254,6 +262,33 @@ describe('newDrawer', () => {
     expect(newDrawer([], UNIT)).toEqual({ x: 0, y: 0, width: 400, depth: 300, clearance: 0.5 })
     const plates = [plate('a', { x: 84 }), plate('b', { y: 42 })]
     expect(newDrawer(plates, UNIT)).toMatchObject({ x: -0.5, y: 42.5 })
+  })
+
+  it('is the size it is given, with the clearance one starts with', () => {
+    const size = { width: 250, depth: 180.5 }
+    expect(newDrawer([], UNIT, size)).toEqual({ x: 0, y: 0, ...size, clearance: 0.5 })
+    expect(newDrawer([plate('a', { x: 84 })], UNIT, size)).toMatchObject({ x: 83.5, ...size })
+  })
+})
+
+describe('gridOriginFor', () => {
+  const grid = { size: UNIT, origin: { x: 0, y: 0 } }
+
+  it('is the corner of a baseplate’s grid nearest the canvas origin', () => {
+    const origin = gridOriginFor({ x: 87, y: -39 }, grid)!
+    expect(origin.x).toBeCloseTo(3, 9)
+    expect(origin.y).toBeCloseTo(3, 9)
+  })
+
+  it('is none for a baseplate the grid is in line with', () => {
+    expect(gridOriginFor({ x: 84, y: -42 }, grid)).toBeNull()
+    expect(gridOriginFor({ x: 87, y: -39 }, { ...grid, origin: { x: 3, y: 3 } })).toBeNull()
+  })
+
+  it('is where Fill space leaves the grid', () => {
+    const id = fillDrawer(engine, CENTERED)!
+    const filled = engine.getBaseplate(id)!
+    expect(engine.getGridConfig().origin).toEqual(gridOriginFor(filled, grid))
   })
 })
 

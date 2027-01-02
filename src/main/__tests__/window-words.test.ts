@@ -24,6 +24,11 @@ const ALLOWED: ReadonlyArray<{ file: string; text: string; why: string }> = [
     file: 'src/shared/baseplates.ts',
     text: 'drawer must be an object',
     why: 'the validator names the wrong field of the project file, which is `drawer`'
+  },
+  {
+    file: 'src/renderer/src/components/settings/NewProjectDialog.tsx',
+    text: 'What the bins have to fit in: a drawer, a shelf or a box.',
+    why: 'New project says what a space is by its examples, as the plan’s Words table has it'
   }
 ]
 

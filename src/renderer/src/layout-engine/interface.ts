@@ -5,6 +5,8 @@ import type {
   GridConfig,
   ViewportState,
   ViewportInsets,
+  ViewArea,
+  ViewFit,
   EngineEventMap,
   GroupDecoration,
   GroupPlacement,
@@ -279,6 +281,15 @@ export interface LayoutEngine {
   panTo(x: number, y: number): void
   zoomTo(level: number, center?: { x: number; y: number }): void
   resetView(): void
+  /**
+   * Show all of `area` at once: as large as fits between `fit.insets` with `fit.margin` around
+   * it, but no closer than `resetView` shows things (a grid cell at 64 px), so a small area is
+   * not blown up to fill the canvas, and no further out than `zoomTo` goes. It is centered in
+   * the room that is clear of `fit.clearOf` as well, where it fits there at that size. An area
+   * too large to show whole is centered between the insets. Insets given here are for this call
+   * alone: `setViewportInsets` and `resetView` are as they were.
+   */
+  fitView(area: ViewArea, fit?: ViewFit): void
   getViewport(): ViewportState
 
   /**

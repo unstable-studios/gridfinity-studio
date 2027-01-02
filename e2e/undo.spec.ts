@@ -182,7 +182,7 @@ test('undo and Delete leave the canvas alone while a dialog is open', async () =
   app = await StudioApp.launch()
   const { page } = app
   const file = join(app.dir, 'dialog-keys.gfstudio')
-  const dialog = page.getByRole('dialog', { name: 'New project' })
+  const dialog = app.newProjectDialog
   const rectangle = app.row('Rectangle 1')
   const unsaved = page.getByText('Unsaved', { exact: true })
   /**
@@ -247,7 +247,7 @@ test('a polygon being drawn is left alone while a dialog is open', async () => {
   const { page } = app
   const { mouse } = page
   const file = join(app.dir, 'dialog-polygon.gfstudio')
-  const dialog = page.getByRole('dialog', { name: 'New project' })
+  const dialog = app.newProjectDialog
 
   await app.startProject()
   // Saved, so New project opens its dialog without asking about unsaved changes.
