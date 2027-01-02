@@ -129,8 +129,7 @@ const ALLOWED: readonly Allowed[] = [
     why: 'one side of a switch, which keeps its place for the keyboard, with its reason under it'
   },
   { file: 'Navbar.tsx', tag: 'MenubarItem', attribute: 'disabled', count: 18, why: MENU },
-  { file: 'Navbar.tsx', tag: 'MenubarSubTrigger', attribute: 'disabled', count: 1, why: MENU },
-  { file: 'Navbar.tsx', tag: 'ReasonedMenuItem', attribute: 'disabled', count: 3, why: MENU_REASON }, // prettier-ignore
+  { file: 'Navbar.tsx', tag: 'ReasonedMenuItem', attribute: 'disabled', count: 4, why: MENU_REASON }, // prettier-ignore
   { file: 'EditContextMenu.tsx', tag: 'ContextMenuItem', attribute: 'disabled', count: 11, why: MENU }, // prettier-ignore
   { file: 'EditContextMenu.tsx', tag: 'ReasonedMenuItem', attribute: 'disabled', count: 5, why: MENU_REASON }, // prettier-ignore
   { file: 'ToolRail.tsx', tag: 'ReasonedMenuItem', attribute: 'disabled', count: 1, why: MENU_REASON }, // prettier-ignore

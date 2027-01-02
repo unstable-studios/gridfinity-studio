@@ -288,6 +288,8 @@ Choose **Plates** in the sidebar to see the checked bins and baseplates laid out
 
 In Print, choose **Export** in the top bar, then **Export 3MF…** or **Export STL…**. While they are grayed out, the line under them says what they wait for. With no bin or baseplate in the project, **Export** says so and has nothing to choose.
 
+**File > Export** works in Design too. From there it goes to Print and saves everything once the model is built, as one file, a file per bin or a file per plate, whichever you last chose there. In Print it saves what is checked. If something is in the way, **Export** opens and says what. Editing, changing what is checked or going back to Design before the model is built calls it off.
+
 With more than one bin or baseplate:
 
 - Uncheck one in the sidebar to leave it out, or click it in the 3D view. What is left out is shown gray and see-through.

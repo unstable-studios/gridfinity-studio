@@ -6,7 +6,7 @@ import { updateActions, useAppUpdate, useAppUpdateWatch } from '@/hooks/useAppUp
 import { useArrangeShortcuts } from '@/hooks/useArrangeShortcuts'
 import { useCloseGuard } from '@/hooks/useCloseGuard'
 import { useEditShortcuts } from '@/hooks/useEditCommands'
-import { useExportChoiceReset } from '@/hooks/useExport'
+import { useExportChoiceReset, useWaitingExportDrops } from '@/hooks/useExport'
 import { useCutsEndInPrint } from '@/hooks/usePlaceCuts'
 import { useFileShortcuts } from '@/hooks/useFileShortcuts'
 import { useGroupShortcuts } from '@/hooks/useGroupCommands'
@@ -46,7 +46,7 @@ const setOpen =
 /**
  * What a window with a project open has exactly one of, in Design and in Print: the keyboard
  * shortcuts, the close guard, the update state, the recent-projects load, the export choice
- * reset, the end of placing cuts, the window title, and the dialogs. `App` mounts
+ * reset, what drops a waiting export, the end of placing cuts, the window title, and the dialogs. `App` mounts
  * it once beside the top bar, inside the engine's provider. Every dialog is a portal, so it draws
  * nothing where it stands. The top bar and the other menus open the dialogs through their stores
  * (`useAppDialogs`, `useJoinRequest`, `usePatternDialog`) and read commands from the hooks that
@@ -63,6 +63,7 @@ export default function AppHost(): React.JSX.Element {
   useAppUpdateWatch()
   useRecentProjects()
   useExportChoiceReset()
+  useWaitingExportDrops()
   useCutsEndInPrint()
   useFileShortcuts()
   useWindowTitle()

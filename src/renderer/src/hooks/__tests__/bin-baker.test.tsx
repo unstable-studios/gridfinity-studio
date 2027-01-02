@@ -95,6 +95,7 @@ it('builds no bin with too many cells, and builds it once it is smaller', async 
   await act(async () =>
     engine.updateGroup('tray', { metadata: { ...tray.metadata, widthUnits: 32 } })
   )
+  expect(useProject.getState().bakeStatus.has('tray'), 'no longer failed').toBe(false)
   await act(async () => vi.advanceTimersByTimeAsync(1000))
   expect(built()).toContain('tray')
   expect(useProject.getState().bakeStatus.get('tray')).toBe('ready')
@@ -216,6 +217,48 @@ it.each([
   await act(async () => engine.removePattern('row'))
   await act(async () => vi.advanceTimersByTimeAsync(1000))
   expect(state()).toEqual({ status: { grid: 'ready', other: 'ready' }, reasons: {} })
+  await act(async () => root.unmount())
+  engine.dispose()
+})
+
+it('does not report a build that fails after the bin was changed', async () => {
+  const engine = createLayoutEngine()
+  engine.mount(document.body.appendChild(document.createElement('div')))
+  const metadata = { type: 'bin', widthUnits: 2, depthUnits: 2, heightUnits: 3, hasLip: true }
+  engine.createGroup({
+    id: 'bin',
+    x: 0,
+    y: 84,
+    width: 84,
+    height: 84,
+    rotation: 0,
+    childIds: [],
+    style: { fill: '#eeeeee', stroke: '#000000', strokeWidth: 1 },
+    metadata
+  })
+  vi.spyOn(console, 'error').mockImplementation(() => undefined)
+  let fail = (): void => undefined
+  bakePockets.mockImplementationOnce(
+    () => new Promise((_, reject) => (fail = () => reject(new Error('old'))))
+  )
+  const root = createRoot(document.createElement('div'))
+  await act(async () =>
+    root.render(
+      <LayoutEngineCtx.Provider value={{ engine } as never}>
+        <Baker />
+      </LayoutEngineCtx.Provider>
+    )
+  )
+  await act(async () => vi.advanceTimersByTimeAsync(1000))
+  const status = (): string | undefined => useProject.getState().bakeStatus.get('bin')
+  expect(status()).toBe('baking')
+
+  // The bin changes while it is built, and that build fails before the next has been asked for.
+  await act(async () => engine.updateGroup('bin', { metadata: { ...metadata, heightUnits: 4 } }))
+  await act(async () => fail())
+  expect(status()).toBeUndefined()
+  await act(async () => vi.advanceTimersByTimeAsync(1000))
+  expect(status()).toBe('ready')
   await act(async () => root.unmount())
   engine.dispose()
 })

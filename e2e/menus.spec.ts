@@ -25,10 +25,9 @@ const WITHIN: Partial<Record<CommandId, CommandId>> = {
 /**
  * The commands a menu does not show as it opens on a new project in Design. Hide history takes
  * the place of Show history while History is open, Show outline the place of Hide outline while
- * the outline is hidden, and Export opens only in Print. Each is looked for further down, in
- * the state that shows it.
+ * the outline is hidden. Each is looked for further down, in the state that shows it.
  */
-const LATER: CommandId[] = ['hideHistory', 'showOutline', 'exportStl', 'export3mf']
+const LATER: CommandId[] = ['hideHistory', 'showOutline']
 
 test('each menu of the menu bar offers the commands the list of names gives it', async () => {
   app = await StudioApp.launch()
@@ -73,18 +72,6 @@ test('each menu of the menu bar offers the commands the list of names gives it',
   await closeMenu()
   await app.menu('showOutline')
   await app.expectOutlineHidden(false)
-
-  // Export has its two formats once Print has a bin to export.
-  await app.addBin(1, 1)
-  await app.switchTo('review')
-  await app.openMenu('file')
-  // Export is dimmed until the bin is built, and a pointer that came to it while it was dimmed
-  // opens nothing once it no longer is.
-  await expect(app.menuItem('export')).toBeEnabled({ timeout: 30_000 })
-  await app.menuItem('export').hover()
-  await expectOffered('exportStl')
-  await expectOffered('export3mf')
-  await closeMenu()
 
   // Every command of the four menus was looked for, each one once.
   expect([...found].sort()).toEqual(MENUS.flatMap(({ id }) => commandsOf(id)).sort())

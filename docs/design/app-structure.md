@@ -897,15 +897,16 @@ words, and how it ships.
   Place cuts there. A bin too large to build still points at Design.
 - M14. A visit to Design for Place cuts keeps what is checked in Print. A split's pieces start
   checked. Only a split that is made goes back to Print: one refused keeps its cuts where they are.
-- M15. File > Export saves everything, in the way Print was last set: one file, one per item, or
-  one per plate. Too big for the bed is not in the way of an export, as now. In the way are:
-  nothing to export, something that can't be built, File per plate with no printer, and nothing
-  that fits a plate. It is judged from a build of the layout as it is, never from a result left
-  from before an edit.
+- M15. File > Export saves everything from Design, and what is checked from Print, as now. Either
+  way it is saved as Print was last set: one file, one per item, or one per plate. Too big for
+  the bed is not in the way of an export, as now. In the way are: nothing to export, something
+  that can't be built, File per plate with no printer, and nothing that fits a plate. It is
+  judged from a build of the layout as it is, never from a result left from before an edit.
 - M16. An export that waits for the model is one request. Export's button shows that it waits.
-  Leaving Print, another project, an edit, or a change to what is checked drops it, and a second
-  format replaces it. File > Export does the same in Print as in Design. While a file is being
-  saved it is dimmed with "Exporting…".
+  Leaving Print, another project, an edit, or a change to what is checked drops it, as does a change
+  to the printer or the margin for a file per plate. A second format replaces it. File >
+  Export does the same in Print as in Design. While a file is being saved it is dimmed with
+  "Exporting…".
 
 M5, M8 and M9 are drawn on phase 1's screens 2 and 3, which Mike agreed to (decision 9).
 

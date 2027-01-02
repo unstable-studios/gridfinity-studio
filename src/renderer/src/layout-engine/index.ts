@@ -27,7 +27,8 @@ export {
   useLayoutEngineContext,
   useLayoutEngine,
   useEngineState,
-  useEngineContents
+  useEngineContents,
+  onLayoutChange
 } from './useLayoutEngine'
 export { useBaseUnitGrid } from './useBaseUnitGrid'
 export { useProjectEngineSync } from './useProjectEngineSync'

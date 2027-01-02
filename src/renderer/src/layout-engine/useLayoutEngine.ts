@@ -48,6 +48,14 @@ const MUTATION_EVENTS: (keyof EngineEventMap)[] = [
   'drawerAdjusting'
 ]
 
+/** Call `listener` on any change to the layout, as it happens. Returns an unsubscribe function. */
+export function onLayoutChange(engine: LayoutEngine, listener: () => void): () => void {
+  const unsubs = MUTATION_EVENTS.map((event) => engine.on(event, listener))
+  return () => {
+    for (const unsub of unsubs) unsub()
+  }
+}
+
 const sameContents = (a: EngineContents, b: EngineContents): boolean =>
   a.tick === b.tick &&
   a.enteredGroup === b.enteredGroup &&
