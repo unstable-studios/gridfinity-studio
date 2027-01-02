@@ -1,19 +1,24 @@
 # Gridfinity Studio
 
-A desktop app for designing [Gridfinity](https://gridfinity.xyz) bins with custom pockets. Lay out bins on a grid, draw the pockets your tools need, check the result in 3D, and export it for printing.
+A desktop app for planning [Gridfinity](https://gridfinity.xyz) storage for a whole space: a drawer, a shelf or a box. Set the size of the space, fit baseplates to it, lay out bins, draw the pockets your things need, check the result in 3D, and export it for printing.
 
 Runs on macOS, Windows and Linux.
 
-![Design view: three bins on the grid, with a rectangle, an ellipse and a polygon drawn in the first and a rectangle in the third](docs/images/design.png)
+![Design: the Desk drawer example. The outline on the left lists its space, its baseplate and five bins with their pockets. The canvas shows them inside the space, and the selected bin's properties are on the right](docs/images/design.png)
 
-![Preview: the same bins in 3D, with their pockets cut](docs/images/preview.png)
+![Preview: the same project in 3D, with the five bins on the baseplate and their pockets cut](docs/images/preview.png)
 
 ## What it does
 
+- **A space.** Give a project the width and depth of what it has to fit in. The space is outlined on the canvas, behind everything planned in it.
+- **Baseplates.** Fill the space with the largest baseplate that fits, or add baseplates by size. Pad them to the space, and add magnet and screw holes.
 - **Bins on a grid.** Add bins by size or draw them on the canvas. Bins snap to the grid and can't overlap.
-- **Pockets.** Draw rectangles, ellipses and polygons inside a bin. Each one is cut into the bin to its own depth.
-- **3D preview.** See the finished bins, with the stacking lip, feet, and magnet and screw holes.
-- **Export.** Save 3MF or STL: every bin or only the ones you check, in one file, one file per bin, or one file per print plate.
+- **Pockets.** Draw rectangles, ellipses and polygons inside a bin, or import an SVG. Each one is cut into the bin to its own depth.
+- **Patterns and dividers.** Repeat a pocket along X, Y or both. Split a hollow bin with dividers.
+- **A library.** Pockets sized for batteries, bits, memory cards and plugs. Add one, a grid of them, or as many as fill the bin.
+- **One outline.** The left panel lists the whole project: the space, the baseplates, and each bin with what is in it.
+- **3D preview.** See the finished bins and baseplates, with the stacking lip, feet, and magnet and screw holes.
+- **Export.** Save 3MF or STL: every bin and baseplate or only the ones you check, in one file, one file per item, or one file per print plate.
 - **Projects.** Work is saved as a `.gfstudio` file, with undo, redo, cut, copy and paste.
 - **Examples.** Five example projects open from the welcome screen and from File > New from example: a desk drawer, a battery tray, a socket tray, a divided tray and a tool tray.
 
