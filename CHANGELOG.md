@@ -1,5 +1,52 @@
 # Changelog
 
+## [1.37.0](https://github.com/unstable-studios/gridfinity-studio/compare/v1.36.1...v1.37.0) (2027-01-02)
+
+
+### Features
+
+* **core:** outline the drawer on the canvas all the time ([#908](https://github.com/unstable-studios/gridfinity-studio/issues/908)) ([721558e](https://github.com/unstable-studios/gridfinity-studio/commit/721558e68de9bd9a18232462eafe53d3302af63f))
+* **ui:** add bins and baseplates by size ([#916](https://github.com/unstable-studios/gridfinity-studio/issues/916)) ([2d3017e](https://github.com/unstable-studios/gridfinity-studio/commit/2d3017e961aa629008a6f48596f3ee9421ecbc90))
+* **ui:** add Desk drawer and Battery tray to the examples ([#937](https://github.com/unstable-studios/gridfinity-studio/issues/937)) ([50aeb1a](https://github.com/unstable-studios/gridfinity-studio/commit/50aeb1a4aca26db5b9fdf4b1e692cddb1b11b1db))
+* **ui:** ask for the space in New project, on Welcome too ([#934](https://github.com/unstable-studios/gridfinity-studio/issues/934)) ([e823a66](https://github.com/unstable-studios/gridfinity-studio/commit/e823a6641db406f1fcba001a74a299610157fb4b))
+* **ui:** change a number by dragging it, never by the wheel ([#918](https://github.com/unstable-studios/gridfinity-studio/issues/918)) ([c2cb36f](https://github.com/unstable-studios/gridfinity-studio/commit/c2cb36fb2c6f51afc6136da87832755646a095bd))
+* **ui:** give each dimmed control its reason on the control ([#922](https://github.com/unstable-studios/gridfinity-studio/issues/922)) ([cec9b56](https://github.com/unstable-studios/gridfinity-studio/commit/cec9b565b3d7435800f77667dc3a7db941973b1b))
+* **ui:** give the drawer a row and its own properties ([#907](https://github.com/unstable-studios/gridfinity-studio/issues/907)) ([e3b2646](https://github.com/unstable-studios/gridfinity-studio/commit/e3b26469435cea445c077f340ed5b85b41ab3fd2))
+* **ui:** give the left panel Outline and Library tabs ([#939](https://github.com/unstable-studios/gridfinity-studio/issues/939)) ([1a0d950](https://github.com/unstable-studios/gridfinity-studio/commit/1a0d950c80a5655cec4ca0b1cc74073061a89fc1))
+* **ui:** hide the outline, and keep a small window usable ([#923](https://github.com/unstable-studios/gridfinity-studio/issues/923)) ([47ba7b5](https://github.com/unstable-studios/gridfinity-studio/commit/47ba7b5fa879dc922705c68f6e53c4802fd51189))
+* **ui:** let the selection start and end work on baseplates ([#906](https://github.com/unstable-studios/gridfinity-studio/issues/906)) ([e9c9447](https://github.com/unstable-studios/gridfinity-studio/commit/e9c94476f7cc5c61c4ee3534fb03a77ba38b0b2d))
+* **ui:** list each bin's pockets under it ([#910](https://github.com/unstable-studios/gridfinity-studio/issues/910)) ([e618ea5](https://github.com/unstable-studios/gridfinity-studio/commit/e618ea5deb3d8a081ade9a1b3167b2b75110f90d))
+* **ui:** list the examples under File &gt; New from example ([#938](https://github.com/unstable-studios/gridfinity-studio/issues/938)) ([114bfce](https://github.com/unstable-studios/gridfinity-studio/commit/114bfce29de56172e80a056f32c047a769f3f22a))
+* **ui:** make the left panel's lists tree views with keyboard support ([#909](https://github.com/unstable-studios/gridfinity-studio/issues/909)) ([511b16d](https://github.com/unstable-studios/gridfinity-studio/commit/511b16d5da28d75f28162959b0e4b90451ba0984))
+* **ui:** make the outline the one left panel ([#911](https://github.com/unstable-studios/gridfinity-studio/issues/911)) ([3feaa0e](https://github.com/unstable-studios/gridfinity-studio/commit/3feaa0ec915f033a43cccce43f04f89595b70926))
+* **ui:** move the tools to a rail that follows the selection ([#921](https://github.com/unstable-studios/gridfinity-studio/issues/921)) ([023d976](https://github.com/unstable-studios/gridfinity-studio/commit/023d976de0b80b2ef3a284db48702f6403350fad))
+* **ui:** say "space" for what the project fits in, not "drawer" ([#919](https://github.com/unstable-studios/gridfinity-studio/issues/919)) ([066b7ae](https://github.com/unstable-studios/gridfinity-studio/commit/066b7ae0aeb24b25822df4ce1b8f76636a8e5e4e))
+* **ui:** say what the app plans, and list recent projects first ([#936](https://github.com/unstable-studios/gridfinity-studio/issues/936)) ([868772d](https://github.com/unstable-studios/gridfinity-studio/commit/868772d0e819b1000df0907175a1ead49b770cd7))
+
+
+### Bug Fixes
+
+* **ui:** let X and Y take a group's middle out of its bin ([#912](https://github.com/unstable-studios/gridfinity-studio/issues/912)) ([640f39b](https://github.com/unstable-studios/gridfinity-studio/commit/640f39bc7c9b7c19e5eb6ae5497568ce2cd855ff))
+
+
+### Documentation
+
+* **docs:** add the app structure plan ([#878](https://github.com/unstable-studios/gridfinity-studio/issues/878)) ([9ebaadd](https://github.com/unstable-studios/gridfinity-studio/commit/9ebaadd77d7c746855b4b70dcd6eaccc9f3c41bb))
+* **docs:** draw and agree phase 1's screens ([#892](https://github.com/unstable-studios/gridfinity-studio/issues/892)) ([1266b01](https://github.com/unstable-studios/gridfinity-studio/commit/1266b01f97a824ce9a71258bf102d8c91520c8df))
+* **docs:** draw phase 2's screens and record the yes ([#925](https://github.com/unstable-studios/gridfinity-studio/issues/925)) ([0ca3e13](https://github.com/unstable-studios/gridfinity-studio/commit/0ca3e1397573f0ea5fd44a8049d1cfeacde4dcbe))
+* **docs:** say what the app is now that phase 2 is built ([#942](https://github.com/unstable-studios/gridfinity-studio/issues/942)) ([4814824](https://github.com/unstable-studios/gridfinity-studio/commit/4814824974e2072cb1475a860ea50f6575f5a301))
+* **docs:** say what the window does now that phase 1 is built ([#924](https://github.com/unstable-studios/gridfinity-studio/issues/924)) ([f2014f1](https://github.com/unstable-studios/gridfinity-studio/commit/f2014f1e813d259938d4eafb269dcc1f0008f0ce))
+* record "Space" as the word for what the project fits in ([#914](https://github.com/unstable-studios/gridfinity-studio/issues/914)) ([d45912f](https://github.com/unstable-studios/gridfinity-studio/commit/d45912f18e3f35c8697ae4e605c1aee242ff986b))
+
+
+### Refactoring
+
+* **core:** make working on baseplates a state of its own ([#904](https://github.com/unstable-studios/gridfinity-studio/issues/904)) ([e7a91c5](https://github.com/unstable-studios/gridfinity-studio/commit/e7a91c5d5085552fc722f682b845788bc69da75e))
+* **ui:** move the window's shortcuts and dialogs out of the bar ([#899](https://github.com/unstable-studios/gridfinity-studio/issues/899)) ([44f6572](https://github.com/unstable-studios/gridfinity-studio/commit/44f65723a2c0de5d239e97ad92505119a8278672))
+* **ui:** name the window's tools, menus and commands in one place ([#905](https://github.com/unstable-studios/gridfinity-studio/issues/905)) ([e692a48](https://github.com/unstable-studios/gridfinity-studio/commit/e692a48558e0efd99d2557218866229e860b73df))
+* **ui:** split the left panel into a shell and its sections ([#900](https://github.com/unstable-studios/gridfinity-studio/issues/900)) ([c392d3b](https://github.com/unstable-studios/gridfinity-studio/commit/c392d3b4210e809eba7a6a4804a30c363256bed9))
+* **ui:** split the properties panel into a shell and its kinds ([#902](https://github.com/unstable-studios/gridfinity-studio/issues/902)) ([90d5c28](https://github.com/unstable-studios/gridfinity-studio/commit/90d5c28d68ae4ff404e6e37d2cd0e356f372e1cc))
+
 ## [1.36.1](https://github.com/unstable-studios/gridfinity-studio/compare/v1.36.0...v1.36.1) (2026-12-30)
 
 
