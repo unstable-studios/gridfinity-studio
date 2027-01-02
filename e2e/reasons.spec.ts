@@ -270,6 +270,7 @@ test('Export with nothing to export is not dimmed, and says what it needs', asyn
 
   // The plates, and then nothing left to put on them: it says the one thing there too, and
   // counts no bins and no plates.
+  await app.choosePrinter('Prusa CORE One')
   await app.printView('plates').click()
   await app.switchTo('layout')
   for (const name of ['Bin 1', 'Bin 2']) {
