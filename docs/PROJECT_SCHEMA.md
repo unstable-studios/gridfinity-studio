@@ -188,7 +188,7 @@ When a file is opened, patterns are put back in step, in this order:
 
 ### Item groups
 
-Pockets, or whole bins, that are selected and moved as one. An item says which group it is in with its own `itemGroupId`, so it is in one at most. Item groups change nothing in Preview or in what is exported.
+Pockets, or whole bins, that are selected and moved as one. An item says which group it is in with its own `itemGroupId`, so it is in one at most. Item groups change nothing in Print or in what is exported.
 
 | Field      | Type   | Notes                                                                                                                              |
 | ---------- | ------ | ---------------------------------------------------------------------------------------------------------------------------------- |
@@ -348,7 +348,7 @@ A number past these limits makes the file invalid. They are in [`file-limits.ts`
 
 A baseplate's and a drawer's own limits are tighter: see [Baseplates](#baseplates-1). The app makes bins up to 100 × 100 units and 1,000 units high. A larger one, from before the app had that limit, opens as it is and a notice says so. The app offers no magnet or screw hole of size 0. In a file, `gridfinity.magnetHoles` or `gridfinity.screwHoles` with a `diameter` or `depth` of 0 cuts no holes, as if `enabled` were `false`, and the values are kept. The sizes of a baseplate's `features` must be above 0. A bin's two sides need not be whole numbers: a part of a unit counts as a whole one.
 
-Copies of a pattern can lie on each other. In Preview, a bin with more than 50,000 pairs of overlapping pockets gets those pockets without their top edges, and a warning says so. When so many pockets are near each other or in one line that finding the pairs takes too long, every pocket in the bin loses its top edges, with the same warning. They also lose them when an edge is set larger than 10 mm, the most the app offers, its pocket on its own has room for more than 10 mm, and the pockets have so many walls that fitting it takes too long. That warning says to set each edge to 10 mm or less.
+Copies of a pattern can lie on each other. In Print, a bin with more than 50,000 pairs of overlapping pockets gets those pockets without their top edges, and a warning says so. When so many pockets are near each other or in one line that finding the pairs takes too long, every pocket in the bin loses its top edges, with the same warning. They also lose them when an edge is set larger than 10 mm, the most the app offers, its pocket on its own has room for more than 10 mm, and the pockets have so many walls that fitting it takes too long. That warning says to set each edge to 10 mm or less.
 
 ### What is put right
 
@@ -360,7 +360,7 @@ Apart from the nesting limits, bins, shapes, patterns and item groups are not ch
 - A divider in no bin, or in a bin with pockets, is removed.
 - A divider that reaches past its bin's edge is cut back to it, keeping its angle, and one with less than 2 mm inside the bin is removed.
 - A divider's thickness is brought into 0.8 to 10 mm, and a negative length is made positive by turning the divider half a turn, so it is the same line.
-- A bin at half a turn (±180) is set to 0. The canvas turned such a bin about its center, and Preview and the export did not, so everything in it goes where the canvas showed it: each shape's `x` and `y` change sign, a `polygon`, `svgPath` or `meshImport` takes 180° more, and the directions of the bin's pocket patterns are reversed. This is not a step between versions, since a `0.11.0` file can have such a bin too.
+- A bin at half a turn (±180) is set to 0. The canvas turned such a bin about its center, and Print and the export did not, so everything in it goes where the canvas showed it: each shape's `x` and `y` change sign, a `polygon`, `svgPath` or `meshImport` takes 180° more, and the directions of the bin's pocket patterns are reversed. This is not a step between versions, since a `0.11.0` file can have such a bin too.
 
 ## Other versions
 

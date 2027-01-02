@@ -90,7 +90,7 @@ async function expectFieldsInPanel(): Promise<void> {
   expect(add.x + add.width).toBeLessThanOrEqual(panel.x + panel.width)
 }
 
-test('Outline and Library are tabs under the project’s name in Design, and Preview has none', async () => {
+test('Outline and Library are tabs under the project’s name in Design, and Print has none', async () => {
   app = await StudioApp.launch()
   const { page } = app
   await app.startProject()
@@ -170,7 +170,7 @@ test('Outline and Library are tabs under the project’s name in Design, and Pre
   await expect(app.leftTab('outline')).toHaveAttribute('tabindex', '-1')
   await expect(app.leftTab('library')).toHaveAttribute('tabindex', '0')
 
-  // ── Preview has no tabs, and Design comes back on the tab it was left on ───
+  // ── Print has no tabs, and Design comes back on the tab it was left on ───
   await app.switchTo('review')
   await expect(app.leftPanel.getByRole('tab')).toHaveCount(0)
   await expect(app.leftPanel.getByRole('tablist')).toHaveCount(0)

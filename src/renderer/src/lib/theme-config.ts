@@ -13,15 +13,15 @@ export interface CanvasThemeColors {
   layoutBg: string
   /** Design grid line color */
   layoutGrid: string
-  /** Preview canvas background */
+  /** Print canvas background */
   reviewBg: string
-  /** Preview floor plane color */
+  /** Print floor plane color */
   reviewFloor: string
-  /** Preview fog color (should match reviewBg for seamless fade) */
+  /** Print fog color (should match reviewBg for seamless fade) */
   reviewFog: string
-  /** Bin mesh color in preview mode */
+  /** Bin mesh color in Print */
   meshColor: string
-  /** Baseplate mesh color in preview mode */
+  /** Baseplate mesh color in Print */
   baseplateColor: string
   /** Empty state wireframe color */
   emptyState: string

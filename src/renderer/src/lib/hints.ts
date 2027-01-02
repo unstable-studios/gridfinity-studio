@@ -71,7 +71,7 @@ const DESIGN_HINTS: Record<NonNullable<ActiveTool>, HintEntry> = {
   baseplate: DRAW_BASEPLATE_HINT
 }
 
-const PREVIEW_HINT: HintEntry = {
+const PRINT_HINT: HintEntry = {
   text: 'Drag to orbit the model.',
   shortcuts: [
     { keys: 'Scroll', does: 'zoom' },
@@ -86,7 +86,7 @@ const PREVIEW_HINT: HintEntry = {
  * Design reads as Select (`ActiveTool`).
  */
 export function getHint(mode: AppMode, activeTool: ActiveTool, baseplates: boolean): HintEntry {
-  if (mode === 'review') return PREVIEW_HINT
+  if (mode === 'review') return PRINT_HINT
   if (baseplates && activeTool !== 'baseplate') return SELECT_BASEPLATES_HINT
   return DESIGN_HINTS[activeTool ?? 'select']
 }

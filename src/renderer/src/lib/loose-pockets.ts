@@ -1,6 +1,6 @@
 /**
  * What the app says about pockets in no bin, which aren't cut. The canvas marks them
- * (`LOOSE_POCKET_STYLE`), and the left panel's rows, the properties and Preview say it. A
+ * (`LOOSE_POCKET_STYLE`), and the left panel's rows, the properties and Print say it. A
  * warning, never a block.
  */
 import { isDivider, type LayoutShape } from '@/layout-engine/types'
@@ -30,7 +30,7 @@ export function looseSelectionText(
   return outside.has(pockets[0].id) ? OUTSIDE_GROUPS_BIN_TEXT : LOOSE_POCKET_TEXT
 }
 
-/** Preview's warning for this many pockets in no bin, every copy counted, or null for none. */
+/** Print's warning for this many pockets in no bin, every copy counted, or null for none. */
 export function loosePocketsText(count: number): string | null {
   if (count === 0) return null
   return count === 1

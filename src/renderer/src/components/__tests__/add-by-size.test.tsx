@@ -56,7 +56,7 @@ function History(): null {
   return null
 }
 
-/** Draw the window's parts: the left panel and Properties, or neither, as in Preview. */
+/** Draw the window's parts: the left panel and Properties, or neither, as in Print. */
 const show = async (withPanels = true): Promise<void> => {
   const refs = {
     containerRef: { current: null },
@@ -373,7 +373,7 @@ describe('the fields of the row Add opens', () => {
     await press('Escape')
     await press('Escape')
 
-    // The panel is taken away and drawn again, as for a visit to Preview.
+    // The panel is taken away and drawn again, as for a visit to Print.
     await show(false)
     await show()
     expect(addLink('Bins').getAttribute('aria-expanded'), 'closed with Esc').toBe('false')

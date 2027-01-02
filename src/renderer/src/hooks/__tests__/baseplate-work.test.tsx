@@ -157,7 +157,7 @@ describe('work on baseplates', () => {
   }
 
   const pick = async (tool: ActiveTool): Promise<void> => act(async () => app.setActiveTool(tool))
-  /** As the Design and Preview switch in the bar does it. */
+  /** As the Design and Print switch in the bar does it. */
   const switchTo = async (mode: AppMode): Promise<void> =>
     act(async () => {
       app.setMode(mode)

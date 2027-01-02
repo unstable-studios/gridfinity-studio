@@ -11,7 +11,7 @@ test.afterEach(async () => {
   await app.close()
 })
 
-test('undo and redo work as before after a visit to Preview', async () => {
+test('undo and redo work as before after a visit to Print', async () => {
   app = await StudioApp.launch()
   const file = join(app.dir, 'undo.gfstudio')
 
@@ -24,7 +24,7 @@ test('undo and redo work as before after a visit to Preview', async () => {
   await app.drag({ x: 820, y: 280 }, { x: 880, y: 330 })
   await app.expectShapeCount(2)
 
-  // Round trip: the history is not part of what Preview shows, so it must survive.
+  // Round trip: the history is not part of what Print shows, so it must survive.
   await app.switchTo('review')
   await app.switchTo('layout')
   await app.expectShapeCount(2)

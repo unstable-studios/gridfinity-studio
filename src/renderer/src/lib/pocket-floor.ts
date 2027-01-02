@@ -181,7 +181,7 @@ function needsMore(bin: BinHeight, copy: FoundPocket, source: FoundPocket | unde
   return floorFix(bin, copy.floorZ, copy.edge) !== floorFix(bin, source.floorZ, source.edge)
 }
 
-/** The warnings for a bin as it is laid out: those Preview gives for it, its name left out if not `named`. */
+/** The warnings for a bin as it is laid out: those Print gives for it, its name left out if not `named`. */
 export function binFloorWarnings(
   bin: LayoutGroup & { metadata: BinMetadata },
   shapes: LayoutShape[],
@@ -217,7 +217,7 @@ export function binPocketWarnings(bin: CSGBinParams, pockets: readonly PocketSpe
   )
 }
 
-/** Said in Preview when copies in a pattern, or pockets that overlap, differ in depth for a hole. */
+/** Said in Print when copies in a pattern, or pockets that overlap, differ in depth for a hole. */
 export function unevenWarning(bin: { name?: string }): string {
   const where = bin.name ? `${bin.name}: ` : ''
   return `${where}Some pockets are shallower than others, to clear the holes under them.`

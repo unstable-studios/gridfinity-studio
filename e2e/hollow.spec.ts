@@ -178,7 +178,7 @@ test('a hollow bin has no pockets and exports as walls and a floor', async ({}, 
   await expect(app.menuItemNamed(app.commandName('moveToBin'))).toHaveCount(0)
   await page.keyboard.press('Escape')
 
-  // ── Preview and export: walls and a floor inside, beside the same bin solid ─
+  // ── Print and export: walls and a floor inside, beside the same bin solid ─
   await app.addBin(2, 1)
   await app.expectBinCount(2)
   await app.switchTo('review')

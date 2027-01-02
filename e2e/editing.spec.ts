@@ -1567,7 +1567,7 @@ test('the right-click menu resizes a bin, sets a depth and moves a pocket', asyn
     'Rectangle 1 copy'
   ])
 
-  // ── Bin: Preview opens with only that bin checked and Export showing.
+  // ── Bin: Print opens with only that bin checked and Export showing.
   await row('Bin 2').click({ button: 'right' })
   await menuItem('exportThisBin').click()
   await expect(page.getByRole('checkbox', { name: 'Export Bin 2' })).toBeChecked()

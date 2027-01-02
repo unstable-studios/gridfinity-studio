@@ -152,7 +152,7 @@ describe.each(EXAMPLE_PROJECTS)('the $name example', (example) => {
       const result = buildBinCSG(params, manifold)
       expect(result.skippedPockets).toEqual([])
       expect(result.indices.length).toBeGreaterThan(0)
-      // What Preview lists under the bins, gathered as the geometry worker gathers it.
+      // What Print lists under the bins, gathered as the geometry worker gathers it.
       expect(
         [
           ...uncutCopyWarnings(bin.id, layout, options),

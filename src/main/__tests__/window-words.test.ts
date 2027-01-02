@@ -8,6 +8,9 @@ import { describe, expect, it } from 'vitest'
  * `docs/design/app-structure.md`), and the code and the project file say `drawer`. So the word
  * may be in the source as a name and never as words for a person: this reads every text the
  * source holds and fails on one that says "drawer" in words.
+ *
+ * The view of what will be printed is "Print", and was "Preview" before (decision 13). No text may
+ * call it that, nor may the user guide or the page on the project file.
  */
 
 const root = resolve(__dirname, '../../..')
@@ -36,6 +39,18 @@ const ALLOWED: ReadonlyArray<{ file: string; text: string; why: string }> = [
     why: 'the example’s name, as phase 2 draws it: it names the thing, and its inside is the space'
   }
 ]
+
+/** The same, for texts that say "preview" in words. */
+const PREVIEW_ALLOWED: typeof ALLOWED = [
+  {
+    file: 'src/renderer/src/components/AboutDialog.tsx',
+    text: 'Design Gridfinity bins with custom pockets, preview them in 3D, and export them for printing.',
+    why: 'a verb, and not the name of the view'
+  }
+]
+
+/** What a person reads that is not in the source, and calls the view by its name. */
+const PAGES = ['docs/HELP.md', 'docs/PROJECT_SCHEMA.md']
 
 interface SourceText {
   /** The file, from the root of the repository, with `/` between its parts. */
@@ -97,9 +112,15 @@ function saysDrawerInWords(text: string): boolean {
   return /drawer/i.test(text) && (/\s/.test(text) || /\bDrawers?\b/.test(text))
 }
 
+/** The same rule for "preview": `@/lib/preview-pick` is a name, "Empty preview" is words. */
+function saysPreviewInWords(text: string): boolean {
+  return /preview/i.test(text) && (/\s/.test(text) || /\bPreviews?\b/.test(text))
+}
+
 const texts = DIRS.flatMap((dir) => sourceFiles(join(root, dir))).flatMap(textsIn)
-const isAllowed = (one: SourceText): boolean =>
-  ALLOWED.some(({ file, text }) => file === one.file && text === one.text)
+const isIn = (allowed: typeof ALLOWED, one: SourceText): boolean =>
+  // A text between tags can run over lines.
+  allowed.some(({ file, text }) => file === one.file && text === one.text.replace(/\s+/g, ' '))
 
 describe('the words in the source', () => {
   it('are read from strings, template strings and JSX text', () => {
@@ -127,17 +148,37 @@ describe('the words in the source', () => {
     expect(words.filter((text) => !saysDrawerInWords(text))).toEqual([])
   })
 
+  it('tells the name of a module from “preview” in words', () => {
+    const names = ['@/lib/preview-pick', 'divider-preview', './PreviewPick']
+    expect(names.filter(saysPreviewInWords)).toEqual([])
+
+    const words = ['Preview', 'Previews', 'Empty preview', '3D preview', '2 more in Preview.']
+    expect(words.filter((text) => !saysPreviewInWords(text))).toEqual([])
+  })
+
   it('say “drawer” nowhere a person reads it', () => {
     const said = texts
-      .filter((one) => saysDrawerInWords(one.text) && !isAllowed(one))
+      .filter((one) => saysDrawerInWords(one.text) && !isIn(ALLOWED, one))
       .map(({ file, line, text }) => `${file}:${line}: ${text}`)
 
     expect(said).toEqual([])
   })
 
+  it('call the view of what will be printed Print, and nowhere Preview', () => {
+    const said = texts
+      .filter((one) => saysPreviewInWords(one.text) && !isIn(PREVIEW_ALLOWED, one))
+      .map(({ file, line, text }) => `${file}:${line}: ${text}`)
+    const pages = PAGES.filter((page) =>
+      /\bPreview\b|#preview/.test(readFileSync(join(root, page), 'utf8'))
+    )
+
+    expect(said).toEqual([])
+    expect(pages).toEqual([])
+  })
+
   it('still have each text that is allowed to say it', () => {
-    const gone = ALLOWED.filter(
-      ({ file, text }) => !texts.some((one) => one.file === file && one.text === text)
+    const gone = [...ALLOWED, ...PREVIEW_ALLOWED].filter(
+      (allowed) => !texts.some((one) => isIn([allowed], one))
     )
 
     expect(gone).toEqual([])

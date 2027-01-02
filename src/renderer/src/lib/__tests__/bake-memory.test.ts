@@ -7,7 +7,7 @@ import { buildBaseplateCSG } from '../baseplate-csg-builder'
 
 /**
  * The geometry worker keeps one Manifold module for as long as the app is open, and every
- * visit to Preview bakes every bin again. A bake must give back what it took: before it
+ * visit to Print bakes every bin again. A bake must give back what it took: before it
  * did, a module failed with "memory access out of bounds" after about 700 bakes of this bin.
  */
 

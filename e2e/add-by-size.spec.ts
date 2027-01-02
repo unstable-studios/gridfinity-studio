@@ -403,12 +403,12 @@ test('Esc closes the row, and each row keeps its last size and whether it is ope
   await app.expectWorkingOnBaseplates(false)
   await expect(addBaseplate).toHaveAttribute('aria-expanded', 'false')
 
-  // ── Both are as they were left after a visit to Preview ────────────────────
+  // ── Both are as they were left after a visit to Print ────────────────────
   await addBaseplate.click()
   await expect(addBaseplate).toHaveAttribute('aria-expanded', 'true')
   await expect(addBin).toHaveAttribute('aria-expanded', 'false')
   await app.switchTo('review')
-  // Preview has its own left panel, with no Add.
+  // Print has its own left panel, with no Add.
   await expect(app.exportButton).toBeVisible()
   await expect(addBaseplate).toHaveCount(0)
   await expect(addBin).toHaveCount(0)

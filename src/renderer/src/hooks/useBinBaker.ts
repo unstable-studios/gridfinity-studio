@@ -2,7 +2,7 @@
  * Bake loop: watches the LayoutEngine for changes, converts each bin + its
  * child shapes, pattern copies included, and each baseplate into CSG params, sends them to the
  * geometry worker, and stores the resulting mesh in `useProject.bakeResults` keyed by the id of
- * the bin or baseplate. The Preview canvas reads from `bakeResults` and renders.
+ * the bin or baseplate. The Print canvas reads from `bakeResults` and renders.
  *
  * Mounted once at the App level inside LayoutEngineProvider.
  *
@@ -109,7 +109,7 @@ export function useBinBaker(enabled: boolean): void {
   }, [engine, bakePockets, bakeBaseplate])
 
   // The last mesh of each is out of date once the layout or the settings change. Its
-  // status goes until it is baked again (the mesh stays, for Preview to show), and a
+  // status goes until it is baked again (the mesh stays, for Print to show), and a
   // bake already running when the change came is not ready when it ends.
   useEffect(() => {
     if (!engine) return

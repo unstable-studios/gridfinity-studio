@@ -27,7 +27,7 @@ const FOLDED = { ...AT, height: FOLDED_CARD_HEIGHT, maxWidth: SIDE_PANEL_WIDTH }
 
 /**
  * The part of the panel that lists sections, one under the other, and scrolls: all of what is
- * under the project's name in Preview, and what is under the Outline tab in Design
+ * under the project's name in Print, and what is under the Outline tab in Design
  * (`LeftPanelTabs`). The end-to-end helpers find it by its `data-` name.
  */
 export function PanelList({

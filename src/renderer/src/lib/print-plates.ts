@@ -1,6 +1,6 @@
 /**
  * Print plates: the parts chosen for export, laid out on as many print beds as they need.
- * Preview draws a plan and the export writes the same one, so what is shown is what is
+ * Print draws a plan and the export writes the same one, so what is shown is what is
  * exported. A plan never touches the layout.
  *
  * Frame: mm from the bed's front-left corner, x to the right and y toward the back, as slicers
@@ -268,11 +268,11 @@ export function platesCount({ plates }: PlatePlan): string {
 /** Said where plates would be, while no print bed is chosen. */
 export const NO_BED_TEXT = 'Choose a printer in Edit > Preferences…, under Printer.'
 
-/** Space between two plates in Preview, as a share of the bed's longer side. */
+/** Space between two plates in Print, as a share of the bed's longer side. */
 const PLATE_APART = 0.15
 
 /**
- * Where each plate is drawn in Preview: its front-left corner in the scene, where z goes
+ * Where each plate is drawn in Print: its front-left corner in the scene, where z goes
  * toward the viewer. Plates go in rows from the back left, so they read like text, in about
  * as many rows as columns.
  */

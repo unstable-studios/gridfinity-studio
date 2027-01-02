@@ -1,7 +1,7 @@
 /**
  * @vitest-environment jsdom
  *
- * What Preview and Export say about bins that couldn't be built.
+ * What Print and Export say about bins that couldn't be built.
  */
 import 'vitest-canvas-mock'
 
@@ -27,7 +27,7 @@ import Sidebar from '../Sidebar'
 
 const both = ['Slot has too many copies.', 'Cup has too many copies.']
 
-/** Preview and Export with a bin for each width, named "Bin 1" and on, and what they say. */
+/** Print and Export with a bin for each width, named "Bin 1" and on, and what they say. */
 async function open(widths: number[]): Promise<{
   /** What the sidebar says of builds, then what Export says. */
   said: () => [sidebar: string[], exporting: string[]]

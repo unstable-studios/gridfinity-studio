@@ -10,7 +10,7 @@ interface PositionFrameState {
   setPoint: (point: ReferencePoint) => void
 }
 
-/** Kept for the session, so it survives switching between Design and Preview. */
+/** Kept for the session, so it survives switching between Design and Print. */
 export const usePositionFrame = create<PositionFrameState>((set) => ({
   frame: 'canvas',
   setFrame: (frame) => set({ frame }),

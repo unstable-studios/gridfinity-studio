@@ -36,7 +36,7 @@ export function outlineToggle(): HTMLElement | null {
 
 /**
  * The chosen tab of the left panel, in Design: Outline or Library. Null where the panel has no
- * tabs, as in Preview.
+ * tabs, as in Print.
  */
 export function chosenLeftTab(): HTMLElement | null {
   return document.querySelector<HTMLElement>(CHOSEN_TAB)

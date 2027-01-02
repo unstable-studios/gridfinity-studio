@@ -28,7 +28,7 @@ type Point = [number, number]
 
 const BIN_HEIGHT = 21
 
-/** The corners of the floor of the one pocket in a 1×1 bin: as Preview shows it, and exported. */
+/** The corners of the floor of the one pocket in a 1×1 bin: as Print shows it, and exported. */
 async function cutFloor(item: LibraryItem, turned: boolean): Promise<Record<string, Point[]>> {
   const bin = {
     metadata: { widthUnits: 1, depthUnits: 1, heightUnits: 3, hasLip: true }

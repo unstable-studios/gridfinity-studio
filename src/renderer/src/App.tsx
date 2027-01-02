@@ -17,7 +17,7 @@ import type { AppMode, ActiveTool } from '@/hooks/useAppMode'
 
 /**
  * Inside LayoutEngineProvider so the bake loop has access to the engine.
- * Only bakes while the user is in Preview mode — saves CPU during editing.
+ * Only bakes while the user is in Print mode — saves CPU during editing.
  * Renders nothing.
  */
 function BakeLoop(): null {

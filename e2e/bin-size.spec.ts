@@ -92,7 +92,7 @@ test('a bin stops at the size limit, and a file with a larger one opens or is re
   await app.menu('openProject')
   await app.expectBinCount(101)
 
-  // Preview leaves out those too large to build, says so, and still builds the rest.
+  // Print leaves out those too large to build, says so, and still builds the rest.
   await app.switchTo('review')
   await expect(page.getByText(/\bReady$/)).toHaveCount(1, { timeout: 30_000 })
   await expect(page.getByText(/\bToo large$/)).toHaveCount(100)

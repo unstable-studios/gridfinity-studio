@@ -64,7 +64,7 @@ async function expectNoNotice(): Promise<void> {
 }
 
 /**
- * In Preview: that each of this many bins and baseplates is built, and that nothing is said
+ * In Print: that each of this many bins and baseplates is built, and that nothing is said
  * under them. A problem, a pocket in no bin and a build's warnings are all listed after the
  * items, so with none of them the list ends with the last item's "Ready".
  */
@@ -74,7 +74,7 @@ async function expectBuiltWithNoWarning(items: number): Promise<void> {
   await expect(page.getByText(/\bReady$/)).toHaveCount(items, { timeout: 30_000 })
   await expect(page.getByText(/could not be cut|Couldn’t build/)).toHaveCount(0)
   await expect(app.leftPanelList).toHaveText(/Ready$/)
-  // Warnings are the only list there while Preview shows the layout.
+  // Warnings are the only list there while Print shows the layout.
   await expect(app.leftPanelList.getByRole('listitem')).toHaveCount(0)
   await expectNoNotice()
   await app.switchTo('layout')

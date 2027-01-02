@@ -63,9 +63,9 @@ async function startWithBins(
   }
 }
 
-/** Go to what Preview shows: the layout or the print plates. */
+/** Go to what Print shows: the layout or the print plates. */
 async function show(view: 'layout' | 'plates'): Promise<void> {
-  await app.previewView(view).click()
+  await app.printView(view).click()
 }
 
 const plateList = (): Locator => app.plateList
@@ -285,7 +285,7 @@ test('a bin too large for a plate is one click from being split', async () => {
   await page.getByRole('button', { name: 'Split into 2 pieces that fit' }).click()
   await app.expectBinCount(BARS.length + 1)
   await app.switchTo('review')
-  await expect(app.previewView('plates')).toBeChecked()
+  await expect(app.printView('plates')).toBeChecked()
   await expect(binsOnPlates()).toHaveCount(BARS.length + 1)
   await expect(leftOutList()).toHaveCount(0)
 
@@ -332,7 +332,7 @@ test('the plates change no other export, and one bin has a plate too', async () 
   await app.switchTo('layout')
   await app.row('Bin 1').click({ button: 'right' })
   await app.menuItem('exportThisBin').click()
-  await expect(app.previewView('layout')).toBeChecked()
+  await expect(app.printView('layout')).toBeChecked()
   await expect(files('One file')).toBeChecked()
   await expect(page.getByText(/\bReady$/)).toHaveCount(2, { timeout: 30_000 })
   const one = join(app.dir, 'one.3mf')
@@ -442,7 +442,7 @@ test('a bin that fits the bed but not its margin is offered a smaller margin', a
     await app.expectBinCount(i + 1)
   }
   await app.switchTo('review')
-  await app.previewView('plates').click()
+  await app.printView('plates').click()
   await expect(page.getByText(/\bReady$/)).toHaveCount(3, { timeout: 30_000 })
 
   // Bins 1 and 2 are 209 mm of 210, so they fit no plate at 2 mm.

@@ -21,7 +21,7 @@ interface PocketLibraryState {
 /**
  * The left panel's Library tab as it was left: what is picked in its list, and how many to add.
  * The tab is drawn only while it is the one chosen, and the panel is rebuilt on every switch
- * between Design and Preview. Not kept between sessions. Which tab is chosen is `useLeftTab`.
+ * between Design and Print. Not kept between sessions. Which tab is chosen is `useLeftTab`.
  */
 export const usePocketLibrary = create<PocketLibraryState>(() => ({
   focus: false,

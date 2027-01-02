@@ -6,7 +6,7 @@ import {
   MODES,
   MORE_COMMANDS,
   PANELS,
-  PREVIEW_VIEWS,
+  PRINT_VIEWS,
   RAIL_NAMES,
   SECTIONS,
   TOOLS
@@ -36,7 +36,7 @@ const namesOf = (command: Command): string[] => [
 const lists: Record<string, ReadonlyArray<{ id: string; name: string }>> = {
   TOOLS,
   MODES,
-  PREVIEW_VIEWS,
+  PRINT_VIEWS,
   PANELS,
   LEFT_TABS,
   SECTIONS,
@@ -62,9 +62,9 @@ const WRITTEN_OUT: Record<string, Array<[id: string, name: string]>> = {
   ],
   MODES: [
     ['layout', 'Design'],
-    ['review', 'Preview']
+    ['review', 'Print']
   ],
-  PREVIEW_VIEWS: [
+  PRINT_VIEWS: [
     ['layout', 'Layout'],
     ['plates', 'Plates']
   ],
@@ -277,11 +277,21 @@ describe('names', () => {
     ])
   })
 
+  it('says “Print” for the view of what will be printed, and “preview” in no name', () => {
+    // The id stays `review`, as the window remembers it: only what is read changed.
+    const names = [
+      ...Object.values(lists).flatMap((list) => list.map(({ name }) => name)),
+      ...commands.flatMap(namesOf)
+    ]
+    expect(names.filter((name) => /preview/i.test(name))).toEqual([])
+    expect(lists.MODES.find(({ id }) => id === 'review')?.name).toBe('Print')
+  })
+
   it('gives each tool, mode, view, panel and tab a name no other has', () => {
     for (const list of [
       lists.TOOLS,
       lists.MODES,
-      lists.PREVIEW_VIEWS,
+      lists.PRINT_VIEWS,
       lists.PANELS,
       lists.LEFT_TABS
     ]) {

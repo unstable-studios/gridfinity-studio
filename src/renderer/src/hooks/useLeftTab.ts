@@ -9,10 +9,10 @@ interface LeftTabState {
 
 /**
  * Which tab the left panel shows in Design: the outline of the project, or the library
- * (`left-panel/LeftPanelTabs.tsx`). Preview's panel has no tabs.
+ * (`left-panel/LeftPanelTabs.tsx`). Print's panel has no tabs.
  *
  * It is where the person is working in one project as it is open now, so it holds through a
- * switch to Preview and back, where the panel is rebuilt, and every project put in place starts
+ * switch to Print and back, where the panel is rebuilt, and every project put in place starts
  * on the outline, which lists what it holds: `useEditShortcuts` resets it for each one, as it
  * does the closed rows. It is not in the project file or kept between sessions. Whether the
  * panel is folded away is another setting, kept for the app (`useOutlineHidden`).

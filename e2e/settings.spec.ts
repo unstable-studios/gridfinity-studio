@@ -270,7 +270,7 @@ test('a bin larger than the print bed is marked, and can still be made', async (
   await row('Bin 1').click()
   await expect(page.getByText(`${tooBig} The bed is 180 × 180 mm.`)).toBeVisible()
 
-  // Preview names the bin and still builds it.
+  // Print names the bin and still builds it.
   await app.switchTo('review')
   await expect(page.getByText('Bin 1 is larger than the print bed.')).toBeVisible()
   await expect(page.getByText(/\bReady$/)).toHaveCount(2, { timeout: 30_000 })
