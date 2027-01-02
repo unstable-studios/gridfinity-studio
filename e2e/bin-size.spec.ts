@@ -24,7 +24,7 @@ test('a bin stops at the size limit, and a file with a larger one opens or is re
   }
   const note = 'A bin can be up to 100 × 100 units, 1,000 units high.'
 
-  await page.getByRole('button', { name: 'New project' }).click()
+  await app.startProject()
   await app.addBin(2, 2)
   await app.expectBinCount(1)
   await expect(properties.getByText(note)).toHaveCount(0)

@@ -228,6 +228,15 @@ export class StudioApp {
   }
 
   /**
+   * Start an empty project from the Welcome screen, which shows while no project is open: press
+   * its New project button. File has New project too, which opens a dialog first:
+   * `menu('newProject')`.
+   */
+  async startProject(): Promise<void> {
+    await this.page.getByRole('button', { name: 'New project' }).click()
+  }
+
+  /**
    * Close the app, dropping any unsaved work, and remove its scratch directory unless the test
    * failed. Safe to call when the app has already quit. A file to open again afterwards goes in
    * the test's output folder instead (`test.info().outputPath`).

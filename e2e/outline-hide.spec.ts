@@ -163,7 +163,7 @@ for (const size of [[800, 600], null] as const) {
   test(`the button on the name's line hides the outline and shows it again, in a window of ${sized}`, async () => {
     app = await StudioApp.launch()
     const { page } = app
-    await page.getByRole('button', { name: 'New project' }).click()
+    await app.startProject()
     await app.addBin(2, 2)
     await app.expectBinCount(1)
     if (size) await sizeWindow(...size)
@@ -265,7 +265,7 @@ for (const size of [[800, 600], null] as const) {
   test(`Edit hides the outline and shows it, and its item says which, in a window of ${sized}`, async () => {
     app = await StudioApp.launch()
     const { page } = app
-    await page.getByRole('button', { name: 'New project' }).click()
+    await app.startProject()
     if (size) await sizeWindow(...size)
     const name = await app.leftPanel.locator('p').nth(1).innerText()
 
@@ -308,7 +308,7 @@ for (const size of [[800, 600], null] as const) {
 test('the outline stays hidden through New project and a restart, until it is shown', async () => {
   app = await StudioApp.launch()
   const { page } = app
-  await page.getByRole('button', { name: 'New project' }).click()
+  await app.startProject()
   await app.expectOutlineHidden(false)
   await app.outlineButton('hideOutline').click()
   await app.expectOutlineHidden()
@@ -322,7 +322,7 @@ test('the outline stays hidden through New project and a restart, until it is sh
 
   // The app again, with what it kept.
   app = await app.restart()
-  await app.page.getByRole('button', { name: 'New project' }).click()
+  await app.startProject()
   await app.expectOutlineHidden()
   const card = await boxOf(app.leftPanel)
   const rail = await boxOf(app.toolRail)
@@ -335,7 +335,7 @@ test('the outline stays hidden through New project and a restart, until it is sh
   await app.outlineButton('showOutline').click()
   await app.expectOutlineHidden(false)
   app = await app.restart()
-  await app.page.getByRole('button', { name: 'New project' }).click()
+  await app.startProject()
   await app.expectOutlineHidden(false)
   await expect(app.addLink('bins')).toBeVisible()
 
@@ -345,7 +345,7 @@ test('the outline stays hidden through New project and a restart, until it is sh
 test('a bin picked on the canvas while the outline is hidden leaves it hidden, and the canvas where it was', async () => {
   app = await StudioApp.launch()
   const { page } = app
-  await page.getByRole('button', { name: 'New project' }).click()
+  await app.startProject()
   await app.addBin(2, 2)
   await app.expectBinCount(1)
   // A rectangle in no bin, which is how places on the canvas are found from the saved file.
@@ -426,7 +426,7 @@ test('the outline hides in Preview, and the 3D view is centered in the room that
   test.setTimeout(300_000)
   app = await StudioApp.launch()
   const { page } = app
-  await page.getByRole('button', { name: 'New project' }).click()
+  await app.startProject()
   // Three bins in a row, which the view frames with the middle one in its middle. With more
   // than one, a bin under the pointer shows a hand, which is how they are found here.
   for (let i = 0; i < 3; i++) await app.addBin(1, 1)
@@ -549,7 +549,7 @@ test('Properties keeps its heading and Delete selected in a window of 800 by 600
   test.setTimeout(240_000)
   app = await StudioApp.launch()
   const { page } = app
-  await page.getByRole('button', { name: 'New project' }).click()
+  await app.startProject()
   // Two pockets, a bin, a hollow bin, a baseplate with magnet holes, and the space.
   await app.addBin(2, 2)
   await app.expectBinCount(1)
@@ -813,7 +813,7 @@ test('the window’s page can’t be made smaller than 800 by 600, and a window 
   await resize(200, 100)
   await expect.poll(page).toEqual([800, 600])
   // The page is what the app draws in, with nothing to scroll.
-  await app.page.getByRole('button', { name: 'New project' }).click()
+  await app.startProject()
   expect(await pageSize()).toEqual([800, 600])
   expect(
     await app.page.evaluate(() => [
@@ -848,7 +848,7 @@ test('the window’s page can’t be made smaller than 800 by 600, and a window 
 
 test('a hint that fits between the panels keeps its lines in a window of 800 by 600', async () => {
   app = await StudioApp.launch()
-  await app.page.getByRole('button', { name: 'New project' }).click()
+  await app.startProject()
   // A baseplate selected, with Select: three short parts, which fit on two lines.
   await app.addBaseplate(2, 1)
   await app.selectTool('select')
@@ -870,7 +870,7 @@ test('a hint that fits between the panels keeps its lines in a window of 800 by 
 
 test('a bin added by size is drawn right of the left panel, though the canvas opened with the outline hidden', async () => {
   app = await StudioApp.launch()
-  await app.page.getByRole('button', { name: 'New project' }).click()
+  await app.startProject()
   await app.outlineButton('hideOutline').click()
   await app.expectOutlineHidden()
 
@@ -925,7 +925,7 @@ test('a bin added by size is drawn right of the left panel, though the canvas op
 
   // ── The app started with the outline hidden ────────────────────────────────
   app = await app.restart()
-  await app.page.getByRole('button', { name: 'New project' }).click()
+  await app.startProject()
   await app.expectOutlineHidden()
   const afterRestart = await firstBinShown('after-restart.gfstudio')
 
@@ -940,7 +940,7 @@ test('a bin added by size is drawn right of the left panel, though the canvas op
 
   // ── And where it is with the outline showing from the start: the same place ─
   app = await app.restart()
-  await app.page.getByRole('button', { name: 'New project' }).click()
+  await app.startProject()
   await app.expectOutlineHidden(false)
   await app.outlineButton('hideOutline').click()
   const shownFromTheStart = await firstBinShown('shown.gfstudio')
@@ -955,8 +955,7 @@ test('a bin added by size is drawn right of the left panel, though the canvas op
 
 test('Properties opens at its top for each new selection, in a window of 800 by 600', async () => {
   app = await StudioApp.launch()
-  const { page } = app
-  await page.getByRole('button', { name: 'New project' }).click()
+  await app.startProject()
   // Two baseplates with magnet holes: the fields of each are taller than the window has room for.
   const magnets = app.properties.getByRole('checkbox', { name: 'Magnet holes' })
   for (const [width, depth] of [
@@ -1012,7 +1011,7 @@ test('Properties opens at its top for each new selection, in a window of 800 by 
 test('a selection made while the outline is hidden is in view when it is shown again', async () => {
   app = await StudioApp.launch()
   const { page } = app
-  await page.getByRole('button', { name: 'New project' }).click()
+  await app.startProject()
   await sizeWindow(800, 600)
   // Baseplates enough for the panel to scroll. The last one added is selected.
   for (let i = 0; i < 18; i++) await app.addBaseplate(1, 1)

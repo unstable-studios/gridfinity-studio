@@ -55,7 +55,7 @@ test('auto-arrange packs bins with no gaps, into the smallest area or a drawer',
   const dialog = page.getByRole('dialog', { name: 'Auto-arrange bins' })
 
   // Four bins, added a grid unit apart: 2×2, 1×1, 1×1 and a long 1×4.
-  await page.getByRole('button', { name: 'New project' }).click()
+  await app.startProject()
   for (const [width, depth] of [
     [2, 2],
     [1, 1],

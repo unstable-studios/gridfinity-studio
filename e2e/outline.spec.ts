@@ -31,9 +31,8 @@ const rowsIn = (list: 'space' | 'baseplates' | 'bins' | 'notInBin'): Locator =>
  */
 async function startWithTwoBins(): Promise<void> {
   app = await StudioApp.launch()
-  const { page } = app
   file = join(app.dir, 'outline.gfstudio')
-  await page.getByRole('button', { name: 'New project' }).click()
+  await app.startProject()
   await app.addBin(2, 2)
   await app.addBin(2, 2)
   await app.expectBinCount(2)

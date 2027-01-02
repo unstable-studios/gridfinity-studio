@@ -34,7 +34,7 @@ test('baseplates are drawn, moved, resized, copied and deleted while they are wo
   }
   const undo = (): Promise<void> => app.menu('undo')
 
-  await page.getByRole('button', { name: 'New project' }).click()
+  await app.startProject()
   await app.addBin(1, 1)
   await app.expectBinCount(1)
   // A loose rectangle, to find places on screen from the saved file.
@@ -260,9 +260,8 @@ test('baseplates are drawn, moved, resized, copied and deleted while they are wo
 
 test('Add at Baseplates and Set size work with a bin selected and Select active, and start work on baseplates', async () => {
   app = await StudioApp.launch()
-  const { page } = app
   const file = join(app.dir, 'added.gfstudio')
-  await page.getByRole('button', { name: 'New project' }).click()
+  await app.startProject()
   await app.addBin(1, 1)
   await app.expectBinCount(1)
   await app.selectTool('select')
@@ -351,7 +350,7 @@ test('the bins on a baseplate move, copy and cut with it, unless the project say
   const undo = (): Promise<void> => app.menu('undo')
 
   // ── Three bins in a row, a cell apart, and a loose rectangle ───────────────
-  await page.getByRole('button', { name: 'New project' }).click()
+  await app.startProject()
   for (const count of [1, 2, 3]) {
     await app.addBin(1, 1)
     await app.expectBinCount(count)
@@ -575,7 +574,7 @@ async function previewBinOnBaseplate(): Promise<void> {
     localStorage.setItem('gfstudio:printBed', JSON.stringify({ width: 180, depth: 180 }))
   )
   await page.reload()
-  await page.getByRole('button', { name: 'New project' }).click()
+  await app.startProject()
   await app.addBin(1, 1)
   await app.expectBinCount(1)
   const looseFrom = { x: 860, y: 140 }
@@ -711,7 +710,7 @@ test('a baseplate and the bin on it get a file each, and lie side by side on a p
 test('a project of only a baseplate previews, reopens with its features, and says when it is too large', async () => {
   app = await StudioApp.launch()
   const { page } = app
-  await page.getByRole('button', { name: 'New project' }).click()
+  await app.startProject()
   await app.selectTool('baseplate')
   await app.addBaseplate(3, 2)
   const properties = app.properties
@@ -766,7 +765,7 @@ test('a drawer is filled with a baseplate that is padded to its sides, with a bi
   }
 
   // ── Nothing to fill or pad to until there is a drawer ──────────────────────
-  await page.getByRole('button', { name: 'New project' }).click()
+  await app.startProject()
   await app.selectTool('baseplate')
   // Fill space is the drawer's, and under Space the left panel only offers to add one.
   await expect(app.leftPanel.getByText('No size set', { exact: true })).toBeVisible()
@@ -1055,7 +1054,7 @@ test('a name being typed is entered before the Baseplate tool draws or the canva
   app = await StudioApp.launch()
   const { page } = app
   const steps = app.historySteps
-  await page.getByRole('button', { name: 'New project' }).click()
+  await app.startProject()
   await app.selectTool('baseplate')
   await app.addBaseplate(1, 1)
   // The Baseplate tool again, which keeps what is selected: its name is there to type.
@@ -1151,7 +1150,7 @@ test('a baseplate left off the grid by lining up another goes back on it when it
   app = await StudioApp.launch()
   const { page } = app
   const file = join(app.dir, 'snap.gfstudio')
-  await page.getByRole('button', { name: 'New project' }).click()
+  await app.startProject()
   // A loose rectangle, to find places on screen from the saved file.
   const looseFrom = { x: 860, y: 140 }
   const looseTo = { x: 900, y: 170 }
@@ -1270,7 +1269,7 @@ test('files from before baseplates open as they are, and a damaged baseplate is 
   app = await StudioApp.launch()
   const { page } = app
   const file = join(app.dir, 'old.gfstudio')
-  await page.getByRole('button', { name: 'New project' }).click()
+  await app.startProject()
   await app.addBin(1, 1)
   const saved = await app.save(file)
 
@@ -1334,9 +1333,8 @@ async function saveWithAndWithoutBaseplates(): Promise<{
   withBaseplates: SavedProject
 }> {
   app = await StudioApp.launch()
-  const { page } = app
   // ── Bins with pockets from the library, from an SVG file and with a top edge ──
-  await page.getByRole('button', { name: 'New project' }).click()
+  await app.startProject()
   await app.addBin(1, 1)
   await app.expectBinCount(1)
   const sidebar = app.leftPanel.first()

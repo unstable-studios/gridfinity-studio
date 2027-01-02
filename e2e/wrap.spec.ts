@@ -22,7 +22,7 @@ test('loose shapes go in a bin per cluster, as one undo step', async () => {
     app.menuItem(id, { exact: true })
 
   // Three shapes on empty canvas: two side by side, and one far to the right.
-  await page.getByRole('button', { name: 'New project' }).click()
+  await app.startProject()
   // The tool goes back to Select after each shape.
   for (const left of [400, 450, 900]) {
     await app.selectTool('rectangle')

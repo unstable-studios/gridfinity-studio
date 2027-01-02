@@ -18,7 +18,7 @@ test('align pockets to each other and center one in its bin', async () => {
   const left = (s: SavedShape): number => s.x - s.width! / 2
   const top = (s: SavedShape): number => s.y - s.height! / 2
 
-  await page.getByRole('button', { name: 'New project' }).click()
+  await app.startProject()
   await app.addBin(2, 2)
   await app.expectBinCount(1)
 
@@ -147,7 +147,7 @@ test('distribute three shapes with equal gaps', async () => {
   const gaps = (shapes: SavedShape[]): number[] =>
     shapes.slice(1).map((s, i) => s.x - s.width! / 2 - (shapes[i].x + shapes[i].width! / 2))
 
-  await page.getByRole('button', { name: 'New project' }).click()
+  await app.startProject()
 
   // Three rectangles of different widths, unevenly spaced, on empty canvas.
   for (const [from, to] of [
@@ -203,8 +203,7 @@ async function binOnCanvas(file: string): Promise<{
   looseId: string
   inBin: (fx: number, fy: number) => Point
 }> {
-  const { page } = app
-  await page.getByRole('button', { name: 'New project' }).click()
+  await app.startProject()
   await app.addBin(2, 2)
   await app.expectBinCount(1)
   const looseFrom = { x: 820, y: 180 }

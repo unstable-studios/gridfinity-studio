@@ -49,8 +49,7 @@ const click = async ({ x, y }: Point): Promise<void> => {
 async function startWithPockets(): Promise<void> {
   app = await StudioApp.launch()
   file = join(app.dir, 'groups.gfstudio')
-  const { page } = app
-  await page.getByRole('button', { name: 'New project' }).click()
+  await app.startProject()
   await app.addBin(3, 3)
   await app.expectBinCount(1)
   // A rectangle drawn first, and undone, says where the canvas is.

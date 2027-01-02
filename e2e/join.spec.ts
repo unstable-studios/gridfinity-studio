@@ -47,7 +47,7 @@ test('join bins that differ, choosing what to keep', async () => {
   const dialog = page.getByRole('dialog', { name: 'Join 2 bins' })
 
   // Three 1×1 bins in a row, a square apart.
-  await page.getByRole('button', { name: 'New project' }).click()
+  await app.startProject()
   for (let i = 0; i < 3; i++) {
     await app.addBin(1, 1)
   }
@@ -206,7 +206,7 @@ test('hollow bins join into a hollow bin, and a loose shape between them stays l
   const center = (bin: SavedBin): Point => ({ x: bin.x + bin.width / 2, y: bin.y - bin.height / 2 })
 
   // Two 1×1 bins, a square apart.
-  await page.getByRole('button', { name: 'New project' }).click()
+  await app.startProject()
   for (let i = 0; i < 2; i++) {
     await app.addBin(1, 1)
   }

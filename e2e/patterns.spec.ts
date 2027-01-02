@@ -44,7 +44,7 @@ async function drawSource(file: string): Promise<{
   shape: SavedShape
   toScreen: ReturnType<typeof mappingFromDrawnRect>
 }> {
-  await app.page.getByRole('button', { name: 'New project' }).click()
+  await app.startProject()
   await app.selectTool('rectangle')
   await app.drag(rectFrom, rectTo)
   await app.expectShapeCount(1)
@@ -441,8 +441,7 @@ async function drawBinWithPocket(file: string): Promise<{
   bin: SavedProject['layoutSnapshot']['groups'][number]
   toScreen: ReturnType<typeof mappingFromDrawnRect>
 }> {
-  const { page } = app
-  await page.getByRole('button', { name: 'New project' }).click()
+  await app.startProject()
   await app.addBin(2, 2)
   await app.expectBinCount(1)
   const looseFrom = { x: 820, y: 180 }
@@ -556,7 +555,7 @@ test('auto-arrange rotates a bin with the pattern in it', async () => {
   const file = join(app.dir, 'rotated.gfstudio')
 
   // A 1×4 bin, found on screen through a loose rectangle.
-  await page.getByRole('button', { name: 'New project' }).click()
+  await app.startProject()
   await app.addBin(1, 4)
   await app.expectBinCount(1)
   const looseFrom = { x: 820, y: 180 }
@@ -614,7 +613,7 @@ test('splitting a bin keeps a pattern in one piece, and unlocks one that runs ac
   const file = test.info().outputPath('split.gfstudio')
 
   // A 2×2 bin, found on screen through a loose rectangle.
-  await page.getByRole('button', { name: 'New project' }).click()
+  await app.startProject()
   await app.addBin(2, 2)
   await app.expectBinCount(1)
   const looseFrom = { x: 820, y: 180 }

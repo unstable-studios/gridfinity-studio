@@ -17,7 +17,7 @@ test('a file with a number past its limit is refused, and piled-up copies build'
   const toasts = page.locator('[data-sonner-toast]')
   const file = join(app.dir, 'numbers.gfstudio')
 
-  await page.getByRole('button', { name: 'New project' }).click()
+  await app.startProject()
   await app.addBin(2, 2)
   await app.expectBinCount(1)
   const saved = await app.save(file)
@@ -75,7 +75,7 @@ test('a hole with a size of 0 in a file is no hole, and the bin builds', async (
   const { page } = app
   const file = join(app.dir, 'holes.gfstudio')
 
-  await page.getByRole('button', { name: 'New project' }).click()
+  await app.startProject()
   await app.addBin(2, 2)
   await app.expectBinCount(1)
   const saved = await app.save(file)
@@ -140,7 +140,7 @@ test('settings past a limit stop at it, and a project with them saves and opens'
   const panel = page.getByRole('tabpanel')
   const field = (name: string): Locator => panel.getByRole('spinbutton', { name, exact: true })
 
-  await page.getByRole('button', { name: 'New project' }).click()
+  await app.startProject()
   await app.menu('preferences')
   await page.getByRole('tab', { name: 'Gridfinity' }).click()
   await field('Base unit').fill('0.5')
@@ -169,7 +169,7 @@ test('settings past a limit stop at it, and a project with them saves and opens'
 test('defaults saved past the limits are changed, and said, after an update', async () => {
   app = await StudioApp.launch()
   // As an earlier version left them: a project open, and defaults that took any number.
-  await app.page.getByRole('button', { name: 'New project' }).click()
+  await app.startProject()
   await app.addBin(2, 2)
   await app.expectBinCount(1)
   await app.page.evaluate(() => {
@@ -195,7 +195,7 @@ test('defaults saved past the limits are changed, and said, after an update', as
   // The project that was open is not kept, so none can come from before the update.
   await expect.poll(session).toContain('"project":null')
   await app.expectNoBinList()
-  await page.getByRole('button', { name: 'New project' }).click()
+  await app.startProject()
   const said = page.getByText(
     'Base unit 0.5 mm is now 1 mm. To change it, choose Edit > Preferences.'
   )

@@ -80,7 +80,7 @@ test('dividers drawn in a hollow bin are saved and exported as walls', async () 
     return text
   }
 
-  await page.getByRole('button', { name: 'New project' }).click()
+  await app.startProject()
   await app.addBin(2, 1)
   await app.expectBinCount(1)
 

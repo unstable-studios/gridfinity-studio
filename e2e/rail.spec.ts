@@ -23,7 +23,7 @@ async function drawPocket(at: Point): Promise<void> {
  */
 async function startWithABin(): Promise<WorldToScreen> {
   app = await StudioApp.launch()
-  await app.page.getByRole('button', { name: 'New project' }).click()
+  await app.startProject()
   await app.addBin(2, 2)
   await app.expectBinCount(1)
   const [from, to] = [
@@ -42,7 +42,7 @@ test('the tool rail holds the tools that fit what is selected, and More the rest
   app = await StudioApp.launch()
   const { page } = app
   const file = join(app.dir, 'rail.gfstudio')
-  await page.getByRole('button', { name: 'New project' }).click()
+  await app.startProject()
 
   // ── Nothing selected: every tool, and no More ──────────────────────────────
   await expect(app.toolRail).toHaveAttribute('aria-orientation', 'vertical')
@@ -630,7 +630,7 @@ test('the keyboard is back on More after a command of More that waits for the me
   const { page } = app
   const dialog = page.getByRole('dialog')
   // Three bins of 1 by 1 in a row, a square apart.
-  await page.getByRole('button', { name: 'New project' }).click()
+  await app.startProject()
   for (let i = 0; i < 3; i++) await app.addBin(1, 1)
   await app.expectBinCount(3)
 

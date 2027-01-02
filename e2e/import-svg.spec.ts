@@ -81,7 +81,7 @@ test('an outline from an SVG file becomes a pocket, hole and all', async ({}, te
     if (request.url().includes('outside.invalid')) outside.push(request.url())
   })
 
-  await page.getByRole('button', { name: 'New project' }).click()
+  await app.startProject()
   await app.addBin(2, 2)
   await app.expectBinCount(1)
   await app.row('Bin 1').click()
@@ -151,7 +151,7 @@ test('an outline from an SVG file becomes a pocket, hole and all', async ({}, te
 
 test('a file that can’t be imported says why and changes nothing', async () => {
   const { page } = app
-  await page.getByRole('button', { name: 'New project' }).click()
+  await app.startProject()
 
   await importFile('broken.svg', '<svg xmlns="http://www.w3.org/2000/svg"><path d="M0 0')
   await expect(page.getByText('Couldn’t import broken.svg')).toBeVisible()
@@ -174,7 +174,7 @@ test('a file that can’t be imported says why and changes nothing', async () =>
 
 test('lines drawn one by one become one pocket with its hole', async () => {
   const { page } = app
-  await page.getByRole('button', { name: 'New project' }).click()
+  await app.startProject()
   await app.addBin(2, 2)
   await app.row('Bin 1').click()
 
@@ -203,7 +203,7 @@ test('lines drawn one by one become one pocket with its hole', async () => {
 
 test('holes that overlap and white over the edge are cut out of the pocket', async () => {
   const { page } = app
-  await page.getByRole('button', { name: 'New project' }).click()
+  await app.startProject()
   await app.addBin(2, 2)
   await app.row('Bin 1').click()
 
@@ -245,7 +245,7 @@ test('holes that overlap and white over the edge are cut out of the pocket', asy
 
 test('an import that takes long can be canceled, and the window works meanwhile', async () => {
   const { page } = app
-  await page.getByRole('button', { name: 'New project' }).click()
+  await app.startProject()
   // Far more work than its size: one long value, read again for each of many elements.
   const slow = `<svg xmlns="http://www.w3.org/2000/svg"><style>.a{transform:${'translate(0)'.repeat(17_000)}}</style>${'<g class="a"/>'.repeat(40_000)}</svg>`
 

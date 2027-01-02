@@ -95,7 +95,7 @@ test('a hollow bin has no pockets and exports as walls and a floor', async ({}, 
     await expect(moveRefusal).toHaveCount(0)
   }
 
-  await page.getByRole('button', { name: 'New project' }).click()
+  await app.startProject()
   await app.addBin(2, 1)
   await app.expectBinCount(1)
 
@@ -226,7 +226,7 @@ test('a hollow bin resized over a loose shape leaves it out, and copies with it'
   const binRow = app.row('Bin 1')
   const notAdded = page.getByText('Not added: Bin 1 is hollow')
 
-  await page.getByRole('button', { name: 'New project' }).click()
+  await app.startProject()
   await app.addBin(2, 1)
   await app.expectBinCount(1)
 

@@ -27,7 +27,7 @@ test('design a bin with a pocket, export it, and reopen the project', async ({},
   const projectPath = testInfo.outputPath('smoke.gfstudio')
 
   // ── New project, one bin ────────────────────────────────────────────────
-  await page.getByRole('button', { name: 'New project' }).click()
+  await app.startProject()
   await app.addBin(2, 2)
   await app.expectBinCount(1)
 

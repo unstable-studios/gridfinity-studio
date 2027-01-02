@@ -41,7 +41,7 @@ test('the properties of the selection open beside the canvas, for one item or se
   ): SavedProject['layoutSnapshot']['groups'][0] =>
     saved.layoutSnapshot.groups.find((bin) => bin.metadata?.name === name)!
 
-  await page.getByRole('button', { name: 'New project' }).click()
+  await app.startProject()
   await expect(properties, 'nothing selected, no properties').toHaveCount(0)
 
   // ── One bin: adding it selects it, and its properties open with nothing moved. ──
@@ -271,7 +271,7 @@ test('a number in the properties changes by a drag on it, and never by the wheel
     (await app.save(file)).layoutSnapshot.groups[0].metadata?.widthUnits
   const steps = stepCount
 
-  await page.getByRole('button', { name: 'New project' }).click()
+  await app.startProject()
   await app.addBin(2, 2)
   await app.expectBinCount(1)
   await expect(app.sectionTitle('binProperties')).toBeVisible()
@@ -366,7 +366,7 @@ test('a drag on a bin’s size works out each step from the layout it began with
   const width = app.properties.getByRole('button', { name: /^Width, / })
 
   // Two 1×1 bins with a unit between them. Three wide, the first has to move to the left.
-  await page.getByRole('button', { name: 'New project' }).click()
+  await app.startProject()
   await app.addBin(1, 1)
   await app.addBin(1, 1)
   await app.expectBinCount(2)
@@ -458,7 +458,7 @@ test('a bin dragged wider than it has room for stops at the widest that fits', a
 
   // A 2×2 bin walled in on every side but for two units to its right: it has room to be four
   // wide and no wider, where it stands or anywhere near.
-  await page.getByRole('button', { name: 'New project' }).click()
+  await app.startProject()
   await app.addBin(2, 2)
   await app.save(file)
   const project = JSON.parse(await readFile(file, 'utf8')) as SavedProject

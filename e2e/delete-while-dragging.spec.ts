@@ -24,7 +24,7 @@ test('deleting, cutting or undoing in the middle of a drag leaves nothing behind
     (await app.save(file)).layoutSnapshot
 
   // A bin, and a pocket beside it.
-  await page.getByRole('button', { name: 'New project' }).click()
+  await app.startProject()
   await app.addBin(2, 2)
   const from = { x: 820, y: 180 }
   const to = { x: 880, y: 230 }
@@ -106,7 +106,7 @@ test.describe('a command in the middle of a drag works from where things were', 
   test.beforeEach(async () => {
     app = await StudioApp.launch()
     const { page } = app
-    await page.getByRole('button', { name: 'New project' }).click()
+    await app.startProject()
     for (const count of [1, 2]) {
       await app.addBin(1, 1)
       await app.expectBinCount(count)

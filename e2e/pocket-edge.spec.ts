@@ -44,7 +44,7 @@ test('a pocket gets a chamfer or fillet around its top, down to the exported fil
     return text
   }
 
-  await page.getByRole('button', { name: 'New project' }).click()
+  await app.startProject()
   await app.addBin(2, 2)
   await app.expectBinCount(1)
   await page.keyboard.press('Escape')

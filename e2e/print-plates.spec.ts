@@ -56,7 +56,7 @@ async function startWithBins(
     }
   }, stored)
   await page.reload()
-  await page.getByRole('button', { name: 'New project' }).click()
+  await app.startProject()
   for (const [i, [width, depth]] of sizes.entries()) {
     await app.addBin(width, depth)
     await app.expectBinCount(i + 1)
@@ -432,7 +432,7 @@ test('a bin that fits the bed but not its margin is offered a smaller margin', a
     localStorage.setItem('gfstudio:printBed', JSON.stringify({ width: 250, depth: 210 }))
   )
   await page.reload()
-  await page.getByRole('button', { name: 'New project' }).click()
+  await app.startProject()
   for (const [i, [width, depth]] of [
     [5, 5],
     [5, 5],
