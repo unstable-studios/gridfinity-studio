@@ -1344,6 +1344,8 @@ async function saveWithAndWithoutBaseplates(): Promise<{
   await sidebar.getByRole('button', { name: /^Add \d+ pockets$/ }).click()
   await app.expectShapeCount(1)
 
+  // The command left the Library tab chosen, and bins are added under Outline.
+  await app.leftTab('outline').click()
   await app.addBin(2, 2)
   await app.expectBinCount(2)
   await app.row('Bin 2').click()

@@ -147,6 +147,14 @@ test('the Design window says “space” for what the project fits in, with a si
   await expect(app.section('space')).toHaveText('SpaceNo size setSet size')
   await read('a new project')
 
+  // The Library tab of the left panel, whose list and fields are drawn only while it is chosen.
+  await app.leftTab('library').click()
+  await app.expectLeftTab('library')
+  await expect(app.libraryAddButton).toBeVisible()
+  await read('the Library tab')
+  await app.leftTab('outline').click()
+  await app.expectLeftTab('outline')
+
   for (const { id } of MENUS) {
     await app.openMenu(id)
     await expect(app.menus).toHaveCount(1)
@@ -273,7 +281,9 @@ test('the Design window says “space” for what the project fits in, with a si
     'Change space',
     'Delete space',
     'Bin 2 doesn’t fit in the space',
-    'Make the space larger, or allow rotation.'
+    'Make the space larger, or allow rotation.',
+    // From the Library tab.
+    'Largest size'
   ])
   expect(app.errors, 'no renderer errors').toEqual([])
 })

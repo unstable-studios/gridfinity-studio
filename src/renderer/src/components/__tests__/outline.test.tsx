@@ -32,6 +32,8 @@ import type { ActiveTool, AppModeContext } from '@/hooks/useAppMode'
 import { useAddRows } from '@/hooks/useAddRows'
 import { useEditCommands, useEditShortcuts, useRenaming } from '@/hooks/useEditCommands'
 import type { EditCommands } from '@/hooks/useEditCommands'
+import { useLeftTab } from '@/hooks/useLeftTab'
+import { openPocketLibrary } from '@/hooks/usePocketLibrary'
 import { useOutlineHidden } from '@/hooks/useOutlineHidden'
 import { useOutlineOpen } from '@/hooks/useOutlineOpen'
 import { useProject } from '@/hooks/useProject'
@@ -39,7 +41,8 @@ import { focusRow } from '@/lib/focus-row'
 import { HOLDS_SELECTION_TEXT } from '@/lib/list-row'
 import { BASEPLATE_OVERLAP_TEXT } from '@/lib/baseplates'
 import { DRAWER_ID, NO_PADDING } from '../../../../shared/baseplates'
-import { COMMAND_NAMES, TOOLS } from '../../../../shared/names'
+import { COMMAND_NAMES, LEFT_TABS, LEFT_TAB_NAMES, TOOLS } from '../../../../shared/names'
+import type { LeftTabId } from '../../../../shared/names'
 import { createEmptyProject } from '../../../../shared/types/project'
 import Sidebar from '../Sidebar'
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
@@ -139,6 +142,7 @@ afterEach(async () => {
   useRenaming.setState({ id: null })
   useOutlineOpen.getState().reset()
   useOutlineHidden.setState({ hidden: false, said: '' })
+  useLeftTab.setState({ tab: 'outline' })
   localStorage.clear()
   // The Add rows as they are when the app starts, with nothing in storage.
   useAddRows.setState(useAddRows.getInitialState(), true)
@@ -237,15 +241,22 @@ const nameField = (id: string): HTMLInputElement | null =>
   panel.querySelector<HTMLInputElement>(`[data-row="${id}"] input`)
 
 describe('the sections of the left panel in Design', () => {
-  it('are Space, Baseplates, Bins, Not in a bin and Pocket library, in that order', async () => {
+  it('are Space, Baseplates, Bins and Not in a bin, in that order, under the two tabs', async () => {
     await showTray()
     expect(sections()).toEqual(['Space', 'Baseplates (0)', 'Bins (2)', 'Not in a bin (1)'])
     const text = panel.textContent
-    const at = ['Space', 'Baseplates (0)', 'Bins (2)', 'Not in a bin (1)', 'Pocket library'].map(
-      (title) => text.indexOf(title)
+    const at = ['Space', 'Baseplates (0)', 'Bins (2)', 'Not in a bin (1)'].map((title) =>
+      text.indexOf(title)
     )
     expect(at.every((place) => place !== -1)).toBe(true)
     expect([...at].sort((a, b) => a - b)).toEqual(at)
+    // The pocket library is the Library tab now, and no section of the outline.
+    expect(text).not.toContain('Pocket library')
+    const tabs = [...panel.querySelectorAll<HTMLElement>('[role="tab"]')]
+    expect(tabs.map((tab) => [tab.textContent, tab.getAttribute('aria-selected')])).toEqual(
+      LEFT_TABS.map(({ name, id }) => [name, String(id === 'outline')])
+    )
+    expect(text.indexOf('Space')).toBeGreaterThan(text.indexOf(LEFT_TAB_NAMES.library))
     // The sections that were: a list of every shape, and a section to add a bin from.
     expect(text).not.toContain('Shapes')
     expect(panel.querySelector('button[aria-expanded]')?.textContent).toBe('Add')
@@ -942,7 +953,7 @@ describe('the drawer and the baseplates, listed with the bins', () => {
     const before = read()
     expect(sections()).toEqual(['Space', 'Baseplates (3)', 'Bins (2)', 'Not in a bin (1)'])
     expect(shown()).toEqual(['Size', 'First', 'Second', 'Third', 'Bin one', '> a', '> Group 1', '> > b', '> > c', '> d', 'Bin two', '> e', 'f']) // prettier-ignore
-    expect(panel.textContent.indexOf('Pocket library')).toBeGreaterThan(panel.textContent.indexOf('Not in a bin (1)')) // prettier-ignore
+    expect(panel.textContent).not.toContain('Pocket library')
 
     for (const next of [...TOOLS.map(({ id }) => id), null]) {
       tool = next
@@ -1397,6 +1408,34 @@ describe('the first selected row, when the selection changes outside the panel',
     expect(scrolled).toHaveLength(1)
   })
 
+  it('waits for the Outline tab when the selection changes while the Library tab is chosen', async () => {
+    const choose = (tab: LeftTabId): Promise<void> => act(async () => useLeftTab.setState({ tab }))
+    /** Each time a row of the outline with this name was scrolled into view. */
+    const scrolledTo = (name: string): unknown[] => scrolled.filter(([to]) => to === name)
+    await choose('library')
+    await selectOutside('e')
+    expect(scrolledTo('e'), 'no row of the outline is drawn to scroll to').toEqual([])
+    await choose('outline')
+    expect(scrolledTo('e')).toEqual([['e', NEAREST]])
+    // Left and chosen again with nothing selected meanwhile: the outline is as it was left.
+    await choose('library')
+    await choose('outline')
+    expect(scrolledTo('e')).toHaveLength(1)
+
+    // A press in the Library tab selects from outside the outline's list, as its Add does with
+    // what it adds: that row is in view when Outline is chosen again.
+    await choose('library')
+    const library = panel.querySelector<HTMLElement>('[role="listbox"]')!
+    expect(library.closest('[data-panel-list]'), 'not in the list of sections').toBeNull()
+    await act(async () => {
+      library.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true }))
+    })
+    await select('a')
+    expect(scrolledTo('a')).toEqual([])
+    await choose('outline')
+    expect(scrolledTo('a')).toEqual([['a', NEAREST]])
+  })
+
   it('moves nothing when nothing is selected any more, or the same is selected still', async () => {
     await selectOutside('e')
     expect(scrolled).toHaveLength(1)
@@ -1413,5 +1452,141 @@ describe('the first selected row, when the selection changes outside the panel',
     await selectOutside()
     expect(selected()).toEqual([])
     expect(scrolled).toHaveLength(1)
+  })
+})
+
+describe('the Outline and Library tabs', () => {
+  beforeEach(showTray)
+
+  const tabList = (): HTMLElement => panel.querySelector<HTMLElement>('[role="tablist"]')!
+  const tabs = (): HTMLElement[] => [...tabList().querySelectorAll<HTMLElement>('[role="tab"]')]
+  const tab = (id: LeftTabId): HTMLElement =>
+    tabs().find((one) => one.textContent === LEFT_TAB_NAMES[id])!
+  /** The tab that says it is chosen, by its name. */
+  const chosen = (): Array<string | null> =>
+    tabs()
+      .filter((one) => one.getAttribute('aria-selected') === 'true')
+      .map((one) => one.textContent)
+  const parts = (): HTMLElement[] => [...panel.querySelectorAll<HTMLElement>('[role="tabpanel"]')]
+  /** The part of the panel that is marked as what it lists now. */
+  const listed = (): HTMLElement => panel.querySelector<HTMLElement>('[data-panel-listed]')!
+  /** The tabs move the keyboard a moment after the key. */
+  const moved = (): Promise<void> => act(async () => new Promise((resolve) => setTimeout(resolve)))
+  const pressOn = (target: HTMLElement): Promise<void> =>
+    act(async () => {
+      target.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true }))
+    })
+
+  it('are a tab list of two, Outline first and chosen, with the outline as its part', async () => {
+    expect(tabList().getAttribute('aria-orientation')).toBe('horizontal')
+    expect(tabs().map((one) => one.textContent)).toEqual(LEFT_TABS.map(({ name }) => name))
+    expect(chosen()).toEqual([LEFT_TAB_NAMES.outline])
+    // The part is named by its tab, and the tab says which part is its own. The Library's part
+    // is on the page for its tab to name, with nothing in it and not drawn.
+    expect(parts()).toHaveLength(2)
+    const [part, library] = parts()
+    expect(tab('library').getAttribute('aria-controls')).toBe(library.id)
+    expect([library.hidden, library.childElementCount]).toEqual([true, 0])
+    expect([part.hidden, part.getAttribute('data-state')]).toEqual([false, 'active'])
+    expect(part.getAttribute('aria-labelledby')).toBe(tab('outline').id)
+    expect(tab('outline').getAttribute('aria-controls')).toBe(part.id)
+    expect(part.contains(row('Bin one'))).toBe(true)
+    expect(listed()).toBe(part)
+    // It holds rows and buttons that take the keyboard, so it is no Tab stop itself.
+    expect(part.tabIndex).toBe(-1)
+    expect(panel.querySelector('[role="listbox"]'), 'the Library is not drawn').toBeNull()
+
+    // One Tab stop: the keyboard comes to the chosen tab, and the other is passed by.
+    await focus(tabList())
+    expect(document.activeElement).toBe(tab('outline'))
+    expect(tabs().map((one) => one.tabIndex)).toEqual([0, -1])
+  })
+
+  it('are moved between with Right and Left, which choose as they go', async () => {
+    const binRow = row('Bin one')
+    await focus(tab('outline'))
+    expect(await press('ArrowRight'), 'the key is taken').toBe(false)
+    await moved()
+    expect(document.activeElement).toBe(tab('library'))
+    expect(chosen()).toEqual([LEFT_TAB_NAMES.library])
+    expect(useLeftTab.getState().tab).toBe('library')
+    // The Library's part is what the panel lists now: its list, named by its tab.
+    expect(listed().getAttribute('role')).toBe('tabpanel')
+    expect(listed().getAttribute('aria-labelledby')).toBe(tab('library').id)
+    expect(listed().tabIndex).toBe(-1)
+    expect(listed().querySelector('[role="listbox"]')).not.toBeNull()
+    // The outline stays on the page, not drawn, so it comes back as it was left.
+    expect(row('Bin one')).toBe(binRow)
+    const outline = binRow.closest<HTMLElement>('[role="tabpanel"]')!
+    expect(outline).not.toBe(listed())
+    expect(outline.getAttribute('data-state')).toBe('inactive')
+    expect(outline.className).toContain('data-[state=inactive]:hidden')
+
+    expect(await press('ArrowLeft')).toBe(false)
+    await moved()
+    expect(document.activeElement).toBe(tab('outline'))
+    expect(chosen()).toEqual([LEFT_TAB_NAMES.outline])
+    expect(listed()).toBe(outline)
+    expect(panel.querySelector('[role="listbox"]')).toBeNull()
+    // End and Home go to the last and the first. Up and Down are not the tabs' keys.
+    await press('End')
+    await moved()
+    expect(chosen()).toEqual([LEFT_TAB_NAMES.library])
+    await press('Home')
+    await moved()
+    expect(chosen()).toEqual([LEFT_TAB_NAMES.outline])
+    expect(await press('ArrowDown'), 'left to the page').toBe(true)
+    await moved()
+    expect(chosen()).toEqual([LEFT_TAB_NAMES.outline])
+  })
+
+  it('are chosen by a press', async () => {
+    await pressOn(tab('library'))
+    expect(chosen()).toEqual([LEFT_TAB_NAMES.library])
+    expect(useLeftTab.getState().tab).toBe('library')
+    await pressOn(tab('outline'))
+    expect(chosen()).toEqual([LEFT_TAB_NAMES.outline])
+    expect(useLeftTab.getState().tab).toBe('outline')
+  })
+
+  it('start on Outline for every project put in place', async () => {
+    await pressOn(tab('library'))
+    expect(chosen()).toEqual([LEFT_TAB_NAMES.library])
+    // The panel taken away and drawn again, as for Preview: the tab is the one that was left.
+    await show(false)
+    expect(panel.querySelector('[role="tab"]')).toBeNull()
+    await show()
+    expect(chosen()).toEqual([LEFT_TAB_NAMES.library])
+    await act(async () => useProject.setState((state) => ({ loadId: state.loadId + 1 })))
+    expect(chosen()).toEqual([LEFT_TAB_NAMES.outline])
+    expect(useLeftTab.getState().tab).toBe('outline')
+  })
+
+  it('Rename chooses Outline, where the name is typed', async () => {
+    await select('one')
+    await pressOn(tab('library'))
+    expect(chosen()).toEqual([LEFT_TAB_NAMES.library])
+    await act(async () => edit.rename())
+    expect(chosen()).toEqual([LEFT_TAB_NAMES.outline])
+    expect(nameField('one')).not.toBeNull()
+  })
+
+  it('keep the chosen tab as the Tab stop when a command chose it, not the tab last pressed', async () => {
+    // The keyboard was on Library last, by a press and by the keys.
+    await focus(tab('outline'))
+    await press('ArrowRight')
+    await moved()
+    expect(document.activeElement).toBe(tab('library'))
+    expect(tabs().map((one) => one.tabIndex)).toEqual([-1, 0])
+    // A command chooses Outline. Shift+Tab from under the tabs comes to the tab with the stop,
+    // and a tab chooses itself when the keyboard comes to it.
+    await select('one')
+    await act(async () => edit.rename())
+    expect(chosen()).toEqual([LEFT_TAB_NAMES.outline])
+    expect(tabs().map((one) => one.tabIndex)).toEqual([0, -1])
+    // And the other way: the rail's Library tool, after a press on Outline.
+    await act(async () => openPocketLibrary())
+    expect(chosen()).toEqual([LEFT_TAB_NAMES.library])
+    expect(tabs().map((one) => one.tabIndex)).toEqual([-1, 0])
   })
 })

@@ -131,6 +131,8 @@ describe('onValueField', () => {
 
   it('tells a closed select list and a number field from other buttons', () => {
     expect(onValueField(button({ role: 'combobox', 'data-state': 'closed' }))).toBe(true)
+    // A row of the Library tab's list, where one item is picked as in a select list.
+    expect(onValueField(row({ role: 'option', 'aria-selected': 'true' }))).toBe(true)
     expect(onValueField(button({ 'data-numeric-field': '' }))).toBe(true)
     expect(onValueField(button())).toBe(false)
     expect(onValueField(row({ 'aria-selected': 'true', 'data-bin-row': '' }))).toBe(false)

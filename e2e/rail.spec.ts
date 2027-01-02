@@ -94,13 +94,14 @@ test('the tool rail holds the tools that fit what is selected, and More the rest
   await app.selectTool('select')
   await app.expectToolPressed('select')
 
-  // Library opens Pocket library, with the keyboard on its first field.
-  await expect(app.pocketLibraryTitle).toHaveAttribute('aria-expanded', 'false')
+  // Library shows the Library tab, with the keyboard in its list, on the picked row.
+  await app.expectLeftTab('outline')
   await app.railCommand('addPocketFromLibrary').click()
-  await expect(app.pocketLibraryTitle).toHaveAttribute('aria-expanded', 'true')
-  await expect(page.getByRole('combobox', { name: 'Item' })).toBeFocused()
-  await app.pocketLibraryTitle.click()
-  await expect(app.pocketLibraryTitle).toHaveAttribute('aria-expanded', 'false')
+  await app.expectLeftTab('library')
+  await expect(app.libraryRows.first()).toBeFocused()
+  await expect(app.libraryRows.first()).toHaveAttribute('aria-selected', 'true')
+  await app.leftTab('outline').click()
+  await app.expectLeftTab('outline')
 
   // ── A pocket in no bin, and pockets in the bin ─────────────────────────────
   const [from, to] = [
@@ -130,10 +131,10 @@ test('the tool rail holds the tools that fit what is selected, and More the rest
   await app.row('Rectangle 1').click()
   await expect(app.selectedRows).toHaveText([/^Rectangle 1/])
   await app.expectRail(pocketRail)
-  // The library has no bin to add to, and says what to do. Pressed anyway, it opens nothing.
+  // The library has no bin to add to, and says what to do. Pressed anyway, it shows nothing.
   await app.expectDimmed(app.railCommand('addPocketFromLibrary'), 'Select a bin.')
   await app.railCommand('addPocketFromLibrary').click({ force: true })
-  await expect(app.pocketLibraryTitle).toHaveAttribute('aria-expanded', 'false')
+  await app.expectLeftTab('outline')
 
   await app.row('Rectangle 2').click()
   await expect(app.selectedRows).toHaveText([/^Rectangle 2/])
