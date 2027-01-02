@@ -1,5 +1,22 @@
 # Changelog
 
+## [1.38.0](https://github.com/unstable-studios/gridfinity-studio/compare/v1.37.0...v1.38.0) (2027-01-02)
+
+
+### Features
+
+* **ui:** choose the printer in Print ([#952](https://github.com/unstable-studios/gridfinity-studio/issues/952)) ([d960a76](https://github.com/unstable-studios/gridfinity-studio/commit/d960a76607067941ea5cc1f1a32e914b808d07d1))
+* **ui:** export from the File menu in Design ([#956](https://github.com/unstable-studios/gridfinity-studio/issues/956)) ([4d781dd](https://github.com/unstable-studios/gridfinity-studio/commit/4d781dd54686e01e53b98187c962e81482a074e0))
+* **ui:** place a bin's cuts from Print, and come back ([#954](https://github.com/unstable-studios/gridfinity-studio/issues/954)) ([8604659](https://github.com/unstable-studios/gridfinity-studio/commit/8604659cf7d47da8ea4a87ac1ee0e3f9a3b7e986))
+* **ui:** say "Print" for the view that was called "Preview" ([#950](https://github.com/unstable-studios/gridfinity-studio/issues/950)) ([2d3d4cc](https://github.com/unstable-studios/gridfinity-studio/commit/2d3d4cc05fa5809a3db39032c7097eec0db6bab0))
+* **ui:** split a bin that is too big without leaving Print ([#953](https://github.com/unstable-studios/gridfinity-studio/issues/953)) ([dad6d51](https://github.com/unstable-studios/gridfinity-studio/commit/dad6d51e3c7e563870cf39c9e3c23f154aefefac))
+
+
+### Documentation
+
+* **docs:** describe Print as it is built ([#957](https://github.com/unstable-studios/gridfinity-studio/issues/957)) ([a7886f3](https://github.com/unstable-studios/gridfinity-studio/commit/a7886f38c0295890e95589fbeff1ff4ac266f496))
+* **docs:** record phase 3's agreed Print screens ([#949](https://github.com/unstable-studios/gridfinity-studio/issues/949)) ([fd94e43](https://github.com/unstable-studios/gridfinity-studio/commit/fd94e43a77c26c54429a2c075c117672a58fc163))
+
 ## [1.37.0](https://github.com/unstable-studios/gridfinity-studio/compare/v1.36.1...v1.37.0) (2027-01-02)
 
 
