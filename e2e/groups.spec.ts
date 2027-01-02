@@ -244,6 +244,11 @@ test('Group, Pattern and Unlock pattern say why they can’t be used', async () 
   expect((await layout()).shapes).toEqual(before.shapes)
   await click(toScreen(Object.values(places(before))[0]))
   await page.keyboard.press('ControlOrMeta+g')
-  await expect(page.getByText('Select two or more pockets, or two or more bins.')).toBeVisible()
+  // The notice, and not the same words on the rail's dimmed Group, which are there before the key.
+  await expect(
+    page
+      .locator('[data-sonner-toast]')
+      .getByText('Select two or more pockets, or two or more bins.')
+  ).toBeVisible()
   expect((await layout()).itemGroups).toEqual([])
 })
