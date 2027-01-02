@@ -78,6 +78,9 @@ test('each menu of the menu bar offers the commands the list of names gives it',
   await app.addBin(1, 1)
   await app.switchTo('review')
   await app.openMenu('file')
+  // Export is dimmed until the bin is built, and a pointer that came to it while it was dimmed
+  // opens nothing once it no longer is.
+  await expect(app.menuItem('export')).toBeEnabled({ timeout: 30_000 })
   await app.menuItem('export').hover()
   await expectOffered('exportStl')
   await expectOffered('export3mf')
