@@ -1,7 +1,7 @@
 /**
  * @vitest-environment jsdom
  *
- * Exporting from Preview: what goes into a file, and that an export that can't be made says so.
+ * Exporting from Print: what goes into a file, and that an export that can't be made says so.
  */
 import 'vitest-canvas-mock'
 

@@ -40,7 +40,7 @@ const setActiveTool = vi.fn()
 
 let root: Root
 
-/** File with the submenu in it, in Design with the Bin tool active, or in Preview. */
+/** File with the submenu in it, in Design with the Bin tool active, or in Print. */
 const mount = (mode: AppMode = 'layout'): Promise<void> =>
   act(async () =>
     root.render(
@@ -188,7 +188,7 @@ it('opens the example once the answer is yes, on the home view with the Select t
   expect(setActiveTool.mock.calls).toEqual([['select']])
 })
 
-it('leaves the tool alone in Preview, which has none', async () => {
+it('leaves the tool alone in Print, which has none', async () => {
   await mount('review')
   mayReplaceProject.mockResolvedValue(true)
 

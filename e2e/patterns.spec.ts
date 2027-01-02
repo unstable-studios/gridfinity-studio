@@ -426,8 +426,8 @@ async function countTriangles(format: '3MF' | 'STL', bytes: Buffer): Promise<num
   return (model.match(/<triangle /g) ?? []).length
 }
 
-/** Go to Preview and export both formats, once the bin is cut. */
-async function previewAndExport(): Promise<{ stl: number; threeMf: number }> {
+/** Go to Print and export both formats, once the bin is cut. */
+async function printAndExport(): Promise<{ stl: number; threeMf: number }> {
   await app.switchTo('review')
   await expect(app.page.getByText(/\bReady$/)).toBeVisible({ timeout: 30_000 })
   return { stl: await exportedTriangles('STL'), threeMf: await exportedTriangles('3MF') }
@@ -467,7 +467,7 @@ async function drawBinWithPocket(file: string): Promise<{
 
 /**
  * Make a pattern of what the pocket at `at` is part of: "Rectangle 2", or a pattern of it. The
- * Select tool has to be chosen, and stays so in Preview.
+ * Select tool has to be chosen, and stays so in Print.
  */
 async function patternPocketAt(
   at: Point,
@@ -481,37 +481,37 @@ async function patternPocketAt(
   await pattern(counts)
 }
 
-test('Preview and both exports cut every copy of a pattern', async () => {
+test('Print and both exports cut every copy of a pattern', async () => {
   app = await StudioApp.launch()
   // The loose rectangle is not exported.
   const { bin, toScreen } = await drawBinWithPocket(join(app.dir, 'cut.gfstudio'))
   await app.selectTool('select')
-  const one = await previewAndExport()
+  const one = await printAndExport()
 
   // A row of three.
   const pocket = toScreen({ x: bin.x + 10, y: bin.y - 10 })
   await patternPocketAt(pocket, /^Rectangle 2/, { x: 3, y: 1 })
-  // Export at once in Preview: it waits for the row to be cut, never writing the last mesh.
+  // Export at once in Print: it waits for the row to be cut, never writing the last mesh.
   await app.switchTo('review')
   expect(await exportedTriangles('STL'), 'an export at once has the row').toBeGreaterThan(one.stl)
-  const row = await previewAndExport()
+  const row = await printAndExport()
   expect(row.threeMf, 'the 3MF has the row').toBeGreaterThan(one.threeMf)
   expect(app.errors, 'no renderer errors').toEqual([])
 })
 
-test('Preview and both exports cut every copy of a pattern in a pattern', async () => {
+test('Print and both exports cut every copy of a pattern in a pattern', async () => {
   app = await StudioApp.launch()
   const { bin, toScreen } = await drawBinWithPocket(join(app.dir, 'cut.gfstudio'))
   await app.selectTool('select')
   const pocket = toScreen({ x: bin.x + 10, y: bin.y - 10 })
   await patternPocketAt(pocket, /^Rectangle 2/, { x: 3, y: 1 })
-  const row = await previewAndExport()
+  const row = await printAndExport()
 
   // That row twice up: six pockets.
   await patternPocketAt(pocket, /^Pattern/, { x: 1, y: 2 })
   await app.switchTo('review')
   expect(await exportedTriangles('STL'), 'an export at once has both rows').toBeGreaterThan(row.stl)
-  const grid = await previewAndExport()
+  const grid = await printAndExport()
   expect(grid.threeMf, 'the 3MF has both rows').toBeGreaterThan(row.threeMf)
   expect(app.errors, 'no renderer errors').toEqual([])
 })
@@ -529,7 +529,7 @@ test('a file keeps a pattern in a pattern, and cuts the same when it is opened a
   await expect(page.getByText(/\bReady$/)).toBeVisible({ timeout: 30_000 })
   const row = await exportedTriangles('STL')
   await patternPocketAt(pocket, /^Pattern/, { x: 1, y: 2 })
-  const grid = await previewAndExport()
+  const grid = await printAndExport()
   expect(grid.stl, 'both rows are cut').toBeGreaterThan(row)
 
   // The file keeps the two patterns and the one pocket, not the copies.
@@ -545,7 +545,7 @@ test('a file keeps a pattern in a pattern, and cuts the same when it is opened a
   await app.stubOpenDialog(file)
   await app.page.getByRole('button', { name: 'Open project' }).click()
   await app.expectBinCount(1)
-  expect(await previewAndExport(), 'the reopened file cuts the same').toEqual(grid)
+  expect(await printAndExport(), 'the reopened file cuts the same').toEqual(grid)
   expect(app.errors, 'no renderer errors after reopening').toEqual([])
 })
 

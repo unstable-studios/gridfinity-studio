@@ -608,8 +608,8 @@ export function splitBin(
         groupId: null
       }
       // A rect part stays a rect only with square corners: a rect's corners are all alike,
-      // and the seam is square. Otherwise the part is the pocket's outline as Preview cuts it
-      // (`shapeToPocketOutline`), clipped straight at the seam, so the canvas and Preview
+      // and the seam is square. Otherwise the part is the pocket's outline as Print cuts it
+      // (`shapeToPocketOutline`), clipped straight at the seam, so the canvas and Print
       // agree on every corner.
       if (shape.type === 'rect' && !shape.rotation && !shape.cornerRadius) {
         const rect = {

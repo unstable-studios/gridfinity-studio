@@ -34,7 +34,7 @@ export const isTool = (id: string): id is ToolId => Object.hasOwn(TOOL_NAMES, id
 
 export interface ToolRailState {
   rail: Rail
-  /** The tool that is pressed. No tool, which is Preview's, reads as Select in Design. */
+  /** The tool that is pressed. No tool, which is Print's, reads as Select in Design. */
   activeTool: ToolId
   /**
    * Whether the picked tool is under More, with no button of its own on the rail: More is then

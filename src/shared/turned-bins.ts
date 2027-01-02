@@ -1,7 +1,7 @@
 /**
  * Bins saved upside down (#779). Bins are never turned, but up to 1.34.0 a bin's handle pulled
  * past its opposite edge left the bin with a `rotation` of ±180. The canvas drew it and
- * everything in it turned about its middle, while Preview and the export built it unturned.
+ * everything in it turned about its middle, while Print and the export built it unturned.
  */
 import type { LayoutShapeData, LayoutSnapshotData } from './types/project'
 

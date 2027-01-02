@@ -276,7 +276,7 @@ describe('binFloorWarnings', () => {
     expect(binFloorWarnings(bin(2, true), shapes, config, true)).toEqual([])
   })
 
-  it('names a pocket with a set depth that opens into a hole, the same as Preview', () => {
+  it('names a pocket with a set depth that opens into a hole, the same as Print', () => {
     const { screwHoles } = DEFAULT_GRIDFINITY_CONFIG
     const config = { ...DEFAULT_GRIDFINITY_CONFIG, screwHoles: { ...screwHoles, enabled: true } }
     // The bin's holes are 8 mm from its middle each way, and it is 21 mm high.
@@ -304,7 +304,7 @@ describe('binFloorWarnings', () => {
     ])
   })
 
-  it('names a patterned pocket the same as Preview does', () => {
+  it('names a patterned pocket the same as Print does', () => {
     const config = DEFAULT_GRIDFINITY_CONFIG
     const source = shape('Slot', 12)
     const pattern: LayoutPattern = {
@@ -329,7 +329,7 @@ describe('binFloorWarnings', () => {
     expect(binPocketWarnings(params, params.pockets)).toEqual(design)
   })
 
-  it('names only the source over a hole, the same as Preview, at every height', () => {
+  it('names only the source over a hole, the same as Print, at every height', () => {
     const { screwHoles } = DEFAULT_GRIDFINITY_CONFIG
     const config = { ...DEFAULT_GRIDFINITY_CONFIG, screwHoles: { ...screwHoles, enabled: true } }
     const pocketAt = (id: string, name: string, x: number, depth: number): LayoutShape =>
@@ -359,7 +359,7 @@ describe('binFloorWarnings', () => {
     ])
   })
 
-  it('says the same as Preview in a bin lower than its base without a lip', () => {
+  it('says the same as Print in a bin lower than its base without a lip', () => {
     const config = { ...DEFAULT_GRIDFINITY_CONFIG, unitHeight: 6 }
     const low = bin(1)
     low.metadata.hasLip = false

@@ -12,12 +12,12 @@ import SpaceSection from './left-panel/SpaceSection'
 import { useOutline } from './left-panel/useOutline'
 
 /**
- * The left panel and what it holds now: Preview's sections, or Design's two tabs, Outline with
+ * The left panel and what it holds now: Print's sections, or Design's two tabs, Outline with
  * its sections and Library. This is the only place that knows which. The outline's sections are
  * the same whatever tool is active and whichever side of the project is worked on, the
  * baseplates or the bins (`useBaseplateWork`). A section (`left-panel/`) takes what it shows from
  * hooks and props and never asks the mode, the tool or whether baseplates are being worked on.
- * Preview's two use `useExport`, which has plates only in Preview.
+ * Print's two use `useExport`, which has plates only in Print.
  */
 export default function Sidebar(): React.JSX.Element {
   const { mode } = useAppMode()
@@ -27,7 +27,7 @@ export default function Sidebar(): React.JSX.Element {
     <LeftPanel>
       {mode === 'review' ? (
         <PanelList>
-          <PreviewSections />
+          <PrintSections />
         </PanelList>
       ) : (
         <LeftPanelTabs outline={<DesignSections />} library={<LibraryTab />} />
@@ -54,7 +54,7 @@ function DesignSections(): React.JSX.Element {
   )
 }
 
-function PreviewSections(): React.JSX.Element {
+function PrintSections(): React.JSX.Element {
   return (
     <>
       <PlatesPanel />

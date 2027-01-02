@@ -220,7 +220,7 @@ test('the tool rail holds the tools that fit what is selected, and More the rest
   await app.expectToolPressed('bin')
   await app.selectTool('select')
 
-  // ── Preview has no tools ───────────────────────────────────────────────────
+  // ── Print has no tools ───────────────────────────────────────────────────
   await app.switchTo('review')
   await expect(app.toolRail).toHaveCount(0)
   await app.switchTo('layout')
@@ -367,7 +367,7 @@ test('the tool rail keeps clear of Properties and inside a window of 800 by 600'
   const middle = toScreen({ x: bin.x + bin.width / 2, y: bin.y - bin.height / 2 })
   expect(middle.x, 'the bin is to the right of the rail').toBeGreaterThan(rail.x + rail.width)
 
-  // Design and Preview keep their names at this width.
+  // Design and Print keep their names at this width.
   for (const mode of ['layout', 'review'] as const) {
     const name = (await app.modeName(mode).boundingBox())!
     expect(name.width, `the name of ${mode} shows`).toBeGreaterThan(20)

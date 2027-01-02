@@ -29,7 +29,7 @@ export default function NewProjectHost({
       onCreate={(config) => {
         createNewProject(config)
         // A project that starts with its space starts at Select, whatever tool the project
-        // before it was left with. Preview has no tool, and gets Select when Design is chosen.
+        // before it was left with. Print has no tool, and gets Select when Design is chosen.
         if (config.space && mode === 'layout') setActiveTool('select')
       }}
       onCloseAutoFocus={onCloseAutoFocus}

@@ -105,7 +105,7 @@ test('a pocket gets a chamfer or fillet around its top, down to the exported fil
     expect(Math.min(...rim.map((each) => Math.abs(each - x)))).toBeLessThan(0.01)
   }
 
-  // More than fits is cut smaller, and Preview says so.
+  // More than fits is cut smaller, and Print says so.
   await app.switchTo('layout')
   await page.mouse.click(toPage(center).x, toPage(center).y)
   await style('Fillet').click()
@@ -122,7 +122,7 @@ test('a pocket gets a chamfer or fillet around its top, down to the exported fil
   await app.menu('undo')
   expect((await pocket()).metadata?.pocket?.edge).toEqual({ style: 'chamfer', size: 2 })
 
-  // The 6 mm deep pocket has no room in a bin 1 unit high: said at the height and in Preview.
+  // The 6 mm deep pocket has no room in a bin 1 unit high: said at the height and in Print.
   await app.row('Bin 1').click()
   await properties.getByRole('button', { name: /^Height, \d+u$/ }).click()
   const height = properties.getByRole('textbox', { name: 'Height', exact: true })

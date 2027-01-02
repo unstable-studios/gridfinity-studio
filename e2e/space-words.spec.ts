@@ -91,7 +91,8 @@ const SPACE_EXAMPLES = 'What the bins have to fit in: a drawer, a shelf or a box
 const DESK_DRAWER_EXAMPLE = 'Desk drawer'
 
 /**
- * `read` reads the window as it is now, where nothing in it may say "drawer" but a text it is
+ * `read` reads the window as it is now, where nothing in it may call Print "Preview", the name it
+ * had before (decision 13 of the plan), and nothing may say "drawer" but a text it is
  * told to allow, whole: the sentence above in the New project dialog, the example's name on the
  * Welcome screen and under File > New from example, and nowhere else. `seen` is all that was read
  * so far: a test ends by checking that the words it went to read are in it.
@@ -105,6 +106,11 @@ function reader(): {
     const all = await texts()
     expect(
       all.filter((text) => /drawer/i.test(text) && !allowed.includes(text)),
+      where
+    ).toEqual([])
+    // Nor the name Print had before, in any of its forms.
+    expect(
+      all.filter((text) => /preview/i.test(text)),
       where
     ).toEqual([])
     seen.push(...all)
@@ -288,7 +294,7 @@ test('the Design window says “space” for what the project fits in, with a si
   expect(app.errors, 'no renderer errors').toEqual([])
 })
 
-test('a bin’s and a pocket’s properties, New project, Preview and Preferences never say “drawer”', async () => {
+test('a bin’s and a pocket’s properties, New project, Print and Preferences never say “drawer”', async () => {
   app = await StudioApp.launch()
   const { page } = app
   const { read, seen } = reader()
@@ -321,7 +327,7 @@ test('a bin’s and a pocket’s properties, New project, Preview and Preference
   await expect(app.sectionTitle('shapeProperties')).toBeVisible()
   await read('a pocket’s properties')
 
-  // ── Preview, with a baseplate whose mounting screw holes are left out ──────
+  // ── Print, with a baseplate whose mounting screw holes are left out ──────
   await app.addBaseplate(2, 2)
   await app.properties.getByRole('checkbox', { name: 'Mounting screw holes' }).click()
   await app.properties.getByRole('button', { name: /^Mounting screw holes: head diameter/ }).click()
@@ -336,13 +342,13 @@ test('a bin’s and a pocket’s properties, New project, Preview and Preference
     )
   ).toBeVisible({ timeout: 30_000 })
   await expect(page.getByText(/\bReady$/)).toHaveCount(2, { timeout: 30_000 })
-  await read('Preview, with what to export and its warnings')
+  await read('Print, with what to export and its warnings')
   await app.openExport()
-  await read('Export in Preview')
+  await read('Export in Print')
   await app.closeExport()
-  await app.previewView('plates').click()
+  await app.printView('plates').click()
   await expect(page.getByText(/^Choose a printer in Edit > Preferences…/)).toBeVisible()
-  await read('Plates in Preview with no printer chosen')
+  await read('Plates in Print with no printer chosen')
 
   // ── Preferences, each tab ──────────────────────────────────────────────────
   await app.menu('preferences')
@@ -369,7 +375,7 @@ test('a bin’s and a pocket’s properties, New project, Preview and Preference
   await page.keyboard.press('Escape')
   await expect(preferences).toHaveCount(0)
   await expect(app.plateList.getByText(/^Baseplate 1/)).toBeVisible()
-  await read('the print plates in Preview')
+  await read('the print plates in Print')
 
   // What was read is those places, not an empty window.
   expectSeen(seen, [
@@ -383,6 +389,8 @@ test('a bin’s and a pocket’s properties, New project, Preview and Preference
     'aria-label: Export Baseplate 1',
     'Ready',
     'Choose a printer in Edit > Preferences…',
+    'Print background',
+    'Empty Print view',
     'This project',
     'Bambu Lab A1 mini'
   ])

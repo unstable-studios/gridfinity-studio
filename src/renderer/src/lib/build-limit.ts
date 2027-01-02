@@ -32,7 +32,7 @@ function whichItems(items: readonly ExportItem[]): string {
   return listed(named.map(itemLabel), unnamed.length)
 }
 
-/** Said in Preview and in Export when some of `items` can't be built, or null. It names them. */
+/** Said in Print and in Export when some of `items` can't be built, or null. It names them. */
 export function cannotBuildText(items: readonly ExportItem[], baseUnit: number): string | null {
   const why = (item: ExportItem): string | null => cannotBuild(item.kind, item, baseUnit)
   const large = items.filter((item) => why(item) === 'too-large')
@@ -52,14 +52,14 @@ export function cannotBuildText(items: readonly ExportItem[], baseUnit: number):
   return said.length > 0 ? said.join(' ') : null
 }
 
-/** A build that failed for a reason to say in Preview. Its message is that text. */
+/** A build that failed for a reason to say in Print. Its message is that text. */
 export class BuildFailure extends Error {}
 
 /** A pattern with fewer copies than this in a bin is not why its build crashed. */
 const MANY_COPIES = 500
 
 /**
- * Said in Preview when the build of a bin with these pockets crashed, or null when no pattern
+ * Said in Print when the build of a bin with these pockets crashed, or null when no pattern
  * has so many copies on top of each other that they could be why. Names the pattern with the
  * most. It goes by the box around each cut, which can overlap where slanted ones don't touch,
  * so it says what can be the cause and not what is.
@@ -91,7 +91,7 @@ export function manyCopiesText(
 const cutBox = (pocket: LayoutShape): ShapeAABB =>
   grownBox(boxFromPosition(pocket), clearanceOf(pocket))
 
-/** Said in Preview and in Export about those of `chosen` that are not built, one text for each. */
+/** Said in Print and in Export about those of `chosen` that are not built, one text for each. */
 export function buildProblems(
   chosen: readonly ExportItem[],
   baseUnit: number,

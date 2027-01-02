@@ -112,7 +112,7 @@ test('an outline from an SVG file becomes a pocket, hole and all', async ({}, te
   expect(washer.x).toBeCloseTo(0, 3)
   expect(washer.y).toBeCloseTo(0, 3)
 
-  // ── Cut in Preview and in the export ────────────────────────────────────
+  // ── Cut in Print and in the export ────────────────────────────────────
   await app.switchTo('review')
   await expect(page.getByText(/\bReady$/)).toBeVisible({ timeout: 30_000 })
   await page.screenshot({ path: testInfo.outputPath('preview.png') })

@@ -19,7 +19,7 @@ import { COMMAND_NAMES } from '../../../shared/names'
  */
 export default function NewFromExampleMenu(): React.JSX.Element {
   const { mode, setActiveTool } = useAppMode()
-  // Preview has no tool, and gets Select when Design is chosen.
+  // Print has no tool, and gets Select when Design is chosen.
   const opened = (): void => {
     if (mode === 'layout') setActiveTool('select')
   }

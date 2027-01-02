@@ -29,7 +29,7 @@ interface OutlineOpenState {
 
 /**
  * Which rows of the left panel's outline are closed, as the person left them: the panel is rebuilt
- * on every switch between Design and Preview. What is selected does not change it, and neither do
+ * on every switch between Design and Print. What is selected does not change it, and neither do
  * undo and redo, Save and Save as. It is for the project as it was put in place:
  * `useEditShortcuts` resets it for each one (new, opened, the same file opened again, an
  * example). It is not in the project file or kept between sessions.

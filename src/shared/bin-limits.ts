@@ -44,7 +44,7 @@ export function binCells(size: { widthUnits: number; depthUnits: number }): numb
   return cellsAlong(size.widthUnits) * cellsAlong(size.depthUnits)
 }
 
-/** Whether a bin is too large for Preview and export. */
+/** Whether a bin is too large for Print and export. */
 export function tooLargeToBuild(size: { widthUnits: number; depthUnits: number }): boolean {
   return binCells(size) > BUILD_CELL_LIMIT
 }

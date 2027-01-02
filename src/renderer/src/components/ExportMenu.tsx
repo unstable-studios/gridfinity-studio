@@ -46,7 +46,7 @@ function ButtonFace(): React.JSX.Element {
 
 /**
  * The room Export's button takes, with nothing in it to see, reach or read. The top bar keeps it
- * in Design, so the mode switch beside it stays where it is when Preview brings Export in. It
+ * in Design, so the mode switch beside it stays where it is when Print brings Export in. It
  * does none of what Export does, so Design pays nothing for it.
  */
 export function ExportPlace(): React.JSX.Element {
@@ -58,8 +58,8 @@ export function ExportPlace(): React.JSX.Element {
 }
 
 /**
- * Export in the top bar, in Preview: what to export, and the two formats. With nothing to export
- * the button is not dimmed, since nothing in Preview would turn it back on: it opens and says
+ * Export in the top bar, in Print: what to export, and the two formats. With nothing to export
+ * the button is not dimmed, since nothing in Print would turn it back on: it opens and says
  * what is needed, and nothing else. A format that can't run yet is dimmed, and the one line under
  * the two says what turns them back on. While the model is being built or an export runs they
  * are busy, not dimmed: nothing the person does turns them back on, so the line is progress, and

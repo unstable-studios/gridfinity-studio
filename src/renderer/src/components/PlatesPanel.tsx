@@ -10,13 +10,13 @@ import { PRINTERS, bedSizeText, noPlateText } from '@/lib/print-bed'
 import { NO_BED_TEXT, PLATE_SPACING_LIMITS, platesCount } from '@/lib/print-plates'
 import type { PlatePlan, PlateSpacing } from '@/lib/print-plates'
 import { SidebarSection } from './SidebarSection'
-import { PREVIEW_VIEW_NAMES, SECTION_NAMES } from '../../../shared/names'
+import { PRINT_VIEW_NAMES, SECTION_NAMES } from '../../../shared/names'
 
 const LINK_STYLE =
   'rounded underline outline-none hover:no-underline focus-visible:ring-2 focus-visible:ring-blue-500'
 
 /**
- * In Preview's sidebar: the switch between the layout and the plates, and what is on each. Nothing
+ * In Print's sidebar: the switch between the layout and the plates, and what is on each. Nothing
  * while the project has nothing to export.
  */
 export default function PlatesPanel(): React.JSX.Element | null {
@@ -54,10 +54,10 @@ export default function PlatesPanel(): React.JSX.Element | null {
         }}
       >
         <ToggleGroupItem value="layout" className="flex-1 justify-center">
-          {PREVIEW_VIEW_NAMES.layout}
+          {PRINT_VIEW_NAMES.layout}
         </ToggleGroupItem>
         <ToggleGroupItem value="plates" className="flex-1 justify-center">
-          {PREVIEW_VIEW_NAMES.plates}
+          {PRINT_VIEW_NAMES.plates}
         </ToggleGroupItem>
       </ToggleGroup>
 

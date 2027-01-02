@@ -61,7 +61,7 @@ async function drawsOver(page: Page, frames: number): Promise<number> {
   return (await glCounts(page)).draws - before
 }
 
-test('the 3D view draws only while Preview shows, and frees the meshes it replaces', async () => {
+test('the 3D view draws only while Print shows, and frees the meshes it replaces', async () => {
   app = await StudioApp.launch()
   const { page } = app
   const lip = page.getByRole('switch', { name: 'Stacking lip' })
@@ -75,7 +75,7 @@ test('the 3D view draws only while Preview shows, and frees the meshes it replac
   for (let visit = 0; visit < 3; visit++) {
     await app.switchTo('review')
     await expect(page.getByText(/\bReady$/)).toHaveCount(1, { timeout: 30_000 })
-    expect(await drawsOver(page, 5), 'draws in Preview').toBeGreaterThan(0)
+    expect(await drawsOver(page, 5), 'draws in Print').toBeGreaterThan(0)
     held.push((await glCounts(page)).buffers)
 
     await app.switchTo('layout')
@@ -89,7 +89,7 @@ test('the 3D view draws only while Preview shows, and frees the meshes it replac
     expect(await drawsOver(page, 30), 'draws in Design after a change').toBe(0)
   }
   // One bin on every visit, so as many buffers on each.
-  expect(held[0], 'buffers held in Preview').toBeGreaterThan(0)
+  expect(held[0], 'buffers held in Print').toBeGreaterThan(0)
   expect(held, 'buffers held on each visit').toEqual([held[0], held[0], held[0]])
 
   expect(app.errors, 'no renderer errors').toEqual([])
@@ -113,7 +113,7 @@ test('the 3D view frees the meshes of a wireframe and of a bin left out of the e
   for (let visit = 0; visit < 3; visit++) {
     await app.switchTo('review')
     await expect(page.getByText(/\bReady$/)).toHaveCount(2, { timeout: 30_000 })
-    // Leaving Preview checks every bin again.
+    // Leaving Print checks every bin again.
     const second = page.getByRole('checkbox', { name: 'Export Bin 2' })
     await second.click()
     await expect(second).not.toBeChecked()
@@ -126,7 +126,7 @@ test('the 3D view frees the meshes of a wireframe and of a bin left out of the e
     await page.getByRole('switch', { name: 'Stacking lip' }).click()
   }
   expect((await glCounts(page)).lines, 'the wireframe is drawn').toBeGreaterThan(0)
-  expect(held[0], 'buffers held in Preview').toBeGreaterThan(0)
+  expect(held[0], 'buffers held in Print').toBeGreaterThan(0)
   expect(held, 'buffers held on each visit').toEqual([held[0], held[0], held[0]])
 
   expect(app.errors, 'no renderer errors').toEqual([])
@@ -194,7 +194,7 @@ test('the 3D view holds still during an export, so the files do not wait for its
   }
   await expect(app.exportPopover).toHaveCount(0)
   const layout = await middle()
-  await app.previewView('plates').click()
+  await app.printView('plates').click()
   await expect(app.listTitle('plates', 1)).toBeVisible()
   await expect.poll(async () => (await middle()).equals(layout), 'the layout shows').toBe(false)
   expect(await drawsOver(page, 30), 'draws after the switch').toBe(0)

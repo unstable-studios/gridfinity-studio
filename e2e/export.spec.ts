@@ -155,7 +155,7 @@ test('export every bin or only the checked ones', async () => {
   await expect(allBins).toBeChecked()
   await expect(bin('Bin 1')).toBeChecked()
 
-  // An unchecked bin does not outlive a visit to Preview: coming back, every bin is checked.
+  // An unchecked bin does not outlive a visit to Print: coming back, every bin is checked.
   await bin('Bin 1').click()
   await expect(bin('Bin 1')).not.toBeChecked()
   await app.switchTo('layout')
@@ -250,7 +250,7 @@ test('click a bin in the 3D view to check or uncheck it', async () => {
   // of that part is on a bin: the row of three is centered there.
   const view = await page.locator('canvas[data-engine^="three"]').boundingBox()
   const sidebar = await app.leftPanel.boundingBox()
-  if (!view || !sidebar) throw new Error('Preview is not showing')
+  if (!view || !sidebar) throw new Error('Print is not showing')
   const left = Math.max(view.x, sidebar.x + sidebar.width)
   const x = (left + view.x + view.width) / 2
   const y = view.y + view.height / 2

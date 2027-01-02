@@ -80,7 +80,7 @@ test('add a pocket from the library, fill a bin, undo each, and export what Desi
   await app.expectShapeCount(0)
 
   // Fill: the button says how many, and they are one pocket and one pattern. Spaced wide, so
-  // there are few to draw: CI draws Preview in software. The tab kept the item while the bin
+  // there are few to draw: CI draws Print in software. The tab kept the item while the bin
   // was selected under Outline.
   await selectBinFromLibrary(row)
   await app.expectLibraryPicked('1/4 in hex bit')
@@ -102,7 +102,7 @@ test('add a pocket from the library, fill a bin, undo each, and export what Desi
   const { axes } = saved.layoutSnapshot.patterns[0]
   expect(axes.reduce((copies, axis) => copies * axis.count, 1)).toBe(count)
 
-  // Preview cuts them with nothing to warn about, and the file has a floor for each.
+  // Print cuts them with nothing to warn about, and the file has a floor for each.
   await app.switchTo('review')
   await expect(page.getByText(/\bReady$/)).toBeVisible({ timeout: 30_000 })
   const model = join(app.dir, 'library.3mf')

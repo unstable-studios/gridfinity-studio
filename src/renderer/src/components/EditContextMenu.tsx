@@ -380,7 +380,7 @@ function MenuItems({ canvasPoint, afterClose }: MenuItemsProps): React.JSX.Eleme
           <ContextMenuItem
             onSelect={() => {
               const binId = target.bin.id
-              // Preview opens with only this bin checked and Export showing. After the menu
+              // Print opens with only this bin checked and Export showing. After the menu
               // has closed, or the keyboard going back to the canvas would close Export.
               afterClose(() => {
                 exportOnly(binId)

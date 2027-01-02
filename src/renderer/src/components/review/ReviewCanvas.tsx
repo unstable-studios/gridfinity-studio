@@ -123,7 +123,7 @@ function sceneBounds(placements: ItemPlacement[], beds: Bed[]): Bounds3 | null {
 interface ReviewCanvasProps {
   bakeResults: Map<string, BakeResult>
   baseUnit: number
-  /** Whether Preview is showing. The scene is drawn only then. */
+  /** Whether Print is showing. The scene is drawn only then. */
   shown: boolean
 }
 

@@ -45,7 +45,7 @@ import ExportMenu, { ExportPlace } from './ExportMenu'
 import NewFromExampleMenu from './NewFromExampleMenu'
 import ReasonedMenuItem from './ReasonedMenuItem'
 import { COMMAND_NAMES, MENU_NAMES, MODE_NAMES } from '../../../shared/names'
-import { SquareDashedIcon, BoxIcon } from 'lucide-react'
+import { SquareDashedIcon, PrinterIcon } from 'lucide-react'
 
 /** What the top bar hides when it has no room, in this order, as attributes on the bar. */
 const HIDES = ['data-hide-app-name', 'data-hide-mode-names']
@@ -53,7 +53,7 @@ const HIDES = ['data-hide-app-name', 'data-hide-mode-names']
 /**
  * Keeps the top bar inside the window whatever the font's width: hides names one kind at a time
  * (`HIDES`) until it fits, and shows them again once there is room. Returns whether Design's and
- * Preview's names are hidden, for the buttons to say them another way.
+ * Print's names are hidden, for the buttons to say them another way.
  */
 function useBarFit(
   bar: React.RefObject<HTMLElement | null>,
@@ -84,10 +84,10 @@ function useBarFit(
 }
 
 /**
- * The top bar: the menus, Design and Preview, and Export in Preview. The tools are not in it:
+ * The top bar: the menus, Design and Print, and Export in Print. The tools are not in it:
  * they are the rail beside the left panel (`ToolRail.tsx`). It fits every window from the 800px
- * minimum up, so the page never scrolls, and at that width Design and Preview keep their names.
- * With a wider font the app's name goes first, then Design's and Preview's, each when the bar no
+ * minimum up, so the page never scrolls, and at that width Design and Print keep their names.
+ * With a wider font the app's name goes first, then Design's and Print's, each when the bar no
  * longer fits with it (`useBarFit`). Their icons stay, and each shows its name when it is pointed
  * at or has the keyboard.
  *
@@ -130,7 +130,7 @@ export default function Navbar(): React.JSX.Element {
       </NavbarContent>
       <NavbarActions className="ml-auto gap-2">
         <ViewModeToggle namesHidden={modeNamesHidden} />
-        <PreviewActions />
+        <PrintActions />
         <ThemeToggle />
       </NavbarActions>
     </NavbarRoot>
@@ -236,7 +236,7 @@ function AppMenubar() {
           >
             {historyOpen ? COMMAND_NAMES.hideHistory : COMMAND_NAMES.showHistory}
           </MenubarItem>
-          {/* In Preview too: the same panel lists the export there. */}
+          {/* In Print too: the same panel lists the export there. */}
           <MenubarItem onSelect={() => setOutlineHidden(!outlineHidden)}>
             {outlineHidden ? COMMAND_NAMES.showOutline : COMMAND_NAMES.hideOutline}
           </MenubarItem>
@@ -362,7 +362,7 @@ function AppMenubar() {
 
 const MODES = [
   { value: 'layout', Icon: SquareDashedIcon },
-  { value: 'review', Icon: BoxIcon }
+  { value: 'review', Icon: PrinterIcon }
 ] as const
 
 function ViewModeToggle({ namesHidden }: { namesHidden: boolean }) {
@@ -396,8 +396,8 @@ function ViewModeToggle({ namesHidden }: { namesHidden: boolean }) {
   )
 }
 
-/** Export, in Preview. In Design its place is kept empty, so the mode switch does not move. */
-function PreviewActions() {
+/** Export, in Print. In Design its place is kept empty, so the mode switch does not move. */
+function PrintActions() {
   const { mode } = useAppMode()
   return mode === 'review' ? <ExportMenu /> : <ExportPlace />
 }

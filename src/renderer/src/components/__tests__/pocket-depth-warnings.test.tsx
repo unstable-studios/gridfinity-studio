@@ -243,11 +243,11 @@ describe('the warnings in Preferences', () => {
     expect(status.textContent).toBe('')
   })
 
-  it('names three, and says how many more Preview has', async () => {
+  it('names three, and says how many more Print has', async () => {
     for (let i = 0; i < 5; i++) addBin(`Bin ${i + 1}`, i, [9])
     await act(async () => setUnitHeight(10))
     await open()
     expect(said()).toHaveLength(4)
-    expect(said()[3]).toBe('2 more in Preview.')
+    expect(said()[3]).toBe('2 more in Print.')
   })
 })

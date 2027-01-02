@@ -1,5 +1,5 @@
 /**
- * What Preview shows and an export can take: every bin and every baseplate (spec 014), as one
+ * What Print shows and an export can take: every bin and every baseplate (spec 014), as one
  * list.
  */
 import { TOUCH_TOLERANCE } from '@/layout-engine/collision'

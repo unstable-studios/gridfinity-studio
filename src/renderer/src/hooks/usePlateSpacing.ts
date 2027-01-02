@@ -1,4 +1,4 @@
-/** The margin and gap of print plates, shared by the plates in Preview and the export. */
+/** The margin and gap of print plates, shared by the plates in Print and the export. */
 import { create } from 'zustand'
 import { loadPlateSpacing, savePlateSpacing } from '@/lib/print-plates'
 import type { PlateSpacing } from '@/lib/print-plates'

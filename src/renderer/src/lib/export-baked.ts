@@ -3,7 +3,7 @@
  *
  * Combines every baked mesh into one geometry so a project of several bins and
  * baseplates exports as a single file. They are placed at their 2D layout positions so the
- * export matches what the user designed and what's shown in Preview.
+ * export matches what the user designed and what's shown in Print.
  */
 import * as THREE from 'three'
 import { exportSTL as exportSTLBlob } from './stl-io'
@@ -15,7 +15,7 @@ import type { PlacedPart } from './print-plates'
 
 /**
  * Position of a baked bin or baseplate in the 2D editor (same coords used to place its
- * mesh in the 3D Preview). When supplied, exported geometry preserves the
+ * mesh in the 3D view). When supplied, exported geometry preserves the
  * spatial layout. Without it, they stack at (0, 0) which is wrong for more than one.
  */
 export interface MeshPlacement {
@@ -68,14 +68,14 @@ export function combineBakedMeshes(
     const place = placements?.get(binId)
     const dx = place?.cx ?? 0
     // Editor +y is screen-down; in the 3D scene we map that to +Z (away).
-    // Match the same mapping here so STL/3MF positions match Preview.
+    // Match the same mapping here so STL/3MF positions match Print.
     const dz = place?.cy ?? 0
     const lift = place?.lift ?? 0
     const turned = place?.turned ?? false
 
     const shifted = new Float32Array(positions.length)
     for (let i = 0; i < positions.length; i += 3) {
-      // CSG geometry is built in XY (Manifold). The Preview rotates the
+      // CSG geometry is built in XY (Manifold). The 3D view rotates the
       // group -90° around X so original-Y maps to world +Z. Apply the
       // same baked-frame translation: +cx on X, -cy on Y (since the export
       // STL is in the CSG/Manifold frame, not the Three.js post-rotation
@@ -187,7 +187,7 @@ export function placementsFromPlate(parts: readonly PlacedPart[]): Map<string, M
 }
 
 /**
- * Placements for one file, as Preview shows them. A bin is raised onto its baseplates only when
+ * Placements for one file, as Print shows them. A bin is raised onto its baseplates only when
  * they are in the file too: on its own it stands on the ground, ready to print.
  */
 export function placementsFromItems(items: readonly ExportItem[]): Map<string, MeshPlacement> {

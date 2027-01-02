@@ -242,7 +242,7 @@ test('Export with nothing to export is not dimmed, and says what it needs', asyn
   await app.startProject()
   await app.switchTo('review')
 
-  // Nothing in Preview would turn it back on, so it opens and says where to go.
+  // Nothing in Print would turn it back on, so it opens and says where to go.
   await expect(app.exportButton).toBeEnabled()
   await app.exportButton.click()
   await expect(app.exportPopover).toHaveText('Nothing to export. Add a bin or baseplate in Design.')
@@ -270,7 +270,7 @@ test('Export with nothing to export is not dimmed, and says what it needs', asyn
 
   // The plates, and then nothing left to put on them: it says the one thing there too, and
   // counts no bins and no plates.
-  await app.previewView('plates').click()
+  await app.printView('plates').click()
   await app.switchTo('layout')
   for (const name of ['Bin 1', 'Bin 2']) {
     await app.row(name).click()

@@ -31,13 +31,13 @@ import {
 } from '@/lib/project-notices'
 import { DEFAULT_GRIDFINITY_CONFIG } from '../../../shared/types/project'
 import type { BatchExportFile, ExportFormat } from '../../../shared/types/export'
-import type { PreviewViewId } from '../../../shared/names'
+import type { PrintViewId } from '../../../shared/names'
 
 /** One file holding all that is exported, a file for each item, or one for each print plate. */
 export type ExportFiles = 'one' | 'perItem' | 'perPlate'
 
-/** What Preview shows: everything where it is in Design, or laid out on print plates. */
-export type PreviewView = PreviewViewId
+/** What Print shows: everything where it is in Design, or laid out on print plates. */
+export type PrintView = PrintViewId
 
 /**
  * What the person asked for. Items are checked until unchecked, so a new one starts checked.
@@ -47,14 +47,14 @@ const useExportOptions = create<{
   unchecked: string[]
   /** The choice for the layout. The plates always export a file per plate. */
   files: ExportFiles
-  view: PreviewView
+  view: PrintView
   /** Whether the Export popover in the top bar is showing. */
   menuOpen: boolean
   /** Whether a press on the 3D view closed it, so its button does not get the keyboard back. */
   menuPressedAway: boolean
   /** Whether an export is under way, until its files are saved. */
   exporting: boolean
-  /** A bin asked for on its own from Design: the one bin checked on arriving in Preview. */
+  /** A bin asked for on its own from Design: the one bin checked on arriving in Print. */
   onlyNext: string | null
 }>(() => ({
   unchecked: [],
@@ -92,7 +92,7 @@ export function useExporting(): boolean {
 }
 
 /**
- * Ask for one bin to be exported on its own. Call it, then go to Preview: only that bin is
+ * Ask for one bin to be exported on its own. Call it, then go to Print: only that bin is
  * checked there, and Export is open. The bin is asked for by itself, so not as a plate.
  */
 export function exportOnly(binId: string): void {
@@ -114,14 +114,14 @@ export interface ExportCommands {
   /** `perPlate` while the plates show. Otherwise the choice, with more than one item to choose. */
   files: ExportFiles
   setFiles: (files: ExportFiles) => void
-  view: PreviewView
-  setView: (view: PreviewView) => void
+  view: PrintView
+  setView: (view: PrintView) => void
   /**
    * The chosen items on print plates, as they are shown and exported. Null when `files` is not
    * `perPlate`, and when no print bed is chosen.
    */
   plates: PlatePlan | null
-  /** Whether every chosen item has been built, in Preview, and no export is under way. */
+  /** Whether every chosen item has been built, in Print, and no export is under way. */
   canExport: boolean
   exportAs: (format: ExportFormat) => Promise<void>
 }
@@ -177,7 +177,7 @@ export function useExport(): ExportCommands {
     [usesPlates, bed, chosen, spacing]
   )
 
-  // Nothing is built outside Preview. In Design the last build can be out of date.
+  // Nothing is built outside Print. In Design the last build can be out of date.
   const canExport =
     mode === 'review' &&
     !exporting &&
@@ -298,7 +298,7 @@ export function useExport(): ExportCommands {
 }
 
 /**
- * Check everything again when the person leaves Preview or the project changes. An item is then
+ * Check everything again when the person leaves Print or the project changes. An item is then
  * only ever left out by a choice made with them in view, never by one left over from
  * earlier that would quietly export part of a project. Mount once.
  */
@@ -307,7 +307,7 @@ export function useExportChoiceReset(): void {
   const { mode } = useAppMode()
   const projectKey = useProject((s) => s.project?.settings.createdAt)
   useEffect(() => {
-    // The one exception: a bin asked for on its own, on the way into Preview.
+    // The one exception: a bin asked for on its own, on the way into Print.
     const only = mode === 'review' ? useExportOptions.getState().onlyNext : null
     const others = only
       ? [...(engine?.getAllGroups() ?? []), ...(engine?.getAllBaseplates() ?? [])]

@@ -43,7 +43,7 @@ const setOpen =
     showAppDialog(dialog, open)
 
 /**
- * What a window with a project open has exactly one of, in Design and in Preview: the keyboard
+ * What a window with a project open has exactly one of, in Design and in Print: the keyboard
  * shortcuts, the close guard, the update state, the recent-projects load, the export choice
  * reset, the window title, and the dialogs. `App` mounts
  * it once beside the top bar, inside the engine's provider. Every dialog is a portal, so it draws

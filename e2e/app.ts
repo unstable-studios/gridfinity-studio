@@ -9,7 +9,7 @@ import {
   MENU_NAMES,
   MODE_NAMES,
   PANEL_NAMES,
-  PREVIEW_VIEW_NAMES,
+  PRINT_VIEW_NAMES,
   RAIL_NAMES,
   SECTIONS,
   SECTION_NAMES,
@@ -23,7 +23,7 @@ import type {
   MenuId,
   ModeId,
   MoreCommandId,
-  PreviewViewId,
+  PrintViewId,
   RailCommandId,
   ToolId
 } from '../src/shared/names'
@@ -464,26 +464,26 @@ export class StudioApp {
     return this.page.getByRole('button', { name: commandName(id, options), exact: true })
   }
 
-  /** Design or Preview on the switch in the top bar. */
+  /** Design or Print on the switch in the top bar. */
   modeOption(mode: ModeId): Locator {
     return this.page.getByRole('radio', { name: MODE_NAMES[mode], exact: true })
   }
 
-  /** Go to Design (`layout`) or to Preview (`review`) with the switch in the top bar. */
+  /** Go to Design (`layout`) or to Print (`review`) with the switch in the top bar. */
   async switchTo(mode: ModeId): Promise<void> {
     await this.modeOption(mode).click()
   }
 
-  /** Layout or Plates on the switch at the top of the left panel in Preview. */
-  previewView(view: PreviewViewId): Locator {
-    return this.page.getByRole('radio', { name: PREVIEW_VIEW_NAMES[view], exact: true })
+  /** Layout or Plates on the switch at the top of the left panel in Print. */
+  printView(view: PrintViewId): Locator {
+    return this.page.getByRole('radio', { name: PRINT_VIEW_NAMES[view], exact: true })
   }
 
   /**
    * The panel down the left side. Under the project's name it has, in Design, two tabs: Outline,
    * with the space, the baseplates, the bins with what is in each under it and what is in no
    * bin, whatever tool is active and whether baseplates or bins are worked on; and Library, with
-   * what can be added to a bin. In Preview it has no tabs, and lists what to export.
+   * what can be added to a bin. In Print it has no tabs, and lists what to export.
    */
   get leftPanel(): Locator {
     return this.page.locator('aside')
@@ -491,7 +491,7 @@ export class StudioApp {
 
   /**
    * All of the left panel under the line with the project's name: the tabs and what is under
-   * them in Design, the list in Preview. It stays on the page while the outline is hidden, and
+   * them in Design, the list in Print. It stays on the page while the outline is hidden, and
    * is not drawn then.
    */
   get leftPanelBody(): Locator {
@@ -500,7 +500,7 @@ export class StudioApp {
 
   /**
    * What the left panel lists as sections, one under the other: the part of it that scrolls, under
-   * the Outline tab in Design and under the project's name in Preview. It stays on the page, not
+   * the Outline tab in Design and under the project's name in Print. It stays on the page, not
    * drawn, while the outline is hidden and while the Library tab is the one chosen.
    */
   get leftPanelList(): Locator {
@@ -752,7 +752,7 @@ export class StudioApp {
       .and(this.page.locator(':not([role="treeitem"] *)'))
   }
 
-  /** The print plates listed in the left panel in Preview, each with what is on it. */
+  /** The print plates listed in the left panel in Print, each with what is on it. */
   get plateList(): Locator {
     return this.page.getByRole('list', { name: SECTION_NAMES.plates })
   }
@@ -967,7 +967,7 @@ export class StudioApp {
     await expect(this.history).toHaveCount(0)
   }
 
-  /** Export in the top bar, in Preview. A click opens what it holds: `exportPopover`. */
+  /** Export in the top bar, in Print. A click opens what it holds: `exportPopover`. */
   get exportButton(): Locator {
     return this.page.getByRole('button', { name: COMMAND_NAMES.export, exact: true })
   }
@@ -1162,7 +1162,7 @@ export class StudioApp {
     return this.tool(id).getByText(TOOL_NAMES[id], { exact: true })
   }
 
-  /** Design's or Preview's name beside its icon on the switch in the top bar. */
+  /** Design's or Print's name beside its icon on the switch in the top bar. */
   modeName(mode: ModeId): Locator {
     return this.modeOption(mode).getByText(MODE_NAMES[mode], { exact: true })
   }
@@ -1203,7 +1203,7 @@ export class StudioApp {
   }
 
   /**
-   * That the window has no list of bins at all, as in Preview or with no project open: its title
+   * That the window has no list of bins at all, as in Print or with no project open: its title
    * is not there with any count.
    */
   async expectNoBinList(): Promise<void> {

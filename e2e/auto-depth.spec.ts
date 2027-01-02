@@ -106,7 +106,7 @@ test('a pocket on Auto stops above a screw hole, and what that changes is said',
   await expect(properties.getByText(noRoom)).toBeVisible()
   await setHeight('3')
 
-  // A pocket between the holes, inside the first, goes deeper than it. Preview says so.
+  // A pocket between the holes, inside the first, goes deeper than it. Print says so.
   await app.selectTool('rectangle')
   await app.drag(
     toPage({ x: center.x - 4, y: center.y - 4 }),

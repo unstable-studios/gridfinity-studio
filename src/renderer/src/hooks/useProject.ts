@@ -91,10 +91,10 @@ interface ProjectState {
   /**
    * Bake state per bin. Distinct from `bakeResults`: a bin can be in `baking`
    * while still having a (now-stale) entry in `bakeResults`. Export gating
-   * and the Preview sidebar's status pip read from this map.
+   * and the Print sidebar's status pip read from this map.
    */
   bakeStatus: Map<string, BakeStatus>
-  /** Why a bin in `error` could not be built, as Preview says it. Only those with a known reason. */
+  /** Why a bin in `error` could not be built, as Print says it. Only those with a known reason. */
   bakeReasons: Map<string, string>
 
   // Project metadata mutations

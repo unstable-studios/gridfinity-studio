@@ -44,20 +44,20 @@ export const TOOL_NAMES = namesById(TOOLS)
 /** What the window shows: the layout to edit, or the 3D view of what will be exported. */
 export const MODES = [
   { id: 'layout', name: 'Design' },
-  { id: 'review', name: 'Preview' }
+  { id: 'review', name: 'Print' }
 ] as const satisfies readonly Named[]
 
 export type ModeId = (typeof MODES)[number]['id']
 export const MODE_NAMES = namesById(MODES)
 
-/** What Preview shows: everything where it is in Design, or laid out on print plates. */
-export const PREVIEW_VIEWS = [
+/** What Print shows: everything where it is in Design, or laid out on print plates. */
+export const PRINT_VIEWS = [
   { id: 'layout', name: 'Layout' },
   { id: 'plates', name: 'Plates' }
 ] as const satisfies readonly Named[]
 
-export type PreviewViewId = (typeof PREVIEW_VIEWS)[number]['id']
-export const PREVIEW_VIEW_NAMES = namesById(PREVIEW_VIEWS)
+export type PrintViewId = (typeof PRINT_VIEWS)[number]['id']
+export const PRINT_VIEW_NAMES = namesById(PRINT_VIEWS)
 
 /**
  * The named areas of the window: the rail of tools beside the left panel, and the two panels
@@ -74,7 +74,7 @@ export const PANEL_NAMES = namesById(PANELS)
 
 /**
  * The tabs at the top of the left panel in Design, under the project's name: the outline of the
- * project, and the library of things to add to it. Preview's panel has none.
+ * project, and the library of things to add to it. Print's panel has none.
  */
 export const LEFT_TABS = [
   { id: 'outline', name: 'Outline' },
@@ -105,7 +105,7 @@ interface Section extends Named {
 /**
  * The titled parts of a panel, the left panel's first: the ones its Outline tab lists in Design,
  * in its order (the space the project goes in, `drawer` in code and in the file, the baseplates,
- * the bins with what is in them, and what is in no bin), then Preview's. Bins and Shapes are
+ * the bins with what is in them, and what is in no bin), then Print's. Bins and Shapes are
  * also, in Properties with bins and shapes selected together, the titles over the fields only the
  * one kind has. Properties also has a part named for the Arrange menu, which holds the same
  * commands. The Library tab's list is titled by the library's own categories

@@ -25,7 +25,7 @@ const WITHIN: Partial<Record<CommandId, CommandId>> = {
 /**
  * The commands a menu does not show as it opens on a new project in Design. Hide history takes
  * the place of Show history while History is open, Show outline the place of Hide outline while
- * the outline is hidden, and Export opens only in Preview. Each is looked for further down, in
+ * the outline is hidden, and Export opens only in Print. Each is looked for further down, in
  * the state that shows it.
  */
 const LATER: CommandId[] = ['hideHistory', 'showOutline', 'exportStl', 'export3mf']
@@ -74,7 +74,7 @@ test('each menu of the menu bar offers the commands the list of names gives it',
   await app.menu('showOutline')
   await app.expectOutlineHidden(false)
 
-  // Export has its two formats once Preview has a bin to export.
+  // Export has its two formats once Print has a bin to export.
   await app.addBin(1, 1)
   await app.switchTo('review')
   await app.openMenu('file')

@@ -251,7 +251,7 @@ test('each bin’s pockets are listed under it, and a closed bin stays closed', 
   await app.expectRowOpen(bin1, false)
   await expect(rowsIn('bins')).toHaveText([/^Bin 1/, /^Bin 2/, /^Rectangle 3/])
 
-  // ── Preview and back, which draws the panel anew ───────────────────────────
+  // ── Print and back, which draws the panel anew ───────────────────────────
   await app.switchTo('review')
   await expect(app.rows).toHaveCount(0)
   await app.switchTo('layout')

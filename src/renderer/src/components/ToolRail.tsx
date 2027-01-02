@@ -110,7 +110,7 @@ const UNDER_CARD = { top: RAIL_TOP_UNDER_CARD, left: EDGE_GAP }
  * first and the rest follows the selection, with More for what the rail doesn't hold
  * (`lib/tool-rail.ts` decides, `useToolRail` reads the selection and has what each button
  * does). This draws that and keeps the keyboard: the rail is one Tab stop, and a button that
- * had the keyboard and left the rail hands it to Select. Not shown in Preview, which has no
+ * had the keyboard and left the rail hands it to Select. Not shown in Print, which has no
  * tools.
  */
 export default function ToolRail(): React.JSX.Element | null {

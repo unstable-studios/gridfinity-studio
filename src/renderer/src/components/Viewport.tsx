@@ -80,10 +80,10 @@ export default function Viewport(): React.JSX.Element {
   const { mode, activeTool } = useAppMode()
   const { bakeResults } = useProject()
   const engine = useLayoutEngine()
-  // Here, not in the Design-only part below: the history has to outlive a visit to Preview.
+  // Here, not in the Design-only part below: the history has to outlive a visit to Print.
   useEngineUndoRedo(engine)
   // Here too: it loads each new project into the engine and resets the history when it does,
-  // so a remount would load the project again and drop the history on coming back from Preview.
+  // so a remount would load the project again and drop the history on coming back from Print.
   useProjectEngineSync()
   const baseUnit = useBaseUnitGrid()
 

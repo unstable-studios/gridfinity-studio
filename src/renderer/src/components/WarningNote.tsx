@@ -1,7 +1,7 @@
 import { cn } from '@/lib/utils'
 import { FieldNote } from './FieldNote'
 
-/** How many pocket depth warnings are listed. Preview lists every one. */
+/** How many pocket depth warnings are listed. Print lists every one. */
 const MAX_DEPTH_WARNINGS = 3
 
 /**
@@ -51,7 +51,7 @@ export function DepthWarnings({
         <WarningNote key={index}>{warning}</WarningNote>
       ))}
       {warnings.length > MAX_DEPTH_WARNINGS && (
-        <FieldNote>{warnings.length - MAX_DEPTH_WARNINGS} more in Preview.</FieldNote>
+        <FieldNote>{warnings.length - MAX_DEPTH_WARNINGS} more in Print.</FieldNote>
       )}
     </div>
   )

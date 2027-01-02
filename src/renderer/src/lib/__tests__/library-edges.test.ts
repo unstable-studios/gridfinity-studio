@@ -112,7 +112,7 @@ describe('edges on pockets that fill a bin', () => {
     expect(top.offset(-0.19, 'Round', 2, 64).toPolygons()).toHaveLength(1 + count)
 
     // The edge as set has room where the sharp bin's material is wide enough for two of them
-    // and a flat top. Everywhere else it is cut smaller, and Preview says so.
+    // and a flat top. Everywhere else it is cut smaller, and Print says so.
     const sharp = params.pockets.map((pocket) => ({ ...pocket, edge: undefined }))
     const uncut = solidFrom(buildBinCSG({ ...params, pockets: sharp }, module), module as unknown as Module3D) // prettier-ignore
     const material = uncut.slice(params.pockets[0].zTop - 0.002)

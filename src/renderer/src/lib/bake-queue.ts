@@ -68,7 +68,7 @@ export class BakeQueue<T> {
 /**
  * Which bakes are of the layout as it is. Each edit is counted, and each bin's bake notes the
  * count it started at: a bake that started before an edit gives an out-of-date mesh, which
- * is kept for Preview to show but is not ready to export.
+ * is kept for Print to show but is not ready to export.
  */
 export class BakeEdits {
   private edits = 0

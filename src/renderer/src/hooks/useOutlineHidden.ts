@@ -2,7 +2,7 @@ import { create } from 'zustand'
 
 /**
  * Whether the outline, the left panel, is hidden: folded to the project's name and one button
- * (`left-panel/LeftPanel.tsx`), in Design and in Preview alike.
+ * (`left-panel/LeftPanel.tsx`), in Design and in Print alike.
  *
  * It is how the window is arranged, not a part of any project, so it is kept on this computer
  * and for the app: hidden stays hidden through New project, another project and a restart, until

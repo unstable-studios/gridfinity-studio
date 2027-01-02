@@ -41,7 +41,7 @@ for (const width of [1280, 1256, 1220, 1100, 1000, 800]) {
     // In Design the mode switch is the last thing in the bar before the theme button.
     await fits(app.modeOption('review'))
     // The tools are in the rail, where there is always room for their names, and Design and
-    // Preview keep theirs down to the narrowest window.
+    // Print keep theirs down to the narrowest window.
     const name = (await app.toolName('rectangle').boundingBox())!
     expect(name.width, 'the name shows').toBeGreaterThan(20)
     for (const mode of ['layout', 'review'] as const) {

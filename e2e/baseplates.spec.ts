@@ -564,9 +564,9 @@ async function partsInFile(path: string): Promise<Part[]> {
 
 /**
  * Start a project with a 1×1 bin on a baseplate of 3×2 that has every kind of hole, and go to
- * Preview once both are cut.
+ * Print once both are cut.
  */
-async function previewBinOnBaseplate(): Promise<void> {
+async function printBinOnBaseplate(): Promise<void> {
   app = await StudioApp.launch()
   const { page } = app
   // A bed 180 mm square, as if chosen before.
@@ -633,7 +633,7 @@ const inExport = (name: string): Locator =>
   app.page.getByRole('checkbox', { name: `Export ${name}`, exact: true })
 
 test('a baseplate with holes is previewed with its bin on it, and exported so in one file', async () => {
-  await previewBinOnBaseplate()
+  await printBinOnBaseplate()
   const { page } = app
   await expect(app.listTitle('baseplates', 1)).toBeVisible()
   await expect(inExport('Bin 1')).toBeChecked()
@@ -641,7 +641,7 @@ test('a baseplate with holes is previewed with its bin on it, and exported so in
   // For a person to look at.
   await page.screenshot({ path: test.info().outputPath('baseplate-preview.png') })
 
-  // ── In one file they are where Preview shows them ──────────────────────────
+  // ── In one file they are where Print shows them ──────────────────────────
   await app.openExport()
   await expect(page.getByText(/^This file shows bins in place on their baseplates\./)).toBeVisible()
   await app.closeExport()
@@ -661,7 +661,7 @@ test('a baseplate with holes is previewed with its bin on it, and exported so in
 })
 
 test('a baseplate and the bin on it are each exported on the ground', async () => {
-  await previewBinOnBaseplate()
+  await printBinOnBaseplate()
   const { page } = app
 
   // ── Each on its own, named after itself and standing on the ground ─────────
@@ -684,7 +684,7 @@ test('a baseplate and the bin on it are each exported on the ground', async () =
 })
 
 test('a baseplate and the bin on it get a file each, and lie side by side on a print plate', async () => {
-  await previewBinOnBaseplate()
+  await printBinOnBaseplate()
   const { page } = app
   const folder = join(app.dir, 'parts')
   await mkdir(folder)
@@ -696,7 +696,7 @@ test('a baseplate and the bin on it get a file each, and lie side by side on a p
   expect((await readdir(folder)).sort()).toEqual(['Baseplate 1.stl', 'Bin 1.stl'])
 
   // ── Side by side on a print plate ──────────────────────────────────────────
-  await app.previewView('plates').click()
+  await app.printView('plates').click()
   await expect(app.listTitle('plates', 1)).toBeVisible()
   const plates = app.plateList
   await expect(plates.getByText(/^Baseplate 1/)).toBeVisible()
@@ -1422,8 +1422,8 @@ test('a project with baseplates under its bins opens as it is, and saves and und
   expect(app.errors).toEqual([])
 })
 
-/** Open a project of four bins in Preview, with every bin to be exported and no baseplate. */
-async function previewItsBins(
+/** Open a project of four bins in Print, with every bin to be exported and no baseplate. */
+async function printItsBins(
   files: { plain: string; both: string },
   name: 'plain' | 'both'
 ): Promise<void> {
@@ -1440,7 +1440,7 @@ async function previewItsBins(
 test('baseplates change nothing about the layout exported, whatever is cut in the bins', async () => {
   const { files } = await saveWithAndWithoutBaseplates()
   const exported = async (name: 'plain' | 'both'): Promise<string> => {
-    await previewItsBins(files, name)
+    await printItsBins(files, name)
     const stl = join(app.dir, `${name}.stl`)
     await app.stubSaveDialog(stl)
     await app.exportAs('STL')
@@ -1471,8 +1471,8 @@ test('baseplates change nothing about the plates of bins, whatever is cut in tho
   await expect(page.getByRole('dialog')).toHaveCount(0)
 
   const exported = async (name: 'plain' | 'both'): Promise<{ shown: string; plates: string[] }> => {
-    await previewItsBins(files, name)
-    await app.previewView('plates').click()
+    await printItsBins(files, name)
+    await app.printView('plates').click()
     const shown = await app.plateList.innerText()
     const folder = join(app.dir, name)
     await mkdir(folder)

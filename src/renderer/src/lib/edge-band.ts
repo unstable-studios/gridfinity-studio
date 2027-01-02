@@ -30,7 +30,7 @@ const EDGE_TOLERANCE = 0.02
 /** The largest turn, in radians, one flat face stands for on a round of this radius. */
 function roundStep(radius: number): number {
   const step = 2 * Math.acos(Math.max(0, 1 - EDGE_TOLERANCE / radius))
-  // Four faces to a quarter turn at least, which Preview still shades as one round.
+  // Four faces to a quarter turn at least, which Print still shades as one round.
   return Math.min(Math.PI / 8, step)
 }
 

@@ -61,7 +61,7 @@ export function binPocketShapes(
 }
 
 /**
- * Preview's warnings about the copies `binPocketShapes` leaves out of a bin as they are outside
+ * Print's warnings about the copies `binPocketShapes` leaves out of a bin as they are outside
  * it: one for each pattern that has any.
  */
 export function uncutCopyWarnings(

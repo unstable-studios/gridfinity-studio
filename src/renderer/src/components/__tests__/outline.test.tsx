@@ -107,7 +107,7 @@ function Commands(): null {
   return null
 }
 
-/** Draw the window's parts: the panel, unless it is left out as while Preview has its own. */
+/** Draw the window's parts: the panel, unless it is left out as while Print has its own. */
 const show = async (withPanel = true): Promise<void> => {
   const refs = {
     containerRef: { current: null },
@@ -596,7 +596,7 @@ describe('what is closed, as the person left it', () => {
     expect(expanded('Bin two')).toBe('true')
   })
 
-  it('stays closed when the panel is drawn anew, as on the way back from Preview', async () => {
+  it('stays closed when the panel is drawn anew, as on the way back from Print', async () => {
     await click(toggleOf('Bin one'))
     await show(false)
     expect(trees()).toEqual([])
@@ -1552,7 +1552,7 @@ describe('the Outline and Library tabs', () => {
   it('start on Outline for every project put in place', async () => {
     await pressOn(tab('library'))
     expect(chosen()).toEqual([LEFT_TAB_NAMES.library])
-    // The panel taken away and drawn again, as for Preview: the tab is the one that was left.
+    // The panel taken away and drawn again, as for Print: the tab is the one that was left.
     await show(false)
     expect(panel.querySelector('[role="tab"]')).toBeNull()
     await show()

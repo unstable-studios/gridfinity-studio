@@ -246,7 +246,7 @@ test('drag on the canvas to draw a bin on the grid', async () => {
   expect(app.errors, 'no renderer errors').toEqual([])
 })
 
-test('a pocket with no area leaves its bin whole, and Preview says which shape', async () => {
+test('a pocket with no area leaves its bin whole, and Print says which shape', async () => {
   app = await StudioApp.launch()
   const { page } = app
   const { mouse } = page
@@ -291,7 +291,7 @@ test('a pocket with no area leaves its bin whole, and Preview says which shape',
   expect(app.errors, 'no renderer errors').toEqual([])
 })
 
-test('a pocket too close to the wall is marked in Design and named in Preview', async () => {
+test('a pocket too close to the wall is marked in Design and named in Print', async () => {
   app = await StudioApp.launch()
   const { page } = app
   const file = join(app.dir, 'wall.gfstudio')
@@ -333,7 +333,7 @@ test('a pocket too close to the wall is marked in Design and named in Preview', 
   await expect(app.row('Rectangle 2').getByTitle(thinWall)).toBeVisible()
   await expect(app.row('Rectangle 3').getByTitle(thinWall)).toHaveCount(0)
 
-  // Preview still builds the bin, and names the shape.
+  // Print still builds the bin, and names the shape.
   await app.switchTo('review')
   await expect(page.getByText(/\bReady$/)).toBeVisible({ timeout: 30_000 })
   await expect(
@@ -343,10 +343,10 @@ test('a pocket too close to the wall is marked in Design and named in Preview', 
   expect(app.errors, 'no renderer errors').toEqual([])
 })
 
-test('a pocket in no bin is marked in Design and counted in Preview', async () => {
+test('a pocket in no bin is marked in Design and counted in Print', async () => {
   app = await StudioApp.launch()
   const { page } = app
-  const preview = app.modeOption('review')
+  const print = app.modeOption('review')
   const design = app.modeOption('layout')
   const row = app.row(/^Rectangle/).and(app.selectedRows)
 
@@ -361,7 +361,7 @@ test('a pocket in no bin is marked in Design and counted in Preview', async () =
     'it is in the bin'
   ).toBeVisible()
   await expect(row).not.toHaveAccessibleName(/no bin/)
-  await preview.click()
+  await print.click()
   await expect(page.getByText(/\bReady$/)).toHaveCount(1, { timeout: 30_000 })
   await expect(page.getByText(/in no bin/)).toHaveCount(0)
 
@@ -374,7 +374,7 @@ test('a pocket in no bin is marked in Design and counted in Preview', async () =
     page.getByText('In no bin, so it isn’t cut.', { exact: true }),
     'the properties say it too'
   ).toBeVisible()
-  await preview.click()
+  await print.click()
   await expect(
     page.getByText('1 pocket is in no bin, so it isn’t cut. Put it in a bin in Design.')
   ).toBeVisible()
@@ -384,7 +384,7 @@ test('a pocket in no bin is marked in Design and counted in Preview', async () =
   await app.menu('copy')
   await app.menu('paste')
   await app.expectShapeCount(3)
-  await preview.click()
+  await print.click()
   await expect(
     page.getByText('2 pockets are in no bin, so they aren’t cut. Put them in a bin in Design.')
   ).toBeVisible()

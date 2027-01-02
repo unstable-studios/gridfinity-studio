@@ -1,7 +1,7 @@
 /**
  * @vitest-environment jsdom
  *
- * Which bins Preview builds: one with too many grid cells never reaches the geometry worker,
+ * Which bins Print builds: one with too many grid cells never reaches the geometry worker,
  * where it would use up the memory every other bin needs too.
  */
 import 'vitest-canvas-mock'

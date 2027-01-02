@@ -420,7 +420,7 @@ test('a bin picked on the canvas while the outline is hidden leaves it hidden, a
   expect(app.errors, 'no renderer errors').toEqual([])
 })
 
-test('the outline hides in Preview, and the 3D view is centered in the room that leaves', async () => {
+test('the outline hides in Print, and the 3D view is centered in the room that leaves', async () => {
   // The pointer is swept across the 3D view five times or more here, a frame or two a step,
   // and a frame is slow on a busy machine and slower on a CI runner, which draws in software.
   test.setTimeout(300_000)
@@ -486,7 +486,7 @@ test('the outline hides in Preview, and the 3D view is centered in the room that
   // same wherever the view is centered.
   const offCenter = middleOf(shown) - roomMiddle
 
-  // ── Hidden: the card, no rail in Preview, and the bins in the middle of the whole view ──
+  // ── Hidden: the card, no rail in Print, and the bins in the middle of the whole view ──
   await app.outlineButton('hideOutline').click()
   await app.expectOutlineHidden()
   await expect(ready.first(), 'what to export is not drawn').toBeHidden()

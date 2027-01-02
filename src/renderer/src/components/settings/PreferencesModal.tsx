@@ -331,12 +331,12 @@ function NewProjectDefaults({ config }: { config: GridfinityConfig }): React.JSX
 const COLOR_LABELS: Record<keyof CanvasThemeColors, string> = {
   layoutBg: 'Design background',
   layoutGrid: 'Design grid',
-  reviewBg: 'Preview background',
-  reviewFloor: 'Preview floor',
-  reviewFog: 'Preview fog',
+  reviewBg: 'Print background',
+  reviewFloor: 'Print floor',
+  reviewFog: 'Print fog',
   meshColor: 'Model color',
   baseplateColor: 'Baseplate color',
-  emptyState: 'Empty preview'
+  emptyState: 'Empty Print view'
 }
 
 function ColorSection({

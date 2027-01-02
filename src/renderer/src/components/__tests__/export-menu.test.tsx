@@ -60,7 +60,7 @@ let engine: LayoutEngine
 let root: Root
 let commands: ExportCommands
 
-/** What Preview's sidebar does with the same choices. */
+/** What Print's sidebar does with the same choices. */
 function Choices(): null {
   const now = useExport()
   useEffect(() => {
@@ -111,7 +111,7 @@ it.each(['layout', 'plates'] as const)(
   'opens with nothing to export and says only that, in the %s view',
   async (view) => {
     await act(async () => commands.setView(view))
-    // Not dimmed: nothing in Preview would turn it back on.
+    // Not dimmed: nothing in Print would turn it back on.
     expect(exportButton().disabled).toBe(false)
     expect(exportButton().hasAttribute('aria-disabled')).toBe(false)
     await act(async () => exportButton().click())

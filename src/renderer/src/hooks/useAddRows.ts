@@ -15,7 +15,7 @@ import { create } from 'zustand'
  * before that. Not in the project file.
  *
  * Held here as well as in storage: the left panel is rebuilt on every switch between Design and
- * Preview, and must come back as it was even when storage cannot be written.
+ * Print, and must come back as it was even when storage cannot be written.
  */
 
 /** What an Add row adds. */
